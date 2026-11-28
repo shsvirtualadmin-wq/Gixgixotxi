@@ -82,9 +82,9 @@ export function PublicLayout() {
     pathname === '/store' || pathname === '/store/get-kobans';
   const isCommonsFeed =
     pathname === '/commons' ||
-    pathname === '/commons/trending' ||
-    pathname === '/commons/following' ||
-    pathname.startsWith('/commons/subject/');
+    pathname.startsWith('/commons/') ||
+    pathname === '/guidelines' ||
+    pathname === '/search';
 
   return (
     <div

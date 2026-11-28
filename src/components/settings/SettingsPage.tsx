@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, Search, X } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -30,7 +30,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   children,
 }) => {
   const { t } = useLanguage();
-  const [scrolled, setScrolled] = useState(false);
   const selfScrollRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -40,54 +39,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       if (selfScrollRef.current) {
         selfScrollRef.current.scrollTop = 0;
       }
-      setScrolled(false);
       return;
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
-    setScrolled(false);
   }, [title, scrollContainer]);
-
-  useEffect(() => {
-    let rafId = 0;
-    if (scrollContainer === 'self') {
-      const el = selfScrollRef.current;
-      if (!el) return;
-      const sync = () => {
-        const over = el.scrollTop > 4;
-        setScrolled((prev) => (prev === over ? prev : over));
-      };
-      const onScroll = () => {
-        if (rafId) return;
-        rafId = window.requestAnimationFrame(() => {
-          rafId = 0;
-          sync();
-        });
-      };
-      el.addEventListener('scroll', onScroll, { passive: true });
-      return () => {
-        if (rafId) window.cancelAnimationFrame(rafId);
-        el.removeEventListener('scroll', onScroll);
-      };
-    }
-
-    const syncWindow = () => {
-      const over = window.scrollY > 4;
-      setScrolled((prev) => (prev === over ? prev : over));
-    };
-    const onWindowScroll = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        syncWindow();
-      });
-    };
-    syncWindow();
-    window.addEventListener('scroll', onWindowScroll, { passive: true });
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onWindowScroll);
-    };
-  }, [scrollContainer]);
 
   const containerClass =
     scrollContainer === 'self'
@@ -97,42 +52,39 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   return (
     <div
       ref={scrollContainer === 'self' ? selfScrollRef : undefined}
+      data-scroll-chrome-container={scrollContainer === 'self' ? 'true' : undefined}
       className={`${containerClass} w-full overflow-x-hidden`}
       style={{
         backgroundColor: 'var(--bg)',
         color: 'var(--text)',
       }}
     >
-      {/* 56px Sticky Top Bar — solid --bg, safe-area aware, 1px bottom border only after scroll */}
+      {/* Floating transparent top bar — zero full-width rectangular strip behind pills */}
       <header
-        className="sticky top-0 z-30 w-full transition-[border-color] duration-150"
+        data-scroll-hide-top="true"
+        className="sticky top-0 z-30 w-full pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none"
         style={{
-          backgroundColor: 'var(--bg)',
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          borderBottom: scrolled ? '1px solid var(--border)' : '1px solid transparent',
+          paddingTop: 'calc(8px + env(safe-area-inset-top, 0px))',
+          paddingBottom: '4px',
         }}
       >
-        <div className="mx-auto flex h-[56px] w-full max-w-[640px] items-center justify-between gap-3 px-4">
+        <div className="mx-auto flex h-[52px] w-full max-w-[640px] items-center justify-between gap-3 px-4 pointer-events-none bg-transparent">
           {onBack ? (
             <button
               type="button"
               onClick={onBack}
               aria-label={t('nav.goBack')}
-              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--card)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
+              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full dashboard-topbar-icon-btn allow-backdrop-blur transition-all active:scale-95 cursor-pointer pointer-events-auto"
+              style={{ color: 'var(--text)' }}
             >
               <ChevronLeft className="h-5 w-5" strokeWidth={2} />
             </button>
           ) : (
-            <div className="h-[40px] w-[40px] shrink-0" aria-hidden="true" />
+            <div className="h-[40px] w-[40px] shrink-0 pointer-events-none" aria-hidden="true" />
           )}
 
           <h1
-            className="min-w-0 flex-1 truncate text-center text-[17px] font-semibold leading-tight"
+            className="min-w-0 max-w-[68%] truncate text-center text-[16px] font-semibold leading-tight px-4 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur pointer-events-auto"
             style={{
               color: 'var(--text)',
               fontFamily: 'var(--font-sans, var(--font-heading), system-ui, sans-serif)',
@@ -146,17 +98,13 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               type="button"
               onClick={rightAction.onClick}
               aria-label={rightAction.label}
-              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full transition-colors active:scale-95 cursor-pointer"
-              style={{
-                backgroundColor: 'var(--card)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
+              className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full dashboard-topbar-icon-btn allow-backdrop-blur transition-all active:scale-95 cursor-pointer pointer-events-auto"
+              style={{ color: 'var(--text)' }}
             >
               {rightAction.icon}
             </button>
           ) : (
-            <div className="h-[40px] w-[40px] shrink-0" aria-hidden="true" />
+            <div className="h-[40px] w-[40px] shrink-0 pointer-events-none" aria-hidden="true" />
           )}
         </div>
       </header>
@@ -173,24 +121,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         {children}
       </main>
 
-      {/* Floating bottom "Search settings" pill with transparent -> --bg fade scrim */}
+      {/* Floating bottom "Search settings" pill — zero full-width fade scrim behind it */}
       {search && (
         <div
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-20"
+          data-scroll-hide-bottom="true"
+          className="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-0 z-20 w-[min(608px,calc(100vw-32px))] bg-transparent border-0 shadow-none backdrop-blur-none"
           style={{
-            background: 'linear-gradient(to bottom, transparent 0%, var(--bg) 52%, var(--bg) 100%)',
-            paddingTop: '28px',
             paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
           }}
         >
-          <div className="pointer-events-auto mx-auto w-full max-w-[640px] px-4">
+          <div className="pointer-events-auto w-full">
             <div
               onClick={() => searchInputRef.current?.focus()}
-              className="settings-search-pill flex h-[56px] w-full items-center gap-3 rounded-full px-5 transition-[border-color,box-shadow] duration-150"
-              style={{
-                backgroundColor: 'var(--card)',
-                border: '1px solid var(--border)',
-              }}
+              className="settings-search-pill dashboard-topbar-pill allow-backdrop-blur flex h-[54px] w-full items-center gap-3 rounded-full px-5 transition-[border-color,box-shadow] duration-150"
             >
               <Search
                 className="h-5 w-5 shrink-0"

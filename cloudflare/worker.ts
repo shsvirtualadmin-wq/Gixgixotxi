@@ -1152,6 +1152,87 @@ export interface WorkerLiveAuthor {
   customRole: string | null;
 }
 
+const VIEWER_POST_STATUS_CACHE_TTL_MS = 60_000;
+const viewerPostStatusCache = new Map<
+  string,
+  { voted: boolean; saved: boolean; expiresAt: number }
+>();
+
+function invalidateViewerPostStatusCache(userUid: string, postId?: string): void {
+  if (!userUid) return;
+  if (postId) {
+    viewerPostStatusCache.delete(`${userUid}:${postId}`);
+    return;
+  }
+  const prefix = `${userUid}:`;
+  for (const k of viewerPostStatusCache.keys()) {
+    if (k.startsWith(prefix)) viewerPostStatusCache.delete(k);
+  }
+}
+
+async function resolveViewerPostStatusBatch(
+  db: D1Database | undefined,
+  userUid: string | null | undefined,
+  postIds: string[]
+): Promise<Map<string, { voted: boolean; saved: boolean }>> {
+  const out = new Map<string, { voted: boolean; saved: boolean }>();
+  const uid = String(userUid || '').trim();
+  if (!db || !uid || uid.startsWith('guest_') || postIds.length === 0) return out;
+
+  const uniqueIds = Array.from(
+    new Set(postIds.map((id) => String(id || '').trim()).filter(Boolean))
+  ).slice(0, 100);
+  if (uniqueIds.length === 0) return out;
+
+  const now = Date.now();
+  const missing: string[] = [];
+  for (const pid of uniqueIds) {
+    const cached = viewerPostStatusCache.get(`${uid}:${pid}`);
+    if (cached && cached.expiresAt > now) {
+      out.set(pid, { voted: cached.voted, saved: cached.saved });
+    } else {
+      missing.push(pid);
+    }
+  }
+
+  if (missing.length === 0) return out;
+
+  try {
+    const ph1 = missing.map((_, i) => `?${i + 2}`).join(', ');
+    const ph2 = missing.map((_, i) => `?${missing.length + i + 3}`).join(', ');
+    const sql =
+      `SELECT post_id, 'like' AS kind FROM post_likes WHERE user_uid = ?1 AND post_id IN (${ph1}) ` +
+      `UNION ALL ` +
+      `SELECT post_id, 'save' AS kind FROM post_saves WHERE user_uid = ?${missing.length + 2} AND post_id IN (${ph2})`;
+    const { results } = await db
+      .prepare(sql)
+      .bind(uid, ...missing, uid, ...missing)
+      .all<{ post_id: string; kind: string }>();
+
+    const likedSet = new Set<string>();
+    const savedSet = new Set<string>();
+    for (const row of results || []) {
+      const pid = String(row.post_id || '');
+      if (!pid) continue;
+      if (row.kind === 'like') likedSet.add(pid);
+      else if (row.kind === 'save') savedSet.add(pid);
+    }
+
+    if (viewerPostStatusCache.size > 4000) {
+      viewerPostStatusCache.clear();
+    }
+    const expiresAt = now + VIEWER_POST_STATUS_CACHE_TTL_MS;
+    for (const pid of missing) {
+      const entry = { voted: likedSet.has(pid), saved: savedSet.has(pid) };
+      out.set(pid, entry);
+      viewerPostStatusCache.set(`${uid}:${pid}`, { ...entry, expiresAt });
+    }
+  } catch {
+    // Non-fatal: clients fall back safely if batch status query fails
+  }
+  return out;
+}
+
 export async function resolveWorkerLiveAuthorsBatch(
   db: D1Database | undefined,
   uids: (string | null | undefined)[]
@@ -8187,7 +8268,7 @@ ${urls
           100,
           Math.max(
             1,
-            Number(url.searchParams.get('limit') || url.searchParams.get('pageSize') || 15)
+            Number(url.searchParams.get('limit') || url.searchParams.get('pageSize') || 20)
           )
         );
         const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
@@ -8206,11 +8287,15 @@ ${urls
         const requestedOwnAnonymous =
           url.searchParams.get('includeOwnAnonymous') === 'true' ||
           url.searchParams.get('includeOwnAnonymous') === '1';
-        let canIncludeOwnAnonymous = false;
-        if (authorUid && requestedOwnAnonymous) {
-          const verifiedCaller = await verifyFirebaseIdToken(req, env).catch(() => null);
-          canIncludeOwnAnonymous = Boolean(verifiedCaller && verifiedCaller.uid === authorUid);
-        }
+        const hasAuthHeader = Boolean(
+          req.headers.get('Authorization') || req.headers.get('X-Guest-Session')
+        );
+        const verifiedViewer = hasAuthHeader
+          ? await verifyFirebaseIdToken(req, env).catch(() => null)
+          : null;
+        const canIncludeOwnAnonymous = Boolean(
+          authorUid && requestedOwnAnonymous && verifiedViewer && verifiedViewer.uid === authorUid
+        );
         const savedBy = (url.searchParams.get('savedBy') || '').trim();
         const likedBy = (url.searchParams.get('likedBy') || '').trim();
         const followingUidsRaw = (url.searchParams.get('followingUids') || '').trim();
@@ -8348,22 +8433,37 @@ ${urls
         }
         const hasMore = rows.length > pageSize;
         const pageRows = rows.slice(0, pageSize);
-        const liveAuthorsMap = await resolveWorkerLiveAuthorsBatch(
-          env.DB,
-          pageRows.map((r: any) => (r.is_anonymous ? null : r.author_uid))
-        );
-        const posts = pageRows.map((r) =>
-          rowToCommonsPost(r as Record<string, any>, liveAuthorsMap)
-        );
+        const [liveAuthorsMap, viewerStatusMap] = await Promise.all([
+          resolveWorkerLiveAuthorsBatch(
+            env.DB,
+            pageRows.map((r: any) => (r.is_anonymous ? null : r.author_uid))
+          ),
+          verifiedViewer?.uid
+            ? resolveViewerPostStatusBatch(
+                env.DB,
+                verifiedViewer.uid,
+                pageRows.map((r: any) => String(r.id || ''))
+              )
+            : Promise.resolve(new Map<string, { voted: boolean; saved: boolean }>()),
+        ]);
+        const posts = pageRows.map((r) => {
+          const mapped = rowToCommonsPost(r as Record<string, any>, liveAuthorsMap);
+          const status = viewerStatusMap.get(String(mapped.id || ''));
+          if (status) {
+            return {
+              ...mapped,
+              votedByMe: status.voted,
+              savedByMe: status.saved,
+            };
+          }
+          return mapped;
+        });
         const resolvedTotal =
           countRow && typeof countRow.cnt === 'number'
             ? Number(countRow.cnt)
             : offset + posts.length;
 
         const bothBindingsPresent = Boolean(env.DB && env.R2_BUCKET);
-        const hasAuthHeader = Boolean(
-          req.headers.get('Authorization') || req.headers.get('X-Guest-Session')
-        );
         const isPublicFeedQuery =
           !hasAuthHeader &&
           !authorUid &&
@@ -8386,8 +8486,8 @@ ${urls
             'Cache-Control': authorUid
               ? 'private, no-store'
               : isPublicFeedQuery
-              ? 'public, max-age=30, stale-while-revalidate=90'
-              : 'private, max-age=10, stale-while-revalidate=30',
+              ? 'public, max-age=60, stale-while-revalidate=120'
+              : 'private, max-age=60',
           }
         );
       }
@@ -8893,6 +8993,7 @@ ${urls
           .bind(canonicalId)
           .first<{ upvotes: number }>();
         const newCount = Number(postRow?.upvotes || 0);
+        invalidateViewerPostStatusCache(user.uid, canonicalId);
 
         return jsonResponse(
           {
@@ -8943,6 +9044,7 @@ ${urls
           saved = true;
         }
 
+        invalidateViewerPostStatusCache(user.uid, postId);
         return jsonResponse({ success: true, saved }, 200, cors);
       }
 

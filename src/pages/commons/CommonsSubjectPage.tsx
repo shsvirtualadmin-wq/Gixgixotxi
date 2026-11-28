@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { Fragment, useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { BookOpen, ArrowRight, AlertTriangle, RefreshCw } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -7,6 +7,11 @@ import { LineLoader } from '@/components/ui/LineLoader';
 import { CommonsPostCard } from '@/components/commons/CommonsPostCard';
 import { CommonsCommentsDrawer } from '@/components/commons/CommonsCommentsDrawer';
 import { CommonsReportModal } from '@/components/commons/CommonsReportModal';
+import {
+  AiMentorFeedRow,
+  isAiMentorRowDismissedForSession,
+} from '@/components/commons/AiMentorFeedRow';
+import { normalizeFilterToSubjectTheme } from '@/utils/subjectDetector';
 import { fetchCommonsPosts } from '@/services/commonsService';
 import { formatSubjectName } from '@/constants/taxonomy';
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,12 +32,16 @@ export const CommonsSubjectPage: React.FC = () => {
   const [loadError, setLoadError] = useState(false);
   const [commentsPost, setCommentsPost] = useState<CommonsPost | null>(null);
   const [reportPost, setReportPost] = useState<CommonsPost | null>(null);
+  const [aiRowDismissed, setAiRowDismissed] = useState<boolean>(() =>
+    isAiMentorRowDismissedForSession()
+  );
+  const feedSubjectTheme = normalizeFilterToSubjectTheme(subject);
 
   const loadPosts = useCallback(async () => {
     setLoading(true);
     setLoadError(false);
     try {
-      const res = await fetchCommonsPosts({ feedTab: 'all', pageSize: 30, currentUid: user?.uid });
+      const res = await fetchCommonsPosts({ feedTab: 'all', pageSize: 20, currentUid: user?.uid });
       if (isGeneralOrAll) {
         setPosts(res.posts);
       } else {
@@ -137,17 +146,30 @@ export const CommonsSubjectPage: React.FC = () => {
             </Link>
           </div>
         ) : (
-          <div className="boardly-feed-container space-y-4 w-full max-w-full min-w-0 box-border overflow-x-hidden">
-            {posts.map((post) => (
-              <CommonsPostCard
-                key={post.id}
-                post={post}
-                currentUserId={user?.uid}
-                isAdmin={isAdmin}
-                onOpenComments={(p) => setCommentsPost(p)}
-                onOpenReport={(p) => setReportPost(p)}
-              />
-            ))}
+          <div className="boardly-feed-container space-y-4 w-full max-w-full min-w-0 box-border overflow-x-clip">
+            {posts.map((post, postIdx) => {
+              const showAiRow =
+                !aiRowDismissed &&
+                (postIdx === 3 || (postIdx > 3 && (postIdx - 3) % 5 === 0));
+              return (
+                <Fragment key={post.id}>
+                  <CommonsPostCard
+                    post={post}
+                    currentUserId={user?.uid}
+                    isAdmin={isAdmin}
+                    onOpenComments={(p) => setCommentsPost(p)}
+                    onOpenReport={(p) => setReportPost(p)}
+                  />
+                  {showAiRow && (
+                    <AiMentorFeedRow
+                      insertionIndex={Math.floor((postIdx - 3) / 5)}
+                      feedSubject={feedSubjectTheme}
+                      onDismiss={() => setAiRowDismissed(true)}
+                    />
+                  )}
+                </Fragment>
+              );
+            })}
           </div>
         )}
       </div>

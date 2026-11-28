@@ -1,10 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import {
-  ThumbsUp,
   MessageSquare,
-  Share2,
-  Bookmark,
   Flag,
   Download,
   FileText,
@@ -28,6 +25,8 @@ import { stripMarkdown } from '@/utils/stripMarkdown';
 import { CommonsImageAttachment } from '@/components/commons/CommonsImageAttachment';
 import { CommonsImageViewerModal } from '@/components/commons/CommonsImageViewerModal';
 import { CommonsReportModal } from '@/components/commons/CommonsReportModal';
+import { FeedActionRow } from '@/components/commons/FeedActionRow';
+import { detectPostSubject } from '@/utils/subjectDetector';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { GonePage } from '@/pages/GonePage';
 import { ContentUnavailableScreen } from '@/components/ui/ContentUnavailableScreen';
@@ -776,44 +775,30 @@ export const PublicPostDetailPage: React.FC = () => {
             </div>
           )}
 
-          {/* Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t border-border w-full max-w-full min-w-0">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <button
-                type="button"
-                onClick={handleLike}
-                className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
-                  hasVoted
-                    ? 'bg-[#D71921]/20 border-[#D71921] text-[#D71921] dark:text-white'
-                    : 'bg-surface-muted border-border text-secondary hover:text-primary'
-                }`}
-              >
-                <ThumbsUp size={15} />
-                <span>Like ({upvotes})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleBookmark}
-                className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
-                  isSaved
-                    ? 'bg-[#D71921]/20 border-[#D71921] text-[#D71921] dark:text-white'
-                    : 'bg-surface-muted border-border text-secondary hover:text-primary'
-                }`}
-              >
-                <Bookmark size={15} />
-                <span>{isSaved ? 'Saved' : 'Save'}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleShare}
-              className="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 bg-surface-muted border border-border text-secondary hover:text-primary transition-colors cursor-pointer"
-            >
-              {copied ? <Check size={15} className="text-emerald-500" /> : <Share2 size={15} />}
-              <span>{copied ? 'Link Copied!' : 'Share Permalink'}</span>
-            </button>
+          {/* Action Row with custom Boardly icons & subject-themed animations */}
+          <div className="pt-2">
+            <FeedActionRow
+              subject={detectPostSubject(post)}
+              likesCount={upvotes}
+              commentsCount={comments.length}
+              sharesCount={post.sharesCount || 0}
+              isLiked={hasVoted}
+              isSaved={isSaved}
+              copied={copied}
+              likeLabel="Like"
+              commentLabel="Comment"
+              shareLabel="Share"
+              copiedLabel="Copied"
+              saveLabel="Save"
+              savedLabel="Saved"
+              onLike={() => void handleLike()}
+              onComment={() => {
+                commentInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                commentInputRef.current?.focus();
+              }}
+              onShare={() => void handleShare()}
+              onSave={() => void handleBookmark()}
+            />
           </div>
         </article>
 

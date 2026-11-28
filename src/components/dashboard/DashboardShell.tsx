@@ -185,6 +185,7 @@ export function DashboardShell() {
     );
   }
 
+  const showTopBar = !isProfileRoute && !isCommonsRoute && !isSettingsRoute;
   const hasDockedBottomNav = !isSettingsRoute && !hideBottomNavSpace;
 
   const guestNoticeBanner = isGuest && !guestNoteDismissed && (
@@ -218,10 +219,12 @@ export function DashboardShell() {
   const mainElement = (
     <main
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col ${
-        isSettingsRoute
+        isSettingsRoute || isCommonsRoute
           ? 'max-w-none p-0'
           : isProfileRoute
           ? 'max-w-none px-0 pt-0'
+          : showTopBar
+          ? 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-0'
           : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6'
       } ${hideBottomNavSpace ? '' : 'dashboard-main-scroll'}`}
     >
@@ -244,28 +247,21 @@ export function DashboardShell() {
         description="Private Boardly student dashboard and practice cockpit."
         noindex={true}
       />
-      {!isGuest && <VerificationBanner />}
-      {!isProfileRoute && !isCommonsRoute && !isSettingsRoute && <DashboardTopBar />}
-      {!isGuest && <LegalUpdateNoticeBanner />}
+      {showTopBar && <DashboardTopBar />}
 
       <div
         data-student-scroll-container={hasDockedBottomNav ? 'true' : undefined}
-        className={
+        className={`${
           hasDockedBottomNav
             ? 'student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col'
             : 'flex-1 min-h-0 w-full flex flex-col'
-        }
+        } ${showTopBar ? 'dashboard-has-topbar' : ''}`}
       >
+        {!isGuest && <VerificationBanner />}
+        {!isGuest && <LegalUpdateNoticeBanner />}
         {guestNoticeBanner}
         {mainElement}
       </div>
-      {hasDockedBottomNav && (
-        <div
-          data-bottom-nav-safe-area="true"
-          className="student-bottom-nav-tray shrink-0 w-full pointer-events-none"
-          aria-hidden="true"
-        />
-      )}
 
       {/* Unified Student Pill Navigation — hidden on Settings-area pages (Settings, Account, Security, Privacy, Plans and billing) */}
       {!isSettingsRoute && <DashboardBottomNav />}

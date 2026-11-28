@@ -1,9 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Heart,
-  MessageSquare,
-  Share2,
-  Bookmark,
   Image as ImageIcon,
   Send,
   Trash2,
@@ -24,6 +21,8 @@ import { resolveCreatedAtMs, formatRelativeTimePkt } from '@/utils/dateFormat';
 import { getDisplayName, getUsernameHandle } from '@/utils/displayName';
 import { useDailyPostQuota } from '@/hooks/useDailyPostQuota';
 import { PostLimitBanner } from '@/components/commons/PostLimitBanner';
+import { FeedActionRow } from '@/components/commons/FeedActionRow';
+import { detectPostSubject } from '@/utils/subjectDetector';
 import { formatPostLimitReachedMessage } from '@/config/postLimits';
 import type { PlanTier } from '@/lib/planTier';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -1153,6 +1152,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                         src={img.url}
                         alt={img.name || 'Post attachment'}
                         loading="lazy"
+                        decoding="async"
                         className="w-full max-h-80 object-cover rounded-2xl border border-[var(--border)]"
                       />
                     ))}
@@ -1177,71 +1177,33 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                   </div>
                 )}
 
-                {/* Action Bar */}
-                <div className="mt-3.5 pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleLike(post)}
-                      className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
-                        post.likedByMe
-                          ? 'bg-[var(--accent)]/12 text-[var(--accent)] border border-[var(--accent)]/30'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--settings-row-hover)] border border-transparent'
-                      }`}
-                    >
-                      <Heart
-                        className={`w-4 h-4 ${
-                          post.likedByMe ? 'fill-[var(--accent)] text-[var(--accent)]' : ''
-                        }`}
-                      />
-                      <span className="font-inter-num ltr-nums">{formatNumber(post.likesCount)}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleCommentsDrawer(post.id)}
-                      className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-[13px] font-semibold transition-colors cursor-pointer ${
-                        isCommentsOpen
-                          ? 'bg-[var(--bg)] text-[var(--text)] border border-[var(--border)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--settings-row-hover)] border border-transparent'
-                      }`}
-                    >
-                      <MessageSquare className="w-4 h-4" />
-                      <span className="font-inter-num ltr-nums">{formatNumber(post.commentsCount)}</span>
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleBookmark(post)}
-                      aria-label={t('commons.savePost')}
-                      className={`w-10 h-10 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer ${
-                        post.bookmarkedByMe
-                          ? 'bg-[var(--koban-bg)]'
-                          : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--settings-row-hover)]'
-                      }`}
-                      style={post.bookmarkedByMe ? { color: 'var(--koban)' } : undefined}
-                    >
-                      <Bookmark
-                        className={`w-4 h-4 ${post.bookmarkedByMe ? 'fill-current' : ''}`}
-                      />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSharePost(post)}
-                      aria-label={t('commons.share')}
-                      className="px-3 min-h-[40px] rounded-full inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--settings-row-hover)] transition-colors cursor-pointer"
-                    >
-                      <Share2 className="w-4 h-4" />
-                      {shareToastPostId === post.id && (
-                        <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                          {t('common.copied')}
-                        </span>
-                      )}
-                    </button>
-                  </div>
+                {/* Action Row with custom Boardly icons & subject-themed animations */}
+                <div className="mt-2.5">
+                  <FeedActionRow
+                    subject={detectPostSubject({
+                      subject: post.subject,
+                      title: post.title,
+                      description: post.description,
+                      tags: post.tags,
+                    })}
+                    likesCount={post.likesCount}
+                    commentsCount={post.commentsCount}
+                    sharesCount={0}
+                    isLiked={Boolean(post.likedByMe)}
+                    isSaved={Boolean(post.bookmarkedByMe)}
+                    copied={shareToastPostId === post.id}
+                    likeLabel={t('commons.like')}
+                    commentLabel={t('commons.comment')}
+                    shareLabel={t('common.share')}
+                    copiedLabel={t('common.copied')}
+                    saveLabel={t('commons.savePost')}
+                    savedLabel={t('commons.bookmarked')}
+                    formatCount={formatNumber}
+                    onLike={() => handleToggleLike(post)}
+                    onComment={() => handleToggleCommentsDrawer(post.id)}
+                    onShare={() => handleSharePost(post)}
+                    onSave={() => handleToggleBookmark(post)}
+                  />
                 </div>
 
                 {/* Inline Comments Drawer */}

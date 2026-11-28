@@ -145,7 +145,6 @@ export function AdminLayout() {
   const [pendingModerationCount, setPendingModerationCount] = useState(
     cachedBadges?.pendingModerationCount ?? 0
   );
-  const [scrolled, setScrolled] = useState(false);
   const [isActivelyScrolling, setIsActivelyScrolling] = useState(false);
   const scrollIdleTimerRef = useRef<number | null>(null);
   const { enabled: glassEnabled, toggle: toggleAdminGlass } = useAdminGlassFlag();
@@ -154,10 +153,9 @@ export function AdminLayout() {
   useAdminButtonBubble(glassEnabled);
   useBodyScrollLock(isMoreOpen, 'admin-more-sheet');
 
-  // Passive scroll listener: updates header border + lowers bottom-nav blur while actively scrolling
+  // Passive scroll listener: lowers bottom-nav blur while actively scrolling
   useEffect(() => {
     const onScroll = () => {
-      setScrolled(window.scrollY > 4);
       setIsActivelyScrolling(true);
       if (scrollIdleTimerRef.current !== null) {
         window.clearTimeout(scrollIdleTimerRef.current);
@@ -167,7 +165,6 @@ export function AdminLayout() {
         scrollIdleTimerRef.current = null;
       }, 160);
     };
-    setScrolled(window.scrollY > 4);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
@@ -571,47 +568,44 @@ export function AdminLayout() {
         </div>
       </aside>
 
-      {/* ─── MOBILE TOP BAR (Back & Menu buttons matching Question Bank) ──── */}
+      {/* ─── MOBILE TOP BAR (Transparent floating wrapper, zero full-width bar) ──── */}
       <header
-        className={`md:hidden sticky top-0 z-30 pt-[env(safe-area-inset-top,0px)] transition-colors ${
-          glassEnabled
-            ? `ag-mobile-header border-b ${scrolled ? 'border-[var(--ag-border)]' : 'border-transparent'}`
-            : `bg-[var(--bg)] ${scrolled ? 'border-b border-[var(--border)]' : 'border-b border-transparent'}`
-        }`}
+        data-scroll-hide-top="true"
+        className="md:hidden sticky top-0 z-30 pt-[calc(8px+env(safe-area-inset-top,0px))] pb-1 pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none ag-mobile-header"
       >
-        <div className="h-[58px] px-4 flex items-center justify-between gap-2">
+        <div className="h-[54px] px-4 flex items-center justify-between gap-2 pointer-events-none bg-transparent">
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
             aria-label="Back to student dashboard"
             className={
               glassEnabled
-                ? 'ag-ios-btn ag-ios-btn--icon !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0'
-                : 'w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--settings-row-hover)] transition-colors shrink-0 cursor-pointer'
+                ? 'ag-ios-btn ag-ios-btn--icon dashboard-topbar-icon-btn allow-backdrop-blur !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0 pointer-events-auto'
+                : 'w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 transition-all shrink-0 cursor-pointer pointer-events-auto'
             }
           >
             <ChevronLeft size={20} strokeWidth={2} />
           </button>
 
-          <div className="min-w-0 flex-1 text-center">
+          <div className="min-w-0 max-w-[60%] text-center pointer-events-auto px-3.5 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur">
             <h1
               className={`leading-tight text-[var(--text)] truncate ${
-                glassEnabled ? 'ag-dot-heading text-[18px]' : 'text-[17px] font-semibold'
+                glassEnabled ? 'ag-dot-heading text-[16px]' : 'text-[16px] font-semibold'
               }`}
             >
               {mobileTitle}
             </h1>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 pointer-events-none">
             {isSuperAdmin && pendingRequestsCount > 0 && (
               <Link
                 to="/admin/access-requests"
                 aria-label={`${pendingRequestsCount} pending access requests`}
                 className={
                   glassEnabled
-                    ? 'ag-ios-btn ag-ios-btn--primary !w-10 !h-10 !min-w-[40px] !min-h-[40px] !p-0 !rounded-full text-[12px] font-mono font-bold shrink-0 ag-tabular'
-                    : 'w-10 h-10 rounded-full bg-[var(--accent)] text-white flex items-center justify-center text-[12px] font-bold shrink-0 ag-tabular'
+                    ? 'ag-ios-btn ag-ios-btn--primary !w-10 !h-10 !min-w-[40px] !min-h-[40px] !p-0 !rounded-full text-[12px] font-mono font-bold shrink-0 ag-tabular pointer-events-auto'
+                    : 'w-10 h-10 rounded-full bg-[var(--accent)] text-white flex items-center justify-center text-[12px] font-bold shrink-0 ag-tabular pointer-events-auto'
                 }
               >
                 {pendingRequestsCount}
@@ -623,8 +617,8 @@ export function AdminLayout() {
               aria-label="More admin sections"
               className={
                 glassEnabled
-                  ? 'ag-ios-btn ag-ios-btn--icon !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0'
-                  : 'w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--settings-row-hover)] transition-colors shrink-0 cursor-pointer'
+                  ? 'ag-ios-btn ag-ios-btn--icon dashboard-topbar-icon-btn allow-backdrop-blur !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0 pointer-events-auto'
+                  : 'w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 transition-all shrink-0 cursor-pointer pointer-events-auto'
               }
             >
               <MoreHorizontal size={20} strokeWidth={2} />

@@ -97,7 +97,7 @@
             p.startsWith('/dashboard/commons') ||
             p === '/dashboard'
           ) {
-            window.__BOARDLY_EARLY_POSTS__ = fetch('/api/posts?limit=15&offset=0&sort=newest', {
+            window.__BOARDLY_EARLY_POSTS__ = fetch('/api/posts?limit=20&offset=0&sort=newest', {
               credentials: 'same-origin',
             })
               .then(function (r) {
@@ -183,14 +183,14 @@
 
     <!-- Non-blocking Google Fonts (font-display: swap); non-Latin scripts load on demand -->
     <link
-      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
         rel="stylesheet"
       />
     </noscript>

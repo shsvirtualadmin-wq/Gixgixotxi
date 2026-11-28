@@ -174,6 +174,7 @@ export function Navbar() {
     <div
       className={`boardly-nav-shell ${isMounted ? 'boardly-nav-shell--open' : ''}`}
       data-boardly-mobile-menu={isMounted ? (isOpen ? 'open' : 'closing') : 'closed'}
+      data-scroll-hide-top={isMounted ? undefined : 'true'}
     >
       {/* Header pill stays mounted in the same container as the mobile menu overlay */}
       {pillElement}

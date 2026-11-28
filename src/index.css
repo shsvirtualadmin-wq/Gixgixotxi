@@ -2181,9 +2181,12 @@ body,
     backdrop-filter: blur(10px) !important;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32) !important;
   }
-  .dashboard-glass-bar {
-    -webkit-backdrop-filter: blur(20px) saturate(1.05) !important;
-    backdrop-filter: blur(20px) saturate(1.05) !important;
+  .dashboard-glass-bar,
+  .dashboard-topbar-pill,
+  .dashboard-topbar-icon-btn,
+  .dashboard-topbar-koban-pill {
+    -webkit-backdrop-filter: blur(20px) saturate(1.15) !important;
+    backdrop-filter: blur(20px) saturate(1.15) !important;
   }
   .overlay-blur {
     -webkit-backdrop-filter: blur(8px) !important;
@@ -3204,25 +3207,66 @@ html[data-tab-hidden="true"] *::after {
   --glass-menu-active-border: rgba(225, 29, 42, 0.36);
 }
 
-/* Shared Glass Bar for Dashboard Top Navbar — neutral frosted glass with zero color smear */
+/* Shared Floating Topbar Tokens & Individual Floating Pills (zero full-width bar behind them) */
 :root,
 .light,
 [data-theme="light"] {
-  --dashboard-topbar-bg: rgba(255, 255, 255, 0.84);
+  --dashboard-topbar-bg: rgba(255, 255, 255, 0.88);
+  --dashboard-topbar-border: rgba(15, 16, 20, 0.09);
+  --dashboard-topbar-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 6px 20px -4px rgba(15, 16, 20, 0.12),
+    0 2px 6px -1px rgba(15, 16, 20, 0.06);
+  /* 12px top offset + 56px row + 8px breathing = 76px header height; +16px clearance = 92px */
+  --dashboard-topbar-h: calc(76px + env(safe-area-inset-top, 0px));
+  --dashboard-page-pt: calc(var(--dashboard-topbar-h) + 16px);
+}
+
+@media (min-width: 640px) {
+  :root,
+  .light,
+  [data-theme="light"],
+  .dark,
+  [data-theme="dark"] {
+    /* 12px top offset + 60px row + 8px breathing = 80px header height; +16px clearance = 96px */
+    --dashboard-topbar-h: calc(80px + env(safe-area-inset-top, 0px));
+    --dashboard-page-pt: calc(var(--dashboard-topbar-h) + 16px);
+  }
 }
 
 .dark,
 [data-theme="dark"] {
-  --dashboard-topbar-bg: rgba(18, 18, 22, 0.84);
+  --dashboard-topbar-bg: rgba(18, 18, 22, 0.86);
+  --dashboard-topbar-border: rgba(255, 255, 255, 0.14);
+  --dashboard-topbar-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 8px 24px -6px rgba(0, 0, 0, 0.48),
+    0 2px 8px -2px rgba(0, 0, 0, 0.30);
 }
 
+/* Reserve header height + 16px on every page that renders the fixed floating DashboardTopBar */
+.dashboard-has-topbar {
+  padding-top: var(--dashboard-page-pt);
+  scroll-padding-top: var(--dashboard-page-pt);
+}
+
+/* Top header outer wrapper: strictly transparent, borderless, shadowless, no blur, no pseudo overlays */
 .dashboard-topbar-wrap {
-  background: linear-gradient(
-    to bottom,
-    var(--bg) 0%,
-    var(--bg) 52%,
-    transparent 100%
-  );
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
+
+.dashboard-topbar-wrap::before,
+.dashboard-topbar-wrap::after {
+  content: none !important;
+  display: none !important;
 }
 
 .dashboard-glass-bar {
@@ -3237,16 +3281,27 @@ html[data-tab-hidden="true"] *::after {
     0 8px 24px -6px rgba(0, 0, 0, 0.18) !important;
 }
 
+.dashboard-topbar-pill {
+  background: var(--dashboard-topbar-bg);
+  border: 1px solid var(--dashboard-topbar-border);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: var(--dashboard-topbar-shadow);
+}
+
 .dashboard-topbar-icon-btn {
-  background-color: var(--cw-glass-fill);
-  color: var(--cw-text);
-  -webkit-backdrop-filter: blur(2px) saturate(1.5);
-  backdrop-filter: blur(2px) saturate(1.5);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    inset 1.5px 1.5px 1px -1px rgba(255, 255, 255, 0.6),
-    inset -1.5px -1.5px 1px -1px rgba(255, 255, 255, 0.3),
-    0 3px 10px -3px rgba(0, 0, 0, 0.25);
+  background-color: var(--dashboard-topbar-bg);
+  color: var(--cw-text, var(--text));
+  border: 1px solid var(--dashboard-topbar-border);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+  box-shadow: var(--dashboard-topbar-shadow);
+}
+
+.dashboard-topbar-koban-pill {
+  background-color: var(--dashboard-topbar-bg) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
 }
 
 /* Dimmed, blurred backdrop overlay behind both the Avatar Dropdown and the Bottom Sheet */
@@ -3521,11 +3576,13 @@ html[data-tab-hidden="true"] *::after {
   }
   .glass,
   .dashboard-glass-bar,
+  .dashboard-topbar-pill,
+  .dashboard-topbar-icon-btn,
   .more-sheet-panel,
   .avatar-dropdown-panel {
     background: rgba(255, 255, 255, 0.92) !important;
   }
-  :is(.dark, [data-theme="dark"]) :is(.glass, .dashboard-glass-bar, .more-sheet-panel, .avatar-dropdown-panel) {
+  :is(.dark, [data-theme="dark"]) :is(.glass, .dashboard-glass-bar, .dashboard-topbar-pill, .dashboard-topbar-icon-btn, .more-sheet-panel, .avatar-dropdown-panel) {
     background: rgba(20, 20, 22, 0.92) !important;
   }
   :is(.dark, [data-theme="dark"]) :is(.boardly-top-nav-pill, .public-header-glass-bar) {
@@ -7379,34 +7436,73 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding-bottom: var(--sdn-page-pb) !important;
 }
 
-/* Docked student scroll viewport: clips page content strictly above the floating bottom nav safe-area tray */
+/* Docked student scroll viewport: full-height content scrolls freely behind the floating pill,
+   with bottom padding reserving pill height + offset + clearance so nothing is hidden behind it. */
 .student-scroll-viewport {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  scroll-padding-bottom: 48px;
+  scroll-padding-bottom: var(--sdn-page-pb);
 }
 
-/* Inside the docked viewport, the bottom tray already reserves --sdn-dock-safe-area below <main>,
-   so <main> adds comfortable inner breathing room below the last card/row/calendar date. */
+/* Reserve full floating bottom pill clearance inside .student-scroll-viewport (no solid tray bar) */
 .student-scroll-viewport .dashboard-main-scroll {
-  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-bottom: var(--sdn-page-pb) !important;
 }
 
-/* Dedicated non-overlapping bottom safe-area tray underneath the floating bottom navigation pill */
-.student-bottom-nav-tray {
-  height: var(--sdn-dock-safe-area);
-  min-height: var(--sdn-dock-safe-area);
-  background-color: var(--bg);
-  border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
-  position: relative;
-  z-index: 20;
-}
-
+/* Legacy safe-area tray disabled so no solid rectangular bar ever appears behind the floating pill */
+.student-bottom-nav-tray,
 .student-bottom-nav-tray--rewards {
-  background-color: var(--rw-bg, var(--bg));
+  display: none !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
-/* Dock wrapper: phone-first floating pill 12px from left/right, 12px above bottom + safe-area, 64px tall, fully rounded.
+/* Centered, fit-content transparent wrapper around the floating bottom pill (never full width) */
+.sdn-dock-wrap {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  transform: translate3d(-50%, 0, 0);
+  z-index: 1000;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-top: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+  overflow: visible;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sdn-dock-wrap::before,
+.sdn-dock-wrap::after {
+  content: none !important;
+  display: none !important;
+}
+
+body[data-modal-open="true"] .sdn-dock-wrap,
+body[data-chat-open="true"] .sdn-dock-wrap,
+body.modal-open .sdn-dock-wrap {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(-50%, 24px, 0) !important;
+}
+
+/* Dock pill: 64px tall, fully rounded, pointer-events: auto.
    Contains THREE SIBLINGS (.plate, .g, .tabs), never nested, so both .plate and .gi sample the page behind. */
 .sdn-dock {
   --pad: 6px;
@@ -7414,15 +7510,11 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   --th: 52px;
   --ic: 23px;
 
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  margin-inline: auto;
-  z-index: 1000;
+  position: relative;
+  z-index: 1;
   isolation: isolate;
 
-  width: auto;
+  width: min(520px, calc(100vw - 24px));
   max-width: 520px;
   height: 64px;
   padding: 0 var(--pad);
@@ -7452,7 +7544,6 @@ body[data-chat-open="true"] .sdn-dock,
 body.modal-open .sdn-dock {
   opacity: 0 !important;
   pointer-events: none !important;
-  transform: translate3d(0, 24px, 0) !important;
 }
 
 @media (min-width: 768px) {
@@ -7464,20 +7555,14 @@ body.modal-open .sdn-dock {
 }
 
 @media (min-width: 900px) {
-  .sdn-dock {
-    left: 50%;
-    right: auto;
+  .sdn-dock-wrap {
     bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-    width: min(520px, calc(100vw - 32px));
-    max-width: 520px;
-    margin-inline: 0;
-    transform: translate3d(-50%, 0, 0);
+    max-width: calc(100vw - 32px);
   }
 
-  body[data-modal-open="true"] .sdn-dock,
-  body[data-chat-open="true"] .sdn-dock,
-  body.modal-open .sdn-dock {
-    transform: translate3d(-50%, 24px, 0) !important;
+  .sdn-dock {
+    width: min(520px, calc(100vw - 32px));
+    max-width: 520px;
   }
 }
 
@@ -10454,10 +10539,19 @@ html.smooth-mode .pb-badge *,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background-color: color-mix(in srgb, var(--menu-bg) 84%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  backdrop-filter: blur(20px) saturate(180%);
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
   overflow: visible;
+}
+
+.stg-top-header > * {
+  pointer-events: auto;
 }
 
 .stg-top-header-title {
@@ -10894,8 +10988,6 @@ html.smooth-mode .stg-row,
   transition: none !important;
 }
 
-html.smooth-mode .stg-top-header,
-[data-smooth-mode="true"] .stg-top-header,
 html.smooth-mode .stg-sticky-preview,
 [data-smooth-mode="true"] .stg-sticky-preview {
   background-color: var(--menu-bg) !important;
@@ -11683,9 +11775,23 @@ button.section-chip:active:not(:disabled),
     0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
-/* Commons mobile sticky header, sticky tabs bar, and solid Back-to-top chip */
+/* Commons mobile sticky header wrapper: strictly transparent behind the floating header pill */
 .commons-sticky-header-wrap {
-  background-color: var(--bg, #121212);
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
+
+.commons-sticky-header-wrap::before,
+.commons-sticky-header-wrap::after {
+  content: none !important;
+  display: none !important;
 }
 
 .commons-top-header {
@@ -11701,17 +11807,24 @@ button.section-chip:active:not(:disabled),
   border-color: rgba(15, 16, 20, 0.09);
 }
 
-.commons-sticky-tabs-bar {
-  background-color: rgba(18, 18, 18, 0.96);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
-  backdrop-filter: blur(22px) saturate(150%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-}
-
+.commons-sticky-tabs-bar,
 .light .commons-sticky-tabs-bar,
 [data-theme="light"] .commons-sticky-tabs-bar {
-  background-color: rgba(246, 247, 249, 0.97);
-  border-bottom: 1px solid rgba(15, 16, 20, 0.08);
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
+
+.commons-sticky-tabs-bar::before,
+.commons-sticky-tabs-bar::after {
+  content: none !important;
+  display: none !important;
 }
 
 .dark .commons-tabs-search-pill,
@@ -14497,6 +14610,356 @@ html[dir="rtl"] select {
     stroke-dashoffset: 0 !important;
     transform: none !important;
   }
+}
+
+/* ==========================================================================
+   GLOBAL SCROLL CHROME HIDE / SHOW (GPU transform + opacity, 220ms ease)
+   Top headers slide up, bottom nav pills slide down on downward scroll;
+   both smoothly slide back in on upward scroll or at the top of the page.
+   ========================================================================== */
+[data-scroll-hide-top="true"],
+.dashboard-topbar-wrap,
+.commons-sticky-header-wrap,
+.commons-sticky-tabs-bar,
+.boardly-nav-shell:not(.boardly-nav-shell--open) {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease !important;
+  will-change: transform, opacity;
+}
+
+[data-scroll-hide-bottom="true"],
+.sdn-dock-wrap,
+[data-admin-bottom-nav="true"] {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease !important;
+  will-change: transform, opacity;
+}
+
+html[data-chrome-hidden="true"] [data-scroll-hide-top="true"],
+html[data-chrome-hidden="true"] .dashboard-topbar-wrap,
+html[data-chrome-hidden="true"] .commons-sticky-header-wrap,
+html[data-chrome-hidden="true"] .commons-sticky-tabs-bar,
+html[data-chrome-hidden="true"] .boardly-nav-shell:not(.boardly-nav-shell--open) {
+  transform: translate3d(0, calc(-100% - 28px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-chrome-hidden="true"] [data-scroll-hide-top="true"] *,
+html[data-chrome-hidden="true"] .dashboard-topbar-wrap *,
+html[data-chrome-hidden="true"] .commons-sticky-header-wrap *,
+html[data-chrome-hidden="true"] .commons-sticky-tabs-bar *,
+html[data-chrome-hidden="true"] .boardly-nav-shell:not(.boardly-nav-shell--open) * {
+  pointer-events: none !important;
+}
+
+/* Centered floating bottom nav wrappers preserve -50% X translation */
+html[data-chrome-hidden="true"] .sdn-dock-wrap,
+html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] {
+  transform: translate3d(-50%, calc(100% + 28px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"]:not(.sdn-dock-wrap):not([data-admin-bottom-nav="true"]) {
+  transform: translate3d(0, calc(100% + 28px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"] *,
+html[data-chrome-hidden="true"] .sdn-dock-wrap *,
+html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] * {
+  pointer-events: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-scroll-hide-top="true"],
+  [data-scroll-hide-bottom="true"],
+  .dashboard-topbar-wrap,
+  .commons-sticky-header-wrap,
+  .commons-sticky-tabs-bar,
+  .boardly-nav-shell:not(.boardly-nav-shell--open),
+  .sdn-dock-wrap,
+  [data-admin-bottom-nav="true"] {
+    transition: opacity 140ms ease !important;
+  }
+}
+
+/* ==========================================================================
+   BOARDLY FEED ACTION ROW — SUBJECT-THEMED MICRO-ANIMATIONS (GPU-ONLY)
+   Lightweight CSS transforms/opacity; particles unmount after ~1.05s.
+   ========================================================================== */
+.bfx-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: visible;
+}
+
+@keyframes bfxFloatBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.45) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(calc(-50% + var(--tx, 0px) * 0.45), calc(-50% + var(--ty, -36px) * 0.45), 0) scale(1.12) rotate(calc(var(--rot, 0deg) * 0.5));
+  }
+  75% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(-50% + var(--tx, 0px)), calc(-50% + var(--ty, -46px)), 0) scale(0.75) rotate(var(--rot, 0deg));
+  }
+}
+
+.bfx-particle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: bfxFloatBurst 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bfx-particle--symbol {
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+  color: #D71921;
+  text-shadow: 0 2px 8px rgba(215, 25, 33, 0.35);
+}
+
+.bfx-particle--heart {
+  font-size: 13px;
+  line-height: 1;
+  color: #D71921;
+  text-shadow: 0 2px 10px rgba(215, 25, 33, 0.45);
+}
+
+.bfx-particle--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  font-size: 11px;
+  line-height: 1;
+  color: #D71921;
+  letter-spacing: -0.02em;
+}
+
+.bfx-particle--bubble {
+  border-radius: 9999px;
+  border: 1.75px solid #D71921;
+  background: rgba(215, 25, 33, 0.14);
+}
+
+.bfx-particle--leaf {
+  width: 9px;
+  height: 9px;
+  border-radius: 0 90% 0 90%;
+  background: linear-gradient(135deg, #10B981, #D71921);
+  box-shadow: 0 1px 6px rgba(16, 185, 129, 0.35);
+}
+
+@keyframes bfxAtomOrbit {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -28px, 0) scale(0.45) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-50%, -44px, 0) scale(1.06) rotate(55deg);
+  }
+  80% {
+    opacity: 0.92;
+    transform: translate3d(-50%, -52px, 0) scale(0.98) rotate(220deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -58px, 0) scale(0.7) rotate(300deg);
+  }
+}
+
+.bfx-physics-atom {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: bfxAtomOrbit 980ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bfxWavePulse {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -18px, 0) scaleX(0.5);
+  }
+  30% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -22px, 0) scaleX(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -28px, 0) scaleX(1.28);
+  }
+}
+
+.bfx-physics-wave {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: bfxWavePulse 900ms ease-out forwards;
+}
+
+@keyframes bfxFlaskGlow {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -18px, 0) scale(0.55) rotate(-8deg);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(-50%, -32px, 0) scale(1.08) rotate(6deg);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -36px, 0) scale(1) rotate(-4deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -44px, 0) scale(0.78) rotate(0deg);
+  }
+}
+
+.bfx-chem-flask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: bfxFlaskGlow 960ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bfxDnaTwist {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -18px, 0) scale(0.5) rotateY(0deg);
+  }
+  24% {
+    opacity: 1;
+    transform: translate3d(-50%, -42px, 0) scale(1.08) rotateY(140deg);
+  }
+  78% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50px, 0) scale(1) rotateY(320deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -58px, 0) scale(0.75) rotateY(360deg);
+  }
+}
+
+.bfx-bio-dna {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: bfxDnaTwist 980ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bfxIconPop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  70% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.bfx-pop {
+  animation: bfxIconPop 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes bfxCommentPop {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+  38% {
+    transform: scale(1.22) translateY(-2px) rotate(-6deg);
+  }
+  72% {
+    transform: scale(0.96) translateY(0) rotate(3deg);
+  }
+  100% {
+    transform: scale(1) translateY(0) rotate(0deg);
+  }
+}
+
+.bfx-comment-pop {
+  animation: bfxCommentPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes bfxShareGlide {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  42% {
+    transform: translate3d(4px, -4px, 0) scale(1.16) rotate(-8deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.bfx-share-glide {
+  animation: bfxShareGlide 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bfxBookmarkBounce {
+  0% {
+    transform: scale(1) translateY(0);
+  }
+  32% {
+    transform: scale(0.86, 1.18) translateY(-3px);
+  }
+  66% {
+    transform: scale(1.14, 0.92) translateY(1px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.bfx-bookmark-bounce {
+  animation: bfxBookmarkBounce 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bfx-layer {
+    display: none !important;
+  }
+  .bfx-pop,
+  .bfx-comment-pop,
+  .bfx-share-glide,
+  .bfx-bookmark-bounce {
+    animation-duration: 180ms !important;
+  }
+}
+
+html.smooth-mode .bfx-layer,
+[data-smooth-mode="true"] .bfx-layer {
+  display: none !important;
 }
 
 

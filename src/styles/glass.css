@@ -245,13 +245,33 @@ html.ui-glass[data-theme="light"] [data-student-page="arena"] .glass-row {
    A2 — BACKDROP-FILTER ONLY ON FIXED LAYERS (TOP BAR, BOTTOM NAV, SHEETS, TOAST)
    Blur 16-20px on mobile (never 24+), never on scrolling list items
    ========================================================================== */
+/* Top header & bottom nav wrappers stay strictly transparent in glass mode (no full-width bar) */
+html.ui-glass .dashboard-topbar-wrap,
+html.ui-glass .sdn-dock-wrap,
+html.ui-glass [data-admin-bottom-nav="true"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html.ui-glass .dashboard-topbar-wrap::before,
+html.ui-glass .dashboard-topbar-wrap::after,
+html.ui-glass .sdn-dock-wrap::before,
+html.ui-glass .sdn-dock-wrap::after {
+  content: none !important;
+  display: none !important;
+}
+
 html.ui-glass [data-student-shell="true"] .dashboard-glass-bar,
+html.ui-glass .dashboard-topbar-pill,
+html.ui-glass .dashboard-topbar-icon-btn,
 html.ui-glass [data-student-page="commons"] > header,
 html.ui-glass [data-student-page="commons"] .commons-top-header,
-html.ui-glass [data-student-page="store"] > header,
-html.ui-glass [data-student-page="settings"] .stg-top-header,
 html.ui-glass [data-student-page="settings"] .fsm-search-pill,
-html.ui-glass [data-admin-shell="true"] > header,
 html.ui-glass [data-admin-shell="true"] > aside,
 html.ui-glass .sdn-dock .plate,
 html.ui-glass [data-admin-bottom-nav="true"] > nav,
@@ -269,12 +289,11 @@ html.ui-glass [data-admin-page="payments"] [role="status"].fixed {
 }
 
 html.ui-glass[data-theme="light"] [data-student-shell="true"] .dashboard-glass-bar,
+html.ui-glass[data-theme="light"] .dashboard-topbar-pill,
+html.ui-glass[data-theme="light"] .dashboard-topbar-icon-btn,
 html.ui-glass[data-theme="light"] [data-student-page="commons"] > header,
 html.ui-glass[data-theme="light"] [data-student-page="commons"] .commons-top-header,
-html.ui-glass[data-theme="light"] [data-student-page="store"] > header,
-html.ui-glass[data-theme="light"] [data-student-page="settings"] .stg-top-header,
 html.ui-glass[data-theme="light"] [data-student-page="settings"] .fsm-search-pill,
-html.ui-glass[data-theme="light"] [data-admin-shell="true"] > header,
 html.ui-glass[data-theme="light"] [data-admin-shell="true"] > aside,
 html.ui-glass[data-theme="light"] .sdn-dock .plate,
 html.ui-glass[data-theme="light"] [data-admin-bottom-nav="true"] > nav,
@@ -878,18 +897,25 @@ html.ui-glass [data-student-page="commons"] .commons-top-header {
 }
 
 html.ui-glass [data-student-page="commons"] .commons-sticky-header-wrap {
-  background-color: var(--bg, #070709) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-html.ui-glass [data-student-page="commons"] .commons-sticky-tabs-bar {
-  background-color: rgba(7, 7, 9, 0.96) !important;
-  backdrop-filter: blur(22px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
-  border-bottom: 1px solid var(--edge) !important;
-}
-
+html.ui-glass [data-student-page="commons"] .commons-sticky-tabs-bar,
 html.ui-glass[data-theme="light"] [data-student-page="commons"] .commons-sticky-tabs-bar {
-  background-color: rgba(246, 247, 249, 0.97) !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: none !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
 }
 
 html.ui-glass [data-student-page="commons"] > header > div:last-child,

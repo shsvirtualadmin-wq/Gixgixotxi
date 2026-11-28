@@ -1058,6 +1058,86 @@ function countWords(text) {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
+// ─── Commons Search AI Mentor (POST { question, subject } -> { answer }) ────
+
+export async function handleCommonsMentorQuestion(request, env) {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  if (request.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed.' }, 405);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const question = String(body?.question || '').trim().slice(0, 600);
+  const subject = String(body?.subject || 'General').trim().slice(0, 80) || 'General';
+  if (!question) {
+    return jsonResponse({ error: 'Question is required.' }, 400);
+  }
+
+  const apiKey = resolveGeminiApiKey(env);
+  if (!apiKey) {
+    return jsonResponse(
+      { error: 'AI Mentor is currently unavailable.', code: 'MISSING_GEMINI_API_KEY' },
+      503
+    );
+  }
+
+  const systemPrompt =
+    `You are Boardly AI Mentor, a clear, concise academic tutor for Pakistani Class 9-12, FSC, O/A Level, and university entry-test students (MDCAT, ECAT, NUST NET, FAST, GIKI, LUMS).\n` +
+    `Subject context: ${subject}.\n` +
+    `Answer the student's question accurately in 2 to 5 crisp sentences. Use clean LaTeX ($...$) for formulas when helpful. Be direct—do not add greetings, filler, or follow-up questions.`;
+
+  const primaryModel = String(env?.GEMINI_MODEL || aiConfig?.DEFAULT_MODEL || 'gemini-2.5-flash').trim();
+  const modelsToTry = Array.from(new Set([primaryModel, 'gemini-2.5-flash', 'gemini-2.0-flash']));
+
+  for (const model of modelsToTry) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+            'User-Agent': 'aistudio-build',
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: question }] }],
+            generationConfig: {
+              temperature: 0.25,
+              maxOutputTokens: 512,
+            },
+          }),
+        },
+        16_000
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const answer = parts
+        .filter((p) => p && typeof p.text === 'string')
+        .map((p) => p.text)
+        .join('')
+        .trim();
+      if (answer) {
+        return jsonResponse({ answer, subject, model });
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return jsonResponse({ error: 'Could not reach AI Mentor right now.' }, 502);
+}
+
 // ─── Main Request Handler (Shared by Cloudflare Pages Function & Vite Dev) ───
 
 export async function handleAiMentorsRequest(request, env) {

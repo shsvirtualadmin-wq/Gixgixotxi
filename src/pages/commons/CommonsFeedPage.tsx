@@ -30,7 +30,17 @@ import {
   deleteCommonsPost,
   sortCommonsPosts,
   fetchCommonsPostById,
+  fetchUserSavedPosts,
 } from '@/services/commonsService';
+import {
+  AiMentorFeedRow,
+  isAiMentorRowDismissedForSession,
+} from '@/components/commons/AiMentorFeedRow';
+import {
+  detectPostSubject,
+  normalizeFilterToSubjectTheme,
+  type PostSubjectTheme,
+} from '@/utils/subjectDetector';
 import { getCachedFollowingIds, getFollowingIds } from '@/services/followService';
 import type { CommonsPost, CommonsPostType } from '@/types/commons';
 import { Link, useSearchParams, useLocation, useParams, useNavigate } from 'react-router-dom';
@@ -44,8 +54,32 @@ import { useAdsConfig } from '@/services/adsConfigService';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getPageScrollY, scrollPageToTop, subscribePageScroll } from '@/utils/scrollContainer';
 
-// Per-tab feed keys for isolated All / Trending / Following state
-type FeedTabKey = 'all' | 'trending' | 'following';
+// Per-tab feed keys for isolated All / Trending / Following / Saved state
+type FeedTabKey = 'all' | 'trending' | 'following' | 'saved';
+
+function inferDominantFeedSubject(
+  filterSlug: string,
+  recentPosts: CommonsPost[]
+): PostSubjectTheme {
+  const fromFilter = normalizeFilterToSubjectTheme(filterSlug);
+  if (fromFilter !== 'unknown') return fromFilter;
+  const counts = new Map<PostSubjectTheme, number>();
+  for (const p of recentPosts) {
+    const subj = detectPostSubject(p);
+    if (subj !== 'unknown') {
+      counts.set(subj, (counts.get(subj) || 0) + 1);
+    }
+  }
+  let best: PostSubjectTheme = 'unknown';
+  let bestCount = 0;
+  counts.forEach((c, k) => {
+    if (c > bestCount) {
+      best = k;
+      bestCount = c;
+    }
+  });
+  return best;
+}
 
 function rankTrendingPosts(list: CommonsPost[]): CommonsPost[] {
   if (list.length <= 1) return [...list];
@@ -109,12 +143,14 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
   const isGuestOrAnon = Boolean(!user || isGuest || user.uid.startsWith('guest_'));
 
-  // Derive URL Feed Tab ("all" | "trending" | "following") and keep synchronous state so tab switches happen in the same render
+  // Derive URL Feed Tab ("all" | "trending" | "following" | "saved") and keep synchronous state so tab switches happen in the same render
   const urlFeedTab: FeedTabKey =
     location.pathname.endsWith('/trending') || searchParams.get('tab') === 'trending'
       ? 'trending'
       : location.pathname.endsWith('/following') || searchParams.get('tab') === 'following'
       ? 'following'
+      : location.pathname.endsWith('/saved') || searchParams.get('tab') === 'saved'
+      ? 'saved'
       : 'all';
 
   const [feedTab, setFeedTabState] = useState<FeedTabKey>(urlFeedTab);
@@ -195,7 +231,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       });
     }
   }, []);
-  const feedTabIndex = feedTab === 'all' ? 0 : feedTab === 'trending' ? 1 : 2;
+  const feedTabIndex =
+    feedTab === 'all' ? 0 : feedTab === 'trending' ? 1 : feedTab === 'following' ? 2 : 3;
+  const [aiMentorRowDismissed, setAiMentorRowDismissed] = useState<boolean>(() =>
+    isAiMentorRowDismissedForSession()
+  );
 
   // Synchronous cache for user's following list so Following tab can decide immediately before any query
   const [followingIds, setFollowingIds] = useState<string[] | null>(() => {
@@ -245,6 +285,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       all: allSeed,
       trending: trendingSeed,
       following: [],
+      saved: [],
     };
   });
 
@@ -252,36 +293,42 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     all: !initialAllCached || initialAllCached.posts.length === 0,
     trending: !initialAllCached || initialAllCached.posts.length === 0,
     following: !isGuestOrAnon && followingIds === null,
+    saved: false,
   }));
 
   const [loadedByTab, setLoadedByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
     all: Boolean(initialAllCached && initialAllCached.posts.length > 0),
     trending: Boolean(initialAllCached && initialAllCached.posts.length > 0),
     following: isGuestOrAnon || (followingIds !== null && followingIds.length === 0),
+    saved: isGuestOrAnon,
   }));
 
   const [loadErrorByTab, setLoadErrorByTab] = useState<Record<FeedTabKey, string | null>>({
     all: null,
     trending: null,
     following: null,
+    saved: null,
   });
 
   const [hasMoreByTab, setHasMoreByTab] = useState<Record<FeedTabKey, boolean>>(() => ({
     all: Boolean(initialAllCached?.hasMore),
     trending: Boolean(initialAllCached?.hasMore),
     following: false,
+    saved: false,
   }));
 
   const [lastDocByTab, setLastDocByTab] = useState<Record<FeedTabKey, any>>(() => ({
     all: initialAllCached?.lastDoc ?? null,
     trending: initialAllCached?.lastDoc ?? null,
     following: null,
+    saved: null,
   }));
 
   const [loadingMoreByTab, setLoadingMoreByTab] = useState<Record<FeedTabKey, boolean>>({
     all: false,
     trending: false,
     following: false,
+    saved: false,
   });
 
   const [backendMode, setBackendMode] = useState<'cloudflare-d1-r2' | 'preview-demo' | null>(
@@ -295,6 +342,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     all: 0,
     trending: 0,
     following: 0,
+    saved: 0,
   });
 
   // Modals & Composer Config
@@ -367,6 +415,43 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   const loadPosts = useCallback(
     async (forceLoadingState = false, tabToLoad: FeedTabKey = feedTab) => {
       const reqId = ++requestIdByTabRef.current[tabToLoad];
+
+      // 0. SAVED TAB: Load bookmarked posts from D1 post_saves
+      if (tabToLoad === 'saved') {
+        if (isGuestOrAnon || !user?.uid) {
+          setPostsByTab((prev) => ({ ...prev, saved: [] }));
+          setLoadingByTab((prev) => ({ ...prev, saved: false }));
+          setLoadedByTab((prev) => ({ ...prev, saved: true }));
+          setHasMoreByTab((prev) => ({ ...prev, saved: false }));
+          setLastDocByTab((prev) => ({ ...prev, saved: null }));
+          setLoadErrorByTab((prev) => ({ ...prev, saved: null }));
+          return;
+        }
+        setLoadingByTab((prev) => ({ ...prev, saved: true }));
+        setLoadErrorByTab((prev) => ({ ...prev, saved: null }));
+        try {
+          const savedList = await fetchUserSavedPosts(user.uid);
+          if (requestIdByTabRef.current.saved !== reqId) return;
+          const hydratedSaved = savedList.map((p) => ({
+            ...p,
+            savedByMe: true,
+          }));
+          setPostsByTab((prev) => ({ ...prev, saved: hydratedSaved }));
+          setHasMoreByTab((prev) => ({ ...prev, saved: false }));
+          setLastDocByTab((prev) => ({ ...prev, saved: null }));
+          setLoadedByTab((prev) => ({ ...prev, saved: true }));
+        } catch (err: unknown) {
+          if (requestIdByTabRef.current.saved !== reqId) return;
+          const msg = err instanceof Error ? err.message : 'Could not load saved posts';
+          setLoadErrorByTab((prev) => ({ ...prev, saved: msg }));
+        } finally {
+          if (requestIdByTabRef.current.saved === reqId) {
+            setLoadingByTab((prev) => ({ ...prev, saved: false }));
+            setLoadedByTab((prev) => ({ ...prev, saved: true }));
+          }
+        }
+        return;
+      }
 
       // 1. FOLLOWING TAB: Decide from the user's following list BEFORE running any feed query
       if (tabToLoad === 'following') {
@@ -494,7 +579,6 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       setLoadErrorByTab((prev) => ({ ...prev, [tabToLoad]: null }));
 
       try {
-        const isFiltered = subjectFilter !== 'all' || classFilter !== 'all';
         const [targetPost, res] = await Promise.all([
           targetPostId && tabToLoad === 'all'
             ? fetchCommonsPostById(targetPostId)
@@ -503,7 +587,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             feedTab: tabToLoad,
             sortBy: tabToLoad === 'trending' ? 'trending' : 'newest',
             subject: subjectFilter !== 'all' ? subjectFilter : undefined,
-            pageSize: isFiltered || tabToLoad === 'trending' ? 40 : 15,
+            pageSize: 20,
             currentUid: user?.uid,
           }),
         ]);
@@ -555,7 +639,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         }
       }
     },
-    [feedTab, isGuestOrAnon, user?.uid, targetPostId, subjectFilter, classFilter]
+    [feedTab, isGuestOrAnon, user?.uid, targetPostId, subjectFilter]
   );
 
   useEffect(() => {
@@ -578,6 +662,9 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     if (activeTab === 'following' && (!followingIds || followingIds.length === 0)) {
       return;
     }
+    if (activeTab === 'saved') {
+      return;
+    }
     const reqId = requestIdByTabRef.current[activeTab];
     setLoadingMoreByTab((prev) => ({ ...prev, [activeTab]: true }));
     try {
@@ -587,7 +674,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         followingUids: activeTab === 'following' ? followingIds || [] : undefined,
         subject: subjectFilter !== 'all' ? subjectFilter : undefined,
         lastDoc: currentLastDoc,
-        pageSize: activeTab === 'following' ? 20 : 15,
+        pageSize: 20,
         currentUid: user?.uid,
       });
       if (requestIdByTabRef.current[activeTab] !== reqId) return;
@@ -794,6 +881,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           all: prev.all.filter((p) => p.id !== postId),
           trending: prev.trending.filter((p) => p.id !== postId),
           following: prev.following.filter((p) => p.id !== postId),
+          saved: prev.saved.filter((p) => p.id !== postId),
         }));
       } catch (err: unknown) {
         const msg =
@@ -847,9 +935,10 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       {/* ── Floating Glass Top Bar: "Commons", Search, Material Library, Guidelines, Refresh ── */}
       <div
         ref={stickyHeaderWrapRef}
-        className="commons-sticky-header-wrap sticky top-0 z-40 w-full max-w-full pt-2 pb-1.5"
+        data-scroll-hide-top="true"
+        className="commons-sticky-header-wrap sticky top-0 z-40 w-full max-w-full pt-2 pb-1.5 pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none"
       >
-        <header className="commons-top-header glass glass-card allow-backdrop-blur rounded-[30px] px-4 sm:px-5 py-3 flex items-center justify-between gap-2.5 w-full max-w-full min-w-0 box-border overflow-x-clip transition-colors">
+        <header className="commons-top-header glass glass-card allow-backdrop-blur rounded-[30px] px-4 sm:px-5 py-3 flex items-center justify-between gap-2.5 w-full max-w-full min-w-0 box-border overflow-x-clip transition-colors pointer-events-auto">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span
@@ -1094,22 +1183,23 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         </select>
       </div>
 
-      {/* ── Segmented Control in a Glass Track: "All", "Trending", and "Following" ── */}
+      {/* ── Segmented Control in a Floating Glass Track: "All", "Trending", "Following", "Saved" ── */}
       <div
         data-commons-tabs-bar="true"
+        data-scroll-hide-top="true"
         style={{ top: 'var(--commons-header-h, 76px)' }}
-        className="commons-sticky-tabs-bar sticky z-30 w-full max-w-full py-1.5 flex items-center justify-between gap-2 min-w-0 box-border"
+        className="commons-sticky-tabs-bar sticky z-30 w-full max-w-full py-1.5 flex items-center justify-between gap-2 min-w-0 box-border bg-transparent border-0 shadow-none backdrop-blur-none pointer-events-none"
       >
         <div
           role="tablist"
           aria-label={t('commons.title')}
-          className="ios-seg-track flex-1 grid grid-cols-3 items-center"
+          className="ios-seg-track pointer-events-auto flex-1 grid grid-cols-4 items-center"
         >
           <div
             aria-hidden="true"
             className="ios-seg-thumb"
             style={{
-              width: 'calc((100% - 8px) / 3)',
+              width: 'calc((100% - 8px) / 4)',
               left: isRtl ? 'auto' : '4px',
               right: isRtl ? '4px' : 'auto',
               transform: `translate3d(${isRtl ? -feedTabIndex * 100 : feedTabIndex * 100}%, 0, 0)`,
@@ -1156,11 +1246,24 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           >
             {t('common.following')}
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={feedTab === 'saved'}
+            onClick={() => {
+              if (feedTab !== 'saved') triggerSegStretch();
+              setFeedTab('saved');
+            }}
+            className={`ios-seg-btn ${feedTab === 'saved' ? 'is-active' : ''}`}
+          >
+            {t('commons.bookmarked') || 'Saved'}
+          </button>
         </div>
 
         <Link
           to="/search"
-          className="commons-tabs-search-pill px-3.5 min-h-[44px] rounded-full glass-pill inline-flex items-center justify-center text-xs text-muted hover:text-primary font-semibold transition-colors shrink-0"
+          className="commons-tabs-search-pill pointer-events-auto px-3.5 min-h-[44px] rounded-full glass-pill inline-flex items-center justify-center text-xs text-muted hover:text-primary font-semibold transition-colors shrink-0"
         >
           {t('common.search')} {isRtl ? '←' : '→'}
         </Link>
@@ -1193,7 +1296,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           <div className="p-10 text-center rounded-2xl border border-border bg-surface space-y-3 shadow-xs">
             <BookOpen size={32} className="mx-auto text-muted" />
             <h3 className="text-sm font-bold text-primary">
-              {feedTab === 'following'
+              {feedTab === 'saved'
+                ? isGuestOrAnon
+                  ? 'Sign in to view your saved posts'
+                  : 'No saved posts yet'
+                : feedTab === 'following'
                 ? isGuestOrAnon
                   ? t('commons.signInToFollowTitle')
                   : !followingIds || followingIds.length === 0
@@ -1204,7 +1311,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 : t('commons.emptyTitle')}
             </h3>
             <p className="text-xs text-muted max-w-sm mx-auto leading-relaxed">
-              {feedTab === 'following'
+              {feedTab === 'saved'
+                ? isGuestOrAnon
+                  ? 'Bookmark study notes, past papers, and explanations to revisit them anytime.'
+                  : 'Tap the bookmark icon on any post in Commons to save it here.'
+                : feedTab === 'following'
                 ? isGuestOrAnon
                   ? t('commons.signInToFollowDesc')
                   : !followingIds || followingIds.length === 0
@@ -1215,7 +1326,26 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 : t('commons.emptyDesc')}
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">
-              {feedTab === 'following' ? (
+              {feedTab === 'saved' ? (
+                isGuestOrAnon ? (
+                  <button
+                    type="button"
+                    onClick={() => requireAuth('view your saved posts')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-accent text-on-accent hover:opacity-90 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <span>{t('nav.signIn')}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setFeedTab('all')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-accent text-on-accent hover:opacity-90 transition-colors cursor-pointer shadow-xs"
+                  >
+                    <Compass size={14} />
+                    <span>{t('commons.exploreAllPosts')}</span>
+                  </button>
+                )
+              ) : feedTab === 'following' ? (
                 isGuestOrAnon ? (
                   <button
                     type="button"
@@ -1279,27 +1409,46 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             </div>
           </div>
         ) : (
-          /* Real Firestore posts (mounted in chunks of 20) */
-          visibleDisplayedPosts.map((post, postIdx) => (
-            <Fragment key={post.id}>
-              <CommonsPostCard
-                post={post}
-                currentUserId={user?.uid}
-                isAdmin={isAdmin}
-                onOpenComments={handleOpenComments}
-                onOpenReport={handleOpenReport}
-                onDeletePost={handleDeletePost}
-                onAuthorClick={handleAuthorClick}
-              />
-              {(postIdx + 1) % commonsFeedEveryN === 0 && (
-                <AdSlot
-                  slotId="commons_feed"
-                  instanceKey={`commons-${postIdx}`}
-                  wrapperClassName="my-5 sm:my-6"
+          /* Real posts (paginated 20 at a time) + contextual AI Mentors row every 5 posts (starting after post 4) */
+          visibleDisplayedPosts.map((post, postIdx) => {
+            const showAiMentorRow =
+              !aiMentorRowDismissed &&
+              (postIdx === 3 || (postIdx > 3 && (postIdx - 3) % 5 === 0));
+            const aiInsertionIndex = showAiMentorRow ? Math.floor((postIdx - 3) / 5) : 0;
+            const feedSubjectForRow = showAiMentorRow
+              ? inferDominantFeedSubject(
+                  subjectFilter,
+                  visibleDisplayedPosts.slice(Math.max(0, postIdx - 4), postIdx + 1)
+                )
+              : 'unknown';
+            return (
+              <Fragment key={post.id}>
+                <CommonsPostCard
+                  post={post}
+                  currentUserId={user?.uid}
+                  isAdmin={isAdmin}
+                  onOpenComments={handleOpenComments}
+                  onOpenReport={handleOpenReport}
+                  onDeletePost={handleDeletePost}
+                  onAuthorClick={handleAuthorClick}
                 />
-              )}
-            </Fragment>
-          ))
+                {showAiMentorRow && (
+                  <AiMentorFeedRow
+                    insertionIndex={aiInsertionIndex}
+                    feedSubject={feedSubjectForRow}
+                    onDismiss={() => setAiMentorRowDismissed(true)}
+                  />
+                )}
+                {(postIdx + 1) % commonsFeedEveryN === 0 && (
+                  <AdSlot
+                    slotId="commons_feed"
+                    instanceKey={`commons-${postIdx}`}
+                    wrapperClassName="my-5 sm:my-6"
+                  />
+                )}
+              </Fragment>
+            );
+          })
         )}
 
         {/* Infinite Scroll Sentinel */}

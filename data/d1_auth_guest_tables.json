@@ -2496,7 +2496,19 @@
       "updated_at": 1795865170235
     }
   ],
-  "user_koban_style": [],
+  "user_koban_style": [
+    {
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "design": "chip",
+      "main_color": "#ffc93f",
+      "accent_color": "#e11d2e",
+      "glow_color": "#ff8a1f",
+      "glow": 80,
+      "motion": "subtle",
+      "sparkle": 1,
+      "updated_at": 1795892491925
+    }
+  ],
   "user_pro_badge": [
     {
       "user_id": "test_plus_uid_1",
@@ -2879,7 +2891,21 @@
     }
   ],
   "passkeys": [],
-  "sessions": [],
+  "sessions": [
+    {
+      "id": "sess_1795892491310_1117fe640139",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795892491310,
+      "last_seen_at": 1795893091460,
+      "revoked_at": null
+    }
+  ],
   "security_events": [],
   "device_account_sessions": [
     {
@@ -3738,6 +3764,17 @@
       "created_at": 1795539600000,
       "last_used_at": 1795539600000,
       "expires_at": 1798131600000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_RAOvLRE-hx070-xX",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "ed7c331dc817947fb64c0fd1cdae24edd2c26d3831a97c55897736cfd18f6784",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795892491921,
+      "last_used_at": 1795892491921,
+      "expires_at": 1798484491921,
       "revoked_at": null
     }
   ]

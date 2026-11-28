@@ -417,7 +417,10 @@ export const MaterialLibraryPage: React.FC = () => {
 
       <div className="relative z-10 max-w-5xl mx-auto px-3.5 sm:px-6 pt-3 pb-16 space-y-4">
         {/* 1. FLOATING GLASS TOP BAR: back, "Material", koban chip, avatar (Never overflows) */}
-        <header className="boardly-glass-pill sticky top-3 z-30 h-14 px-2.5 flex items-center justify-between gap-2">
+        <header
+          data-scroll-hide-top="true"
+          className="boardly-glass-pill sticky top-3 z-30 h-14 px-2.5 flex items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"

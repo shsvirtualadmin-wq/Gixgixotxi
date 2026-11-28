@@ -78,6 +78,7 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
     <header
       role="banner"
       aria-label="Page Header Navigation"
+      data-scroll-hide-top="true"
       className="boardly-top-nav-pill public-header-glass-bar dark-surface-preserve"
     >
       {/* Left: Back Arrow Button + Title */}

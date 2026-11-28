@@ -1123,42 +1123,45 @@ export const StorePage: React.FC<StorePageProps> = ({
           document.body
         )}
 
-      {/* Sticky Top Store Header */}
-      <header className="sticky top-0 z-30 glass-header border-b border-[var(--border)]">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Floating Top Store Header (transparent wrapper, floating pills only) */}
+      <header
+        data-scroll-hide-top="true"
+        className="sticky top-0 z-30 bg-transparent border-0 shadow-none backdrop-blur-none pointer-events-none pt-2 pb-1"
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center justify-between gap-2">
+          <div className="dashboard-topbar-pill allow-backdrop-blur pointer-events-auto flex items-center gap-2 min-w-0 h-11 pl-1.5 pr-3.5 rounded-full">
             <button
               type="button"
               onClick={() => navigateToParentRoute(navigate, location.pathname, { fallbackHome: '/dashboard' })}
               aria-label={t('common.back')}
-              className="w-9 h-9 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] flex items-center justify-center transition-colors shrink-0"
+              className="w-8 h-8 rounded-full hover:bg-black/5 dark:hover:bg-white/10 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 rtl-mirror" />
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <ShoppingBag className="w-4 h-4 text-[#E11D2A] shrink-0" />
-                <h1 className="text-sm sm:text-lg font-black tracking-tight truncate">
+                <h1 className="text-sm sm:text-base font-black tracking-tight truncate">
                   {t('store.title')}
                 </h1>
               </div>
-              <p className="text-[10px] sm:text-xs text-[var(--text-muted)] hidden sm:block truncate">
+              <p className="text-[10px] text-[var(--text-muted)] hidden md:block truncate leading-tight">
                 {t('store.subtitle')}
               </p>
             </div>
           </div>
 
           {/* Right Header Controls: SuperAdmin badge, Live Wallet Balance + "+", Theme Toggle */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 pointer-events-auto">
             {isSuperAdmin && (
-              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-500/15 border border-emerald-600/30 text-emerald-700 dark:text-emerald-400 text-[11px] font-black">
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 h-10 rounded-full dashboard-topbar-pill allow-backdrop-blur text-emerald-700 dark:text-emerald-400 text-[11px] font-black">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>SUPER ADMIN</span>
               </div>
             )}
 
             {/* Live Koban Wallet Balance with "+" button */}
-            <div className="h-9 ps-2.5 pe-1 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border)] flex items-center gap-1.5">
+            <div className="h-10 ps-3 pe-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur flex items-center gap-1.5">
               <KobanIcon size={16} />
               <span className="text-xs sm:text-sm font-black tabular-nums ltr-nums text-[var(--text-primary)] inline-flex items-center">
                 {!balanceLoaded || kobanBalance === null ? (
@@ -1175,7 +1178,7 @@ export const StorePage: React.FC<StorePageProps> = ({
                 }}
                 aria-label={t('store.getMoreKobans')}
                 title={t('kobans.getKobans')}
-                className="w-7 h-7 rounded-lg bg-[#E11D2A] hover:bg-[#c81824] text-white flex items-center justify-center transition-colors ms-0.5"
+                className="w-7 h-7 rounded-full bg-[#E11D2A] hover:bg-[#c81824] text-white flex items-center justify-center transition-colors ms-0.5 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.75]" />
               </button>
@@ -1186,7 +1189,7 @@ export const StorePage: React.FC<StorePageProps> = ({
               onClick={toggleTheme}
               aria-label={t('settings.theme')}
               title={t('settings.theme')}
-              className="w-9 h-9 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--border)] border border-[var(--border)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+              className="dashboard-topbar-icon-btn allow-backdrop-blur w-10 h-10 rounded-full flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
             >
               {isDark ? (
                 <Sun className="w-4 h-4 text-amber-400" />
@@ -1762,15 +1765,16 @@ export const StorePage: React.FC<StorePageProps> = ({
               </div>
             </div>
 
-            {/* Sticky Horizontally Scrollable Category Chips with Fade Edges */}
-            <div className="sticky top-14 sm:top-16 z-20 -mx-3 sm:mx-0 px-3 sm:px-0 py-2 bg-[var(--bg-primary)]/90 backdrop-blur-md border-b border-[var(--border)]">
+            {/* Sticky Horizontally Scrollable Category Chips (transparent wrapper) */}
+            <div
+              data-scroll-hide-top="true"
+              className="sticky top-14 sm:top-16 z-20 -mx-3 sm:mx-0 px-3 sm:px-0 py-1.5 bg-transparent border-0 shadow-none backdrop-blur-none pointer-events-none"
+            >
               <div className="relative">
-                {/* Left fade edge */}
-                <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-4 bg-gradient-to-r from-[var(--bg-primary)] to-transparent z-10 sm:hidden" />
-                {/* Right fade edge */}
-                <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-6 bg-gradient-to-l from-[var(--bg-primary)] to-transparent z-10 sm:hidden" />
-
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth pr-4">
+                <div
+                  data-ignore-chrome-scroll="true"
+                  className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth pr-4"
+                >
                   {tabs.map((tab) => {
                     const active = activeTab === tab.id;
                     return (

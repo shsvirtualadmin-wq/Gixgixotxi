@@ -1135,21 +1135,22 @@ export const BottomNav = memo(function BottomNav({
   return createPortal(
     <div
       data-admin-bottom-nav="true"
+      data-scroll-hide-bottom="true"
       data-admin-glass-portal={glassEnabled ? '1' : '0'}
       style={{ zIndex: 90 }}
-      onClick={(e) => e.stopPropagation()}
-      onTouchStart={(e) => e.stopPropagation()}
-      onTouchEnd={(e) => e.stopPropagation()}
-      className="md:hidden fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] inset-x-0 mx-auto w-[calc(100%-20px)] max-w-[460px] z-[90] pointer-events-auto"
+      className="md:hidden fixed bottom-[calc(12px+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 w-fit max-w-[calc(100vw-20px)] inline-flex items-center justify-center z-[90] bg-transparent border-0 shadow-none backdrop-blur-none pointer-events-none"
       aria-label="Admin Navigation Bar"
     >
       <nav
         role="tablist"
         data-scrolling={isScrolling ? '1' : '0'}
+        onClick={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
         className={
           glassEnabled
-            ? 'ag-bottom-nav rounded-[30px] p-1.5 flex items-center justify-between select-none relative h-[64px] pointer-events-auto'
-            : 'rounded-[32px] glass dashboard-glass-bar allow-backdrop-blur border p-1.5 flex items-center justify-between select-none relative h-[62px] pointer-events-auto'
+            ? 'ag-bottom-nav w-[min(460px,calc(100vw-20px))] rounded-[30px] p-1.5 flex items-center justify-between select-none relative h-[64px] pointer-events-auto'
+            : 'w-[min(460px,calc(100vw-20px))] rounded-[32px] glass dashboard-glass-bar allow-backdrop-blur border p-1.5 flex items-center justify-between select-none relative h-[62px] pointer-events-auto'
         }
       >
         {/* Single absolutely positioned red sliding pill (animates ONLY transform & opacity) */}

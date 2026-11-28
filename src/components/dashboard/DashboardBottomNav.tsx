@@ -733,139 +733,151 @@ function DashboardBottomNavComponent() {
     [isAuthenticated, requireAuth, navigate]
   );
 
-  // Dock wrapper (position: fixed, no filter) contains THREE SIBLINGS, never nested:
+  // Centered, fit-content transparent wrapper (pointer-events: none) holds the floating .sdn-dock pill (pointer-events: auto).
+  // Inside .sdn-dock, THREE SIBLINGS remain never nested:
   // (a) .plate (static blur layer)  (b) .g > .gi (GPU translate3d bubble, zero blur)  (c) .tabs
   const navBarElement = (
-    <nav
-      ref={dockRef}
-      data-bottom-nav-container="true"
-      role="tablist"
-      aria-label="Student Dashboard Navigation"
-      inert={shouldHideBottomNav ? ('' as unknown as boolean) : undefined}
+    <div
+      data-bottom-nav-wrapper="true"
+      data-scroll-hide-bottom="true"
       aria-hidden={shouldHideBottomNav}
       hidden={shouldHideBottomNav}
-      style={
-        shouldHideBottomNav
-          ? { display: 'none' }
-          : ({ '--slot-w': `${slotWidth}px` } as React.CSSProperties)
-      }
-      onClick={handleDockClick}
-      onMouseDown={stopNavPropagation}
-      onTouchStart={stopNavPropagation}
-      onTouchEnd={stopNavPropagation}
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={finishPointerInteraction}
-      onPointerCancel={finishPointerInteraction}
-      className={`sdn-dock ${isPressed || isDragging ? 'is-pressed' : ''} ${
-        lowEndDevice || isSmoothMode ? 'low-fx' : ''
-      } ${
-        shouldHideBottomNav ? 'pointer-events-none invisible hidden' : 'pointer-events-auto'
+      style={shouldHideBottomNav ? { display: 'none' } : undefined}
+      className={`sdn-dock-wrap pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none ${
+        shouldHideBottomNav ? 'invisible hidden' : ''
       }`}
     >
-      {/* (a) .plate: static blur layer behind the bubble — never animates or re-composites */}
-      <div className="plate dark-surface-preserve" aria-hidden="true" />
-
-      {/* (b) .g: GPU-accelerated bubble driven strictly by translate3d (never animates width/left/blur) */}
-      <div
-        ref={bubbleRef}
-        aria-hidden="true"
-        className={`g ${isInstant ? 'is-instant' : ''} ${
-          isDragging ? 'is-dragging' : ''
-        } ${isPressed ? 'is-pressed out' : ''}`}
-        style={{
-          left: 0,
-          right: 'auto',
-          transform: `translate3d(${translateX}px, 0, 0)`,
-        }}
+      <nav
+        ref={dockRef}
+        data-bottom-nav-container="true"
+        role="tablist"
+        aria-label="Student Dashboard Navigation"
+        inert={shouldHideBottomNav ? ('' as unknown as boolean) : undefined}
+        aria-hidden={shouldHideBottomNav}
+        hidden={shouldHideBottomNav}
+        style={
+          shouldHideBottomNav
+            ? { display: 'none' }
+            : ({ '--slot-w': `${slotWidth}px` } as React.CSSProperties)
+        }
+        onClick={handleDockClick}
+        onMouseDown={stopNavPropagation}
+        onTouchStart={stopNavPropagation}
+        onTouchEnd={stopNavPropagation}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={finishPointerInteraction}
+        onPointerCancel={finishPointerInteraction}
+        className={`sdn-dock ${isPressed || isDragging ? 'is-pressed' : ''} ${
+          lowEndDevice || isSmoothMode ? 'low-fx' : ''
+        } ${
+          shouldHideBottomNav ? 'pointer-events-none invisible hidden' : 'pointer-events-auto'
+        }`}
       >
+        {/* (a) .plate: static blur layer behind the bubble — never animates or re-composites */}
+        <div className="plate dark-surface-preserve" aria-hidden="true" />
+
+        {/* (b) .g: GPU-accelerated bubble driven strictly by translate3d (never animates width/left/blur) */}
         <div
-          className={`gi dark-surface-preserve ${isStretching ? 'is-stretching' : ''} ${
-            isPressed || isDragging ? 'out' : ''
-          }`}
-        />
-      </div>
+          ref={bubbleRef}
+          aria-hidden="true"
+          className={`g ${isInstant ? 'is-instant' : ''} ${
+            isDragging ? 'is-dragging' : ''
+          } ${isPressed ? 'is-pressed out' : ''}`}
+          style={{
+            left: 0,
+            right: 'auto',
+            transform: `translate3d(${translateX}px, 0, 0)`,
+          }}
+        >
+          <div
+            className={`gi dark-surface-preserve ${isStretching ? 'is-stretching' : ''} ${
+              isPressed || isDragging ? 'out' : ''
+            }`}
+          />
+        </div>
 
-      {/* (c) .tabs: the 6 nav tabs + raised circular Boardly AI Mentors button in center on mobile/tablet */}
-      <div className="tabs">
-        {navItems.map((item, index) => {
-          const isHighlighted = item.id === highlightedId;
-          const isSelected = item.id === activeTabId;
+        {/* (c) .tabs: the 6 nav tabs + raised circular Boardly AI Mentors button in center on mobile/tablet */}
+        <div className="tabs">
+          {navItems.map((item, index) => {
+            const isHighlighted = item.id === highlightedId;
+            const isSelected = item.id === activeTabId;
 
-          return (
-            <React.Fragment key={item.id}>
-              {index === 3 && (
-                <div className="sdn-ai-fab-slot lg:hidden" data-ai-nav-fab="true">
-                  <button
-                    type="button"
-                    data-ai-nav-fab="true"
-                    data-testid="bottom-nav-ai-fab"
-                    aria-label={t('nav.aiMentors')}
-                    title={t('nav.aiMentors')}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      prefetchTabRouteAndData('ai', user?.uid);
-                    }}
-                    onTouchStart={(e) => {
-                      e.stopPropagation();
-                      prefetchTabRouteAndData('ai', user?.uid);
-                    }}
-                    onMouseEnter={() => prefetchTabRouteAndData('ai', user?.uid)}
-                    onClick={handleOpenAiMentors}
-                    className="sdn-ai-fab"
-                  >
-                    <span className="sdn-ai-fab-ring" aria-hidden="true" />
-                    <Sparkles size={22} strokeWidth={2.2} className="relative z-10 text-white" />
-                  </button>
-                </div>
-              )}
-              <button
-                data-nav-tab={item.id}
-                ref={(el) => {
-                  btnRefs.current[item.id] = el;
-                }}
-                type="button"
-                role="tab"
-                tabIndex={0}
-                hidden={item.hidden}
-                aria-selected={isSelected}
-                aria-label={item.label}
-                title={item.label}
-                onKeyDown={(e) => handleKeyDown(e, index, item)}
-                onTouchStart={(e) => {
-                  e.stopPropagation();
-                  prefetchTabRouteAndData(item.id, user?.uid);
-                }}
-                onMouseEnter={() => {
-                  prefetchTabRouteAndData(item.id, user?.uid);
-                }}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (Date.now() - lastDragCommitTimeRef.current < 100) {
-                    return;
-                  }
-                  executeTabAction(item);
-                }}
-                className={`sdn-tab-btn min-h-[44px] pointer-events-auto ${isHighlighted ? 'is-active' : ''} ${
-                  item.hidden ? 'is-hidden' : ''
-                }`}
-              >
-                <span className="shrink-0 flex items-center justify-center relative pointer-events-none">
-                  {item.icon}
-                  {Boolean(item.badge) && (
-                    <span className="sdn-tab-badge absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-                      {Number(item.badge) > 9 ? '9+' : item.badge}
-                    </span>
-                  )}
-                </span>
-                <span className="sr-only">{item.label}</span>
-              </button>
-            </React.Fragment>
-          );
-        })}
-      </div>
-    </nav>
+            return (
+              <React.Fragment key={item.id}>
+                {index === 3 && (
+                  <div className="sdn-ai-fab-slot lg:hidden" data-ai-nav-fab="true">
+                    <button
+                      type="button"
+                      data-ai-nav-fab="true"
+                      data-testid="bottom-nav-ai-fab"
+                      aria-label={t('nav.aiMentors')}
+                      title={t('nav.aiMentors')}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        prefetchTabRouteAndData('ai', user?.uid);
+                      }}
+                      onTouchStart={(e) => {
+                        e.stopPropagation();
+                        prefetchTabRouteAndData('ai', user?.uid);
+                      }}
+                      onMouseEnter={() => prefetchTabRouteAndData('ai', user?.uid)}
+                      onClick={handleOpenAiMentors}
+                      className="sdn-ai-fab"
+                    >
+                      <span className="sdn-ai-fab-ring" aria-hidden="true" />
+                      <Sparkles size={22} strokeWidth={2.2} className="relative z-10 text-white" />
+                    </button>
+                  </div>
+                )}
+                <button
+                  data-nav-tab={item.id}
+                  ref={(el) => {
+                    btnRefs.current[item.id] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  tabIndex={0}
+                  hidden={item.hidden}
+                  aria-selected={isSelected}
+                  aria-label={item.label}
+                  title={item.label}
+                  onKeyDown={(e) => handleKeyDown(e, index, item)}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    prefetchTabRouteAndData(item.id, user?.uid);
+                  }}
+                  onMouseEnter={() => {
+                    prefetchTabRouteAndData(item.id, user?.uid);
+                  }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (Date.now() - lastDragCommitTimeRef.current < 100) {
+                      return;
+                    }
+                    executeTabAction(item);
+                  }}
+                  className={`sdn-tab-btn min-h-[44px] pointer-events-auto ${isHighlighted ? 'is-active' : ''} ${
+                    item.hidden ? 'is-hidden' : ''
+                  }`}
+                >
+                  <span className="shrink-0 flex items-center justify-center relative pointer-events-none">
+                    {item.icon}
+                    {Boolean(item.badge) && (
+                      <span className="sdn-tab-badge absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+                        {Number(item.badge) > 9 ? '9+' : item.badge}
+                      </span>
+                    )}
+                  </span>
+                  <span className="sr-only">{item.label}</span>
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
   );
 
   return typeof document !== 'undefined'

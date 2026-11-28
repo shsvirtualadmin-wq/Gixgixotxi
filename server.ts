@@ -2622,6 +2622,71 @@ async function startServer() {
     res.json({ serverTime: Date.now() });
   });
 
+  // ─── BOARDLY COMMONS AI MENTOR SEARCH API ({ question, subject } -> { answer }) ───
+  app.post("/api/ai/commons-mentor", async (req, res) => {
+    try {
+      const body = req.body || {};
+      const question = String(body.question || "").trim().slice(0, 600);
+      const subject = String(body.subject || "General").trim().slice(0, 80) || "General";
+      if (!question) {
+        return res.status(400).json({ error: "Question is required." });
+      }
+
+      const apiKey =
+        process.env.GEMINI_API_KEY ||
+        (process.env.GEMINI_API_KEYS || "").split(",")[0]?.trim() ||
+        "";
+
+      if (!apiKey) {
+        return res.status(503).json({ error: "AI Mentor is currently unavailable." });
+      }
+
+      const systemPrompt =
+        `You are Boardly AI Mentor, a clear, concise academic tutor for Pakistani Class 9-12, FSC, O/A Level, and university entry-test students (MDCAT, ECAT, NUST NET, FAST, GIKI, LUMS).\n` +
+        `Subject context: ${subject}.\n` +
+        `Answer the student's question accurately in 2 to 5 crisp sentences. Use clean LaTeX ($...$) for formulas when helpful. Be direct—do not add greetings, filler, or follow-up questions.`;
+
+      const models = Array.from(
+        new Set([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_FALLBACK_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean))
+      );
+
+      for (const model of models) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
+          const r = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents: [{ role: "user", parts: [{ text: question }] }],
+              generationConfig: {
+                temperature: 0.25,
+                maxOutputTokens: 512,
+              },
+            }),
+          });
+          if (!r.ok) continue;
+          const data: any = await r.json();
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const answer = parts
+            .filter((p: any) => p && typeof p.text === "string")
+            .map((p: any) => p.text)
+            .join("")
+            .trim();
+          if (answer) {
+            return res.json({ answer, subject, model });
+          }
+        } catch {
+          continue;
+        }
+      }
+
+      return res.status(502).json({ error: "Could not reach AI Mentor right now." });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Could not reach AI Mentor right now." });
+    }
+  });
+
   // ─── BOARDY AI TUTOR API ──────────────────────────────────────────────
   app.post("/api/ai-tutor", async (req, res) => {
     try {

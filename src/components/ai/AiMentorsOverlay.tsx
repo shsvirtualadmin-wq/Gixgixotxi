@@ -57,11 +57,13 @@ function createChatId(): string {
 
 interface AiMentorsOverlayProps {
   initialMentor?: AiMentorId;
+  initialPrompt?: string;
   onClose: () => void;
 }
 
 export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   initialMentor = 0,
+  initialPrompt,
   onClose,
 }) => {
   const navigate = useNavigate();
@@ -867,6 +869,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           <AiComposer
             mentorId={mentorId}
             depthId={depthId}
+            initialPrompt={initialPrompt}
             isTemporary={isTemporary}
             sending={sending}
             historyMessageCount={realHistoryCount}

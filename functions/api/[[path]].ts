@@ -7,7 +7,7 @@ import {
   type TokenVerifierFn,
 } from '../_utils/adminRoleGate';
 import { getSharedLocalD1Database } from '../_utils/firestoreRestAdmin';
-import { handleAiMentorsRequest } from './ai.js';
+import { handleAiMentorsRequest, handleCommonsMentorQuestion } from './ai.js';
 import { handlePlusBadgeRequest } from './plus-badge';
 import { handleAuthApiRequest } from './auth/[[path]]';
 import { onRequest as handlePublicAdsRequest } from './ads/[[path]]';
@@ -33,6 +33,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
+
+  if (path === '/api/ai/commons-mentor') {
+    return handleCommonsMentorQuestion(request, env);
+  }
 
   if (path === '/api/ai') {
     return handleAiMentorsRequest(request, env);

@@ -820,8 +820,11 @@ export function getInitialCachedCommonsFeed(
   if (feedTab === 'following') {
     return null;
   }
-  const exactKey = `${currentUid || 'anon'}:limit=15&offset=0`;
-  const mem = commonsListCache.get(exactKey) || commonsListCache.get('anon:limit=15&offset=0');
+  const exactKey = `${currentUid || 'anon'}:limit=20&offset=0`;
+  const mem =
+    commonsListCache.get(exactKey) ||
+    commonsListCache.get('anon:limit=20&offset=0') ||
+    commonsListCache.get(`${currentUid || 'anon'}:limit=15&offset=0`);
   if (mem && mem.data.posts.length > 0) {
     return mem.data;
   }
@@ -861,7 +864,7 @@ export async function fetchCommonsPosts(options: {
   hasMore: boolean;
   backendMode?: 'cloudflare-d1-r2' | 'preview-demo';
 }> {
-  const pageSize = options.pageSize || 15;
+  const pageSize = options.pageSize || 20;
   const cursor = options.lastDoc ?? options.lastVisibleDoc;
   const offset = typeof cursor === 'number' ? cursor : 0;
   // Support both feedTab='trending' and sortBy='trending'

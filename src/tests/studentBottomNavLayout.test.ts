@@ -16,17 +16,27 @@ function readSource(relPath: string): string {
   return fs.readFileSync(path.join(rootDir, relPath), 'utf8');
 }
 
-// 1. CSS safe-area & docked viewport tokens
+// 1. CSS floating header/nav wrappers & scroll clearance tokens (zero full-width background bars)
 const indexCss = readSource('src/index.css');
 assert.match(
   indexCss,
-  /--sdn-dock-safe-area:\s*calc\(108px \+ env\(safe-area-inset-bottom, 0px\)\)/,
-  'src/index.css must define mobile --sdn-dock-safe-area with safe-area-inset-bottom'
+  /--dashboard-page-pt:\s*calc\(var\(--dashboard-topbar-h\) \+ 16px\)/,
+  'src/index.css must reserve header height + 16px in --dashboard-page-pt'
 );
 assert.match(
   indexCss,
-  /--sdn-dock-safe-area:\s*calc\(92px \+ env\(safe-area-inset-bottom, 0px\)\)/,
-  'src/index.css must define desktop --sdn-dock-safe-area with safe-area-inset-bottom'
+  /\.dashboard-has-topbar\s*\{[\s\S]*?padding-top:\s*var\(--dashboard-page-pt\)/,
+  'src/index.css must apply --dashboard-page-pt on .dashboard-has-topbar'
+);
+assert.match(
+  indexCss,
+  /\.dashboard-topbar-wrap\s*\{[\s\S]*?background:\s*transparent\s*!important[\s\S]*?pointer-events:\s*none/,
+  'src/index.css must keep .dashboard-topbar-wrap transparent and pointer-events: none'
+);
+assert.match(
+  indexCss,
+  /\.sdn-dock-wrap\s*\{[\s\S]*?width:\s*fit-content[\s\S]*?background:\s*transparent\s*!important[\s\S]*?pointer-events:\s*none/,
+  'src/index.css must keep .sdn-dock-wrap fit-content, transparent, and pointer-events: none'
 );
 assert.match(
   indexCss,
@@ -35,16 +45,11 @@ assert.match(
 );
 assert.match(
   indexCss,
-  /\.student-bottom-nav-tray\s*\{[\s\S]*?height:\s*var\(--sdn-dock-safe-area\)/,
-  'src/index.css must reserve --sdn-dock-safe-area height in .student-bottom-nav-tray'
-);
-assert.match(
-  indexCss,
-  /\.student-scroll-viewport\s+\.dashboard-main-scroll\s*\{[\s\S]*?padding-bottom:\s*calc\(48px \+ env\(safe-area-inset-bottom, 0px\)\)/,
-  'src/index.css must provide extra bottom breathing padding inside .student-scroll-viewport .dashboard-main-scroll'
+  /\.student-scroll-viewport\s+\.dashboard-main-scroll\s*\{[\s\S]*?padding-bottom:\s*var\(--sdn-page-pb\)\s*!important/,
+  'src/index.css must reserve full --sdn-page-pb bottom clearance inside .student-scroll-viewport .dashboard-main-scroll'
 );
 
-// 2. DashboardShell and AppLayout dock safe-area structure
+// 2. DashboardShell and AppLayout floating header + bottom nav structure (no solid bottom tray)
 for (const shellPath of [
   'src/components/dashboard/DashboardShell.tsx',
   'src/components/layout/AppLayout.tsx',
@@ -62,20 +67,39 @@ for (const shellPath of [
   );
   assert.match(
     source,
-    /data-student-scroll-container="true"/,
+    /data-student-scroll-container=/,
     `${shellPath} must render the dedicated student scroll container`
   );
   assert.match(
     source,
-    /data-bottom-nav-safe-area="true"/,
-    `${shellPath} must render the non-overlapping bottom nav safe-area tray`
+    /dashboard-has-topbar/,
+    `${shellPath} must reserve topbar clearance via .dashboard-has-topbar`
   );
-  assert.match(
+  assert.doesNotMatch(
     source,
-    /student-bottom-nav-tray/,
-    `${shellPath} must apply .student-bottom-nav-tray class`
+    /data-bottom-nav-safe-area="true"|student-bottom-nav-tray/,
+    `${shellPath} must NOT render a solid full-width bottom nav tray bar`
   );
 }
+
+// 2b. Floating topbar & bottom nav component wrappers are transparent and pointer-events-none
+const topBarSource = readSource('src/components/dashboard/DashboardTopBar.tsx');
+assert.match(
+  topBarSource,
+  /dashboard-topbar-wrap/,
+  'DashboardTopBar must use .dashboard-topbar-wrap'
+);
+assert.doesNotMatch(
+  topBarSource,
+  /dashboard-glass-bar/,
+  'DashboardTopBar must NOT render a full-width .dashboard-glass-bar behind floating controls'
+);
+const bottomNavSource = readSource('src/components/dashboard/DashboardBottomNav.tsx');
+assert.match(
+  bottomNavSource,
+  /sdn-dock-wrap[\s\S]*?pointer-events-none/,
+  'DashboardBottomNav must wrap the pill in a pointer-events-none .sdn-dock-wrap'
+);
 
 // 3. Key student scroll integrations use the shared scrollContainer helper
 for (const consumerPath of [

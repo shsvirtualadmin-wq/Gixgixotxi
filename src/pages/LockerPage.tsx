@@ -551,6 +551,7 @@ export const LockerPage: React.FC = () => {
       >
         {/* Top Navigation Bar (normal UI font 17px/600) */}
         <header
+          data-scroll-hide-top="true"
           className="sticky top-2 z-30 h-14 px-2.5 mb-4 rounded-full flex items-center justify-between gap-2"
           style={{
             backgroundColor: 'var(--card)',

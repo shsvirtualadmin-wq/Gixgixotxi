@@ -1,10 +1,7 @@
 import { useState, useEffect, useRef, memo } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ThumbsUp,
-  MessageSquare,
   Bookmark,
-  Share2,
   Flag,
   FileText,
   File,
@@ -16,7 +13,6 @@ import {
   Globe,
   Pin,
   Eye,
-  Check,
 } from 'lucide-react';
 import type { CommonsPost, CommonsFileAttachment } from '@/types/commons';
 import { COMMONS_POST_TYPES } from '@/types/commons';
@@ -51,6 +47,8 @@ import {
 } from '@/services/publicProfileService';
 import { CommonsImageAttachment } from './CommonsImageAttachment';
 import { CommonsImageViewerModal } from './CommonsImageViewerModal';
+import { FeedActionRow } from './FeedActionRow';
+import { detectPostSubject } from '@/utils/subjectDetector';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 function shouldBlockCardNavigation(e: React.MouseEvent): boolean {
@@ -372,23 +370,7 @@ export const CommonsPostCard = memo(function CommonsPostCard({
       !/\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(f.url || '')
   );
 
-  // Stats row content
-  const statsParts: string[] = [];
-  if (upvotes > 0) statsParts.push(`👍 ${formatNumber(upvotes)}`);
-  if (post.commentCount && post.commentCount > 0) {
-    statsParts.push(
-      post.commentCount === 1
-        ? t('commons.commentSingle')
-        : t('commons.commentsCount', { count: formatNumber(post.commentCount) })
-    );
-  }
-  if (localShares > 0) {
-    statsParts.push(
-      localShares === 1
-        ? t('commons.shareSingle')
-        : t('commons.sharesCount', { count: formatNumber(localShares) })
-    );
-  }
+  const postSubjectTheme = detectPostSubject(post);
 
   const handleAuthorClick = (e?: React.MouseEvent) => {
     e?.stopPropagation();
@@ -408,7 +390,7 @@ export const CommonsPostCard = memo(function CommonsPostCard({
   return (
     <article
       ref={cardRef}
-      className={`boardly-post-card group relative glass-card rounded-[28px] p-4 sm:p-6 w-full max-w-full min-w-0 box-border overflow-x-hidden transition-all duration-200 hover:border-[var(--glass-border-hover)] ${
+      className={`boardly-post-card group relative glass-card rounded-[28px] p-4 sm:p-6 w-full max-w-full min-w-0 box-border overflow-x-clip transition-all duration-200 hover:border-[var(--glass-border-hover)] ${
         menuOpen ? '' : 'cv-auto-card'
       }`}
     >
@@ -718,83 +700,28 @@ export const CommonsPostCard = memo(function CommonsPostCard({
         </div>
       )}
 
-      {/* ── Stats Row ("👍 12 · 4 comments · 2 shares", hide zero parts) ── */}
-      {statsParts.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted pt-2 pb-2 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span>{statsParts.join(' · ')}</span>
-          </div>
-          {copied && (
-            <span className="text-[11px] text-accent font-semibold flex items-center gap-1">
-              <Check size={12} />
-              <span>{t('commons.linkCopied')}</span>
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* ── Action Bar: Divider + Like, Comment, Share, Save ── */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-border w-full max-w-full min-w-0"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Like */}
-        <button
-          type="button"
-          onClick={handleVote}
-          className={`flex-1 min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-1.5 sm:px-3 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-            hasVoted
-              ? 'text-accent font-bold bg-accent-soft'
-              : 'text-secondary hover:text-primary hover:bg-surface-muted'
-          }`}
-          title={t('commons.like')}
-        >
-          <ThumbsUp
-            size={15}
-            className={`shrink-0 ${hasVoted ? 'fill-current text-accent' : ''}`}
-          />
-          <span className="truncate">{t('commons.like')}</span>
-        </button>
-
-        {/* Comment (Opens Permalink Post Detail Page) */}
-        <Link
-          to={`${postPermalink}#comments`}
-          onClick={shouldBlockCardNavigation}
-          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-1.5 sm:px-3 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium text-secondary hover:text-primary hover:bg-surface-muted transition-colors cursor-pointer"
-        >
-          <MessageSquare size={15} className="shrink-0" />
-          <span className="truncate">{t('commons.comment')}</span>
-        </Link>
-
-        {/* Share */}
-        <button
-          type="button"
-          onClick={handleShare}
-          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 sm:gap-2 px-1.5 sm:px-3 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium text-secondary hover:text-primary hover:bg-surface-muted transition-colors cursor-pointer"
-          title={t('commons.copyLink')}
-        >
-          {copied ? (
-            <Check size={15} className="shrink-0 text-accent" />
-          ) : (
-            <Share2 size={15} className="shrink-0" />
-          )}
-          <span className="truncate">{copied ? t('common.copied') : t('common.share')}</span>
-        </button>
-
-        {/* Save Bookmark */}
-        <button
-          type="button"
-          onClick={handleSave}
-          className={`shrink-0 p-2 sm:p-2.5 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer ${
-            isSaved
-              ? 'text-accent bg-accent-soft'
-              : 'text-muted hover:text-primary hover:bg-surface-muted'
-          }`}
-          title={isSaved ? t('commons.bookmarked') : t('commons.savePost')}
-        >
-          <Bookmark size={15} className={isSaved ? 'fill-current text-accent' : ''} />
-        </button>
-      </div>
+      {/* ── Facebook-style Action Row with custom Boardly icons & subject-themed animations ── */}
+      <FeedActionRow
+        subject={postSubjectTheme}
+        likesCount={upvotes}
+        commentsCount={post.commentCount || 0}
+        sharesCount={localShares}
+        isLiked={hasVoted}
+        isSaved={isSaved}
+        copied={copied}
+        likeLabel={t('commons.like')}
+        commentLabel={t('commons.comment')}
+        shareLabel={t('common.share')}
+        copiedLabel={t('common.copied')}
+        saveLabel={t('commons.savePost')}
+        savedLabel={t('commons.bookmarked')}
+        formatCount={formatNumber}
+        commentHref={`${postPermalink}#comments`}
+        onCommentLinkClick={shouldBlockCardNavigation}
+        onLike={handleVote}
+        onShare={handleShare}
+        onSave={handleSave}
+      />
 
       {/* Full-screen pinch-to-zoom image viewer */}
       <CommonsImageViewerModal

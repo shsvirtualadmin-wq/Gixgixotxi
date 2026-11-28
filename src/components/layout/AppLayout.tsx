@@ -39,12 +39,11 @@ export function AppLayout({ children }: AppLayoutProps) {
     pathname === '/checkout';
   const isCommonsFeedRoute =
     pathname === '/commons' ||
-    pathname === '/commons/trending' ||
-    pathname === '/commons/following' ||
-    pathname.startsWith('/commons/subject/') ||
-    pathname === '/commons/new' ||
+    pathname.startsWith('/commons/') ||
     pathname.startsWith('/dashboard/commons') ||
-    pathname === '/saved';
+    pathname === '/saved' ||
+    pathname === '/guidelines' ||
+    pathname === '/search';
   const isStoreMainRoute =
     pathname === '/store' ||
     pathname === '/store/get-kobans' ||
@@ -61,8 +60,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const hideTopBar =
     isProfileRoute || isSettingsRoute || isCommonsFeedRoute || isStoreMainRoute;
 
+  const showTopBar = !hideTopBar;
+
   const isFullBleedMain =
-    isSettingsRoute || isStoreMainRoute || pathname === '/rewards';
+    isSettingsRoute || isStoreMainRoute || isCommonsFeedRoute || pathname === '/rewards';
 
   const hasDockedBottomNav =
     !isCrewOverviewRoute && !isSettingsRoute && !isAiRoute && !isInsideChatRoute;
@@ -80,6 +81,8 @@ export function AppLayout({ children }: AppLayoutProps) {
           ? 'max-w-none px-0 pt-0 dashboard-main-scroll'
           : isProfileRoute
           ? 'max-w-[1400px] px-0 sm:px-4 md:px-6 pt-0 sm:pt-4 dashboard-main-scroll'
+          : showTopBar
+          ? 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-0 dashboard-main-scroll'
           : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 dashboard-main-scroll'
       }`}
     >
@@ -104,28 +107,25 @@ export function AppLayout({ children }: AppLayoutProps) {
       }`}
     >
       <BackgroundCanvas />
-      {!isGuest && <VerificationBanner />}
-      {!hideTopBar && <DashboardTopBar />}
-      {!isGuest && <LegalUpdateNoticeBanner />}
+      {showTopBar && <DashboardTopBar />}
 
       {hasDockedBottomNav ? (
-        <>
-          <div
-            data-student-scroll-container="true"
-            className="student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col"
-          >
-            {mainElement}
-          </div>
-          <div
-            data-bottom-nav-safe-area="true"
-            className={`student-bottom-nav-tray shrink-0 w-full pointer-events-none ${
-              pathname === '/rewards' ? 'student-bottom-nav-tray--rewards' : ''
-            }`}
-            aria-hidden="true"
-          />
-        </>
+        <div
+          data-student-scroll-container="true"
+          className={`student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col ${
+            showTopBar ? 'dashboard-has-topbar' : ''
+          }`}
+        >
+          {!isGuest && <VerificationBanner />}
+          {!isGuest && <LegalUpdateNoticeBanner />}
+          {mainElement}
+        </div>
       ) : (
-        mainElement
+        <div className={`flex-1 min-h-0 w-full flex flex-col ${showTopBar ? 'dashboard-has-topbar' : ''}`}>
+          {!isGuest && <VerificationBanner />}
+          {!isGuest && <LegalUpdateNoticeBanner />}
+          {mainElement}
+        </div>
       )}
 
       {!isCrewOverviewRoute && <DashboardBottomNav />}

@@ -11,6 +11,7 @@ export function AiMentorsPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const initialMentor = resolveMentorIdFromParam(searchParams.get('mentor'));
+  const initialPrompt = (searchParams.get('prompt') || '').trim();
 
   const handleClose = useCallback(() => {
     navigateToParentRoute(navigate, location.pathname, { fallbackHome: '/dashboard' });
@@ -24,7 +25,11 @@ export function AiMentorsPage() {
         noindex={true}
       />
       <AiErrorBoundary scope="chat" onClose={handleClose}>
-        <AiMentorsOverlay initialMentor={initialMentor} onClose={handleClose} />
+        <AiMentorsOverlay
+          initialMentor={initialMentor}
+          initialPrompt={initialPrompt || undefined}
+          onClose={handleClose}
+        />
       </AiErrorBoundary>
     </>
   );

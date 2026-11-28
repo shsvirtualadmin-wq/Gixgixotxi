@@ -301,12 +301,14 @@ import { PlusBadgeProvider } from './contexts/PlusBadgeContext';
 import { DeviceUnlockGate } from './components/security/DeviceUnlockGate';
 import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
+import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 import './styles/glass.css';
 
 function AppInner() {
   useReferralCapture();
   useBoardlyUIMode();
   useParentNavigationGuard();
+  useScrollChromeVisibility();
 
   return (
     <DashboardErrorBoundary fallbackTitle="Boardly encountered an issue">

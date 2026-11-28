@@ -422,11 +422,12 @@ export async function onRequest(context: {
     const requestedOwnAnonymous =
       url.searchParams.get('includeOwnAnonymous') === 'true' ||
       url.searchParams.get('includeOwnAnonymous') === '1';
-    let canIncludeOwnAnonymous = false;
-    if (authorUid && requestedOwnAnonymous) {
-      const verifiedCaller = await verifyFirebaseIdToken(request, env || {}).catch(() => null);
-      canIncludeOwnAnonymous = Boolean(verifiedCaller && verifiedCaller.uid === authorUid);
-    }
+    const verifiedViewer = request.headers.get('Authorization')
+      ? await verifyFirebaseIdToken(request, env || {}).catch(() => null)
+      : null;
+    const canIncludeOwnAnonymous = Boolean(
+      authorUid && requestedOwnAnonymous && verifiedViewer && verifiedViewer.uid === authorUid
+    );
     const sort = (url.searchParams.get('sort') || 'newest').trim();
 
     let rows = memoryStore.posts.filter((p) => !Number(p.is_hidden || 0));
@@ -481,6 +482,7 @@ export async function onRequest(context: {
       paged.map((r) => (r.is_anonymous ? null : r.author_uid))
     );
 
+    const viewerUid = verifiedViewer?.uid || null;
     return new Response(
       JSON.stringify({
         success: true,
@@ -490,7 +492,15 @@ export async function onRequest(context: {
         limit: pageSize,
         hasMore,
         nextOffset: hasMore ? offset + pageSize : null,
-        posts: paged.map((r) => rowToCommonsPost(r, liveAuthorsMap)),
+        posts: paged.map((r) => {
+          const mapped = rowToCommonsPost(r, liveAuthorsMap);
+          if (!viewerUid) return mapped;
+          return {
+            ...mapped,
+            votedByMe: Boolean(memoryStore.likes.get(String(r.id))?.has(viewerUid)),
+            savedByMe: Boolean(memoryStore.saves.get(String(r.id))?.has(viewerUid)),
+          };
+        }),
       }),
       { status: 200, headers: jsonHeaders }
     );

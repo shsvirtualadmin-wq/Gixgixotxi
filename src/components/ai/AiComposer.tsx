@@ -45,6 +45,7 @@ import {
 interface AiComposerProps {
   mentorId: AiMentorId;
   depthId: AiDepthId;
+  initialPrompt?: string;
   isTemporary: boolean;
   sending: boolean;
   historyMessageCount: number;
@@ -67,6 +68,7 @@ interface AiComposerProps {
 export const AiComposer: React.FC<AiComposerProps> = ({
   mentorId,
   depthId,
+  initialPrompt,
   isTemporary,
   sending,
   historyMessageCount,
@@ -85,7 +87,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
   onOpenPastPapers,
   onOpenUpgrade,
 }) => {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => (initialPrompt || '').trim());
   const [attachments, setAttachments] = useState<PreparedAttachment[]>([]);
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
@@ -95,6 +97,23 @@ export const AiComposer: React.FC<AiComposerProps> = ({
   const [voiceLang, setVoiceLang] = useState<VoiceLangCode>(() => resolveVoiceLanguage());
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastPrefilledRef = useRef<string>((initialPrompt || '').trim());
+
+  useEffect(() => {
+    const trimmed = (initialPrompt || '').trim();
+    if (!trimmed) return;
+    if (trimmed !== lastPrefilledRef.current) {
+      lastPrefilledRef.current = trimmed;
+      setText(trimmed);
+    }
+    window.requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
+    });
+  }, [initialPrompt]);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);

@@ -250,29 +250,31 @@ export function DashboardTopBar({
   return (
     <>
       <header
-        className="sticky top-0 z-[70] w-full max-w-full box-border px-3 sm:px-6 lg:px-8 pb-2 shrink-0 pointer-events-none select-none overflow-visible dashboard-topbar-wrap"
+        data-dashboard-topbar="true"
+        data-scroll-hide-top="true"
+        className="fixed top-0 left-0 right-0 z-[70] w-full max-w-full box-border px-3 sm:px-6 lg:px-8 pb-2 shrink-0 pointer-events-none select-none overflow-visible bg-transparent border-0 shadow-none backdrop-blur-none dashboard-topbar-wrap"
         style={{
           paddingTop: 'calc(12px + env(safe-area-inset-top, 0px))',
         }}
       >
         <div
-          className="w-full max-w-[1400px] mx-auto min-w-0 box-border h-14 sm:h-[60px] px-3 sm:px-4 rounded-full dashboard-glass-bar allow-backdrop-blur flex flex-row items-center justify-between gap-2 pointer-events-auto transition-all duration-200 overflow-hidden"
+          className="w-full max-w-[1400px] mx-auto min-w-0 box-border h-14 sm:h-[60px] flex flex-row items-center justify-between gap-2 pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none overflow-visible"
         >
-          {/* Left side: Back arrow + Title (on sub-pages like /rewards) or Boardly Doto logo + PRO pill */}
-          <div className="flex items-center gap-2 shrink-0 min-w-0">
+          {/* Left side: Floating Back button (on sub-pages) + Floating Boardly logo / Title pill */}
+          <div className="flex items-center gap-2 shrink-0 min-w-0 pointer-events-none">
             {shouldShowBackArrow && (
               <button
                 type="button"
                 onClick={handleBack}
                 aria-label={t('nav.goBack')}
                 title={t('nav.goBack')}
-                className="w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 rounded-full dashboard-topbar-icon-btn flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+                className="w-9 h-9 min-w-[36px] min-h-[36px] sm:w-10 sm:h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0 pointer-events-auto"
               >
                 <ArrowLeft size={18} strokeWidth={2} />
               </button>
             )}
 
-            <div className="flex flex-col justify-center shrink-0 min-w-0">
+            <div className="inline-flex flex-col justify-center shrink-0 min-w-0 min-h-[40px] px-3.5 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur pointer-events-auto">
               <div className="inline-flex items-center gap-1.5 sm:gap-2 shrink-0 whitespace-nowrap">
                 {autoSubPageTitle ? (
                   <span
@@ -339,8 +341,8 @@ export function DashboardTopBar({
             </div>
           </div>
 
-          {/* End side: AI Mentors (desktop), Coin chip, Theme toggle, and Profile avatar */}
-          <div className="flex items-center gap-2 shrink-0 ms-auto">
+          {/* End side: Floating AI Mentors (desktop), Coin chip, Theme toggle, and Profile avatar */}
+          <div className="flex items-center gap-2 shrink-0 ms-auto pointer-events-none">
             {/* Desktop (1024px+) AI Mentors navigation item */}
             <button
               type="button"
@@ -356,7 +358,7 @@ export function DashboardTopBar({
               }}
               aria-label={t('nav.aiMentors')}
               title={t('nav.aiMentors')}
-              className="hidden lg:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full dashboard-topbar-icon-btn text-[13px] font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 whitespace-nowrap"
+              className="hidden lg:inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur text-[13px] font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0 whitespace-nowrap pointer-events-auto"
             >
               <Sparkles size={15} strokeWidth={2.1} className="text-[var(--accent)]" />
               <span>AI Mentors</span>
@@ -365,9 +367,13 @@ export function DashboardTopBar({
             {/* Kobans Wallet Chip */}
             <div
               title={t('nav.store')}
-              className="flex items-center justify-end shrink-0 whitespace-nowrap transition-transform hover:scale-105"
+              className="flex items-center justify-end shrink-0 whitespace-nowrap transition-transform hover:scale-105 pointer-events-auto"
             >
-              <KobanChip balance={kobanBalance} loading={!balanceLoaded} />
+              <KobanChip
+                balance={kobanBalance}
+                loading={!balanceLoaded}
+                className="dashboard-topbar-koban-pill allow-backdrop-blur"
+              />
             </div>
 
             {/* Theme Toggle (40px round glass icon button) */}
@@ -377,7 +383,7 @@ export function DashboardTopBar({
               onClick={toggleTheme}
               aria-label={t('nav.switchTheme')}
               title={t('nav.switchTheme')}
-              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full dashboard-topbar-icon-btn flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0"
+              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center hover:opacity-90 transition-opacity cursor-pointer shrink-0 pointer-events-auto"
             >
               {theme === 'dark' ? (
                 <Sun size={17} strokeWidth={1.85} />
@@ -395,7 +401,7 @@ export function DashboardTopBar({
               onClick={handleOpenProfile}
               aria-label={t('nav.viewProfile')}
               title={t('nav.viewProfile')}
-              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full overflow-visible shrink-0 flex items-center justify-center self-center cursor-pointer hover:opacity-90 transition-opacity"
+              className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full overflow-visible shrink-0 flex items-center justify-center self-center cursor-pointer hover:opacity-90 transition-opacity pointer-events-auto"
               style={{
                 width: 36,
                 height: 36,

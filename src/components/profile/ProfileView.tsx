@@ -18,7 +18,7 @@ import { db, auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
-import { getPageScrollY, scrollPageToTop, subscribePageScroll } from '@/utils/scrollContainer';
+import { scrollPageToTop } from '@/utils/scrollContainer';
 import {
   Edit2,
   UserPlus,
@@ -570,7 +570,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       ? propIsOwnProfile
       : Boolean(currentUser && uid && uid === currentUser.uid);
 
-  const [scrolled, setScrolled] = useState(false);
 
   // Instant SWR or ownProfile seed so revisits paint immediately (<50ms) with zero black screen
   const [profile, setProfile] = useState<EnrichedProfile | null>(() => {
@@ -771,24 +770,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (!previewMode && !isModal) {
       scrollPageToTop('auto');
     }
-    let rafId = 0;
-    const syncScrolled = () => {
-      const over = getPageScrollY() > 4;
-      setScrolled((prev) => (prev === over ? prev : over));
-    };
-    const onScroll = () => {
-      if (rafId) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        syncScrolled();
-      });
-    };
-    syncScrolled();
-    const unsubscribe = subscribePageScroll(onScroll);
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      unsubscribe();
-    };
   }, [uid, previewMode, isModal]);
 
   // Sync modal attribute for bottom nav hiding when sub-modals are open
@@ -2127,21 +2108,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const topBar = !previewMode && (
     <header
-      className={`sticky top-0 z-30 bg-[var(--bg)] pt-[env(safe-area-inset-top,0px)] transition-colors ${
-        scrolled ? 'border-b border-[var(--border)]' : 'border-b border-transparent'
-      }`}
+      data-scroll-hide-top="true"
+      className="sticky top-0 z-30 w-full pt-[calc(8px+env(safe-area-inset-top,0px))] pb-1 pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none"
     >
-      <div className="max-w-[640px] mx-auto h-[56px] px-4 flex items-center justify-between gap-2">
+      <div className="max-w-[640px] mx-auto h-[52px] px-4 flex items-center justify-between gap-2 pointer-events-none bg-transparent">
         <button
           type="button"
           onClick={handleBack}
           aria-label={t('common.back')}
-          className="w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)] transition-colors cursor-pointer shrink-0"
+          className="w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
         >
           <ChevronLeft size={20} strokeWidth={2} className="rtl-mirror" />
         </button>
 
-        <h1 className="text-[17px] font-semibold text-[var(--text)] truncate select-none">
+        <h1 className="px-4 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur text-[16px] font-semibold text-[var(--text)] truncate select-none pointer-events-auto">
           {t('profile.title')}
         </h1>
 
@@ -2150,7 +2130,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             onClick={() => navigate('/settings')}
             aria-label={t('nav.settings')}
-            className="w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)] transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
           >
             <Settings size={19} strokeWidth={1.9} />
           </button>
@@ -2159,7 +2139,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             type="button"
             onClick={handleShareProfile}
             aria-label={t('profile.shareProfile')}
-            className="w-10 h-10 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--text)] hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)] transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 pointer-events-auto"
           >
             {copiedToast ? (
               <Check size={18} className="text-emerald-600 dark:text-emerald-400" />
