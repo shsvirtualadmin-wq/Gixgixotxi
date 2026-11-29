@@ -1,18 +1,21 @@
 import React, { useMemo } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { MessageCircle } from 'lucide-react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useTheme } from '@/hooks/useTheme';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME } from '@/constants/superAdmin';
 import {
   MessagesDashboardContent,
   type TargetChatUser,
 } from '@/components/chat/DirectMessageModal';
+import { ChatIcon } from '@/components/chat/v2/ChatIcons';
 
 export function MessagesPage() {
   const { t } = useLanguage();
   const { user, isGuest } = useAuth();
+  const { isDark, toggle: toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const params = useParams<{ conversationId?: string }>();
   const location = useLocation();
@@ -76,30 +79,47 @@ export function MessagesPage() {
 
   if (isGuest || (user?.uid && user.uid.startsWith('guest_'))) {
     return (
-      <div data-student-page="messages" className="min-h-screen bg-[var(--bg)] text-[var(--text)] px-4 pt-6 pb-24 max-w-2xl mx-auto space-y-5">
+      <div data-student-page="messages" className="msg-root">
         <PageMeta
           title={`${t('chat.title')} — Boardly`}
           description={t('chat.subtitle')}
           noindex={true}
         />
-        <header>
-          <h1 className="font-doto-title text-2xl tracking-[0.08em] text-[var(--text)] uppercase">
-            {t('chat.title')}
-          </h1>
-          <p className="text-sm text-[var(--muted)] mt-1">
-            {t('chat.subtitle')}
+        <div className="msg-wrap">
+          <header className="msg-hd msg-rise" style={{ '--msg-i': 0 } as React.CSSProperties}>
+            <div>
+              <div className="msg-eb">
+                <span className="msg-dt" aria-hidden="true" />
+                BOARDLY
+              </div>
+              <h1 className="msg-d">Messages</h1>
+            </div>
+            <button
+              type="button"
+              className="msg-rb msg-hb"
+              aria-label="Switch light or dark mode"
+              onClick={toggleTheme}
+            >
+              <ChatIcon name={isDark ? 'sun' : 'moon'} size={20} />
+            </button>
+          </header>
+          <p className="msg-sub msg-rise" style={{ '--msg-i': 1 } as React.CSSProperties}>
+            Direct conversations and chat requests with fellow students.
           </p>
-        </header>
-        <div className="boardly-glass-card rounded-[28px] p-8 text-center space-y-2.5">
-          <div className="w-12 h-12 rounded-full bg-white/10 border border-white/15 flex items-center justify-center mx-auto text-[var(--text)]">
-            <MessageCircle className="w-5 h-5" />
+          <div className="msg-c msg-emp msg-rise" style={{ '--msg-i': 2 } as React.CSSProperties}>
+            <span className="msg-emp-ic">
+              <ChatIcon name="inbox" size={22} />
+            </span>
+            <b>{t('chat.guestTitle')}</b>
+            <p>{t('chat.guestDesc')}</p>
+            <button
+              type="button"
+              className="msg-emp-cta"
+              onClick={() => navigate('/login')}
+            >
+              Sign in
+            </button>
           </div>
-          <p className="text-[15px] font-bold text-[var(--text)]">
-            {t('chat.guestTitle')}
-          </p>
-          <p className="text-[13px] text-[var(--muted)] max-w-xs mx-auto leading-relaxed">
-            {t('chat.guestDesc')}
-          </p>
         </div>
       </div>
     );
