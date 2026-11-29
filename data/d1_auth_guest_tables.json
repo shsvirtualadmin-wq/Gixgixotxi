@@ -2909,9 +2909,9 @@
       "uid": "applicant-42",
       "email": "applicant@boardly.cfd",
       "role": "captain",
-      "custom_role": "1795935322441",
+      "custom_role": "1795935603532",
       "is_posting_banned": 0,
-      "updated_at": 1795935322445,
+      "updated_at": 1795935603536,
       "created_at": 1795934201627
     }
   ],
@@ -2954,6 +2954,32 @@
       "location_hint": "",
       "created_at": 1795934870248,
       "last_seen_at": 1795934870248,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795935414770_bfaa9ae53540",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795935414770,
+      "last_seen_at": 1795935414770,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795935529372_c0b86d6eef32",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795935529372,
+      "last_seen_at": 1795935529372,
       "revoked_at": null
     }
   ],
@@ -3848,6 +3874,28 @@
       "created_at": 1795934870718,
       "last_used_at": 1795934870718,
       "expires_at": 1798526870718,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_bTj71AWDuDEfDnY_",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "6cf64a57eb1ec27dc47a69ac0451dbdfcd3611405b9e33dfbbc6e6eb93fab9d1",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795935415446,
+      "last_used_at": 1795935415446,
+      "expires_at": 1798527415446,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_V6vHJizlRxmDyrAq",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "46cd2ba382250e4dae5e3dcb33220433201654dc03bd1815a32789e942814cf5",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795935529841,
+      "last_used_at": 1795935529841,
+      "expires_at": 1798527529841,
       "revoked_at": null
     }
   ]
