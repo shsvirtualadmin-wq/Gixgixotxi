@@ -182,7 +182,9 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
   const createdRaw = raw.createdAt ?? raw.created_at ?? Date.now();
   const updatedRaw = raw.updatedAt ?? raw.updated_at ?? createdRaw;
 
-  const authorUid = isAnonymous ? null : raw.authorUid ?? raw.author_uid ?? raw.authorId ?? null;
+  const authorUid = isAnonymous
+    ? null
+    : raw.authorUid ?? raw.author_uid ?? raw.authorId ?? raw.user_id ?? raw.uid ?? null;
   const authorEquippedAvatar = isAnonymous
     ? null
     : raw.authorEquippedAvatar ?? raw.author_equipped_avatar ?? raw.authorAvatar ?? raw.author_avatar ?? null;
@@ -381,14 +383,19 @@ export async function fetchCommonsPosts(
     !params.likedBy &&
     (!params.followingUids || params.followingUids.length === 0);
 
-  // Consume early pre-fetched posts from index.html when appropriate (and unauthenticated or initial load)
+  // Consume early pre-fetched posts from index.html only if it succeeded with actual posts
   let data: any = null;
   const earlyPromise = isDefaultAllFirstPage && !params.currentUid ? getEarlyPostsPromise() : null;
   if (earlyPromise) {
     clearEarlyPostsPromise();
     try {
       const earlyData = await earlyPromise;
-      if (earlyData && Array.isArray(earlyData.posts)) {
+      if (
+        earlyData &&
+        earlyData.success !== false &&
+        Array.isArray(earlyData.posts) &&
+        earlyData.posts.length > 0
+      ) {
         data = earlyData;
       }
     } catch {
@@ -429,9 +436,12 @@ export async function fetchCommonsPosts(
       throw new Error(errBody?.error || `Failed to load posts (HTTP ${resp.status})`);
     }
     data = await resp.json();
+    if (data?.success === false || !Array.isArray(data?.posts)) {
+      throw new Error(data?.error || 'Unexpected response while loading posts. Please retry.');
+    }
   }
 
-  const rawPosts = Array.isArray(data?.posts) ? data.posts : [];
+  const rawPosts = data.posts;
   const posts: CommonsPost[] = rawPosts.map((p: any) => {
     const normalized = normalizeCloudflarePost(p);
     syncPostIntoLikeStore(normalized, params.currentUid);
@@ -663,12 +673,11 @@ export async function fetchPostComments(postId: string): Promise<CommonsComment[
     headers,
     credentials: 'include',
   });
-  if (!resp.ok) {
-    throw new Error('Failed to load comments');
+  const data = await resp.json().catch(() => null);
+  if (!resp.ok || data?.success === false || !Array.isArray(data?.comments)) {
+    throw new Error(data?.error || `Failed to load comments (HTTP ${resp.status})`);
   }
-  const data = await resp.json().catch(() => ({}));
-  const list = Array.isArray(data?.comments) ? data.comments : [];
-  return list.map((c: any) => normalizeComment(c, postId));
+  return data.comments.map((c: any) => normalizeComment(c, postId));
 }
 
 export interface AddPostCommentParams {

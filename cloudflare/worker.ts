@@ -351,6 +351,23 @@ function shuffleInPlace<T>(items: T[]): T[] {
 
 const POST_SELECT_COLS = `id, slug, type, title, description, subject, chapter, target, class_level, board, format, tags_json, files_json, is_anonymous, anonymous_alias, author_uid, real_author_uid, author_name, author_avatar, author_frame, author_equipped_avatar, author_photo_url, author_role, author_custom_role, status, visibility, is_hidden, is_pinned, is_featured, upvotes, downvotes, views, comment_count, save_count, shares_count, report_count, created_at, updated_at`;
 
+const tableColumnCache = new Map<string, Set<string>>();
+const ALLOWED_PRAGMA_TABLES = new Set(['posts', 'post_comments', 'questions', 'mcqs']);
+
+async function getD1TableColumns(db: D1Database, tableName: string): Promise<Set<string>> {
+  if (!ALLOWED_PRAGMA_TABLES.has(tableName)) return new Set();
+  const cached = tableColumnCache.get(tableName);
+  if (cached && cached.size > 0) return cached;
+  const { results } = await db.prepare(`PRAGMA table_info(${tableName})`).all<{ name?: string }>();
+  const cols = new Set<string>(
+    (results || []).map((r) => String(r?.name || '').trim().toLowerCase()).filter(Boolean)
+  );
+  if (cols.size > 0) {
+    tableColumnCache.set(tableName, cols);
+  }
+  return cols;
+}
+
 const QUESTION_PUBLIC_COLS = `id, bank_id, subject, topic, difficulty, status, needs_review, question_text, options_json, source_path, created_at, updated_at`;
 const QUESTION_ADMIN_COLS = `${QUESTION_PUBLIC_COLS}, correct_answer, explanation`;
 
@@ -1438,17 +1455,19 @@ export function rowToCommonsPost(
   } catch {}
 
   const files = rawFiles.map(normalizeStoredFileEntry);
-  const createdMs = Number(row.created_at || Date.now());
-  const updatedMs = Number(row.updated_at || createdMs);
-  const isAnon = Boolean(row.is_anonymous);
-  const description = String(row.description ?? row.body ?? '');
+  const createdMs = Number(row.created_at ?? row.createdAt ?? row.timestamp ?? Date.now());
+  const updatedMs = Number(row.updated_at ?? row.updatedAt ?? createdMs);
+  const isAnon = Boolean(row.is_anonymous ?? row.isAnonymous);
+  const description = String(row.description ?? row.body ?? row.content ?? '');
 
-  const authorUid = isAnon ? null : row.author_uid || null;
+  const authorUid = isAnon
+    ? null
+    : row.author_uid || row.authorUid || row.user_id || row.author_id || row.uid || null;
   const liveAuthor = !isAnon && authorUid && liveAuthorsMap ? liveAuthorsMap.get(authorUid) : undefined;
 
   const resolvedAuthorName = isAnon
     ? row.anonymous_alias || 'Anonymous Student'
-    : liveAuthor?.displayName || liveAuthor?.username || row.author_name || 'Student';
+    : liveAuthor?.displayName || liveAuthor?.username || row.author_name || row.authorName || 'Student';
   const resolvedAuthorUsername = isAnon ? null : liveAuthor?.username || null;
   const resolvedAuthorAvatar = isAnon
     ? null
@@ -2952,7 +2971,7 @@ export default {
       if (cached) return cached;
 
       const { results } = await env.DB.prepare(
-        'SELECT id, slug, title, files_json, updated_at FROM posts WHERE is_hidden = 0 ORDER BY created_at DESC LIMIT 1000'
+        'SELECT id, slug, title, files_json, updated_at FROM posts WHERE COALESCE(is_hidden, 0) = 0 ORDER BY created_at DESC LIMIT 1000'
       ).all();
 
       const urls = [
@@ -3021,10 +3040,18 @@ ${urls
           .replace(/^\/material\//, '');
         const postId = extractIdFromSlugOrId(slugPart);
         const row = await env.DB.prepare(
-          `SELECT ${POST_SELECT_COLS} FROM posts WHERE (id = ? OR slug = ?) AND is_hidden = 0 LIMIT 1`
+          `SELECT ${POST_SELECT_COLS} FROM posts WHERE (id = ? OR slug = ?) AND COALESCE(is_hidden, 0) = 0 LIMIT 1`
         )
           .bind(postId, slugPart)
-          .first<Record<string, any>>();
+          .first<Record<string, any>>()
+          .catch(async (err: any) => {
+            if (String(err?.message || '').toLowerCase().includes('no such column')) {
+              return env.DB!.prepare('SELECT * FROM posts WHERE id = ? LIMIT 1')
+                .bind(postId)
+                .first<Record<string, any>>();
+            }
+            throw err;
+          });
 
         if (row) {
           const post = rowToCommonsPost(row);
@@ -4329,7 +4356,9 @@ ${urls
           });
         }
 
-        const clauses: string[] = ["status = 'published'"];
+        const clauses: string[] = [
+          "(status IS NULL OR TRIM(status) = '' OR LOWER(status) IN ('published', 'active'))",
+        ];
         const binds: any[] = [];
 
         if (subject && subject !== 'all') {
@@ -4352,11 +4381,14 @@ ${urls
         const sql = `SELECT id FROM questions WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC LIMIT 2000`;
         const { results } = await env.DB.prepare(sql).bind(...binds).all();
         const ids = (results || []).map((r: any) => String(r.id));
-        const payload = setWorkerCached(
-          idsCacheKey,
-          { success: true, subject, ids, count: ids.length },
-          3 * 60_000
-        );
+        const payload =
+          ids.length > 0
+            ? setWorkerCached(
+                idsCacheKey,
+                { success: true, subject, ids, count: ids.length },
+                3 * 60_000
+              )
+            : { success: true, subject, ids, count: ids.length };
         return jsonResponse(payload, 200, {
           ...cors,
           'Cache-Control': 'public, max-age=60, s-maxage=180',
@@ -4662,7 +4694,14 @@ ${urls
             const bareId = reqId.includes(':') ? reqId.slice(reqId.indexOf(':') + 1) : reqId;
             const row = rowById.get(reqId) || rowByBareId.get(bareId);
             if (!row) continue;
-            if (!isStrictQuestionAdmin && String(row.status) !== 'published') continue;
+            const rowStatus = String(row.status ?? '').trim().toLowerCase();
+            if (
+              !isStrictQuestionAdmin &&
+              rowStatus &&
+              !['published', 'active'].includes(rowStatus)
+            ) {
+              continue;
+            }
             const dto = rowToQuestionDto(row, isStrictQuestionAdmin);
             dto.id = reqId;
             matchedQuestions.push(dto);
@@ -4683,7 +4722,9 @@ ${urls
         const binds: any[] = [];
 
         if (!isStrictQuestionAdmin) {
-          clauses.push("status = 'published'");
+          clauses.push(
+            "(status IS NULL OR TRIM(status) = '' OR LOWER(status) IN ('published', 'active'))"
+          );
         } else if (statusParam && statusParam !== 'all') {
           clauses.push('status = ?');
           binds.push(statusParam);
@@ -4706,9 +4747,9 @@ ${urls
           binds.push(difficulty);
         }
         if (needsReviewParam === '1' || needsReviewParam === 'true') {
-          clauses.push('needs_review = 1');
+          clauses.push('COALESCE(needs_review, 0) = 1');
         } else if (needsReviewParam === '0' || needsReviewParam === 'false') {
-          clauses.push('needs_review = 0');
+          clauses.push('COALESCE(needs_review, 0) = 0');
         }
         if (search) {
           clauses.push(
@@ -4721,11 +4762,12 @@ ${urls
         const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
         const countCacheKey = `questions:count:${isStrictQuestionAdmin ? 'adm' : 'pub'}:${whereSql}:${binds.join('|')}`;
         let total = getWorkerCached<number>(countCacheKey);
-        if (total === null) {
+        if (total === null || total === 0) {
           const countRow = await env.DB.prepare(`SELECT COUNT(*) as cnt FROM questions ${whereSql}`)
             .bind(...binds)
             .first<{ cnt: number }>();
-          total = setWorkerCached(countCacheKey, Number(countRow?.cnt ?? 0), 2 * 60_000);
+          const liveTotal = Number(countRow?.cnt ?? 0);
+          total = liveTotal > 0 ? setWorkerCached(countCacheKey, liveTotal, 2 * 60_000) : 0;
         }
 
         const { results } = await env.DB.prepare(
@@ -8555,78 +8597,128 @@ ${urls
           !followingUidsRaw &&
           !search;
         if (isPublicFeedCacheable) {
-          const edgePostsHit = await matchEdgeCache(url, cors, 'posts_v1');
+          const edgePostsHit = await matchEdgeCache(url, cors, 'posts_v2');
           if (edgePostsHit) return edgePostsHit;
         }
 
-        const clauses: string[] = [
-          flaggedOnly ? '(report_count >= 1 OR is_hidden = 1)' : 'is_hidden = 0',
-        ];
-        const binds: any[] = [];
+        const buildPostQueryParts = (availableCols?: Set<string>) => {
+          const hasCol = (col: string) => !availableCols || availableCols.has(col.toLowerCase());
+          const qClauses: string[] = [];
+          const qBinds: any[] = [];
 
-        if (subject && subject !== 'all') {
-          clauses.push('subject = ? COLLATE NOCASE');
-          binds.push(subject);
-        }
-        if (type && type !== 'all') {
-          clauses.push('type = ?');
-          binds.push(type);
-        }
-        if (target && target !== 'all') {
-          clauses.push('target = ? COLLATE NOCASE');
-          binds.push(target);
-        }
-        if (classLevel && classLevel !== 'all') {
-          clauses.push('class_level = ?');
-          binds.push(classLevel.replace(/^Class\s+/i, ''));
-        }
-        if (board && board !== 'all') {
-          clauses.push('board = ? COLLATE NOCASE');
-          binds.push(board);
-        }
-        if (authorUid) {
-          if (canIncludeOwnAnonymous) {
-            clauses.push('(author_uid = ? OR real_author_uid = ?)');
-            binds.push(authorUid, authorUid);
+          if (flaggedOnly) {
+            const flagParts: string[] = [];
+            if (hasCol('report_count')) flagParts.push('COALESCE(report_count, 0) >= 1');
+            if (hasCol('is_hidden')) flagParts.push('COALESCE(is_hidden, 0) = 1');
+            qClauses.push(flagParts.length > 0 ? `(${flagParts.join(' OR ')})` : '1 = 0');
           } else {
-            clauses.push('(author_uid = ? AND is_anonymous = 0)');
-            binds.push(authorUid);
+            if (hasCol('is_hidden')) {
+              qClauses.push('COALESCE(is_hidden, 0) = 0');
+            }
+            if (availableCols && availableCols.has('is_deleted')) {
+              qClauses.push('COALESCE(is_deleted, 0) = 0');
+            }
+            if (hasCol('status')) {
+              qClauses.push(
+                "(status IS NULL OR TRIM(status) = '' OR LOWER(status) NOT IN ('deleted', 'removed', 'hidden', 'draft', 'archived'))"
+              );
+            }
           }
-        }
-        if (savedBy) {
-          clauses.push('id IN (SELECT post_id FROM post_saves WHERE user_uid = ?)');
-          binds.push(savedBy);
-        }
-        if (likedBy) {
-          clauses.push('id IN (SELECT post_id FROM post_likes WHERE user_uid = ?)');
-          binds.push(likedBy);
-        }
-        if (followingUidsRaw) {
-          const uids = followingUidsRaw
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-            .slice(0, 50);
-          if (uids.length > 0) {
-            const placeholders = uids.map(() => '?').join(',');
-            clauses.push(`(is_anonymous = 0 AND author_uid IN (${placeholders}))`);
-            binds.push(...uids);
-          } else {
-            clauses.push('1 = 0');
-          }
-        }
-        if (search) {
-          clauses.push(
-            '(title LIKE ? OR description LIKE ? OR subject LIKE ? OR tags_json LIKE ?)'
-          );
-          const like = `%${search}%`;
-          binds.push(like, like, like, like);
-        }
 
-        const orderBy =
-          sort === 'trending' || sort === 'top'
-            ? 'is_pinned DESC, upvotes DESC, created_at DESC'
-            : 'is_pinned DESC, created_at DESC';
+          if (subject && subject !== 'all' && hasCol('subject')) {
+            qClauses.push('subject = ? COLLATE NOCASE');
+            qBinds.push(subject);
+          }
+          if (type && type !== 'all' && hasCol('type')) {
+            qClauses.push('type = ?');
+            qBinds.push(type);
+          }
+          if (target && target !== 'all' && hasCol('target')) {
+            qClauses.push('target = ? COLLATE NOCASE');
+            qBinds.push(target);
+          }
+          if (classLevel && classLevel !== 'all' && hasCol('class_level')) {
+            qClauses.push('class_level = ?');
+            qBinds.push(classLevel.replace(/^Class\s+/i, ''));
+          }
+          if (board && board !== 'all' && hasCol('board')) {
+            qClauses.push('board = ? COLLATE NOCASE');
+            qBinds.push(board);
+          }
+          const authorCol = hasCol('author_uid')
+            ? 'author_uid'
+            : availableCols?.has('user_id')
+            ? 'user_id'
+            : availableCols?.has('author_id')
+            ? 'author_id'
+            : null;
+          if (authorUid && authorCol) {
+            if (canIncludeOwnAnonymous && hasCol('real_author_uid')) {
+              qClauses.push(`(${authorCol} = ? OR real_author_uid = ?)`);
+              qBinds.push(authorUid, authorUid);
+            } else if (hasCol('is_anonymous')) {
+              qClauses.push(`(${authorCol} = ? AND COALESCE(is_anonymous, 0) = 0)`);
+              qBinds.push(authorUid);
+            } else {
+              qClauses.push(`${authorCol} = ?`);
+              qBinds.push(authorUid);
+            }
+          }
+          if (savedBy) {
+            qClauses.push('id IN (SELECT post_id FROM post_saves WHERE user_uid = ?)');
+            qBinds.push(savedBy);
+          }
+          if (likedBy) {
+            qClauses.push('id IN (SELECT post_id FROM post_likes WHERE user_uid = ?)');
+            qBinds.push(likedBy);
+          }
+          if (followingUidsRaw) {
+            const uids = followingUidsRaw
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .slice(0, 50);
+            if (uids.length > 0 && authorCol) {
+              const placeholders = uids.map(() => '?').join(',');
+              if (hasCol('is_anonymous')) {
+                qClauses.push(`(COALESCE(is_anonymous, 0) = 0 AND ${authorCol} IN (${placeholders}))`);
+              } else {
+                qClauses.push(`${authorCol} IN (${placeholders})`);
+              }
+              qBinds.push(...uids);
+            } else {
+              qClauses.push('1 = 0');
+            }
+          }
+          if (search) {
+            const searchCols: string[] = [];
+            if (hasCol('title')) searchCols.push('title LIKE ?');
+            if (hasCol('description')) searchCols.push('description LIKE ?');
+            else if (availableCols?.has('body')) searchCols.push('body LIKE ?');
+            else if (availableCols?.has('content')) searchCols.push('content LIKE ?');
+            if (hasCol('subject')) searchCols.push('subject LIKE ?');
+            if (hasCol('tags_json')) searchCols.push('tags_json LIKE ?');
+            if (searchCols.length > 0) {
+              qClauses.push(`(${searchCols.join(' OR ')})`);
+              const like = `%${search}%`;
+              for (let i = 0; i < searchCols.length; i++) qBinds.push(like);
+            }
+          }
+
+          const orderParts: string[] = [];
+          if (hasCol('is_pinned')) orderParts.push('COALESCE(is_pinned, 0) DESC');
+          if ((sort === 'trending' || sort === 'top') && hasCol('upvotes')) {
+            orderParts.push('COALESCE(upvotes, 0) DESC');
+          }
+          if (hasCol('created_at')) orderParts.push('created_at DESC');
+          else orderParts.push('rowid DESC');
+
+          return {
+            whereSql: qClauses.length > 0 ? `WHERE ${qClauses.join(' AND ')}` : '',
+            orderBy: orderParts.join(', '),
+            filterBinds: qBinds,
+          };
+        };
 
         if (!env.DB) {
           return jsonResponse(
@@ -8640,34 +8732,40 @@ ${urls
           );
         }
 
-        const whereSql = clauses.join(' AND ');
-        const filterBinds = [...binds];
-        const sql = `SELECT ${POST_SELECT_COLS} FROM posts WHERE ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
-        binds.push(pageSize + 1, offset);
+        const primaryParts = buildPostQueryParts();
+        const primarySql = `SELECT ${POST_SELECT_COLS} FROM posts ${primaryParts.whereSql} ORDER BY ${primaryParts.orderBy} LIMIT ? OFFSET ?`;
+        const primaryBinds = [...primaryParts.filterBinds, pageSize + 1, offset];
+
+        let effectiveWhereSql = primaryParts.whereSql;
+        let effectiveFilterBinds = primaryParts.filterBinds;
 
         const queryPostsSafely = async () => {
           try {
-            return await env.DB.prepare(sql).bind(...binds).all();
+            return await env.DB.prepare(primarySql).bind(...primaryBinds).all();
           } catch (queryErr: any) {
             const msg = String(queryErr?.message || '');
             if (msg.toLowerCase().includes('no such column')) {
-              console.warn('[CloudflareWorker] Falling back to SELECT * on posts due to schema column drift:', msg);
-              const fallbackSql = `SELECT * FROM posts WHERE ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
-              return await env.DB.prepare(fallbackSql).bind(...binds).all();
+              console.warn('[CloudflareWorker] Adapting posts query via PRAGMA table_info due to schema drift:', msg);
+              const liveCols = await getD1TableColumns(env.DB, 'posts');
+              const adapted = buildPostQueryParts(liveCols.size > 0 ? liveCols : undefined);
+              effectiveWhereSql = adapted.whereSql;
+              effectiveFilterBinds = adapted.filterBinds;
+              const fallbackSql = `SELECT * FROM posts ${adapted.whereSql} ORDER BY ${adapted.orderBy} LIMIT ? OFFSET ?`;
+              return await env.DB.prepare(fallbackSql)
+                .bind(...adapted.filterBinds, pageSize + 1, offset)
+                .all();
             }
             throw queryErr;
           }
         };
 
-        const [{ results }, countRow] = await Promise.all([
-          queryPostsSafely(),
-          authorUid
-            ? env.DB.prepare(`SELECT COUNT(*) AS cnt FROM posts WHERE ${whereSql}`)
-                .bind(...filterBinds)
-                .first<{ cnt: number }>()
-                .catch(() => null)
-            : Promise.resolve(null),
-        ]);
+        const { results } = await queryPostsSafely();
+        const countRow = authorUid
+          ? await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM posts ${effectiveWhereSql}`)
+              .bind(...effectiveFilterBinds)
+              .first<{ cnt: number }>()
+              .catch(() => null)
+          : null;
         let rows: any[] = results || [];
         const isLocalDevHost =
           url.hostname === 'localhost' || url.hostname === '127.0.0.1';
@@ -8775,8 +8873,8 @@ ${urls
               : 'private, max-age=60',
           }
         );
-        if (isPublicFeedCacheable) {
-          storeInEdgeCache(url, postsResp, ctx, 'posts_v1');
+        if (isPublicFeedCacheable && posts.length > 0) {
+          storeInEdgeCache(url, postsResp, ctx, 'posts_v2');
         }
         return postsResp;
       }
@@ -9038,13 +9136,11 @@ ${urls
         try {
           const [{ results: rows }, { results: reportRows }] = await Promise.all([
             env.DB.prepare(
-              `SELECT ${POST_SELECT_COLS} FROM posts WHERE report_count >= 1 OR is_hidden = 1 ORDER BY created_at DESC LIMIT 100`
+              `SELECT ${POST_SELECT_COLS} FROM posts WHERE COALESCE(report_count, 0) >= 1 OR COALESCE(is_hidden, 0) = 1 ORDER BY created_at DESC LIMIT 100`
             ).all(),
             env.DB.prepare(
-              `SELECT id, post_id, reporter_uid, reason, details, status, created_at FROM post_reports WHERE status = 'pending' ORDER BY created_at DESC LIMIT 100`
-            )
-              .all()
-              .catch(() => ({ results: [] })),
+              `SELECT id, post_id, reporter_uid, reason, details, status, created_at FROM post_reports WHERE COALESCE(NULLIF(TRIM(status), ''), 'pending') = 'pending' ORDER BY created_at DESC LIMIT 100`
+            ).all(),
           ]);
           const flaggedPosts = (rows || []).map((r: any) => rowToCommonsPost(r));
           const payload = setWorkerCached(
@@ -9057,8 +9153,17 @@ ${urls
             60_000
           );
           return jsonResponse(payload, 200, cors);
-        } catch {
-          return jsonResponse({ success: true, flaggedPosts: [], reports: [] }, 200, cors);
+        } catch (err: any) {
+          console.error('[CloudflareWorker] Failed to load moderation queue:', err?.message || err);
+          return jsonResponse(
+            {
+              success: false,
+              code: 'MODERATION_QUEUE_ERROR',
+              error: 'Failed to load moderation queue. Please retry.',
+            },
+            500,
+            cors
+          );
         }
       }
 
@@ -9075,7 +9180,21 @@ ${urls
           `SELECT ${POST_SELECT_COLS} FROM posts WHERE (id = ? OR slug = ?) LIMIT 1`
         )
           .bind(postId, slugOrId)
-          .first<Record<string, any>>();
+          .first<Record<string, any>>()
+          .catch(async (err: any) => {
+            if (String(err?.message || '').toLowerCase().includes('no such column')) {
+              const liveCols = await getD1TableColumns(env.DB, 'posts');
+              if (liveCols.has('slug')) {
+                return env.DB.prepare('SELECT * FROM posts WHERE (id = ? OR slug = ?) LIMIT 1')
+                  .bind(postId, slugOrId)
+                  .first<Record<string, any>>();
+              }
+              return env.DB.prepare('SELECT * FROM posts WHERE id = ? LIMIT 1')
+                .bind(postId)
+                .first<Record<string, any>>();
+            }
+            throw err;
+          });
 
         if (!row) {
           return jsonResponse({ error: 'Post not found.' }, 404, cors);
@@ -9339,27 +9458,46 @@ ${urls
 
       // GET /api/posts/:slugOrId/comments
       if (action === 'comments' && req.method === 'GET') {
-        const { results } = await env.DB.prepare(
-          `SELECT id, post_id, text, is_anonymous, author_uid, real_author_uid,
-                  author_name, author_avatar, author_frame, author_equipped_avatar,
-                  author_photo_url, author_role, author_custom_role, created_at
-           FROM post_comments
-           WHERE post_id = ?
-           ORDER BY created_at ASC
-           LIMIT 200`
-        )
-          .bind(postId)
-          .all();
+        const queryCommentsSafely = async () => {
+          try {
+            return await env.DB.prepare(
+              `SELECT id, post_id, text, is_anonymous, author_uid, real_author_uid,
+                      author_name, author_avatar, author_frame, author_equipped_avatar,
+                      author_photo_url, author_role, author_custom_role, created_at
+               FROM post_comments
+               WHERE post_id = ?
+               ORDER BY created_at ASC
+               LIMIT 200`
+            )
+              .bind(postId)
+              .all();
+          } catch (cmtErr: any) {
+            if (String(cmtErr?.message || '').toLowerCase().includes('no such column')) {
+              const cmtCols = await getD1TableColumns(env.DB, 'post_comments');
+              const orderCol = cmtCols.has('created_at') ? 'created_at ASC' : 'rowid ASC';
+              const deletedFilter = cmtCols.has('is_deleted') ? ' AND COALESCE(is_deleted, 0) = 0' : '';
+              return await env.DB.prepare(
+                `SELECT * FROM post_comments WHERE post_id = ?${deletedFilter} ORDER BY ${orderCol} LIMIT 200`
+              )
+                .bind(postId)
+                .all();
+            }
+            throw cmtErr;
+          }
+        };
+        const { results } = await queryCommentsSafely();
 
         const rawComments = results || [];
         const liveAuthorsMap = await resolveWorkerLiveAuthorsBatch(
           env.DB,
-          rawComments.map((c: any) => (c.is_anonymous ? null : c.author_uid))
+          rawComments.map((c: any) =>
+            c.is_anonymous ? null : c.author_uid || c.user_id || c.uid || null
+          )
         );
 
         const comments = rawComments.map((c: any) => {
           const isAnon = Boolean(c.is_anonymous);
-          const authorUid = isAnon ? null : c.author_uid;
+          const authorUid = isAnon ? null : c.author_uid || c.user_id || c.uid || null;
           const live = !isAnon && authorUid ? liveAuthorsMap.get(authorUid) : undefined;
           const resolvedAvatar = isAnon
             ? null
@@ -9367,7 +9505,7 @@ ${urls
           return {
             id: c.id,
             postId: c.post_id,
-            text: c.text,
+            text: String(c.text ?? c.body ?? c.content ?? ''),
             isAnonymous: isAnon,
             authorUid,
             authorName: isAnon

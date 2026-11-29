@@ -270,6 +270,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const [olderMessages, setOlderMessages] = useState<DirectMessage[]>([]);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [optimisticMessages, setOptimisticMessages] = useState<DirectMessage[]>([]);
 
   // Track initial load vs new arrivals so existing messages NEVER re-animate
@@ -427,6 +429,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     if (!convId || !currentUid) return;
     setOlderMessages([]);
     setOptimisticMessages([]);
+    setMessagesError(null);
     initialHydratedConvRef.current = null;
     initialIdsRef.current = new Set();
     seenIdsRef.current = new Set();
@@ -435,6 +438,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     const unsub = subscribeMessages(
       convId,
       (liveMsgs) => {
+        setMessagesError(null);
         const wasNear = isNearBottom();
         if (initialHydratedConvRef.current !== convId) {
           initialHydratedConvRef.current = convId;
@@ -487,13 +491,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           void clearConversationUnreadCount(convId, currentUid).catch(() => {});
         }
       },
-      () => {
-        // Non-blocking error handler
+      (err) => {
+        setMessagesError(
+          err?.message || 'Could not load messages right now. Please retry.'
+        );
       }
     );
 
     return () => unsub();
-  }, [convId, currentUid, isNearBottom, scrollToBottom]);
+  }, [convId, currentUid, isNearBottom, scrollToBottom, messagesRetryTick]);
 
   // Disappearing message sweeper (only active when messages have expiration timestamps)
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -899,6 +905,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         setOlderMessages((prev) => [...fetched, ...prev]);
       }
       setHasMoreOlder(fetched.length >= CHAT_MESSAGES_PAGE_SIZE);
+    } catch {
+      showToast('Could not load earlier messages. Tap to retry.');
     } finally {
       setLoadingOlder(false);
     }
@@ -1230,6 +1238,20 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               </button>
             </div>
           </div>
+
+          {messagesError && (
+            <div className="msg-c msg-emp" style={{ margin: '12px auto', maxWidth: 360 }}>
+              <b>Could not load messages</b>
+              <p>{messagesError}</p>
+              <button
+                type="button"
+                className="msg-emp-cta"
+                onClick={() => setMessagesRetryTick((n) => n + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
 
           {hasMoreOlder && (
             <button

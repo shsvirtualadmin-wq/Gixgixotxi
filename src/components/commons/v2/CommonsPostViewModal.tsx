@@ -206,6 +206,8 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const [sortMode, setSortMode] = useState<'top' | 'new'>('top');
   const [comments, setComments] = useState<CommonsComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [commentsRetryTick, setCommentsRetryTick] = useState(0);
   const [newCommentIds, setNewCommentIds] = useState<Set<string>>(new Set());
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
   const [localCommentVotes, setLocalCommentVotes] = useState<Record<string, boolean>>({});
@@ -254,14 +256,20 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
 
     let active = true;
     setCommentsLoading(true);
+    setCommentsError(null);
     void fetchPostComments(post.id)
       .then((list) => {
         if (!active) return;
         setComments(list);
+        setCommentsError(null);
         onCommentCountChange?.(post.id, list.length);
       })
-      .catch(() => {
-        if (active) setComments([]);
+      .catch((err: unknown) => {
+        if (!active) return;
+        setComments([]);
+        setCommentsError(
+          err instanceof Error ? err.message : 'Could not load comments. Please retry.'
+        );
       })
       .finally(() => {
         if (active) setCommentsLoading(false);
@@ -311,7 +319,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       active = false;
       window.clearTimeout(entranceTimer);
     };
-  }, [post?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [post?.id, commentsRetryTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Subscribe to shared like store
   useEffect(() => {
@@ -1166,6 +1174,18 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
 
                 {commentsLoading ? (
                   <div className="cm-empty">Loading comments…</div>
+                ) : commentsError ? (
+                  <div className="cm-empty">
+                    <b>Could not load comments</b>
+                    <p style={{ margin: '6px 0 12px' }}>{commentsError}</p>
+                    <button
+                      type="button"
+                      className="cm-ch k"
+                      onClick={() => setCommentsRetryTick((n) => n + 1)}
+                    >
+                      Retry
+                    </button>
+                  </div>
                 ) : threadedComments.length === 0 ? (
                   <div className="cm-empty">
                     No comments yet.

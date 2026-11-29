@@ -567,6 +567,8 @@ export function subscribeUserCrew(
   let fallbackUnsub: Unsubscribe | null = null;
   let cancelled = false;
 
+  let d1LookupError: any = null;
+
   const subscribeFirestoreFallback = () => {
     if (cancelled) return;
 
@@ -609,14 +611,27 @@ export function subscribeUserCrew(
                 return;
               }
             }
-          } catch {
-            // Non-fatal fallback query error
+          } catch (leaderErr) {
+            if (!cancelled && d1LookupError) {
+              onError?.(d1LookupError);
+              return;
+            }
+            if (!cancelled) {
+              onError?.(leaderErr);
+              return;
+            }
           }
 
-          if (!cancelled) onUpdate(null);
+          if (!cancelled) {
+            if (d1LookupError) {
+              onError?.(d1LookupError);
+            } else {
+              onUpdate(null);
+            }
+          }
         },
         (err) => {
-          if (!cancelled) onError?.(err);
+          if (!cancelled) onError?.(d1LookupError || err);
         }
       );
     };
@@ -647,7 +662,7 @@ export function subscribeUserCrew(
           onUpdate(mapped);
         },
         (err) => {
-          if (!cancelled) onError?.(err);
+          if (!cancelled) onError?.(d1LookupError || err);
         }
       );
     } else {
@@ -695,7 +710,8 @@ export function subscribeUserCrew(
       // No D1 crew found -> fall back to Firestore crews collection
       subscribeFirestoreFallback();
     })
-    .catch(() => {
+    .catch((err) => {
+      d1LookupError = err;
       if (!cancelled) {
         subscribeFirestoreFallback();
       }

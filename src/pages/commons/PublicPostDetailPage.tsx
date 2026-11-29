@@ -83,8 +83,10 @@ export const PublicPostDetailPage: React.FC = () => {
   const nowMs = useSharedNow();
 
   const [post, setPost] = useState<CommonsPost | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'not_found' | 'gone'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'not_found' | 'gone' | 'error'>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [comments, setComments] = useState<CommonsComment[]>([]);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
   const [relatedPosts, setRelatedPosts] = useState<CommonsPost[]>([]);
   const [upvotes, setUpvotes] = useState(0);
   const [hasVoted, setHasVoted] = useState(false);
@@ -107,10 +109,17 @@ export const PublicPostDetailPage: React.FC = () => {
       return;
     }
     setStatus('loading');
+    setLoadError(null);
+    setCommentsError(null);
     try {
-      const [fetched, loadedComments, recentFeed] = await Promise.all([
+      const [fetched, commentsOutcome, recentFeed] = await Promise.all([
         fetchCommonsPostById(postId),
-        fetchPostComments(postId).catch(() => []),
+        fetchPostComments(postId)
+          .then((list) => ({ ok: true as const, list }))
+          .catch((err: unknown) => ({
+            ok: false as const,
+            error: err instanceof Error ? err.message : 'Could not load comments. Please retry.',
+          })),
         fetchCommonsPosts({ feedTab: 'all', pageSize: 8 }).catch(() => ({
           posts: [],
           lastDoc: null,
@@ -127,7 +136,13 @@ export const PublicPostDetailPage: React.FC = () => {
       }
       setPost(fetched);
       setUpvotes(fetched.upvotes || 0);
-      setComments(loadedComments);
+      if (commentsOutcome.ok) {
+        setComments(commentsOutcome.list);
+        setCommentsError(null);
+      } else {
+        setComments([]);
+        setCommentsError(commentsOutcome.error);
+      }
       setStatus('ready');
 
       // Score and sort related posts by subject, chapter, and tag overlap, falling back to latest
@@ -171,8 +186,9 @@ export const PublicPostDetailPage: React.FC = () => {
         setHasVoted(voted);
         setIsSaved(saved);
       }
-    } catch {
-      setStatus('not_found');
+    } catch (err: unknown) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load this post. Please retry.');
+      setStatus('error');
     }
   }, [postId, user?.uid]);
 
@@ -296,6 +312,26 @@ export const PublicPostDetailPage: React.FC = () => {
 
   if (status === 'gone') {
     return <GonePage />;
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-16 px-4 sm:px-6 flex items-center justify-center">
+        <div className="glass-card max-w-md w-full p-6 text-center space-y-3">
+          <h1 className="text-lg font-bold text-primary">Could not load post</h1>
+          <p className="text-sm text-muted">
+            {loadError || 'A temporary server error prevented this post from loading.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-[#D71921] text-white text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (status === 'not_found' || !post) {
@@ -876,7 +912,19 @@ export const PublicPostDetailPage: React.FC = () => {
             </div>
           </form>
 
-          {comments.length === 0 ? (
+          {commentsError ? (
+            <div className="glass-card p-5 text-center space-y-2">
+              <p className="text-sm font-semibold text-primary">Could not load comments</p>
+              <p className="text-xs text-muted">{commentsError}</p>
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="inline-flex items-center justify-center px-4 py-1.5 rounded-full bg-[#D71921] text-white text-xs font-semibold hover:opacity-90 transition-opacity"
+              >
+                Retry
+              </button>
+            </div>
+          ) : comments.length === 0 ? (
             <p className="text-xs text-muted text-center py-6">
               No comments yet. Be the first to contribute to this discussion.
             </p>

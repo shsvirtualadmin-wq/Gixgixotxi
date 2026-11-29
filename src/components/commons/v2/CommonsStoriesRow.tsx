@@ -48,10 +48,12 @@ function persistSeenStoryIds(set: Set<string>): void {
 export function deriveStoriesFromPosts(posts: CommonsPost[]): CommonsStoryItem[] {
   const storyPosts = posts.filter((p) => {
     const tagsLower = (p.tags || []).map((t) => t.toLowerCase());
+    const typeLower = String(p.type || '').toLowerCase();
     return (
       tagsLower.includes('commons-story') ||
       tagsLower.includes('story') ||
-      p.type === 'formula_sheet'
+      typeLower === 'story' ||
+      typeLower === 'formula_sheet'
     );
   });
 

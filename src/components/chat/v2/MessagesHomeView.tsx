@@ -65,6 +65,9 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
     () => getCachedIncomingChatRequests(currentUid) || []
   );
   const [outgoingRequests, setOutgoingRequests] = useState<ChatRequest[]>([]);
+  const [conversationsError, setConversationsError] = useState<string | null>(null);
+  const [requestsError, setRequestsError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [respondingReqId, setRespondingReqId] = useState<string | null>(null);
   const [settingsVersion, setSettingsVersion] = useState(0);
 
@@ -116,21 +119,47 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
   // Subscribe to real Firestore conversations & requests
   useEffect(() => {
     if (!currentUid) return;
-    const unsubConvs = subscribeUserConversations(currentUid, (list) => {
-      setConversations(list);
-    });
-    const unsubIn = subscribeIncomingChatRequests(currentUid, (list) => {
-      setIncomingRequests(list);
-    });
-    const unsubOut = subscribeOutgoingChatRequests(currentUid, (list) => {
-      setOutgoingRequests(list);
-    });
+    setConversationsError(null);
+    setRequestsError(null);
+    const unsubConvs = subscribeUserConversations(
+      currentUid,
+      (list) => {
+        setConversationsError(null);
+        setConversations(list);
+      },
+      (err) => {
+        setConversationsError(
+          err?.message || 'Could not load conversations. Please retry.'
+        );
+      }
+    );
+    const unsubIn = subscribeIncomingChatRequests(
+      currentUid,
+      (list) => {
+        setRequestsError(null);
+        setIncomingRequests(list);
+      },
+      (err) => {
+        setRequestsError(
+          err?.message || 'Could not load chat requests. Please retry.'
+        );
+      }
+    );
+    const unsubOut = subscribeOutgoingChatRequests(
+      currentUid,
+      (list) => {
+        setOutgoingRequests(list);
+      },
+      (err) => {
+        setRequestsError((prev) => prev || err?.message || 'Could not load sent requests.');
+      }
+    );
     return () => {
       unsubConvs();
       unsubIn();
       unsubOut();
     };
-  }, [currentUid]);
+  }, [currentUid, retryTick]);
 
   // If deep-linked via conversationId without explicit partner object, resolve partner from conversations
   useEffect(() => {
@@ -473,7 +502,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
             onClick={() => setActiveTab('requests')}
           >
             Requests
-            <i>{pendingIncoming.length}</i>
+            <i>{requestsError && pendingIncoming.length === 0 ? '!' : pendingIncoming.length}</i>
           </button>
         </div>
 
@@ -504,7 +533,19 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
               </label>
 
               {/* Conversation Rows */}
-              {enrichedConversations.length === 0 ? (
+              {conversationsError && enrichedConversations.length === 0 ? (
+                <div className="msg-c msg-emp">
+                  <b>Could not load conversations</b>
+                  <p>{conversationsError}</p>
+                  <button
+                    type="button"
+                    className="msg-emp-cta"
+                    onClick={() => setRetryTick((n) => n + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : enrichedConversations.length === 0 ? (
                 <div className="msg-c msg-emp">
                   <span className="msg-emp-ic">
                     <ChatIcon name="compass" size={22} />
@@ -570,7 +611,19 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
           ) : (
             <>
               <div className="msg-h2">Received requests</div>
-              {pendingIncoming.length === 0 ? (
+              {requestsError && pendingIncoming.length === 0 ? (
+                <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
+                  <b>Could not load chat requests</b>
+                  <p>{requestsError}</p>
+                  <button
+                    type="button"
+                    className="msg-emp-cta"
+                    onClick={() => setRetryTick((n) => n + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : pendingIncoming.length === 0 ? (
                 <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
                   <span className="msg-emp-ic">
                     <ChatIcon name="inbox" size={22} />

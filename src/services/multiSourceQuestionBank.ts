@@ -259,23 +259,21 @@ export async function getMultiSourceSubjectQuestionIds(subject: string): Promise
   }
 
   if (!USE_FIRESTORE_QUESTION_READER) {
-    try {
-      const headers = await getD1AuthHeaders();
-      const resp = await fetch(`/api/questions/ids?subject=${encodeURIComponent(norm)}`, {
-        headers,
-      });
-      if (resp.ok) {
-        const data = await resp.json();
-        const ids: string[] = Array.isArray(data?.ids) ? data.ids : [];
-        if (ids.length > 0) {
-          writeMcqStorageCache(`idx_${norm}`, ids);
-        }
-        return ids;
-      }
-    } catch (err) {
-      console.warn(`[D1QuestionBank] Failed to fetch question IDs for ${norm}:`, err);
+    const headers = await getD1AuthHeaders();
+    const resp = await fetch(`/api/questions/ids?subject=${encodeURIComponent(norm)}`, {
+      headers,
+    });
+    const data = await resp.json().catch(() => null);
+    if (!resp.ok || data?.success === false || !Array.isArray(data?.ids)) {
+      throw new Error(
+        data?.error || `Failed to load questions for ${norm} (HTTP ${resp.status})`
+      );
     }
-    return [];
+    const ids: string[] = data.ids;
+    if (ids.length > 0) {
+      writeMcqStorageCache(`idx_${norm}`, ids);
+    }
+    return ids;
   }
 
   const sources = getBankSources();

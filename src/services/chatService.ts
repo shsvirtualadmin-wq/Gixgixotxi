@@ -1860,8 +1860,9 @@ export async function loadOlderMessages(
         toTimestampMs(b.createdAt, b.createdAtMs)
     );
     return older;
-  } catch {
-    return [];
+  } catch (err) {
+    console.error(`[chatService] loadOlderMessages failed for conversationId=${conversationId}:`, err);
+    throw err;
   }
 }
 

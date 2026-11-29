@@ -1495,7 +1495,7 @@ export default {
                       force_close_attempts_at AS forceCloseAttemptsAt,
                       created_at AS createdAt, updated_at AS updatedAt
                FROM captain_tests
-               WHERE visibility = 'public' AND status != 'draft' AND subject = ?1 COLLATE NOCASE
+               WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) != 'draft' AND subject = ?1 COLLATE NOCASE
                ORDER BY created_at DESC LIMIT 100`
             )
             .bind(subjectFilter);
@@ -1510,7 +1510,7 @@ export default {
                     force_close_attempts_at AS forceCloseAttemptsAt,
                     created_at AS createdAt, updated_at AS updatedAt
              FROM captain_tests
-             WHERE visibility = 'public' AND status != 'draft'
+             WHERE COALESCE(NULLIF(TRIM(visibility), ''), 'public') = 'public' AND LOWER(COALESCE(status, 'published')) != 'draft'
              ORDER BY created_at DESC LIMIT 100`
           );
         }
@@ -3192,7 +3192,7 @@ export default {
       if (path === '/api/crews' && method === 'GET') {
         const wantsAll = url.searchParams.get('all') === '1';
         if (!wantsAll) {
-          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'crews_v1');
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'crews_v2');
           if (edgeHit) return edgeHit;
         }
         const user = wantsAll ? await authenticateRequest(request, env, false) : null;
@@ -3208,12 +3208,12 @@ export default {
                     captain_name AS captainName, captain_email AS captainEmail,
                     avatar_url AS avatarUrl, status, member_count AS memberCount,
                     created_at AS createdAt, updated_at AS updatedAt
-             FROM crews WHERE status = 'active' ORDER BY member_count DESC, created_at DESC LIMIT 200`;
+             FROM crews WHERE (status IS NULL OR TRIM(status) = '' OR LOWER(status) = 'active') ORDER BY member_count DESC, created_at DESC LIMIT 200`;
 
         const { results } = await db.prepare(queryStr).all();
         const filteredCrews = (results || []).filter((c) => !isHealthcheckCrewRow(c));
-        if (!includeSuspended) {
-          return jsonCachedResponse(request, env, ctx, url, 'crews_v1', { crews: filteredCrews }, 120, 60);
+        if (!includeSuspended && filteredCrews.length > 0) {
+          return jsonCachedResponse(request, env, ctx, url, 'crews_v2', { crews: filteredCrews }, 120, 60);
         }
         return jsonResponse(request, env, { crews: filteredCrews });
       }
@@ -3419,7 +3419,7 @@ export default {
         const now = Date.now();
         if (!existingMember) {
           const countRow = await db
-            .prepare("SELECT COUNT(*) AS cnt FROM crew_members WHERE crew_id = ?1 AND status = 'active'")
+            .prepare("SELECT COUNT(*) AS cnt FROM crew_members WHERE crew_id = ?1 AND (status IS NULL OR TRIM(status) = '' OR LOWER(status) = 'active')")
             .bind(crew.id)
             .first();
           const activeCount = Number(countRow?.cnt || 0);
@@ -3443,7 +3443,7 @@ export default {
               .bind(crypto.randomUUID(), crew.id, user.uid, user.name, user.email, user.picture, now),
             db
               .prepare(
-                `UPDATE crews SET member_count = (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1 AND status = 'active'), updated_at = ?2 WHERE id = ?1`
+                `UPDATE crews SET member_count = (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1 AND (status IS NULL OR TRIM(status) = '' OR LOWER(status) = 'active')), updated_at = ?2 WHERE id = ?1`
               )
               .bind(crew.id, now),
           ]);
@@ -3570,7 +3570,7 @@ export default {
               .bind(nextStatus, now, crewId, memberUid),
             db
               .prepare(
-                `UPDATE crews SET member_count = (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1 AND status = 'active'), updated_at = ?2 WHERE id = ?1`
+                `UPDATE crews SET member_count = (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1 AND (status IS NULL OR TRIM(status) = '' OR LOWER(status) = 'active')), updated_at = ?2 WHERE id = ?1`
               )
               .bind(crewId, now),
           ]);
@@ -3584,7 +3584,7 @@ export default {
               .bind(crewId, memberUid),
             db
               .prepare(
-                `UPDATE crews SET member_count = (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1 AND status = 'active'), updated_at = ?2 WHERE id = ?1`
+                `UPDATE crews SET member_count = (SELECT COUNT(*) FROM crew_members WHERE crew_id = ?1 AND (status IS NULL OR TRIM(status) = '' OR LOWER(status) = 'active')), updated_at = ?2 WHERE id = ?1`
               )
               .bind(crewId, now),
           ]);
@@ -3616,7 +3616,9 @@ export default {
           conditions.push(`topic = ?${binds.length}`);
         }
         if (!user.isAdminOrAbove) {
-          conditions.push(`status = 'published'`);
+          conditions.push(
+            `(status IS NULL OR TRIM(status) = '' OR LOWER(status) IN ('published', 'active'))`
+          );
         }
 
         const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -3695,31 +3697,73 @@ export default {
         if (!checkWorkerJsPublicIpRateLimit(request, 120)) {
           return errorResponse(request, env, 'Too many requests. Please try again shortly.', 'RATE_LIMITED', 429);
         }
-        const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'posts_v1');
+        const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'posts_v2');
         if (edgeHit) return edgeHit;
         const subject = cleanStr(url.searchParams.get('subject'), 80);
         const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 30));
         const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
         const postCols =
           'id, slug, type, title, description, subject, tags_json, files_json, is_anonymous, author_uid, author_name, author_avatar, author_role, upvotes, comment_count, save_count, is_pinned, is_hidden, status, visibility, created_at, updated_at';
+        const visibilityWhere =
+          "COALESCE(is_hidden, 0) = 0 AND (status IS NULL OR TRIM(status) = '' OR LOWER(status) NOT IN ('deleted', 'removed', 'hidden', 'draft', 'archived'))";
 
-        const stmt =
-          subject && subject.toLowerCase() !== 'all'
-            ? db
-                .prepare(
-                  `SELECT ${postCols} FROM posts WHERE is_hidden = 0 AND status = 'published' AND subject = ?1 COLLATE NOCASE
-                   ORDER BY is_pinned DESC, created_at DESC LIMIT ?2 OFFSET ?3`
-                )
-                .bind(subject, limit, offset)
-            : db
-                .prepare(
-                  `SELECT ${postCols} FROM posts WHERE is_hidden = 0 AND status = 'published'
-                   ORDER BY is_pinned DESC, created_at DESC LIMIT ?1 OFFSET ?2`
-                )
-                .bind(limit, offset);
+        let results = [];
+        try {
+          const stmt =
+            subject && subject.toLowerCase() !== 'all'
+              ? db
+                  .prepare(
+                    `SELECT ${postCols} FROM posts WHERE ${visibilityWhere} AND subject = ?1 COLLATE NOCASE
+                     ORDER BY COALESCE(is_pinned, 0) DESC, created_at DESC LIMIT ?2 OFFSET ?3`
+                  )
+                  .bind(subject, limit, offset)
+              : db
+                  .prepare(
+                    `SELECT ${postCols} FROM posts WHERE ${visibilityWhere}
+                     ORDER BY COALESCE(is_pinned, 0) DESC, created_at DESC LIMIT ?1 OFFSET ?2`
+                  )
+                  .bind(limit, offset);
+          const queryRes = await stmt.all();
+          results = queryRes?.results || [];
+        } catch (postsErr) {
+          if (!String(postsErr?.message || '').toLowerCase().includes('no such column')) {
+            throw postsErr;
+          }
+          const colInfo = await db.prepare('PRAGMA table_info(posts)').all();
+          const cols = new Set((colInfo?.results || []).map((c) => String(c?.name || '').toLowerCase()));
+          const clauses = [];
+          const binds = [];
+          if (cols.has('is_hidden')) clauses.push('COALESCE(is_hidden, 0) = 0');
+          if (cols.has('is_deleted')) clauses.push('COALESCE(is_deleted, 0) = 0');
+          if (cols.has('status')) {
+            clauses.push(
+              "(status IS NULL OR TRIM(status) = '' OR LOWER(status) NOT IN ('deleted', 'removed', 'hidden', 'draft', 'archived'))"
+            );
+          }
+          if (subject && subject.toLowerCase() !== 'all' && cols.has('subject')) {
+            binds.push(subject);
+            clauses.push(`subject = ?${binds.length} COLLATE NOCASE`);
+          }
+          const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+          const orderParts = [];
+          if (cols.has('is_pinned')) orderParts.push('COALESCE(is_pinned, 0) DESC');
+          if (cols.has('created_at')) orderParts.push('created_at DESC');
+          else orderParts.push('rowid DESC');
+          binds.push(limit, offset);
+          const fallbackRes = await db
+            .prepare(
+              `SELECT * FROM posts ${whereSql} ORDER BY ${orderParts.join(', ')} LIMIT ?${binds.length - 1} OFFSET ?${binds.length}`
+            )
+            .bind(...binds)
+            .all();
+          results = fallbackRes?.results || [];
+        }
 
-        const { results } = await stmt.all();
-        return jsonCachedResponse(request, env, ctx, url, 'posts_v1', { posts: results || [] }, 60, 30);
+        const payload = { success: true, posts: results, hasMore: results.length >= limit };
+        if (results.length > 0) {
+          return jsonCachedResponse(request, env, ctx, url, 'posts_v2', payload, 60, 30);
+        }
+        return jsonResponse(request, env, payload);
       }
 
       if (path === '/api/posts' && method === 'POST') {
@@ -3802,13 +3846,29 @@ export default {
       if (postCommentsMatch) {
         const postId = decodeURIComponent(postCommentsMatch[1]);
         if (method === 'GET') {
-          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'post_comments_v1');
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'post_comments_v2');
           if (edgeHit) return edgeHit;
-          const { results } = await db
-            .prepare(`SELECT ${POST_COMMENT_COLS} FROM post_comments WHERE post_id = ?1 ORDER BY created_at ASC LIMIT 200`)
-            .bind(postId)
-            .all();
-          return jsonCachedResponse(request, env, ctx, url, 'post_comments_v1', { comments: results || [] }, 30, 15);
+          let results = [];
+          try {
+            const qRes = await db
+              .prepare(`SELECT ${POST_COMMENT_COLS} FROM post_comments WHERE post_id = ?1 ORDER BY created_at ASC LIMIT 200`)
+              .bind(postId)
+              .all();
+            results = qRes?.results || [];
+          } catch (cmtErr) {
+            if (!String(cmtErr?.message || '').toLowerCase().includes('no such column')) {
+              throw cmtErr;
+            }
+            const qRes = await db
+              .prepare('SELECT * FROM post_comments WHERE post_id = ?1 ORDER BY rowid ASC LIMIT 200')
+              .bind(postId)
+              .all();
+            results = qRes?.results || [];
+          }
+          if (results.length > 0) {
+            return jsonCachedResponse(request, env, ctx, url, 'post_comments_v2', { success: true, comments: results }, 30, 15);
+          }
+          return jsonResponse(request, env, { success: true, comments: results });
         }
         if (method === 'POST') {
           const user = await authenticateRequest(request, env, true);
