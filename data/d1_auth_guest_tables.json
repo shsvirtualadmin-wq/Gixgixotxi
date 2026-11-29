@@ -3072,6 +3072,32 @@
       "created_at": 1795938067841,
       "last_seen_at": 1795938067841,
       "revoked_at": null
+    },
+    {
+      "id": "sess_1795940327560_043743ca8369",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795940327560,
+      "last_seen_at": 1795940327560,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795940364926_f9ba5c533868",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795940364926,
+      "last_seen_at": 1795940364926,
+      "revoked_at": null
     }
   ],
   "security_events": [],
@@ -4064,6 +4090,28 @@
       "created_at": 1795938068386,
       "last_used_at": 1795938068386,
       "expires_at": 1798530068386,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_sv74d5K88h-nuB86",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "1c6119d40419ef55c2ae911f5acf3b872215ae6ecf388dfc10b47d04308e68d8",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795940328201,
+      "last_used_at": 1795940328201,
+      "expires_at": 1798532328201,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_4_sn8hw-18BtYYue",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "4ebcfb9f291823b37307d016d1dd0dcddf81cb977adcc04397361a6a55ca3be9",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795940365522,
+      "last_used_at": 1795940365522,
+      "expires_at": 1798532365522,
       "revoked_at": null
     }
   ]

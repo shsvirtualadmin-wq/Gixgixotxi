@@ -153,7 +153,7 @@ export function OverviewPage() {
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
   const { user, profile, streak, loading: profileLoading } = useUserProfile();
-  const { formatNumber } = useLanguage();
+  const { t, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded } = useWallet();
   const effectivePlan = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
