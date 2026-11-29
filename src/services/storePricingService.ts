@@ -311,18 +311,31 @@ export async function seedStoreItemsIfEmpty(superAdminEmail: string): Promise<nu
  * Automatically ignores legacy un-versioned uniform-600 test docs so every item
  * has its proper rarity-matched price unless explicitly updated in v2.
  */
-export async function fetchStoreItems(): Promise<StoreItemDoc[]> {
+let storeItemsCache: { at: number; items: StoreItemDoc[] } | null = null;
+const STORE_ITEMS_CACHE_TTL_MS = 5 * 60 * 1000;
+
+export function invalidateStoreItemsCache(): void {
+  storeItemsCache = null;
+}
+
+export async function fetchStoreItems(forceRefresh = false): Promise<StoreItemDoc[]> {
+  if (!forceRefresh && storeItemsCache && Date.now() - storeItemsCache.at < STORE_ITEMS_CACHE_TTL_MS) {
+    return storeItemsCache.items;
+  }
+
   const baseCatalogMap = new Map<string, StoreItemDoc>();
   for (const item of COSMETICS_CATALOG) {
     baseCatalogMap.set(item.id, catalogItemToStoreDoc(item));
   }
 
   try {
-    const colRef = collection(db, 'store_items');
+    const colRef = query(collection(db, 'store_items'), limit(200));
     const snap = await getDocs(colRef);
 
     if (snap.empty) {
-      return Array.from(baseCatalogMap.values());
+      const defaults = Array.from(baseCatalogMap.values());
+      storeItemsCache = { at: Date.now(), items: defaults };
+      return defaults;
     }
 
     // Detect if Firestore contains legacy un-migrated uniform-600 bulk test data (shared with server /api/store/purchase)
@@ -374,7 +387,9 @@ export async function fetchStoreItems(): Promise<StoreItemDoc[]> {
       });
     }
 
-    return Array.from(baseCatalogMap.values());
+    const resolvedItems = Array.from(baseCatalogMap.values());
+    storeItemsCache = { at: Date.now(), items: resolvedItems };
+    return resolvedItems;
   } catch (err) {
     console.warn('[storePricingService] fetchStoreItems error, using catalog fallback:', err);
     return Array.from(baseCatalogMap.values());

@@ -968,7 +968,7 @@ export async function deleteAiChatFromFirestore(uid: string, chatId: string): Pr
 export async function deleteAllAiChatsFromFirestore(uid: string): Promise<number> {
   if (!uid || uid.startsWith('guest_')) return 0;
   writeCachedAiChats(uid, []);
-  const colRef = collection(db, 'users', uid, 'aiChats');
+  const colRef = query(collection(db, 'users', uid, 'aiChats'), limit(500));
   const snap = await getDocs(colRef);
   let deleted = 0;
   // Firestore batches support up to 500 ops each

@@ -123,13 +123,13 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
       assert.equal(deep.baseCost, 3);
       assert.equal(max.baseCost, 5);
 
-      assert.equal(quick.model, 'gemini-3.1-flash-lite');
+      assert.equal(quick.model, 'gemini-2.5-flash-lite');
       assert.equal(quick.thinkingLevel, 'MINIMAL');
-      assert.equal(balanced.model, 'gemini-4-hydrogen');
+      assert.equal(balanced.model, 'gemini-2.5-flash');
       assert.equal(balanced.thinkingLevel, 'LOW');
-      assert.equal(deep.model, 'gemini-4-hydrogen');
+      assert.equal(deep.model, 'gemini-2.5-flash');
       assert.equal(deep.thinkingLevel, 'MEDIUM');
-      assert.equal(max.model, 'gemini-4-hydrogen');
+      assert.equal(max.model, 'gemini-2.5-flash');
       assert.equal(max.thinkingLevel, 'HIGH');
       assert.ok(quick.maxHistoryMessages < balanced.maxHistoryMessages);
       assert.ok(balanced.maxHistoryMessages < deep.maxHistoryMessages);
@@ -138,14 +138,14 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
       assert.equal(quick.maxSteps, 3);
       assert.ok(quick.maxOutputTokens >= 1200);
       assert.equal(quick.baseCost, 2);
-      assert.equal(quick.model, 'gemini-3.1-flash-lite');
+      assert.equal(quick.model, 'gemini-2.5-flash-lite');
       assert.equal(quick.thinkingLevel, 'NONE');
       assert.equal(quick.generationConfig.thinkingConfig, undefined);
 
       assert.equal(balanced.maxSteps, 5);
       assert.ok(balanced.maxOutputTokens >= 2000);
       assert.equal(balanced.baseCost, 4);
-      assert.equal(balanced.model, 'gemini-3.1-flash-lite');
+      assert.equal(balanced.model, 'gemini-2.5-flash-lite');
 
       assert.equal(deep.maxSteps, 8);
       assert.equal(deep.maxOutputTokens, 3500);

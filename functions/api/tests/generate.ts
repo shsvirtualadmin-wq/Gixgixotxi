@@ -86,13 +86,31 @@ export async function onRequest(context: {
       batchIndex?: number;
     };
 
+    const urlObj = new URL(request.url);
+    const host = urlObj.hostname.toLowerCase();
+    const isLocalDevHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+
     const count = Math.min(Math.max(Number(body.count) || 5, 1), 20);
     const subject = String(body.subject || 'All').trim();
     const chapter = String(body.chapter || '').trim();
     const university = String(body.university || '').trim();
     const excludeIds = new Set(Array.isArray(body.excludeIds) ? body.excludeIds : []);
+    const subjectLower = subject.toLowerCase();
+    const chapterLower = chapter.toLowerCase();
+    const universityLower = university.toLowerCase();
 
-    let pool: BalancedSeedQuestion[] = [...BALANCED_MCQ_POOL];
+    if (!isLocalDevHost && (!env?.DB || typeof env.DB.prepare !== 'function')) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          code: 'D1_BINDING_MISSING',
+          error: 'Question bank database is temporarily unavailable. Please retry.',
+        }),
+        { status: 503, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    let pool: BalancedSeedQuestion[] = isLocalDevHost ? [...BALANCED_MCQ_POOL] : [];
 
     // Query D1 `mcqs` table using exact composite index filters (no OR full-table scan)
     if (env?.DB && typeof env.DB.prepare === 'function') {
@@ -101,15 +119,28 @@ export async function onRequest(context: {
         const binds: unknown[] = [];
         let matchedUni: { id: string; slug: string; name: string; mcq_count: number } | undefined;
 
-        const hasSubjectFilter = Boolean(subject && subject !== 'All' && subject !== 'General');
-        const hasChapterFilter = Boolean(chapter && chapter !== 'All');
+        const hasSubjectFilter = Boolean(
+          subjectLower &&
+            subjectLower !== 'all' &&
+            subjectLower !== 'all subjects' &&
+            subjectLower !== 'any' &&
+            subjectLower !== 'general'
+        );
+        const hasChapterFilter = Boolean(
+          chapterLower && chapterLower !== 'all' && chapterLower !== 'all topics' && chapterLower !== 'any'
+        );
 
-        if (university && university !== 'All') {
-          const uniSlug = university.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          const uniLower = university.toLowerCase();
+        if (universityLower && universityLower !== 'all' && universityLower !== 'any') {
+          const uniSlug = universityLower.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
           const allUnis = await getCachedUniversitiesForGenerate(env.DB);
           matchedUni = allUnis.find(
-            (u) => u.id.toLowerCase() === uniSlug || u.slug === uniSlug || u.name === uniLower
+            (u) =>
+              u.id.toLowerCase() === uniSlug ||
+              u.id.toLowerCase() === universityLower ||
+              u.slug === uniSlug ||
+              u.name === universityLower ||
+              u.name.replace(/\s*\(.*?\)\s*/g, '').trim() ===
+                universityLower.replace(/\s*\(.*?\)\s*/g, '').trim()
           );
           if (matchedUni) {
             whereParts.push('university_id = ?');
@@ -130,18 +161,18 @@ export async function onRequest(context: {
 
         const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
         const fetchLimit = Math.min(Math.max(count * 3, 15), 40);
-        const cacheKey = `${matchedUni?.id || university.toLowerCase()}|${subject.toLowerCase()}|${chapter.toLowerCase()}`;
+        const cacheKey = `${matchedUni?.id || universityLower}|${subjectLower}|${chapterLower}`;
         const now = Date.now();
         let totalMatching = GENERATE_COUNT_CACHE.get(cacheKey)?.expiresAt && GENERATE_COUNT_CACHE.get(cacheKey)!.expiresAt > now
           ? GENERATE_COUNT_CACHE.get(cacheKey)!.total
           : -1;
 
-        // Reuse stored universities.mcq_count (0 extra D1 rows scanned) when only filtering by university or unfiltered
+        // Reuse stored universities.mcq_count only when positive (> 0); always verify with COUNT(*) if 0
         if (totalMatching < 0 && !hasSubjectFilter && !hasChapterFilter) {
           if (matchedUni && matchedUni.mcq_count > 0) {
             totalMatching = matchedUni.mcq_count;
             GENERATE_COUNT_CACHE.set(cacheKey, { total: totalMatching, expiresAt: now + 10 * 60_000 });
-          } else if (!university || university === 'All') {
+          } else if (!universityLower || universityLower === 'all' || universityLower === 'any') {
             const allUnis = await getCachedUniversitiesForGenerate(env.DB);
             const sumMcqs = allUnis.reduce((acc, u) => acc + u.mcq_count, 0);
             if (sumMcqs > 0) {
@@ -151,7 +182,7 @@ export async function onRequest(context: {
           }
         }
 
-        if (totalMatching < 0) {
+        if (totalMatching <= 0) {
           const cntRow = await env.DB.prepare(
             `SELECT COUNT(*) AS cnt FROM mcqs ${whereClause}`
           )
@@ -211,15 +242,31 @@ export async function onRequest(context: {
           });
           pool = [...d1Questions, ...pool];
         }
-      } catch {
-        // Fall back to BALANCED_MCQ_POOL if D1 table is unavailable
+      } catch (dbErr: unknown) {
+        if (!isLocalDevHost) {
+          console.error('[Tests Generate] D1 query failed in production:', dbErr);
+          return new Response(
+            JSON.stringify({
+              success: false,
+              code: 'MCQ_QUERY_FAILED',
+              error: 'Failed to load questions from database. Please retry.',
+            }),
+            { status: 503, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
+          );
+        }
       }
     }
 
     let candidates = pool.filter((q) => {
       if (excludeIds.has(q.id)) return false;
-      if (subject && subject !== 'All' && subject !== 'General') {
-        if (q.subject && !q.subject.toLowerCase().includes(subject.toLowerCase())) return false;
+      if (
+        subjectLower &&
+        subjectLower !== 'all' &&
+        subjectLower !== 'all subjects' &&
+        subjectLower !== 'any' &&
+        subjectLower !== 'general'
+      ) {
+        if (q.subject && !q.subject.toLowerCase().includes(subjectLower)) return false;
       }
       if (chapter && chapter !== 'All') {
         const cLower = chapter.toLowerCase();

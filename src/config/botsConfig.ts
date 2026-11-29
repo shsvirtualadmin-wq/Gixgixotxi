@@ -280,8 +280,8 @@ export const BOT_UID_SET = new Set<string>(BOARDLY_BOT_ACCOUNTS.map((b) => b.uid
  * Single source of truth for the pinned, stable Gemini model used by Boardly bots.
  * Never uses the moving alias "gemini-flash-latest".
  */
-export const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
-export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
+export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
 export const MAX_GEMINI_TRIES = 3;
 export const MIN_SAME_KEY_DELAY_MS = 2500;
 export const DELAY_BETWEEN_BOT_RUNS_MS = 2000;

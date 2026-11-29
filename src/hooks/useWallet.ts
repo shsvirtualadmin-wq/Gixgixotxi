@@ -4,6 +4,8 @@ import {
   getDoc,
   getDocs,
   collection,
+  limit,
+  query,
   setDoc,
   serverTimestamp,
   runTransaction,
@@ -478,13 +480,13 @@ export function useWallet() {
                   return s;
                 })
                 .catch(() => null),
-              getDocs(inventorySubColRef)
+              getDocs(query(inventorySubColRef, limit(200)))
                 .then((s) => {
                   authoritativeReadsSucceeded += 1;
                   return s;
                 })
                 .catch(() => null),
-              getDocs(unlockedSubColRef)
+              getDocs(query(unlockedSubColRef, limit(200)))
                 .then((s) => {
                   authoritativeReadsSucceeded += 1;
                   return s;

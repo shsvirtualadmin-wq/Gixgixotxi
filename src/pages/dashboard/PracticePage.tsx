@@ -226,25 +226,35 @@ export function PracticePage() {
     );
   }, [d1Universities, urlUniversity, selectedUniversity]);
 
+  const [universitiesError, setUniversitiesError] = useState<string | null>(null);
+  const [universitiesRetryKey, setUniversitiesRetryKey] = useState(0);
+
   useEffect(() => {
     let mounted = true;
     const loadList = (force = false) => {
+      setUniversitiesError(null);
       fetchUniversities(force)
         .then((list) => {
           if (mounted && Array.isArray(list) && list.length > 0) {
             setD1Universities(list);
           }
         })
-        .catch(() => {});
+        .catch((err: any) => {
+          if (mounted) {
+            setUniversitiesError(
+              err?.message || 'Could not load university question banks. Please retry.'
+            );
+          }
+        });
     };
-    loadList(false);
+    loadList(universitiesRetryKey > 0);
     const handleUnisUpdated = () => loadList(true);
     window.addEventListener('boardly-universities-updated', handleUnisUpdated);
     return () => {
       mounted = false;
       window.removeEventListener('boardly-universities-updated', handleUnisUpdated);
     };
-  }, []);
+  }, [universitiesRetryKey]);
 
   useEffect(() => {
     if (!activeD1Uni) return;
@@ -492,6 +502,30 @@ export function PracticePage() {
           </div>
         )}
 
+        {/* ── Universities Load Error Banner ── */}
+        {universitiesError && (
+          <div
+            style={{
+              backgroundColor: 'rgba(215, 25, 33, 0.08)',
+              borderColor: 'var(--accent)',
+              color: 'var(--text)',
+            }}
+            className="p-4 rounded-2xl border text-xs sm:text-sm flex items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={18} className="text-[var(--accent)] shrink-0 mt-0.5" />
+              <p className="text-[var(--text)] leading-relaxed font-medium">{universitiesError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUniversitiesRetryKey((k) => k + 1)}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 shrink-0 cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* ── Error Banner ── */}
         {launchError && (
           <div
@@ -508,13 +542,25 @@ export function PracticePage() {
                 <AlertTriangle size={18} className="text-[var(--accent)] shrink-0 mt-0.5" />
                 <p className="text-[var(--text)] leading-relaxed font-medium">{launchError}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setLaunchError(null)}
-                className="text-xs font-semibold text-[var(--accent)] hover:underline shrink-0 cursor-pointer"
-              >
-                {t('common.close')}
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLaunchError(null);
+                    setUniversitiesRetryKey((k) => k + 1);
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLaunchError(null)}
+                  className="text-xs font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  {t('common.close')}
+                </button>
+              </div>
             </div>
           </div>
         )}

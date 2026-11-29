@@ -31,9 +31,9 @@ export {
   firebaseConfig,
 };
 
-// Suppress noisy internal @firebase/firestore transport/offline timeout console errors in proxied iframe previews
+// Log fatal Firestore errors (e.g. quota exhaustion, permission denied) so issues are diagnosable
 try {
-  setLogLevel('silent');
+  setLogLevel('error');
 } catch {
   // Ignore if Firestore logger cannot be configured
 }

@@ -356,10 +356,30 @@ async function verifyFirebaseIdToken(authHeader, projectId, env) {
 let cachedAccessToken = null;
 
 function parseServiceAccount(env) {
-  const raw = String(env?.FIREBASE_SERVICE_ACCOUNT || env?.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
-  if (!raw) return null;
+  let raw = String(env?.FIREBASE_SERVICE_ACCOUNT || env?.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
+  if (!raw) {
+    const splitEmail = String(env?.FIREBASE_CLIENT_EMAIL || '').trim();
+    const splitKey = String(env?.FIREBASE_PRIVATE_KEY || '').trim();
+    if (splitEmail.includes('@') && splitKey.includes('PRIVATE KEY')) {
+      return {
+        project_id: env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID,
+        client_email: splitEmail,
+        private_key: splitKey.replace(/^["']|["']$/g, '').replace(/\\n/g, '\n'),
+        token_uri: 'https://oauth2.googleapis.com/token',
+      };
+    }
+    return null;
+  }
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+    raw = raw.slice(1, -1).trim();
+  }
   try {
-    const jsonStr = raw.startsWith('{') ? raw : atob(raw);
+    let jsonStr = raw;
+    if (!jsonStr.startsWith('{')) {
+      const normalizedB64 = jsonStr.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalizedB64 + '='.repeat((4 - (normalizedB64.length % 4)) % 4);
+      jsonStr = atob(padded);
+    }
     const parsed = JSON.parse(jsonStr);
     if (
       parsed &&
@@ -376,7 +396,8 @@ function parseServiceAccount(env) {
       };
     }
     return null;
-  } catch {
+  } catch (err) {
+    console.error('[AI Mentor Server] Failed to parse FIREBASE_SERVICE_ACCOUNT:', err?.message || err);
     return null;
   }
 }
@@ -1280,7 +1301,7 @@ export async function handleAiMentorsRequest(request, env) {
         : 'Transcribe this student voice clip cleanly in English (or Roman Urdu if spoken). Preserve math and physics terms. Return ONLY the transcript text.';
 
     const cfColo = String(request?.cf?.colo || '');
-    const audioModels = ['gemini-3.5-transcribe', 'gemini-3.1-flash-lite'];
+    const audioModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
     for (const audioModel of audioModels) {
       try {
         const upstream = await callAiUpstream({
@@ -2466,9 +2487,25 @@ export async function onRequestOptions() {
 }
 
 export async function onRequestGet(context) {
-  return handleAiMentorsRequest(context.request, context.env);
+  try {
+    return await handleAiMentorsRequest(context.request, context.env);
+  } catch (err) {
+    console.error('[AI Mentor Server] Unhandled GET error:', err?.message || err);
+    return jsonResponse(
+      { error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_INTERNAL_ERROR' },
+      500
+    );
+  }
 }
 
 export async function onRequestPost(context) {
-  return handleAiMentorsRequest(context.request, context.env);
+  try {
+    return await handleAiMentorsRequest(context.request, context.env);
+  } catch (err) {
+    console.error('[AI Mentor Server] Unhandled POST error:', err?.message || err);
+    return jsonResponse(
+      { error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_INTERNAL_ERROR' },
+      500
+    );
+  }
 }

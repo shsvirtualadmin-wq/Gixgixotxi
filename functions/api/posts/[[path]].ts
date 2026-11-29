@@ -124,16 +124,6 @@ export async function onRequest(context: {
   waitUntil: (promise: Promise<any>) => void;
 }): Promise<Response> {
   const { request, env } = context;
-
-  // When both Cloudflare D1 (DB) and R2 (R2_BUCKET) bindings are configured in wrangler.toml,
-  // delegate 100% of /api/posts/* traffic to the production D1 + R2 Worker.
-  if (env && env.DB && env.R2_BUCKET) {
-    return worker.fetch(request, env, context as any);
-  }
-
-  // Fallback handler only if a binding (DB or R2_BUCKET) is missing:
-  // Uses the exact same rowToCommonsPost serializer so descriptions, KaTeX, tags, and files
-  // display identically, and marks backendMode as 'preview-demo'.
   const cors = buildCorsHeaders(request.headers.get('Origin'));
   const jsonHeaders = {
     ...cors,
@@ -145,8 +135,32 @@ export async function onRequest(context: {
     return new Response(null, { status: 204, headers: cors });
   }
 
-  const url = new URL(request.url);
-  const subPath = url.pathname.slice('/api/posts'.length).replace(/\/+$/, '') || '/';
+  try {
+    // Route directly to the production D1 Worker whenever env.DB is bound
+    // (R2_BUCKET is only needed for media upload/download, never for listing or reading posts).
+    if (env && env.DB) {
+      return await worker.fetch(request, env, context as any);
+    }
+
+    const url = new URL(request.url);
+    const host = url.hostname.toLowerCase();
+    const isLocalDevHost =
+      host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+
+    // Never serve mock/seed preview data in production when D1 binding is missing.
+    if (!isLocalDevHost) {
+      console.error('[Posts Function] Cloudflare D1 binding (DB) is missing in production.');
+      return new Response(
+        JSON.stringify({
+          success: false,
+          code: 'D1_BINDING_MISSING',
+          error: 'Posts database is temporarily unavailable. Please retry.',
+        }),
+        { status: 503, headers: jsonHeaders }
+      );
+    }
+
+    const subPath = url.pathname.slice('/api/posts'.length).replace(/\/+$/, '') || '/';
 
   // GET /api/posts/download?key=...
   if (subPath === '/download' && request.method === 'GET') {
@@ -389,7 +403,7 @@ export async function onRequest(context: {
   if (subPath === '/moderation/queue' && request.method === 'GET') {
     const flaggedPosts = memoryStore.posts
       .filter((p) => Number(p.report_count || 0) >= 1 || Number(p.is_hidden || 0) === 1)
-      .map((p) => mapRowToPost(p));
+      .map((p) => rowToCommonsPost(p));
     return new Response(
       JSON.stringify({
         success: true,
@@ -495,10 +509,15 @@ export async function onRequest(context: {
         posts: paged.map((r) => {
           const mapped = rowToCommonsPost(r, liveAuthorsMap);
           if (!viewerUid) return mapped;
+          const postIdStr = String(r.id);
           return {
             ...mapped,
-            votedByMe: Boolean(memoryStore.likes.get(String(r.id))?.has(viewerUid)),
-            savedByMe: Boolean(memoryStore.saves.get(String(r.id))?.has(viewerUid)),
+            votedByMe: memoryStore.likes.some(
+              (l) => String(l?.post_id) === postIdStr && String(l?.user_uid) === viewerUid
+            ),
+            savedByMe: memoryStore.saves.some(
+              (s) => String(s?.post_id) === postIdStr && String(s?.user_uid) === viewerUid
+            ),
           };
         }),
       }),
@@ -821,11 +840,23 @@ export async function onRequest(context: {
     );
   }
 
-  return new Response(
-    JSON.stringify({
-      success: false,
-      error: 'Bind Cloudflare D1 (DB) and R2 (R2_BUCKET) in Pages settings.',
-    }),
-    { status: 501, headers: jsonHeaders }
-  );
+    return new Response(
+      JSON.stringify({
+        success: false,
+        code: 'D1_BINDING_MISSING',
+        error: 'Posts storage is not configured on this server.',
+      }),
+      { status: 503, headers: jsonHeaders }
+    );
+  } catch (err: any) {
+    console.error('[Posts Function] Unhandled error:', err?.message || err);
+    return new Response(
+      JSON.stringify({
+        success: false,
+        code: 'POSTS_HANDLER_ERROR',
+        error: 'Failed to load posts. Please try again.',
+      }),
+      { status: 500, headers: jsonHeaders }
+    );
+  }
 }

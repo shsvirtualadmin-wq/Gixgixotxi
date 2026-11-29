@@ -16,16 +16,37 @@ export interface MeRolesPagesContext {
 }
 
 export async function onRequest(context: MeRolesPagesContext): Promise<Response> {
-  const env = context.env || ({} as RewardsEnv & Record<string, any>);
-  if (!env.DB) {
-    env.DB = getSharedLocalD1Database() as any;
+  try {
+    const env = context.env || ({} as RewardsEnv & Record<string, any>);
+    let isLocalOrTest = Boolean(context.tokenVerifierOverride || context.adminSdkOverride);
+    if (!isLocalOrTest) {
+      try {
+        const hostname = new URL(context.request.url).hostname;
+        isLocalOrTest = hostname === 'localhost' || hostname === '127.0.0.1';
+      } catch {
+        isLocalOrTest = false;
+      }
+    }
+    if (!env.DB && isLocalOrTest) {
+      env.DB = getSharedLocalD1Database() as any;
+    }
+    return await handleMeRolesRequest({
+      request: context.request,
+      env,
+      tokenVerifierOverride: context.tokenVerifierOverride,
+      adminSdkOverride: context.adminSdkOverride,
+    });
+  } catch (err: any) {
+    console.error('[PagesFunction:/api/me/roles] Unhandled error:', err);
+    return new Response(
+      JSON.stringify({
+        success: false,
+        code: 'ME_ROLES_ERROR',
+        error: 'Unable to sync account roles right now. Please retry.',
+      }),
+      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    );
   }
-  return handleMeRolesRequest({
-    request: context.request,
-    env,
-    tokenVerifierOverride: context.tokenVerifierOverride,
-    adminSdkOverride: context.adminSdkOverride,
-  });
 }
 
 export async function onRequestPost(context: MeRolesPagesContext): Promise<Response> {

@@ -421,8 +421,16 @@ export async function fetchUniversities(forceRefresh = false): Promise<D1Univers
         };
         return normalizedRows;
       }
-    } catch {
-      // Fallback to local mirror seeded with DEFAULT_D1_UNIVERSITIES
+      if (!import.meta.env.DEV) {
+        throw new Error('Could not load universities right now. Please retry.');
+      }
+    } catch (err) {
+      if (!import.meta.env.DEV) {
+        throw err instanceof Error
+          ? err
+          : new Error('Could not load universities right now. Please retry.');
+      }
+      // Local dev fallback to local mirror seeded with DEFAULT_D1_UNIVERSITIES
     }
     const fallback = loadLocalD1Mirror().universities.map(normalizeUniversityRow);
     universitiesMemoryCache = {
@@ -783,12 +791,16 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
   mcqs: D1McqRow[];
   total: number;
 }> {
+  const isAllLike = (val?: string): boolean => {
+    const v = String(val || '').trim().toLowerCase();
+    return !v || v === 'all' || v === 'all subjects' || v === 'all topics' || v === 'any' || v === 'general' || v === 'mixed';
+  };
   const qs = new URLSearchParams();
-  if (params.university_id) qs.set('university_id', params.university_id);
-  if (params.university) qs.set('university', params.university);
-  if (params.subject) qs.set('subject', params.subject);
-  if (params.topic) qs.set('topic', params.topic);
-  if (params.difficulty) qs.set('difficulty', params.difficulty);
+  if (params.university_id && !isAllLike(params.university_id)) qs.set('university_id', params.university_id);
+  if (params.university && !isAllLike(params.university)) qs.set('university', params.university);
+  if (params.subject && !isAllLike(params.subject)) qs.set('subject', params.subject);
+  if (params.topic && !isAllLike(params.topic)) qs.set('topic', params.topic);
+  if (params.difficulty && !isAllLike(params.difficulty)) qs.set('difficulty', params.difficulty);
   if (params.search) qs.set('search', params.search);
   if (typeof params.limit === 'number') qs.set('limit', String(params.limit));
   if (typeof params.offset === 'number') qs.set('offset', String(params.offset));
@@ -803,7 +815,12 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
       mcqs: list,
       total: typeof res.total === 'number' ? res.total : list.length,
     };
-  } catch {
+  } catch (err) {
+    if (!import.meta.env.DEV) {
+      throw err instanceof Error
+        ? err
+        : new Error('Unable to load quiz questions right now. Please retry.');
+    }
     const mirror = loadLocalD1Mirror();
     const uniParam = (params.university_id || params.university || '').trim();
     const matchedUni = uniParam

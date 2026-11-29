@@ -554,10 +554,14 @@ export function OverviewPage() {
           }
         }
 
+        const cleanSubject = String(subjectFilter || '').trim();
+        const cleanTopic = String(topicFilter || '').trim();
+        const isAllSub = !cleanSubject || ['all', 'all subjects', 'any', 'general'].includes(cleanSubject.toLowerCase());
+        const isAllTop = !cleanTopic || ['all', 'all topics', 'any', 'general'].includes(cleanTopic.toLowerCase());
         const res = await fetchMcqs({
           university_id: uni.id,
-          subject: subjectFilter !== 'all' ? subjectFilter : undefined,
-          topic: topicFilter !== 'all' ? topicFilter : undefined,
+          subject: isAllSub ? undefined : cleanSubject,
+          topic: isAllTop ? undefined : cleanTopic,
           limit: 100,
         });
         const list = Array.isArray(res?.mcqs) ? res.mcqs : [];
@@ -1696,9 +1700,25 @@ export function OverviewPage() {
                         )}
 
                         {testError && (
-                          <div className="cockpit-subrow p-3.5 text-xs text-[var(--accent)] flex items-center gap-2">
-                            <AlertCircle size={15} className="shrink-0" />
-                            <span>{testError}</span>
+                          <div className="cockpit-subrow p-3.5 text-xs text-[var(--accent)] flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <AlertCircle size={15} className="shrink-0" />
+                              <span>{testError}</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={loadingMcqs}
+                              onClick={() =>
+                                void startUniversityD1Test(
+                                  activeUni,
+                                  selectedSubject,
+                                  selectedTopic
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer disabled:opacity-60 shrink-0"
+                            >
+                              Retry
+                            </button>
                           </div>
                         )}
 

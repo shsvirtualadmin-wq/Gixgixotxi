@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/Badge';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { AvatarFrame, AvatarPicture, Nameplate } from '@/components/koban/CosmeticRenderers';
-import { Award, Users, Compass, ArrowRight } from 'lucide-react';
+import { Award, Users, Compass, ArrowRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 
 interface LeaderboardItem {
@@ -46,6 +46,8 @@ export function ArenaDashboardPage() {
   // Leaderboard State
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
+  const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
+  const [leaderboardRetryKey, setLeaderboardRetryKey] = useState(0);
 
   // Circle State
   const [circleCode, setCircleCode] = useState('FAST26');
@@ -56,12 +58,32 @@ export function ArenaDashboardPage() {
   useEffect(() => {
     let isMounted = true;
     async function fetchLeaderboardData() {
+      setLoadingLeaderboard(true);
+      setLeaderboardError(null);
       try {
-        let snap = await getDocs(query(collection(db, 'publicProfiles'), orderBy('publicStats.score', 'desc'), limit(15))).catch(() => null);
+        let primaryErr: any = null;
+        let snap = await getDocs(query(collection(db, 'publicProfiles'), orderBy('publicStats.score', 'desc'), limit(15))).catch((e) => {
+          primaryErr = e;
+          return null;
+        });
         if (!snap || snap.empty) {
-          snap = await getDocs(query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(15))).catch(() => null);
+          const secondarySnap = await getDocs(query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(15))).catch((e) => {
+            if (!primaryErr) primaryErr = e;
+            return null;
+          });
+          if (secondarySnap) snap = secondarySnap;
         }
         if (!isMounted) return;
+
+        if (!snap && primaryErr) {
+          setLeaderboard([]);
+          setLeaderboardError(
+            primaryErr?.code === 'resource-exhausted'
+              ? 'Leaderboard is temporarily busy due to high traffic. Please retry.'
+              : 'Could not load national leaderboard rankings. Please retry.'
+          );
+          return;
+        }
 
         if (snap && !snap.empty) {
           const items: LeaderboardItem[] = snap.docs.map((d) => {
@@ -81,46 +103,14 @@ export function ArenaDashboardPage() {
           });
           setLeaderboard(items);
         } else {
-          // Fallback sample aspirants
-          const sampleLeaderboard: LeaderboardItem[] = [
-            { id: '1', uid: 'sample-1', displayName: 'Hamza A.', university: 'FAST-NUCES (CS)', city: 'Lahore', score: 1840, streak: 14 },
-            { id: '2', uid: 'sample-2', displayName: 'Ayesha K.', university: 'NUST (SEECS)', city: 'Islamabad', score: 1720, streak: 9 },
-            { id: '3', uid: 'sample-3', displayName: 'Bilal R.', university: 'GIKI (AI)', city: 'Topi', score: 1610, streak: 7 },
-            { id: '4', uid: 'sample-4', displayName: 'Zainab T.', university: 'UET Lahore', city: 'Faisalabad', score: 1490, streak: 5 },
-            { id: '5', uid: 'sample-5', displayName: 'Mustafa S.', university: 'NED Karachi', city: 'Karachi', score: 1380, streak: 4 },
-          ];
-          if (user && profile) {
-            sampleLeaderboard.splice(2, 0, {
-              id: user.uid,
-              uid: user.uid,
-              displayName: profile.displayName || user.displayName || 'You',
-              university: profile.targetUniversity || 'Entrance Aspirant',
-              city: 'You',
-              score: profile.score || 1650,
-              streak: profile.streak || 1,
-            });
-          }
-          setLeaderboard(sampleLeaderboard);
+          setLeaderboard([]);
         }
-      } catch (err) {
-        console.warn('Failed to load leaderboard, using default list:', err);
-        const fallbackList: LeaderboardItem[] = [
-          { id: '1', uid: 'sample-1', displayName: 'Hamza A.', university: 'FAST-NUCES (CS)', city: 'Lahore', score: 1840, streak: 14 },
-          { id: '2', uid: 'sample-2', displayName: 'Ayesha K.', university: 'NUST (SEECS)', city: 'Islamabad', score: 1720, streak: 9 },
-          { id: '3', uid: 'sample-3', displayName: 'Bilal R.', university: 'GIKI (AI)', city: 'Topi', score: 1610, streak: 7 },
-        ];
-        if (user && profile) {
-          fallbackList.push({
-            id: user.uid,
-            uid: user.uid,
-            displayName: profile.displayName || user.displayName || 'You',
-            university: profile.targetUniversity || 'Entrance Aspirant',
-            city: 'You',
-            score: profile.score || 1650,
-            streak: profile.streak || 1,
-          });
+      } catch (err: any) {
+        console.warn('[ArenaDashboardPage] Failed to load leaderboard:', err);
+        if (isMounted) {
+          setLeaderboard([]);
+          setLeaderboardError('Could not load national leaderboard rankings. Please retry.');
         }
-        setLeaderboard(fallbackList);
       } finally {
         if (isMounted) setLoadingLeaderboard(false);
       }
@@ -129,7 +119,7 @@ export function ArenaDashboardPage() {
     return () => {
       isMounted = false;
     };
-  }, [user, profile]);
+  }, [user, profile, leaderboardRetryKey]);
 
   const handleCreateCircle = async () => {
     if (!user) return;
@@ -224,6 +214,21 @@ export function ArenaDashboardPage() {
 
           {loadingLeaderboard ? (
             <LineLoader context="dashboard" variant="section" />
+          ) : leaderboardError ? (
+            <div className="mt-4 p-4 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text)]">
+                <AlertCircle size={18} className="text-[var(--accent)] shrink-0 mt-0.5" />
+                <span>{leaderboardError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLeaderboardRetryKey((k) => k + 1)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer shrink-0"
+              >
+                <RefreshCw size={13} />
+                Retry
+              </button>
+            </div>
           ) : leaderboard.length === 0 ? (
             <div className="py-6">
               <EmptyState

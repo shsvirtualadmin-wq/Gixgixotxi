@@ -152,8 +152,8 @@ export function resolveAiDepthExecution({
   if (isAisha && aishaDepthCfg) {
     primaryModel =
       safeDepthId <= 1
-        ? envFastModel || aishaDepthCfg.model || aiConfig.FAST_MODEL || 'gemini-3.1-flash-lite'
-        : envDefaultModel || aishaDepthCfg.model || aiConfig.DEFAULT_MODEL || 'gemini-4-hydrogen';
+        ? envFastModel || aishaDepthCfg.model || aiConfig.FAST_MODEL || 'gemini-2.5-flash-lite'
+        : envDefaultModel || aishaDepthCfg.model || aiConfig.DEFAULT_MODEL || 'gemini-2.5-flash';
     depthFallbacks = Array.isArray(aishaDepthCfg.fallbackModels) ? aishaDepthCfg.fallbackModels : [];
     rawThinkingLevel = String(aishaDepthCfg.thinkingLevel || 'NONE').toUpperCase();
     maxOutputTokens = Math.max(2048, Number(aishaDepthCfg.maxOutputTokens || 2048));
@@ -166,8 +166,8 @@ export function resolveAiDepthExecution({
   } else {
     primaryModel =
       safeDepthId === 0
-        ? envFastModel || depth.model || aiConfig.FAST_MODEL || 'gemini-3.1-flash-lite'
-        : envDefaultModel || depth.model || aiConfig.DEFAULT_MODEL || 'gemini-4-hydrogen';
+        ? envFastModel || depth.model || aiConfig.FAST_MODEL || 'gemini-2.5-flash-lite'
+        : envDefaultModel || depth.model || aiConfig.DEFAULT_MODEL || 'gemini-2.5-flash';
     depthFallbacks = Array.isArray(depth.fallbackModels) ? depth.fallbackModels : [];
     rawThinkingLevel = String(depth.thinkingLevel || 'LOW').toUpperCase();
     // Ensure enough JSON headroom so structured payloads never clip mid-object
@@ -185,6 +185,9 @@ export function resolveAiDepthExecution({
     envFallbackModel,
     aiConfig.FALLBACK_MODEL,
     ...globalFallbacks,
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash',
   ]
     .map((m) => String(m || '').trim())
     .filter(Boolean);

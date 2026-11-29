@@ -109,8 +109,21 @@ export async function checkUserActiveProServer(
   let fsDoc: Record<string, any> | null = null;
   try {
     const sa = parseServiceAccountFromEnv(env);
-    const projectId = env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || 'boardly-3143c';
-    const databaseId = env?.FIREBASE_DATABASE_ID || '(default)';
+    const projectId =
+      env?.FIREBASE_PROJECT_ID ||
+      env?.VITE_FIREBASE_PROJECT_ID ||
+      sa?.project_id ||
+      'gen-lang-client-0365509316';
+    const rawDbId = String(
+      env?.FIREBASE_DATABASE_ID ||
+        env?.VITE_FIREBASE_DATABASE_ID ||
+        env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+        ''
+    ).trim();
+    const databaseId =
+      !rawDbId || rawDbId === '(default)' || rawDbId === 'default'
+        ? 'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712'
+        : rawDbId;
     if (sa) {
       const store = new FirestoreRestAdapter(sa, projectId, databaseId);
       fsDoc = await store.getDoc(`users/${uid}`);

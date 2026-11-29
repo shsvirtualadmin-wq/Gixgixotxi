@@ -1448,7 +1448,7 @@ export async function fetchReadAnnouncementIds(userId: string): Promise<Set<stri
   try {
     const headers = await getOptionalBearerHeader();
     const [snap, welcomeRes, d1NotifRes] = await Promise.all([
-      getDocs(collection(db, 'users', userId, 'readAnnouncements')).catch(() => null),
+      getDocs(query(collection(db, 'users', userId, 'readAnnouncements'), limit(100))).catch(() => null),
       fetchWelcomeAnnouncement(userId).catch(() => null),
       fetch(`/api/notifications?userId=${encodeURIComponent(userId)}`, {
         headers,
@@ -1491,12 +1491,12 @@ async function fetchCurrentUserFollowingSet(userId: string): Promise<Set<string>
   }
   try {
     const [userSnap, pubSnap, followsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'users', userId, 'following'), limit(500))).catch(() => null),
-      getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(500))).catch(
+      getDocs(query(collection(db, 'users', userId, 'following'), limit(200))).catch(() => null),
+      getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(200))).catch(
         () => null
       ),
       getDocs(
-        query(collection(db, 'follows'), where('followerId', '==', userId), limit(500))
+        query(collection(db, 'follows'), where('followerId', '==', userId), limit(200))
       ).catch(() => null),
     ]);
 
@@ -1648,7 +1648,7 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null),
           fetchAnnouncements(50, userId),
-          getDocs(collection(db, 'users', userId, 'readAnnouncements')).catch(() => null),
+          getDocs(query(collection(db, 'users', userId, 'readAnnouncements'), limit(100))).catch(() => null),
           // Only fetch one-time Firestore notifications if real-time listener is not already active
           activeFirestoreUnsub
             ? Promise.resolve(null)

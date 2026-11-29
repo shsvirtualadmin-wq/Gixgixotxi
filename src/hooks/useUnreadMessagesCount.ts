@@ -1,182 +1,518 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  getNotificationStoreSnapshot,
-  subscribeToNotificationStore,
-  markNotificationAsRead,
-  type AppNotification,
-} from '@/services/notificationService';
-import {
+  CONVERSATION_READ_EVENT,
+  fetchIncomingChatRequestsOnce,
+  fetchOutgoingChatRequestsOnce,
+  getCachedIncomingChatRequests,
+  getCachedUserConversations,
+  markConversationRead,
   subscribeIncomingChatRequests,
+  subscribeOutgoingChatRequests,
   subscribeUserConversations,
-  clearConversationUnreadCount,
   getConversationId,
+  type ChatRequest,
   type Conversation,
 } from '@/services/chatService';
+import {
+  CREW_CHAT_READ_EVENT,
+  subscribeCrewMessages,
+  subscribeCrewReadStates,
+  subscribeUserCrew,
+  type BoardlyCrew,
+  type CrewChatMessage,
+  type CrewReadState,
+} from '@/services/boardlyCrewService';
+import {
+  getChatSettings,
+  isChatMuted,
+  subscribeChatSettingsChange,
+} from '@/components/chat/v2/chatSettingsStore';
+import {
+  computeUnifiedUnreadSummary,
+  formatUnreadDocumentTitle,
+} from '@/utils/unreadMessages';
 
 export interface UnreadMessagesState {
+  /** Red badge count for bottom nav: UNREAD messages ONLY (DM + crew), excluding own, blocked, and muted. */
   totalBadgeCount: number;
+  /** Unread direct messages count (separate from total conversation count). */
   unreadChatNotificationsCount: number;
+  /** Unread crew messages count. */
+  unreadCrewMessagesCount: number;
+  /** Number of distinct unread DM conversations. */
   unreadConversationsCount: number;
+  /** Pending incoming chat requests count (from the exact same query as `incomingRequests`). */
   incomingRequestsCount: number;
+  /** Shared live conversations list. */
+  conversations: Conversation[];
+  /** Shared live pending incoming chat requests list. */
+  incomingRequests: ChatRequest[];
+  /** Shared live outgoing (sent) chat requests list (pending + declined). */
+  outgoingRequests: ChatRequest[];
+  /** Non-null when loading incoming requests failed (never silently show 0). */
+  incomingRequestsError: string | null;
+  /** Non-null when loading outgoing requests failed. */
+  outgoingRequestsError: string | null;
+  /** Non-null when loading conversations failed. */
+  conversationsError: string | null;
+  /** True during the initial requests load before first snapshot/fetch settles. */
+  requestsLoading: boolean;
+  /** Per-partner unread message count (0 for own/read/blocked/muted). */
   unreadBySenderUid: Record<string, number>;
+  /** Per-conversation unread message count (0 for own/read/blocked/muted). */
   unreadByConversationId: Record<string, number>;
+  /** Manually refresh incoming & outgoing chat requests (used on retry & focus). */
+  refreshRequests: () => Promise<void>;
+  /** Mark a conversation and its incoming messages + notifications as read. */
   markConversationNotificationsRead: (
     partnerUid?: string | null,
     conversationId?: string | null
   ) => Promise<void>;
 }
 
-function isDirectMessageNotification(n: AppNotification): boolean {
-  if (n.read) return false;
-  const rawType = String(n.rawType || n.type || '').toLowerCase();
-  const titleLower = String(n.title || '').toLowerCase();
-  const linkLower = String(n.link || '').toLowerCase();
+interface SharedMessagingStoreSnapshot {
+  conversations: Conversation[];
+  incomingRequests: ChatRequest[];
+  outgoingRequests: ChatRequest[];
+  incomingRequestsError: string | null;
+  outgoingRequestsError: string | null;
+  conversationsError: string | null;
+  requestsLoading: boolean;
+  crew: BoardlyCrew | null;
+  crewMessages: CrewChatMessage[];
+  crewReadStates: Record<string, CrewReadState>;
+  optimisticConvReadMs: Record<string, number>;
+  optimisticCrewReadMs: Record<string, number>;
+  settingsVersion: number;
+}
 
-  // Exclude chat_request notifications from message count since pending requests are counted via subscribeIncomingChatRequests
-  if (
-    rawType === 'chat_request' ||
-    titleLower.includes('message request') ||
-    linkLower.includes('chat=requests') ||
-    linkLower.includes('tab=requests')
-  ) {
-    return false;
+interface SharedMessagingHub {
+  uid: string;
+  email: string;
+  refCount: number;
+  snapshot: SharedMessagingStoreSnapshot;
+  listeners: Set<() => void>;
+  cleanup: () => void;
+  refreshRequests: () => Promise<void>;
+}
+
+const activeHubs = new Map<string, SharedMessagingHub>();
+
+function createInitialSnapshot(uid: string): SharedMessagingStoreSnapshot {
+  const cachedConvs = getCachedUserConversations(uid) || [];
+  const cachedReqs = getCachedIncomingChatRequests(uid) || [];
+  return {
+    conversations: cachedConvs,
+    incomingRequests: cachedReqs,
+    outgoingRequests: [],
+    incomingRequestsError: null,
+    outgoingRequestsError: null,
+    conversationsError: null,
+    requestsLoading: cachedReqs.length === 0,
+    crew: null,
+    crewMessages: [],
+    crewReadStates: {},
+    optimisticConvReadMs: {},
+    optimisticCrewReadMs: {},
+    settingsVersion: 0,
+  };
+}
+
+function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub {
+  const existing = activeHubs.get(uid);
+  if (existing) {
+    existing.refCount += 1;
+    return existing;
   }
 
-  return (
-    n.type === 'new_message' ||
-    rawType === 'new_message' ||
-    rawType === 'message' ||
-    titleLower.includes('new message from') ||
-    linkLower.includes('chat=open') ||
-    linkLower.includes('/dashboard/messages')
+  let snapshot = createInitialSnapshot(uid);
+  const listeners = new Set<() => void>();
+
+  // Initialize hub BEFORE any subscribe* call, because SWR-backed subscriptions
+  // invoke their callbacks synchronously during setup.
+  const hub: SharedMessagingHub = {
+    uid,
+    email,
+    refCount: 1,
+    snapshot,
+    listeners,
+    refreshRequests: async () => {},
+    cleanup: () => {},
+  };
+  activeHubs.set(uid, hub);
+
+  const emit = () => {
+    listeners.forEach((fn) => {
+      try {
+        fn();
+      } catch {
+        // Ignore subscriber render error
+      }
+    });
+  };
+
+  const patchSnapshot = (patch: Partial<SharedMessagingStoreSnapshot>) => {
+    snapshot = { ...snapshot, ...patch };
+    hub.snapshot = snapshot;
+    emit();
+  };
+
+  let unsubCrewMsgs: (() => void) | null = null;
+  let unsubCrewRead: (() => void) | null = null;
+  let activeCrewId = '';
+
+  const teardownCrewSubs = () => {
+    if (unsubCrewMsgs) {
+      unsubCrewMsgs();
+      unsubCrewMsgs = null;
+    }
+    if (unsubCrewRead) {
+      unsubCrewRead();
+      unsubCrewRead = null;
+    }
+    activeCrewId = '';
+  };
+
+  const unsubConvs = subscribeUserConversations(
+    uid,
+    (convs) => {
+      patchSnapshot({ conversations: convs, conversationsError: null });
+    },
+    (err) => {
+      patchSnapshot({
+        conversationsError:
+          err?.message || 'Could not load conversations. Please try again.',
+      });
+    }
   );
+
+  const unsubInReqs = subscribeIncomingChatRequests(
+    uid,
+    (reqs) => {
+      patchSnapshot({
+        incomingRequests: reqs,
+        incomingRequestsError: null,
+        requestsLoading: false,
+      });
+    },
+    (err) => {
+      patchSnapshot({
+        incomingRequestsError:
+          err?.code === 'permission-denied'
+            ? 'Could not load chat requests (permission denied).'
+            : err?.message || 'Could not load chat requests.',
+        requestsLoading: false,
+      });
+    }
+  );
+
+  const unsubOutReqs = subscribeOutgoingChatRequests(
+    uid,
+    (reqs) => {
+      patchSnapshot({
+        outgoingRequests: reqs,
+        outgoingRequestsError: null,
+      });
+    },
+    (err) => {
+      patchSnapshot({
+        outgoingRequestsError:
+          err?.code === 'permission-denied'
+            ? 'Could not load sent requests (permission denied).'
+            : err?.message || 'Could not load sent requests.',
+      });
+    }
+  );
+
+  const unsubCrew = subscribeUserCrew(
+    uid,
+    (crew) => {
+      const nextCrewId = crew?.id || '';
+      if (nextCrewId !== activeCrewId) {
+        teardownCrewSubs();
+        activeCrewId = nextCrewId;
+        if (nextCrewId) {
+          unsubCrewMsgs = subscribeCrewMessages(nextCrewId, (msgs) => {
+            patchSnapshot({ crewMessages: msgs });
+          });
+          unsubCrewRead = subscribeCrewReadStates(nextCrewId, (states) => {
+            patchSnapshot({ crewReadStates: states });
+          });
+        } else {
+          patchSnapshot({ crewMessages: [], crewReadStates: {} });
+        }
+      }
+      patchSnapshot({ crew });
+    },
+    { email }
+  );
+
+  const unsubSettings = subscribeChatSettingsChange(() => {
+    patchSnapshot({ settingsVersion: snapshot.settingsVersion + 1 });
+  });
+
+  const handleConvReadEvent = (ev: Event) => {
+    const detail = (ev as CustomEvent)?.detail;
+    if (!detail || detail.uid !== uid || !detail.conversationId) return;
+    const convId = String(detail.conversationId);
+    const readAtMs = Number(detail.readAtMs || Date.now());
+    patchSnapshot({
+      optimisticConvReadMs: {
+        ...snapshot.optimisticConvReadMs,
+        [convId]: Math.max(snapshot.optimisticConvReadMs[convId] || 0, readAtMs),
+      },
+    });
+  };
+
+  const handleCrewReadEvent = (ev: Event) => {
+    const detail = (ev as CustomEvent)?.detail;
+    if (!detail || detail.uid !== uid || !detail.crewId) return;
+    const crewId = String(detail.crewId);
+    const lastReadAtMs = Number(detail.lastReadAtMs || Date.now());
+    patchSnapshot({
+      optimisticCrewReadMs: {
+        ...snapshot.optimisticCrewReadMs,
+        [crewId]: Math.max(snapshot.optimisticCrewReadMs[crewId] || 0, lastReadAtMs),
+      },
+    });
+  };
+
+  let refreshInFlight: Promise<void> | null = null;
+  const refreshRequests = async () => {
+    if (refreshInFlight) return refreshInFlight;
+    refreshInFlight = (async () => {
+      try {
+        const [incoming, outgoing] = await Promise.all([
+          fetchIncomingChatRequestsOnce(uid).then(
+            (data) => ({ ok: true as const, data }),
+            (err) => ({ ok: false as const, err })
+          ),
+          fetchOutgoingChatRequestsOnce(uid).then(
+            (data) => ({ ok: true as const, data }),
+            (err) => ({ ok: false as const, err })
+          ),
+        ]);
+
+        const patch: Partial<SharedMessagingStoreSnapshot> = {
+          requestsLoading: false,
+        };
+        if (incoming.ok) {
+          patch.incomingRequests = incoming.data;
+          patch.incomingRequestsError = null;
+        } else {
+          patch.incomingRequestsError =
+            incoming.err?.code === 'permission-denied'
+              ? 'Could not load chat requests (permission denied).'
+              : incoming.err?.message || 'Could not load chat requests.';
+        }
+        if (outgoing.ok) {
+          patch.outgoingRequests = outgoing.data;
+          patch.outgoingRequestsError = null;
+        } else {
+          patch.outgoingRequestsError =
+            outgoing.err?.code === 'permission-denied'
+              ? 'Could not load sent requests (permission denied).'
+              : outgoing.err?.message || 'Could not load sent requests.';
+        }
+        patchSnapshot(patch);
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+    return refreshInFlight;
+  };
+
+  const handleWindowFocus = () => {
+    void refreshRequests();
+  };
+  const handleVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      void refreshRequests();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener(CONVERSATION_READ_EVENT, handleConvReadEvent);
+    window.addEventListener(CREW_CHAT_READ_EVENT, handleCrewReadEvent);
+    window.addEventListener('focus', handleWindowFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  hub.refreshRequests = refreshRequests;
+  hub.cleanup = () => {
+    unsubConvs();
+    unsubInReqs();
+    unsubOutReqs();
+    unsubCrew();
+    teardownCrewSubs();
+    unsubSettings();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener(CONVERSATION_READ_EVENT, handleConvReadEvent);
+      window.removeEventListener(CREW_CHAT_READ_EVENT, handleCrewReadEvent);
+      window.removeEventListener('focus', handleWindowFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+  };
+
+  return hub;
 }
+
+function releaseMessagingHub(uid: string): void {
+  const hub = activeHubs.get(uid);
+  if (!hub) return;
+  hub.refCount -= 1;
+  if (hub.refCount <= 0) {
+    hub.cleanup();
+    activeHubs.delete(uid);
+  }
+}
+
+let activeTitleSyncCount = 0;
 
 export function useUnreadMessagesState(): UnreadMessagesState {
   const { user, isGuest } = useAuth();
   const uid = user?.uid && !isGuest && !user.uid.startsWith('guest_') ? user.uid : null;
+  const email = user?.email || '';
 
-  const [incomingRequestsCount, setIncomingRequestsCount] = useState<number>(0);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [userNotifications, setUserNotifications] = useState<AppNotification[]>(() =>
-    uid ? getNotificationStoreSnapshot(uid).userNotifications : []
+  const [snap, setSnap] = useState<SharedMessagingStoreSnapshot>(() =>
+    uid
+      ? activeHubs.get(uid)?.snapshot || createInitialSnapshot(uid)
+      : createInitialSnapshot('')
   );
 
   useEffect(() => {
     if (!uid) {
-      setIncomingRequestsCount(0);
-      setConversations([]);
-      setUserNotifications([]);
+      setSnap(createInitialSnapshot(''));
       return;
     }
 
-    setUserNotifications(getNotificationStoreSnapshot(uid).userNotifications);
+    const hub = getOrCreateMessagingHub(uid, email);
+    setSnap(hub.snapshot);
 
-    const unsubNotifs = subscribeToNotificationStore(uid, (snapshot) => {
-      setUserNotifications(snapshot.userNotifications);
-    });
-
-    const unsubReqs = subscribeIncomingChatRequests(uid, (reqs) => {
-      setIncomingRequestsCount(reqs.length);
-    });
-
-    const unsubConvs = subscribeUserConversations(uid, (convs) => {
-      setConversations(convs);
-    });
+    const onUpdate = () => {
+      setSnap(hub.snapshot);
+    };
+    hub.listeners.add(onUpdate);
 
     return () => {
-      unsubNotifs();
-      unsubReqs();
-      unsubConvs();
+      hub.listeners.delete(onUpdate);
+      releaseMessagingHub(uid);
     };
-  }, [uid]);
+  }, [uid, email]);
 
-  const {
-    unreadChatNotificationsCount,
-    unreadConversationsCount,
-    unreadBySenderUid,
-    unreadByConversationId,
-    unreadNotifs,
-  } = useMemo(() => {
-    const bySender: Record<string, number> = {};
-    const byConv: Record<string, number> = {};
-    const matched: AppNotification[] = [];
+  const effectiveConversations = useMemo(() => {
+    if (!uid) return [];
+    return snap.conversations.map((conv) => {
+      const optReadMs = snap.optimisticConvReadMs[conv.id] || 0;
+      if (!optReadMs) return conv;
+      const existingReadMs = Number(conv.lastReadAtMs?.[uid] || 0);
+      if (optReadMs <= existingReadMs) return conv;
+      return {
+        ...conv,
+        unreadCounts: {
+          ...(conv.unreadCounts || {}),
+          [uid]: 0,
+        },
+        lastReadAtMs: {
+          ...(conv.lastReadAtMs || {}),
+          [uid]: optReadMs,
+        },
+      };
+    });
+  }, [uid, snap.conversations, snap.optimisticConvReadMs]);
 
-    for (const n of userNotifications) {
-      if (!isDirectMessageNotification(n)) continue;
-      matched.push(n);
+  const summary = useMemo(() => {
+    void snap.settingsVersion;
+    const crewId = snap.crew?.id || null;
+    const crewLastReadAtMs = crewId && uid
+      ? Math.max(
+          Number(snap.crewReadStates[uid]?.lastReadAtMs || 0),
+          Number(snap.optimisticCrewReadMs[crewId] || 0)
+        )
+      : 0;
+    const crewMuted =
+      crewId && uid ? isChatMuted(getChatSettings(uid, `crew_${crewId}`)) : false;
 
-      const senderUid = n.senderId || n.authorId || n.actorId || '';
-      if (senderUid) {
-        bySender[senderUid] = (bySender[senderUid] || 0) + 1;
-      }
-      const convId =
-        n.conversationId ||
-        (uid && senderUid ? getConversationId(uid, senderUid) : '');
-      if (convId) {
-        byConv[convId] = (byConv[convId] || 0) + 1;
-      }
+    return computeUnifiedUnreadSummary({
+      currentUid: uid,
+      conversations: effectiveConversations,
+      incomingRequests: snap.incomingRequests,
+      crewId,
+      crewMuted,
+      crewMessages: snap.crewMessages,
+      crewLastReadAtMs,
+      getConversationSettings: (convId) =>
+        uid ? getChatSettings(uid, convId) : null,
+    });
+  }, [
+    uid,
+    effectiveConversations,
+    snap.incomingRequests,
+    snap.crew?.id,
+    snap.crewMessages,
+    snap.crewReadStates,
+    snap.optimisticCrewReadMs,
+    snap.settingsVersion,
+  ]);
+
+  // Keep browser document.title in sync with the exact same unified unread count
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    activeTitleSyncCount += 1;
+    const nextTitle = formatUnreadDocumentTitle(
+      document.title,
+      summary.totalUnreadMessages
+    );
+    if (document.title !== nextTitle) {
+      document.title = nextTitle;
     }
-
-    // Merge with per-conversation unreadCounts stored on `conversations/{id}`
-    if (uid) {
-      for (const conv of conversations) {
-        const docUnread = Number(conv.unreadCounts?.[uid] || 0);
-        if (docUnread > 0) {
-          byConv[conv.id] = Math.max(byConv[conv.id] || 0, docUnread);
-          const otherUid = conv.participants.find((p) => p !== uid) || '';
-          if (otherUid) {
-            bySender[otherUid] = Math.max(bySender[otherUid] || 0, docUnread);
-          }
+    return () => {
+      activeTitleSyncCount = Math.max(0, activeTitleSyncCount - 1);
+      if (activeTitleSyncCount === 0 && typeof document !== 'undefined') {
+        const cleanTitle = formatUnreadDocumentTitle(document.title, 0);
+        if (document.title !== cleanTitle) {
+          document.title = cleanTitle;
         }
       }
-    }
-
-    const totalUnreadMessages = Object.values(byConv).reduce((sum, v) => sum + v, 0);
-    const unreadConvRows = Object.values(byConv).filter((v) => v > 0).length;
-
-    return {
-      unreadChatNotificationsCount: Math.max(matched.length, totalUnreadMessages),
-      unreadConversationsCount: unreadConvRows,
-      unreadBySenderUid: bySender,
-      unreadByConversationId: byConv,
-      unreadNotifs: matched,
     };
-  }, [userNotifications, conversations, uid]);
+  }, [summary.totalUnreadMessages]);
+
+  const refreshRequests = useCallback(async () => {
+    if (!uid) return;
+    const hub = activeHubs.get(uid);
+    if (hub) {
+      await hub.refreshRequests();
+    }
+  }, [uid]);
 
   const markConversationNotificationsRead = useCallback(
     async (partnerUid?: string | null, conversationId?: string | null) => {
       if (!uid) return;
       const effectiveConvId =
         conversationId || (partnerUid ? getConversationId(uid, partnerUid) : null);
-
-      const toMark = unreadNotifs.filter((n) => {
-        const senderUid = n.senderId || n.authorId || n.actorId || '';
-        const convId = n.conversationId || '';
-        if (partnerUid && senderUid === partnerUid) return true;
-        if (effectiveConvId && convId === effectiveConvId) return true;
-        if (partnerUid && n.link && n.link.includes(partnerUid)) return true;
-        return false;
-      });
-
-      await Promise.all([
-        ...toMark.map((n) => markNotificationAsRead(n.id, uid).catch(() => {})),
-        ...(effectiveConvId
-          ? [clearConversationUnreadCount(effectiveConvId, uid)]
-          : []),
-      ]);
+      if (!effectiveConvId) return;
+      await markConversationRead(effectiveConvId, uid, partnerUid);
     },
-    [uid, unreadNotifs]
+    [uid]
   );
 
   return {
-    totalBadgeCount: unreadChatNotificationsCount + incomingRequestsCount,
-    unreadChatNotificationsCount,
-    unreadConversationsCount,
-    incomingRequestsCount,
-    unreadBySenderUid,
-    unreadByConversationId,
+    totalBadgeCount: summary.totalUnreadMessages,
+    unreadChatNotificationsCount: summary.unreadDirectMessagesCount,
+    unreadCrewMessagesCount: summary.unreadCrewMessagesCount,
+    unreadConversationsCount: summary.unreadConversationsCount,
+    incomingRequestsCount: summary.pendingRequestsCount,
+    conversations: effectiveConversations,
+    incomingRequests: snap.incomingRequests,
+    outgoingRequests: snap.outgoingRequests,
+    incomingRequestsError: snap.incomingRequestsError,
+    outgoingRequestsError: snap.outgoingRequestsError,
+    conversationsError: snap.conversationsError,
+    requestsLoading: snap.requestsLoading,
+    unreadBySenderUid: summary.unreadBySenderUid,
+    unreadByConversationId: summary.unreadByConversationId,
+    refreshRequests,
     markConversationNotificationsRead,
   };
 }
@@ -185,4 +521,3 @@ export function useUnreadMessagesCount(): number {
   const { totalBadgeCount } = useUnreadMessagesState();
   return totalBadgeCount;
 }
-

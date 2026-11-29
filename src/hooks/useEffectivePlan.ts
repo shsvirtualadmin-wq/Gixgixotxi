@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile, forceRefreshUserProfile } from './useUserProfile';
@@ -322,7 +322,7 @@ export async function forceRefreshPaymentRequests(uid?: string | null): Promise<
   if (!uid || uid.startsWith('guest_')) return;
   const entry = paymentRequestsRegistry.get(uid);
   try {
-    const q = query(collection(db, 'paymentRequests'), where('userId', '==', uid));
+    const q = query(collection(db, 'paymentRequests'), where('userId', '==', uid), limit(25));
     const snap = await getDocs(q);
     const docs = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Record<string, any>) }));
     if (entry) {
@@ -406,7 +406,7 @@ export function useEffectivePlan(): EffectivePlanResult {
       };
       paymentRequestsRegistry.set(currentUid, entry);
 
-      const q = query(collection(db, 'paymentRequests'), where('userId', '==', currentUid));
+      const q = query(collection(db, 'paymentRequests'), where('userId', '==', currentUid), limit(25));
       const unsub = onSnapshot(
         q,
         (snap) => {

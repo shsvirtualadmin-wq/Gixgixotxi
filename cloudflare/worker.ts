@@ -2836,6 +2836,7 @@ export default {
     const origin = req.headers.get('Origin');
     const cors = buildCorsHeaders(origin);
 
+    try {
     if (req.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: cors });
     }
@@ -5296,9 +5297,14 @@ ${urls
 
       const resolveCachedUniversity = async (
         uniParam: string
-      ): Promise<{ id: string; mcq_count: number } | null> => {
+      ): Promise<{ id: string; slug: string; name: string; mcq_count: number } | null> => {
         const key = uniParam.trim().toLowerCase();
         if (!key) return null;
+        const normKey = key
+          .replace(/\([^)]*\)/g, '')
+          .trim()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
         let unis = getWorkerCached<D1UniversityRow[]>('universities:list');
         if (!unis) {
           unis = setWorkerCached(
@@ -5307,13 +5313,31 @@ ${urls
             5 * 60_000
           );
         }
-        const match = unis.find(
-          (u) =>
-            String(u.id || '').toLowerCase() === key ||
-            String(u.slug || '').toLowerCase() === key ||
-            String(u.name || '').toLowerCase() === key
-        );
-        return match ? { id: String(match.id), mcq_count: Number(match.mcq_count || 0) } : null;
+        const match = unis.find((u) => {
+          const uid = String(u.id || '').toLowerCase();
+          const slug = String(u.slug || '').toLowerCase();
+          const name = String(u.name || '').toLowerCase();
+          const normName = name
+            .replace(/\([^)]*\)/g, '')
+            .trim()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+          const normId = uid.replace(/^uni_/, '').replace(/_/g, '-');
+          return (
+            uid === key ||
+            slug === key ||
+            name === key ||
+            (normKey.length > 0 && (slug === normKey || normName === normKey || normId === normKey))
+          );
+        });
+        return match
+          ? {
+              id: String(match.id),
+              slug: String(match.slug || ''),
+              name: String(match.name || ''),
+              mcq_count: Number(match.mcq_count || 0),
+            }
+          : null;
       };
 
       const fetchNormalizedD1Universities = async (): Promise<D1UniversityRow[]> => {
@@ -6382,24 +6406,38 @@ ${urls
             }
           }
 
-          const clauses: string[] = [];
-          const binds: any[] = [];
-          let matchedUniInfo: { id: string; mcq_count: number } | null = null;
+          const isAllFilter = (val: string): boolean => {
+            const v = val.trim().toLowerCase();
+            return (
+              !v ||
+              v === 'all' ||
+              v === 'all subjects' ||
+              v === 'all topics' ||
+              v === 'any' ||
+              v === 'general' ||
+              v === 'mixed'
+            );
+          };
 
-          if (uniParam && uniParam !== 'all') {
+          let clauses: string[] = [];
+          let binds: any[] = [];
+          let matchedUniInfo: { id: string; slug: string; name: string; mcq_count: number } | null =
+            null;
+
+          if (!isAllFilter(uniParam)) {
             matchedUniInfo = await resolveCachedUniversity(uniParam);
             clauses.push('university_id = ?');
             binds.push(matchedUniInfo ? matchedUniInfo.id : uniParam);
           }
-          if (subjectParam && subjectParam !== 'all') {
+          if (!isAllFilter(subjectParam)) {
             clauses.push('subject = ? COLLATE NOCASE');
             binds.push(subjectParam);
           }
-          if (topicParam && topicParam !== 'all') {
+          if (!isAllFilter(topicParam)) {
             clauses.push('topic = ? COLLATE NOCASE');
             binds.push(topicParam);
           }
-          if (difficultyParam && difficultyParam !== 'all') {
+          if (!isAllFilter(difficultyParam)) {
             clauses.push('difficulty = ? COLLATE NOCASE');
             binds.push(difficultyParam);
           }
@@ -6411,22 +6449,23 @@ ${urls
             binds.push(like, like, like, like, like, like);
           }
 
-          const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+          let whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
           const isUniOnlyFilter =
             Boolean(matchedUniInfo) &&
-            (!subjectParam || subjectParam === 'all') &&
-            (!topicParam || topicParam === 'all') &&
-            (!difficultyParam || difficultyParam === 'all') &&
+            isAllFilter(subjectParam) &&
+            isAllFilter(topicParam) &&
+            isAllFilter(difficultyParam) &&
             !searchParam;
 
-          // Avoid recounting the filtered set on every page load: reuse maintained university mcq_count or 3-min cache
+          // Avoid recounting only when cached university mcq_count is positive;
+          // if stale 0, always count live from mcqs so "All subjects" never silently returns 0!
           let total: number;
-          if (isUniOnlyFilter && matchedUniInfo) {
+          if (isUniOnlyFilter && matchedUniInfo && matchedUniInfo.mcq_count > 0) {
             total = matchedUniInfo.mcq_count;
           } else {
             const countKey = `mcqs:count:${whereSql}:${binds.join('|')}`;
             const cachedCount = getWorkerCached<number>(countKey);
-            if (cachedCount !== null) {
+            if (cachedCount !== null && cachedCount > 0) {
               total = cachedCount;
             } else {
               const countRow = await env.DB.prepare(
@@ -6434,7 +6473,53 @@ ${urls
               )
                 .bind(...binds)
                 .first<{ cnt: number }>();
-              total = setWorkerCached(countKey, Number(countRow?.cnt || 0), 3 * 60_000);
+              total = Number(countRow?.cnt || 0);
+              if (total > 0) {
+                setWorkerCached(countKey, total, 3 * 60_000);
+                if (isUniOnlyFilter && matchedUniInfo && matchedUniInfo.mcq_count <= 0) {
+                  matchedUniInfo.mcq_count = total;
+                  if (ctx && typeof ctx.waitUntil === 'function') {
+                    ctx.waitUntil(recalculateD1UniCount(matchedUniInfo.id).catch(() => {}));
+                  }
+                }
+              }
+            }
+          }
+
+          // Fallback for legacy rows where mcqs.university_id stored a slug/name or differing case
+          if (total === 0 && !isAllFilter(uniParam) && clauses[0] === 'university_id = ?') {
+            const altIds = Array.from(
+              new Set(
+                [
+                  uniParam,
+                  matchedUniInfo?.id || '',
+                  matchedUniInfo?.slug || '',
+                  matchedUniInfo?.name || '',
+                ]
+                  .map((s) => s.trim().toLowerCase())
+                  .filter(Boolean)
+              )
+            );
+            if (altIds.length > 0) {
+              const altClauses = [
+                `LOWER(university_id) IN (${altIds.map(() => '?').join(', ')})`,
+                ...clauses.slice(1),
+              ];
+              const altBinds = [...altIds, ...binds.slice(1)];
+              const altWhereSql = `WHERE ${altClauses.join(' AND ')}`;
+              const altCountRow = await env.DB.prepare(
+                `SELECT COUNT(*) as cnt FROM mcqs ${altWhereSql}`
+              )
+                .bind(...altBinds)
+                .first<{ cnt: number }>()
+                .catch(() => null);
+              const altTotal = Number(altCountRow?.cnt || 0);
+              if (altTotal > 0) {
+                clauses = altClauses;
+                binds = altBinds;
+                whereSql = altWhereSql;
+                total = altTotal;
+              }
             }
           }
 
@@ -8543,13 +8628,39 @@ ${urls
             ? 'is_pinned DESC, upvotes DESC, created_at DESC'
             : 'is_pinned DESC, created_at DESC';
 
+        if (!env.DB) {
+          return jsonResponse(
+            {
+              success: false,
+              code: 'D1_BINDING_MISSING',
+              error: 'Posts database is temporarily unavailable. Please retry.',
+            },
+            503,
+            cors
+          );
+        }
+
         const whereSql = clauses.join(' AND ');
         const filterBinds = [...binds];
         const sql = `SELECT ${POST_SELECT_COLS} FROM posts WHERE ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
         binds.push(pageSize + 1, offset);
 
+        const queryPostsSafely = async () => {
+          try {
+            return await env.DB.prepare(sql).bind(...binds).all();
+          } catch (queryErr: any) {
+            const msg = String(queryErr?.message || '');
+            if (msg.toLowerCase().includes('no such column')) {
+              console.warn('[CloudflareWorker] Falling back to SELECT * on posts due to schema column drift:', msg);
+              const fallbackSql = `SELECT * FROM posts WHERE ${whereSql} ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
+              return await env.DB.prepare(fallbackSql).bind(...binds).all();
+            }
+            throw queryErr;
+          }
+        };
+
         const [{ results }, countRow] = await Promise.all([
-          env.DB.prepare(sql).bind(...binds).all(),
+          queryPostsSafely(),
           authorUid
             ? env.DB.prepare(`SELECT COUNT(*) AS cnt FROM posts WHERE ${whereSql}`)
                 .bind(...filterBinds)
@@ -8558,7 +8669,10 @@ ${urls
             : Promise.resolve(null),
         ]);
         let rows: any[] = results || [];
+        const isLocalDevHost =
+          url.hostname === 'localhost' || url.hostname === '127.0.0.1';
         if (
+          isLocalDevHost &&
           rows.length === 0 &&
           !flaggedOnly &&
           !authorUid &&
@@ -8635,7 +8749,6 @@ ${urls
             ? Number(countRow.cnt)
             : offset + posts.length;
 
-        const bothBindingsPresent = Boolean(env.DB && env.R2_BUCKET);
         const isPublicFeedQuery =
           !hasAuthHeader &&
           !authorUid &&
@@ -8646,7 +8759,7 @@ ${urls
         const postsResp = jsonResponse(
           {
             success: true,
-            backendMode: bothBindingsPresent ? 'cloudflare-d1-r2' : 'preview-demo',
+            backendMode: env.DB ? 'cloudflare-d1-r2' : 'preview-demo',
             posts,
             total: resolvedTotal,
             hasMore,
@@ -9433,7 +9546,19 @@ ${urls
         );
       }
       return jsonResponse(
-        { error: 'Something went wrong. Please try again.' },
+        { success: false, code: 'WORKER_INTERNAL_ERROR', error: 'Something went wrong. Please try again.' },
+        500,
+        cors
+      );
+    }
+    } catch (fatalErr: any) {
+      console.error('[CloudflareWorker] Top-level unhandled exception:', fatalErr);
+      return jsonResponse(
+        {
+          success: false,
+          code: 'WORKER_INTERNAL_ERROR',
+          error: 'Something went wrong. Please try again.',
+        },
         500,
         cors
       );

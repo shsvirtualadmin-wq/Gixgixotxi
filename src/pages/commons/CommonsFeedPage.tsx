@@ -1640,6 +1640,29 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             </div>
           ) : (
             <>
+              {loadError && (
+                <div
+                  className="cm-c"
+                  style={{
+                    marginTop: 14,
+                    padding: '12px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span style={{ fontSize: 13 }}>{loadError}</span>
+                  <button
+                    type="button"
+                    className="cm-ch k"
+                    onClick={() => void loadPosts(true, feedTab)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
               {visibleDisplayedPosts.map((post, idx) => (
                 <Fragment key={post.id}>
                   <CommonsPostCardV2

@@ -447,32 +447,47 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
   const needed = Math.max(1, attempt.totalQuestions || 10);
 
   // ─── 0. CLOUDFLARE D1 UNIVERSITY MCQ BANK (LAZY FETCH) ──────────────────────
+  const isAllLikeFilter = (val?: string | null): boolean => {
+    const v = String(val || '').trim().toLowerCase();
+    return (
+      !v ||
+      v === 'all' ||
+      v === 'all subjects' ||
+      v === 'all topics' ||
+      v === 'any' ||
+      v === 'general' ||
+      v === 'mixed' ||
+      v === 'standard sprint'
+    );
+  };
+  let d1ApiError: Error | null = null;
   try {
     const qs = new URLSearchParams();
-    if (
-      attempt.university &&
-      attempt.university !== 'Standard Sprint' &&
-      attempt.university !== 'Any'
-    ) {
+    if (attempt.university && !isAllLikeFilter(attempt.university)) {
       qs.set('university', attempt.university);
     }
-    if (attempt.subject && attempt.subject !== 'all' && attempt.subject !== 'general') {
+    if (attempt.subject && !isAllLikeFilter(attempt.subject)) {
       qs.set('subject', attempt.subject);
     }
-    if (attempt.chapter && attempt.chapter !== 'general' && attempt.chapter !== 'all') {
+    if (attempt.chapter && !isAllLikeFilter(attempt.chapter)) {
       qs.set('topic', attempt.chapter);
     }
     qs.set('limit', String(Math.max(needed * 2, 50)));
 
     const d1Resp = await fetch(`/api/mcqs?${qs.toString()}`);
-    if (d1Resp.ok) {
+    if (!d1Resp.ok) {
+      const errBody = await d1Resp.json().catch(() => ({}));
+      d1ApiError = new Error(
+        String(errBody?.error || `Question bank returned HTTP ${d1Resp.status}. Please retry.`)
+      );
+    } else {
       const d1Data = await d1Resp.json();
       let d1Rows: any[] = Array.isArray(d1Data?.mcqs) ? d1Data.mcqs : [];
 
       // If university filter was too narrow or Sprint mode, fallback to any available D1 MCQs for that subject/overall
       if (d1Rows.length === 0 && qs.has('university')) {
         const fallbackQs = new URLSearchParams();
-        if (attempt.subject && attempt.subject !== 'all' && attempt.subject !== 'general') {
+        if (attempt.subject && !isAllLikeFilter(attempt.subject)) {
           fallbackQs.set('subject', attempt.subject);
         }
         fallbackQs.set('limit', String(Math.max(needed * 2, 50)));
@@ -511,8 +526,15 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
         });
       }
     }
-  } catch (d1FetchErr) {
+  } catch (d1FetchErr: any) {
+    d1ApiError =
+      d1FetchErr instanceof Error
+        ? d1FetchErr
+        : new Error('Unable to reach the question bank. Please retry.');
     console.warn('[testEngine] D1 /api/mcqs fetch note:', d1FetchErr);
+  }
+  if (d1ApiError && !import.meta.env.DEV) {
+    throw d1ApiError;
   }
 
   // ─── 1. COMPLETE TEST & FULL BLUEPRINT MOCK ─────────────────────────────────
