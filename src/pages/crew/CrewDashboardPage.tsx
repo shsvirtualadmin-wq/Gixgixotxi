@@ -55,15 +55,9 @@ import { CrewChatsTab } from '@/components/crew/CrewChatsTab';
 import { FindCrewTab } from '@/components/crew/FindCrewTab';
 import { CrewGroupChatModal } from '@/components/crew/CrewGroupChatModal';
 import { CreateCrewSheet } from '@/components/crew/CreateCrewSheet';
-import {
-  NakamaCaptainSheet,
-  type NajamaCaptainApplicationInput,
-} from '@/components/crew/NakamaCaptainSheet';
+import { NakamaCaptainSheet } from '@/components/crew/NakamaCaptainSheet';
 import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { PlusUpgradeSheet } from '@/components/crew/PlusUpgradeSheet';
-import type { ChatMessageMedia } from '@/services/userStickersService';
-import { computeUnifiedUnreadSummary } from '@/utils/unreadMessages';
-import { getChatSettings, isChatMuted } from '@/components/chat/v2/chatSettingsStore';
 
 type CrewTabKey = 'my' | 'chats' | 'find';
 
@@ -100,11 +94,9 @@ export function CrewDashboardPage() {
   });
   const [indStyle, setIndStyle] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
 
-  // Core crew state (single query feeding crew count, My crew, Chats, and Find a crew)
+  // Core crew state
   const [crew, setCrew] = useState<BoardlyCrew | null>(null);
   const [crewLoaded, setCrewLoaded] = useState(false);
-  const [crewError, setCrewError] = useState<string | null>(null);
-  const [crewRetryKey, setCrewRetryKey] = useState(0);
   const [readStates, setReadStates] = useState<Record<string, CrewReadState>>({});
   const [nudgedToday, setNudgedToday] = useState<Set<string>>(() => new Set());
   const [activity, setActivity] = useState<CrewActivityItem[]>([]);
@@ -133,8 +125,6 @@ export function CrewDashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [gifStudioOpen, setGifStudioOpen] = useState(false);
-  const [gifStudioTab, setGifStudioTab] = useState<'lib' | 'mk' | 'dr'>('lib');
-  const [pickerRefreshSignal, setPickerRefreshSignal] = useState(0);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   // Admin-only dry-run healthcheck cleanup state (never deletes without explicit confirmation)
@@ -235,33 +225,28 @@ export function CrewDashboardPage() {
     };
   }, [updateIndicator]);
 
-  // 1. Subscribe to user's own crew (single source of truth for count & Find a crew)
+  // 1. Subscribe to user's own crew
   useEffect(() => {
     if (!uid) {
       setCrew(null);
-      setCrewError(null);
       setCrewLoaded(true);
       return;
     }
     setCrewLoaded(false);
-    setCrewError(null);
     const unsub = subscribeUserCrew(
       uid,
       profileCrewId,
       (nextCrew) => {
         setCrew(nextCrew);
-        setCrewError(null);
         setCrewLoaded(true);
       },
-      (err) => {
-        console.error('[CrewDashboardPage] Failed to load crew membership:', err);
-        setCrewError(err?.message || 'Could not load your crew right now.');
+      () => {
         setCrewLoaded(true);
       },
       user?.email || null
     );
     return () => unsub();
-  }, [uid, profileCrewId, user?.email, crewRetryKey]);
+  }, [uid, profileCrewId, user?.email]);
 
   const crewId = crew?.id || null;
   const normalizedUserEmail = (user?.email || '').trim().toLowerCase();
@@ -346,14 +331,14 @@ export function CrewDashboardPage() {
     return subscribeMyNakamaApplication(uid, setNakamaApp);
   }, [uid]);
 
-  // 4. Subscribe to user's saved/custom GIF library (stays readable & sendable even if PLUS later expires)
+  // 4. Subscribe to user's Plus-only custom GIF library
   useEffect(() => {
-    if (!uid) {
+    if (!uid || !isPlus) {
       setGifLibrary([]);
       return;
     }
     return subscribeUserCrewGifs(uid, setGifLibrary);
-  }, [uid]);
+  }, [uid, isPlus]);
 
   // 5. Load Pakistan-ranked public crews
   const refreshPublicCrews = useCallback(async () => {
@@ -390,37 +375,24 @@ export function CrewDashboardPage() {
 
   const lastMessage = allMessages.length > 0 ? allMessages[allMessages.length - 1] : null;
 
-  // Real unread count from the single unified unread function (excludes own messages & muted crew chat)
+  // Real unread count from readStates[uid].lastReadAtMs
   const unreadCount = useMemo(() => {
     if (!crewId || !uid || chatOpen) return 0;
-    const crewMuted = isChatMuted(getChatSettings(uid, `crew_${crewId}`));
-    return computeUnifiedUnreadSummary({
-      currentUid: uid,
-      conversations: [],
-      incomingRequests: [],
-      crewId,
-      crewMuted,
-      crewMessages: recentMessages,
-      crewLastReadAtMs: readStates[uid]?.lastReadAtMs || 0,
-    }).unreadCrewMessagesCount;
+    const myLastRead = readStates[uid]?.lastReadAtMs || 0;
+    let count = 0;
+    for (const m of recentMessages) {
+      if (m.senderId !== uid && m.createdAtMs > myLastRead) {
+        count += 1;
+      }
+    }
+    return count;
   }, [crewId, uid, chatOpen, readStates, recentMessages]);
 
-  // Mark crew chat read on open, on new messages while open and visible, and on tab focus
+  // Mark chat read when opening or receiving new messages while open
   useEffect(() => {
-    if (!chatOpen || !crewId || !uid) return;
-    const markIfVisible = () => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-        return;
-      }
+    if (chatOpen && crewId && uid) {
       void markCrewChatRead(crewId, uid, displayName);
-    };
-    markIfVisible();
-    window.addEventListener('focus', markIfVisible);
-    document.addEventListener('visibilitychange', markIfVisible);
-    return () => {
-      window.removeEventListener('focus', markIfVisible);
-      document.removeEventListener('visibilitychange', markIfVisible);
-    };
+    }
   }, [chatOpen, crewId, uid, displayName, recentMessages.length]);
 
   // Handlers
@@ -641,10 +613,7 @@ export function CrewDashboardPage() {
   }, [crewId, oldestCursor, loadingOlder]);
 
   const handleSendText = useCallback(
-    async (
-      text: string,
-      replyTo?: { id: string; text: string; senderName?: string } | null
-    ) => {
+    async (text: string) => {
       if (!crewId || !uid) return;
       try {
         await sendCrewChatMessage({
@@ -654,7 +623,6 @@ export function CrewDashboardPage() {
           senderAvatarKey: userAvatarKey,
           senderAvatarVariant: userAvatarVariant,
           text,
-          replyTo: replyTo || null,
         });
       } catch (err: unknown) {
         showToast(err instanceof Error ? err.message : 'Failed to send message.');
@@ -663,44 +631,14 @@ export function CrewDashboardPage() {
     [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
   );
 
-  const handleSendMedia = useCallback(
-    async (
-      media: ChatMessageMedia,
-      replyTo?: { id: string; text: string; senderName?: string } | null,
-      caption?: string
-    ) => {
-      if (!crewId || !uid) return;
-      try {
-        await sendCrewChatMessage({
-          crewId,
-          senderId: uid,
-          senderName: displayName,
-          senderAvatarKey: userAvatarKey,
-          senderAvatarVariant: userAvatarVariant,
-          text: caption || '',
-          gif: media.kind === 'gif' ? media.gif || null : null,
-          sticker:
-            media.kind === 'sticker'
-              ? {
-                  id: media.stickerId,
-                  url: media.url,
-                  name: media.name,
-                  source: media.source,
-                }
-              : null,
-          media,
-          replyTo: replyTo || null,
-        });
-      } catch (err: unknown) {
-        showToast(err instanceof Error ? err.message : 'Failed to send media.');
-      }
-    },
-    [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
-  );
-
   const handleSendGif = useCallback(
     async (gif: CrewGifPayload) => {
       if (!crewId || !uid) return;
+      if (!isPlus) {
+        setGifStudioOpen(false);
+        setUpgradeOpen(true);
+        return;
+      }
       try {
         await sendCrewChatMessage({
           crewId,
@@ -712,10 +650,15 @@ export function CrewDashboardPage() {
         });
         setGifStudioOpen(false);
       } catch (err: unknown) {
-        showToast(err instanceof Error ? err.message : 'Failed to send GIF.');
+        const msg = err instanceof Error ? err.message : 'Failed to send GIF.';
+        if (msg.toLowerCase().includes('plus')) {
+          setGifStudioOpen(false);
+          setUpgradeOpen(true);
+        }
+        showToast(msg);
       }
     },
-    [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
+    [crewId, uid, isPlus, displayName, userAvatarKey, userAvatarVariant, showToast]
   );
 
   const handleTypingChange = useCallback(
@@ -728,13 +671,7 @@ export function CrewDashboardPage() {
 
   const handleDeleteMessage = useCallback(
     async (msgId: string) => {
-      if (!crewId || !uid) return;
-      const target = allMessages.find((m) => m.id === msgId);
-      const isOwn = target ? target.senderId === uid : false;
-      if (!isOwn && !canDeleteMessages) {
-        showToast('Only the sender or crew captain can delete this message.');
-        return;
-      }
+      if (!crewId || !canDeleteMessages) return;
       try {
         await deleteCrewChatMessage(crewId, msgId);
         showToast('Message deleted');
@@ -742,35 +679,28 @@ export function CrewDashboardPage() {
         showToast(err instanceof Error ? err.message : 'Could not delete message.');
       }
     },
-    [crewId, uid, allMessages, canDeleteMessages, showToast]
+    [crewId, canDeleteMessages, showToast]
   );
 
-  const handleOpenGifStudio = useCallback(
-    (mode?: 'make' | 'draw' | 'mine') => {
-      if (!isPlus && mode !== 'mine') {
-        setUpgradeOpen(true);
-        return;
-      }
-      setGifStudioTab(mode === 'make' ? 'mk' : mode === 'draw' ? 'dr' : 'lib');
-      setGifStudioOpen(true);
-    },
-    [isPlus]
-  );
+  const handlePressGifButton = useCallback(() => {
+    if (!isPlus) {
+      setUpgradeOpen(true);
+      return;
+    }
+    setGifStudioOpen(true);
+  }, [isPlus]);
 
   const handleSubmitCaptainApp = useCallback(
-    async (params: NajamaCaptainApplicationInput) => {
+    async (params: { track: CrewTrack; pitch: string }) => {
       if (!uid) return;
       await submitNakamaApplication({
         uid,
-        displayName: params.displayName || displayName,
+        displayName,
         email: user?.email || '',
         track: params.track,
-        subjects: params.subjects,
-        classLevel: params.classLevel,
         pitch: params.pitch,
-        sampleQuizIdea: params.sampleQuizIdea,
       });
-      showToast('Najama Captain application submitted');
+      showToast('Nakama Captain application submitted');
     },
     [uid, displayName, user?.email, showToast]
   );
@@ -909,12 +839,7 @@ export function CrewDashboardPage() {
                 className={`crw-tb ${activeTab === 'my' ? 'on' : ''}`}
                 onClick={() => setActiveTab('my')}
               >
-                <span>My crew</span>
-                {crewLoaded && !crewError && (
-                  <span className="crw-nb" style={{ background: 'var(--crw-surface-2, rgba(255,255,255,0.12))', color: 'inherit' }}>
-                    {crew ? 1 : 0}
-                  </span>
-                )}
+                My crew
               </button>
 
               <button
@@ -943,7 +868,7 @@ export function CrewDashboardPage() {
                 className={`crw-tb ${activeTab === 'find' ? 'on' : ''}`}
                 onClick={() => setActiveTab('find')}
               >
-                {crew ? 'Explore crews' : 'Find a crew'}
+                Find a crew
               </button>
 
               <span
@@ -955,31 +880,11 @@ export function CrewDashboardPage() {
               />
             </nav>
 
-            {/* Tab panels — never show 0 or "Find a crew" empty state while loading or on error */}
-            {!crewLoaded ? (
+            {/* Tab panels */}
+            {!crewLoaded && activeTab === 'my' ? (
               <div className="crw-pan">
                 <div className="crw-c">
                   <p className="crw-emp">Loading your crew…</p>
-                </div>
-              </div>
-            ) : crewError && activeTab !== 'find' ? (
-              <div className="crw-pan">
-                <div className="crw-c">
-                  <div className="crw-sh">
-                    <h2>Could not load your crew</h2>
-                  </div>
-                  <p className="crw-emp" style={{ paddingTop: 4, paddingBottom: 12 }}>
-                    {crewError}
-                  </p>
-                  <div style={{ display: 'flex', justifyContent: 'center' }}>
-                    <button
-                      type="button"
-                      className="crw-pb"
-                      onClick={() => setCrewRetryKey((k) => k + 1)}
-                    >
-                      Retry
-                    </button>
-                  </div>
                 </div>
               </div>
             ) : activeTab === 'my' ? (
@@ -1031,7 +936,7 @@ export function CrewDashboardPage() {
         )}
       </div>
 
-      {/* Full-screen Crew Group Chat Overlay (shared UnifiedChatRoom) */}
+      {/* Full-screen Crew Group Chat Overlay */}
       {crew && uid && (
         <CrewGroupChatModal
           open={chatOpen}
@@ -1046,14 +951,9 @@ export function CrewDashboardPage() {
           onClose={() => setChatOpen(false)}
           onLoadOlder={handleLoadOlder}
           onSendText={handleSendText}
-          onSendMedia={handleSendMedia}
           onTypingChange={handleTypingChange}
           onDeleteMessage={handleDeleteMessage}
-          onRequireUpgrade={() => setUpgradeOpen(true)}
-          onOpenGifStudio={handleOpenGifStudio}
-          onCopyCode={handleCopyCode}
-          onToast={showToast}
-          pickerRefreshSignal={pickerRefreshSignal}
+          onPressGifButton={handlePressGifButton}
         />
       )}
 
@@ -1064,10 +964,9 @@ export function CrewDashboardPage() {
         onCreate={handleCreateCrew}
       />
 
-      {/* Najama Captain Application Sheet */}
+      {/* Nakama Captain Application Sheet */}
       <NakamaCaptainSheet
         open={applyOpen}
-        defaultName={displayName}
         defaultTrack={crew?.track || 'FSC'}
         onClose={() => setApplyOpen(false)}
         onSubmit={handleSubmitCaptainApp}
@@ -1080,15 +979,12 @@ export function CrewDashboardPage() {
           uid={uid}
           isPlus={isPlus}
           library={gifLibrary}
-          initialTab={gifStudioTab}
           onClose={() => setGifStudioOpen(false)}
           onRequireUpgrade={() => {
             setGifStudioOpen(false);
             setUpgradeOpen(true);
           }}
           onSendGif={handleSendGif}
-          onSavedToStickers={() => setPickerRefreshSignal((n) => n + 1)}
-          onToast={showToast}
         />
       )}
 

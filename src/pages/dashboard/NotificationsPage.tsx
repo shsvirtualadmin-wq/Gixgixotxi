@@ -29,7 +29,6 @@ import {
   type AppNotification,
 } from '@/services/notificationService';
 import { resolveNotificationDestination } from '@/utils/routes';
-import { formatChatPreview } from '@/utils/chatMediaPreview';
 import {
   formatRelativeTimePkt,
   getPktDateGroupLabel,
@@ -249,15 +248,7 @@ function formatHeadingAndPreview(notif: AppNotification): {
   expandedBody: string;
 } {
   const rawTitle = sanitizeNotificationText(notif.title, notif.authorName);
-  const rawMessageBase = sanitizeNotificationText(notif.message, notif.authorName);
-  const isChatNotif =
-    notif.type === 'new_message' ||
-    notif.type === 'message' ||
-    notif.type === 'chat' ||
-    String(notif.link || '').toLowerCase().includes('/dashboard/messages');
-  const rawMessage = isChatNotif
-    ? formatChatPreview({ text: rawMessageBase })
-    : rawMessageBase;
+  const rawMessage = sanitizeNotificationText(notif.message, notif.authorName);
 
   let heading = stripFormattingAndLinks(rawTitle, false);
   let preview = stripFormattingAndLinks(rawMessage, false);

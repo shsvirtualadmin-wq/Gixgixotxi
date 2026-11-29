@@ -467,19 +467,6 @@ async function performFollowStateChange(
       followerAvatar: resolvedFollowerAvatar,
       followerFrame: resolvedFollowerFrame,
     });
-
-    // If the target user had sent us a pending chat request, auto-accept it and unlock chat
-    void import('@/services/chatService')
-      .then(({ autoAcceptPendingRequestOnFollowBack }) =>
-        autoAcceptPendingRequestOnFollowBack(currentUserId, targetUserId, {
-          displayName: resolvedFollowerName,
-          avatar: resolvedFollowerAvatar,
-          frame: resolvedFollowerFrame,
-        })
-      )
-      .catch((err) => {
-        console.error('[followService] Auto-accept pending chat request on follow-back failed:', err);
-      });
   }
 
   if (!fsSucceeded) {

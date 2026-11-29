@@ -503,23 +503,25 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Najama Captain applications (one open application per user; admin approval changes role server-side)
+    // Nakama Captain applications (one open application per user; admin approval changes role server-side)
     match /nakamaApplications/{uid} {
       allow read: if isAdmin() || isOwner(uid);
       allow create: if isOwner(uid) &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.status == 'pending' &&
+        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
         request.resource.data.pitch is string &&
-        request.resource.data.pitch.size() >= 10 &&
-        request.resource.data.pitch.size() <= 600;
+        request.resource.data.pitch.size() >= 20 &&
+        request.resource.data.pitch.size() <= 240;
       allow update: if isAdmin() || (
         isOwner(uid) &&
         resource.data.status in ['rejected', 'withdrawn'] &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.status == 'pending' &&
+        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
         request.resource.data.pitch is string &&
-        request.resource.data.pitch.size() >= 10 &&
-        request.resource.data.pitch.size() <= 600
+        request.resource.data.pitch.size() >= 20 &&
+        request.resource.data.pitch.size() <= 240
       );
       allow delete: if isAdmin() || (isOwner(uid) && resource.data.status == 'pending');
     }
@@ -794,8 +796,6 @@ service cloud.firestore {
           ('memberUids' in crewData && crewData.memberUids is list && request.auth.uid in crewData.memberUids) ||
           crewData.leaderId == request.auth.uid ||
           crewData.captainId == request.auth.uid ||
-          crewData.captainUid == request.auth.uid ||
-          crewData.ownerId == request.auth.uid ||
           crewData.createdBy == request.auth.uid
         );
       }
@@ -806,7 +806,6 @@ service cloud.firestore {
           signedIn() && (
             crewData.leaderId == request.auth.uid ||
             crewData.captainId == request.auth.uid ||
-            crewData.captainUid == request.auth.uid ||
             crewData.createdBy == request.auth.uid ||
             crewData.ownerId == request.auth.uid
           )
@@ -882,7 +881,7 @@ service cloud.firestore {
         )
       );
 
-      // Single crew group chat — ONLY members of this crew can read/write; sender, captains & admins can delete
+      // Single crew group chat — ONLY members of this crew can read/write; captains & admins can delete
       match /messages/{msgId} {
         allow read: if isAdmin() || isCrewMemberDoc();
         allow create: if isCrewMemberDoc() &&
@@ -890,8 +889,6 @@ service cloud.firestore {
           (
             (
               (!('gif' in request.resource.data) || request.resource.data.gif == null) &&
-              (!('sticker' in request.resource.data) || request.resource.data.sticker == null) &&
-              (!('media' in request.resource.data) || request.resource.data.media == null) &&
               request.resource.data.text is string &&
               request.resource.data.text.size() > 0 &&
               request.resource.data.text.size() <= 2000
@@ -899,32 +896,13 @@ service cloud.firestore {
             (
               'gif' in request.resource.data &&
               request.resource.data.gif is map &&
+              (isPlusPlan(request.auth.uid) || isSuperAdmin()) &&
               request.resource.data.gif.kind in ['make', 'file', 'draw'] &&
               (!('url' in request.resource.data.gif) || (
                 request.resource.data.gif.url is string &&
-                !request.resource.data.gif.url.matches('^javascript:.*') &&
+                !request.resource.data.gif.url.matches('^data:.*') &&
                 !request.resource.data.gif.url.matches('^blob:.*')
               )) &&
-              (!('text' in request.resource.data) || (
-                request.resource.data.text is string &&
-                request.resource.data.text.size() <= 2000
-              ))
-            ) ||
-            (
-              'sticker' in request.resource.data &&
-              request.resource.data.sticker is map &&
-              request.resource.data.sticker.url is string &&
-              !request.resource.data.sticker.url.matches('^javascript:.*') &&
-              !request.resource.data.sticker.url.matches('^blob:.*') &&
-              (!('text' in request.resource.data) || (
-                request.resource.data.text is string &&
-                request.resource.data.text.size() <= 2000
-              ))
-            ) ||
-            (
-              'media' in request.resource.data &&
-              request.resource.data.media is map &&
-              request.resource.data.media.kind in ['sticker', 'gif', 'image', 'file'] &&
               (!('text' in request.resource.data) || (
                 request.resource.data.text is string &&
                 request.resource.data.text.size() <= 2000
@@ -932,15 +910,13 @@ service cloud.firestore {
             )
           );
         allow update: if false;
-        allow delete: if isCrewCaptainOrAdminDoc() || (
-          signedIn() && resource.data.senderId == request.auth.uid
-        );
+        allow delete: if isCrewCaptainOrAdminDoc();
       }
 
       // Per-member read cursor, typing status & lightweight online presence
       match /readState/{memberUid} {
-        allow read: if isAdmin() || isCrewMemberDoc() || isOwner(memberUid);
-        allow create, update: if isOwner(memberUid);
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create, update: if isOwner(memberUid) && isCrewMemberDoc();
         allow delete: if isOwner(memberUid) || isCrewCaptainOrAdminDoc();
       }
 
@@ -1122,10 +1098,7 @@ service cloud.firestore {
           signedIn() &&
           request.resource.data.senderId == request.auth.uid &&
           request.resource.data.text is string &&
-          (
-            request.resource.data.text.size() > 0 ||
-            ('media' in request.resource.data && request.resource.data.media is map)
-          ) &&
+          request.resource.data.text.size() > 0 &&
           request.resource.data.text.size() <= 2000 && (
             conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
             conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
@@ -1137,21 +1110,10 @@ service cloud.firestore {
         );
         allow update: if isAdmin() || (
           signedIn() &&
-          (
-            resource.data.senderId == request.auth.uid ||
-            resource.data.recipientId == request.auth.uid ||
-            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
-            (
-              exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
-              request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
-            )
-          ) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'readAtMs', 'updatedAt'])
+          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
         );
-        allow delete: if isSuperAdmin() || (
-          signedIn() && resource.data.senderId == request.auth.uid
-        );
+        allow delete: if isSuperAdmin();
       }
     }
 
@@ -1206,25 +1168,13 @@ service cloud.firestore {
           signedIn() &&
           request.resource.data.senderId == request.auth.uid &&
           request.resource.data.text is string &&
-          (
-            request.resource.data.text.size() > 0 ||
-            ('media' in request.resource.data && request.resource.data.media is map)
-          ) &&
+          request.resource.data.text.size() > 0 &&
           request.resource.data.text.size() <= 2000
         );
         allow update: if isAdmin() || (
           signedIn() &&
-          (
-            resource.data.senderId == request.auth.uid ||
-            resource.data.recipientId == request.auth.uid ||
-            chatId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            chatId.matches('^conv_.*_' + request.auth.uid + '$') ||
-            (
-              exists(/databases/$(database)/documents/chats/$(chatId)) &&
-              request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-            )
-          ) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'readAtMs', 'updatedAt'])
+          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
         );
         allow delete: if isSuperAdmin();
       }
@@ -1255,18 +1205,13 @@ service cloud.firestore {
         signedIn() &&
         request.resource.data.fromUid == request.auth.uid &&
         request.resource.data.toUid is string &&
-        request.resource.data.toUid.size() > 0 &&
-        request.resource.data.toUid != request.auth.uid &&
-        request.resource.data.status == 'pending'
+        request.resource.data.toUid != request.auth.uid
       );
       allow update: if isAdmin() || (
         signedIn() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid) &&
         request.resource.data.fromUid == resource.data.fromUid &&
-        request.resource.data.toUid == resource.data.toUid &&
-        (
-          (resource.data.toUid == request.auth.uid && request.resource.data.status in ['accepted', 'declined']) ||
-          (resource.data.fromUid == request.auth.uid && request.resource.data.status == 'pending')
-        )
+        request.resource.data.toUid == resource.data.toUid
       );
       allow delete: if isAdmin() || (
         signedIn() && (
@@ -1432,29 +1377,6 @@ service cloud.firestore {
     match /announcements/{docId} {
       allow read: if true;
       allow write: if isSuperAdmin();
-    }
-
-    // User stickers & GIFs — strict owner-only read/write; PLUS required for uploaded/made/drawn
-    match /user_stickers/{stickerId} {
-      allow read: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
-      allow create: if isAdmin() || (
-        signedIn() &&
-        request.resource.data.user_id == request.auth.uid &&
-        request.resource.data.type in ['gif', 'sticker'] &&
-        request.resource.data.source in ['library', 'saved', 'uploaded', 'made', 'drawn'] &&
-        (
-          request.resource.data.source in ['library', 'saved'] ||
-          isPlusPlan(request.auth.uid) ||
-          isSuperAdmin()
-        )
-      );
-      allow update: if isAdmin() || (
-        signedIn() &&
-        resource.data.user_id == request.auth.uid &&
-        request.resource.data.user_id == resource.data.user_id &&
-        request.resource.data.source == resource.data.source
-      );
-      allow delete: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
     }
 
     // =========================================================================

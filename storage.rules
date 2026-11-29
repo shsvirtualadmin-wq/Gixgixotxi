@@ -66,17 +66,7 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
-    // 5. User Stickers & Custom GIFs (max 5 MB, GIF/WebP/PNG only, owner-only write)
-    match /user_stickers/{userId}/{allPaths=**} {
-      allow read: if true;
-      allow create, update: if (isOwner(userId) || isAdmin()) &&
-        request.resource != null &&
-        request.resource.size <= 5 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/(gif|webp|png)');
-      allow delete: if isOwner(userId) || isAdmin();
-    }
-
-    // 6. Default deny for all other paths
+    // 5. Default deny for all other paths
     match /{allPaths=**} {
       allow read, write: if false;
     }

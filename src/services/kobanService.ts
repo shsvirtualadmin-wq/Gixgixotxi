@@ -23,33 +23,6 @@ import {
   notifyKobanReceipt,
 } from './emailNotificationService';
 import { getPaymentMethodConfig } from '@/constants/branding';
-import { api } from '@/lib/api';
-
-export const CAPTAIN_MONTHLY_GRANT_CAP = 5000;
-
-export interface CaptainGrantRecord {
-  id: string;
-  captainUid: string;
-  captainName?: string;
-  captainEmail?: string;
-  monthKey: string;
-  monthLabel: string;
-  amount: number;
-  status: 'approved' | 'pending' | 'rejected';
-  approvedBy?: string;
-  note?: string;
-  createdAt: number;
-}
-
-export interface CaptainGrantSummary {
-  captainUid: string;
-  monthKey: string;
-  monthLabel: string;
-  monthlyCap: number;
-  usedAmount: number;
-  remainingAmount: number;
-  history: CaptainGrantRecord[];
-}
 
 export interface WalletData {
   balance: number;
@@ -1028,148 +1001,30 @@ export async function getCaptainAllotmentStatus(captainUid: string): Promise<{
 }
 
 /**
- * Fetches a Captain's monthly grant status, cap (5,000 Kobans/month), used amount,
- * remaining amount, and grant history from the server, merging any legacy Firestore
- * captain_allotment ledger records without overwriting them.
- */
-export async function fetchCaptainGrantSummary(
-  captainUid?: string
-): Promise<CaptainGrantSummary> {
-  const { key: monthKey, label: monthLabel } = getCurrentPktMonth();
-  const targetUid = captainUid || auth.currentUser?.uid || '';
-
-  let serverSummary: CaptainGrantSummary | null = null;
-  try {
-    const qs = captainUid ? `?captainUid=${encodeURIComponent(captainUid)}` : '';
-    const res = await api.get<{
-      ok: boolean;
-      captainUid: string;
-      monthKey: string;
-      monthLabel: string;
-      monthlyCap: number;
-      usedAmount: number;
-      remainingAmount: number;
-      history: CaptainGrantRecord[];
-    }>(`/api/captain/grants${qs}`, { requireAuth: true, silentErrorToast: true });
-    if (res && res.ok) {
-      serverSummary = {
-        captainUid: res.captainUid || targetUid,
-        monthKey: res.monthKey || monthKey,
-        monthLabel: res.monthLabel || monthLabel,
-        monthlyCap: Number(res.monthlyCap || CAPTAIN_MONTHLY_GRANT_CAP),
-        usedAmount: Math.max(0, Number(res.usedAmount || 0)),
-        remainingAmount: Math.max(0, Number(res.remainingAmount ?? CAPTAIN_MONTHLY_GRANT_CAP)),
-        history: Array.isArray(res.history) ? res.history : [],
-      };
-    }
-  } catch (err) {
-    console.warn('[kobanService] fetchCaptainGrantSummary API fallback:', err);
-  }
-
-  // Merge any legacy Firestore captain_allotment ledger rows so historical grants remain visible
-  const mergedHistory: CaptainGrantRecord[] = [...(serverSummary?.history || [])];
-  const seenIds = new Set(mergedHistory.map((g) => g.id));
-  if (targetUid) {
-    try {
-      const legacySnap = await getDocs(
-        query(
-          collection(db, 'wallets', targetUid, 'ledger'),
-          where('type', '==', 'captain_allotment'),
-          limit(30)
-        )
-      );
-      for (const d of legacySnap.docs) {
-        const data = d.data() as Record<string, any>;
-        const recId = String(data.id || d.id);
-        if (seenIds.has(recId)) continue;
-        // Avoid double-counting if server already recorded a grant for this month with the same amount
-        const recMonth = String(data.monthKey || monthKey);
-        const recAmount = Math.max(0, Math.floor(Number(data.amount) || 0));
-        if (mergedHistory.some((h) => h.monthKey === recMonth && h.amount === recAmount)) {
-          continue;
-        }
-        seenIds.add(recId);
-        mergedHistory.push({
-          id: recId,
-          captainUid: targetUid,
-          monthKey: recMonth,
-          monthLabel: String(data.monthLabel || recMonth),
-          amount: recAmount,
-          status: 'approved',
-          approvedBy: typeof data.adminEmail === 'string' ? data.adminEmail : 'Admin',
-          note: typeof data.reason === 'string' ? data.reason : 'Najama Captain Monthly Grant',
-          createdAt: data.timestamp?.toMillis ? data.timestamp.toMillis() : Date.now(),
-        });
-      }
-    } catch {
-      // Non-fatal if legacy ledger cannot be read
-    }
-  }
-
-  mergedHistory.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-  const usedAmount = Math.min(
-    CAPTAIN_MONTHLY_GRANT_CAP,
-    mergedHistory
-      .filter((g) => g.monthKey === monthKey && g.status === 'approved')
-      .reduce((sum, g) => sum + Math.max(0, Math.floor(Number(g.amount) || 0)), 0)
-  );
-
-  return {
-    captainUid: targetUid,
-    monthKey: serverSummary?.monthKey || monthKey,
-    monthLabel: serverSummary?.monthLabel || monthLabel,
-    monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
-    usedAmount,
-    remainingAmount: Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - usedAmount),
-    history: mergedHistory,
-  };
-}
-
-/**
- * Grants Kobans to an approved Najama Captain for the current PKT month.
- * Enforces the 5,000 Kobans/month cap on the SERVER first via /api/admin/captain/grants/approve,
- * then credits the captain's wallet ledger without changing how Kobans work elsewhere.
+ * Grants 5,000 Kobans to a single approved Captain for the current PKT month.
+ * Idempotent: doc ID = captain_allotment_<uid>_<YYYY_MM>.
+ * Prevents double-granting.
  */
 export async function grantCaptainMonthlyAllotment(
   superadminEmail: string,
   captainUid: string,
   captainName: string,
-  captainEmail?: string,
-  amount: number = CAPTAIN_MONTHLY_GRANT_CAP,
-  note?: string
-): Promise<{ success: boolean; newBalance: number; usedAmount?: number; remainingAmount?: number }> {
+  captainEmail?: string
+): Promise<{ success: boolean; newBalance: number }> {
   const { key: monthKey, label: monthLabel } = getCurrentPktMonth();
-  const safeAmount = Math.floor(Number(amount));
-  if (!Number.isFinite(safeAmount) || safeAmount < 1 || safeAmount > CAPTAIN_MONTHLY_GRANT_CAP) {
-    throw new Error(`Grant amount must be between 1 and ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} Kobans.`);
-  }
-
-  // 1. Server-side cap enforcement (rejects if usedAmount + safeAmount > 5,000 for this month)
-  const serverRes = await api.post<{
-    ok: boolean;
-    grant: CaptainGrantRecord;
-    usedAmount: number;
-    remainingAmount: number;
-  }>(
-    '/api/admin/captain/grants/approve',
-    {
-      captainUid,
-      captainName,
-      captainEmail: captainEmail || '',
-      amount: safeAmount,
-      monthKey,
-      note: note || `Najama Captain monthly grant (${monthLabel})`,
-    },
-    { requireAuth: true }
-  );
-
-  const docId =
-    serverRes?.grant?.id || `captain_allotment_${captainUid}_${monthKey}_${Date.now()}`;
+  const docId = `captain_allotment_${captainUid}_${monthKey}`;
   const ledgerDocRef = doc(db, 'wallets', captainUid, 'ledger', docId);
   const walletRef = doc(db, 'wallets', captainUid);
   const userRef = doc(db, 'users', captainUid);
 
   const txResult = await runTransaction(db, async (tx) => {
+    // 1. Check if already granted
+    const ledgerSnap = await tx.get(ledgerDocRef);
+    if (ledgerSnap.exists()) {
+      throw new Error(`Captain allotment for ${monthLabel} has already been granted to this captain.`);
+    }
+
+    // 2. Fetch current wallet & user
     const [walletSnap, userSnap] = await Promise.all([
       tx.get(walletRef),
       tx.get(userRef),
@@ -1202,9 +1057,10 @@ export async function grantCaptainMonthlyAllotment(
         avatar: null,
       };
 
-    const delta = safeAmount;
+    const delta = 5000;
     const balanceAfter = balanceBefore + delta;
 
+    // 3. Update wallet & sync users/{uid}.kobans
     tx.set(
       walletRef,
       {
@@ -1226,6 +1082,7 @@ export async function grantCaptainMonthlyAllotment(
       { merge: true }
     );
 
+    // 4. Create ledger entry with idempotent docId
     tx.set(ledgerDocRef, {
       id: docId,
       type: 'captain_allotment',
@@ -1235,8 +1092,7 @@ export async function grantCaptainMonthlyAllotment(
       balanceAfter,
       balance_after: balanceAfter,
       monthKey,
-      monthLabel,
-      reason: note || `Najama Captain Monthly Grant (${monthLabel})`,
+      reason: `Nakama Captain Monthly Allotment (${monthLabel})`,
       adminEmail: superadminEmail,
       timestamp: serverTimestamp(),
     });
@@ -1249,16 +1105,16 @@ export async function grantCaptainMonthlyAllotment(
     };
   });
 
-  // Notify captain
+  // Notify captain (deterministic ID per captain + monthKey prevents duplicate allotments)
   try {
     await setDoc(
-      doc(db, 'notifications', docId),
+      doc(db, 'notifications', `captain_allotment_${captainUid}_${monthKey}`),
       {
         userId: captainUid,
         type: 'reward',
-        title: 'Najama Captain Monthly Grant!',
-        message: `You received a Captain grant of ${safeAmount.toLocaleString()} Kobans for ${monthLabel} (${(serverRes?.usedAmount ?? safeAmount).toLocaleString()} / 5,000 monthly cap used). Thank you for hosting live quizzes on Grand Line!`,
-        link: '/dashboard/captain',
+        title: 'Nakama Captain Monthly Allotment!',
+        message: `Your monthly leadership allowance of 5,000 Kobans for ${monthLabel} has been granted! Thank you for leading your campus crew.`,
+        link: '/dashboard/rewards',
         read: false,
         createdAt: serverTimestamp(),
       },
@@ -1298,18 +1154,13 @@ export async function grantCaptainMonthlyAllotment(
       balanceBefore: txResult.balanceBefore,
       newBalance: txResult.balanceAfter,
       transactionId: docId,
-      reason: note || `Najama Captain Monthly Grant (${monthLabel})`,
+      reason: `Nakama Captain Monthly Allotment (${monthLabel})`,
       subType: 'captain_allotment',
       adminEmail: superadminEmail,
     });
   }
 
-  return {
-    success: true,
-    newBalance: txResult.balanceAfter,
-    usedAmount: serverRes?.usedAmount,
-    remainingAmount: serverRes?.remainingAmount,
-  };
+  return { success: true, newBalance: txResult.balanceAfter };
 }
 
 /**

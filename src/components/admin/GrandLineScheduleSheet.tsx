@@ -45,7 +45,6 @@ export interface SchedulableGrandLineTest extends GrandLineScheduleTestLike {
   id: string;
   title: string;
   subject?: string;
-  captainUid?: string;
 }
 
 /**
@@ -137,15 +136,8 @@ export const GrandLineScheduleSheet: React.FC<{
   open: boolean;
   onClose: () => void;
   onSaved?: (updated: AmbassadorCustomTest) => void;
-  allowCaptainOwner?: boolean;
-}> = ({ test, open, onClose, onSaved, allowCaptainOwner = false }) => {
-  const { user, profile, isAdmin, isCaptain } = useAuth();
-  const isOwnerCaptain = Boolean(
-    allowCaptainOwner &&
-      (isCaptain || profile?.role === 'captain') &&
-      user?.uid &&
-      test?.captainUid === user.uid
-  );
+}> = ({ test, open, onClose, onSaved }) => {
+  const { user, profile, isAdmin } = useAuth();
   const nowMs = useServerSyncedClock(1000, open && Boolean(test));
 
   const [startLocalPkt, setStartLocalPkt] = useState<string>('');
@@ -252,7 +244,7 @@ export const GrandLineScheduleSheet: React.FC<{
     [previewTest, nowMs]
   );
 
-  if (!open || !test || (!isAdmin && !isOwnerCaptain) || typeof document === 'undefined') {
+  if (!open || !test || !isAdmin || typeof document === 'undefined') {
     return null;
   }
 
@@ -652,17 +644,10 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
   targetAction: 'endNow' | 'makeLive' | null;
   onClose: () => void;
   onConfirmed?: (updated: AmbassadorCustomTest) => void;
-  allowCaptainOwner?: boolean;
-}> = ({ test, targetAction, onClose, onConfirmed, allowCaptainOwner = false }) => {
-  const { user, profile, isAdmin, isCaptain } = useAuth();
+}> = ({ test, targetAction, onClose, onConfirmed }) => {
+  const { user, profile, isAdmin } = useAuth();
   const [closeAllAttemptsNow, setCloseAllAttemptsNow] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const isOwnerCaptain = Boolean(
-    allowCaptainOwner &&
-      (isCaptain || profile?.role === 'captain') &&
-      user?.uid &&
-      test?.captainUid === user.uid
-  );
 
   useBodyScrollLock(Boolean(test && targetAction), 'grand-line-quick-toggle-confirm');
 
@@ -679,7 +664,7 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [test, targetAction, submitting, onClose]);
 
-  if (!test || !targetAction || (!isAdmin && !isOwnerCaptain) || typeof document === 'undefined') {
+  if (!test || !targetAction || !isAdmin || typeof document === 'undefined') {
     return null;
   }
 
@@ -845,9 +830,8 @@ export const GrandLineAdminRowControls: React.FC<{
   nowMs?: number;
   onUpdated?: (updated: AmbassadorCustomTest) => void;
   compact?: boolean;
-  allowCaptainOwner?: boolean;
-}> = ({ test, nowMs: propNowMs, onUpdated, compact = false, allowCaptainOwner = false }) => {
-  const { user, profile, isAdmin, isCaptain, hasPermission, refreshActiveGrants } = useAuth();
+}> = ({ test, nowMs: propNowMs, onUpdated, compact = false }) => {
+  const { isAdmin, hasPermission, refreshActiveGrants } = useAuth();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [quickAction, setQuickAction] = useState<'endNow' | 'makeLive' | null>(null);
   const [requestPerm, setRequestPerm] = useState<{
@@ -855,19 +839,12 @@ export const GrandLineAdminRowControls: React.FC<{
     actionLabel: string;
   } | null>(null);
 
-  const isOwnerCaptain = Boolean(
-    allowCaptainOwner &&
-      (isCaptain || profile?.role === 'captain') &&
-      user?.uid &&
-      test.captainUid === user.uid
-  );
-
-  if (!isAdmin && !isOwnerCaptain) return null;
+  if (!isAdmin) return null;
 
   const nowMs = propNowMs ?? getServerNowMs();
   const status = computeGrandLineTestStatus(test, nowMs);
-  const canManageTests = isOwnerCaptain || hasPermission('tests.manage', test.id);
-  const canEndTests = isOwnerCaptain || hasPermission('tests.end', test.id);
+  const canManageTests = hasPermission('tests.manage', test.id);
+  const canEndTests = hasPermission('tests.end', test.id);
 
   return (
     <>
@@ -931,7 +908,7 @@ export const GrandLineAdminRowControls: React.FC<{
           </button>
         )}
 
-        {(status === 'ended' || status === 'scheduled' || status === 'draft') && (
+        {status === 'ended' && (
           <button
             type="button"
             onClick={() => {
@@ -957,7 +934,7 @@ export const GrandLineAdminRowControls: React.FC<{
             ) : (
               <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
             )}
-            <span>Go LIVE</span>
+            <span>Make Live</span>
           </button>
         )}
       </div>
@@ -965,7 +942,6 @@ export const GrandLineAdminRowControls: React.FC<{
       <GrandLineScheduleSheet
         test={test}
         open={sheetOpen}
-        allowCaptainOwner={allowCaptainOwner}
         onClose={() => setSheetOpen(false)}
         onSaved={(updated) => {
           refreshActiveGrants().catch(() => {});
@@ -976,7 +952,6 @@ export const GrandLineAdminRowControls: React.FC<{
       <GrandLineQuickToggleConfirmModal
         test={test}
         targetAction={quickAction}
-        allowCaptainOwner={allowCaptainOwner}
         onClose={() => setQuickAction(null)}
         onConfirmed={(updated) => {
           refreshActiveGrants().catch(() => {});

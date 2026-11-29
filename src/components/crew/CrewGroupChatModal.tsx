@@ -1,25 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
+  formatChatTime,
+  MAX_CREW_MESSAGE_LENGTH,
   type BoardlyCrew,
   type CrewChatMessage,
   type CrewReadState,
 } from '@/services/boardlyCrewService';
 import { CrewPresetAvatar } from './CrewAvatar';
-import { UnifiedChatRoom, type UnifiedChatMessage } from '@/components/chat/v2/UnifiedChatRoom';
-import { ChatIcon } from '@/components/chat/v2/ChatIcons';
-import { compressImageToDataUrl, formatFileSize } from '@/components/chat/v2/chatSettingsStore';
-import type { ChatMessageMedia } from '@/services/userStickersService';
-import { formatChatPreview, sanitizeMediaCaption } from '@/utils/chatMediaPreview';
-
-const CREW_ONLINE_WINDOW_MS = 5 * 60 * 1000;
-const CREW_TYPING_WINDOW_MS = 8 * 1000;
+import { GifRenderer, usePrefersReducedMotion } from './GifRenderer';
 
 interface CrewGroupChatModalProps {
   open: boolean;
   crew: BoardlyCrew;
   currentUid: string;
   isPlus: boolean;
-  /** True for crew captain/admin (senders can always delete their own messages too) */
   canDeleteMessages: boolean;
   messages: CrewChatMessage[];
   hasOlder: boolean;
@@ -27,29 +22,56 @@ interface CrewGroupChatModalProps {
   readStates: Record<string, CrewReadState>;
   onClose: () => void;
   onLoadOlder: () => Promise<void>;
-  onSendText: (
-    text: string,
-    replyTo?: { id: string; text: string; senderName?: string } | null
-  ) => Promise<void>;
-  onSendMedia: (
-    media: ChatMessageMedia,
-    replyTo?: { id: string; text: string; senderName?: string } | null,
-    caption?: string
-  ) => Promise<void>;
+  onSendText: (text: string) => Promise<void>;
   onTypingChange: (typing: boolean) => void;
   onDeleteMessage: (msgId: string) => Promise<void>;
-  onRequireUpgrade: () => void;
-  onOpenGifStudio: (mode?: 'make' | 'draw' | 'mine') => void;
-  onCopyCode?: (code: string) => void;
-  onToast?: (msg: string) => void;
-  pickerRefreshSignal?: number;
+  onPressGifButton: () => void;
 }
 
-/**
- * Crew chat built on the single shared UnifiedChatRoom (same flat header, bubbles,
- * sticky date pill, DM composer, long-press menu, and Emoji/GIF/Sticker picker as DMs)
- * while preserving Crew-only extras (sender name + avatar, member count, crew info).
- */
+const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+const TYPING_WINDOW_MS = 4500;
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+const NEAR_BOTTOM_THRESHOLD_PX = 110;
+
+interface MessageGroup {
+  key: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarKey?: string;
+  senderAvatarVariant?: number;
+  isMe: boolean;
+  messages: CrewChatMessage[];
+  lastCreatedAtMs: number;
+}
+
+interface DaySection {
+  dayKey: string;
+  label: string;
+  groups: MessageGroup[];
+}
+
+function getLocalDayKey(ms: number): string {
+  const d = new Date(ms || Date.now());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatDayDividerLabel(ms: number): string {
+  const d = new Date(ms || Date.now());
+  const now = new Date();
+  const todayKey = getLocalDayKey(now.getTime());
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  const yestKey = getLocalDayKey(yest.getTime());
+  const msgKey = getLocalDayKey(d.getTime());
+
+  if (msgKey === todayKey) return 'Today';
+  if (msgKey === yestKey) return 'Yesterday';
+  if (d.getFullYear() === now.getFullYear()) {
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
   open,
   crew,
@@ -63,43 +85,64 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
   onClose,
   onLoadOlder,
   onSendText,
-  onSendMedia,
   onTypingChange,
   onDeleteMessage,
-  onRequireUpgrade,
-  onOpenGifStudio,
-  onCopyCode,
-  onToast,
-  pickerRefreshSignal = 0,
+  onPressGifButton,
 }) => {
-  const [entered, setEntered] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const [viewportStyle, setViewportStyle] = useState<React.CSSProperties>({});
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [viewportMetrics, setViewportMetrics] = useState<{
+    height: string;
+    top: string;
+  } | null>(null);
 
+  const reducedMotion = usePrefersReducedMotion();
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const typingTimerRef = useRef<number | null>(null);
+  const isNearBottomRef = useRef<boolean>(true);
+  const justOpenedRef = useRef<boolean>(false);
+  const forceScrollOnNextRef = useRef<boolean>(false);
+  const prevFirstIdRef = useRef<string | null>(null);
+  const prevLastIdRef = useRef<string | null>(null);
+  const prevScrollHeightRef = useRef<number>(0);
+
+  const scrollToBottom = useCallback(
+    (instant = false) => {
+      const el = listRef.current;
+      if (!el) return;
+      el.scrollTo({
+        top: el.scrollHeight,
+        behavior: instant || reducedMotion ? 'auto' : 'smooth',
+      });
+    },
+    [reducedMotion]
+  );
+
+  // Escape key closes chat
   useEffect(() => {
-    if (!open) {
-      setEntered(false);
-      setInfoOpen(false);
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  // Keep composer cleanly above the mobile on-screen keyboard via visualViewport
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !window.visualViewport) {
+      setViewportMetrics(null);
       return;
     }
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const raf = requestAnimationFrame(() => setEntered(true));
-    return () => {
-      cancelAnimationFrame(raf);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
-
-  // Mobile soft-keyboard visualViewport tracking (identical to DM)
-  useEffect(() => {
-    if (!open || typeof window === 'undefined' || !window.visualViewport) return;
     const vv = window.visualViewport;
     const syncViewport = () => {
-      setViewportStyle({
-        height: `${vv.height}px`,
-        top: `${vv.offsetTop}px`,
+      setViewportMetrics({
+        height: `${Math.round(vv.height)}px`,
+        top: `${Math.round(vv.offsetTop)}px`,
       });
+      if (isNearBottomRef.current) {
+        requestAnimationFrame(() => scrollToBottom(true));
+      }
     };
     syncViewport();
     vv.addEventListener('resize', syncViewport);
@@ -108,292 +151,410 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
       vv.removeEventListener('resize', syncViewport);
       vv.removeEventListener('scroll', syncViewport);
     };
+  }, [open, scrollToBottom]);
+
+  // Mark open transition so initial render snaps straight to newest message
+  useEffect(() => {
+    if (open) {
+      justOpenedRef.current = true;
+      isNearBottomRef.current = true;
+      prevFirstIdRef.current = null;
+      prevLastIdRef.current = null;
+    }
   }, [open]);
 
-  // Escape closes crew info first, then chat
+  // Smart scroll: snap on open, preserve scroll when loading older, smooth-scroll only on own send or when near bottom
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (infoOpen) {
-        setInfoOpen(false);
-      } else {
-        onClose();
+    const el = listRef.current;
+    if (!el) return;
+
+    const firstId = messages[0]?.id ?? null;
+    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    const lastId = lastMsg?.id ?? null;
+
+    if (justOpenedRef.current) {
+      justOpenedRef.current = false;
+      prevFirstIdRef.current = firstId;
+      prevLastIdRef.current = lastId;
+      prevScrollHeightRef.current = el.scrollHeight;
+      requestAnimationFrame(() => scrollToBottom(true));
+      return;
+    }
+
+    const prependedOlder =
+      prevFirstIdRef.current !== null &&
+      firstId !== prevFirstIdRef.current &&
+      lastId === prevLastIdRef.current;
+
+    if (prependedOlder) {
+      const delta = el.scrollHeight - prevScrollHeightRef.current;
+      if (delta > 0) {
+        el.scrollTop += delta;
+      }
+    } else if (lastId !== prevLastIdRef.current) {
+      const isMyNewMessage = lastMsg?.senderId === currentUid;
+      if (forceScrollOnNextRef.current || isMyNewMessage || isNearBottomRef.current) {
+        forceScrollOnNextRef.current = false;
+        requestAnimationFrame(() => scrollToBottom(false));
+      }
+    }
+
+    prevFirstIdRef.current = firstId;
+    prevLastIdRef.current = lastId;
+    prevScrollHeightRef.current = el.scrollHeight;
+  }, [open, messages, currentUid, scrollToBottom]);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current !== null) {
+        window.clearTimeout(typingTimerRef.current);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, infoOpen, onClose]);
+  }, []);
 
-  const now = Date.now();
+  const daySections = useMemo<DaySection[]>(() => {
+    const sections: DaySection[] = [];
+    for (const msg of messages) {
+      const dayKey = getLocalDayKey(msg.createdAtMs);
+      let section = sections[sections.length - 1];
+      if (!section || section.dayKey !== dayKey) {
+        section = {
+          dayKey,
+          label: formatDayDividerLabel(msg.createdAtMs),
+          groups: [],
+        };
+        sections.push(section);
+      }
 
-  const onlineUids = useMemo(() => {
-    const set = new Set<string>([currentUid]);
-    for (const m of crew.members) {
-      const rs = readStates[m.uid];
-      if (rs && rs.onlineAtMs > 0 && now - rs.onlineAtMs <= CREW_ONLINE_WINDOW_MS) {
-        set.add(m.uid);
+      const prevGroup = section.groups[section.groups.length - 1];
+      const canJoinPrev =
+        prevGroup &&
+        prevGroup.senderId === msg.senderId &&
+        Math.abs((msg.createdAtMs || 0) - (prevGroup.lastCreatedAtMs || 0)) <= GROUP_WINDOW_MS;
+
+      if (canJoinPrev) {
+        prevGroup.messages.push(msg);
+        prevGroup.lastCreatedAtMs = msg.createdAtMs;
+      } else {
+        section.groups.push({
+          key: msg.id,
+          senderId: msg.senderId,
+          senderName: msg.senderName,
+          senderAvatarKey: msg.senderAvatarKey,
+          senderAvatarVariant: msg.senderAvatarVariant,
+          isMe: msg.senderId === currentUid,
+          messages: [msg],
+          lastCreatedAtMs: msg.createdAtMs,
+        });
       }
     }
-    return set;
-  }, [crew.members, readStates, currentUid, now]);
+    return sections;
+  }, [messages, currentUid]);
 
-  const onlineCount = Math.max(1, onlineUids.size);
-
-  const typingNames = useMemo(() => {
-    const names: string[] = [];
-    for (const rs of Object.values(readStates)) {
-      if (rs.uid === currentUid) continue;
-      if (rs.typingAtMs > 0 && now - rs.typingAtMs <= CREW_TYPING_WINDOW_MS) {
-        names.push(rs.displayName || 'Someone');
-      }
-    }
-    return names;
-  }, [readStates, currentUid, now]);
-
-  // Determine latest read timestamp among other members for blue ✓✓ ticks
-  const maxOtherReadMs = useMemo(() => {
-    let max = 0;
-    for (const rs of Object.values(readStates)) {
-      if (rs.uid === currentUid) continue;
-      if (rs.lastReadAtMs > max) max = rs.lastReadAtMs;
-    }
-    return max;
-  }, [readStates, currentUid]);
-
-  // Map CrewChatMessage -> UnifiedChatMessage
-  const unifiedMessages: UnifiedChatMessage[] = useMemo(() => {
-    return messages.map((m) => {
-      const isMe = m.senderId === currentUid;
-      const resolvedMedia: ChatMessageMedia | null = m.media
-        ? m.media
-        : m.sticker?.url
-        ? {
-            kind: 'sticker',
-            url: m.sticker.url,
-            name: m.sticker.name || 'Sticker',
-            stickerId: m.sticker.id,
-          }
-        : m.gif
-        ? {
-            kind: 'gif',
-            url: m.gif.kind === 'file' ? m.gif.url : `boardly-gif://${m.gif.id}`,
-            name: m.gif.kind === 'make' ? m.gif.text : 'GIF',
-            gif: m.gif,
-          }
-        : null;
-
-      return {
-        id: m.id,
-        senderId: m.senderId,
-        senderName: m.senderName || 'Student',
-        isMe,
-        kind: 'msg',
-        text: m.text || '',
-        createdAtMs: m.createdAtMs,
-        deliveryStatus:
-          isMe && (maxOtherReadMs >= m.createdAtMs || crew.members.length <= 1)
-            ? 'read'
-            : 'sent',
-        media: resolvedMedia,
-        gif: m.gif || null,
-        replyTo: m.replyTo
-          ? {
-              id: m.replyTo.id,
-              text: formatChatPreview({ text: m.replyTo.text }),
-              senderName: m.replyTo.senderName,
-              senderIsMe: false,
-            }
-          : null,
-        senderAvatarNode: !isMe ? (
-          <CrewPresetAvatar
-            seed={m.senderId}
-            avatarKey={m.senderAvatarKey}
-            avatarVariant={m.senderAvatarVariant}
-            size={28}
-          />
-        ) : undefined,
-      };
-    });
-  }, [messages, currentUid, maxOtherReadMs, crew.members.length]);
-
-  const handlePhotoSelected = useCallback(
-    async (file: File, caption?: string) => {
-      try {
-        const dataUrl = await compressImageToDataUrl(file);
-        const cleanCaption = sanitizeMediaCaption(caption, 'image');
-        await onSendMedia(
-          {
-            kind: 'image',
-            url: dataUrl,
-          },
-          null,
-          cleanCaption
-        );
-      } catch {
-        onToast?.('Could not attach photo');
-      }
-    },
-    [onSendMedia, onToast]
+  const nowMs = Date.now();
+  const typingNames = useMemo(
+    () =>
+      Object.values(readStates)
+        .filter(
+          (s) =>
+            s.uid !== currentUid &&
+            s.typingAtMs > 0 &&
+            nowMs - s.typingAtMs < TYPING_WINDOW_MS
+        )
+        .map((s) => s.displayName.split(' ')[0]),
+    [readStates, currentUid, nowMs]
   );
 
-  const handleDocSelected = useCallback(
-    async (file: File) => {
-      const sizeLabel = formatFileSize(file.size);
-      await onSendText(`📄 ${file.name}${sizeLabel ? ` (${sizeLabel})` : ''}`);
-    },
-    [onSendText]
-  );
+  // Gently keep typing bubble visible only if user is already near bottom
+  useEffect(() => {
+    if (open && typingNames.length > 0 && isNearBottomRef.current) {
+      requestAnimationFrame(() => scrollToBottom(false));
+    }
+  }, [open, typingNames.length, scrollToBottom]);
 
-  const memberCount = Math.max(crew.members.length, crew.memberCount || 0);
-  const subtitle = `${memberCount} member${memberCount === 1 ? '' : 's'} · ${onlineCount} online`;
+  if (!open) return null;
 
-  return (
-    <UnifiedChatRoom
-      open={open}
-      entered={entered}
-      ariaLabel={`${crew.name} crew chat`}
-      title={crew.name}
-      subtitle={subtitle}
-      subtitleOnline={onlineCount > 1}
-      headerAvatar={
-        <CrewPresetAvatar
-          seed={crew.id}
-          avatarKey={crew.avatarKey}
-          avatarVariant={crew.avatarVariant}
-          size={36}
-        />
-      }
-      headerActions={
-        <button
-          type="button"
-          className="msg-rb msg-hb"
-          aria-label="Crew info"
-          onClick={() => setInfoOpen(true)}
-        >
-          <ChatIcon name="info" size={20} />
-        </button>
-      }
-      onBack={onClose}
-      onHeaderClick={() => setInfoOpen(true)}
-      viewportStyle={viewportStyle}
-      messages={unifiedMessages}
-      emptyMessage="No messages yet. Say hi to your crew."
-      hasOlder={hasOlder}
-      loadingOlder={loadingOlder}
-      onLoadOlder={() => void onLoadOlder()}
-      showSenderNames
-      typingNames={typingNames}
-      showReadReceipts
-      isPlus={isPlus}
-      canDeleteMessage={(m) => m.isMe || canDeleteMessages}
-      onRequireUpgrade={onRequireUpgrade}
-      onOpenGifStudio={onOpenGifStudio}
-      onSendText={(text, replyTo) =>
-        onSendText(
-          text,
-          replyTo
-            ? { id: replyTo.id, text: replyTo.text, senderName: replyTo.senderName }
-            : null
-        )
-      }
-      onSendMedia={(media, replyTo) =>
-        onSendMedia(
-          media,
-          replyTo
-            ? { id: replyTo.id, text: replyTo.text, senderName: replyTo.senderName }
-            : null
-        )
-      }
-      onTypingChange={onTypingChange}
-      onDeleteMessage={onDeleteMessage}
-      onPhotoFileSelected={handlePhotoSelected}
-      onDocFileSelected={handleDocSelected}
-      onToast={onToast}
-      pickerRefreshSignal={pickerRefreshSignal}
-      extraPortals={
-        infoOpen ? (
-          <div
-            className="msg-lp-backdrop"
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${crew.name} info`}
-            onClick={() => setInfoOpen(false)}
+  const onlineCount = crew.members.filter(
+    (m) =>
+      m.uid === currentUid ||
+      (readStates[m.uid] && nowMs - readStates[m.uid].onlineAtMs < ONLINE_WINDOW_MS)
+  ).length;
+
+  const handleListScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    prevScrollHeightRef.current = el.scrollHeight;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distanceFromBottom <= NEAR_BOTTOM_THRESHOLD_PX;
+  };
+
+  const handleLoadOlderClick = async () => {
+    if (listRef.current) {
+      prevScrollHeightRef.current = listRef.current.scrollHeight;
+    }
+    await onLoadOlder();
+  };
+
+  const handleInputChange = (val: string) => {
+    setDraft(val);
+    onTypingChange(val.trim().length > 0);
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+    }
+    typingTimerRef.current = window.setTimeout(() => {
+      onTypingChange(false);
+    }, 3500);
+  };
+
+  const handleSend = async () => {
+    const clean = draft.trim();
+    if (!clean || sending) return;
+    setSending(true);
+    setDraft('');
+    forceScrollOnNextRef.current = true;
+    onTypingChange(false);
+    try {
+      await onSendText(clean);
+      requestAnimationFrame(() => scrollToBottom(false));
+    } catch {
+      forceScrollOnNextRef.current = false;
+      setDraft(clean);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const containerStyle = viewportMetrics
+    ? ({
+        '--crw-vv-h': viewportMetrics.height,
+        '--crw-vv-top': viewportMetrics.top,
+      } as React.CSSProperties)
+    : undefined;
+
+  const content = (
+    <div
+      className="crw-portal crw-cv"
+      style={containerStyle}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${crew.name} group chat`}
+    >
+      <div className="crw-cvi">
+        {/* Floating borderless blurred pill header */}
+        <div className="crw-cvh">
+          <button
+            type="button"
+            className="crw-rb"
+            aria-label="Back to chats"
+            onClick={onClose}
           >
-            <div className="msg-crew-info-sheet" onClick={(e) => e.stopPropagation()}>
-              <div className="msg-stk-creator-hd">
-                <b>Crew Info</b>
-                <button
-                  type="button"
-                  className="msg-csb-btn"
-                  aria-label="Close crew info"
-                  onClick={() => setInfoOpen(false)}
-                >
-                  <ChatIcon name="x" size={18} />
-                </button>
-              </div>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
 
-              <div className="msg-crew-info-hero">
-                <CrewPresetAvatar
-                  seed={crew.id}
-                  avatarKey={crew.avatarKey}
-                  avatarVariant={crew.avatarVariant}
-                  size={60}
-                />
-                <h3>{crew.name}</h3>
-                <p>
-                  {crew.track} · {subtitle}
-                </p>
-                {crew.code ? (
-                  <button
-                    type="button"
-                    className="msg-crew-code-btn"
-                    onClick={() => {
-                      if (onCopyCode) {
-                        onCopyCode(crew.code);
-                      } else {
-                        navigator.clipboard?.writeText(crew.code).catch(() => {});
-                        onToast?.(`Invite code ${crew.code} copied`);
-                      }
-                    }}
-                  >
-                    Code: {crew.code} · Copy
-                  </button>
-                ) : null}
-              </div>
-
-              <div className="msg-crew-info-list">
-                <div className="msg-picker-sec-hd">Members ({crew.members.length})</div>
-                {crew.members.map((mem) => {
-                  const isOnline = onlineUids.has(mem.uid);
-                  return (
-                    <div key={mem.uid} className="msg-crew-info-row">
-                      <CrewPresetAvatar
-                        seed={mem.uid}
-                        avatarKey={mem.avatarKey}
-                        avatarVariant={mem.avatarVariant}
-                        size={34}
-                      />
-                      <div className="msg-crew-info-meta">
-                        <b>
-                          {mem.displayName}
-                          {mem.uid === currentUid ? ' (You)' : ''}
-                        </b>
-                        <small className={isOnline ? 'on' : ''}>
-                          {mem.role === 'captain' ? 'Captain' : 'Member'}
-                          {isOnline ? ' · Online' : ''}
-                        </small>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+          <div className="crw-chd">
+            <CrewPresetAvatar
+              seed={crew.id}
+              avatarKey={crew.avatarKey}
+              avatarVariant={crew.avatarVariant}
+              size={38}
+            />
+            <div className="crw-chd-meta">
+              <b>{crew.name}</b>
+              <small>
+                <span className="crw-d">{crew.members.length}</span> members ·{' '}
+                <span className="crw-d">{onlineCount}</span> online
+              </small>
             </div>
           </div>
-        ) : null
-      }
-    />
+        </div>
+
+        {/* Scrollable message stream beneath floating pill header */}
+        <div
+          ref={listRef}
+          className="crw-cvm"
+          aria-live="polite"
+          onScroll={handleListScroll}
+        >
+          {hasOlder ? (
+            <div style={{ textAlign: 'center', marginBottom: 4 }}>
+              <button
+                type="button"
+                className="crw-load-older"
+                disabled={loadingOlder}
+                onClick={() => void handleLoadOlderClick()}
+              >
+                {loadingOlder ? 'Loading...' : 'Load older messages'}
+              </button>
+            </div>
+          ) : null}
+
+          {messages.length === 0 ? (
+            <p className="crw-emp" style={{ marginTop: 24 }}>
+              No messages yet. Say hi to your crew.
+            </p>
+          ) : (
+            daySections.map((section) => (
+              <div key={section.dayKey} className="crw-day-sec">
+                <div className="crw-dv-wrap">
+                  <span className="crw-dv">{section.label}</span>
+                </div>
+
+                {section.groups.map((group) => (
+                  <div
+                    key={group.key}
+                    className={`crw-mg ${group.isMe ? 'me' : 'th'}`}
+                  >
+                    {!group.isMe ? (
+                      <div className="crw-mg-av">
+                        <CrewPresetAvatar
+                          seed={group.senderId}
+                          avatarKey={group.senderAvatarKey}
+                          avatarVariant={group.senderAvatarVariant}
+                          size={30}
+                        />
+                      </div>
+                    ) : null}
+
+                    <div className="crw-mc2">
+                      {!group.isMe ? (
+                        <small className="crw-sn">{group.senderName}</small>
+                      ) : null}
+
+                      {group.messages.map((m) => (
+                        <div key={m.id} className="crw-msg-row">
+                          {m.gif ? (
+                            <div className="crw-bb crw-bb-gif">
+                              <GifRenderer gif={m.gif} />
+                            </div>
+                          ) : (
+                            <div className="crw-bb">{m.text}</div>
+                          )}
+
+                          {canDeleteMessages ? (
+                            <button
+                              type="button"
+                              className="crw-del-btn"
+                              onClick={() => void onDeleteMessage(m.id)}
+                              aria-label="Delete message"
+                            >
+                              Delete
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+
+                      <small className="crw-tm">
+                        {formatChatTime(group.lastCreatedAtMs)}
+                      </small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))
+          )}
+
+          {typingNames.length > 0 ? (
+            <div className="crw-mg th">
+              <div className="crw-mc2">
+                <small className="crw-sn">
+                  {typingNames.slice(0, 2).join(', ')} typing...
+                </small>
+                <div className="crw-bb ty" aria-label="Typing">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Floating borderless pill composer */}
+        <div className="crw-cvc">
+          <button
+            type="button"
+            className="crw-gbtn"
+            aria-label={isPlus ? 'Send a GIF' : 'GIFs require Boardly Plus'}
+            onClick={onPressGifButton}
+          >
+            GIF
+            {!isPlus ? (
+              <span className="crw-lkb" aria-hidden="true">
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="5" y="11" width="14" height="9" rx="2" />
+                  <path d="M8 11V8a4 4 0 018 0v3" />
+                </svg>
+              </span>
+            ) : null}
+          </button>
+
+          <input
+            type="text"
+            className="crw-ci"
+            placeholder="Message"
+            aria-label="Message"
+            autoComplete="off"
+            enterKeyHint="send"
+            maxLength={MAX_CREW_MESSAGE_LENGTH}
+            value={draft}
+            onChange={(e) => handleInputChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void handleSend();
+              }
+            }}
+          />
+
+          <button
+            type="button"
+            className="crw-sd"
+            aria-label="Send"
+            disabled={!draft.trim() || sending}
+            onClick={() => void handleSend()}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 19V6M6 11l6-6 6 6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };
 
 export default CrewGroupChatModal;

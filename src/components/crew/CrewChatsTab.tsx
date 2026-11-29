@@ -6,7 +6,6 @@ import {
   type CrewReadState,
 } from '@/services/boardlyCrewService';
 import { CrewPresetAvatar } from './CrewAvatar';
-import { formatChatPreview } from '@/utils/chatMediaPreview';
 
 interface CrewChatsTabProps {
   crew: BoardlyCrew | null;
@@ -60,26 +59,13 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
   ).length;
 
   const previewText = lastMessage
-    ? (() => {
-        const body = formatChatPreview({
-          text: lastMessage.text,
-          media: lastMessage.media,
-          gif: lastMessage.gif,
-          sticker: lastMessage.sticker,
-        });
-        const prefix =
-          lastMessage.senderId === currentUid
-            ? 'You: '
-            : `${lastMessage.senderName.split(' ')[0]}: `;
-        return `${prefix}${body}`;
-      })()
+    ? `${
+        lastMessage.senderId === currentUid
+          ? 'You'
+          : lastMessage.senderName.split(' ')[0]
+      }: ${lastMessage.gif ? 'GIF' : lastMessage.text}`
     : crew.lastMessageText
-    ? (() => {
-        const body = formatChatPreview({ text: crew.lastMessageText });
-        return `${
-          crew.lastMessageSenderName ? `${crew.lastMessageSenderName.split(' ')[0]}: ` : ''
-        }${body}`;
-      })()
+    ? `${crew.lastMessageSenderName ? `${crew.lastMessageSenderName.split(' ')[0]}: ` : ''}${crew.lastMessageText}`
     : 'No messages yet';
 
   const previewTime = lastMessage

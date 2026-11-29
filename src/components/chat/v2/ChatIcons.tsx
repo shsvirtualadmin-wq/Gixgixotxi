@@ -35,8 +35,7 @@ export type ChatIconName =
   | 'heroShield'
   | 'heroBlock'
   | 'heroFlag'
-  | 'heroMute'
-  | 'info';
+  | 'heroMute';
 
 interface ChatIconProps {
   name: ChatIconName;
@@ -206,14 +205,6 @@ export const ChatIcon: React.FC<ChatIconProps> = ({ name, size = 20, className =
       case 'heroMute':
         return (
           <path d="M6 8a6 6 0 0112 0c0 6 2 7 2 7H4s2-1 2-7M10 19a2 2 0 004 0M3 3l18 18" />
-        );
-      case 'info':
-        return (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 16v-4" />
-            <circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none" />
-          </>
         );
       default:
         return null;
