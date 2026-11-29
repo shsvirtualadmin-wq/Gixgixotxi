@@ -7,7 +7,6 @@ import { useAiCredits } from '@/hooks/useAiCredits';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { getDisplayName } from '@/utils/displayName';
 import {
-  AI_COST_RULES,
   AI_DEPTHS,
   AI_MENTORS,
   AISHA_MENTOR_ID,
@@ -495,17 +494,23 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         });
       }
 
-      const priorHistory = nextMessages.slice(0, -1).map((m) => ({
-        role: m.role,
-        text: m.text,
-        isGreeting: m.isGreeting,
-        isError: m.isError,
-      }));
+      const messagesForApi = [
+        ...nextMessages.slice(0, -1).map((m) => ({
+          role: m.role,
+          text: m.text,
+          isGreeting: m.isGreeting,
+          isError: m.isError,
+        })),
+        {
+          role: 'user' as const,
+          text: cleanText,
+          parts: currentParts,
+        },
+      ];
 
       const apiContents = prepareApiContentsWithSummary(
-        priorHistory,
-        depthPlan.maxHistoryMessages,
-        currentParts
+        messagesForApi,
+        depthPlan.maxHistoryMessages
       );
 
       setSending(true);
@@ -856,17 +861,19 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         }
         try {
           if (isImg) {
+            const maxPhotos = 3;
             const existingPhotos = next.filter((a) => a.kind === 'photo').length;
-            if (existingPhotos >= AI_COST_RULES.maxPhotosPerMessage) {
-              showToast(`Up to ${AI_COST_RULES.maxPhotosPerMessage} photos per message`);
+            if (existingPhotos >= maxPhotos) {
+              showToast(`Up to ${maxPhotos} photos per message`);
               continue;
             }
             const prepared = await prepareImageAttachment(file);
             next.push(prepared);
           } else {
+            const maxPdfs = 1;
             const existingPdfs = next.filter((a) => a.kind === 'pdf').length;
-            if (existingPdfs >= AI_COST_RULES.maxPdfsPerMessage) {
-              showToast(`Up to ${AI_COST_RULES.maxPdfsPerMessage} PDF per message`);
+            if (existingPdfs >= maxPdfs) {
+              showToast(`Up to ${maxPdfs} PDF per message`);
               continue;
             }
             const prepared = await preparePdfAttachment(file);
