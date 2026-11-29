@@ -17,6 +17,7 @@ import {
   Menu,
   Compass,
   Sparkles,
+  ChevronUp,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -27,7 +28,6 @@ import { getHomeUrl, isUserAuthenticated } from '@/utils/homeUrl';
 import { useSmoothMode } from '@/utils/smoothMode';
 import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
 import {
-  BOTTOM_NAV_TAB_INDEX,
   markNavTapStart,
   recordNavFirstPaint,
   setOptimisticNavTab,
@@ -37,30 +37,56 @@ import {
 } from '@/lib/navStore';
 import { perfMarkStart } from '@/lib/perfMetrics';
 
-interface DockTabItem {
-  id: BottomNavTabId;
+type InteractiveTabId = 'commons' | 'home' | 'messages' | 'ai' | 'streaks' | 'crew';
+
+interface InteractiveTabItem {
+  id: InteractiveTabId;
   label: string;
   icon: React.ReactNode;
   to?: string;
-  end?: boolean;
   onClick?: () => void;
-  badge?: number;
-  hidden?: boolean;
+  navStoreId?: BottomNavTabId;
 }
 
-interface CachedDockMetrics {
-  dockLeft: number;
-  dockTop: number;
-  dockWidth: number;
-  dockHeight: number;
-  pad: number;
-  gap: number;
-  slotWidth: number;
-  centerSlotWidth: number;
-  slotOffsets: number[];
-}
+const INTERACTIVE_TAB_IDS: InteractiveTabId[] = [
+  'commons',
+  'home',
+  'messages',
+  'ai',
+  'streaks',
+  'crew',
+];
 
-const TAB_COUNT = 6;
+const SWIPE_IGNORE_SELECTOR = [
+  '.sdn-dock',
+  '[data-bottom-nav-container="true"]',
+  '.sdn-rev',
+  'input',
+  'textarea',
+  'select',
+  'option',
+  '[contenteditable="true"]',
+  '[role="slider"]',
+  '[role="dialog"]',
+  '[aria-modal="true"]',
+  '[data-fullscreen-modal="true"]',
+  '[data-modal-layer="true"]',
+  '[data-swipe-ignore="true"]',
+  '[data-swipe-ignore]',
+  '.msg-ov',
+  '.msg-bsh',
+  '.msg-sh',
+  '.msg-mv',
+  '.msg-mgd',
+  '.cm-pv',
+  '.cm-sh',
+  '.cm-ss',
+  '.cm-sv',
+  '.cm-mdd',
+  '.cm-chs',
+  '.cm-sts',
+  '.fsm-page',
+].join(', ');
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -75,37 +101,30 @@ function isLowEndHardware(): boolean {
   return mem <= 4 || cores <= 4;
 }
 
-function computeMetricsFromRect(rect: DOMRect, isRtl = false): CachedDockMetrics {
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 390;
-  const isDesktop = vw >= 768;
-  const hasCenterAiFab = vw < 1024;
-  const pad = isDesktop ? 8 : 6;
-  const gap = isDesktop ? 6 : 2;
-  const centerSlotWidth = hasCenterAiFab ? (vw < 380 ? 50 : 56) : 0;
-  const dockWidth = Math.max(240, Math.round(rect.width));
-  const dockHeight = Math.max(52, Math.round(rect.height));
-  const totalGaps = hasCenterAiFab ? TAB_COUNT : TAB_COUNT - 1;
-  const rawSlotWidth = (dockWidth - pad * 2 - centerSlotWidth - gap * totalGaps) / TAB_COUNT;
-  const slotWidth = Math.max(36, Math.round(rawSlotWidth));
-  const slotOffsets: number[] = [];
-  for (let i = 0; i < TAB_COUNT; i++) {
-    const extraCenter = hasCenterAiFab && i >= 3 ? centerSlotWidth + gap : 0;
-    const ltrOffset = pad + i * (rawSlotWidth + gap) + extraCenter;
-    slotOffsets.push(
-      isRtl ? Math.round(dockWidth - slotWidth - ltrOffset) : Math.round(ltrOffset)
-    );
+function isNavHiddenByScroll(): boolean {
+  if (typeof document === 'undefined') return false;
+  return (
+    document.documentElement.getAttribute('data-chrome-hidden') === 'true' ||
+    document.body.classList.contains('nh')
+  );
+}
+
+function shouldIgnoreHorizontalGestureTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(SWIPE_IGNORE_SELECTOR)) return true;
+
+  // Walk ancestors to avoid hijacking horizontal carousels, chip rails, or code/table scrollers
+  let el: HTMLElement | null = target instanceof HTMLElement ? target : target.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    if (el.scrollWidth > el.clientWidth + 4) {
+      const ox = window.getComputedStyle(el).overflowX;
+      if (ox === 'auto' || ox === 'scroll' || ox === 'overlay') {
+        return true;
+      }
+    }
+    el = el.parentElement;
   }
-  return {
-    dockLeft: rect.left,
-    dockTop: rect.top,
-    dockWidth,
-    dockHeight,
-    pad,
-    gap,
-    slotWidth,
-    centerSlotWidth,
-    slotOffsets,
-  };
+  return false;
 }
 
 function DashboardBottomNavComponent() {
@@ -127,7 +146,6 @@ function DashboardBottomNavComponent() {
 
   const isAuthenticated = isUserAuthenticated(user, profileLoading, authStatus);
   const homeUrl = getHomeUrl(user, profileLoading, authStatus);
-
   const isApprovedCaptain = Boolean(isCaptain || isAdmin || isSuperAdmin);
 
   // Sync lightweight route store when React Router location changes and record first paint
@@ -222,7 +240,6 @@ function DashboardBottomNavComponent() {
         }
       }
     });
-    // Watch direct portal children of document.body only (subtree:false avoids scanning every DOM edit in the app)
     modalChildObserver.observe(document.body, {
       childList: true,
       subtree: false,
@@ -260,6 +277,10 @@ function DashboardBottomNavComponent() {
   const isAiScreen =
     location.pathname === '/dashboard/ai' || location.pathname.startsWith('/dashboard/ai/');
 
+  const isProfileScreen =
+    /^\/(dashboard\/)?profile(\/|$)/.test(location.pathname) ||
+    /^\/u\/[^/]+/.test(location.pathname);
+
   const shouldHideBottomNav =
     isSettingsScreen ||
     isAiScreen ||
@@ -272,216 +293,397 @@ function DashboardBottomNavComponent() {
   const crewLink = isAuthenticated ? '/dashboard/crew' : '/crew';
   const commonsLink = isAuthenticated ? '/dashboard/commons' : '/commons';
 
-  // Unified 6-Tab Student Nav: Commons (compass), Dashboard (grid), Messages (chat), Streak (flame), Friends (community), Menu (hamburger)
-  const navItems: DockTabItem[] = useMemo(
+  // Exact 6 interactive tabs in Boardly's order:
+  // compass (commons), grid (dashboard), chat (messages), sparkle (AI mentors), flame (streak), people (friends)
+  const interactiveTabs: InteractiveTabItem[] = useMemo(
     () => [
       {
         id: 'commons',
+        navStoreId: 'commons',
         to: commonsLink,
         label: t('nav.commons'),
-        icon: <Compass strokeWidth={2} />,
+        icon: <Compass size={22} strokeWidth={1.8} />,
       },
       {
         id: 'home',
+        navStoreId: 'home',
         to: isAuthenticated ? '/dashboard' : homeUrl,
         label: t('nav.dashboard'),
-        icon: <LayoutDashboard strokeWidth={2} />,
-        end: true,
+        icon: <LayoutDashboard size={22} strokeWidth={1.8} />,
       },
       isAuthenticated
         ? {
             id: 'messages',
+            navStoreId: 'messages',
             to: '/dashboard/messages',
             label: t('nav.messages'),
-            icon: <MessageCircle strokeWidth={2} />,
-            badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined,
+            icon: <MessageCircle size={22} strokeWidth={1.8} />,
           }
         : {
             id: 'messages',
+            navStoreId: 'messages',
             label: t('nav.messages'),
-            icon: <MessageCircle strokeWidth={2} />,
+            icon: <MessageCircle size={22} strokeWidth={1.8} />,
             onClick: () => requireAuth(t('nav.messages')),
           },
       isAuthenticated
         ? {
+            id: 'ai',
+            to: '/dashboard/ai',
+            label: t('nav.aiMentors'),
+            icon: <Sparkles size={22} strokeWidth={1.8} />,
+          }
+        : {
+            id: 'ai',
+            label: t('nav.aiMentors'),
+            icon: <Sparkles size={22} strokeWidth={1.8} />,
+            onClick: () => requireAuth('chat with Boardly AI Mentors'),
+          },
+      isAuthenticated
+        ? {
             id: 'streaks',
+            navStoreId: 'streaks',
             to: '/dashboard/streaks',
             label: t('nav.streak'),
-            icon: <Flame strokeWidth={2} />,
+            icon: <Flame size={22} strokeWidth={1.8} />,
           }
         : {
             id: 'streaks',
+            navStoreId: 'streaks',
             label: t('nav.streak'),
-            icon: <Flame strokeWidth={2} />,
+            icon: <Flame size={22} strokeWidth={1.8} />,
             onClick: () => requireAuth(t('nav.streaks')),
           },
       {
         id: 'crew',
+        navStoreId: 'crew',
         to: crewLink,
         label: t('nav.friends'),
-        icon: <Users strokeWidth={2} />,
-      },
-      {
-        id: 'menu',
-        to: '/settings',
-        label: t('nav.menu'),
-        icon: <Menu strokeWidth={2} />,
+        icon: <Users size={22} strokeWidth={1.8} />,
       },
     ],
-    [
-      isAuthenticated,
-      homeUrl,
-      commonsLink,
-      unreadMessagesCount,
-      crewLink,
-      requireAuth,
-      t,
-    ]
+    [isAuthenticated, homeUrl, commonsLink, crewLink, requireAuth, t]
   );
 
-  const dockRef = useRef<HTMLElement | null>(null);
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
-  const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  // Determine active interactive tab (never the untouchable hamburger 'menu')
+  const activeInteractiveTabId: InteractiveTabId | null = useMemo(() => {
+    if (isAiScreen) return 'ai';
+    if (activeTabId === 'menu') return null;
+    return activeTabId as InteractiveTabId;
+  }, [activeTabId, isAiScreen]);
 
-  // Cached dock geometry — updated ONLY on mount and resize (never read during pointerdown/pointermove animation path)
-  const metricsRef = useRef<CachedDockMetrics>({
-    dockLeft: 12,
-    dockTop: 0,
-    dockWidth: 360,
-    dockHeight: 64,
-    pad: 6,
-    gap: 2,
-    slotWidth: 44,
-    centerSlotWidth: 50,
-    slotOffsets: [6, 52, 98, 196, 242, 288],
+  // Real unread badge state (supports shrink-out animation when count drops to 0 + pop/wiggle on increase)
+  const [renderedUnread, setRenderedUnread] = useState<number>(unreadMessagesCount);
+  const [badgeExiting, setBadgeExiting] = useState<boolean>(false);
+  const prevUnreadRef = useRef<number>(unreadMessagesCount);
+  const badgeExitTimerRef = useRef<number | null>(null);
+  const badgeElRef = useRef<HTMLElement | null>(null);
+
+  const dockRef = useRef<HTMLElement | null>(null);
+  const tipRef = useRef<HTMLElement | null>(null);
+  const tabBtnRefs = useRef<Record<InteractiveTabId, HTMLButtonElement | null>>({
+    commons: null,
+    home: null,
+    messages: null,
+    ai: null,
+    streaks: null,
+    crew: null,
+  });
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  // Refs kept fresh for event listeners without re-binding
+  const interactiveTabsRef = useRef(interactiveTabs);
+  interactiveTabsRef.current = interactiveTabs;
+
+  const activeInteractiveTabIdRef = useRef<InteractiveTabId | null>(activeInteractiveTabId);
+  activeInteractiveTabIdRef.current = activeInteractiveTabId;
+
+  const shouldHideRef = useRef(shouldHideBottomNav);
+  shouldHideRef.current = shouldHideBottomNav;
+
+  const isProfileScreenRef = useRef(isProfileScreen);
+  isProfileScreenRef.current = isProfileScreen;
+
+  const isRtlRef = useRef(isRtl);
+  isRtlRef.current = isRtl;
+
+  // Timers & animation refs
+  const bumpTimerRef = useRef<number | null>(null);
+  const tipTimerRef = useRef<number | null>(null);
+  const wheelTimerRef = useRef<number | null>(null);
+  const twClearTimerRef = useRef<number | null>(null);
+  const skipClickTimeRef = useRef<number>(0);
+
+  // Smooth rAF drag physics state: D = { x, t, v, on, raf }
+  const dragPhysicsRef = useRef({
+    x: 0,
+    t: 0,
+    v: 0,
+    on: false,
+    raf: 0,
   });
 
-  const [slotWidth, setSlotWidth] = useState<number>(56);
-  const [translateX, setTranslateX] = useState<number>(6);
-  const [isInstant, setIsInstant] = useState<boolean>(true);
-  const [isPressed, setIsPressed] = useState<boolean>(false);
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [isStretching, setIsStretching] = useState<boolean>(false);
-  const [dragHighlightId, setDragHighlightId] = useState<BottomNavTabId | null>(null);
-  const stretchTimerRef = useRef<number | null>(null);
-  const stretchRafRef = useRef<number | null>(null);
-  const prevTabIdRef = useRef<BottomNavTabId>(activeTabId);
+  // Pointer drag state on the pill
+  const pointerDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startId: InteractiveTabId;
+    moved: boolean;
+    hoverId: InteractiveTabId | null;
+    captured: boolean;
+  } | null>(null);
+  const lastHoverTipIdRef = useRef<InteractiveTabId | null>(null);
 
-  const triggerBubbleStretch = useCallback(() => {
-    if (prefersReducedMotion()) return;
-    if (typeof window !== 'undefined') {
-      if (stretchTimerRef.current !== null) {
-        window.clearTimeout(stretchTimerRef.current);
-        stretchTimerRef.current = null;
-      }
-      if (stretchRafRef.current !== null) {
-        window.cancelAnimationFrame(stretchRafRef.current);
-        stretchRafRef.current = null;
-      }
-    }
-    setIsStretching(false);
-    if (typeof window !== 'undefined') {
-      stretchRafRef.current = window.requestAnimationFrame(() => {
-        stretchRafRef.current = null;
-        setIsStretching(true);
-        stretchTimerRef.current = window.setTimeout(() => {
-          setIsStretching(false);
-          stretchTimerRef.current = null;
-        }, 200);
-      });
+  // Page touch swipe state
+  const touchSwipeRef = useRef<{
+    x: number;
+    y: number;
+    horizontal: boolean;
+    lockedVertical: boolean;
+    targetIdx: number;
+    progress: number;
+  } | null>(null);
+
+  // Desktop horizontal wheel throttle
+  const lastWheelTimeRef = useRef<number>(0);
+
+  const getTabButton = useCallback((id: InteractiveTabId): HTMLButtonElement | null => {
+    return tabBtnRefs.current[id];
+  }, []);
+
+  const getActiveTabIndex = useCallback((): number => {
+    const id = activeInteractiveTabIdRef.current;
+    if (!id) return 1; // fallback to home when on a menu-originated page
+    const idx = INTERACTIVE_TAB_IDS.indexOf(id);
+    return idx >= 0 ? idx : 1;
+  }, []);
+
+  const clearMagnified = useCallback(() => {
+    for (const id of INTERACTIVE_TAB_IDS) {
+      tabBtnRefs.current[id]?.classList.remove('mag');
     }
   }, []);
+
+  const showTooltip = useCallback((el: HTMLElement | null, label: string) => {
+    const tip = tipRef.current;
+    if (!tip || !el) return;
+    tip.textContent = label;
+    tip.style.setProperty('--tx', `${el.offsetLeft + el.offsetWidth / 2}px`);
+    tip.classList.add('on');
+    if (tipTimerRef.current !== null) {
+      window.clearTimeout(tipTimerRef.current);
+    }
+    tipTimerRef.current = window.setTimeout(() => {
+      tip.classList.remove('on');
+      tipTimerRef.current = null;
+    }, 1100);
+  }, []);
+
+  const bumpIndicator = useCallback((dist: number) => {
+    const nav = dockRef.current;
+    if (!nav || prefersReducedMotion()) return;
+    nav.style.setProperty('--sx', String(1 + Math.min(0.5, dist / 22)));
+    nav.style.setProperty('--sy', String(1 - Math.min(0.22, dist / 80)));
+    if (bumpTimerRef.current !== null) {
+      window.clearTimeout(bumpTimerRef.current);
+    }
+    bumpTimerRef.current = window.setTimeout(() => {
+      nav.style.setProperty('--sx', '1');
+      nav.style.setProperty('--sy', '1');
+      bumpTimerRef.current = null;
+    }, 130);
+  }, []);
+
+  const placeIndicator = useCallback(
+    (tabId: InteractiveTabId | null, animate: boolean) => {
+      const nav = dockRef.current;
+      if (!nav) return;
+      const targetId = tabId ?? 'home';
+      const btn = getTabButton(targetId);
+      if (!btn) return;
+      const targetX = btn.offsetLeft - 6;
+      const oldX = parseFloat(nav.style.getPropertyValue('--x')) || 0;
+
+      if (!animate || prefersReducedMotion()) {
+        nav.classList.add('is-instant');
+        nav.style.setProperty('--x', `${targetX}px`);
+        nav.style.setProperty('--sx', '1');
+        nav.style.setProperty('--sy', '1');
+        void nav.offsetWidth;
+        nav.classList.remove('is-instant');
+        return;
+      }
+
+      bumpIndicator(Math.abs(targetX - oldX) / 4);
+      nav.style.setProperty('--x', `${targetX}px`);
+    },
+    [bumpIndicator, getTabButton]
+  );
+
+  // Smooth rAF easing loop — 30% per frame, smoothed velocity, stretch capped at 28%
+  const runDragLoop = useCallback(() => {
+    const D = dragPhysicsRef.current;
+    const nav = dockRef.current;
+    if (!D.on || !nav) return;
+
+    const nx = D.x + (D.t - D.x) * 0.3;
+    D.v += (nx - D.x - D.v) * 0.35;
+    D.x = nx;
+
+    nav.style.setProperty('--x', `${nx.toFixed(2)}px`);
+
+    if (!prefersReducedMotion()) {
+      const sx = 1 + Math.min(0.28, Math.abs(D.v) / 32);
+      const sy = 1 - (sx - 1) * 0.6;
+      nav.style.setProperty('--sx', sx.toFixed(3));
+      nav.style.setProperty('--sy', sy.toFixed(3));
+    }
+
+    D.raf = window.requestAnimationFrame(runDragLoop);
+  }, []);
+
+  const startDragLoop = useCallback(() => {
+    const D = dragPhysicsRef.current;
+    const nav = dockRef.current;
+    if (!nav) return;
+    const curX = parseFloat(nav.style.getPropertyValue('--x')) || 0;
+    D.x = curX;
+    D.t = curX;
+    D.v = 0;
+    D.on = true;
+    if (D.raf) window.cancelAnimationFrame(D.raf);
+    D.raf = window.requestAnimationFrame(runDragLoop);
+  }, [runDragLoop]);
+
+  const stopDragLoop = useCallback(() => {
+    const D = dragPhysicsRef.current;
+    D.on = false;
+    if (D.raf) {
+      window.cancelAnimationFrame(D.raf);
+      D.raf = 0;
+    }
+    const nav = dockRef.current;
+    if (nav) {
+      nav.style.setProperty('--sx', '1');
+      nav.style.setProperty('--sy', '1');
+    }
+  }, []);
+
+  const cancelAllDragState = useCallback(() => {
+    stopDragLoop();
+    pointerDragRef.current = null;
+    touchSwipeRef.current = null;
+    lastHoverTipIdRef.current = null;
+    if (wheelTimerRef.current !== null) {
+      window.clearTimeout(wheelTimerRef.current);
+      wheelTimerRef.current = null;
+    }
+    const nav = dockRef.current;
+    if (nav) {
+      nav.classList.remove('drag');
+    }
+    clearMagnified();
+    placeIndicator(activeInteractiveTabIdRef.current, false);
+  }, [stopDragLoop, clearMagnified, placeIndicator]);
+
+  // Trigger real unread count animations: pop + chat icon wiggle on increase, shrink-out on drop to 0
+  useEffect(() => {
+    const prev = prevUnreadRef.current;
+    prevUnreadRef.current = unreadMessagesCount;
+
+    if (badgeExitTimerRef.current !== null) {
+      window.clearTimeout(badgeExitTimerRef.current);
+      badgeExitTimerRef.current = null;
+    }
+
+    if (unreadMessagesCount > 0) {
+      setBadgeExiting(false);
+      setRenderedUnread(unreadMessagesCount);
+
+      if (unreadMessagesCount > prev && !prefersReducedMotion()) {
+        window.requestAnimationFrame(() => {
+          const bdg = badgeElRef.current;
+          if (bdg) {
+            bdg.style.animation = 'none';
+            void bdg.offsetWidth;
+            bdg.style.animation = '';
+          }
+          const msgBtn = tabBtnRefs.current.messages;
+          if (msgBtn) {
+            msgBtn.classList.remove('sdn-hop', 'sdn-wig', 'sdn-tw');
+            void msgBtn.offsetWidth;
+            msgBtn.classList.add('sdn-wig');
+          }
+        });
+      }
+    } else if (prev > 0) {
+      if (prefersReducedMotion()) {
+        setBadgeExiting(false);
+        setRenderedUnread(0);
+      } else {
+        setBadgeExiting(true);
+        badgeExitTimerRef.current = window.setTimeout(() => {
+          setBadgeExiting(false);
+          setRenderedUnread(0);
+          badgeExitTimerRef.current = null;
+        }, 320);
+      }
+    } else {
+      setBadgeExiting(false);
+      setRenderedUnread(0);
+    }
+  }, [unreadMessagesCount]);
+
+  // Cancel any active drag cleanly if the bar hides on scroll (data-chrome-hidden or body.nh) or via modal
+  useEffect(() => {
+    if (shouldHideBottomNav) {
+      cancelAllDragState();
+    }
+  }, [shouldHideBottomNav, cancelAllDragState]);
 
   useEffect(() => {
-    return () => {
-      if (typeof window !== 'undefined') {
-        if (stretchRafRef.current !== null) {
-          window.cancelAnimationFrame(stretchRafRef.current);
-          stretchRafRef.current = null;
-        }
-        if (stretchTimerRef.current !== null) {
-          window.clearTimeout(stretchTimerRef.current);
-          stretchTimerRef.current = null;
-        }
+    if (typeof document === 'undefined') return;
+    const handleScrollHideMutation = () => {
+      if (isNavHiddenByScroll()) {
+        cancelAllDragState();
       }
     };
-  }, []);
+    const rootObserver = new MutationObserver(handleScrollHideMutation);
+    rootObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-chrome-hidden'],
+    });
+    const bodyObserver = new MutationObserver(handleScrollHideMutation);
+    bodyObserver.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => {
+      rootObserver.disconnect();
+      bodyObserver.disconnect();
+    };
+  }, [cancelAllDragState]);
 
-  const dragRef = useRef<{
-    active: boolean;
-    pointerId: number | null;
-    captured: boolean;
-    startClientX: number;
-    initialTx: number;
-    minTx: number;
-    maxTx: number;
-    moved: boolean;
-    pressedTabId: BottomNavTabId;
-    navigatedOnPress: boolean;
-  }>({
-    active: false,
-    pointerId: null,
-    captured: false,
-    startClientX: 0,
-    initialTx: 6,
-    minTx: 6,
-    maxTx: 296,
-    moved: false,
-    pressedTabId: activeTabId,
-    navigatedOnPress: false,
-  });
+  // Initial mount, visibility restore, RTL/language change, and resize placement
+  const prevPlacedTabRef = useRef<InteractiveTabId | null>(activeInteractiveTabId);
+  const hasPlacedOnceRef = useRef<boolean>(false);
 
-  const activeTabIdRef = useRef<BottomNavTabId>(activeTabId);
-  activeTabIdRef.current = activeTabId;
-
-  const refreshCachedMetrics = useCallback(() => {
-    const dockEl = dockRef.current;
-    if (!dockEl) return null;
-    const rect = dockEl.getBoundingClientRect();
-    if (rect.width <= 0) return null;
-    const next = computeMetricsFromRect(rect, isRtl);
-    metricsRef.current = next;
-    return next;
-  }, [isRtl]);
-
-  // Measure once on mount, when visibility changes, or when language/RTL direction flips
   useLayoutEffect(() => {
     if (shouldHideBottomNav) return;
-    const m = refreshCachedMetrics() || metricsRef.current;
-    const idx = BOTTOM_NAV_TAB_INDEX[activeTabIdRef.current] ?? 1;
-    const targetTx = m.slotOffsets[idx] ?? m.pad;
-    setIsInstant(true);
-    setSlotWidth(m.slotWidth);
-    setTranslateX(targetTx);
-  }, [shouldHideBottomNav, refreshCachedMetrics, isRtl, resolvedLanguage]);
+    const shouldAnimate =
+      hasPlacedOnceRef.current &&
+      prevPlacedTabRef.current !== activeInteractiveTabId &&
+      !dragPhysicsRef.current.on;
+    hasPlacedOnceRef.current = true;
+    prevPlacedTabRef.current = activeInteractiveTabId;
+    placeIndicator(activeInteractiveTabId, shouldAnimate);
+  }, [activeInteractiveTabId, shouldHideBottomNav, isRtl, resolvedLanguage, placeIndicator]);
 
-  // Move bubble via GPU translate3d whenever activeTabId changes
-  useLayoutEffect(() => {
-    if (dragRef.current.active) return;
-    const m = metricsRef.current;
-    const idx = BOTTOM_NAV_TAB_INDEX[activeTabId] ?? 1;
-    const targetTx = m.slotOffsets[idx] ?? m.pad;
-    setIsInstant(prefersReducedMotion());
-    setTranslateX(targetTx);
-    if (prevTabIdRef.current !== activeTabId) {
-      prevTabIdRef.current = activeTabId;
-      triggerBubbleStretch();
-    }
-  }, [activeTabId, triggerBubbleStretch]);
-
-  // Cache geometry on window resize / ResizeObserver (zero layout reads during pointer interactions)
   useEffect(() => {
     const handleResize = () => {
-      if (dragRef.current.active) return;
-      const m = refreshCachedMetrics();
-      if (m) {
-        const idx = BOTTOM_NAV_TAB_INDEX[activeTabId] ?? 1;
-        setIsInstant(true);
-        setSlotWidth(m.slotWidth);
-        setTranslateX(m.slotOffsets[idx] ?? m.pad);
-      }
+      if (dragPhysicsRef.current.on || shouldHideRef.current) return;
+      placeIndicator(activeInteractiveTabIdRef.current, false);
     };
-
     window.addEventListener('resize', handleResize, { passive: true });
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && dockRef.current) {
@@ -492,51 +694,65 @@ function DashboardBottomNavComponent() {
       window.removeEventListener('resize', handleResize);
       if (ro) ro.disconnect();
     };
-  }, [activeTabId, refreshCachedMetrics]);
+  }, [placeIndicator]);
 
-  // Fast index lookup from clientX using cached slot centers (accounts for center AI FAB gap on <1024px)
-  const getTabByClientX = useCallback(
-    (clientX: number): { item: DockTabItem; index: number } => {
-      const m = metricsRef.current;
-      const localX = clientX - m.dockLeft;
-      let bestIdx = 0;
-      let bestDist = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < TAB_COUNT; i++) {
-        const offset = m.slotOffsets[i] ?? m.pad + i * (m.slotWidth + m.gap);
-        const center = offset + m.slotWidth / 2;
-        const dist = Math.abs(localX - center);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
+  // Clean up timers & rAF on unmount
+  useEffect(() => {
+    const D = dragPhysicsRef.current;
+    return () => {
+      D.on = false;
+      if (D.raf) window.cancelAnimationFrame(D.raf);
+      if (bumpTimerRef.current !== null) window.clearTimeout(bumpTimerRef.current);
+      if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
+      if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+      if (twClearTimerRef.current !== null) window.clearTimeout(twClearTimerRef.current);
+      if (badgeExitTimerRef.current !== null) window.clearTimeout(badgeExitTimerRef.current);
+    };
+  }, []);
+
+  // Commit navigation for one of the 6 interactive tabs
+  const commitInteractiveTab = useCallback(
+    (tabId: InteractiveTabId) => {
+      const item = interactiveTabsRef.current.find((entry) => entry.id === tabId);
+      if (!item) return;
+
+      const btn = tabBtnRefs.current[tabId];
+      if (btn) {
+        if (!prefersReducedMotion()) {
+          btn.classList.remove('sdn-hop', 'sdn-wig', 'sdn-tw');
+          void btn.offsetWidth;
+          if (tabId === 'ai') {
+            btn.classList.add('sdn-tw');
+            if (twClearTimerRef.current !== null) {
+              window.clearTimeout(twClearTimerRef.current);
+            }
+            twClearTimerRef.current = window.setTimeout(() => {
+              btn.classList.remove('sdn-tw');
+              twClearTimerRef.current = null;
+            }, 850);
+          } else {
+            btn.classList.add('sdn-hop');
+          }
         }
+        showTooltip(btn, item.label);
       }
-      return {
-        item: navItems[bestIdx] || navItems[1],
-        index: bestIdx,
-      };
-    },
-    [navItems]
-  );
 
-  const executeTabAction = useCallback(
-    (item: DockTabItem) => {
-      const changed = prevTabIdRef.current !== item.id;
-      prevTabIdRef.current = item.id;
-      markNavTapStart(item.id);
-      if (item.id === 'menu') {
-        perfMarkStart('menu_open');
+      // Ensure nav stays revealed after tab switch
+      document.documentElement.removeAttribute('data-chrome-hidden');
+      document.body.classList.remove('nh');
+
+      // Move indicator smoothly (for tabs that remain visible; for AI it slides right before route hides nav)
+      prevPlacedTabRef.current = tabId;
+      placeIndicator(tabId, true);
+
+      markNavTapStart(tabId);
+      perfMarkStart('tab_switch');
+
+      if (item.navStoreId) {
+        setOptimisticNavTab(item.navStoreId, false);
+        prefetchTabRouteAndData(item.navStoreId, user?.uid);
       } else {
-        perfMarkStart('tab_switch');
-      }
-      setOptimisticNavTab(item.id, false);
-      prefetchTabRouteAndData(item.id, user?.uid);
-
-      const m = metricsRef.current;
-      const idx = BOTTOM_NAV_TAB_INDEX[item.id] ?? 1;
-      setIsInstant(prefersReducedMotion());
-      setTranslateX(m.slotOffsets[idx] ?? m.pad);
-      if (changed) {
-        triggerBubbleStretch();
+        prefetchTabRouteAndData('ai', user?.uid);
       }
 
       if (item.onClick) {
@@ -545,113 +761,151 @@ function DashboardBottomNavComponent() {
         if (location.pathname !== item.to) {
           navigate(item.to);
         } else {
-          recordNavFirstPaint(item.id);
+          recordNavFirstPaint(tabId);
         }
       }
     },
-    [user?.uid, location.pathname, navigate, triggerBubbleStretch]
+    [location.pathname, navigate, placeIndicator, showTooltip, user?.uid]
   );
 
-  const lastDragCommitTimeRef = useRef<number>(0);
+  // UNTOUCHABLE Hamburger Settings action — identical to original Boardly implementation
+  const handleHamburgerSettingsClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement> | React.KeyboardEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      markNavTapStart('menu');
+      perfMarkStart('menu_open');
+      setOptimisticNavTab('menu', false);
+      prefetchTabRouteAndData('menu', user?.uid);
+      if (location.pathname !== '/settings') {
+        navigate('/settings');
+      } else {
+        recordNavFirstPaint('menu');
+      }
+    },
+    [location.pathname, navigate, user?.uid]
+  );
 
-  // On pointerdown: only update visual highlight + prefetch (NEVER switch routes or open menu on pointerdown, which causes ghost clicks!)
-  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+  // Nearest interactive tab helper (strictly ignores hamburger!)
+  const findNearestInteractiveTab = useCallback((clientX: number): InteractiveTabId => {
+    let bestId: InteractiveTabId = INTERACTIVE_TAB_IDS[0];
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (const id of INTERACTIVE_TAB_IDS) {
+      const btn = tabBtnRefs.current[id];
+      if (!btn) continue;
+      const r = btn.getBoundingClientRect();
+      const d = Math.abs(clientX - (r.left + r.width / 2));
+      if (d < bestDist) {
+        bestDist = d;
+        bestId = id;
+      }
+    }
+    return bestId;
+  }, []);
+
+  // Follow pointer in unscaled local bar coordinates (zero vibration / jitter)
+  const followPointer = useCallback(
+    (clientX: number): InteractiveTabId => {
+      const nav = dockRef.current;
+      const firstBtn = tabBtnRefs.current[INTERACTIVE_TAB_IDS[0]];
+      const lastBtn = tabBtnRefs.current[INTERACTIVE_TAB_IDS[INTERACTIVE_TAB_IDS.length - 1]];
+      if (!nav || !firstBtn || !lastBtn) return INTERACTIVE_TAB_IDS[0];
+
+      const r = nav.getBoundingClientRect();
+      const scale = r.width / nav.offsetWidth || 1;
+      const localX = (clientX - (r.left + r.width / 2)) / scale + nav.offsetWidth / 2 - 27;
+
+      const x0 = firstBtn.offsetLeft - 6;
+      const x1 = lastBtn.offsetLeft - 6;
+      const minX = Math.min(x0, x1);
+      const maxX = Math.max(x0, x1);
+
+      const D = dragPhysicsRef.current;
+      if (!D.on) startDragLoop();
+      D.t = Math.max(minX, Math.min(maxX, localX));
+
+      const nearestId = findNearestInteractiveTab(clientX);
+      for (const id of INTERACTIVE_TAB_IDS) {
+        tabBtnRefs.current[id]?.classList.toggle('mag', id === nearestId);
+      }
+
+      if (lastHoverTipIdRef.current !== nearestId) {
+        lastHoverTipIdRef.current = nearestId;
+        const item = interactiveTabsRef.current.find((entry) => entry.id === nearestId);
+        const btn = tabBtnRefs.current[nearestId];
+        if (item && btn) {
+          showTooltip(btn, item.label);
+          prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
+        }
+      }
+
+      return nearestId;
+    },
+    [findNearestInteractiveTab, showTooltip, startDragLoop, user?.uid]
+  );
+
+  // Pointer handlers on the floating pill (strictly ignore the untouchable hamburger!)
+  const handleDockPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     e.stopPropagation();
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if ((e.target as HTMLElement | null)?.closest?.('[data-ai-nav-fab="true"]')) {
-      return;
+    if (e.button > 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.sdn-hb')) return; // NEVER drag from hamburger
+    const tabBtn = target?.closest<HTMLButtonElement>('button.sdn-t');
+    if (!tabBtn) return;
+
+    const tabId = tabBtn.dataset.t as InteractiveTabId | undefined;
+    if (!tabId || !INTERACTIVE_TAB_IDS.includes(tabId)) return;
+
+    const item = interactiveTabsRef.current.find((entry) => entry.id === tabId);
+    if (item) {
+      prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
     }
 
-    // Identify target tab from event target or cached slot math (no layout read!)
-    const targetBtn = (e.target as HTMLElement | null)?.closest?.(
-      '[data-nav-tab]'
-    ) as HTMLElement | null;
-    const attrTabId = targetBtn?.getAttribute('data-nav-tab') as BottomNavTabId | null;
-
-    let pressedItem: DockTabItem;
-    let pressedIdx: number;
-    if (attrTabId && attrTabId in BOTTOM_NAV_TAB_INDEX) {
-      pressedIdx = BOTTOM_NAV_TAB_INDEX[attrTabId];
-      pressedItem = navItems[pressedIdx] || navItems[1];
-    } else {
-      const resolved = getTabByClientX(e.clientX);
-      pressedItem = resolved.item;
-      pressedIdx = resolved.index;
+    let captured = false;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      captured = true;
+    } catch {
+      // ignore pointer capture issues
     }
 
-    const m = metricsRef.current;
-    const targetTx = m.slotOffsets[pressedIdx] ?? m.pad;
-    const minTx = m.pad;
-    const maxTx = Math.max(minTx, m.dockWidth - m.slotWidth - m.pad);
-
-    dragRef.current = {
-      active: true,
+    pointerDragRef.current = {
       pointerId: e.pointerId,
-      captured: false,
-      startClientX: e.clientX,
-      initialTx: targetTx,
-      minTx,
-      maxTx,
+      startX: e.clientX,
+      startId: tabId,
       moved: false,
-      pressedTabId: pressedItem.id,
-      navigatedOnPress: false,
+      hoverId: null,
+      captured,
     };
-
-    setIsPressed(true);
-    setIsInstant(prefersReducedMotion());
-    setDragHighlightId(pressedItem.id);
-    setTranslateX(targetTx);
-    prefetchTabRouteAndData(pressedItem.id, user?.uid);
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    const ds = dragRef.current;
-    if (!ds.active || ds.pointerId !== e.pointerId) return;
+  const handleDockPointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    const dr = pointerDragRef.current;
+    if (!dr || dr.pointerId !== e.pointerId) return;
 
-    const dx = e.clientX - ds.startClientX;
-    if (!ds.moved && Math.abs(dx) > 8) {
-      ds.moved = true;
-      setIsDragging(true);
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        ds.captured = true;
-      } catch {
-        // ignore pointer capture errors
-      }
+    if (!dr.moved && Math.abs(e.clientX - dr.startX) > 6) {
+      dr.moved = true;
+      dockRef.current?.classList.add('drag');
     }
 
-    if (ds.moved) {
-      const m = metricsRef.current;
-      const pointerLocalX = e.clientX - m.dockLeft;
-      const rawTx = Math.round(pointerLocalX - m.slotWidth / 2);
-      const clampedTx = Math.min(ds.maxTx, Math.max(ds.minTx, rawTx));
-      setTranslateX(clampedTx);
-
-      const { item: underTab } = getTabByClientX(e.clientX);
-      if (underTab.id !== dragHighlightId) {
-        setDragHighlightId(underTab.id);
-        prefetchTabRouteAndData(underTab.id, user?.uid);
-      }
+    if (dr.moved) {
+      dr.hoverId = followPointer(e.clientX);
     }
   };
 
-  const finishPointerInteraction = (e: React.PointerEvent<HTMLElement>) => {
+  const handleDockPointerUp = (e: React.PointerEvent<HTMLElement>) => {
     e.stopPropagation();
-    const ds = dragRef.current;
-    if (!ds.active || ds.pointerId !== e.pointerId) return;
+    const dr = pointerDragRef.current;
+    if (!dr || dr.pointerId !== e.pointerId) return;
 
-    const wasMoved = ds.moved;
-    const wasCaptured = ds.captured;
-    ds.active = false;
-    ds.pointerId = null;
-    ds.captured = false;
-    ds.moved = false;
+    pointerDragRef.current = null;
+    skipClickTimeRef.current = Date.now();
+    stopDragLoop();
+    dockRef.current?.classList.remove('drag');
+    clearMagnified();
+    lastHoverTipIdRef.current = null;
 
-    setIsPressed(false);
-    setIsDragging(false);
-    setDragHighlightId(null);
-
-    if (wasCaptured) {
+    if (dr.captured) {
       try {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
@@ -661,223 +915,367 @@ function DashboardBottomNavComponent() {
       }
     }
 
-    const m = metricsRef.current;
-
-    if (e.type === 'pointercancel') {
-      const idx = BOTTOM_NAV_TAB_INDEX[activeTabId] ?? 1;
-      setTranslateX(m.slotOffsets[idx] ?? m.pad);
-      return;
-    }
-
-    if (wasMoved) {
-      const { item: targetItem, index: targetIdx } = getTabByClientX(e.clientX);
-      setTranslateX(m.slotOffsets[targetIdx] ?? m.pad);
-      lastDragCommitTimeRef.current = Date.now();
-      executeTabAction(targetItem);
-    }
+    const targetId = dr.moved && dr.hoverId ? dr.hoverId : dr.startId;
+    commitInteractiveTab(targetId);
   };
 
-  const handleKeyDown = (
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    index: number,
-    item: DockTabItem
-  ) => {
+  const handleDockPointerCancel = (e: React.PointerEvent<HTMLElement>) => {
+    const dr = pointerDragRef.current;
+    if (!dr || dr.pointerId !== e.pointerId) return;
+
+    pointerDragRef.current = null;
+    stopDragLoop();
+    dockRef.current?.classList.remove('drag');
+    clearMagnified();
+    lastHoverTipIdRef.current = null;
+
+    if (dr.captured) {
+      try {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    placeIndicator(activeInteractiveTabIdRef.current, true);
+  };
+
+  // Global page horizontal swipe (touch) + sideways trackpad wheel (desktop)
+  // Moves ONLY across the 6 interactive tabs — NEVER onto the hamburger!
+  useEffect(() => {
+    const canSwipeOrWheel = (): boolean => {
+      if (shouldHideRef.current) return false;
+      if (isProfileScreenRef.current) return false;
+      if (isNavHiddenByScroll()) return false;
+      if (pointerDragRef.current) return false;
+      return true;
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (!canSwipeOrWheel() || e.touches.length !== 1) return;
+      if (shouldIgnoreHorizontalGestureTarget(e.target)) return;
+      const t0 = e.touches[0];
+      touchSwipeRef.current = {
+        x: t0.clientX,
+        y: t0.clientY,
+        horizontal: false,
+        lockedVertical: false,
+        targetIdx: getActiveTabIndex(),
+        progress: 0,
+      };
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const ts = touchSwipeRef.current;
+      if (!ts || e.touches.length !== 1) return;
+      if (!canSwipeOrWheel()) {
+        cancelAllDragState();
+        return;
+      }
+
+      const t0 = e.touches[0];
+      const dx = t0.clientX - ts.x;
+      const dy = t0.clientY - ts.y;
+
+      if (!ts.horizontal) {
+        if (ts.lockedVertical) return;
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+          ts.lockedVertical = true;
+          return;
+        }
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          ts.horizontal = true;
+          dockRef.current?.classList.add('drag');
+        }
+      }
+
+      if (ts.horizontal) {
+        const i = getActiveTabIndex();
+        const step = dx < 0 ? (isRtlRef.current ? -1 : 1) : isRtlRef.current ? 1 : -1;
+        const j = Math.max(0, Math.min(INTERACTIVE_TAB_IDS.length - 1, i + step));
+        const p = Math.min(1, Math.abs(dx) / 140);
+
+        const fromBtn = tabBtnRefs.current[INTERACTIVE_TAB_IDS[i]];
+        const toBtn = tabBtnRefs.current[INTERACTIVE_TAB_IDS[j]];
+        if (!fromBtn || !toBtn) return;
+
+        const a = fromBtn.offsetLeft - 6;
+        const b = toBtn.offsetLeft - 6;
+        ts.targetIdx = j;
+        ts.progress = p;
+
+        const D = dragPhysicsRef.current;
+        if (!D.on) startDragLoop();
+        D.t = a + (b - a) * p;
+
+        const magIdx = p > 0.5 ? j : i;
+        const magId = INTERACTIVE_TAB_IDS[magIdx];
+        for (const id of INTERACTIVE_TAB_IDS) {
+          tabBtnRefs.current[id]?.classList.toggle('mag', id === magId);
+        }
+      }
+    };
+
+    const finishTouchSwipe = (cancelled: boolean) => {
+      const ts = touchSwipeRef.current;
+      if (!ts) return;
+      touchSwipeRef.current = null;
+      if (!ts.horizontal) return;
+
+      stopDragLoop();
+      dockRef.current?.classList.remove('drag');
+      clearMagnified();
+
+      const curIdx = getActiveTabIndex();
+      if (!cancelled && ts.progress > 0.45 && ts.targetIdx !== curIdx) {
+        commitInteractiveTab(INTERACTIVE_TAB_IDS[ts.targetIdx]);
+      } else {
+        placeIndicator(activeInteractiveTabIdRef.current, true);
+      }
+    };
+
+    const handleTouchEnd = () => finishTouchSwipe(false);
+    const handleTouchCancel = () => finishTouchSwipe(true);
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!canSwipeOrWheel()) return;
+      if (
+        Math.abs(e.deltaX) <= Math.abs(e.deltaY) ||
+        Math.abs(e.deltaX) < 25 ||
+        Date.now() - lastWheelTimeRef.current < 700
+      ) {
+        return;
+      }
+      if (shouldIgnoreHorizontalGestureTarget(e.target)) return;
+
+      const i = getActiveTabIndex();
+      const step = e.deltaX > 0 ? (isRtlRef.current ? -1 : 1) : isRtlRef.current ? 1 : -1;
+      const j = Math.max(0, Math.min(INTERACTIVE_TAB_IDS.length - 1, i + step));
+      if (j === i) return;
+
+      lastWheelTimeRef.current = Date.now();
+      const targetId = INTERACTIVE_TAB_IDS[j];
+      const targetBtn = tabBtnRefs.current[targetId];
+      const nav = dockRef.current;
+      if (!nav || !targetBtn) return;
+
+      nav.classList.add('drag');
+      targetBtn.classList.add('mag');
+
+      if (wheelTimerRef.current !== null) {
+        window.clearTimeout(wheelTimerRef.current);
+      }
+      wheelTimerRef.current = window.setTimeout(() => {
+        wheelTimerRef.current = null;
+        nav.classList.remove('drag');
+        targetBtn.classList.remove('mag');
+        commitInteractiveTab(targetId);
+      }, 260);
+    };
+
+    window.addEventListener('touchstart', handleTouchStart, { passive: true });
+    window.addEventListener('touchmove', handleTouchMove, { passive: true });
+    window.addEventListener('touchend', handleTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', handleTouchCancel, { passive: true });
+    window.addEventListener('wheel', handleWheel, { passive: true });
+
+    return () => {
+      window.removeEventListener('touchstart', handleTouchStart);
+      window.removeEventListener('touchmove', handleTouchMove);
+      window.removeEventListener('touchend', handleTouchEnd);
+      window.removeEventListener('touchcancel', handleTouchCancel);
+      window.removeEventListener('wheel', handleWheel);
+    };
+  }, [
+    cancelAllDragState,
+    clearMagnified,
+    commitInteractiveTab,
+    getActiveTabIndex,
+    placeIndicator,
+    startDragLoop,
+    stopDragLoop,
+  ]);
+
+  // Keyboard navigation across all 6 tabs + hamburger
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const totalFocusable = INTERACTIVE_TAB_IDS.length + 1; // 6 tabs + hamburger
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
-      executeTabAction(item);
+      if (index < INTERACTIVE_TAB_IDS.length) {
+        commitInteractiveTab(INTERACTIVE_TAB_IDS[index]);
+      } else {
+        handleHamburgerSettingsClick(e);
+      }
       return;
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
-      const step = e.key === 'ArrowRight' ? (isRtl ? -1 : 1) : (isRtl ? 1 : -1);
-      const nextIdx = (index + step + navItems.length) % navItems.length;
-      const nextItem = navItems[nextIdx];
-      btnRefs.current[nextItem.id]?.focus();
+      const step = e.key === 'ArrowRight' ? (isRtl ? -1 : 1) : isRtl ? 1 : -1;
+      const nextIdx = (index + step + totalFocusable) % totalFocusable;
+      if (nextIdx < INTERACTIVE_TAB_IDS.length) {
+        tabBtnRefs.current[INTERACTIVE_TAB_IDS[nextIdx]]?.focus();
+      } else {
+        menuBtnRef.current?.focus();
+      }
     }
   };
 
-  const highlightedId =
-    (isDragging || isPressed) && dragHighlightId ? dragHighlightId : activeTabId;
-
-  const stopNavPropagation = (e: React.SyntheticEvent) => {
-    e.stopPropagation();
-  };
-
-  const handleDockClick = (e: React.MouseEvent<HTMLElement>) => {
+  const handleRevealNav = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    if ((e.target as HTMLElement | null)?.closest?.('[data-ai-nav-fab="true"]')) {
-      return;
-    }
-    if (Date.now() - lastDragCommitTimeRef.current < 100) {
-      return;
-    }
-    const targetBtn = (e.target as HTMLElement | null)?.closest?.('[data-nav-tab]');
-    if (!targetBtn && e.clientX > 0) {
-      const resolved = getTabByClientX(e.clientX);
-      executeTabAction(resolved.item);
-    }
+    document.documentElement.removeAttribute('data-chrome-hidden');
+    document.body.classList.remove('nh');
+  }, []);
+
+  const stopEventPropagation = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
   };
 
-  const handleOpenAiMentors = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!isAuthenticated) {
-        requireAuth('chat with Boardly AI Mentors');
-        return;
-      }
-      navigate('/dashboard/ai');
-    },
-    [isAuthenticated, requireAuth, navigate]
-  );
+  const showBadge = renderedUnread > 0 || badgeExiting;
+  const formattedBadge = renderedUnread > 99 ? '99+' : String(renderedUnread);
 
-  // Centered, fit-content transparent wrapper (pointer-events: none) holds the floating .sdn-dock pill (pointer-events: auto).
-  // Inside .sdn-dock, THREE SIBLINGS remain never nested:
-  // (a) .plate (static blur layer)  (b) .g > .gi (GPU translate3d bubble, zero blur)  (c) .tabs
   const navBarElement = (
-    <div
-      data-bottom-nav-wrapper="true"
-      data-scroll-hide-bottom="true"
-      aria-hidden={shouldHideBottomNav}
-      hidden={shouldHideBottomNav}
-      style={shouldHideBottomNav ? { display: 'none' } : undefined}
-      className={`sdn-dock-wrap pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none ${
-        shouldHideBottomNav ? 'invisible hidden' : ''
-      }`}
-    >
-      <nav
-        ref={dockRef}
-        data-bottom-nav-container="true"
-        role="tablist"
-        aria-label="Student Dashboard Navigation"
-        inert={shouldHideBottomNav ? ('' as unknown as boolean) : undefined}
+    <>
+      <div
+        data-bottom-nav-wrapper="true"
+        data-scroll-hide-bottom="true"
         aria-hidden={shouldHideBottomNav}
         hidden={shouldHideBottomNav}
-        style={
-          shouldHideBottomNav
-            ? { display: 'none' }
-            : ({ '--slot-w': `${slotWidth}px` } as React.CSSProperties)
-        }
-        onClick={handleDockClick}
-        onMouseDown={stopNavPropagation}
-        onTouchStart={stopNavPropagation}
-        onTouchEnd={stopNavPropagation}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishPointerInteraction}
-        onPointerCancel={finishPointerInteraction}
-        className={`sdn-dock ${isPressed || isDragging ? 'is-pressed' : ''} ${
-          lowEndDevice || isSmoothMode ? 'low-fx' : ''
-        } ${
-          shouldHideBottomNav ? 'pointer-events-none invisible hidden' : 'pointer-events-auto'
+        style={shouldHideBottomNav ? { display: 'none' } : undefined}
+        className={`sdn-dock-wrap pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none ${
+          shouldHideBottomNav ? 'invisible hidden' : ''
         }`}
       >
-        {/* (a) .plate: static blur layer behind the bubble — never animates or re-composites */}
-        <div className="plate dark-surface-preserve" aria-hidden="true" />
-
-        {/* (b) .g: GPU-accelerated bubble driven strictly by translate3d (never animates width/left/blur) */}
-        <div
-          ref={bubbleRef}
-          aria-hidden="true"
-          className={`g ${isInstant ? 'is-instant' : ''} ${
-            isDragging ? 'is-dragging' : ''
-          } ${isPressed ? 'is-pressed out' : ''}`}
-          style={{
-            left: 0,
-            right: 'auto',
-            transform: `translate3d(${translateX}px, 0, 0)`,
-          }}
+        <nav
+          ref={dockRef}
+          data-bottom-nav-container="true"
+          role="tablist"
+          aria-label="Student Dashboard Navigation"
+          inert={shouldHideBottomNav ? ('' as unknown as boolean) : undefined}
+          aria-hidden={shouldHideBottomNav}
+          hidden={shouldHideBottomNav}
+          style={shouldHideBottomNav ? { display: 'none' } : undefined}
+          onMouseDown={stopEventPropagation}
+          onTouchStart={stopEventPropagation}
+          onTouchEnd={stopEventPropagation}
+          onPointerDown={handleDockPointerDown}
+          onPointerMove={handleDockPointerMove}
+          onPointerUp={handleDockPointerUp}
+          onPointerCancel={handleDockPointerCancel}
+          className={`sdn-dock ${lowEndDevice || isSmoothMode ? 'low-fx' : ''} ${
+            activeInteractiveTabId === null ? 'ind-hidden' : ''
+          } ${
+            shouldHideBottomNav ? 'pointer-events-none invisible hidden' : 'pointer-events-auto'
+          }`}
         >
-          <div
-            className={`gi dark-surface-preserve ${isStretching ? 'is-stretching' : ''} ${
-              isPressed || isDragging ? 'out' : ''
-            }`}
-          />
-        </div>
+          {/* Single-piece red glass indicator (never split, never moves onto hamburger) */}
+          <span className="sdn-ind" aria-hidden="true" />
 
-        {/* (c) .tabs: the 6 nav tabs + raised circular Boardly AI Mentors button in center on mobile/tablet */}
-        <div className="tabs">
-          {navItems.map((item, index) => {
-            const isHighlighted = item.id === highlightedId;
-            const isSelected = item.id === activeTabId;
+          {interactiveTabs.map((item, index) => {
+            const isSelected = activeInteractiveTabId === item.id;
+            const isAiTab = item.id === 'ai';
+            const isMessagesTab = item.id === 'messages';
 
             return (
-              <React.Fragment key={item.id}>
-                {index === 3 && (
-                  <div className="sdn-ai-fab-slot lg:hidden" data-ai-nav-fab="true">
-                    <button
-                      type="button"
-                      data-ai-nav-fab="true"
-                      data-testid="bottom-nav-ai-fab"
-                      aria-label={t('nav.aiMentors')}
-                      title={t('nav.aiMentors')}
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        prefetchTabRouteAndData('ai', user?.uid);
-                      }}
-                      onTouchStart={(e) => {
-                        e.stopPropagation();
-                        prefetchTabRouteAndData('ai', user?.uid);
-                      }}
-                      onMouseEnter={() => prefetchTabRouteAndData('ai', user?.uid)}
-                      onClick={handleOpenAiMentors}
-                      className="sdn-ai-fab"
-                    >
-                      <span className="sdn-ai-fab-ring" aria-hidden="true" />
-                      <Sparkles size={22} strokeWidth={2.2} className="relative z-10 text-white" />
-                    </button>
-                  </div>
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                tabIndex={0}
+                data-t={item.id}
+                data-nav-tab={item.id}
+                data-ai-nav-fab={isAiTab ? 'true' : undefined}
+                data-testid={isAiTab ? 'bottom-nav-ai-fab' : undefined}
+                ref={(el) => {
+                  tabBtnRefs.current[item.id] = el;
+                }}
+                aria-selected={isSelected}
+                aria-label={item.label}
+                title={item.label}
+                style={{ '--i': index } as React.CSSProperties}
+                onKeyDown={(e) => handleTabKeyDown(e, index)}
+                onTouchStart={(e) => {
+                  e.stopPropagation();
+                  prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
+                }}
+                onMouseEnter={() => {
+                  prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
+                }}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (Date.now() - skipClickTimeRef.current < 400) {
+                    return;
+                  }
+                  commitInteractiveTab(item.id);
+                }}
+                className={`sdn-t sdn-tab-btn pointer-events-auto ${isSelected ? 'on is-active' : ''}`}
+              >
+                {item.icon}
+                {isMessagesTab && showBadge && (
+                  <b
+                    ref={badgeElRef}
+                    className={`sdn-bdg ${badgeExiting ? 'off' : 'pulse'}`}
+                    aria-label={`${renderedUnread} unread`}
+                  >
+                    {formattedBadge}
+                  </b>
                 )}
-                <button
-                  data-nav-tab={item.id}
-                  ref={(el) => {
-                    btnRefs.current[item.id] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  tabIndex={0}
-                  hidden={item.hidden}
-                  aria-selected={isSelected}
-                  aria-label={item.label}
-                  title={item.label}
-                  onKeyDown={(e) => handleKeyDown(e, index, item)}
-                  onTouchStart={(e) => {
-                    e.stopPropagation();
-                    prefetchTabRouteAndData(item.id, user?.uid);
-                  }}
-                  onMouseEnter={() => {
-                    prefetchTabRouteAndData(item.id, user?.uid);
-                  }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (Date.now() - lastDragCommitTimeRef.current < 100) {
-                      return;
-                    }
-                    executeTabAction(item);
-                  }}
-                  className={`sdn-tab-btn min-h-[44px] pointer-events-auto ${isHighlighted ? 'is-active' : ''} ${
-                    item.hidden ? 'is-hidden' : ''
-                  }`}
-                >
-                  <span className="shrink-0 flex items-center justify-center relative pointer-events-none">
-                    {item.icon}
-                    {Boolean(item.badge) && (
-                      <span className="sdn-tab-badge absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-                        {Number(item.badge) > 9 ? '9+' : item.badge}
-                      </span>
-                    )}
-                  </span>
-                  <span className="sr-only">{item.label}</span>
-                </button>
-              </React.Fragment>
+                <span className="sr-only">{item.label}</span>
+              </button>
             );
           })}
-        </div>
-      </nav>
-    </div>
+
+          {/* 1px separator isolating the untouchable hamburger */}
+          <span className="sdn-sep" aria-hidden="true" />
+
+          {/* UNTOUCHABLE HAMBURGER: opens original Settings directly, never selectable by indicator/drag/swipe */}
+          <button
+            data-nav-tab="menu"
+            ref={menuBtnRef}
+            type="button"
+            role="tab"
+            tabIndex={0}
+            aria-selected={activeTabId === 'menu'}
+            aria-label={t('nav.menu')}
+            title={t('nav.menu')}
+            style={{ '--i': 7 } as React.CSSProperties}
+            onKeyDown={(e) => handleTabKeyDown(e, INTERACTIVE_TAB_IDS.length)}
+            onTouchStart={(e) => {
+              e.stopPropagation();
+              prefetchTabRouteAndData('menu', user?.uid);
+            }}
+            onMouseEnter={() => {
+              prefetchTabRouteAndData('menu', user?.uid);
+            }}
+            onClick={handleHamburgerSettingsClick}
+            className="sdn-hb sdn-tab-btn pointer-events-auto"
+          >
+            <Menu size={22} strokeWidth={2} />
+            <span className="sr-only">{t('nav.menu')}</span>
+          </button>
+
+          {/* Floating label tooltip bubble */}
+          <em ref={tipRef} className="sdn-tip" aria-hidden="true" />
+        </nav>
+      </div>
+
+      {/* Round reveal button that brings the bar back when hidden on scroll */}
+      {!shouldHideBottomNav && (
+        <button
+          type="button"
+          className="sdn-rev rev"
+          aria-label="Show navigation"
+          title="Show navigation"
+          onClick={handleRevealNav}
+        >
+          <ChevronUp size={22} strokeWidth={2} />
+        </button>
+      )}
+    </>
   );
 
   return typeof document !== 'undefined'

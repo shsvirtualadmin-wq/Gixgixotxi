@@ -7406,27 +7406,25 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
 
 /* ==========================================================================
    STUDENT DASHBOARD BOTTOM NAVIGATION DOCK (.sdn-*)
-   iOS Safari Liquid Glass Floating Pill + 80pxx76px Glass Lens Bubble
+   Frosted Glass Floating Pill + One-Piece Red Glass Indicator + Drag & Swipe
+   Uses strictly existing Boardly theme tokens (--card, --bg, --border, --text-primary, --text-muted, --nav-active-bg)
    ========================================================================== */
 
 :root {
-  /* Exact height occupied by the floating bottom nav dock (+ raised AI FAB on <1024px) + clean top clearance */
-  --sdn-dock-safe-area: calc(108px + env(safe-area-inset-bottom, 0px));
-  /* 64px nav + 12-16px bottom offset + 25px raised AI FAB + pulse ring + breathing room = 156px */
-  --sdn-page-pb: calc(156px + env(safe-area-inset-bottom, 0px));
+  /* Safe clearance above the floating bottom pill */
+  --sdn-dock-safe-area: calc(92px + env(safe-area-inset-bottom, 0px));
+  --sdn-page-pb: calc(144px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 900px) and (max-width: 1023.98px) {
   :root {
-    --sdn-dock-safe-area: calc(112px + env(safe-area-inset-bottom, 0px));
+    --sdn-dock-safe-area: calc(92px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 @media (min-width: 1024px) {
   :root {
-    /* 64px nav + 16px bottom offset + 12px clean top margin above dock (AI FAB hidden on lg+) = 92px */
     --sdn-dock-safe-area: calc(92px + env(safe-area-inset-bottom, 0px));
-    /* 64px nav + 16px bottom offset + 64px generous desktop clearance (AI FAB hidden on lg+) = 144px */
     --sdn-page-pb: calc(144px + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -7436,8 +7434,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding-bottom: var(--sdn-page-pb) !important;
 }
 
-/* Docked student scroll viewport: full-height content scrolls freely behind the floating pill,
-   with bottom padding reserving pill height + offset + clearance so nothing is hidden behind it. */
+/* Docked student scroll viewport: full-height content scrolls freely behind the floating pill */
 .student-scroll-viewport {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
@@ -7465,7 +7462,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   position: fixed;
   left: 50%;
   right: auto;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   transform: translate3d(-50%, 0, 0);
   z-index: 1000;
 
@@ -7473,7 +7470,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   align-items: center;
   justify-content: center;
   width: fit-content;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - 16px);
 
   background: transparent !important;
   background-color: transparent !important;
@@ -7485,7 +7482,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   backdrop-filter: none !important;
   pointer-events: none;
   overflow: visible;
-  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
 }
 
 .sdn-dock-wrap::before,
@@ -7502,41 +7499,56 @@ body.modal-open .sdn-dock-wrap {
   transform: translate3d(-50%, 24px, 0) !important;
 }
 
-/* Dock pill: 64px tall, fully rounded, pointer-events: auto.
-   Contains THREE SIBLINGS (.plate, .g, .tabs), never nested, so both .plate and .gi sample the page behind. */
+body.nh .sdn-dock-wrap {
+  transform: translate3d(-50%, calc(100% + 40px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Floating frosted-glass bottom nav pill */
 .sdn-dock {
-  --pad: 6px;
-  --gap: 2px;
-  --th: 52px;
-  --ic: 23px;
+  --s: 1;
+  --gs: 1;
+  --sx: 1;
+  --sy: 1;
+  --x: 0px;
 
   position: relative;
   z-index: 1;
-  isolation: isolate;
-
-  width: min(520px, calc(100vw - 24px));
-  max-width: 520px;
-  height: 64px;
-  padding: 0 var(--pad);
-  border-radius: 9999px;
-  box-sizing: border-box;
-
   display: flex;
   align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+  box-sizing: border-box;
 
-  /* Background and 30px backdrop-filter blur are rendered once by child .plate
-     so mobile GPUs never execute two stacked 30px full-blur passes per frame. */
-  background: transparent;
-  overflow: visible;
-  transform: translate3d(0, 0, 0);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+  backdrop-filter: blur(16px) saturate(1.5);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 36px -16px rgba(0, 0, 0, 0.45);
 
+  transform: scale(var(--s, 1));
+  transform-origin: 50% 100%;
+  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: auto;
-  touch-action: manipulation;
-  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: visible;
+
+  transition:
+    transform 0.45s cubic-bezier(0.3, 1.5, 0.4, 1),
+    opacity 0.25s,
+    box-shadow 0.3s,
+    background 0.3s;
+  animation: sdn-navin 0.8s cubic-bezier(0.3, 1.3, 0.4, 1) backwards;
+}
+
+@keyframes sdn-navin {
+  from {
+    transform: translateY(150px) scale(0.85);
+    opacity: 0;
+  }
 }
 
 body[data-modal-open="true"] .sdn-dock,
@@ -7546,255 +7558,426 @@ body.modal-open .sdn-dock {
   pointer-events: none !important;
 }
 
-@media (min-width: 768px) {
-  .sdn-dock {
-    --pad: 8px;
-    --gap: 6px;
-    --ic: 24px;
-  }
-}
-
-@media (min-width: 900px) {
-  .sdn-dock-wrap {
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100vw - 32px);
-  }
-
-  .sdn-dock {
-    width: min(520px, calc(100vw - 32px));
-    max-width: 520px;
-  }
-}
-
-/* Sibling (a): .plate — the static opaque-frosted layer behind the bubble (never animates) */
-.sdn-dock > .plate {
-  position: absolute;
-  inset: 0;
-  border-radius: 32px;
-  z-index: 1;
-  pointer-events: none;
-  background-color: rgba(18, 18, 18, 0.96);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0));
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 40px rgba(0, 0, 0, 0.58);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
-  backdrop-filter: blur(24px) saturate(150%);
-  transform: translateZ(0);
-}
-.light .sdn-dock > .plate,
-[data-theme="light"] .sdn-dock > .plate {
-  background-color: rgba(255, 255, 255, 0.97);
-  background-image: var(--nav-top-highlight);
-  border: 1px solid var(--nav-glass-border);
-  box-shadow: var(--nav-glass-shadow);
-  -webkit-backdrop-filter: blur(24px) saturate(150%);
-  backdrop-filter: blur(24px) saturate(150%);
-}
-
-/* Sibling (b): .g — GPU-accelerated active-tab red pill driven strictly by translate3d:
-   - Never animates width, left, top, blur, or box-shadow.
-   - Uses a 475ms spring on transform & opacity only (Part 3). */
-.sdn-dock > .g {
-  position: absolute;
-  top: 6px;
-  left: 0;
-  height: 52px;
-  width: var(--slot-w, calc((100% - (var(--pad) * 2) - (var(--gap) * 5)) / 6));
-  z-index: 2;
-  pointer-events: none;
-  overflow: visible;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  will-change: transform;
-  transition:
-    transform 475ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 180ms ease;
-}
-
-/* Instant placement on initial load / window resize */
-.sdn-dock > .g.is-instant {
-  transition: none !important;
-  animation: none !important;
-}
-
-/* Follow finger horizontally while dragging with zero lag */
-.sdn-dock > .g.is-dragging {
-  transition: transform 35ms linear !important;
-}
-
-@keyframes sdn-liquid-stretch {
-  0% {
-    transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
-  }
-  45% {
-    transform: translate3d(0, 0, 0) scaleX(1.5) scaleY(0.9);
-  }
-  100% {
-    transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
-  }
-}
-
-/* Inner red pill (.gi):
-   - Zero backdrop-filter (blur stays on static .plate behind the bubble).
-   - Stretches to ~1.5x width at midpoint (scaleX), then settles back to normal (475ms spring). */
-.sdn-dock > .g > .gi {
-  width: 100%;
-  height: 100%;
-  border-radius: 9999px;
-  pointer-events: none;
-  background-color: #D71921;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+/* Drag / swipe iOS-style pill grow */
+.sdn-dock.drag {
+  --s: 1.16;
+  --gs: 1.34;
+  background: color-mix(in srgb, var(--card) 68%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 6px 20px rgba(215, 25, 33, 0.48);
-  transform-origin: center center;
-  transform: translate3d(0, 0, 0) scale(1);
-  will-change: transform;
-  transition:
-    transform 475ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    opacity 180ms ease;
+    0 28px 52px -16px rgba(0, 0, 0, 0.55),
+    0 0 0 1px color-mix(in srgb, var(--nav-active-bg) 35%, transparent);
 }
 
-.sdn-dock > .g > .gi.is-stretching {
-  animation: sdn-liquid-stretch 475ms cubic-bezier(0.34, 1.56, 0.64, 1);
+/* Low-memory devices or Smooth Mode: drop backdrop blur and use opaque card color */
+.sdn-dock.low-fx,
+:is(html.smooth-mode, html[data-smooth-mode="true"]) .sdn-dock {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background: var(--card);
 }
 
-/* Pressed or dragging on the nav squashes/stretches using GPU transform only */
-.sdn-dock.is-pressed > .g > .gi,
-.sdn-dock > .g.out > .gi,
-.sdn-dock > .g > .gi.out,
-.sdn-dock > .g.is-pressed > .gi,
-.sdn-dock > .g.is-dragging > .gi {
-  transform: translate3d(0, 0, 0) scaleX(1.38) scaleY(0.92);
-}
-
-.sdn-dock > .g.is-instant > .gi {
-  transition: none !important;
-  animation: none !important;
-}
-
-/* Sibling (c): .tabs — the buttons container (position: relative, z-index above .g) */
-.sdn-dock > .tabs {
+/* Round 42px tab buttons and hamburger button */
+.sdn-dock button.sdn-t,
+.sdn-dock button.sdn-hb {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
   position: relative;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap);
-  width: 100%;
-  height: 100%;
-  touch-action: manipulation;
-}
-
-/* Tab button: inactive icons use var(--nav-icon-inactive) with no background */
-.sdn-tab-btn {
-  position: relative;
-  z-index: 3;
-  flex: 1 1 0%;
-  min-width: 36px;
-  min-height: 44px;
-  height: 100%;
+  z-index: 1;
+  flex: none;
   padding: 0;
-  border-radius: 9999px;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  margin: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-  background: transparent !important;
-  border: none;
   outline: none;
-  color: var(--nav-icon-inactive);
-  transition: color 120ms ease, transform 120ms ease;
+  overflow: visible;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.25s, transform 0.15s;
+  animation: sdn-bin 0.55s cubic-bezier(0.3, 1.5, 0.4, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 0.25s);
 }
 
-.sdn-tab-btn[hidden],
-.sdn-tab-btn.is-hidden {
-  display: none !important;
+@keyframes sdn-bin {
+  from {
+    opacity: 0;
+    transform: scale(0.3) translateY(14px);
+  }
 }
 
-.sdn-tab-btn svg {
-  width: var(--ic);
-  height: var(--ic);
-  stroke-width: 2.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  flex-shrink: 0;
+.sdn-dock button.sdn-t:active,
+.sdn-dock button.sdn-hb:active {
+  transform: scale(0.88);
 }
 
-/* Active icon uses #ffffff on the solid red pill and scales/fades in as it arrives */
-.sdn-tab-btn.is-active {
+.sdn-dock button.sdn-t.on {
   color: #ffffff;
 }
 
-.sdn-tab-btn > span {
-  transition: transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease;
+.sdn-dock.drag button.sdn-t.on:not(.mag) {
+  color: var(--text-muted);
 }
 
-.sdn-tab-btn.is-active > span {
-  transform: scale(1.08);
-  opacity: 1;
+.sdn-dock.drag button.sdn-t.mag {
+  color: #ffffff;
 }
 
-.sdn-tab-btn:not(.is-active) > span {
-  transform: scale(0.95);
-  opacity: 0.78;
+.sdn-dock button.sdn-t:focus-visible,
+.sdn-dock button.sdn-hb:focus-visible {
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--nav-active-bg);
 }
 
-.sdn-tab-btn:active > span {
-  transform: scale(0.92) scaleX(1.04) scaleY(0.92);
-  transition-duration: 120ms;
+.sdn-dock svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  pointer-events: none;
+  transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.4, 1);
 }
 
-.sdn-tab-btn:focus-visible {
-  box-shadow: 0 0 0 2px var(--bubble-rim), 0 0 0 4px var(--nav-icon-active);
+.sdn-dock.drag button.sdn-t.mag svg {
+  transform: scale(1.28);
 }
 
-/* Badge inside nav tab */
-.sdn-tab-badge {
-  background-color: var(--nav-icon-active);
-  color: var(--menu-card);
-  border: 1.5px solid var(--bubble-rim);
+.sdn-dock.drag button.sdn-t:not(.mag):not(.on) svg {
+  transform: scale(0.92);
 }
 
-/* Low-memory devices or Reduce effects ("Smooth Mode"): drop backdrop blur and use solid opaque colour */
-.sdn-dock.low-fx > .plate,
-:is(html.smooth-mode, html[data-smooth-mode="true"]) .sdn-dock > .plate {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background-color: var(--menu-card, #121212);
+/* 1px vertical separator before the untouchable hamburger */
+.sdn-dock .sdn-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--border);
+  margin: 0 4px;
+  flex: none;
+  pointer-events: none;
+  animation: sdn-bin 0.5s backwards;
+  animation-delay: 0.55s;
 }
 
-.sdn-dock.low-fx > .g > .gi,
-:is(html.smooth-mode, html[data-smooth-mode="true"]) .sdn-dock > .g > .gi {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+/* One-piece red glass indicator (single DOM element, individual translate + scale) */
+.sdn-dock .sdn-ind {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(160deg, #ff5a4f, var(--nav-active-bg, #d71921) 55%, #a80e15);
+  translate: var(--x, 0px) 0;
+  scale: calc(var(--gs, 1) * var(--sx, 1)) calc(var(--gs, 1) * var(--sy, 1));
+  transition:
+    translate 0.5s cubic-bezier(0.3, 1.4, 0.4, 1),
+    scale 0.35s cubic-bezier(0.3, 1.5, 0.4, 1),
+    box-shadow 0.3s,
+    opacity 0.2s;
+  will-change: translate, scale;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -7px 11px rgba(110, 0, 10, 0.38),
+    0 10px 22px -6px rgba(215, 25, 33, 0.75);
 }
 
-/* Reduced motion */
-@media (prefers-reduced-motion: reduce) {
-  .sdn-dock > .g,
-  .sdn-dock > .g.is-dragging,
-  .sdn-dock > .g > .gi,
-  .sdn-dock > .g.out > .gi,
-  .sdn-dock > .g > .gi.out,
-  .sdn-dock > .g.is-pressed > .gi,
-  .sdn-tab-btn {
-    transition: none !important;
-    animation: none !important;
+.sdn-dock .sdn-ind::before {
+  content: "";
+  position: absolute;
+  left: 14%;
+  top: 5%;
+  width: 72%;
+  height: 44%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
+}
+
+.sdn-dock .sdn-ind::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  transform: translateX(-160%) skewX(-20deg);
+  animation: sdn-glint 4.5s ease-in-out infinite;
+}
+
+@keyframes sdn-glint {
+  0%,
+  65% {
+    transform: translateX(-160%) skewX(-20deg);
   }
-  .sdn-dock > .g > .gi,
-  .sdn-dock > .g.out > .gi,
-  .sdn-dock > .g > .gi.out,
-  .sdn-dock > .g.is-pressed > .gi {
-    transform: translate3d(0, 0, 0) scale(1) !important;
+  100% {
+    transform: translateX(330%) skewX(-20deg);
+  }
+}
+
+.sdn-dock.is-instant .sdn-ind {
+  transition: none !important;
+}
+
+.sdn-dock.ind-hidden:not(.drag) .sdn-ind {
+  opacity: 0;
+  scale: 0.65;
+}
+
+/* During drag: NO transition on translate (smooth rAF loop owns --x), crisp white rim + stronger glow */
+.sdn-dock.drag .sdn-ind {
+  opacity: 1;
+  transition: scale 0.16s ease-out, box-shadow 0.3s;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -9px 14px rgba(110, 0, 10, 0.42),
+    0 0 0 3px rgba(255, 255, 255, 0.28),
+    0 18px 34px -6px rgba(215, 25, 33, 0.9);
+}
+
+/* Icon micro-animations */
+.sdn-dock .sdn-hop svg {
+  animation: sdn-hop 0.5s cubic-bezier(0.3, 1.5, 0.4, 1);
+}
+
+@keyframes sdn-hop {
+  35% {
+    transform: translateY(-7px) scale(1.2);
+  }
+  65% {
+    transform: translateY(1px) scale(0.94);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.sdn-dock .sdn-tw svg {
+  animation: sdn-tw 0.8s cubic-bezier(0.3, 1.4, 0.4, 1);
+}
+
+@keyframes sdn-tw {
+  50% {
+    transform: scale(1.35) rotate(90deg);
+  }
+  100% {
+    transform: rotate(180deg);
+  }
+}
+
+.sdn-dock button.sdn-t[data-t="ai"]:not(.on):not(.sdn-tw) svg {
+  animation: sdn-idle 3.4s ease-in-out infinite;
+}
+
+@keyframes sdn-idle {
+  0%,
+  82%,
+  100% {
+    transform: none;
+  }
+  91% {
+    transform: scale(1.2) rotate(18deg);
+  }
+}
+
+.sdn-dock .sdn-wig svg {
+  animation: sdn-wig 0.7s ease-in-out;
+  transform-origin: 50% 12%;
+}
+
+@keyframes sdn-wig {
+  20% {
+    transform: rotate(-20deg);
+  }
+  40% {
+    transform: rotate(16deg);
+  }
+  60% {
+    transform: rotate(-10deg);
+  }
+  80% {
+    transform: rotate(5deg);
+  }
+}
+
+/* Chat unread badge */
+.sdn-dock .sdn-bdg {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--nav-active-bg, #d71921);
+  color: #ffffff;
+  font: 700 10.5px/18px var(--font-body);
+  text-align: center;
+  border: 2px solid var(--card);
+  box-sizing: content-box;
+  pointer-events: none;
+  animation: sdn-bp 0.5s cubic-bezier(0.3, 1.7, 0.4, 1) backwards;
+}
+
+.sdn-dock .sdn-bdg.pulse::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 999px;
+  border: 2px solid var(--nav-active-bg, #d71921);
+  animation: sdn-rg 1.8s ease-out infinite;
+}
+
+.sdn-dock button.sdn-t.on .sdn-bdg {
+  border-color: var(--nav-active-bg, #d71921);
+}
+
+.sdn-dock .sdn-bdg.off {
+  animation: sdn-bo 0.3s ease forwards;
+}
+
+@keyframes sdn-bp {
+  from {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes sdn-bo {
+  to {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+
+@keyframes sdn-rg {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+/* Floating label tooltip bubble above the active / dragged tab */
+.sdn-dock .sdn-tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  padding: 6px 12px;
+  border-radius: 99px;
+  background: var(--text-primary);
+  color: var(--card);
+  font: 700 12px/1.2 var(--font-body);
+  font-style: normal;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(calc(var(--tx, 0px) - 50%)) translateY(8px) scale(0.8);
+  transition:
+    opacity 0.2s,
+    transform 0.3s cubic-bezier(0.3, 1.5, 0.4, 1);
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.45);
+}
+
+.sdn-dock .sdn-tip.on {
+  opacity: 1;
+  transform: translateX(calc(var(--tx, 0px) - 50%)) translateY(0) scale(1);
+}
+
+/* Round reveal button when bottom nav is hidden on scroll */
+.sdn-rev {
+  position: fixed;
+  right: 14px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 999;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--text-primary);
+  color: var(--card);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transform: scale(0);
+  opacity: 0;
+  pointer-events: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.35s cubic-bezier(0.3, 1.5, 0.4, 1),
+    opacity 0.2s ease;
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
+}
+
+html[dir="rtl"] .sdn-rev {
+  right: auto;
+  left: 14px;
+}
+
+.sdn-rev::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--nav-active-bg, #d71921);
+  border: 2px solid var(--bg);
+}
+
+body.nh .sdn-rev,
+html[data-chrome-hidden="true"] .sdn-rev {
+  transform: scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sdn-rev:active {
+  transform: scale(0.9) !important;
+}
+
+.sdn-rev:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--nav-active-bg);
+}
+
+body[data-modal-open="true"] .sdn-rev,
+body[data-chat-open="true"] .sdn-rev,
+body.modal-open .sdn-rev {
+  transform: scale(0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Reduced motion: disable all bottom nav animations and transitions */
+@media (prefers-reduced-motion: reduce) {
+  .sdn-dock-wrap,
+  .sdn-dock,
+  .sdn-dock .sdn-ind,
+  .sdn-dock .sdn-ind::after,
+  .sdn-dock button.sdn-t,
+  .sdn-dock button.sdn-hb,
+  .sdn-dock .sdn-sep,
+  .sdn-dock .sdn-bdg,
+  .sdn-dock .sdn-bdg::after,
+  .sdn-dock .sdn-tip,
+  .sdn-dock svg,
+  .sdn-rev {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
