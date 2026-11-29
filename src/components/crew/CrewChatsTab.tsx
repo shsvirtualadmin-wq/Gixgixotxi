@@ -63,7 +63,13 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
         lastMessage.senderId === currentUid
           ? 'You'
           : lastMessage.senderName.split(' ')[0]
-      }: ${lastMessage.gif ? 'GIF' : lastMessage.text}`
+      }: ${
+        lastMessage.sticker || lastMessage.media?.kind === 'sticker'
+          ? 'Sticker'
+          : lastMessage.gif || lastMessage.media?.kind === 'gif'
+          ? 'GIF'
+          : lastMessage.text
+      }`
     : crew.lastMessageText
     ? `${crew.lastMessageSenderName ? `${crew.lastMessageSenderName.split(' ')[0]}: ` : ''}${crew.lastMessageText}`
     : 'No messages yet';

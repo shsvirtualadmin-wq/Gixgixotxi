@@ -6,6 +6,7 @@ import {
   setDoc,
   addDoc,
   updateDoc,
+  deleteDoc,
   query,
   orderBy,
   where,
@@ -14,6 +15,7 @@ import {
   serverTimestamp,
   increment,
 } from 'firebase/firestore';
+import type { ChatMessageMedia } from '@/services/userStickersService';
 import { db, auth } from '@/lib/firebase';
 import { isFollowing } from '@/services/followService';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
@@ -115,6 +117,8 @@ export interface ChatMessage {
   senderAvatar?: string | null;
   senderFrame?: string | null;
   text: string;
+  media?: ChatMessageMedia | null;
+  replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
   createdAt: any;
   createdAtMs?: number;
   /** Client-side optimistic delivery status ('sending' | 'sent' | 'delivered' | 'read' | 'failed') */
@@ -1543,7 +1547,11 @@ export async function sendMessage(
   senderId: string,
   arg3: string,
   arg4?: string | ConversationParticipant,
-  arg5?: ConversationParticipant | string
+  arg5?: ConversationParticipant | string,
+  extras?: {
+    media?: ChatMessageMedia | null;
+    replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
+  }
 ): Promise<string> {
   let recipientId: string | undefined;
   let text: string;
@@ -1567,8 +1575,18 @@ export async function sendMessage(
     recipientId = parts.find((p) => p !== senderId);
   }
 
-  const trimmed = text.trim().slice(0, 1000);
-  if (!trimmed) {
+  const media = extras?.media || null;
+  const replyTo = extras?.replyTo || null;
+  const fallbackMediaText =
+    media?.kind === 'sticker'
+      ? 'Sticker'
+      : media?.kind === 'gif'
+      ? 'GIF'
+      : media?.kind === 'image'
+      ? '📷 Photo'
+      : '';
+  const trimmed = (text.trim() || fallbackMediaText).slice(0, 1000);
+  if (!trimmed && !media) {
     throw new Error('Message cannot be empty.');
   }
   if (!conversationId || !senderId) {
@@ -1665,6 +1683,8 @@ export async function sendMessage(
         senderAvatar,
         senderFrame,
         text: trimmed,
+        ...(media ? { media } : {}),
+        ...(replyTo ? { replyTo } : {}),
         createdAtMs: nowMs,
         createdAt: serverTimestamp(),
       })
@@ -1730,6 +1750,16 @@ export async function sendMessage(
   return docRef.id;
 }
 
+export async function deleteMessage(
+  conversationId: string,
+  messageId: string
+): Promise<void> {
+  if (!conversationId || !messageId) return;
+  await withChatStoreFallback((fb) =>
+    deleteDoc(getMessageDocRef(conversationId, messageId, fb))
+  );
+}
+
 export const CHAT_MESSAGES_PAGE_SIZE = 30;
 
 // Enforce strictly ONE active Firestore listener per open conversation
@@ -1768,6 +1798,8 @@ export async function loadOlderMessages(
         senderAvatar: data.senderAvatar || null,
         senderFrame: data.senderFrame || null,
         text: data.text || '',
+        media: data.media && typeof data.media === 'object' ? (data.media as ChatMessageMedia) : null,
+        replyTo: data.replyTo && typeof data.replyTo === 'object' ? data.replyTo : null,
         createdAt: data.createdAt,
         createdAtMs: data.createdAtMs || toTimestampMs(data.createdAt),
         deliveryStatus: 'read',
@@ -1855,6 +1887,8 @@ export function subscribeMessages(
             senderAvatar: data.senderAvatar || null,
             senderFrame: data.senderFrame || null,
             text: data.text || '',
+            media: data.media && typeof data.media === 'object' ? (data.media as ChatMessageMedia) : null,
+            replyTo: data.replyTo && typeof data.replyTo === 'object' ? data.replyTo : null,
             createdAt: data.createdAt,
             createdAtMs: data.createdAtMs || toTimestampMs(data.createdAt),
             deliveryStatus: d.metadata.hasPendingWrites ? 'sending' : 'read',

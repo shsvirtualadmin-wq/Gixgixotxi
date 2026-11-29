@@ -58,6 +58,7 @@ import { CreateCrewSheet } from '@/components/crew/CreateCrewSheet';
 import { NakamaCaptainSheet } from '@/components/crew/NakamaCaptainSheet';
 import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { PlusUpgradeSheet } from '@/components/crew/PlusUpgradeSheet';
+import type { ChatMessageMedia } from '@/services/userStickersService';
 
 type CrewTabKey = 'my' | 'chats' | 'find';
 
@@ -125,6 +126,8 @@ export function CrewDashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [applyOpen, setApplyOpen] = useState(false);
   const [gifStudioOpen, setGifStudioOpen] = useState(false);
+  const [gifStudioTab, setGifStudioTab] = useState<'lib' | 'mk' | 'dr'>('lib');
+  const [pickerRefreshSignal, setPickerRefreshSignal] = useState(0);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   // Admin-only dry-run healthcheck cleanup state (never deletes without explicit confirmation)
@@ -331,14 +334,14 @@ export function CrewDashboardPage() {
     return subscribeMyNakamaApplication(uid, setNakamaApp);
   }, [uid]);
 
-  // 4. Subscribe to user's Plus-only custom GIF library
+  // 4. Subscribe to user's saved/custom GIF library (stays readable & sendable even if PLUS later expires)
   useEffect(() => {
-    if (!uid || !isPlus) {
+    if (!uid) {
       setGifLibrary([]);
       return;
     }
     return subscribeUserCrewGifs(uid, setGifLibrary);
-  }, [uid, isPlus]);
+  }, [uid]);
 
   // 5. Load Pakistan-ranked public crews
   const refreshPublicCrews = useCallback(async () => {
@@ -613,7 +616,10 @@ export function CrewDashboardPage() {
   }, [crewId, oldestCursor, loadingOlder]);
 
   const handleSendText = useCallback(
-    async (text: string) => {
+    async (
+      text: string,
+      replyTo?: { id: string; text: string; senderName?: string } | null
+    ) => {
       if (!crewId || !uid) return;
       try {
         await sendCrewChatMessage({
@@ -623,6 +629,7 @@ export function CrewDashboardPage() {
           senderAvatarKey: userAvatarKey,
           senderAvatarVariant: userAvatarVariant,
           text,
+          replyTo: replyTo || null,
         });
       } catch (err: unknown) {
         showToast(err instanceof Error ? err.message : 'Failed to send message.');
@@ -631,14 +638,43 @@ export function CrewDashboardPage() {
     [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
   );
 
+  const handleSendMedia = useCallback(
+    async (
+      media: ChatMessageMedia,
+      replyTo?: { id: string; text: string; senderName?: string } | null
+    ) => {
+      if (!crewId || !uid) return;
+      try {
+        await sendCrewChatMessage({
+          crewId,
+          senderId: uid,
+          senderName: displayName,
+          senderAvatarKey: userAvatarKey,
+          senderAvatarVariant: userAvatarVariant,
+          text: media.kind === 'image' ? '📷 Photo' : '',
+          gif: media.kind === 'gif' ? media.gif || null : null,
+          sticker:
+            media.kind === 'sticker'
+              ? {
+                  id: media.stickerId,
+                  url: media.url,
+                  name: media.name,
+                  source: media.source,
+                }
+              : null,
+          media,
+          replyTo: replyTo || null,
+        });
+      } catch (err: unknown) {
+        showToast(err instanceof Error ? err.message : 'Failed to send media.');
+      }
+    },
+    [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
+  );
+
   const handleSendGif = useCallback(
     async (gif: CrewGifPayload) => {
       if (!crewId || !uid) return;
-      if (!isPlus) {
-        setGifStudioOpen(false);
-        setUpgradeOpen(true);
-        return;
-      }
       try {
         await sendCrewChatMessage({
           crewId,
@@ -650,15 +686,10 @@ export function CrewDashboardPage() {
         });
         setGifStudioOpen(false);
       } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to send GIF.';
-        if (msg.toLowerCase().includes('plus')) {
-          setGifStudioOpen(false);
-          setUpgradeOpen(true);
-        }
-        showToast(msg);
+        showToast(err instanceof Error ? err.message : 'Failed to send GIF.');
       }
     },
-    [crewId, uid, isPlus, displayName, userAvatarKey, userAvatarVariant, showToast]
+    [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
   );
 
   const handleTypingChange = useCallback(
@@ -671,7 +702,13 @@ export function CrewDashboardPage() {
 
   const handleDeleteMessage = useCallback(
     async (msgId: string) => {
-      if (!crewId || !canDeleteMessages) return;
+      if (!crewId || !uid) return;
+      const target = allMessages.find((m) => m.id === msgId);
+      const isOwn = target ? target.senderId === uid : false;
+      if (!isOwn && !canDeleteMessages) {
+        showToast('Only the sender or crew captain can delete this message.');
+        return;
+      }
       try {
         await deleteCrewChatMessage(crewId, msgId);
         showToast('Message deleted');
@@ -679,16 +716,20 @@ export function CrewDashboardPage() {
         showToast(err instanceof Error ? err.message : 'Could not delete message.');
       }
     },
-    [crewId, canDeleteMessages, showToast]
+    [crewId, uid, allMessages, canDeleteMessages, showToast]
   );
 
-  const handlePressGifButton = useCallback(() => {
-    if (!isPlus) {
-      setUpgradeOpen(true);
-      return;
-    }
-    setGifStudioOpen(true);
-  }, [isPlus]);
+  const handleOpenGifStudio = useCallback(
+    (mode?: 'make' | 'draw' | 'mine') => {
+      if (!isPlus && mode !== 'mine') {
+        setUpgradeOpen(true);
+        return;
+      }
+      setGifStudioTab(mode === 'make' ? 'mk' : mode === 'draw' ? 'dr' : 'lib');
+      setGifStudioOpen(true);
+    },
+    [isPlus]
+  );
 
   const handleSubmitCaptainApp = useCallback(
     async (params: { track: CrewTrack; pitch: string }) => {
@@ -936,7 +977,7 @@ export function CrewDashboardPage() {
         )}
       </div>
 
-      {/* Full-screen Crew Group Chat Overlay */}
+      {/* Full-screen Crew Group Chat Overlay (shared UnifiedChatRoom) */}
       {crew && uid && (
         <CrewGroupChatModal
           open={chatOpen}
@@ -951,9 +992,14 @@ export function CrewDashboardPage() {
           onClose={() => setChatOpen(false)}
           onLoadOlder={handleLoadOlder}
           onSendText={handleSendText}
+          onSendMedia={handleSendMedia}
           onTypingChange={handleTypingChange}
           onDeleteMessage={handleDeleteMessage}
-          onPressGifButton={handlePressGifButton}
+          onRequireUpgrade={() => setUpgradeOpen(true)}
+          onOpenGifStudio={handleOpenGifStudio}
+          onCopyCode={handleCopyCode}
+          onToast={showToast}
+          pickerRefreshSignal={pickerRefreshSignal}
         />
       )}
 
@@ -979,12 +1025,15 @@ export function CrewDashboardPage() {
           uid={uid}
           isPlus={isPlus}
           library={gifLibrary}
+          initialTab={gifStudioTab}
           onClose={() => setGifStudioOpen(false)}
           onRequireUpgrade={() => {
             setGifStudioOpen(false);
             setUpgradeOpen(true);
           }}
           onSendGif={handleSendGif}
+          onSavedToStickers={() => setPickerRefreshSignal((n) => n + 1)}
+          onToast={showToast}
         />
       )}
 

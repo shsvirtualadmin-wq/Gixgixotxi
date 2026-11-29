@@ -13,6 +13,7 @@ import {
   handleCrewGifsRequest,
   handleNakamaApplicationReview,
 } from './crew-ops';
+import { handleStickersRequest } from './stickers';
 import { handleAuthApiRequest } from './auth/[[path]]';
 import { onRequest as handlePublicAdsRequest } from './ads/[[path]]';
 import { onRequest as handleAdminAdsRequest } from './admin/ads/[[path]]';
@@ -50,6 +51,15 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
     return handlePlusBadgeRequest({
       request,
       env,
+      tokenVerifierOverride: context.tokenVerifierOverride,
+    });
+  }
+
+  if (path === '/api/stickers' || path.startsWith('/api/stickers/')) {
+    return handleStickersRequest({
+      request,
+      env: env as any,
+      dbOverride: env.DB as any,
       tokenVerifierOverride: context.tokenVerifierOverride,
     });
   }

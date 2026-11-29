@@ -18470,6 +18470,8 @@ html.smooth-mode .bfx-layer,
 
 .msg-ovh {
   flex: none;
+  position: relative;
+  z-index: 6;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -21996,41 +21998,6 @@ html.smooth-mode .bfx-layer,
   box-shadow: 0 3px 0 #7d0b11;
 }
 
-.crw-bb.crw-bb-gif {
-  padding: 4px;
-  overflow: hidden;
-}
-
-.crw-bb.crw-bb-gif .crw-gi {
-  width: 220px;
-  max-width: 100%;
-  border: 0;
-  border-radius: 16px 16px 16px 4px;
-}
-
-.crw-mg.me .crw-bb.crw-bb-gif .crw-gi {
-  border-radius: 16px 16px 4px 16px;
-}
-
-.crw-del-btn {
-  border: 0;
-  background: transparent;
-  color: var(--crw-mut);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 10px;
-  opacity: 0.72;
-  flex: none;
-  transition: opacity 0.15s ease, color 0.15s ease;
-}
-
-.crw-del-btn:hover {
-  opacity: 1;
-  color: var(--crw-red);
-}
-
 .crw-bb.ty {
   display: flex;
   gap: 4px;
@@ -24684,6 +24651,945 @@ html.smooth-mode .bfx-layer,
     transition: none !important;
   }
 }
+
+/* =========================================================================
+   UNIFIED CHAT (DM + CREW) & WHATSAPP-STYLE EMOJI / GIF / STICKER PICKER
+   ========================================================================= */
+
+.msg-day-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+/* Sticky "Today" date pill scrolls cleanly underneath flat .msg-ovh header */
+.msg-dsep-wrap {
+  position: sticky;
+  top: 6px;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  margin: 4px 0 6px;
+}
+
+.msg-dsep-wrap .msg-dsep {
+  margin: 0;
+  pointer-events: auto;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Crew-only extras in unified thread: sender name & avatar slot */
+.msg-sender-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--msg-mut);
+  margin: 4px 0 3px 6px;
+  line-height: 1.2;
+}
+
+.msg-mav-slot {
+  position: absolute;
+  left: -36px;
+  bottom: 20px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+/* Typing indicator inside unified thread */
+.msg-typ-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 8px 36px;
+}
+
+.msg-typ-lbl {
+  font-size: 11.5px;
+  color: var(--msg-mut);
+  font-weight: 600;
+}
+
+/* Chat media display: Stickers (NO bubble background, ~140px, transparent, keeps aspect ratio) */
+.msg-stk-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  padding: 2px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.14s ease;
+}
+
+.msg-stk-wrap:active {
+  transform: scale(0.95);
+}
+
+.msg-stk-img {
+  display: block;
+  width: 140px;
+  max-width: min(140px, 44vw);
+  max-height: 140px;
+  height: auto;
+  object-fit: contain;
+  background: transparent;
+}
+
+/* Chat media display: GIFs (max-width 60% of screen width, small rounded corners, NO stray overlay pill) */
+.msg-gif-wrap {
+  display: inline-block;
+  max-width: min(60vw, 260px);
+  width: auto;
+  border-radius: 14px;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.msg-gif-wrap .crw-gif,
+.msg-gif-wrap .crw-gif-img,
+.msg-gif-img {
+  display: block;
+  width: 100%;
+  max-width: min(60vw, 260px);
+  height: auto;
+  border-radius: 14px;
+  object-fit: cover;
+}
+
+/* Composer active picker button */
+.msg-cmp-btn.on {
+  color: var(--msg-mc, var(--msg-red)) !important;
+  background: color-mix(in srgb, var(--msg-mc, var(--msg-red)) 12%, transparent);
+}
+
+/* =========================================================================
+   WHATSAPP-STYLE KEYBOARD-HEIGHT PICKER SHEET
+   ========================================================================= */
+.msg-picker {
+  flex: none;
+  height: 344px;
+  max-height: 48dvh;
+  background: var(--msg-card);
+  border-top: 1px solid var(--msg-line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  animation: msg-picker-up 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes msg-picker-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.msg-picker-grab-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 7px 0 4px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.msg-picker-grab {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--msg-line);
+}
+
+.msg-picker-top {
+  display: grid;
+  grid-template-columns: 38px 1fr 38px;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 8px;
+  flex: none;
+}
+
+.msg-picker-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--msg-in);
+  color: var(--msg-ink);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.msg-picker-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.msg-picker-icon-btn.on {
+  border-color: var(--msg-mc, var(--msg-red));
+  background: color-mix(in srgb, var(--msg-mc, var(--msg-red)) 12%, var(--msg-in));
+}
+
+.msg-picker-right-slot {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 34px;
+}
+
+.msg-picker-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--msg-in);
+  border: 1px solid var(--msg-line);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.msg-picker-seg button {
+  border: none;
+  background: transparent;
+  color: var(--msg-mut);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 6px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s, color 0.15s;
+}
+
+.msg-picker-seg button.on {
+  background: var(--msg-card);
+  color: var(--msg-ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.msg-picker-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  padding: 6px 10px;
+  background: var(--msg-in);
+  border: 1px solid var(--msg-line);
+  border-radius: 12px;
+  flex: none;
+}
+
+.msg-picker-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--msg-ink);
+  font-size: 13px;
+}
+
+.msg-picker-search input::placeholder {
+  color: var(--msg-mut);
+}
+
+.msg-picker-search-clr {
+  border: none;
+  background: transparent;
+  color: var(--msg-mut);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.msg-picker-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 12px 10px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.msg-picker-sec {
+  margin-bottom: 12px;
+}
+
+.msg-picker-sec-hd {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--msg-mut);
+  margin: 4px 2px 7px;
+}
+
+.msg-picker-empty {
+  text-align: center;
+  padding: 28px 14px;
+  font-size: 13px;
+  color: var(--msg-mut);
+}
+
+/* Emoji grid */
+.msg-picker-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.msg-picker-em-btn {
+  border: none;
+  background: transparent;
+  font-size: 24px;
+  line-height: 1;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.1s;
+}
+
+.msg-picker-em-btn:hover,
+.msg-picker-em-btn:active {
+  background: var(--msg-in);
+  transform: scale(1.12);
+}
+
+/* GIF PLUS creation chips & 2-column masonry */
+.msg-picker-plus-strip {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.msg-picker-plus-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.msg-picker-plus-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--msg-line);
+  background: var(--msg-in);
+  color: var(--msg-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.msg-picker-plus-chip:active {
+  transform: scale(0.96);
+}
+
+.msg-plus-tag {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #d71921;
+  color: #ffffff;
+}
+
+.msg-picker-masonry {
+  column-count: 2;
+  column-gap: 8px;
+}
+
+.msg-picker-gif-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  break-inside: avoid;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 1px solid var(--msg-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--msg-in);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.msg-picker-gif-card .crw-gif {
+  width: 100%;
+  min-height: 78px;
+}
+
+.msg-picker-gif-card.aspect-tall .crw-gif {
+  min-height: 112px;
+}
+
+.msg-picker-gif-card.aspect-square .crw-gif {
+  min-height: 96px;
+}
+
+.msg-picker-gif-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.msg-picker-fav-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  font-size: 11px;
+  line-height: 1;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 999px;
+  padding: 3px 4px;
+}
+
+/* Sticker 4-column grid */
+.msg-picker-stk-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.msg-picker-stk-create {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  border: 1.5px dashed var(--msg-line);
+  background: var(--msg-in);
+  color: var(--msg-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.msg-picker-stk-create:active {
+  transform: scale(0.95);
+}
+
+.msg-picker-create-plus {
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--msg-mc, var(--msg-red));
+}
+
+.msg-picker-stk-tile {
+  position: relative;
+  aspect-ratio: 1;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.12s, transform 0.12s;
+}
+
+.msg-picker-stk-tile:hover,
+.msg-picker-stk-tile:active {
+  background: var(--msg-in);
+  transform: scale(0.95);
+}
+
+.msg-picker-stk-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* Bottom category / pack bar */
+.msg-picker-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--msg-line);
+  background: var(--msg-card);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.msg-picker-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.msg-picker-bar button {
+  flex: 1 0 36px;
+  min-width: 36px;
+  height: 34px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.62;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.msg-picker-bar button.on {
+  opacity: 1;
+  background: var(--msg-in);
+}
+
+/* =========================================================================
+   LONG-PRESS FLOATING PREVIEW & ACTION SHEET (PICKER + CHAT MESSAGES)
+   ========================================================================= */
+.msg-lp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  animation: msg-lp-fade 0.16s ease both;
+}
+
+@keyframes msg-lp-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.msg-lp-card {
+  width: min(320px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  animation: msg-lp-pop 0.2s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+
+@keyframes msg-lp-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.msg-lp-reacts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--msg-card);
+  border: 1px solid var(--msg-line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+}
+
+.msg-lp-reacts button {
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 21px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s, background 0.14s;
+}
+
+.msg-lp-reacts button:hover,
+.msg-lp-reacts button:active {
+  transform: scale(1.22);
+  background: var(--msg-in);
+}
+
+.msg-lp-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-height: 220px;
+}
+
+.msg-lp-stk-img {
+  width: 176px;
+  height: 176px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.28));
+}
+
+.msg-lp-gif-box {
+  width: min(260px, 100%);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+}
+
+.msg-lp-gif-img {
+  max-width: min(260px, 100%);
+  max-height: 210px;
+  border-radius: 16px;
+  object-fit: contain;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.32);
+}
+
+.msg-lp-text-bubble {
+  max-width: 100%;
+  padding: 11px 15px;
+  border-radius: 18px;
+  background: var(--msg-card);
+  color: var(--msg-ink);
+  font-size: 14px;
+  line-height: 1.4;
+  word-break: break-word;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.24);
+}
+
+.msg-lp-text-bubble.me {
+  background: var(--msg-mc, var(--msg-red));
+  color: #ffffff;
+}
+
+.msg-lp-actions {
+  width: 100%;
+  background: var(--msg-card);
+  border: 1px solid var(--msg-line);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.26);
+}
+
+.msg-lp-act {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border: none;
+  border-bottom: 1px solid var(--msg-line);
+  background: transparent;
+  color: var(--msg-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msg-lp-act:last-child {
+  border-bottom: none;
+}
+
+.msg-lp-act:active {
+  background: var(--msg-in);
+}
+
+.msg-lp-act.danger {
+  color: #dc2626;
+}
+
+.msg-lp-ic {
+  width: 22px;
+  text-align: center;
+  font-size: 16px;
+  flex: none;
+}
+
+/* Larger GIF preview lightbox */
+.msg-gif-lightbox {
+  position: relative;
+  width: min(340px, 92vw);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #111111;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.msg-gif-lb-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffffff;
+  font-size: 15px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+/* =========================================================================
+   CREATE STICKER CROPPER MODAL (512x512 WebP, PLUS-ONLY)
+   ========================================================================= */
+.msg-stk-creator {
+  width: min(350px, 100%);
+  background: var(--msg-card);
+  border: 1px solid var(--msg-line);
+  border-radius: 22px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--msg-ink);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.34);
+}
+
+.msg-stk-creator-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.msg-stk-crop-stage {
+  width: 210px;
+  height: 210px;
+  margin: 0 auto;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--msg-line);
+  background-image:
+    linear-gradient(45deg, rgba(128, 128, 128, 0.14) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(128, 128, 128, 0.14) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(128, 128, 128, 0.14) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(128, 128, 128, 0.14) 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+  display: grid;
+  place-items: center;
+}
+
+.msg-stk-crop-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center center;
+}
+
+.msg-stk-creator-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.msg-stk-creator-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--msg-mut);
+}
+
+.msg-stk-creator-controls input[type="range"] {
+  flex: 1;
+  accent-color: #d71921;
+}
+
+.msg-stk-bg-toggle {
+  justify-content: flex-start !important;
+  color: var(--msg-ink) !important;
+  cursor: pointer;
+}
+
+.msg-stk-name-in {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--msg-line);
+  background: var(--msg-in);
+  color: var(--msg-ink);
+  font-size: 13px;
+}
+
+.msg-stk-creator-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* =========================================================================
+   CREW INFO SHEET (OPENED FROM CREW HEADER)
+   ========================================================================= */
+.msg-crew-info-sheet {
+  width: min(360px, 100%);
+  max-height: 82dvh;
+  background: var(--msg-card);
+  border: 1px solid var(--msg-line);
+  border-radius: 24px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--msg-ink);
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.34);
+}
+
+.msg-crew-info-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.msg-crew-info-hero h3 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.msg-crew-info-hero p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--msg-mut);
+}
+
+.msg-crew-code-btn {
+  margin-top: 4px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--msg-line);
+  background: var(--msg-in);
+  color: var(--msg-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.msg-crew-info-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.msg-crew-info-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: var(--msg-in);
+}
+
+.msg-crew-info-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.msg-crew-info-meta b {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.msg-crew-info-meta small {
+  font-size: 11.5px;
+  color: var(--msg-mut);
+}
+
+.msg-crew-info-meta small.on {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+/* =========================================================================
+   360PX MOBILE VIEWPORT POLISH (ZERO OVERFLOW)
+   ========================================================================= */
+@media (max-width: 400px) {
+  .msg-picker {
+    height: 326px;
+  }
+  .msg-picker-top {
+    padding: 2px 8px 6px;
+    gap: 5px;
+  }
+  .msg-picker-seg button {
+    font-size: 11px;
+    padding: 6px 3px;
+  }
+  .msg-picker-emoji-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .msg-picker-stk-grid {
+    gap: 6px;
+  }
+  .msg-stk-img {
+    width: 132px;
+    max-width: 132px;
+    max-height: 132px;
+  }
+  .msg-gif-wrap,
+  .msg-gif-wrap .crw-gif,
+  .msg-gif-img {
+    max-width: min(60vw, 216px);
+  }
+}
+
 
 
 

@@ -2257,6 +2257,33 @@ export interface InMemoryD1Tables {
         revoked_at: number | null;
       }
     >;
+    user_stickers: Map<
+      string,
+      {
+        id: string;
+        user_id: string;
+        type: string;
+        source: string;
+        url: string;
+        name: string;
+        payload_json: string;
+        r2_key: string;
+        is_favorite: number;
+        last_used_at: number;
+        created_at: number;
+      }
+    >;
+    user_sticker_reports: Map<
+      string,
+      {
+        id: string;
+        reporter_uid: string;
+        item_id: string;
+        item_type: string;
+        reason: string;
+        created_at: number;
+      }
+    >;
   }
 
 export class InMemoryD1Database implements RewardsD1Database {
@@ -2292,6 +2319,8 @@ export class InMemoryD1Database implements RewardsD1Database {
     sessions: new Map(),
     security_events: new Map(),
     device_account_sessions: new Map(),
+    user_stickers: new Map(),
+    user_sticker_reports: new Map(),
   };
 
   constructor() {
@@ -3341,6 +3370,40 @@ export class InMemoryD1Database implements RewardsD1Database {
         return all
           .filter((r) => r.user_id === uid)
           .sort((a, b) => b.last_used_at - a.last_used_at)
+          .map((r) => ({ ...r }));
+      }
+      return all.map((r) => ({ ...r }));
+    }
+
+    // 30. user_stickers
+    if (upper.includes('FROM USER_STICKERS')) {
+      const all = Array.from(this.tables.user_stickers.values());
+      if (upper.includes('COUNT(*)') && upper.includes('WHERE USER_ID =')) {
+        const uid = String(args[0] ?? '');
+        const cnt = all.filter((r) => r.user_id === uid).length;
+        return [{ cnt }];
+      }
+      if (upper.includes('WHERE USER_ID =') && upper.includes('AND TYPE =') && upper.includes('AND URL =')) {
+        const uid = String(args[0] ?? '');
+        const type = String(args[1] ?? '');
+        const url = String(args[2] ?? '');
+        const match = all.find((r) => r.user_id === uid && r.type === type && r.url === url);
+        return match ? [{ ...match }] : [];
+      }
+      if (upper.includes('WHERE ID =') && upper.includes('AND USER_ID =')) {
+        const id = String(args[0] ?? '');
+        const uid = String(args[1] ?? '');
+        const row = this.tables.user_stickers.get(id);
+        if (!row || row.user_id !== uid) return [];
+        return [{ ...row }];
+      }
+      if (upper.includes('WHERE USER_ID =')) {
+        const uid = String(args[0] ?? '');
+        const limit = args.length >= 2 ? Number(args[1]) : 100;
+        return all
+          .filter((r) => r.user_id === uid)
+          .sort((a, b) => b.created_at - a.created_at)
+          .slice(0, Number.isFinite(limit) && limit > 0 ? limit : 100)
           .map((r) => ({ ...r }));
       }
       return all.map((r) => ({ ...r }));
@@ -4915,6 +4978,69 @@ export class InMemoryD1Database implements RewardsD1Database {
         }
         return changes;
       }
+    }
+
+    // 24. user_stickers & user_sticker_reports
+    if (upper.includes('INTO USER_STICKERS')) {
+      const id = String(args[0] ?? '');
+      const user_id = String(args[1] ?? '');
+      const type = String(args[2] ?? 'sticker');
+      const source = String(args[3] ?? 'saved');
+      const url = String(args[4] ?? '');
+      const name = String(args[5] ?? '');
+      const payload_json = String(args[6] ?? '');
+      const r2_key = String(args[7] ?? '');
+      const is_favorite = Number(args[8] ?? 0) ? 1 : 0;
+      const last_used_at = Number(args[9] ?? 0);
+      const created_at = Number(args[10] ?? Date.now());
+      this.tables.user_stickers.set(id, {
+        id,
+        user_id,
+        type,
+        source,
+        url,
+        name,
+        payload_json,
+        r2_key,
+        is_favorite,
+        last_used_at,
+        created_at,
+      });
+      return 1;
+    }
+
+    if (upper.startsWith('UPDATE USER_STICKERS')) {
+      const is_favorite = Number(args[0] ?? 0) ? 1 : 0;
+      const last_used_at = Number(args[1] ?? 0);
+      const id = String(args[2] ?? '');
+      const uid = String(args[3] ?? '');
+      const row = this.tables.user_stickers.get(id);
+      if (!row || row.user_id !== uid) return 0;
+      row.is_favorite = is_favorite;
+      row.last_used_at = last_used_at;
+      return 1;
+    }
+
+    if (upper.startsWith('DELETE FROM USER_STICKERS')) {
+      const id = String(args[0] ?? '');
+      const uid = String(args[1] ?? '');
+      const row = this.tables.user_stickers.get(id);
+      if (!row || row.user_id !== uid) return 0;
+      this.tables.user_stickers.delete(id);
+      return 1;
+    }
+
+    if (upper.includes('INTO USER_STICKER_REPORTS')) {
+      const id = String(args[0] ?? '');
+      this.tables.user_sticker_reports.set(id, {
+        id,
+        reporter_uid: String(args[1] ?? ''),
+        item_id: String(args[2] ?? ''),
+        item_type: String(args[3] ?? 'sticker'),
+        reason: String(args[4] ?? ''),
+        created_at: Number(args[5] ?? Date.now()),
+      });
+      return 1;
     }
 
     return 0;

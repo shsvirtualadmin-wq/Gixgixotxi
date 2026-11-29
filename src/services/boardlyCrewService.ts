@@ -23,6 +23,7 @@ import { auth, db } from '@/lib/firebase';
 import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
 import { DEFAULT_CREW_PRICING, fetchCrewPricing } from '@/config/crewPricing';
 import { getMyCrewD1, type D1Crew, type D1CrewMember } from './crewService';
+import type { ChatMessageMedia } from './userStickersService';
 
 export type CrewTrack = 'Matric' | 'FSC' | 'University' | 'Entry tests';
 
@@ -152,6 +153,9 @@ export interface CrewChatMessage {
   senderAvatarVariant: MatrixAvatarVariant;
   text: string;
   gif?: CrewGifPayload | null;
+  sticker?: { id?: string; url: string; name?: string; source?: string } | null;
+  media?: ChatMessageMedia | null;
+  replyTo?: { id: string; text: string; senderName?: string } | null;
   createdAtMs: number;
   _snap?: QueryDocumentSnapshot;
 }
@@ -1448,6 +1452,12 @@ function mapChatMessageDoc(d: QueryDocumentSnapshot): CrewChatMessage {
     senderAvatarVariant: av.variant,
     text: String(data.text || ''),
     gif: data.gif && typeof data.gif === 'object' ? (data.gif as CrewGifPayload) : null,
+    sticker:
+      data.sticker && typeof data.sticker === 'object' && typeof data.sticker.url === 'string'
+        ? data.sticker
+        : null,
+    media: data.media && typeof data.media === 'object' ? (data.media as ChatMessageMedia) : null,
+    replyTo: data.replyTo && typeof data.replyTo === 'object' ? data.replyTo : null,
     createdAtMs: extractMs(data.createdAt) || Date.now(),
     _snap: d,
   };
@@ -1502,30 +1512,19 @@ export async function sendCrewChatMessage(params: {
   senderAvatarVariant?: MatrixAvatarVariant;
   text?: string;
   gif?: CrewGifPayload | null;
+  sticker?: { id?: string; url: string; name?: string; source?: string } | null;
+  media?: ChatMessageMedia | null;
+  replyTo?: { id: string; text: string; senderName?: string } | null;
 }): Promise<void> {
   const text = String(params.text || '').trim();
   const gif = params.gif || null;
+  const sticker = params.sticker || null;
+  const media = params.media || null;
+  const replyTo = params.replyTo || null;
 
-  if (!gif && !text) return;
+  if (!gif && !sticker && !media && !text) return;
   if (text.length > MAX_CREW_MESSAGE_LENGTH) {
     throw new Error(`Message is too long (maximum ${MAX_CREW_MESSAGE_LENGTH} characters).`);
-  }
-
-  // Server-side Plus enforcement before sending any GIF
-  if (gif) {
-    const token = await getIdTokenOrThrow();
-    const res = await fetch('/api/crew/gifs/validate-send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ gif }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || !data?.ok) {
-      throw new Error(data?.error || 'Custom GIFs require Boardly Plus.');
-    }
   }
 
   const av = resolvePresetAvatar(
@@ -1541,11 +1540,22 @@ export async function sendCrewChatMessage(params: {
     senderAvatarVariant: av.variant,
     text,
     ...(gif ? { gif } : {}),
+    ...(sticker ? { sticker } : {}),
+    ...(media ? { media } : {}),
+    ...(replyTo ? { replyTo } : {}),
     createdAt: serverTimestamp(),
   });
 
+  const previewText = sticker
+    ? 'Sticker'
+    : gif || media?.kind === 'gif'
+    ? 'GIF'
+    : media?.kind === 'image'
+    ? 'Photo'
+    : text.slice(0, 120);
+
   await updateDoc(doc(db, 'crews', params.crewId), {
-    lastMessageText: gif ? 'GIF' : text.slice(0, 120),
+    lastMessageText: previewText,
     lastMessageSenderName: params.senderName || 'Student',
     lastMessageAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

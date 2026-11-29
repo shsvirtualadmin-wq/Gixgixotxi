@@ -9,6 +9,7 @@ import {
   type CrewMakeGif,
 } from '@/services/boardlyCrewService';
 import { GifRenderer } from './GifRenderer';
+import { saveUserStickerRecord } from '@/services/userStickersService';
 
 const COLORS = [
   '#d71921',
@@ -170,9 +171,11 @@ interface GifStudioSheetProps {
   uid: string;
   isPlus: boolean;
   library: CrewGifPayload[];
+  initialTab?: 'lib' | 'mk' | 'dr';
   onClose: () => void;
   onRequireUpgrade: () => void;
   onSendGif: (gif: CrewGifPayload) => Promise<void>;
+  onSavedToStickers?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -181,13 +184,21 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
   uid,
   isPlus,
   library,
+  initialTab = 'lib',
   onClose,
   onRequireUpgrade,
   onSendGif,
+  onSavedToStickers,
   onToast,
 }) => {
-  const [tab, setTab] = useState<'lib' | 'mk' | 'dr'>('lib');
+  const [tab, setTab] = useState<'lib' | 'mk' | 'dr'>(initialTab);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Make-one state
@@ -490,7 +501,17 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
     }
     setBusy(true);
     try {
-      await uploadCrewGifFile(uid, file);
+      const saved = await uploadCrewGifFile(uid, file);
+      void saveUserStickerRecord({
+        type: 'gif',
+        source: 'uploaded',
+        url: saved.url,
+        name: saved.name || file.name,
+        payload: saved,
+        markUsed: true,
+      })
+        .then(() => onSavedToStickers?.())
+        .catch(() => {});
       onToast('GIF added to My GIFs');
     } catch (err: any) {
       onToast(err?.message || 'Upload failed');
@@ -507,7 +528,17 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
     }
     setBusy(true);
     try {
-      await saveMadeCrewGif(uid, { ...maker, text: maker.text.trim() });
+      const saved = await saveMadeCrewGif(uid, { ...maker, text: maker.text.trim() });
+      void saveUserStickerRecord({
+        type: 'gif',
+        source: 'made',
+        url: `boardly-gif://made/${saved.id}`,
+        name: saved.text || 'Custom GIF',
+        payload: saved,
+        markUsed: true,
+      })
+        .then(() => onSavedToStickers?.())
+        .catch(() => {});
       setTab('lib');
       onToast('GIF added to My GIFs');
     } catch (err: any) {
@@ -525,7 +556,17 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
       const frames = framesRef.current.map((_, idx) =>
         compositeFrameToDataUrl(idx, DRAW_W, DRAW_H, drawBg)
       );
-      await saveDrawnCrewGif(uid, frames, drawDelay);
+      const saved = await saveDrawnCrewGif(uid, frames, drawDelay);
+      void saveUserStickerRecord({
+        type: 'gif',
+        source: 'drawn',
+        url: `boardly-gif://drawn/${saved.id}`,
+        name: 'Hand-drawn GIF',
+        payload: saved,
+        markUsed: true,
+      })
+        .then(() => onSavedToStickers?.())
+        .catch(() => {});
       resetDrawSession();
       setTab('lib');
       onToast('Drawing added to My GIFs');
