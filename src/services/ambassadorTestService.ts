@@ -7,6 +7,7 @@ import {
   type GrandLineStatusMode,
   type GrandLineEffectiveStatus,
 } from '../utils/grandLineSchedule';
+import { trackStreak } from './boardlyStreakService';
 
 export interface AmbassadorTestQuestion {
   id: string;
@@ -751,7 +752,35 @@ export async function submitAmbassadorTestAttempt(params: {
       { requireAuth: false, silentErrorToast: true }
     );
     invalidateAmbassadorTestCache();
-    return normalizeAttemptRow(data.attempt);
+    const normalized = normalizeAttemptRow(data.attempt);
+
+    // Track each answered MCQ once in Boardly Streak after submission succeeds
+    try {
+      if (Array.isArray(normalized.gradedQuestions) && normalized.gradedQuestions.length > 0) {
+        for (let idx = 0; idx < normalized.gradedQuestions.length; idx++) {
+          const gq = normalized.gradedQuestions[idx];
+          if (typeof gq.selectedIndex === 'number' && gq.selectedIndex >= 0) {
+            void trackStreak('mcq', String(gq.id || `${params.testId}:${idx}`)).catch(() => {});
+          }
+        }
+      } else if (Array.isArray(params.answers)) {
+        params.answers.forEach((ans, idx) => {
+          if (typeof ans === 'number' && ans >= 0) {
+            void trackStreak('mcq', `${params.testId}:${idx}`).catch(() => {});
+          }
+        });
+      } else if (params.answers && typeof params.answers === 'object') {
+        Object.entries(params.answers).forEach(([qKey, ans]) => {
+          if (typeof ans === 'number' && ans >= 0) {
+            void trackStreak('mcq', `${params.testId}:${qKey}`).catch(() => {});
+          }
+        });
+      }
+    } catch {
+      // Streak tracking must never block or break test submission
+    }
+
+    return normalized;
   } catch (err) {
     invalidateAmbassadorTestCache();
     throw err;

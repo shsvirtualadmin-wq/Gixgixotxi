@@ -8,6 +8,7 @@ import {
 } from '../constants/d1Universities';
 import { auth } from '../lib/firebase';
 import { recordCompletedPracticeForStreak } from './streakEngine';
+import { trackStreak } from './boardlyStreakService';
 import {
   convertAsciiMathToLatex,
   repairD1McqRow,
@@ -1071,10 +1072,13 @@ export async function bulkDeleteMcqs(ids: string[], universityId?: string): Prom
   }
 }
 
+let lastVerifiedMcqBatch: { ids: string[]; ts: number } | null = null;
+
 export async function verifyMcqAnswers(
   questionIds: string[]
 ): Promise<Record<string, { correctIndex: number; correctAnswer: string; explanation: string }>> {
   if (!Array.isArray(questionIds) || !questionIds.length) return {};
+  lastVerifiedMcqBatch = { ids: questionIds.map(String), ts: Date.now() };
   try {
     const res = await apiRequest<{
       ok?: boolean;
@@ -2463,6 +2467,23 @@ export function saveD1UniversityAttempt(
     completedAt: record.createdAt,
     source: 'd1',
   });
+
+  // Track each answered MCQ once in Boardly Streak (idempotent by question ID)
+  try {
+    const count = Math.max(0, Number(record.answeredCount || 0));
+    if (count > 0 && auth.currentUser?.uid) {
+      const freshIds =
+        lastVerifiedMcqBatch && Date.now() - lastVerifiedMcqBatch.ts < 15_000
+          ? lastVerifiedMcqBatch.ids
+          : [];
+      for (let i = 0; i < count; i++) {
+        const qId = freshIds[i] || `${record.id}:${i}`;
+        void trackStreak('mcq', qId).catch(() => {});
+      }
+    }
+  } catch {
+    // Streak tracking must never break D1 test completion
+  }
   if (typeof window !== 'undefined' && (!auth.currentUser || (uid && uid.startsWith('guest_')))) {
     const savedGuestToken =
       window.localStorage?.getItem('boardly_guest_session_token') ||

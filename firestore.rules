@@ -337,6 +337,74 @@ service cloud.firestore {
         allow read: if isOwner(userId) || isAdmin();
         allow write: if false;
       }
+
+      // Boardly Streak — Owner-only streak state and daily activity logs
+      function isValidStreakDayKey(dayStr) {
+        return dayStr is string
+          && dayStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && int(dayStr[5:7]) >= 1 && int(dayStr[5:7]) <= 12
+          && int(dayStr[8:10]) >= 1 && int(dayStr[8:10]) <= 31
+          && timestamp.date(int(dayStr[0:4]), int(dayStr[5:7]), int(dayStr[8:10]))
+             <= request.time + duration.value(14, 'h');
+      }
+
+      function validStreakStateShape(data) {
+        return data.keys().hasAll(['current', 'best', 'lostStreak', 'lastActiveDay', 'tz', 'unlocked', 'updatedAt'])
+          && data.keys().hasOnly(['current', 'best', 'lostStreak', 'lastActiveDay', 'tz', 'unlocked', 'updatedAt'])
+          && data.current is int && data.current >= 0
+          && data.best is int && data.best >= data.current && data.best >= 0
+          && data.lostStreak is int && data.lostStreak >= 0
+          && data.tz is string && data.tz.size() > 0 && data.tz.size() <= 64
+          && data.unlocked is list && data.unlocked.size() <= 7
+          && (data.lastActiveDay == null || isValidStreakDayKey(data.lastActiveDay));
+      }
+
+      match /streak/{docId} {
+        allow read: if isOwner(userId) && docId == 'state';
+        allow create: if isOwner(userId)
+          && docId == 'state'
+          && validStreakStateShape(request.resource.data)
+          && request.resource.data.current <= 1
+          && request.resource.data.best == request.resource.data.current;
+        allow update: if isOwner(userId)
+          && docId == 'state'
+          && validStreakStateShape(request.resource.data)
+          && request.resource.data.best >= resource.data.best
+          && (
+            request.resource.data.current == 0
+            || request.resource.data.current == resource.data.current
+            || (request.resource.data.current == resource.data.current + 1
+                && request.resource.data.lastActiveDay is string
+                && (resource.data.lastActiveDay == null
+                    || request.resource.data.lastActiveDay > resource.data.lastActiveDay))
+            || (request.resource.data.current == 1
+                && resource.data.lastActiveDay is string
+                && request.resource.data.lastActiveDay is string
+                && request.resource.data.lastActiveDay > resource.data.lastActiveDay)
+          );
+        allow delete: if false;
+      }
+
+      match /streakDays/{dayId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isValidStreakDayKey(dayId)
+          && request.resource.data.keys().hasAll(['doubt', 'mcq', 'note', 'doneCount', 'doubtIds', 'mcqIds', 'noteIds'])
+          && request.resource.data.keys().hasOnly(['doubt', 'mcq', 'note', 'doneCount', 'doubtIds', 'mcqIds', 'noteIds'])
+          && request.resource.data.doubt is int && request.resource.data.doubt >= 0 && request.resource.data.doubt <= 1
+          && request.resource.data.note is int && request.resource.data.note >= 0 && request.resource.data.note <= 1
+          && request.resource.data.mcq is int && request.resource.data.mcq >= 0 && request.resource.data.mcq <= 5
+          && request.resource.data.doneCount is int && request.resource.data.doneCount >= 0 && request.resource.data.doneCount <= 3
+          && request.resource.data.doneCount == (
+            (request.resource.data.doubt == 1 ? 1 : 0)
+            + (request.resource.data.mcq == 5 ? 1 : 0)
+            + (request.resource.data.note == 1 ? 1 : 0)
+          )
+          && request.resource.data.doubtIds is list && request.resource.data.doubtIds.size() <= 50
+          && request.resource.data.mcqIds is list && request.resource.data.mcqIds.size() <= 50
+          && request.resource.data.noteIds is list && request.resource.data.noteIds.size() <= 50;
+        allow delete: if false;
+      }
     }
 
     // =========================================================================

@@ -1,0 +1,1407 @@
+import {
+  collection,
+  doc,
+  documentId,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  writeBatch,
+  type Timestamp,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+
+export type StreakTaskType = 'doubt' | 'mcq' | 'note';
+
+export interface StreakMilestone {
+  readonly days: number;
+  readonly name: string;
+  readonly color: string;
+}
+
+export const STREAK_MILESTONES: readonly StreakMilestone[] = [
+  { days: 3, name: 'Genin Spark', color: '#f97316' },
+  { days: 7, name: 'Haki Awakening', color: '#8b5cf6' },
+  { days: 14, name: 'Shonen Resolve', color: '#0891b2' },
+  { days: 30, name: 'Bankai Mode', color: '#2563eb' },
+  { days: 60, name: 'Super Saiyan Streak', color: '#eab308' },
+  { days: 100, name: 'Hokage Ring', color: '#14b8a6' },
+  { days: 365, name: 'Pirate King', color: '#d71921' },
+] as const;
+
+export const STREAK_TASKS = [
+  {
+    key: 'doubt' as const,
+    title: 'Answer a doubt',
+    subtitle: 'Reply to a student in the comments',
+    goal: 1,
+  },
+  {
+    key: 'mcq' as const,
+    title: 'Solve 5 MCQs',
+    subtitle: 'Any subject counts',
+    goal: 5,
+  },
+  {
+    key: 'note' as const,
+    title: 'Share a note',
+    subtitle: 'Post a note or doubt to Commons',
+    goal: 1,
+  },
+] as const;
+
+export interface StreakStateDoc {
+  current: number;
+  best: number;
+  lostStreak: number;
+  lastActiveDay: string | null;
+  tz: string;
+  unlocked: number[];
+  updatedAt?: unknown;
+}
+
+export interface StreakDayDoc {
+  doubt: 0 | 1;
+  mcq: number;
+  note: 0 | 1;
+  doneCount: number;
+  doubtIds: string[];
+  mcqIds: string[];
+  noteIds: string[];
+}
+
+export interface StreakSnapshot {
+  state: StreakStateDoc;
+  days: Record<string, StreakDayDoc>;
+  todayKey: string;
+  tz: string;
+  loading: boolean;
+  offline: boolean;
+  error: string | null;
+  lastEvent: StreakTrackEvent | null;
+}
+
+export interface StreakTrackEvent {
+  id: number;
+  type: StreakTaskType;
+  itemId: string;
+  streakIncreased: boolean;
+  prevStreak: number;
+  nextStreak: number;
+  dayJustCounted: boolean;
+  becamePerfectDay: boolean;
+  taskJustCompleted: boolean;
+  newlyUnlocked: StreakMilestone[];
+}
+
+export interface TrackStreakResult {
+  tracked: boolean;
+  reason?: string;
+  queuedOffline?: boolean;
+  state?: StreakStateDoc;
+  day?: StreakDayDoc;
+  newlyUnlocked?: StreakMilestone[];
+}
+
+interface PendingOfflineAction {
+  type: StreakTaskType;
+  itemId: string;
+  dayKey: string;
+  tz: string;
+  ts: number;
+}
+
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const OFFLINE_QUEUE_PREFIX = 'boardly_streak_offline_q_v1_';
+const TOASTED_BADGES_PREFIX = 'boardly_streak_toasted_v1_';
+const MAX_RETRY_ATTEMPTS = 3;
+
+// ============================================================================
+// PURE DATE, TIMEZONE & CLOCK SANITY HELPERS
+// ============================================================================
+
+export function getDeviceTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && typeof tz === 'string' && tz.length <= 64) {
+      return tz;
+    }
+  } catch {
+    // Fallback below
+  }
+  return 'UTC';
+}
+
+export function formatDayKeyInTz(date: Date, tz: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) {
+      return `${y}-${m}-${d}`;
+    }
+  } catch {
+    // Fallback to local calendar fields
+  }
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseDayKeyToUtcMs(dayKey: string): number {
+  if (!DAY_KEY_RE.test(dayKey)) return Number.NaN;
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+/** Calendar day difference: dayB - dayA (positive when dayB is after dayA). */
+export function diffDayKeys(dayA: string, dayB: string): number {
+  const msA = parseDayKeyToUtcMs(dayA);
+  const msB = parseDayKeyToUtcMs(dayB);
+  if (Number.isNaN(msA) || Number.isNaN(msB)) return 0;
+  return Math.round((msB - msA) / 86_400_000);
+}
+
+export function addDaysToKey(dayKey: string, deltaDays: number): string {
+  const ms = parseDayKeyToUtcMs(dayKey);
+  if (Number.isNaN(ms)) return dayKey;
+  const d = new Date(ms + deltaDays * 86_400_000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function dayKeyToNoonLocalDate(dayKey: string): Date {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+}
+
+/**
+ * Sanity check device clock against Firestore server timestamp.
+ * If the device calendar day differs from the server calendar day by more than 1,
+ * use the server's day.
+ */
+export function resolveEffectiveDayKey(
+  deviceNow: Date,
+  tz: string,
+  serverNow: Date | null
+): string {
+  const deviceDay = formatDayKeyInTz(deviceNow, tz);
+  if (!serverNow || Number.isNaN(serverNow.getTime())) {
+    return deviceDay;
+  }
+  const serverDay = formatDayKeyInTz(serverNow, tz);
+  if (Math.abs(diffDayKeys(deviceDay, serverDay)) > 1) {
+    return serverDay;
+  }
+  return deviceDay;
+}
+
+export function msUntilNextLocalMidnight(now = new Date()): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 250);
+  return Math.max(1000, next.getTime() - now.getTime());
+}
+
+export function formatTimeLeftToday(now = new Date()): string {
+  const end = new Date(now);
+  end.setHours(24, 0, 0, 0);
+  const mins = Math.max(0, Math.round((end.getTime() - now.getTime()) / 60_000));
+  const h = Math.floor(mins / 60);
+  const m = String(mins % 60).padStart(2, '0');
+  return `${h}h ${m}m left today`;
+}
+
+// ============================================================================
+// PURE STREAK STATE MACHINE (100% DETERMINISTIC & UNIT-TESTABLE)
+// ============================================================================
+
+export function createEmptyState(tz = getDeviceTimezone()): StreakStateDoc {
+  return {
+    current: 0,
+    best: 0,
+    lostStreak: 0,
+    lastActiveDay: null,
+    tz,
+    unlocked: [],
+  };
+}
+
+export function createEmptyDayDoc(): StreakDayDoc {
+  return {
+    doubt: 0,
+    mcq: 0,
+    note: 0,
+    doneCount: 0,
+    doubtIds: [],
+    mcqIds: [],
+    noteIds: [],
+  };
+}
+
+export function computeDoneCount(day: Pick<StreakDayDoc, 'doubt' | 'mcq' | 'note'>): number {
+  return (day.doubt >= 1 ? 1 : 0) + (day.mcq >= 5 ? 1 : 0) + (day.note >= 1 ? 1 : 0);
+}
+
+export function normalizeStateDoc(raw: unknown, fallbackTz: string): StreakStateDoc {
+  const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const current = Math.max(0, Math.floor(Number(d.current) || 0));
+  const best = Math.max(current, Math.floor(Number(d.best) || 0));
+  const lostStreak = Math.max(0, Math.floor(Number(d.lostStreak) || 0));
+  const rawLast = typeof d.lastActiveDay === 'string' && DAY_KEY_RE.test(d.lastActiveDay)
+    ? d.lastActiveDay
+    : null;
+  const tz = typeof d.tz === 'string' && d.tz.trim().length > 0 && d.tz.length <= 64
+    ? d.tz.trim()
+    : fallbackTz;
+  const validMilestoneDays = new Set<number>(STREAK_MILESTONES.map((m) => m.days));
+  const unlocked = Array.isArray(d.unlocked)
+    ? Array.from(
+        new Set(
+          d.unlocked
+            .map((v) => Number(v))
+            .filter((n) => Number.isInteger(n) && validMilestoneDays.has(n))
+        )
+      ).sort((a, b) => a - b)
+    : [];
+
+  return {
+    current,
+    best,
+    lostStreak,
+    lastActiveDay: rawLast,
+    tz,
+    unlocked,
+    updatedAt: d.updatedAt,
+  };
+}
+
+export function normalizeDayDoc(raw: unknown): StreakDayDoc {
+  const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const doubtIds = Array.isArray(d.doubtIds)
+    ? Array.from(new Set(d.doubtIds.map((x) => String(x)).filter(Boolean))).slice(0, 50)
+    : [];
+  const mcqIds = Array.isArray(d.mcqIds)
+    ? Array.from(new Set(d.mcqIds.map((x) => String(x)).filter(Boolean))).slice(0, 50)
+    : [];
+  const noteIds = Array.isArray(d.noteIds)
+    ? Array.from(new Set(d.noteIds.map((x) => String(x)).filter(Boolean))).slice(0, 50)
+    : [];
+
+  const doubt: 0 | 1 = Number(d.doubt) >= 1 || doubtIds.length >= 1 ? 1 : 0;
+  const note: 0 | 1 = Number(d.note) >= 1 || noteIds.length >= 1 ? 1 : 0;
+  const mcq = Math.max(0, Math.min(5, Math.max(Math.floor(Number(d.mcq) || 0), Math.min(5, mcqIds.length))));
+  const doneCount = computeDoneCount({ doubt, mcq, note });
+
+  return {
+    doubt,
+    mcq,
+    note,
+    doneCount,
+    doubtIds,
+    mcqIds,
+    noteIds,
+  };
+}
+
+/**
+ * Reconcile a user's streak state against today's calendar day.
+ * If lastActiveDay is older than yesterday (gap >= 2), current resets to 0
+ * and the previous streak length is preserved as lostStreak. Best is never lowered.
+ */
+export function reconcileStreakState(
+  state: StreakStateDoc,
+  todayKey: string
+): { state: StreakStateDoc; didReset: boolean } {
+  const bestSafe = Math.max(state.best, state.current);
+  if (!state.lastActiveDay) {
+    return {
+      state: {
+        ...state,
+        current: 0,
+        best: bestSafe,
+      },
+      didReset: false,
+    };
+  }
+
+  const gap = diffDayKeys(state.lastActiveDay, todayKey);
+  if (gap >= 2) {
+    if (state.current > 0) {
+      return {
+        state: {
+          ...state,
+          current: 0,
+          best: bestSafe,
+          lostStreak: state.current,
+        },
+        didReset: true,
+      };
+    }
+    return {
+      state: {
+        ...state,
+        current: 0,
+        best: bestSafe,
+      },
+      didReset: false,
+    };
+  }
+
+  return {
+    state: {
+      ...state,
+      best: bestSafe,
+    },
+    didReset: false,
+  };
+}
+
+export interface ApplyActionResult {
+  changed: boolean;
+  reason?: string;
+  nextState: StreakStateDoc;
+  nextDay: StreakDayDoc;
+  streakIncreased: boolean;
+  prevStreak: number;
+  dayJustCounted: boolean;
+  becamePerfectDay: boolean;
+  taskJustCompleted: boolean;
+  newlyUnlocked: StreakMilestone[];
+}
+
+/**
+ * Pure transition for tracking a single streak activity (doubt, mcq, or note).
+ * Strictly idempotent by itemId within the day's ID arrays.
+ */
+export function applyStreakAction(
+  currentState: StreakStateDoc,
+  currentDay: StreakDayDoc,
+  type: StreakTaskType,
+  itemId: string,
+  todayKey: string,
+  tz: string
+): ApplyActionResult {
+  const cleanId = String(itemId || '').trim();
+  const { state: reconciled } = reconcileStreakState(currentState, todayKey);
+  const prevStreak = reconciled.current;
+
+  if (!cleanId) {
+    return {
+      changed: false,
+      reason: 'empty_item_id',
+      nextState: reconciled,
+      nextDay: currentDay,
+      streakIncreased: false,
+      prevStreak,
+      dayJustCounted: false,
+      becamePerfectDay: false,
+      taskJustCompleted: false,
+      newlyUnlocked: [],
+    };
+  }
+
+  const nextDay: StreakDayDoc = {
+    doubt: currentDay.doubt,
+    mcq: currentDay.mcq,
+    note: currentDay.note,
+    doneCount: currentDay.doneCount,
+    doubtIds: [...currentDay.doubtIds],
+    mcqIds: [...currentDay.mcqIds],
+    noteIds: [...currentDay.noteIds],
+  };
+
+  const prevDoneCount = computeDoneCount(currentDay);
+  let taskJustCompleted = false;
+
+  if (type === 'doubt') {
+    if (nextDay.doubtIds.includes(cleanId) || nextDay.doubt >= 1) {
+      return {
+        changed: false,
+        reason: nextDay.doubtIds.includes(cleanId) ? 'duplicate' : 'already_completed',
+        nextState: reconciled,
+        nextDay: currentDay,
+        streakIncreased: false,
+        prevStreak,
+        dayJustCounted: false,
+        becamePerfectDay: false,
+        taskJustCompleted: false,
+        newlyUnlocked: [],
+      };
+    }
+    nextDay.doubtIds.push(cleanId);
+    nextDay.doubt = 1;
+    taskJustCompleted = true;
+  } else if (type === 'note') {
+    if (nextDay.noteIds.includes(cleanId) || nextDay.note >= 1) {
+      return {
+        changed: false,
+        reason: nextDay.noteIds.includes(cleanId) ? 'duplicate' : 'already_completed',
+        nextState: reconciled,
+        nextDay: currentDay,
+        streakIncreased: false,
+        prevStreak,
+        dayJustCounted: false,
+        becamePerfectDay: false,
+        taskJustCompleted: false,
+        newlyUnlocked: [],
+      };
+    }
+    nextDay.noteIds.push(cleanId);
+    nextDay.note = 1;
+    taskJustCompleted = true;
+  } else {
+    // mcq: each unique MCQ counts once, up to 5 per day
+    if (nextDay.mcqIds.includes(cleanId) || nextDay.mcq >= 5) {
+      return {
+        changed: false,
+        reason: nextDay.mcqIds.includes(cleanId) ? 'duplicate' : 'already_completed',
+        nextState: reconciled,
+        nextDay: currentDay,
+        streakIncreased: false,
+        prevStreak,
+        dayJustCounted: false,
+        becamePerfectDay: false,
+        taskJustCompleted: false,
+        newlyUnlocked: [],
+      };
+    }
+    nextDay.mcqIds.push(cleanId);
+    nextDay.mcq = Math.min(5, nextDay.mcq + 1);
+    taskJustCompleted = nextDay.mcq === 5 && currentDay.mcq < 5;
+  }
+
+  nextDay.doneCount = computeDoneCount(nextDay);
+  const dayJustCounted = prevDoneCount === 0 && nextDay.doneCount >= 1;
+  const becamePerfectDay = prevDoneCount < 3 && nextDay.doneCount === 3;
+
+  let nextCurrent = reconciled.current;
+  let nextBest = reconciled.best;
+  let nextLostStreak = reconciled.lostStreak;
+  let nextLastActiveDay = reconciled.lastActiveDay;
+  const unlockedSet = new Set<number>(reconciled.unlocked);
+  const newlyUnlocked: StreakMilestone[] = [];
+  let streakIncreased = false;
+
+  if (nextDay.doneCount >= 1 && reconciled.lastActiveDay !== todayKey) {
+    nextCurrent = reconciled.current + 1;
+    nextBest = Math.max(reconciled.best, nextCurrent);
+    nextLostStreak = 0;
+    nextLastActiveDay = todayKey;
+    streakIncreased = true;
+
+    for (const m of STREAK_MILESTONES) {
+      if (m.days <= nextCurrent && !unlockedSet.has(m.days)) {
+        unlockedSet.add(m.days);
+        newlyUnlocked.push(m);
+      }
+    }
+  }
+
+  const nextState: StreakStateDoc = {
+    current: nextCurrent,
+    best: nextBest,
+    lostStreak: nextLostStreak,
+    lastActiveDay: nextLastActiveDay,
+    tz: tz || reconciled.tz,
+    unlocked: Array.from(unlockedSet).sort((a, b) => a - b),
+  };
+
+  return {
+    changed: true,
+    nextState,
+    nextDay,
+    streakIncreased,
+    prevStreak,
+    dayJustCounted,
+    becamePerfectDay,
+    taskJustCompleted,
+    newlyUnlocked,
+  };
+}
+
+// ============================================================================
+// TOASTED BADGE DEDUPLICATION (SHOW ONCE PER BADGE FOREVER)
+// ============================================================================
+
+export function getToastedBadgeDays(uid: string): Set<number> {
+  if (typeof window === 'undefined' || !window.localStorage || !uid) return new Set();
+  try {
+    const raw = window.localStorage.getItem(`${TOASTED_BADGES_PREFIX}${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.map(Number).filter(Number.isFinite));
+  } catch {
+    return new Set();
+  }
+}
+
+export function markBadgeDaysToasted(uid: string, days: number[]): void {
+  if (typeof window === 'undefined' || !window.localStorage || !uid || !days.length) return;
+  try {
+    const existing = getToastedBadgeDays(uid);
+    days.forEach((d) => existing.add(d));
+    window.localStorage.setItem(
+      `${TOASTED_BADGES_PREFIX}${uid}`,
+      JSON.stringify(Array.from(existing).sort((a, b) => a - b))
+    );
+  } catch {
+    // Non-fatal
+  }
+}
+
+function unmarkBadgeDaysToasted(uid: string, days: number[]): void {
+  if (typeof window === 'undefined' || !window.localStorage || !uid || !days.length) return;
+  try {
+    const existing = getToastedBadgeDays(uid);
+    days.forEach((d) => existing.delete(d));
+    window.localStorage.setItem(
+      `${TOASTED_BADGES_PREFIX}${uid}`,
+      JSON.stringify(Array.from(existing).sort((a, b) => a - b))
+    );
+  } catch {
+    // Non-fatal
+  }
+}
+
+// ============================================================================
+// OFFLINE ACTION QUEUE (SYNCS WHEN BACK ONLINE)
+// ============================================================================
+
+function loadOfflineQueue(uid: string): PendingOfflineAction[] {
+  if (typeof window === 'undefined' || !window.localStorage || !uid) return [];
+  try {
+    const raw = window.localStorage.getItem(`${OFFLINE_QUEUE_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PendingOfflineAction[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveOfflineQueue(uid: string, queue: PendingOfflineAction[]): void {
+  if (typeof window === 'undefined' || !window.localStorage || !uid) return;
+  try {
+    if (queue.length === 0) {
+      window.localStorage.removeItem(`${OFFLINE_QUEUE_PREFIX}${uid}`);
+    } else {
+      window.localStorage.setItem(`${OFFLINE_QUEUE_PREFIX}${uid}`, JSON.stringify(queue.slice(-50)));
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
+function enqueueOfflineAction(uid: string, action: PendingOfflineAction): void {
+  const q = loadOfflineQueue(uid);
+  const exists = q.some(
+    (entry) =>
+      entry.type === action.type &&
+      entry.itemId === action.itemId &&
+      entry.dayKey === action.dayKey
+  );
+  if (!exists) {
+    q.push(action);
+    saveOfflineQueue(uid, q);
+  }
+}
+
+// ============================================================================
+// SINGLE SHARED REAL-TIME STORE PER USER
+// Strictly 1 onSnapshot (state doc) + 1 limit(35) query (streakDays)
+// ============================================================================
+
+interface ActiveUserStore {
+  uid: string;
+  snapshot: StreakSnapshot;
+  confirmedState: StreakStateDoc;
+  confirmedDays: Record<string, StreakDayDoc>;
+  serverOffsetMs: number | null;
+  lastServerUpdatedMs: number | null;
+  listeners: Set<(snap: StreakSnapshot) => void>;
+  unsubState: Unsubscribe | null;
+  midnightTimer: number | null;
+  cleanupEvents: (() => void) | null;
+  trackQueue: Promise<void>;
+  eventSeq: number;
+  hasInitialStateLoaded: boolean;
+  reconcileWriteAttemptedForDay: string | null;
+}
+
+const activeStores = new Map<string, ActiveUserStore>();
+
+function getEstimatedServerNow(store: ActiveUserStore | undefined): Date | null {
+  if (!store || store.serverOffsetMs === null) return null;
+  return new Date(Date.now() + store.serverOffsetMs);
+}
+
+function getEffectiveTodayForStore(store?: ActiveUserStore): { todayKey: string; tz: string } {
+  const tz = getDeviceTimezone();
+  const todayKey = resolveEffectiveDayKey(new Date(), tz, getEstimatedServerNow(store));
+  return { todayKey, tz };
+}
+
+function emitStore(store: ActiveUserStore): void {
+  const snap = store.snapshot;
+  store.listeners.forEach((fn) => {
+    try {
+      fn(snap);
+    } catch {
+      // Never break sibling subscribers
+    }
+  });
+}
+
+function extractTimestampMs(ts: unknown): number | null {
+  if (!ts || typeof ts !== 'object') return null;
+  const maybe = ts as Partial<Timestamp>;
+  if (typeof maybe.toMillis === 'function') {
+    const ms = maybe.toMillis();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+async function fetchLast35Days(uid: string): Promise<Record<string, StreakDayDoc>> {
+  const daysRef = collection(db, 'users', uid, 'streakDays');
+  const q = query(daysRef, orderBy(documentId(), 'desc'), limit(35));
+  const snap = await getDocs(q);
+  const out: Record<string, StreakDayDoc> = {};
+  snap.forEach((docSnap) => {
+    if (DAY_KEY_RE.test(docSnap.id)) {
+      out[docSnap.id] = normalizeDayDoc(docSnap.data());
+    }
+  });
+  return out;
+}
+
+async function persistReconciledResetIfNeeded(
+  store: ActiveUserStore,
+  reconciled: StreakStateDoc,
+  todayKey: string
+): Promise<void> {
+  if (isBrowserOffline()) return;
+  if (store.reconcileWriteAttemptedForDay === todayKey) return;
+  store.reconcileWriteAttemptedForDay = todayKey;
+
+  try {
+    const stateRef = doc(db, 'users', store.uid, 'streak', 'state');
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(stateRef);
+      if (!snap.exists()) return;
+      const current = normalizeStateDoc(snap.data(), reconciled.tz);
+      const { state: next, didReset } = reconcileStreakState(current, todayKey);
+      if (!didReset) return;
+      tx.set(stateRef, {
+        current: next.current,
+        best: next.best,
+        lostStreak: next.lostStreak,
+        lastActiveDay: next.lastActiveDay,
+        tz: next.tz,
+        unlocked: next.unlocked,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch {
+    // Non-fatal: UI already displays reconciled state locally
+  }
+}
+
+function refreshDayRollover(store: ActiveUserStore): void {
+  const { todayKey, tz } = getEffectiveTodayForStore(store);
+  const { state: reconciled, didReset } = reconcileStreakState(store.confirmedState, todayKey);
+  const dayChanged = store.snapshot.todayKey !== todayKey || store.snapshot.tz !== tz;
+
+  if (dayChanged || didReset) {
+    store.snapshot = {
+      ...store.snapshot,
+      state: reconciled,
+      todayKey,
+      tz,
+    };
+    emitStore(store);
+
+    if (didReset) {
+      void persistReconciledResetIfNeeded(store, reconciled, todayKey);
+    }
+    if (dayChanged) {
+      void fetchLast35Days(store.uid)
+        .then((days) => {
+          store.confirmedDays = days;
+          store.snapshot = {
+            ...store.snapshot,
+            days: { ...days },
+          };
+          emitStore(store);
+        })
+        .catch(() => {});
+    }
+  }
+}
+
+function scheduleMidnightTimer(store: ActiveUserStore): void {
+  if (typeof window === 'undefined') return;
+  if (store.midnightTimer !== null) {
+    window.clearTimeout(store.midnightTimer);
+  }
+  store.midnightTimer = window.setTimeout(() => {
+    store.midnightTimer = null;
+    refreshDayRollover(store);
+    scheduleMidnightTimer(store);
+  }, msUntilNextLocalMidnight());
+}
+
+function ensureStore(uid: string): ActiveUserStore {
+  const existing = activeStores.get(uid);
+  if (existing) return existing;
+
+  const tz = getDeviceTimezone();
+  const todayKey = formatDayKeyInTz(new Date(), tz);
+  const empty = createEmptyState(tz);
+
+  const store: ActiveUserStore = {
+    uid,
+    snapshot: {
+      state: empty,
+      days: {},
+      todayKey,
+      tz,
+      loading: true,
+      offline: isBrowserOffline(),
+      error: null,
+      lastEvent: null,
+    },
+    confirmedState: empty,
+    confirmedDays: {},
+    serverOffsetMs: null,
+    lastServerUpdatedMs: null,
+    listeners: new Set(),
+    unsubState: null,
+    midnightTimer: null,
+    cleanupEvents: null,
+    trackQueue: Promise.resolve(),
+    eventSeq: 0,
+    hasInitialStateLoaded: false,
+    reconcileWriteAttemptedForDay: null,
+  };
+
+  activeStores.set(uid, store);
+  return store;
+}
+
+function startStoreSync(store: ActiveUserStore): void {
+  if (store.unsubState) return;
+  const uid = store.uid;
+
+  // 1. Fetch last 35 streakDays docs (single limit(35) query)
+  const daysPromise = fetchLast35Days(uid)
+    .then((days) => {
+      store.confirmedDays = days;
+      // Apply any queued offline actions optimistically on top of fetched days
+      const mergedDays = { ...days };
+      const pending = loadOfflineQueue(uid);
+      let stateOverlay = store.confirmedState;
+      for (const act of pending) {
+        const baseDay = mergedDays[act.dayKey] || createEmptyDayDoc();
+        const res = applyStreakAction(stateOverlay, baseDay, act.type, act.itemId, act.dayKey, act.tz);
+        if (res.changed) {
+          mergedDays[act.dayKey] = res.nextDay;
+          stateOverlay = res.nextState;
+        }
+      }
+      store.snapshot = {
+        ...store.snapshot,
+        days: mergedDays,
+        ...(pending.length > 0 ? { state: stateOverlay } : {}),
+      };
+      emitStore(store);
+    })
+    .catch((err) => {
+      if (!isBrowserOffline()) {
+        store.snapshot = {
+          ...store.snapshot,
+          loading: false,
+          error: err instanceof Error ? err.message : 'Could not load streak history.',
+        };
+        emitStore(store);
+      }
+    });
+
+  // 2. Attach single onSnapshot listener to users/{uid}/streak/state
+  const stateRef = doc(db, 'users', uid, 'streak', 'state');
+  store.unsubState = onSnapshot(
+    stateRef,
+    { includeMetadataChanges: true },
+    (docSnap) => {
+      const fromCache = docSnap.metadata.fromCache;
+      const hasPendingWrites = docSnap.metadata.hasPendingWrites;
+      const raw = docSnap.exists() ? docSnap.data() : null;
+
+      // Update server clock offset whenever we receive a server-confirmed Timestamp
+      if (!hasPendingWrites && !fromCache && raw?.updatedAt) {
+        const serverMs = extractTimestampMs(raw.updatedAt);
+        if (serverMs !== null) {
+          const prevServerMs = store.lastServerUpdatedMs;
+          // Only estimate clock offset when timestamp is recent or updated
+          const nowMs = Date.now();
+          if (prevServerMs !== null && serverMs !== prevServerMs) {
+            // Fresh write confirmed right now -> accurate server clock sample
+            store.serverOffsetMs = serverMs - nowMs;
+            // Remote tab/device changed state -> refresh last 35 days once
+            void fetchLast35Days(uid)
+              .then((days) => {
+                store.confirmedDays = days;
+                store.snapshot = {
+                  ...store.snapshot,
+                  days: { ...days },
+                };
+                emitStore(store);
+              })
+              .catch(() => {});
+          } else if (store.serverOffsetMs === null && Math.abs(serverMs - nowMs) > 36 * 3600 * 1000) {
+            // Even on first read, if server timestamp is already >36h in the future vs device clock
+            // (device clock set way in the past), use server timestamp as floor
+            if (serverMs > nowMs) {
+              store.serverOffsetMs = serverMs - nowMs;
+            }
+          }
+          store.lastServerUpdatedMs = serverMs;
+        }
+      }
+
+      const { todayKey, tz } = getEffectiveTodayForStore(store);
+      const parsed = raw ? normalizeStateDoc(raw, tz) : createEmptyState(tz);
+      const { state: reconciled, didReset } = reconcileStreakState(parsed, todayKey);
+
+      // Seed historical unlocked badges on initial load so they never re-toast on refresh
+      if (!store.hasInitialStateLoaded) {
+        store.hasInitialStateLoaded = true;
+        if (reconciled.unlocked.length > 0) {
+          markBadgeDaysToasted(uid, reconciled.unlocked);
+        }
+      } else {
+        // Cross-tab / cross-device sync: detect newly unlocked badges not yet toasted
+        const toasted = getToastedBadgeDays(uid);
+        const freshUnlocked = STREAK_MILESTONES.filter(
+          (m) => reconciled.unlocked.includes(m.days) && !toasted.has(m.days)
+        );
+        if (freshUnlocked.length > 0) {
+          markBadgeDaysToasted(
+            uid,
+            freshUnlocked.map((m) => m.days)
+          );
+          store.eventSeq += 1;
+          store.snapshot = {
+            ...store.snapshot,
+            lastEvent: {
+              id: store.eventSeq,
+              type: 'mcq',
+              itemId: 'sync',
+              streakIncreased: reconciled.current > store.confirmedState.current,
+              prevStreak: store.confirmedState.current,
+              nextStreak: reconciled.current,
+              dayJustCounted: false,
+              becamePerfectDay: false,
+              taskJustCompleted: false,
+              newlyUnlocked: freshUnlocked,
+            },
+          };
+        }
+      }
+
+      store.confirmedState = reconciled;
+
+      // Wait for initial days query before clearing loading if first load
+      void daysPromise.finally(() => {
+        store.snapshot = {
+          ...store.snapshot,
+          state: reconciled,
+          todayKey,
+          tz,
+          loading: false,
+          offline: isBrowserOffline(),
+          error: null,
+        };
+        emitStore(store);
+      });
+
+      if (didReset && docSnap.exists() && !hasPendingWrites) {
+        void persistReconciledResetIfNeeded(store, reconciled, todayKey);
+      }
+    },
+    (err) => {
+      const offline = isBrowserOffline();
+      store.snapshot = {
+        ...store.snapshot,
+        loading: false,
+        offline,
+        error: offline ? null : err?.message || 'Could not load your streak right now.',
+      };
+      emitStore(store);
+    }
+  );
+
+  // 3. Midnight timer + visibilitychange + focus + online/offline sync listeners
+  scheduleMidnightTimer(store);
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshDayRollover(store);
+        scheduleMidnightTimer(store);
+      }
+    };
+    const onFocus = () => {
+      refreshDayRollover(store);
+      scheduleMidnightTimer(store);
+    };
+    const onOnline = () => {
+      store.snapshot = { ...store.snapshot, offline: false };
+      emitStore(store);
+      void flushOfflineQueue(uid);
+    };
+    const onOffline = () => {
+      store.snapshot = { ...store.snapshot, offline: true };
+      emitStore(store);
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    store.cleanupEvents = () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }
+
+  // Flush any offline actions stored from a previous offline session
+  if (!isBrowserOffline()) {
+    void flushOfflineQueue(uid);
+  }
+}
+
+function stopStoreSync(store: ActiveUserStore): void {
+  if (store.unsubState) {
+    store.unsubState();
+    store.unsubState = null;
+  }
+  if (store.midnightTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(store.midnightTimer);
+    store.midnightTimer = null;
+  }
+  if (store.cleanupEvents) {
+    store.cleanupEvents();
+    store.cleanupEvents = null;
+  }
+}
+
+/**
+ * Subscribe to the user's live streak state + last 35 days.
+ * Keeps strictly ONE Firestore onSnapshot listener and ONE limit(35) query per uid.
+ */
+export function subscribeUserStreak(
+  uid: string,
+  listener: (snap: StreakSnapshot) => void
+): () => void {
+  const store = ensureStore(uid);
+  store.listeners.add(listener);
+  listener(store.snapshot);
+  startStoreSync(store);
+
+  return () => {
+    store.listeners.delete(listener);
+    if (store.listeners.size === 0) {
+      stopStoreSync(store);
+    }
+  };
+}
+
+export function retryUserStreakLoad(uid: string): void {
+  const store = ensureStore(uid);
+  stopStoreSync(store);
+  store.snapshot = {
+    ...store.snapshot,
+    loading: true,
+    error: null,
+  };
+  emitStore(store);
+  startStoreSync(store);
+}
+
+// ============================================================================
+// TRANSACTIONAL TRACKING WITH OPTIMISTIC UI, RETRY BACKOFF & OFFLINE SYNC
+// ============================================================================
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isNetworkOrOfflineError(err: unknown): boolean {
+  if (isBrowserOffline()) return true;
+  const code = String((err as { code?: string })?.code || '').toLowerCase();
+  const msg = String((err as { message?: string })?.message || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    code === 'failed-precondition' ||
+    msg.includes('offline') ||
+    msg.includes('network') ||
+    msg.includes('client is offline')
+  );
+}
+
+async function commitActionTransaction(
+  uid: string,
+  type: StreakTaskType,
+  itemId: string,
+  dayKey: string,
+  tz: string,
+  store?: ActiveUserStore
+): Promise<ApplyActionResult> {
+  const stateRef = doc(db, 'users', uid, 'streak', 'state');
+  const dayRef = doc(db, 'users', uid, 'streakDays', dayKey);
+
+  return runTransaction(db, async (tx) => {
+    const [stateSnap, daySnap] = await Promise.all([tx.get(stateRef), tx.get(dayRef)]);
+
+    const rawState = stateSnap.exists() ? stateSnap.data() : null;
+    // Sanity-check effective day if confirmed server timestamp exists
+    let effectiveDayKey = dayKey;
+    if (rawState?.updatedAt) {
+      const serverMs = extractTimestampMs(rawState.updatedAt);
+      if (serverMs !== null) {
+        if (store && store.serverOffsetMs !== null) {
+          effectiveDayKey = resolveEffectiveDayKey(
+            new Date(),
+            tz,
+            new Date(Date.now() + store.serverOffsetMs)
+          );
+        } else if (serverMs > Date.now() + 36 * 3600 * 1000) {
+          effectiveDayKey = resolveEffectiveDayKey(new Date(), tz, new Date(serverMs));
+        }
+      }
+    }
+
+    const activeDayRef =
+      effectiveDayKey === dayKey
+        ? dayRef
+        : doc(db, 'users', uid, 'streakDays', effectiveDayKey);
+    const activeDaySnap = effectiveDayKey === dayKey ? daySnap : await tx.get(activeDayRef);
+
+    const parsedState = rawState ? normalizeStateDoc(rawState, tz) : createEmptyState(tz);
+    const parsedDay = activeDaySnap.exists()
+      ? normalizeDayDoc(activeDaySnap.data())
+      : createEmptyDayDoc();
+
+    const applied = applyStreakAction(parsedState, parsedDay, type, itemId, effectiveDayKey, tz);
+    if (!applied.changed) {
+      return applied;
+    }
+
+    tx.set(activeDayRef, {
+      doubt: applied.nextDay.doubt,
+      mcq: applied.nextDay.mcq,
+      note: applied.nextDay.note,
+      doneCount: applied.nextDay.doneCount,
+      doubtIds: applied.nextDay.doubtIds,
+      mcqIds: applied.nextDay.mcqIds,
+      noteIds: applied.nextDay.noteIds,
+    });
+
+    tx.set(stateRef, {
+      current: applied.nextState.current,
+      best: applied.nextState.best,
+      lostStreak: applied.nextState.lostStreak,
+      lastActiveDay: applied.nextState.lastActiveDay,
+      tz: applied.nextState.tz,
+      unlocked: applied.nextState.unlocked,
+      updatedAt: serverTimestamp(),
+    });
+
+    return applied;
+  });
+}
+
+async function writeOfflineBatchBestEffort(
+  uid: string,
+  dayKey: string,
+  nextState: StreakStateDoc,
+  nextDay: StreakDayDoc
+): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', uid, 'streakDays', dayKey), {
+      doubt: nextDay.doubt,
+      mcq: nextDay.mcq,
+      note: nextDay.note,
+      doneCount: nextDay.doneCount,
+      doubtIds: nextDay.doubtIds,
+      mcqIds: nextDay.mcqIds,
+      noteIds: nextDay.noteIds,
+    });
+    batch.set(doc(db, 'users', uid, 'streak', 'state'), {
+      current: nextState.current,
+      best: nextState.best,
+      lostStreak: nextState.lostStreak,
+      lastActiveDay: nextState.lastActiveDay,
+      tz: nextState.tz,
+      unlocked: nextState.unlocked,
+      updatedAt: serverTimestamp(),
+    });
+    // Do not await indefinitely while offline — persistentLocalCache queues immediately
+    void batch.commit().catch(() => {});
+  } catch {
+    // Offline localStorage queue still guarantees replay on reconnect
+  }
+}
+
+export async function flushOfflineQueue(uid?: string): Promise<void> {
+  try {
+    const activeUid = uid || auth.currentUser?.uid;
+    if (!activeUid || isBrowserOffline()) return;
+    const queue = loadOfflineQueue(activeUid);
+    if (queue.length === 0) return;
+
+    const store = activeStores.get(activeUid);
+    const remaining: PendingOfflineAction[] = [];
+
+    for (const act of queue) {
+      try {
+        await commitActionTransaction(activeUid, act.type, act.itemId, act.dayKey, act.tz, store);
+      } catch (err) {
+        if (isNetworkOrOfflineError(err)) {
+          remaining.push(act);
+        }
+        // Non-network permanent errors are dropped to avoid infinite loops
+      }
+    }
+
+    saveOfflineQueue(activeUid, remaining);
+
+    if (store && remaining.length < queue.length) {
+      void fetchLast35Days(activeUid)
+        .then((days) => {
+          store.confirmedDays = days;
+          store.snapshot = { ...store.snapshot, days: { ...days } };
+          emitStore(store);
+        })
+        .catch(() => {});
+    }
+  } catch {
+    // Never throw from offline sync
+  }
+}
+
+const trackQueuesByUid = new Map<string, Promise<void>>();
+
+/**
+ * Single public entry point to track streak progress after an underlying action succeeds.
+ * - type: "doubt" | "mcq" | "note"
+ * - itemId: unique ID of the comment/post/MCQ for strict idempotency
+ * Wrapped in try/catch: NEVER blocks or breaks posting, commenting, or MCQs.
+ */
+export async function trackStreak(
+  type: StreakTaskType,
+  itemId: string
+): Promise<TrackStreakResult> {
+  try {
+    const uid = auth.currentUser?.uid;
+    const cleanId = String(itemId || '').trim();
+    if (!uid || !cleanId || uid.startsWith('guest_')) {
+      return { tracked: false, reason: 'unauthenticated_or_invalid' };
+    }
+
+    const run = async (): Promise<TrackStreakResult> => {
+      const store = activeStores.get(uid);
+      const { todayKey, tz } = getEffectiveTodayForStore(store);
+
+      // Snapshot previous state for quiet rollback on final failure
+      const prevSnap = store ? store.snapshot : null;
+      const baseState = store ? store.snapshot.state : createEmptyState(tz);
+      const baseDay = store ? store.snapshot.days[todayKey] || createEmptyDayDoc() : createEmptyDayDoc();
+
+      const optimistic = applyStreakAction(baseState, baseDay, type, cleanId, todayKey, tz);
+
+      // If store is already loaded and local state confirms duplicate/completed, skip immediately
+      if (store && !store.snapshot.loading && !optimistic.changed) {
+        return { tracked: false, reason: optimistic.reason };
+      }
+
+      // Apply optimistic UI update immediately
+      let optimisticallyToastedDays: number[] = [];
+      if (store && optimistic.changed) {
+        const toasted = getToastedBadgeDays(uid);
+        const freshToasts = optimistic.newlyUnlocked.filter((m) => !toasted.has(m.days));
+        if (freshToasts.length > 0) {
+          optimisticallyToastedDays = freshToasts.map((m) => m.days);
+          markBadgeDaysToasted(uid, optimisticallyToastedDays);
+        }
+        store.eventSeq += 1;
+        store.snapshot = {
+          ...store.snapshot,
+          state: optimistic.nextState,
+          days: {
+            ...store.snapshot.days,
+            [todayKey]: optimistic.nextDay,
+          },
+          todayKey,
+          tz,
+          lastEvent: {
+            id: store.eventSeq,
+            type,
+            itemId: cleanId,
+            streakIncreased: optimistic.streakIncreased,
+            prevStreak: optimistic.prevStreak,
+            nextStreak: optimistic.nextState.current,
+            dayJustCounted: optimistic.dayJustCounted,
+            becamePerfectDay: optimistic.becamePerfectDay,
+            taskJustCompleted: optimistic.taskJustCompleted,
+            newlyUnlocked: freshToasts,
+          },
+        };
+        emitStore(store);
+      }
+
+      // Offline path: queue persistently & update local cache so it syncs when back online
+      if (isBrowserOffline()) {
+        enqueueOfflineAction(uid, {
+          type,
+          itemId: cleanId,
+          dayKey: todayKey,
+          tz,
+          ts: Date.now(),
+        });
+        if (optimistic.changed) {
+          await writeOfflineBatchBestEffort(uid, todayKey, optimistic.nextState, optimistic.nextDay);
+        }
+        return {
+          tracked: true,
+          queuedOffline: true,
+          state: optimistic.nextState,
+          day: optimistic.nextDay,
+          newlyUnlocked: optimistic.newlyUnlocked,
+        };
+      }
+
+      // Online path: single Firestore transaction with exponential backoff retries
+      let lastErr: unknown = null;
+      for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
+        try {
+          const result = await commitActionTransaction(uid, type, cleanId, todayKey, tz, store);
+          if (store && result.changed) {
+            store.confirmedState = result.nextState;
+            store.confirmedDays = {
+              ...store.confirmedDays,
+              [todayKey]: result.nextDay,
+            };
+            store.snapshot = {
+              ...store.snapshot,
+              state: result.nextState,
+              days: {
+                ...store.snapshot.days,
+                [todayKey]: result.nextDay,
+              },
+              todayKey,
+              tz,
+            };
+            emitStore(store);
+          }
+          return {
+            tracked: result.changed,
+            reason: result.reason,
+            state: result.nextState,
+            day: result.nextDay,
+            newlyUnlocked: result.newlyUnlocked,
+          };
+        } catch (err) {
+          lastErr = err;
+          if (isNetworkOrOfflineError(err)) {
+            // Dropped offline mid-flight -> queue for reconnect sync and keep optimistic UI
+            enqueueOfflineAction(uid, {
+              type,
+              itemId: cleanId,
+              dayKey: todayKey,
+              tz,
+              ts: Date.now(),
+            });
+            if (optimistic.changed) {
+              await writeOfflineBatchBestEffort(uid, todayKey, optimistic.nextState, optimistic.nextDay);
+            }
+            if (store) {
+              store.snapshot = { ...store.snapshot, offline: true };
+              emitStore(store);
+            }
+            return {
+              tracked: true,
+              queuedOffline: true,
+              state: optimistic.nextState,
+              day: optimistic.nextDay,
+            };
+          }
+          if (attempt < MAX_RETRY_ATTEMPTS - 1) {
+            await delay(300 * Math.pow(2, attempt));
+          }
+        }
+      }
+
+      // All online retries failed -> quietly roll back optimistic UI without scary errors
+      if (optimisticallyToastedDays.length > 0) {
+        unmarkBadgeDaysToasted(uid, optimisticallyToastedDays);
+      }
+      if (store && prevSnap) {
+        store.snapshot = {
+          ...prevSnap,
+          lastEvent: prevSnap.lastEvent,
+        };
+        emitStore(store);
+      }
+
+      return {
+        tracked: false,
+        reason: lastErr instanceof Error ? lastErr.message : 'transaction_failed',
+      };
+    };
+
+    const prevQueue = trackQueuesByUid.get(uid) || Promise.resolve();
+    let result: TrackStreakResult = { tracked: false };
+    const nextQueue = prevQueue
+      .catch(() => {})
+      .then(async () => {
+        result = await run();
+      });
+    trackQueuesByUid.set(uid, nextQueue);
+    await nextQueue;
+    return result;
+  } catch {
+    // Hard guarantee: streak tracking never throws or breaks calling flows
+    return { tracked: false, reason: 'caught_error' };
+  }
+}
+
+// Expose global reference matching BoardlyStreak.track(type, itemId)
+if (typeof window !== 'undefined') {
+  (window as Window & { BoardlyStreak?: { track: typeof trackStreak } }).BoardlyStreak = {
+    track: trackStreak,
+  };
+}

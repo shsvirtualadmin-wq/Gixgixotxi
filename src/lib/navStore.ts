@@ -48,7 +48,7 @@ export function resolveTabIdFromPathname(
   if (p.startsWith('/dashboard/crew') || p.startsWith('/crew')) {
     return 'crew';
   }
-  if (p.startsWith('/dashboard/streaks')) {
+  if (p.startsWith('/dashboard/streak')) {
     return 'streaks';
   }
   if (p.startsWith('/dashboard/messages') || p === '/messages' || p.startsWith('/dashboard/chat')) {

@@ -79,6 +79,9 @@ export function DashboardShell() {
     /^\/(dashboard\/)?messages\/[^/]+/.test(location.pathname) ||
     ((location.pathname === '/dashboard/messages' || location.pathname === '/messages') &&
       Boolean(searchParams.get('uid') || searchParams.get('conversationId')));
+  const isStreakRoute =
+    location.pathname === '/dashboard/streak' ||
+    location.pathname === '/dashboard/streaks';
   const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
 
   useEffect(() => {
@@ -156,20 +159,23 @@ export function DashboardShell() {
   ]);
 
   // Route guard: Logged-out users visiting protected routes are redirected to login with exact return URL
-  if (routeDecision.action === 'redirect_login_clean') {
-    return <Navigate to="/login" replace />;
-  }
-  if (routeDecision.action === 'redirect_public') {
-    return <Navigate to={`${routeDecision.target}${location.search}${location.hash}`} replace />;
-  }
-  if (routeDecision.action === 'redirect_login' || routeDecision.action === 'redirect_verify_email') {
-    const target = buildFullPath(location.pathname, location.search, location.hash);
-    persistPostLoginRedirect(target);
-    const dest =
-      routeDecision.action === 'redirect_verify_email'
-        ? `/verify-email?redirect=${encodeURIComponent(target)}`
-        : buildLoginRedirectUrl(location.pathname, location.search, location.hash);
-    return <Navigate to={dest} replace />;
+  // Exception: /dashboard/streak(s) renders its own dedicated "Log in to start your streak" screen.
+  if (!isStreakRoute) {
+    if (routeDecision.action === 'redirect_login_clean') {
+      return <Navigate to="/login" replace />;
+    }
+    if (routeDecision.action === 'redirect_public') {
+      return <Navigate to={`${routeDecision.target}${location.search}${location.hash}`} replace />;
+    }
+    if (routeDecision.action === 'redirect_login' || routeDecision.action === 'redirect_verify_email') {
+      const target = buildFullPath(location.pathname, location.search, location.hash);
+      persistPostLoginRedirect(target);
+      const dest =
+        routeDecision.action === 'redirect_verify_email'
+          ? `/verify-email?redirect=${encodeURIComponent(target)}`
+          : buildLoginRedirectUrl(location.pathname, location.search, location.hash);
+      return <Navigate to={dest} replace />;
+    }
   }
 
   if (routeDecision.action === 'loading' && !isAuthenticated) {
@@ -185,7 +191,7 @@ export function DashboardShell() {
     );
   }
 
-  const showTopBar = !isProfileRoute && !isCommonsRoute && !isSettingsRoute;
+  const showTopBar = !isProfileRoute && !isCommonsRoute && !isSettingsRoute && !isStreakRoute;
   const hasDockedBottomNav = !isSettingsRoute && !hideBottomNavSpace;
 
   const guestNoticeBanner = isGuest && !guestNoteDismissed && (
@@ -219,7 +225,7 @@ export function DashboardShell() {
   const mainElement = (
     <main
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col ${
-        isSettingsRoute || isCommonsRoute
+        isSettingsRoute || isCommonsRoute || isStreakRoute
           ? 'max-w-none p-0'
           : isProfileRoute
           ? 'max-w-none px-0 pt-0'

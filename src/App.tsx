@@ -421,6 +421,7 @@ function AppInner() {
             <Route path="messages" element={<MessagesPage />} />
             <Route path="messages/:conversationId" element={<MessagesPage />} />
             <Route path="weak-chapters" element={<Navigate to="/dashboard/notifications" replace />} />
+            <Route path="streak" element={<StreaksPage />} />
             <Route path="streaks" element={<StreaksPage />} />
             <Route path="history" element={<ResultsListPage />} />
             <Route path="history/:attemptId" element={<TestResultPage />} />

@@ -1,1263 +1,888 @@
-import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
-import { doc, getDoc, updateDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from '@/lib/firebase';
-import { useAuth } from '@/contexts/AuthContext';
-import { StreaksPageSkeleton } from '@/components/ui/Skeleton';
-import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
-  computeStreakData,
-  fetchUserStreakActivityMap,
-  getLocalStreakActivityMap,
-  mergeStreakActivityMaps,
-  type StreakActivityMap,
-  type StreakComputationResult,
-  type StreakCalendarDay,
-} from '@/services/streakEngine';
-import {
-  ANIME_STREAK_BADGES,
-  AnimeBadgeEmblem,
-  redeemStreakBadge,
-  toggleEquipBadge,
-  type AnimeBadge,
-} from '@/constants/animeBadges';
-import {
-  ArrowLeft,
-  Flame,
-  Share2,
-  Snowflake,
-  Check,
-  Copy,
-  Lock,
+  ChevronLeft,
   ChevronDown,
-  Info,
-  X,
-  AlertCircle,
+  Check,
+  MessageSquare,
+  ListChecks,
+  PenLine,
+  WifiOff,
   RotateCcw,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useSmartBack } from '@/utils/homeUrl';
-import { useLanguage } from '@/contexts/LanguageContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSmartBack, isUserAuthenticated } from '@/utils/homeUrl';
+import { PageMeta } from '@/components/ui/PageMeta';
+import {
+  STREAK_MILESTONES,
+  STREAK_TASKS,
+  addDaysToKey,
+  createEmptyDayDoc,
+  createEmptyState,
+  dayKeyToNoonLocalDate,
+  formatTimeLeftToday,
+  getDeviceTimezone,
+  formatDayKeyInTz,
+  retryUserStreakLoad,
+  subscribeUserStreak,
+  type StreakMilestone,
+  type StreakSnapshot,
+} from '@/services/boardlyStreakService';
 
-interface CachedStreakPayload {
-  streakFreezes: number;
-  freezeActive: boolean;
-  redeemedBadges: string[];
-  equippedBadges: string[];
-  activityMap?: StreakActivityMap;
-  streakData?: StreakComputationResult;
+const FLAME_MATRIX = [
+  '...#...',
+  '..###..',
+  '..###.#',
+  '.######',
+  '#######',
+  '#######',
+  '#######',
+  '.#####.',
+  '..###..',
+] as const;
+
+const WEEKDAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function withTimeoutFallback<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return new Promise<T>((resolve) => {
-    let done = false;
-    const timer = setTimeout(() => {
-      if (!done) {
-        done = true;
-        resolve(fallback);
-      }
-    }, ms);
-    promise
-      .then((val) => {
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          resolve(val);
-        }
-      })
-      .catch(() => {
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          resolve(fallback);
-        }
-      });
-  });
+function formatShortDate(d: Date, opts: Intl.DateTimeFormatOptions): string {
+  try {
+    return d.toLocaleDateString('en', opts);
+  } catch {
+    return '';
+  }
+}
+
+function DotMatrixFlame({
+  lit,
+  hot,
+  animateDots,
+}: {
+  lit: boolean;
+  hot: boolean;
+  animateDots: boolean;
+}) {
+  return (
+    <svg
+      className={`stk-flame${hot ? ' hot' : ''}`}
+      viewBox="0 0 7 9"
+      aria-hidden="true"
+    >
+      {FLAME_MATRIX.map((row, y) =>
+        row.split('').map((ch, x) => {
+          if (ch !== '#') return null;
+          const isInner = y >= 5 && x >= 2 && x <= 4;
+          const fill = lit ? (isInner ? 'var(--stk-amb)' : 'var(--stk-red)') : 'currentColor';
+          const delayMs = (8 - y) * 60 + x * 8;
+          return (
+            <circle
+              key={`${x}-${y}`}
+              cx={x + 0.5}
+              cy={y + 0.5}
+              r={0.38}
+              className={animateDots && lit ? 'stk-fd' : undefined}
+              style={{
+                fill,
+                opacity: lit ? 1 : 0.25,
+                ...(animateDots && lit ? { animationDelay: `${delayMs}ms` } : {}),
+              }}
+            />
+          );
+        })
+      )}
+    </svg>
+  );
+}
+
+function StreakLoadingSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Loading streak">
+      <section className="stk-c stk-hero">
+        <div className="stk-hrow">
+          <div className="stk-skel" style={{ width: 64, height: 82, opacity: 0.22 }} />
+          <div style={{ flex: 1 }}>
+            <div className="stk-skel" style={{ width: 112, height: 72, opacity: 0.22 }} />
+            <div className="stk-skel" style={{ width: 88, height: 16, marginTop: 10, opacity: 0.18 }} />
+          </div>
+        </div>
+        <div className="stk-skel" style={{ width: '82%', height: 18, marginTop: 18, opacity: 0.18 }} />
+        <div className="stk-wk">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div key={i} className="stk-dy">
+              <div className="stk-skel" style={{ width: 12, height: 12, opacity: 0.16 }} />
+              <div className="stk-skel" style={{ width: 38, height: 38, borderRadius: '50%', opacity: 0.2 }} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="stk-c">
+        <div className="stk-skel" style={{ width: 96, height: 20, marginBottom: 14 }} />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="stk-skel" style={{ width: '100%', height: 64, borderRadius: 22, marginTop: i ? 8 : 0 }} />
+        ))}
+      </section>
+
+      <section className="stk-c">
+        <div className="stk-skel" style={{ width: 132, height: 20, marginBottom: 14 }} />
+        <div className="stk-cg">
+          {Array.from({ length: 35 }).map((_, i) => (
+            <div key={i} className="stk-skel" style={{ aspectRatio: '1', borderRadius: 11 }} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 export function StreaksPage() {
-  const { user, profile } = useAuth();
+  const { user, profileLoading, authStatus, isGuest } = useAuth();
   const navigate = useNavigate();
   const handleBack = useSmartBack();
-  const { t, formatNumber } = useLanguage();
 
-  const profileAny = profile as Record<string, unknown> | null;
-  const streakCacheKey = user?.uid ? `streaks:user:${user.uid}` : '';
+  const isSignedInRealUser =
+    isUserAuthenticated(user, profileLoading, authStatus) &&
+    Boolean(user?.uid) &&
+    !isGuest &&
+    !user?.uid?.startsWith('guest_');
 
-  const initialHydration = useMemo(() => {
-    if (!user?.uid) return null;
-    const cached = streakCacheKey
-      ? readSwrCache<CachedStreakPayload>(streakCacheKey, 15 * 60_000)?.data ?? null
-      : null;
-    const localMap = getLocalStreakActivityMap(user.uid);
-    const cachedMap: StreakActivityMap =
-      cached?.activityMap ?? (cached?.streakData?.dayDetails as StreakActivityMap | undefined) ?? {};
-    const mergedMap = mergeStreakActivityMaps(cachedMap, localMap);
+  const initialTz = useMemo(() => getDeviceTimezone(), []);
+  const [snap, setSnap] = useState<StreakSnapshot>(() => ({
+    state: createEmptyState(initialTz),
+    days: {},
+    todayKey: formatDayKeyInTz(new Date(), initialTz),
+    tz: initialTz,
+    loading: true,
+    offline: typeof navigator !== 'undefined' && navigator.onLine === false,
+    error: null,
+    lastEvent: null,
+  }));
 
-    const freezeActiveInit = Boolean(
-      cached?.freezeActive ?? profileAny?.streakFreezeActive ?? false
-    );
-    const streakFreezesInit = Number(
-      cached?.streakFreezes ?? profileAny?.streakFreezes ?? 1
-    );
-    const redeemedInit = Array.isArray(cached?.redeemedBadges)
-      ? cached.redeemedBadges
-      : Array.isArray(profileAny?.redeemedBadges)
-      ? (profileAny.redeemedBadges as string[])
-      : [];
-    const equippedInit = Array.isArray(cached?.equippedBadges)
-      ? cached.equippedBadges
-      : Array.isArray(profileAny?.equippedBadges)
-      ? (profileAny.equippedBadges as string[])
-      : [];
+  const [displayCount, setDisplayCount] = useState<number>(0);
+  const [timeLeftLabel, setTimeLeftLabel] = useState<string>(() => formatTimeLeftToday());
+  const [howOpen, setHowOpen] = useState<boolean>(true);
+  const [entranceDone, setEntranceDone] = useState<boolean>(false);
+  const [popToday, setPopToday] = useState<boolean>(false);
+  const [justUnlockedDay, setJustUnlockedDay] = useState<number | null>(null);
+  const [activeToast, setActiveToast] = useState<StreakMilestone | null>(null);
+  const [toastVisible, setToastVisible] = useState<boolean>(false);
 
-    const computed = computeStreakData(mergedMap, { freezeActive: freezeActiveInit });
-    return {
-      streakFreezes: streakFreezesInit,
-      freezeActive: freezeActiveInit,
-      redeemedBadges: redeemedInit,
-      equippedBadges: equippedInit,
-      activityMap: mergedMap,
-      streakData: computed,
-    };
-  }, [user?.uid, streakCacheKey, profileAny?.streakFreezeActive, profileAny?.streakFreezes, profileAny?.redeemedBadges, profileAny?.equippedBadges]);
+  const heroRef = useRef<HTMLElement | null>(null);
+  const numRef = useRef<HTMLElement | null>(null);
+  const msgRef = useRef<HTMLParagraphElement | null>(null);
+  const msStripRef = useRef<HTMLDivElement | null>(null);
+  const ckRefs = useRef<Record<string, HTMLSpanElement | null>>({});
 
-  // Streak & User State — hydrated synchronously on frame 1 so there is no 8-second skeleton wait
-  const [loading, setLoading] = useState(() => !initialHydration);
-  const [hasError, setHasError] = useState(false);
-  const [streakFreezes, setStreakFreezes] = useState(() => initialHydration?.streakFreezes ?? 1);
-  const [freezeActive, setFreezeActive] = useState(() => initialHydration?.freezeActive ?? false);
-  const [redeemedBadges, setRedeemedBadges] = useState<string[]>(() => initialHydration?.redeemedBadges ?? []);
-  const [equippedBadges, setEquippedBadges] = useState<string[]>(() => initialHydration?.equippedBadges ?? []);
-  const [streakData, setStreakData] = useState<StreakComputationResult | null>(() => initialHydration?.streakData ?? null);
-  const activityMapRef = useRef<StreakActivityMap>(initialHydration?.activityMap ?? {});
-  const lastUidRef = useRef<string | null>(user?.uid ?? null);
+  const lastHandledEventIdRef = useRef<number>(0);
+  const prevMsgRef = useRef<string>('');
+  const countRafRef = useRef<number>(0);
+  const toastTimerRef = useRef<number | null>(null);
+  const popTimerRef = useRef<number | null>(null);
+  const hasCountedInitialRef = useRef<boolean>(false);
 
-  // Keep state immediately hydrated whenever user/local data changes
+  // Subscribe to Firestore streak state + last 35 days (strictly 1 onSnapshot + 1 limit(35) query)
   useEffect(() => {
-    if (!initialHydration || !user?.uid) return;
-    if (lastUidRef.current !== user.uid) {
-      lastUidRef.current = user.uid;
-      activityMapRef.current = initialHydration.activityMap;
+    if (!isSignedInRealUser || !user?.uid) return;
+    hasCountedInitialRef.current = false;
+    setEntranceDone(false);
+    const unsub = subscribeUserStreak(user.uid, (next) => {
+      setSnap(next);
+    });
+    return unsub;
+  }, [isSignedInRealUser, user?.uid]);
+
+  // Keep "Xh YYm left today" live every 30s + on visibility/focus
+  useEffect(() => {
+    const updateClock = () => setTimeLeftLabel(formatTimeLeftToday());
+    updateClock();
+    const id = window.setInterval(updateClock, 30_000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') updateClock();
+    };
+    window.addEventListener('focus', updateClock);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', updateClock);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [snap.todayKey]);
+
+  // Cleanup timers/rAF on unmount
+  useEffect(() => {
+    return () => {
+      if (countRafRef.current) window.cancelAnimationFrame(countRafRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
+    };
+  }, []);
+
+  const todayDoc = snap.days[snap.todayKey] || createEmptyDayDoc();
+  const doneCount = todayDoc.doneCount;
+  const currentStreak = snap.state.current;
+  const bestStreak = Math.max(snap.state.best, currentStreak);
+  const lostStreak = currentStreak === 0 ? snap.state.lostStreak : 0;
+  const isPerfectDay = doneCount === 3;
+
+  // Count-up animation on initial load, instant updates afterwards
+  useEffect(() => {
+    if (snap.loading) return;
+    if (countRafRef.current) window.cancelAnimationFrame(countRafRef.current);
+
+    if (!hasCountedInitialRef.current && !prefersReducedMotion() && currentStreak > 0) {
+      hasCountedInitialRef.current = true;
+      const t0 = performance.now();
+      const target = currentStreak;
+      setDisplayCount(0);
+      const step = (now: number) => {
+        const p = Math.min(1, (now - t0) / 800);
+        const eased = 1 - Math.pow(1 - p, 3);
+        setDisplayCount(Math.round(target * eased));
+        if (p < 1) {
+          countRafRef.current = window.requestAnimationFrame(step);
+        }
+      };
+      countRafRef.current = window.requestAnimationFrame(step);
     } else {
-      activityMapRef.current = mergeStreakActivityMaps(
-        activityMapRef.current,
-        initialHydration.activityMap
-      );
+      hasCountedInitialRef.current = true;
+      setDisplayCount(currentStreak);
     }
-    setStreakFreezes(initialHydration.streakFreezes);
-    setFreezeActive(initialHydration.freezeActive);
-    setRedeemedBadges(initialHydration.redeemedBadges);
-    setEquippedBadges(initialHydration.equippedBadges);
-    setStreakData(
-      computeStreakData(activityMapRef.current, { freezeActive: initialHydration.freezeActive })
-    );
-    setLoading(false);
-  }, [initialHydration, user?.uid]);
+  }, [snap.loading, currentStreak]);
 
-  // Modals & Bottom Sheets
-  const [selectedDay, setSelectedDay] = useState<StreakCalendarDay | null>(null);
-  const [selectedBadge, setSelectedBadge] = useState<AnimeBadge | null>(null);
-  const [freezeConfirmOpen, setFreezeConfirmOpen] = useState(false);
-  const [freezeToggling, setFreezeToggling] = useState(false);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [copiedShare, setCopiedShare] = useState(false);
-  const [howStreaksWorkOpen, setHowStreaksWorkOpen] = useState(false);
-  const [redeemingBadgeId, setRedeemingBadgeId] = useState<string | null>(null);
-  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // Mark entrance animations complete after first loaded render
+  useEffect(() => {
+    if (snap.loading || entranceDone) return;
+    const t = window.setTimeout(() => setEntranceDone(true), 900);
+    return () => window.clearTimeout(t);
+  }, [snap.loading, entranceDone]);
 
-  // Authoritative background/remote reconciliation function (parallel + tight timeouts)
-  const loadStreakData = useCallback(async (background = true) => {
-    if (!user?.uid) return;
-    try {
-      if (!background) {
-        setLoading(true);
-      }
-      setHasError(false);
+  // Burst celebration particles (strictly transform + opacity)
+  const triggerBurst = useCallback((count: number) => {
+    const hero = heroRef.current;
+    const numEl = numRef.current;
+    if (!hero || !numEl || !hero.animate || prefersReducedMotion()) return;
 
-      const isFirebaseUser = Boolean(
-        auth.currentUser && auth.currentUser.uid === user.uid && !user.uid.startsWith('guest_')
-      );
-      const userRef = doc(db, 'users', user.uid);
+    const r = numEl.getBoundingClientRect();
+    const hr = hero.getBoundingClientRect();
+    const cx = r.left - hr.left + r.width / 2;
+    const cy = r.top - hr.top + r.height / 2;
 
-      // 1. Fetch user doc (with 2s timeout) & all activity sources in parallel
-      const [userSnap, remoteActivityMap] = await Promise.all([
-        isFirebaseUser ? withTimeoutFallback(getDoc(userRef), 2000, null) : Promise.resolve(null),
-        fetchUserStreakActivityMap(user.uid),
-      ]);
-
-      const uData: Record<string, unknown> = userSnap?.exists()
-        ? (userSnap.data() as Record<string, unknown>)
-        : profileAny || {};
-
-      const isFreezeActive = Boolean(uData.streakFreezeActive ?? freezeActive);
-      const currentFreezes = Number(uData.streakFreezes ?? streakFreezes ?? 1);
-      const nextRedeemed = Array.isArray(uData.redeemedBadges)
-        ? (uData.redeemedBadges as string[])
-        : redeemedBadges;
-      const nextEquipped = Array.isArray(uData.equippedBadges)
-        ? (uData.equippedBadges as string[])
-        : equippedBadges;
-
-      setStreakFreezes(currentFreezes);
-      setFreezeActive(isFreezeActive);
-      setRedeemedBadges(nextRedeemed);
-      setEquippedBadges(nextEquipped);
-
-      // 2. Merge remote activity with latest local activity so freshly submitted tests always show immediately
-      const latestLocalMap = getLocalStreakActivityMap(user.uid);
-      const mergedMap = mergeStreakActivityMaps(
-        activityMapRef.current,
-        remoteActivityMap,
-        latestLocalMap
-      );
-      activityMapRef.current = mergedMap;
-
-      // 3. Compute authoritative streak data with ONE shared function
-      const computed = computeStreakData(mergedMap, {
-        freezeActive: isFreezeActive,
-      });
-      setStreakData(computed);
-
-      if (streakCacheKey) {
-        writeSwrCache<CachedStreakPayload>(
-          streakCacheKey,
+    for (let i = 0; i < count; i++) {
+      const dot = document.createElement('i');
+      dot.className = 'stk-bp';
+      dot.style.left = `${cx}px`;
+      dot.style.top = `${cy}px`;
+      hero.appendChild(dot);
+      const angle = (i / count) * Math.PI * 2;
+      const dist = 60 + Math.random() * (count > 16 ? 90 : 50);
+      const anim = dot.animate(
+        [
+          { transform: 'translate(0, 0) scale(1)', opacity: 1 },
           {
-            streakFreezes: currentFreezes,
-            freezeActive: isFreezeActive,
-            redeemedBadges: nextRedeemed,
-            equippedBadges: nextEquipped,
-            activityMap: mergedMap,
+            transform: `translate(${Math.cos(angle) * dist}px, ${Math.sin(angle) * dist}px) scale(0.2)`,
+            opacity: 0,
           },
-          true
+        ],
+        { duration: 750, easing: 'cubic-bezier(.2,.7,.3,1)' }
+      );
+      anim.onfinish = () => dot.remove();
+    }
+  }, []);
+
+  const showUnlockToast = useCallback((milestone: StreakMilestone) => {
+    setActiveToast(milestone);
+    setToastVisible(true);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastVisible(false);
+      toastTimerRef.current = null;
+    }, 3400);
+  }, []);
+
+  // React to live track/sync events (animations, bursts, badge unlock toast once)
+  useEffect(() => {
+    const ev = snap.lastEvent;
+    if (!ev || ev.id === lastHandledEventIdRef.current) return;
+    lastHandledEventIdRef.current = ev.id;
+
+    if (ev.taskJustCompleted && !prefersReducedMotion()) {
+      const ck = ckRefs.current[ev.type];
+      if (ck && ck.animate) {
+        ck.animate(
+          [{ transform: 'scale(.6)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }],
+          { duration: 450, easing: 'ease-out' }
         );
       }
+    }
 
-      // 4. Mirror accurate streak to user doc non-blockingly if it diverged
-      if (
-        isFirebaseUser &&
-        userSnap?.exists() &&
-        (uData.streak !== computed.currentStreak || uData.longestStreak !== computed.longestStreak)
-      ) {
-        updateDoc(userRef, {
-          streak: computed.currentStreak,
-          longestStreak: computed.longestStreak,
-          updatedAt: serverTimestamp(),
-        }).catch((err) => {
-          console.warn('[StreaksPage] Non-critical user doc mirror warning:', err);
+    if (ev.dayJustCounted) {
+      setPopToday(true);
+      if (popTimerRef.current !== null) window.clearTimeout(popTimerRef.current);
+      popTimerRef.current = window.setTimeout(() => setPopToday(false), 600);
+    }
+
+    if (ev.streakIncreased) {
+      if (numRef.current && numRef.current.animate && !prefersReducedMotion()) {
+        numRef.current.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], {
+          duration: 380,
+          easing: 'ease-out',
         });
       }
-    } catch (err) {
-      console.error('[StreaksPage] Error loading streak data:', err);
-      if (!background && !streakData) {
-        setHasError(true);
-      }
-    } finally {
-      setLoading(false);
+      triggerBurst(16);
     }
-  }, [user?.uid, streakCacheKey, profileAny, freezeActive, streakFreezes, redeemedBadges, equippedBadges, streakData]);
 
+    if (ev.becamePerfectDay) {
+      triggerBurst(30);
+    }
+
+    if (ev.newlyUnlocked.length > 0) {
+      const latest = ev.newlyUnlocked[ev.newlyUnlocked.length - 1];
+      setJustUnlockedDay(latest.days);
+      showUnlockToast(latest);
+    }
+  }, [snap.lastEvent, showUnlockToast, triggerBurst]);
+
+  // Dynamic hero message (verbatim copy from reference)
+  const heroMessage = useMemo(() => {
+    if (doneCount === 3) return 'Perfect day. All three done, see you tomorrow.';
+    if (doneCount > 0) return 'Today is counted. Finish the other tasks for a perfect day.';
+    if (currentStreak > 0) return `Do one thing today to keep your ${currentStreak}-day streak alive.`;
+    if (lostStreak > 0) return `Your ${lostStreak}-day streak ended. Start a new one today.`;
+    return 'Do one thing today to start your first streak.';
+  }, [doneCount, currentStreak, lostStreak]);
+
+  // Subtle fade-slide when status copy changes
   useEffect(() => {
-    if (!user?.uid) return;
-    void loadStreakData(true);
-    // Run once per authenticated user change (background refresh; instant local UI is already rendered)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (prevMsgRef.current && prevMsgRef.current !== heroMessage) {
+      const el = msgRef.current;
+      if (el && el.animate && !prefersReducedMotion()) {
+        el.animate(
+          [
+            { opacity: 0, transform: 'translateY(6px)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 300 }
+        );
+      }
+    }
+    prevMsgRef.current = heroMessage;
+  }, [heroMessage]);
+
+  // 7-day week strip (6 days ago -> today)
+  const weekDays = useMemo(() => {
+    const list: Array<{
+      ago: number;
+      key: string;
+      date: Date;
+      on: boolean;
+      narrow: string;
+      longName: string;
+    }> = [];
+    for (let k = 6; k >= 0; k--) {
+      const key = addDaysToKey(snap.todayKey, -k);
+      const date = dayKeyToNoonLocalDate(key);
+      const on = (snap.days[key]?.doneCount || 0) > 0;
+      list.push({
+        ago: k,
+        key,
+        date,
+        on,
+        narrow: formatShortDate(date, { weekday: 'narrow' }),
+        longName: formatShortDate(date, { weekday: 'long' }),
+      });
+    }
+    return list;
+  }, [snap.todayKey, snap.days]);
+
+  // 5-week calendar grid (Mon–Sun, 35 cells)
+  const calendarModel = useMemo(() => {
+    const todayDate = dayKeyToNoonLocalDate(snap.todayKey);
+    const dow = (todayDate.getDay() + 6) % 7; // Mon=0..Sun=6
+    const cells: Array<{
+      index: number;
+      ago: number;
+      future: boolean;
+      key: string;
+      level: number;
+      label: string;
+      title: string;
+    }> = [];
+
+    for (let c = 0; c < 35; c++) {
+      const ago = dow + 28 - c;
+      if (ago < 0) {
+        cells.push({
+          index: c,
+          ago,
+          future: true,
+          key: `fu-${c}`,
+          level: 0,
+          label: '',
+          title: '',
+        });
+        continue;
+      }
+      const key = addDaysToKey(snap.todayKey, -ago);
+      const dd = dayKeyToNoonLocalDate(key);
+      const v = snap.days[key]?.doneCount || 0;
+      const level = v >= 3 ? 3 : v;
+      const label =
+        dd.getDate() === 1
+          ? `${formatShortDate(dd, { month: 'short' })} 1`
+          : String(dd.getDate());
+      cells.push({
+        index: c,
+        ago,
+        future: false,
+        key,
+        level,
+        label,
+        title: formatShortDate(dd, { month: 'short', day: 'numeric' }),
+      });
+    }
+
+    const startDate = dayKeyToNoonLocalDate(addDaysToKey(snap.todayKey, -(dow + 28)));
+    const rangeLabel = `${formatShortDate(startDate, { month: 'short', day: 'numeric' })} to ${formatShortDate(
+      todayDate,
+      { month: 'short', day: 'numeric' }
+    )}`;
+
+    return { cells, rangeLabel };
+  }, [snap.todayKey, snap.days]);
+
+  // Milestones computation (unlocked badges come from both state.unlocked & currentStreak)
+  const milestoneModel = useMemo(() => {
+    const unlockedSet = new Set<number>(snap.state.unlocked);
+    for (const m of STREAK_MILESTONES) {
+      if (m.days <= currentStreak) unlockedSet.add(m.days);
+    }
+
+    let prevTarget = 0;
+    let nextTarget: StreakMilestone | null = null;
+    for (const m of STREAK_MILESTONES) {
+      if (m.days <= currentStreak) {
+        prevTarget = m.days;
+      } else {
+        nextTarget = m;
+        break;
+      }
+    }
+
+    const unlockedCount = STREAK_MILESTONES.filter((m) => unlockedSet.has(m.days)).length;
+    const remaining = nextTarget ? Math.max(0, nextTarget.days - currentStreak) : 0;
+    const progressRatio = nextTarget
+      ? Math.max(0, Math.min(1, (currentStreak - prevTarget) / (nextTarget.days - prevTarget)))
+      : 1;
+    const progressText = nextTarget
+      ? `${remaining} ${remaining === 1 ? 'day' : 'days'} to ${nextTarget.name}`
+      : 'Every badge unlocked. Legend.';
+
+    return { unlockedSet, nextTarget, unlockedCount, progressRatio, progressText };
+  }, [snap.state.unlocked, currentStreak]);
+
+  // Auto-scroll milestone strip to newly unlocked or next target card
+  useEffect(() => {
+    if (snap.loading || !msStripRef.current) return;
+    const strip = msStripRef.current;
+    const target =
+      strip.querySelector<HTMLElement>('.stk-mc.unl') ||
+      strip.querySelector<HTMLElement>('.stk-mc.nx') ||
+      strip.querySelector<HTMLElement>('.stk-mc.on:last-of-type');
+    if (target) {
+      strip.scrollTo({
+        left: Math.max(0, target.offsetLeft - 70),
+        behavior: justUnlockedDay && !prefersReducedMotion() ? 'smooth' : 'auto',
+      });
+    }
+  }, [snap.loading, justUnlockedDay]);
+
+  const handleRetry = useCallback(() => {
+    if (user?.uid) {
+      retryUserStreakLoad(user.uid);
+    }
   }, [user?.uid]);
 
-  // Immediately update when a practice test is completed anywhere in the app
-  useEffect(() => {
-    if (!user?.uid) return;
-    const handleStreakUpdated = () => {
-      const latestLocalMap = getLocalStreakActivityMap(user.uid);
-      const mergedMap = mergeStreakActivityMaps(activityMapRef.current, latestLocalMap);
-      activityMapRef.current = mergedMap;
-      const computed = computeStreakData(mergedMap, { freezeActive });
-      setStreakData(computed);
-      void loadStreakData(true);
-    };
-    window.addEventListener('boardly-streak-updated', handleStreakUpdated);
-    window.addEventListener('boardly-d1-attempts-updated', handleStreakUpdated);
-    return () => {
-      window.removeEventListener('boardly-streak-updated', handleStreakUpdated);
-      window.removeEventListener('boardly-d1-attempts-updated', handleStreakUpdated);
-    };
-  }, [user?.uid, freezeActive, loadStreakData]);
+  const renderTaskIcon = (key: 'doubt' | 'mcq' | 'note') => {
+    if (key === 'doubt') return <MessageSquare size={20} strokeWidth={1.8} aria-hidden="true" />;
+    if (key === 'mcq') return <ListChecks size={20} strokeWidth={1.8} aria-hidden="true" />;
+    return <PenLine size={20} strokeWidth={1.8} aria-hidden="true" />;
+  };
 
-  // Current streak values
-  const currentStreak = streakData?.currentStreak ?? 0;
-  const longestStreak = streakData?.longestStreak ?? 0;
-  const isTodayDone = streakData?.todayStatus.isDone ?? false;
-
-  // Next milestone badge calculation
-  const nextBadge = useMemo(() => {
+  // Logged-out view ("Log in to start your streak")
+  if (!profileLoading && !isSignedInRealUser) {
     return (
-      ANIME_STREAK_BADGES.find((b) => b.days > currentStreak) ||
-      ANIME_STREAK_BADGES[ANIME_STREAK_BADGES.length - 1]
-    );
-  }, [currentStreak]);
-
-  const daysToNextBadge = Math.max(0, nextBadge.days - currentStreak);
-  const nextBadgeProgress = Math.min(
-    100,
-    Math.max(0, Math.round((currentStreak / nextBadge.days) * 100))
-  );
-
-  // Toggle freeze handler
-  const handleConfirmFreezeToggle = async () => {
-    if (!user) return;
-    const nextActive = !freezeActive;
-    const nextFreezes = nextActive ? Math.max(0, streakFreezes - 1) : streakFreezes + 1;
-
-    try {
-      setFreezeToggling(true);
-      const userRef = doc(db, 'users', user.uid);
-      const updates = {
-        streakFreezeActive: nextActive,
-        streakFreezes: nextFreezes,
-        updatedAt: serverTimestamp(),
-      };
-
-      try {
-        await updateDoc(userRef, updates);
-      } catch (_updateErr) {
-        // Fallback to setDoc with merge if document is new or needs initial fields
-        await setDoc(userRef, { uid: user.uid, ...updates }, { merge: true });
-      }
-
-      setFreezeActive(nextActive);
-      setStreakFreezes(nextFreezes);
-      setFreezeConfirmOpen(false);
-
-      // Recompute streak with new freeze state
-      if (streakData) {
-        const recomputed = computeStreakData(streakData.dayDetails, {
-          freezeActive: nextActive,
-        });
-        setStreakData(recomputed);
-      }
-
-      setNotification({
-        type: 'success',
-        message: nextActive ? t('streaks.freezeActivatedMsg') : t('streaks.freezeDeactivatedMsg'),
-      });
-      setTimeout(() => setNotification(null), 4000);
-    } catch (err) {
-      console.warn('[StreaksPage] Notice toggling streak freeze in Firestore, applying local state:', err);
-      // Optimistic fallback state update so user is not blocked
-      setFreezeActive(nextActive);
-      setStreakFreezes(nextFreezes);
-      setFreezeConfirmOpen(false);
-      if (streakData) {
-        const recomputed = computeStreakData(streakData.dayDetails, {
-          freezeActive: nextActive,
-        });
-        setStreakData(recomputed);
-      }
-      setNotification({
-        type: 'success',
-        message: nextActive ? t('streaks.freezeActivatedShort') : t('streaks.freezeDeactivatedMsg'),
-      });
-      setTimeout(() => setNotification(null), 4000);
-    } finally {
-      setFreezeToggling(false);
-    }
-  };
-
-  // Badge redeem / equip handlers
-  const handleRedeemBadge = async (badge: AnimeBadge) => {
-    if (!user || currentStreak < badge.days || redeemedBadges.includes(badge.id)) return;
-    try {
-      setRedeemingBadgeId(badge.id);
-      await redeemStreakBadge(user.uid, badge.id);
-      setRedeemedBadges((prev) => [...prev, badge.id]);
-      setNotification({ type: 'success', message: t('streaks.badgeUnlockedToast', { name: badge.name }) });
-      setTimeout(() => setNotification(null), 4000);
-    } catch (err: unknown) {
-      setNotification({ type: 'error', message: (err as Error).message || t('streaks.badgeRedeemFailed') });
-      setTimeout(() => setNotification(null), 4000);
-    } finally {
-      setRedeemingBadgeId(null);
-    }
-  };
-
-  const handleToggleEquip = async (badgeId: string) => {
-    if (!user || !redeemedBadges.includes(badgeId)) return;
-    try {
-      const updated = await toggleEquipBadge(user.uid, badgeId, equippedBadges);
-      setEquippedBadges(updated);
-      setNotification({ type: 'success', message: t('streaks.badgeUpdatedToast') });
-      setTimeout(() => setNotification(null), 4000);
-    } catch (err: unknown) {
-      setNotification({ type: 'error', message: (err as Error).message || t('streaks.badgeUpdateFailed') });
-      setTimeout(() => setNotification(null), 4000);
-    }
-  };
-
-  // Share handlers
-  const handleCopyShare = () => {
-    const text = t('streaks.shareCopyText', { count: currentStreak });
-    navigator.clipboard.writeText(text);
-    setCopiedShare(true);
-    setTimeout(() => setCopiedShare(false), 2000);
-  };
-
-  const handleWhatsAppShare = () => {
-    const text = encodeURIComponent(t('streaks.shareWhatsappText', { count: currentStreak }));
-    window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
-  };
-
-  if (loading && !streakData) {
-    return (
-      <div className="w-full max-w-xl mx-auto px-4 py-6 antialiased pb-12 rs-body text-[var(--rs-text)]">
-        <StreaksPageSkeleton />
-      </div>
-    );
-  }
-
-  // Error State with Retry
-  if (hasError || !streakData) {
-    return (
-      <div className="w-full max-w-xl mx-auto px-4 py-12 flex flex-col items-center text-center gap-4 antialiased pb-12 rs-body text-[var(--rs-text)]">
-        <div className="w-14 h-14 rounded-full bg-[var(--rs-red)]/15 text-[var(--rs-red-text)] flex items-center justify-center">
-          <AlertCircle size={28} />
-        </div>
-        <h2 className="rs-doto text-xl text-[var(--rs-text)]">{t('streaks.loadErrorTitle')}</h2>
-        <p className="rs-body text-sm text-[var(--rs-muted)] max-w-xs">
-          {t('streaks.loadErrorDesc')}
-        </p>
-        <button
-          type="button"
-          onClick={() => void loadStreakData(false)}
-          className="rs-glass-btn rs-glass-btn--red inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-bold min-h-[44px]"
-        >
-          <RotateCcw size={16} />
-          <span>{t('common.retry')}</span>
-        </button>
-      </div>
-    );
-  }
-
-  const ringRadius = 74;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-
-  return (
-    <div
-      className="w-full max-w-xl mx-auto px-4 pt-6 pb-12 flex flex-col gap-5 antialiased select-none rs-body text-[var(--rs-text)]"
-    >
-      {/* ── 1. Top of Page ──────────────────────────────────────────────── */}
-      <div className="flex items-start gap-3.5">
-        <button
-          type="button"
-          onClick={handleBack}
-          aria-label={t('common.back')}
-          className="rs-glass-btn w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 mt-0.5"
-        >
-          <ArrowLeft size={18} className="rtl-mirror" />
-        </button>
-        <div className="flex-1 min-w-0 text-start">
-          <h1 className="rs-doto text-2xl sm:text-[28px] text-[var(--rs-text)]">
-            {t('streaks.title')}
-          </h1>
-          <p className="rs-body text-xs sm:text-sm text-[var(--rs-muted)] mt-0.5">
-            {t('streaks.subtitle')}
-          </p>
-        </div>
-      </div>
-
-      {/* ── Notification Banner ────────────────────────────────────────── */}
-      {notification && (
-        <div
-          className={`w-full p-3.5 rounded-[20px] border text-xs sm:text-sm font-medium flex items-center justify-between gap-3 ${
-            notification.type === 'success'
-              ? 'bg-[var(--rs-green)]/12 border-[var(--rs-green)]/30 text-[var(--rs-green)]'
-              : 'bg-[var(--rs-red)]/12 border-[var(--rs-red)]/30 text-[var(--rs-red-text)]'
-          }`}
-        >
-          <span>{notification.message}</span>
-          <button
-            type="button"
-            onClick={() => setNotification(null)}
-            className="p-1 hover:opacity-75 transition-opacity cursor-pointer shrink-0"
-            aria-label={t('common.dismiss')}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* ── 2. Main Streak Card (28px radius, centered, 170px ring) ─────── */}
-      <div className="rs-card rs-card--28 w-full flex flex-col items-center text-center gap-5 relative overflow-hidden">
-        {/* 170px Circular Progress Ring (12px stroke, faint track, red progress with round caps) */}
-        <div className="relative flex items-center justify-center w-[170px] h-[170px]">
-          <svg
-            width={170}
-            height={170}
-            viewBox="0 0 170 170"
-            className="transform -rotate-90 select-none"
-          >
-            {/* Faint Track Circle */}
-            <circle
-              cx={85}
-              cy={85}
-              r={ringRadius}
-              fill="transparent"
-              stroke="var(--rs-line)"
-              strokeWidth={12}
-            />
-            {/* Solid Red Progress Stroke */}
-            <circle
-              cx={85}
-              cy={85}
-              r={ringRadius}
-              fill="transparent"
-              stroke="var(--rs-red)"
-              strokeWidth={12}
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={ringCircumference * (1 - nextBadgeProgress / 100)}
-              strokeLinecap="round"
-            />
-          </svg>
-
-          {/* Centered Big Streak Number in Doto (48px) with "day streak" under it */}
-          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="rs-doto tabular-nums ltr-nums text-[48px] leading-none text-[var(--rs-text)]">
-              {formatNumber(currentStreak)}
-            </span>
-            <span className="rs-body text-xs font-medium text-[var(--rs-muted)] mt-1.5">
-              {t('streaks.dayStreak')}
-            </span>
-          </div>
-
-          {/* Small Round Red-Tinted Flame Badge at Top Right of Ring */}
-          <div
-            className="absolute top-1 end-1 w-9 h-9 rounded-full flex items-center justify-center pointer-events-none"
-            style={{
-              backgroundColor: 'color-mix(in srgb, var(--rs-red) 16%, var(--rs-card2))',
-              boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--rs-red) 36%, var(--rs-line))',
-              color: 'var(--rs-red-text)',
-            }}
-          >
-            <Flame size={18} className="fill-current" />
-          </div>
-        </div>
-
-        {/* Milestone Days Left (bold) & Longest Streak (muted) */}
-        <div className="flex flex-col items-center gap-1">
-          <span className="rs-body text-sm font-bold text-[var(--rs-text)]">
-            {daysToNextBadge > 0
-              ? t('streaks.daysToMilestone', { count: formatNumber(daysToNextBadge), name: nextBadge.name })
-              : t('streaks.milestoneReachedName', { name: nextBadge.name })}
-          </span>
-          {longestStreak > 0 && (
-            <span className="rs-body text-xs text-[var(--rs-muted)] tabular-nums">
-              {t('streaks.longestDays', { count: formatNumber(longestStreak) })}
-            </span>
-          )}
-        </div>
-
-        {/* Status Banner: rounded pill-shaped row in card2 with a small orange dot */}
-        <div
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-full rs-body text-xs font-medium text-[var(--rs-text)]"
-          style={{
-            backgroundColor: 'var(--rs-card2)',
-            boxShadow: 'inset 0 0 0 1px var(--rs-line)',
-          }}
-        >
-          {isTodayDone ? (
-            <>
-              <Check size={15} className="text-[var(--rs-green)] shrink-0 stroke-[2.5]" />
-              <span>{t('streaks.todayDone')}</span>
-            </>
-          ) : (
-            <>
-              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
-              <span>{t('streaks.practiceTodayReminder')}</span>
-            </>
-          )}
-        </div>
-
-        {/* Main Button "Practice Now to Lock Streak" as a full-width red glass pill */}
-        {!isTodayDone ? (
-          <button
-            type="button"
-            onClick={() => navigate('/dashboard/practice')}
-            className="rs-glass-btn rs-glass-btn--red w-full h-12 text-sm font-bold flex items-center justify-center min-h-[48px]"
-          >
-            {t('streaks.practiceToLockCta')}
-          </button>
-        ) : (
-          <p className="rs-body text-xs sm:text-sm font-medium text-[var(--rs-muted)]">
-            {t('streaks.comeBackTomorrow')}
-          </p>
-        )}
-      </div>
-
-      {/* ── 3. Action Buttons Row (Share Streak & Freeze Active) ─────────── */}
-      <div className="grid grid-cols-2 gap-3 w-full">
-        {/* Share Streak: glass pill button */}
-        <button
-          type="button"
-          onClick={() => setShareModalOpen(true)}
-          className="rs-glass-btn h-12 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 min-h-[44px] px-4"
-        >
-          <Share2 size={16} className="shrink-0" />
-          <span>{t('streaks.shareStreak')}</span>
-        </button>
-
-        {/* Freeze Active: blue-tinted glass pill button with a snowflake icon */}
-        <button
-          type="button"
-          disabled={streakFreezes <= 0 && !freezeActive}
-          onClick={() => setFreezeConfirmOpen(true)}
-          className="rs-glass-btn rs-glass-btn--blue h-12 text-xs sm:text-sm font-bold flex items-center justify-center gap-2 min-h-[44px] px-4"
-        >
-          <Snowflake size={16} className="shrink-0" />
-          <span>
-            {freezeActive
-              ? t('streaks.freezeActive')
-              : streakFreezes > 0
-              ? t('streaks.freezeLeft', { count: formatNumber(streakFreezes) })
-              : t('streaks.noFreezeLeft')}
-          </span>
-        </button>
-      </div>
-
-      {/* ── 4. "This week" Card (seven 44px rounded-square day cells, radius 14px) ── */}
-      <div className="rs-card rs-card--28 w-full flex flex-col gap-3.5">
-        <h3 className="rs-doto text-base text-[var(--rs-text)] text-start">{t('streaks.thisWeek')}</h3>
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2 items-center justify-items-center">
-          {streakData.thisWeek.map((day) => {
-            const cellClass = day.isPracticed
-              ? 'rs-day-cell--practiced'
-              : day.isFrozen
-              ? 'rs-day-cell--frozen'
-              : day.isToday
-              ? 'rs-day-cell--today'
-              : day.isFuture
-              ? 'rs-day-cell--future'
-              : 'rs-day-cell--missed';
-
-            return (
-              <div key={day.date} className="flex flex-col items-center gap-1.5">
-                <div
-                  className={`rs-day-cell ${cellClass}`}
-                  title={`${day.date}: ${
-                    day.isPracticed
-                      ? 'Practiced'
-                      : day.isFrozen
-                      ? 'Streak Freeze'
-                      : day.isToday
-                      ? 'Today (Pending)'
-                      : day.isFuture
-                      ? 'Upcoming'
-                      : 'Missed'
-                  }`}
-                >
-                  {day.isPracticed ? (
-                    <Check size={16} className="stroke-[3]" />
-                  ) : day.isFrozen ? (
-                    <Snowflake size={15} />
-                  ) : (
-                    <span>{day.dayNum}</span>
-                  )}
-                </div>
-                <span
-                  className={`rs-body text-xs ${
-                    day.isToday
-                      ? 'font-bold text-[var(--rs-text)]'
-                      : day.isFuture
-                      ? 'text-[var(--rs-muted)] opacity-45'
-                      : 'text-[var(--rs-muted)]'
-                  }`}
-                >
-                  {day.weekdayInitial}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ── 5. "Last 4 weeks" Card ───────────────────────────────────────── */}
-      <div className="rs-card rs-card--28 w-full flex flex-col gap-4">
-        <div className="flex flex-col text-start">
-          <h3 className="rs-doto text-base sm:text-lg text-[var(--rs-text)]">{t('streaks.last4Weeks')}</h3>
-          <p className="rs-body text-xs text-[var(--rs-muted)]">{t('streaks.pktTimezone')}</p>
-        </div>
-
-        {/* 7-Column Grid: Weekday Headers across top */}
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2 text-center">
-            {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((initial, i) => (
-              <span key={i} className="rs-body text-xs font-bold text-[var(--rs-muted)] py-1">
-                {initial}
-              </span>
-            ))}
-          </div>
-
-          {/* Month Label indicator above first row */}
-          {streakData.last28Days[0]?.monthLabel && (
-            <div className="rs-body text-[11px] font-bold text-[var(--rs-muted)] px-1 pt-0.5 text-start">
-              {streakData.last28Days[0].monthLong}
-            </div>
-          )}
-
-          {/* 7-Column Grid of Day Cells (radius 14px) */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2 justify-items-center">
-            {streakData.last28Days.map((day) => {
-              const cellClass = day.isPracticed
-                ? 'rs-day-cell--practiced'
-                : day.isFrozen
-                ? 'rs-day-cell--frozen'
-                : day.isToday
-                ? 'rs-day-cell--today'
-                : day.isFuture
-                ? 'rs-day-cell--future'
-                : 'rs-day-cell--missed';
-
-              return (
-                <button
-                  type="button"
-                  key={day.date}
-                  onClick={() => setSelectedDay(day)}
-                  className={`rs-day-cell w-full max-w-[44px] ${cellClass} cursor-pointer`}
-                  aria-label={`${day.date}: ${day.isPracticed ? t('streaks.legendPracticed') : t('streaks.noPractice')}`}
-                >
-                  {day.monthLabel && day.date !== streakData.last28Days[0]?.date && (
-                    <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1 text-[9px] font-bold rounded bg-[var(--rs-card)] text-[var(--rs-text)] border border-[var(--rs-line)]">
-                      {day.monthLabel}
-                    </span>
-                  )}
-                  {day.isFrozen ? <Snowflake size={14} /> : day.dayNum}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Legend Row separated by a thin top line */}
-        <div
-          className="flex items-center justify-between flex-wrap gap-3 pt-3 rs-body text-xs text-[var(--rs-muted)]"
-          style={{ borderTop: '1px solid var(--rs-line)' }}
-        >
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-[4px] bg-[var(--rs-red)]" />
-            <span>{t('streaks.legendPracticed')}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span
-              className="w-3 h-3 rounded-[4px] flex items-center justify-center text-[var(--rs-blue)] text-[9px]"
-              style={{
-                backgroundColor: 'color-mix(in srgb, var(--rs-blue) 18%, var(--rs-card2))',
-                border: '1px solid var(--rs-blue)',
-              }}
+      <div className="stk-root">
+        <PageMeta
+          title="Boardly Streak"
+          description="Track your daily Boardly study streak across doubts, MCQs, and shared notes."
+          noindex={true}
+        />
+        <main className="stk-wrap">
+          <header className="stk-hd">
+            <button
+              className="stk-rb"
+              type="button"
+              aria-label="Back"
+              onClick={handleBack}
             >
-              ❄
-            </span>
-            <span>{t('streaks.legendFreezeUsed')}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-[4px] bg-[var(--rs-card2)] border border-dashed border-[var(--rs-red)]" />
-            <span>{t('streaks.legendToday')}</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span
-              className="w-3 h-3 rounded-[4px] bg-[var(--rs-card2)]"
-              style={{ border: '1px solid var(--rs-line)' }}
-            />
-            <span>{t('streaks.legendMissed')}</span>
-          </div>
-        </div>
-      </div>
+              <ChevronLeft size={22} strokeWidth={1.8} aria-hidden="true" />
+            </button>
+            <div>
+              <div className="stk-eb">
+                <span className="stk-dt" aria-hidden="true" />
+                BOARDLY
+              </div>
+              <h1 className="stk-d">Streak</h1>
+            </div>
+          </header>
 
-      {/* ── 6. Badges and Rewards ("Streak badges") ───────────────────────── */}
-      <div className="w-full flex flex-col gap-4">
-        {/* Section Header */}
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 text-start">
-          <div>
-            <h2 className="rs-doto text-lg sm:text-xl text-[var(--rs-text)]">{t('streaks.badgesTitle')}</h2>
-            <p className="rs-body text-xs sm:text-sm text-[var(--rs-muted)] mt-0.5">
-              {t('streaks.badgesSubtitle')}
+          <section className="stk-c stk-auth-card" aria-label="Log in to start your streak">
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <DotMatrixFlame lit={true} hot={false} animateDots={true} />
+            </div>
+            <h2 className="stk-d">Log in to start your streak</h2>
+            <p>
+              Keep a daily study rhythm by answering doubts, solving 5 MCQs, or sharing a note in Commons.
             </p>
-          </div>
-          <span className="rs-doto text-xs sm:text-sm text-[var(--rs-muted)] shrink-0 self-start sm:self-auto">
-            {t('streaks.equippedCount', { count: formatNumber(equippedBadges.length), max: formatNumber(3) })}
-          </span>
-        </div>
-
-        {/* Highlighted NEXT Badge Card */}
-        {nextBadge && (
-          <div
-            onClick={() => setSelectedBadge(nextBadge)}
-            className="w-full rs-card rs-card--28 p-4 sm:p-5 flex flex-col gap-4 cursor-pointer transition-colors"
-          >
-            <div className="flex items-center gap-4">
-              <AnimeBadgeEmblem
-                badge={nextBadge}
-                isUnlocked={currentStreak >= nextBadge.days}
-                size={72}
-              />
-              <div className="flex-1 min-w-0 text-start">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="rs-doto text-base text-[var(--rs-text)] truncate">
-                    {nextBadge.name}
-                  </h3>
-                  <span className="rs-doto text-xs text-[var(--rs-muted)] shrink-0">
-                    {t('streaks.daysCount', { count: formatNumber(nextBadge.days) })}
-                  </span>
-                </div>
-                <p className="rs-body text-xs text-[var(--rs-muted)] mt-1 line-clamp-1">
-                  {t('streaks.rewardPrefix', { title: nextBadge.rewardTitle })}
-                </p>
-              </div>
-            </div>
-
-            {/* Full-width thin red progress bar */}
-            <div className="flex flex-col gap-1.5">
-              <div className="w-full h-1.5 rounded-full bg-[var(--rs-card2)] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[var(--rs-red)] transition-all duration-500"
-                  style={{ width: `${nextBadgeProgress}%` }}
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-[var(--rs-muted)] rs-body">
-                <span>
-                  {daysToNextBadge > 0
-                    ? t('streaks.moreDaysToUnlock', { count: formatNumber(daysToNextBadge) })
-                    : t('streaks.milestoneReached')}
-                </span>
-                <span className="tabular-nums ltr-nums font-bold">{nextBadgeProgress}%</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Compact 2-Column Grid of All Badges */}
-        <div className="grid grid-cols-2 gap-3">
-          {ANIME_STREAK_BADGES.map((b) => {
-            const isEarned = currentStreak >= b.days || redeemedBadges.includes(b.id);
-            const isEquipped = equippedBadges.includes(b.id);
-
-            return (
-              <div
-                key={b.id}
-                onClick={() => setSelectedBadge(b)}
-                className={`rs-card rs-card--24 p-4 transition-all flex flex-col justify-between gap-3 cursor-pointer ${
-                  isEquipped
-                    ? 'ring-1 ring-[var(--rs-red)]'
-                    : isEarned
-                    ? ''
-                    : 'opacity-75'
-                }`}
-              >
-                {/* Badge Emblem & Tier Pill */}
-                <div className="flex items-start justify-between gap-2">
-                  <AnimeBadgeEmblem badge={b} isUnlocked={isEarned} size={56} />
-                  <span className="rs-chip shrink-0">
-                    {b.tierName}
-                  </span>
-                </div>
-
-                {/* Name & Days */}
-                <div className="flex flex-col min-w-0 text-start">
-                  <h4 className="rs-doto text-xs sm:text-sm text-[var(--rs-text)] truncate">
-                    {b.name}
-                  </h4>
-                  <span className="rs-doto text-[11px] text-[var(--rs-muted)] mt-0.5">
-                    {t('streaks.daysCount', { count: formatNumber(b.days) })}
-                  </span>
-                </div>
-
-                {/* State: Equip / Equipped button or Lock icon */}
-                <div
-                  className="pt-2.5 flex items-center justify-between"
-                  style={{ borderTop: '1px solid var(--rs-line)' }}
-                >
-                  {isEarned ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (!redeemedBadges.includes(b.id)) {
-                          handleRedeemBadge(b);
-                        } else {
-                          handleToggleEquip(b.id);
-                        }
-                      }}
-                      className={`w-full py-1.5 px-3 text-xs font-bold flex items-center justify-center min-h-[36px] rs-glass-btn ${
-                        isEquipped ? 'rs-glass-btn--red' : ''
-                      }`}
-                    >
-                      {isEquipped
-                        ? t('locker.equipped')
-                        : redeemedBadges.includes(b.id)
-                        ? t('locker.equip')
-                        : redeemingBadgeId === b.id
-                        ? t('streaks.unlocking')
-                        : t('streaks.unlock')}
-                    </button>
-                  ) : (
-                    <div className="flex items-center gap-1.5 text-xs text-[var(--rs-muted)] rs-body py-1">
-                      <Lock size={13} />
-                      <span>{t('streaks.locked')}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ── 7. How Streaks Work Accordion ───────────────────────────────── */}
-      <div className="w-full rs-card rs-card--28 p-0 overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setHowStreaksWorkOpen((prev) => !prev)}
-          className="w-full p-4 sm:p-5 flex items-center justify-between text-start transition-colors cursor-pointer min-h-[48px]"
-          aria-expanded={howStreaksWorkOpen}
-        >
-          <div className="flex items-center gap-2.5">
-            <Info size={18} className="text-[var(--rs-red-text)] shrink-0" />
-            <h3 className="rs-doto text-sm sm:text-base text-[var(--rs-text)]">
-              {t('streaks.howItWorksTitle')}
-            </h3>
-          </div>
-          <ChevronDown
-            size={18}
-            className={`text-[var(--rs-muted)] transition-transform duration-200 ${
-              howStreaksWorkOpen ? 'rotate-180' : ''
-            }`}
-          />
-        </button>
-
-        {howStreaksWorkOpen && (
-          <div
-            className="px-5 pb-5 pt-3 text-xs sm:text-sm text-[var(--rs-muted)] rs-body flex flex-col gap-2.5 leading-relaxed text-start"
-            style={{ borderTop: '1px solid var(--rs-line)' }}
-          >
-            <p>• {t('streaks.howRule1')}</p>
-            <p>• {t('streaks.howRule2')}</p>
-            <p>• {t('streaks.howRule3')}</p>
-          </div>
-        )}
-      </div>
-
-      {/* ── Day Details Bottom Sheet ────────────────────────────────────── */}
-      {selectedDay && (
-        <div
-          className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-black/60 backdrop-blur-md animate-in fade-in duration-150"
-          onClick={() => setSelectedDay(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-t-[28px] sm:rounded-[28px] rs-card rs-card--28 p-6 pb-[calc(24px+env(safe-area-inset-bottom,0px))] flex flex-col gap-4 max-h-[85vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              className="flex items-center justify-between pb-3"
-              style={{ borderBottom: '1px solid var(--rs-line)' }}
-            >
-              <div className="text-start">
-                <span className="text-xs text-[var(--rs-muted)] rs-body">
-                  {selectedDay.weekday} · PKT
-                </span>
-                <h3 className="rs-doto text-base sm:text-lg text-[var(--rs-text)]">
-                  {selectedDay.month} {selectedDay.dayNum}, {selectedDay.date.slice(0, 4)}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedDay(null)}
-                aria-label={t('common.close')}
-                className="w-8 h-8 rs-glass-btn flex items-center justify-center text-[var(--rs-text)] cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2.5 py-1 text-sm rs-body">
-              <div className="flex justify-between items-center">
-                <span className="text-[var(--rs-muted)]">{t('streaks.status')}</span>
-                <span
-                  className={`font-bold ${
-                    selectedDay.isPracticed
-                      ? 'text-[var(--rs-green)]'
-                      : selectedDay.isFrozen
-                      ? 'text-[var(--rs-blue)]'
-                      : selectedDay.isToday
-                      ? 'text-[var(--rs-gold)]'
-                      : 'text-[var(--rs-muted)]'
-                  }`}
-                >
-                  {selectedDay.isPracticed
-                    ? t('streaks.legendPracticed')
-                    : selectedDay.isFrozen
-                    ? t('streaks.freezeUsedStatus')
-                    : selectedDay.isToday
-                    ? t('streaks.practicePending')
-                    : selectedDay.isFuture
-                    ? t('streaks.upcomingDay')
-                    : t('streaks.noPractice')}
-                </span>
-              </div>
-              {selectedDay.isPracticed && (
-                <>
-                  <div className="flex justify-between items-center">
-                    <span className="text-[var(--rs-muted)]">{t('streaks.mcqsSolved')}</span>
-                    <span className="rs-doto ltr-nums text-[var(--rs-text)]">
-                      {formatNumber(selectedDay.mcqsSolved)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-[var(--rs-muted)]">{t('streaks.practiceSessions')}</span>
-                    <span className="rs-doto ltr-nums text-[var(--rs-text)]">
-                      {formatNumber(selectedDay.sessionCount)}
-                    </span>
-                  </div>
-                </>
-              )}
-            </div>
-
-            {selectedDay.isToday && !isTodayDone && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDay(null);
-                  navigate('/dashboard/practice');
-                }}
-                className="w-full h-11 rs-glass-btn rs-glass-btn--red font-bold text-sm flex items-center justify-center cursor-pointer min-h-[44px]"
-              >
-                {t('streaks.practiceNow')}
-              </button>
-            )}
-
             <button
               type="button"
-              onClick={() => setSelectedDay(null)}
-              className="w-full h-10 rs-glass-btn text-[var(--rs-text)] font-bold text-xs sm:text-sm flex items-center justify-center cursor-pointer min-h-[44px]"
+              className="stk-cta-btn"
+              onClick={() => navigate('/login?redirect=/dashboard/streak')}
             >
-              {t('common.close')}
+              Log in
+            </button>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  const animateEntrance = !entranceDone && !prefersReducedMotion();
+
+  const toastPortal =
+    typeof document !== 'undefined' && activeToast
+      ? createPortal(
+          <div
+            className={`stk-toast${toastVisible ? ' on' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            <span
+              className="stk-mb stk-d stk-raise"
+              style={{ '--c': activeToast.color } as React.CSSProperties}
+            >
+              {activeToast.days}
+            </span>
+            <span>
+              <b>{activeToast.name}</b>
+              <small>Badge unlocked</small>
+            </span>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <div className="stk-root">
+      <PageMeta
+        title="Boardly Streak"
+        description="Track your daily Boardly study streak across doubts, MCQs, and shared notes."
+        noindex={true}
+      />
+
+      <main className="stk-wrap">
+        <header className="stk-hd">
+          <button
+            className="stk-rb"
+            type="button"
+            aria-label="Back"
+            onClick={handleBack}
+          >
+            <ChevronLeft size={22} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <div>
+            <div className="stk-eb">
+              <span className="stk-dt" aria-hidden="true" />
+              BOARDLY
+            </div>
+            <h1 className="stk-d">Streak</h1>
+          </div>
+        </header>
+
+        {snap.offline && (
+          <div className="stk-status-bar" role="status">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <WifiOff size={16} strokeWidth={2} aria-hidden="true" />
+              <span>Offline — activity will sync when you&apos;re back online</span>
+            </span>
+          </div>
+        )}
+
+        {snap.error && (
+          <div className="stk-status-bar is-error" role="alert">
+            <span>{snap.error}</span>
+            <button type="button" className="stk-cta-btn" onClick={handleRetry}>
+              <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>Retry</span>
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ── Badge Details Bottom Sheet ──────────────────────────────────── */}
-      {selectedBadge && (
-        <div
-          className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-black/60 backdrop-blur-md animate-in fade-in duration-150"
-          onClick={() => setSelectedBadge(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-t-[28px] sm:rounded-[28px] rs-card rs-card--28 p-6 pb-[calc(24px+env(safe-area-inset-bottom,0px))] flex flex-col items-center text-center gap-4 max-h-[85vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-full flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedBadge(null)}
-                aria-label={t('common.close')}
-                className="w-8 h-8 rs-glass-btn flex items-center justify-center text-[var(--rs-text)] cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            <AnimeBadgeEmblem
-              badge={selectedBadge}
-              isUnlocked={currentStreak >= selectedBadge.days || redeemedBadges.includes(selectedBadge.id)}
-              size={80}
-            />
-
-            <div className="flex flex-col items-center gap-1">
-              <span className="rs-chip">
-                {selectedBadge.tierName} · {t('streaks.daysCount', { count: formatNumber(selectedBadge.days) })}
-              </span>
-              <h3 className="rs-doto text-lg text-[var(--rs-text)] mt-1">
-                {selectedBadge.name}
-              </h3>
-              <p className="rs-body text-xs text-[var(--rs-muted)] leading-relaxed mt-1 max-w-xs">
-                {selectedBadge.lore}
-              </p>
-            </div>
-
-            {/* Reward Box */}
-            <div className="w-full p-3.5 rs-card2-row text-start flex flex-col gap-1">
-              <span className="rs-body text-[11px] font-bold text-[var(--rs-muted)]">
-                {t('streaks.customizationReward')}
-              </span>
-              <span className="rs-body text-xs font-bold text-[var(--rs-text)]">
-                {selectedBadge.rewardTitle}
-              </span>
-              <p className="rs-body text-xs text-[var(--rs-muted)]">
-                {selectedBadge.rewardDesc}
-              </p>
-            </div>
-
-            {/* Action / Progress */}
-            {currentStreak >= selectedBadge.days || redeemedBadges.includes(selectedBadge.id) ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!redeemedBadges.includes(selectedBadge.id)) {
-                    handleRedeemBadge(selectedBadge);
-                  } else {
-                    handleToggleEquip(selectedBadge.id);
-                  }
-                }}
-                className={`w-full h-11 font-bold text-sm flex items-center justify-center cursor-pointer min-h-[44px] rs-glass-btn ${
-                  equippedBadges.includes(selectedBadge.id) ? 'rs-glass-btn--red' : ''
-                }`}
-              >
-                {equippedBadges.includes(selectedBadge.id)
-                  ? t('streaks.equippedTapUnequip')
-                  : redeemedBadges.includes(selectedBadge.id)
-                  ? t('streaks.equipToProfile')
-                  : t('streaks.unlockBadge')}
-              </button>
-            ) : (
-              <div className="w-full flex flex-col gap-1 text-center">
-                <div className="w-full h-1.5 rounded-full bg-[var(--rs-card2)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[var(--rs-red)]"
-                    style={{
-                      width: `${Math.min(
-                        100,
-                        Math.round((currentStreak / selectedBadge.days) * 100)
-                      )}%`,
-                    }}
-                  />
+        {snap.loading || profileLoading ? (
+          <StreakLoadingSkeleton />
+        ) : (
+          <>
+            {/* HERO CARD */}
+            <section
+              ref={heroRef}
+              className={`stk-c stk-hero${isPerfectDay ? ' perfect' : ''}`}
+              aria-label="Current streak"
+            >
+              <div className="stk-hrow">
+                <DotMatrixFlame
+                  lit={currentStreak > 0}
+                  hot={isPerfectDay}
+                  animateDots={animateEntrance || Boolean(snap.lastEvent?.streakIncreased && snap.lastEvent.prevStreak === 0)}
+                />
+                <div className="stk-num">
+                  <b
+                    ref={numRef}
+                    className={`stk-d${displayCount === 0 ? ' z' : ''}`}
+                  >
+                    {displayCount}
+                  </b>
+                  <span>day streak</span>
                 </div>
-                <span className="rs-body text-xs text-[var(--rs-muted)] mt-1">
-                  {t('streaks.moreDaysRequired', {
-                    count: formatNumber(Math.max(0, selectedBadge.days - currentStreak)),
-                  })}
+              </div>
+
+              <p ref={msgRef} className="stk-msg" aria-live="polite">
+                {heroMessage}
+              </p>
+
+              <div className="stk-wk">
+                {weekDays.map((day, idx) => {
+                  const stateCls =
+                    day.ago === 0 ? (day.on ? 'on' : 'now') : day.on ? 'on' : 'ms';
+                  const ariaStatus = day.on
+                    ? ', done'
+                    : day.ago === 0
+                    ? ', not done yet'
+                    : ', missed';
+                  return (
+                    <div
+                      key={day.key}
+                      className={`stk-dy${day.ago === 0 ? ' now' : ''}${animateEntrance ? ' in' : ''}`}
+                      style={{ '--i': idx } as React.CSSProperties}
+                    >
+                      <span>{day.narrow}</span>
+                      <div
+                        className={`stk-dd ${stateCls}${day.ago === 0 && popToday ? ' pop' : ''}`}
+                        role="img"
+                        aria-label={`${day.longName}${ariaStatus}`}
+                      >
+                        {day.on && <Check size={18} strokeWidth={2.8} aria-hidden="true" />}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="stk-hf">
+                <span>{bestStreak > 0 ? `Best: ${bestStreak} days` : 'No best streak yet'}</span>
+                <span className={`stk-pill${doneCount > 0 ? ' ok' : ''}`}>
+                  {doneCount === 3
+                    ? 'Perfect day'
+                    : doneCount > 0
+                    ? 'Counted today'
+                    : timeLeftLabel}
                 </span>
               </div>
-            )}
-          </div>
-        </div>
-      )}
+            </section>
 
-      {/* ── Streak Freeze Confirmation Modal ────────────────────────────── */}
-      {freezeConfirmOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 overlay-blur bg-black/60 backdrop-blur-md animate-in fade-in duration-150"
-          onClick={() => !freezeToggling && setFreezeConfirmOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm rs-card rs-card--28 p-6 flex flex-col gap-4 text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-12 h-12 rounded-full bg-[var(--rs-blue-soft)] text-[var(--rs-blue)] mx-auto flex items-center justify-center">
-              <Snowflake size={24} />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <h3 className="rs-doto text-base sm:text-lg text-[var(--rs-text)]">
-                {freezeActive ? t('streaks.turnOffFreezeTitle') : t('streaks.activateFreezeTitle')}
-              </h3>
-              <p className="rs-body text-xs sm:text-sm text-[var(--rs-muted)] leading-relaxed mt-1">
-                {freezeActive ? t('streaks.turnOffFreezeDesc') : t('streaks.activateFreezeDesc')}
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-2 pt-2">
-              <button
-                type="button"
-                disabled={freezeToggling}
-                onClick={handleConfirmFreezeToggle}
-                className="w-full h-11 rs-glass-btn rs-glass-btn--red font-bold text-sm flex items-center justify-center cursor-pointer min-h-[44px]"
-              >
-                {freezeToggling
-                  ? t('common.updating')
-                  : freezeActive
-                  ? t('streaks.turnOffFreezeCta')
-                  : t('streaks.activateFreezeCta')}
-              </button>
-              <button
-                type="button"
-                disabled={freezeToggling}
-                onClick={() => setFreezeConfirmOpen(false)}
-                className="w-full h-11 rs-glass-btn text-[var(--rs-text)] font-bold text-sm flex items-center justify-center cursor-pointer min-h-[44px]"
-              >
-                {t('common.cancel')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── Share Modal ─────────────────────────────────────────────────── */}
-      {shareModalOpen && (
-        <div
-          className="fixed inset-0 z-[1100] flex items-center justify-center p-4 overlay-blur bg-black/60 backdrop-blur-md animate-in fade-in duration-150"
-          onClick={() => setShareModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm rs-card rs-card--28 p-6 flex flex-col gap-4 text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              className="flex items-center justify-between pb-3"
-              style={{ borderBottom: '1px solid var(--rs-line)' }}
-            >
-              <h3 className="rs-doto text-base text-[var(--rs-text)]">{t('streaks.shareModalTitle')}</h3>
-              <button
-                type="button"
-                onClick={() => setShareModalOpen(false)}
-                aria-label={t('common.close')}
-                className="w-8 h-8 rs-glass-btn flex items-center justify-center text-[var(--rs-text)] cursor-pointer"
-              >
-                <X size={15} />
-              </button>
-            </div>
-
-            {/* Achievement Preview Card */}
-            <div className="p-6 rs-card2-row flex flex-col items-center gap-2">
-              <div className="p-2.5 rounded-full bg-[var(--rs-red-soft)] text-[var(--rs-red-text)]">
-                <Flame size={28} className="fill-current" />
+            {/* TODAY TASKS CARD */}
+            <section className="stk-c" aria-label="Today">
+              <div className="stk-sh">
+                <h2>Today</h2>
+                <span>{doneCount} of 3 done</span>
               </div>
-              <span className="rs-doto text-3xl text-[var(--rs-text)]">
-                {t('streaks.daysUpper', { count: formatNumber(currentStreak) })}
-              </span>
-              <span className="rs-body text-xs font-bold text-[var(--rs-red-text)]">
-                {t('streaks.unbrokenStreak')}
-              </span>
-              <span className="rs-body text-[11px] text-[var(--rs-muted)] mt-1">
-                Boardly · boardly.cfd
-              </span>
-            </div>
+              <p className="stk-note">Boardly detects these on its own as you use the site.</p>
+              <div>
+                {STREAK_TASKS.map((task) => {
+                  const val = todayDoc[task.key];
+                  const isDone = val >= task.goal;
+                  const subText = isDone
+                    ? 'Done'
+                    : val > 0 && task.goal > 1
+                    ? `${val} of ${task.goal} solved`
+                    : task.subtitle;
+                  const ratio = Math.max(0, Math.min(1, val / task.goal));
 
-            <div className="flex flex-col gap-2">
+                  return (
+                    <div
+                      key={task.key}
+                      className={`stk-tk${isDone ? ' done' : ''}`}
+                      role="group"
+                      aria-label={`${task.title}${isDone ? ', done' : ', not done yet'}`}
+                    >
+                      <span className="stk-ti">{renderTaskIcon(task.key)}</span>
+                      <span className="stk-tx">
+                        <b>{task.title}</b>
+                        <small>{subText}</small>
+                        {task.goal > 1 && (
+                          <div className="stk-bar" aria-hidden="true">
+                            <i style={{ '--p': ratio } as React.CSSProperties} />
+                          </div>
+                        )}
+                      </span>
+                      <span
+                        ref={(el) => {
+                          ckRefs.current[task.key] = el;
+                        }}
+                        className="stk-ck"
+                        aria-hidden="true"
+                      >
+                        <Check size={16} strokeWidth={2.8} />
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* LAST 5 WEEKS CALENDAR CARD */}
+            <section className="stk-c" aria-label="Activity calendar">
+              <div className="stk-sh">
+                <h2>Last 5 weeks</h2>
+                <span>{calendarModel.rangeLabel}</span>
+              </div>
+              <div className="stk-cg">
+                {WEEKDAY_HEADERS.map((w, idx) => (
+                  <div key={`wh-${idx}`} className="stk-wh">
+                    {w}
+                  </div>
+                ))}
+                {calendarModel.cells.map((cell) => {
+                  if (cell.future) {
+                    return <div key={cell.key} className="stk-cell fu" aria-hidden="true" />;
+                  }
+                  return (
+                    <div
+                      key={cell.key}
+                      className={`stk-cell${cell.level ? ` l${cell.level}` : ''}${
+                        cell.ago === 0 ? ' now' : ''
+                      }${animateEntrance ? ' in' : ''}${cell.ago === 0 && popToday ? ' pop' : ''}`}
+                      style={{ '--i': cell.index } as React.CSSProperties}
+                      title={cell.title}
+                    >
+                      {cell.label}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="stk-lg">
+                Less
+                <i style={{ background: 'var(--surface-muted)' }} />
+                <i style={{ background: 'color-mix(in srgb, var(--stk-red) 30%, var(--card))' }} />
+                <i style={{ background: 'color-mix(in srgb, var(--stk-red) 62%, var(--card))' }} />
+                <i style={{ background: 'var(--stk-red)' }} />
+                More
+              </div>
+            </section>
+
+            {/* MILESTONES CARD */}
+            <section className="stk-c" aria-label="Milestones">
+              <div className="stk-sh">
+                <h2>Milestones</h2>
+                <span>
+                  {milestoneModel.unlockedCount} of {STREAK_MILESTONES.length} unlocked
+                </span>
+              </div>
+              <div ref={msStripRef} className="stk-ms" data-swipe-ignore="true">
+                {STREAK_MILESTONES.map((m, idx) => {
+                  const isUnlocked = milestoneModel.unlockedSet.has(m.days);
+                  const isNext = milestoneModel.nextTarget?.days === m.days;
+                  const isJustUnlocked = justUnlockedDay === m.days;
+                  return (
+                    <div
+                      key={m.days}
+                      className={`stk-mc${isUnlocked ? ' on' : isNext ? ' nx' : ''}${
+                        animateEntrance ? ' in' : ''
+                      }${isJustUnlocked ? ' unl' : ''}`}
+                      style={{ '--c': m.color, '--i': idx } as React.CSSProperties}
+                    >
+                      <div className="stk-mb stk-d">{m.days}</div>
+                      <strong>{m.name}</strong>
+                      <small>{m.days === 365 ? '1 year' : `${m.days} days`}</small>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="stk-pg">
+                <div>{milestoneModel.progressText}</div>
+                <div className="stk-bar" aria-hidden="true">
+                  <i style={{ '--p': milestoneModel.progressRatio } as React.CSSProperties} />
+                </div>
+              </div>
+            </section>
+
+            {/* HOW STREAKS WORK CARD (verbatim reference copy) */}
+            <section className="stk-c" aria-label="How streaks work">
               <button
+                className="stk-hw"
                 type="button"
-                onClick={handleCopyShare}
-                className="w-full h-11 rs-glass-btn text-[var(--rs-text)] font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
+                aria-expanded={howOpen}
+                aria-controls="stk-how-body"
+                onClick={() => setHowOpen((prev) => !prev)}
               >
-                {copiedShare ? (
-                  <>
-                    <Check size={16} className="text-[var(--rs-green)]" />
-                    <span>{t('streaks.copiedClipboard')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy size={16} />
-                    <span>{t('streaks.copyAchievement')}</span>
-                  </>
-                )}
+                <h2>How streaks work</h2>
+                <ChevronDown size={22} strokeWidth={1.8} aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                onClick={handleWhatsAppShare}
-                className="w-full h-11 rs-glass-btn rs-glass-btn--red font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
-              >
-                <Share2 size={16} />
-                <span>{t('streaks.shareWhatsapp')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              {howOpen && (
+                <div className="stk-hb" id="stk-how-body">
+                  <ul>
+                    <li>
+                      <span>
+                        <b>Any one task counts.</b> Answer a doubt, solve 5 MCQs or share a note and
+                        the day is yours. Boardly detects it automatically.
+                      </span>
+                    </li>
+                    <li>
+                      <span>
+                        <b>Do all three for a perfect day.</b> The flame lights up. It does not
+                        change your streak, it is just for bragging rights.
+                      </span>
+                    </li>
+                    <li>
+                      <span>
+                        <b>Days reset at midnight</b> in your local time.
+                      </span>
+                    </li>
+                    <li>
+                      <span>
+                        <b>Miss a full day and the streak goes back to 0.</b> Your best streak is
+                        always kept.
+                      </span>
+                    </li>
+                    <li>
+                      <span>
+                        <b>Badges unlock</b> at 3, 7, 14, 30, 60, 100 and 365 days.
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+
+      {toastPortal}
     </div>
   );
 }

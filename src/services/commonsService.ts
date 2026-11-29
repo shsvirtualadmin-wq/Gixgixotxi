@@ -2,8 +2,9 @@ import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import type { DailyPostQuotaStatus } from '@/config/postLimits';
 import { getBearerToken, getStoredGuestSessionToken } from '@/lib/api';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { normalizePublicProfileDoc } from '@/services/publicProfileService';
+import { trackStreak } from '@/services/boardlyStreakService';
 import type {
   CommonsComment,
   CommonsFileAttachment,
@@ -581,13 +582,21 @@ export async function createCommonsPost(
   }
 
   const post = normalizeCloudflarePost(data?.post || { ...payload, id: data?.postId });
+  const finalPostId = String(data?.postId || post.id);
   invalidateCommonsPostsCache();
   if (data?.quota && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('boardly:post-quota-updated', { detail: data.quota }));
   }
 
+  // Track daily "Share a note" streak task only after the post publish succeeds
+  try {
+    void trackStreak('note', finalPostId).catch(() => {});
+  } catch {
+    // Streak tracking must never block or break posting
+  }
+
   return {
-    postId: String(data?.postId || post.id),
+    postId: finalPostId,
     post,
     quota: data?.quota,
   };
@@ -667,6 +676,8 @@ export interface AddPostCommentParams {
   text?: string;
   body?: string;
   isAnonymous?: boolean;
+  postType?: string;
+  postAuthorUid?: string | null;
   author?: {
     uid?: string;
     displayName?: string | null;
@@ -683,6 +694,34 @@ export interface AddPostCommentParams {
     frame?: string | null;
     avatarUrl?: string | null;
   } | null;
+}
+
+export function shouldTrackDoubtComment(
+  post: {
+    type?: string | null;
+    authorUid?: string | null;
+    uid?: string | null;
+    user_id?: string | null;
+    isOwnPost?: boolean;
+  } | null | undefined,
+  currentUid: string | null | undefined
+): boolean {
+  if (!post || !currentUid) return false;
+  if (String(post.type || '').trim().toLowerCase() !== 'doubt') return false;
+  if (post.isOwnPost) return false;
+  const authorUid = post.authorUid || post.uid || post.user_id || null;
+  if (!authorUid || authorUid === currentUid) return false;
+  return true;
+}
+
+function findCachedCommonsPost(postId: string): CommonsPost | null {
+  const cachedById = postByIdCache.get(postId);
+  if (cachedById?.post) return cachedById.post;
+  for (const feed of memoryFeedCache.values()) {
+    const match = feed.posts.find((p) => p.id === postId);
+    if (match) return match;
+  }
+  return null;
 }
 
 export async function addPostComment(params: AddPostCommentParams): Promise<CommonsComment> {
@@ -709,7 +748,39 @@ export async function addPostComment(params: AddPostCommentParams): Promise<Comm
     throw new Error(data?.error || 'Failed to add comment.');
   }
 
-  return normalizeComment(data?.comment || data, params.postId);
+  const comment = normalizeComment(data?.comment || data, params.postId);
+
+  // Track daily "Answer a doubt" streak task only after comment succeeds,
+  // and ONLY when commenting on someone else's Doubt post.
+  try {
+    const currentUid = actor?.uid || auth.currentUser?.uid || null;
+    if (currentUid) {
+      const explicitPost =
+        params.postType !== undefined
+          ? { type: params.postType, authorUid: params.postAuthorUid ?? null }
+          : null;
+      const resolvedPost = explicitPost || findCachedCommonsPost(params.postId);
+      const commentItemId = comment.id || `${params.postId}:${comment.createdAt}`;
+      if (resolvedPost) {
+        if (shouldTrackDoubtComment(resolvedPost, currentUid)) {
+          void trackStreak('doubt', commentItemId).catch(() => {});
+        }
+      } else {
+        void fetchCommonsPostById(params.postId)
+          .then((fetched) => {
+            if (shouldTrackDoubtComment(fetched, currentUid)) {
+              return trackStreak('doubt', commentItemId);
+            }
+            return undefined;
+          })
+          .catch(() => {});
+      }
+    }
+  } catch {
+    // Streak tracking must never block or break commenting
+  }
+
+  return comment;
 }
 
 function emitLikeUpdate(postId: string, count: number, userId?: string, voted?: boolean): void {
