@@ -1263,7 +1263,7 @@ export function subscribeCrewReadStates(
   onUpdate: (states: Record<string, CrewReadState>) => void
 ): Unsubscribe {
   return onSnapshot(
-    collection(db, 'crews', crewId, 'readState'),
+    query(collection(db, 'crews', crewId, 'readState'), limit(30)),
     (snap) => {
       const map: Record<string, CrewReadState> = {};
       snap.forEach((d) => {
@@ -1271,7 +1271,7 @@ export function subscribeCrewReadStates(
         map[d.id] = {
           uid: d.id,
           displayName: String(data.displayName || 'Student'),
-          lastReadAtMs: extractMs(data.lastReadAt),
+          lastReadAtMs: Math.max(extractMs(data.lastReadAt), Number(data.lastReadAtMs || 0)),
           onlineAtMs: extractMs(data.onlineAt),
           typingAtMs: extractMs(data.typingAt),
         };
@@ -1298,17 +1298,29 @@ export async function heartbeatCrewPresence(
   ).catch(() => {});
 }
 
+export const CREW_CHAT_READ_EVENT = 'boardly:crew-chat-read';
+
 export async function markCrewChatRead(
   crewId: string,
   uid: string,
   displayName: string
 ): Promise<void> {
+  if (!crewId || !uid || uid.startsWith('guest_')) return;
+  const nowMs = Date.now();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CREW_CHAT_READ_EVENT, {
+        detail: { crewId, uid, lastReadAtMs: nowMs },
+      })
+    );
+  }
   await setDoc(
     doc(db, 'crews', crewId, 'readState', uid),
     {
       uid,
       displayName: displayName || 'Student',
       lastReadAt: serverTimestamp(),
+      lastReadAtMs: nowMs,
       onlineAt: serverTimestamp(),
     },
     { merge: true }

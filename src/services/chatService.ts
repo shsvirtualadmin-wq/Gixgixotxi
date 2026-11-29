@@ -137,6 +137,7 @@ export interface Conversation {
   participantDetails: Record<string, ConversationParticipant>;
   status?: 'accepted' | 'pending';
   unreadCounts?: Record<string, number>;
+  lastReadAtMs?: Record<string, number>;
   isOfficialChat?: boolean;
   lastMessage?: string;
   lastMessageText?: string;
@@ -969,6 +970,60 @@ export function subscribeOutgoingChatRequests(
 }
 
 /**
+ * One-shot fetch of pending incoming chat requests (used on retry and window focus).
+ */
+export async function fetchIncomingChatRequestsOnce(uid: string): Promise<ChatRequest[]> {
+  if (!uid || uid.startsWith('guest_')) return [];
+  const snap = await withChatStoreFallback((fb) =>
+    getDocs(
+      query(
+        getChatRequestsCollection(fb),
+        where('toUid', '==', uid),
+        where('status', '==', 'pending'),
+        limit(30)
+      )
+    )
+  );
+  const list: ChatRequest[] = [];
+  snap.forEach((docSnap) => {
+    list.push(parseChatRequestDoc(docSnap.id, docSnap.data()));
+  });
+  list.sort(
+    (a, b) =>
+      toTimestampMs(b.createdAt, b.createdAtMs) -
+      toTimestampMs(a.createdAt, a.createdAtMs)
+  );
+  return list;
+}
+
+/**
+ * One-shot fetch of pending outgoing (sent) chat requests (used on retry and window focus).
+ */
+export async function fetchOutgoingChatRequestsOnce(uid: string): Promise<ChatRequest[]> {
+  if (!uid || uid.startsWith('guest_')) return [];
+  const snap = await withChatStoreFallback((fb) =>
+    getDocs(
+      query(
+        getChatRequestsCollection(fb),
+        where('fromUid', '==', uid),
+        where('status', '==', 'pending'),
+        limit(30)
+      )
+    )
+  );
+  const list: ChatRequest[] = [];
+  snap.forEach((docSnap) => {
+    list.push(parseChatRequestDoc(docSnap.id, docSnap.data()));
+  });
+  list.sort(
+    (a, b) =>
+      toTimestampMs(b.createdAt, b.createdAtMs) -
+      toTimestampMs(a.createdAt, a.createdAtMs)
+  );
+  return list;
+}
+
+/**
  * Subscribes to existing conversations where `uid` is a participant.
  */
 export function subscribeUserConversations(
@@ -1357,6 +1412,41 @@ export async function reconcileOrphanMessageNotificationsForUser(
   return backfilledCount;
 }
 
+export const CONVERSATION_READ_EVENT = 'boardly:conversation-read';
+
+/**
+ * Marks a conversation as read for `uid`, emitting an optimistic read event
+ * and resetting `unreadCounts.{uid}` + `lastReadAtMs.{uid}` in Firestore.
+ */
+export async function markConversationRead(
+  conversationId: string,
+  uid: string,
+  _partnerUid?: string | null
+): Promise<void> {
+  if (!conversationId || !uid || uid.startsWith('guest_')) return;
+  const readAtMs = Date.now();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CONVERSATION_READ_EVENT, {
+        detail: { conversationId, uid, readAtMs },
+      })
+    );
+  }
+  try {
+    await withChatStoreFallback((fb) =>
+      updateDoc(getConversationDocRef(conversationId, fb), {
+        [`unreadCounts.${uid}`]: 0,
+        [`lastReadAtMs.${uid}`]: readAtMs,
+      })
+    );
+  } catch (err: any) {
+    console.error(
+      `[chatService] markConversationRead failed for conversationId=${conversationId}, uid=${uid}:`,
+      err
+    );
+  }
+}
+
 /**
  * Resets the unread counter on `conversations/{conversationId}` for `uid`.
  */
@@ -1364,16 +1454,7 @@ export async function clearConversationUnreadCount(
   conversationId: string,
   uid: string
 ): Promise<void> {
-  if (!conversationId || !uid) return;
-  try {
-    await withChatStoreFallback((fb) =>
-      updateDoc(getConversationDocRef(conversationId, fb), {
-        [`unreadCounts.${uid}`]: 0,
-      })
-    );
-  } catch {
-    // Non-fatal if doc doesn't exist yet
-  }
+  await markConversationRead(conversationId, uid);
 }
 
 /**

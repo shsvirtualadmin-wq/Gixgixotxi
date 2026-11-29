@@ -227,13 +227,14 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
 
   const unsubCrew = subscribeUserCrew(
     uid,
+    null,
     (crew) => {
       const nextCrewId = crew?.id || '';
       if (nextCrewId !== activeCrewId) {
         teardownCrewSubs();
         activeCrewId = nextCrewId;
         if (nextCrewId) {
-          unsubCrewMsgs = subscribeCrewMessages(nextCrewId, (msgs) => {
+          unsubCrewMsgs = subscribeCrewMessages(nextCrewId, 30, (msgs) => {
             patchSnapshot({ crewMessages: msgs });
           });
           unsubCrewRead = subscribeCrewReadStates(nextCrewId, (states) => {
@@ -245,7 +246,8 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
       }
       patchSnapshot({ crew });
     },
-    { email }
+    undefined,
+    email
   );
 
   const unsubSettings = subscribeChatSettingsChange(() => {
