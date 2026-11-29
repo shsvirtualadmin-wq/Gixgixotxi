@@ -1,30 +1,25 @@
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useTheme } from '@/hooks/useTheme';
+import { useWallet } from '@/hooks/useWallet';
+import { useUnreadNotificationsCount } from '@/hooks/useUnreadNotificationsCount';
+import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useBodyScrollLock, safetyCleanupScrollLocks } from '@/utils/scrollLock';
-import { WeakChapters } from '@/components/dashboard/WeakChapters';
-import { RecentAttempts } from '@/components/dashboard/RecentAttempts';
-import { BoardlyCoPilotCard } from '@/components/dashboard/BoardlyCoPilotCard';
 import {
-  Flame,
   ArrowRight,
-  CheckCircle2,
   X,
-  Crown,
   Clock,
-  RefreshCw,
   AlertCircle,
   ChevronLeft,
   ChevronRight,
   Flag,
   Award,
-  LayoutGrid,
   Bookmark,
 } from 'lucide-react';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { formatPlanLabel } from '@/lib/planTier';
 import { FREE_DAILY_TESTS } from '@/constants/limits';
 import {
   startTestSessionWithLimit,
@@ -49,144 +44,53 @@ import {
   getLocalStreakActivityMap,
 } from '@/services/streakEngine';
 import {
+  subscribeUserStreak,
+  type StreakSnapshot,
+} from '@/services/boardlyStreakService';
+import {
   type D1UniversityRow,
   type D1McqRow,
 } from '@/constants/d1Universities';
 import { MathText } from '@/components/ui/MathText';
 import { repairSplitOrGarbledMcqOptions } from '@/lib/math';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { UniversityGridSkeleton } from '@/components/ui/Skeleton';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
 import type { AttemptQuestion } from '@/types/index';
 import type { GradedAttemptQuestion } from '@/services/ambassadorTestService';
-
-import { MyCertificatesSection } from '@/pages/dashboard/MyCertificatesPage';
 import { AdSlot } from '@/components/AdSlot';
-import { RotatingBoardlyAd } from '@/components/BoardlyAd';
 import { AD_SLOTS } from '@/config/ads';
 import {
   UniversityLogoBox,
-  UNIVERSITY_LOGO_RETRY_DELAYS_MS,
-  appendLogoRetryQuery,
-  clearFailedUniversityLogoCache,
-  markUniversityLogoCached,
-  normalizeUniversityLogoUrl,
   preloadUniversityLogosInBatches,
   rememberUniversityLogoUrls,
-  getUniversityInitials,
 } from '@/components/ui/UniversityLogoBox';
+import {
+  CountUpNumber,
+  DashboardIcon,
+  prefersReducedMotion,
+} from '@/components/dashboard/home/DashboardIcons';
+import { DashboardCoPilot } from '@/components/dashboard/home/DashboardCoPilot';
+import { UniversityBanksCarousel } from '@/components/dashboard/home/UniversityBanksCarousel';
+import { DashboardCertificatesCarousel } from '@/components/dashboard/home/DashboardCertificatesCarousel';
 
-const UniversityCardLogo = memo(function UniversityCardLogo({
-  logoUrl,
-  name,
-  variant,
-  eager = false,
-}: {
-  logoUrl?: string | null;
-  name: string;
-  variant: 'badge' | 'hero';
-  eager?: boolean;
-}) {
-  const cleanUrl = normalizeUniversityLogoUrl(logoUrl);
-  const [retryAttempt, setRetryAttempt] = useState(0);
-  const [isRetrying, setIsRetrying] = useState(false);
-  const [permanentlyFailed, setPermanentlyFailed] = useState(false);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-
-  useEffect(() => {
-    if (retryTimerRef.current) {
-      clearTimeout(retryTimerRef.current);
-      retryTimerRef.current = null;
-    }
-    setRetryAttempt(0);
-    setIsRetrying(false);
-    setPermanentlyFailed(false);
-    return () => {
-      if (retryTimerRef.current) {
-        clearTimeout(retryTimerRef.current);
-        retryTimerRef.current = null;
-      }
-    };
-  }, [cleanUrl]);
-
-  // Recover automatically if connection comes back online after exhausting retries
-  useEffect(() => {
-    if (!permanentlyFailed || !cleanUrl || typeof window === 'undefined') return;
-    const onOnline = () => {
-      clearFailedUniversityLogoCache(cleanUrl);
-      setPermanentlyFailed(false);
-      setIsRetrying(false);
-      setRetryAttempt(1);
-    };
-    window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [permanentlyFailed, cleanUrl]);
-
-  const scheduleRetry = useCallback(() => {
-    if (!cleanUrl || retryTimerRef.current) return;
-    if (retryAttempt < UNIVERSITY_LOGO_RETRY_DELAYS_MS.length) {
-      const delay = UNIVERSITY_LOGO_RETRY_DELAYS_MS[retryAttempt];
-      setIsRetrying(true);
-      retryTimerRef.current = setTimeout(() => {
-        retryTimerRef.current = null;
-        setRetryAttempt((prev) => prev + 1);
-      }, delay);
-    } else {
-      setIsRetrying(false);
-      setPermanentlyFailed(true);
-    }
-  }, [cleanUrl, retryAttempt]);
-
-  // Catch any image that failed before React attached the onError handler
-  useEffect(() => {
-    const el = imgRef.current;
-    if (!el || !cleanUrl || permanentlyFailed || isRetrying) return;
-    if (el.complete && el.naturalWidth === 0) {
-      scheduleRetry();
-    }
-  }, [cleanUrl, retryAttempt, permanentlyFailed, isRetrying, scheduleRetry]);
-
-  const activeSrc = cleanUrl ? appendLogoRetryQuery(cleanUrl, retryAttempt) : '';
-  const showLogo = Boolean(activeSrc && !permanentlyFailed);
-  const initials = getUniversityInitials(name);
-  const sizePx = variant === 'badge' ? 38 : 128;
-
-  if (showLogo) {
-    return (
-      <img
-        ref={imgRef}
-        src={activeSrc}
-        alt={name}
-        width={sizePx}
-        height={sizePx}
-        loading={eager ? 'eager' : 'lazy'}
-        decoding="async"
-        onLoad={() => {
-          if (retryTimerRef.current) {
-            clearTimeout(retryTimerRef.current);
-            retryTimerRef.current = null;
-          }
-          setIsRetrying(false);
-          setPermanentlyFailed(false);
-          markUniversityLogoCached(cleanUrl);
-        }}
-        onError={scheduleRetry}
-        className={variant === 'badge' ? 'uni-lg-badge-img' : 'uni-lg-big-logo-img'}
-        style={isRetrying ? { visibility: 'hidden' } : undefined}
-      />
-    );
+function formatAttemptDuration(seconds: number): string {
+  const safe = Math.max(0, Math.round(Number(seconds || 0)));
+  if (safe < 60) return '1m';
+  const mins = Math.max(1, Math.round(safe / 60));
+  if (mins >= 60) {
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return rem > 0 ? `${hrs}h ${rem}m` : `${hrs}h`;
   }
+  return `${mins}m`;
+}
 
-  return (
-    <span
-      className={variant === 'badge' ? 'uni-lg-badge-initials' : 'uni-lg-big-logo-initials'}
-      aria-hidden="true"
-    >
-      {initials}
-    </span>
-  );
-});
+function formatShortAttemptDate(iso?: string): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
 
 const PKTMidnightCountdown = memo(function PKTMidnightCountdown() {
   const [timeToMidnight, setTimeToMidnight] = useState('');
@@ -244,24 +148,63 @@ function mapD1McqToAttemptQuestion(q: D1McqRow, verified?: { correctAnswer: stri
 
 export function OverviewPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const isOverviewRouteActive =
     location.pathname === '/dashboard' ||
     location.pathname === '/dashboard/' ||
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
   const { user, profile, streak, loading: profileLoading } = useUserProfile();
-  const { t, formatNumber } = useLanguage();
+  const { formatNumber } = useLanguage();
+  const { isDark, toggle: toggleTheme } = useTheme();
+  const { kobanBalance, balanceLoaded } = useWallet();
+  const unreadNotifications = useUnreadNotificationsCount();
   const effectivePlan = useEffectivePlan();
+  const { config: plansConfig } = usePlansConfig();
   const isPro = effectivePlan.isUnlimited;
-  const isPlus = effectivePlan.isPlus;
-  const currentPlanLabel = formatPlanLabel(effectivePlan.plan, {
-    freeLabel: t('common.free'),
-  });
+  const planTier = effectivePlan.plan;
 
   // Safety cleanup on mount to remove any leftover scroll lock on body/html
   useEffect(() => {
     safetyCleanupScrollLocks();
   }, []);
+
+  // ── Toast State ──
+  const [toastMsg, setToastMsg] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToastMsg(message);
+    setToastVisible(true);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastVisible(false);
+      toastTimerRef.current = null;
+    }, 2200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  // ── Live Streak Subscription (real Firestore streak + today completion) ──
+  const [streakSnap, setStreakSnap] = useState<StreakSnapshot | null>(null);
+  useEffect(() => {
+    if (!user?.uid) {
+      setStreakSnap(null);
+      return;
+    }
+    return subscribeUserStreak(user.uid, (snap) => {
+      setStreakSnap(snap);
+    });
+  }, [user?.uid]);
 
   // ── Universities State ──
   const initialCachedUnis = useMemo(() => {
@@ -356,10 +299,7 @@ export function OverviewPage() {
   }, [isPro, user?.uid, statsVersion]);
 
   const effectiveTodayTests = Math.max(d1Stats.todayTestsCount, serverTestsStarted);
-
-  const testsRemaining = isPro
-    ? 'Unlimited'
-    : Math.max(0, FREE_DAILY_TESTS - effectiveTodayTests);
+  const testsRemainingCount = Math.max(0, FREE_DAILY_TESTS - effectiveTodayTests);
 
   const rawDisplayName = (
     profile?.display_name ||
@@ -379,20 +319,77 @@ export function OverviewPage() {
     cleanFullName && cleanFullName.toLowerCase() !== 'student'
       ? cleanFullName.split(' ')[0] || ''
       : '';
-  const localStreak = useMemo(() => {
-    if (!user?.uid) return 0;
+  const avatarInitial = useMemo(() => {
+    const source = (firstName || cleanFullName || profile?.username || user?.email || 'S')
+      .replace(/^@/, '')
+      .trim();
+    return (source[0] || 'S').toUpperCase();
+  }, [firstName, cleanFullName, profile?.username, user?.email]);
+
+  const localStreakInfo = useMemo(() => {
+    if (!user?.uid) return { current: 0, didToday: false };
     const localMap = getLocalStreakActivityMap(user.uid);
     const freezeActive = Boolean(
       (profile as { streakFreezeActive?: boolean } | null)?.streakFreezeActive
     );
-    return computeStreakData(localMap, { freezeActive }).currentStreak;
+    const computed = computeStreakData(localMap, { freezeActive });
+    const now = new Date();
+    const localTodayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const todayEntry = localMap[localTodayKey] as { mcqsSolved?: number; count?: number } | undefined;
+    const didToday = Boolean(
+      todayEntry && ((todayEntry.mcqsSolved ?? 0) > 0 || (todayEntry.count ?? 0) > 0)
+    );
+    return { current: computed.currentStreak, didToday };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid, profile, statsVersion]);
+
   const profileStreak = Number.isFinite(Number(streak))
     ? Math.max(0, Math.floor(Number(streak)))
     : 0;
-  const safeStreak = Math.max(profileStreak, localStreak);
-  const filledBars = Math.min(7, safeStreak);
+  const firestoreStreak = streakSnap
+    ? Math.max(0, Math.floor(Number(streakSnap.state.current || 0)))
+    : 0;
+  const safeStreak = Math.max(profileStreak, localStreakInfo.current, firestoreStreak);
+
+  const didStudyToday = useMemo(() => {
+    if (d1Stats.todayTestsCount > 0 || localStreakInfo.didToday) return true;
+    if (streakSnap && streakSnap.todayKey) {
+      const todayDoc = streakSnap.days[streakSnap.todayKey];
+      if (todayDoc && todayDoc.doneCount >= 1) return true;
+    }
+    return false;
+  }, [d1Stats.todayTestsCount, localStreakInfo.didToday, streakSnap]);
+
+  const weeklySegments = useMemo(() => {
+    const completedCount = Math.min(7, safeStreak);
+    return Array.from({ length: 7 }, (_, idx) => {
+      if (idx < completedCount) return 'db-on';
+      if (!didStudyToday && idx === completedCount) return 'db-nx';
+      return '';
+    });
+  }, [safeStreak, didStudyToday]);
+
+  const planDisplay = useMemo(() => {
+    if (planTier === 'plus') {
+      return {
+        label: 'Boardly Plus',
+        color: 'var(--db-amb)',
+        credits: plansConfig.plus.aiCreditsPerDay || 50,
+      };
+    }
+    if (planTier === 'pro') {
+      return {
+        label: 'Boardly Pro',
+        color: 'var(--db-red)',
+        credits: plansConfig.pro.aiCreditsPerDay || 20,
+      };
+    }
+    return {
+      label: 'Boardly Free',
+      color: 'var(--db-ink)',
+      credits: plansConfig.free.aiCreditsPerDay || 5,
+    };
+  }, [planTier, plansConfig]);
 
   // ── Active University Full-Screen Test Runner State ──
   const [activeUni, setActiveUni] = useState<D1UniversityRow | null>(null);
@@ -727,6 +724,7 @@ export function OverviewPage() {
 
   const handleDrillWeakChapter = useCallback(
     async (item: D1WeakChapterItem) => {
+      showToast(`Opening ${item.topic}`);
       if (!item.isUniversityLive) return;
       const uni = universities.find(
         (u) => u.id === item.universityId || u.slug.toLowerCase() === item.universitySlug.toLowerCase()
@@ -735,16 +733,29 @@ export function OverviewPage() {
       await openUniversityBubble(uni, item.subject, item.topic);
       await startUniversityD1Test(uni, item.subject, item.topic);
     },
-    [openUniversityBubble, startUniversityD1Test, universities]
+    [openUniversityBubble, showToast, startUniversityD1Test, universities]
   );
 
   const handleRetakeFromRecent = useCallback(
-    async (universityId: string, subject?: string, topic?: string) => {
+    async (universityId: string, universityName: string, subject?: string, topic?: string) => {
+      showToast(`Opening ${universityName}`);
       const uni = universities.find((u) => u.id === universityId);
       if (!uni || Number(uni.mcq_count || 0) <= 0) return;
-      await openUniversityBubble(uni, subject || 'all', topic || 'all');
+      await openUniversityBubble(
+        uni,
+        subject && subject !== 'All Subjects' ? subject : 'all',
+        topic && topic !== 'All Topics' ? topic : 'all'
+      );
     },
-    [openUniversityBubble, universities]
+    [openUniversityBubble, showToast, universities]
+  );
+
+  const handleStartUniversityFromCard = useCallback(
+    (uni: D1UniversityRow) => {
+      showToast(`Starting ${uni.name} test`);
+      void openUniversityBubble(uni);
+    },
+    [openUniversityBubble, showToast]
   );
 
   const handleReportCurrentMcq = async (mcq: D1McqRow) => {
@@ -830,12 +841,6 @@ export function OverviewPage() {
     [activeUni, answers, cleanFullName, elapsedSeconds, selectedSubject, testMcqs, testResultSummary, verifiedMap]
   );
 
-  const [showAllSoonUnis, setShowAllSoonUnis] = useState(false);
-  const [activeCarouselIdx, setActiveCarouselIdx] = useState(0);
-  const activeCarouselIdxRef = useRef(0);
-  activeCarouselIdxRef.current = activeCarouselIdx;
-  const carouselRef = useRef<HTMLDivElement | null>(null);
-
   const liveUniversities = useMemo(
     () =>
       universities.filter(
@@ -844,74 +849,85 @@ export function OverviewPage() {
     [universities]
   );
 
-  const soonUniversities = useMemo(
-    () =>
-      universities.filter(
-        (u) => !(Number(u.mcq_count || 0) > 0 || Number(u.is_live || 0) > 0)
-      ),
-    [universities]
-  );
-
-  // Cache logo URLs in memory and preload+decode ALL university logos (live + coming soon)
-  // after first paint in small idle batches, starting with the visible card and its neighbors.
-  // Keyed only on the stable logo-URL signature so swiping never restarts or cancels preloading.
   const universityLogoSignature = useMemo(
-    () =>
-      [...liveUniversities, ...soonUniversities]
-        .map((u) => `${u.id}:${u.logo_url || ''}`)
-        .join('|'),
-    [liveUniversities, soonUniversities]
+    () => liveUniversities.map((u) => `${u.id}:${u.logo_url || ''}`).join('|'),
+    [liveUniversities]
   );
 
   useEffect(() => {
-    if (liveUniversities.length === 0 && soonUniversities.length === 0) return;
-    rememberUniversityLogoUrls([...liveUniversities, ...soonUniversities]);
-
-    const orderedUrls: string[] = [];
-    const totalLive = liveUniversities.length;
-    if (totalLive > 0) {
-      const center = Math.max(0, Math.min(totalLive - 1, activeCarouselIdxRef.current));
-      const pushIfPresent = (idx: number) => {
-        if (idx >= 0 && idx < totalLive && liveUniversities[idx]?.logo_url) {
-          orderedUrls.push(liveUniversities[idx].logo_url);
-        }
-      };
-      pushIfPresent(center);
-      for (let offset = 1; offset < totalLive; offset++) {
-        pushIfPresent(center + offset);
-        pushIfPresent(center - offset);
-      }
-    }
-    for (const u of soonUniversities) {
-      if (u.logo_url) orderedUrls.push(u.logo_url);
-    }
-
-    return preloadUniversityLogosInBatches(orderedUrls, { batchSize: 3 });
+    if (liveUniversities.length === 0) return;
+    rememberUniversityLogoUrls(liveUniversities);
+    const urls = liveUniversities
+      .map((u) => u.logo_url)
+      .filter((url): url is string => Boolean(url));
+    return preloadUniversityLogosInBatches(urls, { batchSize: 3 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [universityLogoSignature]);
 
-  const handleCarouselScroll = useCallback(() => {
-    const el = carouselRef.current;
-    if (!el || liveUniversities.length <= 1) return;
-    const maxScroll = el.scrollWidth - el.clientWidth;
-    if (maxScroll <= 0) {
-      setActiveCarouselIdx(0);
+  const visibleWeakChapters = useMemo(
+    () => d1Stats.weakChapters.slice(0, 5),
+    [d1Stats.weakChapters]
+  );
+
+  const visibleRecentAttempts = useMemo(
+    () => d1Stats.recentAttempts.slice(0, 5),
+    [d1Stats.recentAttempts]
+  );
+
+  const recentSummary = useMemo(() => {
+    const all = d1Stats.recentAttempts;
+    const count = all.length;
+    if (count === 0) {
+      return { tests: 0, accuracy: '—', top: '—' };
+    }
+    const avgAccuracy = Math.round(
+      all.reduce((sum, item) => sum + Number(item.accuracy || 0), 0) / count
+    );
+    const best = [...all].sort((a, b) => Number(b.accuracy || 0) - Number(a.accuracy || 0))[0];
+    const topLabel =
+      best && Number(best.accuracy || 0) > 0
+        ? `${Math.round(Number(best.accuracy || 0))}%`
+        : '—';
+    return {
+      tests: count,
+      accuracy: `${avgAccuracy}%`,
+      top: topLabel,
+    };
+  }, [d1Stats.recentAttempts]);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const container = rootRef.current;
+    if (!container) return;
+    const targets = Array.from(container.querySelectorAll<HTMLElement>('.db-rv'));
+    if (targets.length === 0) return;
+
+    if (prefersReducedMotion() || typeof IntersectionObserver === 'undefined') {
+      targets.forEach((el) => el.classList.add('db-vis'));
       return;
     }
-    const ratio = Math.max(0, Math.min(1, el.scrollLeft / maxScroll));
-    const idx = Math.round(ratio * (liveUniversities.length - 1));
-    setActiveCarouselIdx(idx);
-  }, [liveUniversities.length]);
 
-  const scrollToCarouselIndex = useCallback((idx: number) => {
-    const el = carouselRef.current;
-    if (!el) return;
-    const child = el.children[idx] as HTMLElement | undefined;
-    if (child) {
-      child.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-    setActiveCarouselIdx(idx);
-  }, []);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('db-vis');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    targets.forEach((el, idx) => {
+      if (!el.classList.contains('db-vis')) {
+        el.style.setProperty('--db-d', String(idx % 4));
+        observer.observe(el);
+      }
+    });
+
+    return () => observer.disconnect();
+  }, [visibleWeakChapters.length, visibleRecentAttempts.length, liveUniversities.length]);
 
   const answeredCount = useMemo(() => Object.keys(answers).length, [answers]);
   const flaggedCount = useMemo(
@@ -921,487 +937,345 @@ export function OverviewPage() {
   const unansweredCount = Math.max(0, testMcqs.length - answeredCount);
   const currentMcq = testMcqs[currentIndex];
 
+  const greetingHeading = useMemo(() => {
+    const hour = new Date().getHours();
+    const salutation =
+      hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    if (firstName) {
+      return `${salutation}, ${firstName}! Ready to practice today?`;
+    }
+    if (profileLoading) {
+      return null;
+    }
+    return `${salutation}! Ready to practice today?`;
+  }, [firstName, profileLoading]);
+
   return (
-    <div data-student-page="dashboard" className="cockpit-root w-full max-w-full min-w-0 box-border space-y-6">
-      {/* b) Boardly Co-Pilot live message */}
-      <section aria-label="Boardly Co-Pilot">
-        <BoardlyCoPilotCard
-          firstName={firstName}
+    <div ref={rootRef} data-student-page="dashboard" className="db-root">
+      <div className="db-wrap">
+        {/* 1. Header: Boardly Doto wordmark + Plan Badge + Bell + Theme toggle + Profile avatar */}
+        <header className="db-hd">
+          <span className="db-brand db-d">Boardly</span>
+          {planTier === 'plus' && (
+            <span className="db-bdg db-plus" aria-label="Boardly Plus plan">
+              <i aria-hidden="true" />
+              <b>PLUS</b>
+            </span>
+          )}
+          {planTier === 'pro' && (
+            <span className="db-bdg db-pro" aria-label="Boardly Pro plan">
+              <i aria-hidden="true" />
+              <b>PRO</b>
+            </span>
+          )}
+          <span className="db-sp" />
+
+          <button
+            type="button"
+            className="db-rb"
+            aria-label={
+              unreadNotifications > 0
+                ? `Notifications (${unreadNotifications} unread)`
+                : 'Notifications'
+            }
+            onClick={() => navigate('/dashboard/notifications')}
+          >
+            <DashboardIcon
+              name="bell"
+              size={20}
+              className={unreadNotifications > 0 ? 'db-bell-ring' : ''}
+            />
+            {unreadNotifications > 0 && <i className="db-bd" aria-hidden="true" />}
+          </button>
+
+          <button
+            type="button"
+            className="db-rb"
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleTheme}
+          >
+            <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
+          </button>
+
+          <button
+            type="button"
+            className="db-av"
+            aria-label="Open profile"
+            onClick={() => navigate('/profile')}
+          >
+            {avatarInitial}
+          </button>
+        </header>
+
+        {/* 2. Chip Row: AI Mentors + Koban balance */}
+        <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
+          <button
+            type="button"
+            className="db-ch"
+            onClick={() => navigate('/dashboard/ai')}
+          >
+            <DashboardIcon name="ai" size={16} />
+            <span>AI Mentors</span>
+          </button>
+
+          <button
+            type="button"
+            className="db-ch"
+            onClick={() => navigate('/dashboard/store')}
+            aria-label="Koban balance"
+          >
+            <span className="db-kb db-d" aria-hidden="true">
+              K
+            </span>
+            <CountUpNumber
+              value={balanceLoaded ? kobanBalance ?? 0 : null}
+              placeholder="—"
+            />
+          </button>
+        </div>
+
+        {/* 3. Co-Pilot Card */}
+        <DashboardCoPilot
+          displayName={firstName}
           streak={safeStreak}
-          recentAttempts={d1Stats.recentAttempts}
-          weakChapters={d1Stats.weakChapters}
+          didStudyToday={didStudyToday}
+          weakChapters={visibleWeakChapters}
+          liveBanksCount={liveUniversities.length}
           questionsSolved={d1Stats.questionsSolved}
         />
-      </section>
 
-      {/* c) Greeting */}
-      <section aria-label={t('nav.dashboard')}>
-        <h1
-          className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight leading-tight text-start"
-          style={{ color: 'var(--text)' }}
-        >
-          {(() => {
-            const hour = new Date().getHours();
-            const greetingKey =
-              hour < 12
-                ? 'dashboard.greetingMorning'
-                : hour < 17
-                ? 'dashboard.greetingAfternoon'
-                : 'dashboard.greetingEvening';
-            if (firstName) {
-              return (
-                <>
-                  {t(greetingKey, { name: firstName })}! {t('dashboard.readyToPractice')}
-                </>
-              );
-            }
-            if (profileLoading) {
-              return (
-                <>
-                  <span
-                    className="inline-block align-middle h-6 w-28 animate-pulse rounded-full bg-[var(--border)] me-2"
-                    aria-label={t('common.loading')}
-                  />
-                  {t('dashboard.readyToPractice')}
-                </>
-              );
-            }
-            return t('dashboard.readyToPractice');
-          })()}
+        {/* 4. Greeting */}
+        <h1 className="db-h1 db-in" style={{ '--db-i': 1 } as React.CSSProperties}>
+          {greetingHeading ?? (
+            <>
+              <span
+                className="db-skel-bar"
+                style={{
+                  display: 'inline-block',
+                  width: 140,
+                  height: 26,
+                  verticalAlign: 'middle',
+                  marginRight: 8,
+                }}
+                aria-hidden="true"
+              />
+              Ready to practice today?
+            </>
+          )}
         </h1>
-      </section>
 
-      {/* d & e) Liquid-glass stage: Choose your university carousel, coming-soon pill & stats */}
-      <div className="uni-lg-stage">
-        <div className="uni-lg-backdrop" aria-hidden="true">
-          <div className="uni-lg-dotgrid" />
-          <div className="uni-lg-blob uni-lg-blob--red" />
-          <div className="uni-lg-blob uni-lg-blob--orange" />
-        </div>
+        {/* 5. University Test Banks (Hero Carousel) */}
+        <UniversityBanksCarousel
+          universities={liveUniversities}
+          loading={loadingUniversities}
+          error={universitiesError}
+          onRetry={() => void loadUniversitiesFromD1(false, true)}
+          onStartTest={handleStartUniversityFromCard}
+        />
 
-        <div className="uni-lg-content space-y-5">
-          {/* d) Choose your university: horizontal snap carousel of LIVE liquid-glass cards */}
-          <section
-            id="choose-university-section"
-            className="space-y-3"
-            aria-label={t('dashboard.universitiesTitle')}
+        {/* 6. Stats Grid (2×2) */}
+        <section className="db-g2" aria-label="Your stats">
+          <div className="db-c db-in" style={{ '--db-i': 2 } as React.CSSProperties}>
+            <span className="db-lb">Questions solved</span>
+            <div>
+              <div className="db-big db-d">
+                <CountUpNumber value={d1Stats.questionsSolved} />
+              </div>
+              <span className="db-ds">University test banks</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="db-c db-in"
+            style={{ '--db-i': 3 } as React.CSSProperties}
+            onClick={() => navigate('/dashboard/streak')}
+            aria-label={`Study streak: ${safeStreak} ${safeStreak === 1 ? 'day' : 'days'}. Open streak page`}
           >
-            <div className="flex items-center justify-between gap-2 flex-wrap px-4 sm:px-5">
-              <div className="space-y-0.5 text-start">
-                <h2
-                  className="text-base sm:text-lg font-black tracking-tight"
-                  style={{ color: 'var(--text)' }}
-                >
-                  {t('dashboard.universitiesTitle')}
-                </h2>
-                <p
-                  className="text-xs"
-                  style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
-                >
-                  {t('dashboard.universitiesSubtitle')}
-                </p>
+            <span className="db-lb">
+              Study streak
+              <DashboardIcon name="streak" size={16} />
+            </span>
+            <div style={{ width: '100%' }}>
+              <div className="db-val">{safeStreak} day streak</div>
+              <div className="db-wk" aria-hidden="true">
+                {weeklySegments.map((segClass, idx) => (
+                  <i key={idx} className={segClass} />
+                ))}
               </div>
             </div>
+          </button>
 
-            {loadingUniversities && universities.length === 0 ? (
-              <div className="px-4 sm:px-5">
-                <UniversityGridSkeleton count={3} />
+          <div className="db-c db-in" style={{ '--db-i': 4 } as React.CSSProperties}>
+            <span className="db-lb">Daily limits</span>
+            <div>
+              <div className="db-val">
+                {isPro ? 'Unlimited' : `${testsRemainingCount}/${FREE_DAILY_TESTS}`}
               </div>
-            ) : universitiesError ? (
-              <div className="px-4 sm:px-5">
-                <div
-                  className="rounded-[28px] p-6 text-center space-y-3"
-                  style={{
-                    backgroundColor: 'var(--pill-card-bg)',
-                    border: '1px solid var(--pill-card-border)',
-                    boxShadow: 'var(--shadow)',
-                  }}
-                >
-                  <div
-                    className="inline-flex items-center justify-center w-10 h-10 rounded-full"
-                    style={{ backgroundColor: 'var(--surface-2)', color: 'var(--accent)' }}
-                  >
-                    <AlertCircle size={20} />
-                  </div>
-                  <div className="space-y-1">
-                    <p
-                      className="text-sm font-bold"
-                      style={{ fontFamily: 'var(--font-heading)', color: 'var(--text)' }}
-                    >
-                      {t('common.somethingWrong')}
-                    </p>
-                    <p
-                      className="text-xs max-w-md mx-auto"
-                      style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
-                    >
-                      {universitiesError}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadUniversitiesFromD1()}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-5 py-2.5 rounded-full text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
-                    style={{
-                      fontFamily: 'var(--font-heading)',
-                      backgroundColor: 'var(--accent)',
-                      color: 'var(--text-on-accent)',
-                    }}
-                  >
-                    <RefreshCw size={13} />
-                    <span>{t('common.retry')}</span>
-                  </button>
-                </div>
-              </div>
-            ) : universities.length === 0 ? (
-              <div className="px-4 sm:px-5">
-                <div
-                  className="rounded-[28px] p-6 text-center space-y-1.5"
-                  style={{
-                    backgroundColor: 'var(--pill-card-bg)',
-                    border: '1px solid var(--pill-card-border)',
-                    boxShadow: 'var(--shadow)',
-                  }}
-                >
-                  <p
-                    className="text-sm font-bold"
-                    style={{ fontFamily: 'var(--font-heading)', color: 'var(--text)' }}
-                  >
-                    {t('common.noResults')}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {/* Horizontal snap carousel of LIVE liquid-glass cards */}
-                {liveUniversities.length > 0 && (
+              <span className="db-ds">
+                {isPro ? (
+                  'Unlimited tests'
+                ) : (
                   <>
-                    <div
-                      ref={carouselRef}
-                      onScroll={handleCarouselScroll}
-                      data-testid="live-universities-carousel"
-                      className={`uni-lg-carousel${
-                        liveUniversities.length === 1 ? ' uni-lg-carousel--single' : ''
-                      }`}
-                    >
-                      {liveUniversities.map((uni, uniIdx) => {
-                        const mcqCount = Math.max(0, Math.floor(Number(uni.mcq_count || 0)));
-                        const isEagerLogo = uniIdx < 2;
-                        return (
-                          <button
-                            key={uni.id}
-                            type="button"
-                            data-testid={`live-uni-tile-${uni.slug || uni.id}`}
-                            onClick={() => void openUniversityBubble(uni)}
-                            className="uni-lg-card"
-                          >
-                            {/* 3 floating glass bubbles */}
-                            <span className="uni-lg-bubble uni-lg-bubble--1" aria-hidden="true" />
-                            <span className="uni-lg-bubble uni-lg-bubble--2" aria-hidden="true" />
-                            <span className="uni-lg-bubble uni-lg-bubble--3" aria-hidden="true" />
-
-                            {/* 1. Top row: small logo badge + LIVE pill */}
-                            <div className="uni-lg-top">
-                              <span className="uni-lg-badge">
-                                <UniversityCardLogo
-                                  logoUrl={uni.logo_url}
-                                  name={uni.name}
-                                  variant="badge"
-                                  eager={isEagerLogo}
-                                />
-                              </span>
-
-                              <span className="uni-lg-live-pill">
-                                <span className="uni-lg-live-dot" aria-hidden="true" />
-                                <span>{t('common.live')}</span>
-                              </span>
-                            </div>
-
-                            {/* 2. Big logo with breathing white glass disc */}
-                            <div className="uni-lg-hero" aria-hidden="true">
-                              <span className="uni-lg-disc" />
-                              <span className="uni-lg-big-logo">
-                                <UniversityCardLogo
-                                  logoUrl={uni.logo_url}
-                                  name={uni.name}
-                                  variant="hero"
-                                  eager={isEagerLogo}
-                                />
-                              </span>
-                            </div>
-
-                            {/* 3. Text: 50px dot-matrix MCQ count, MCQS label, 26px bold university name */}
-                            <div className="uni-lg-meta">
-                              <div className="uni-lg-count">
-                                <span className="ltr-nums">{formatNumber(mcqCount)}</span>
-                              </div>
-                              <div className="uni-lg-mcqs-label">{t('nav.mcqs')}</div>
-                              <div className="uni-lg-name" title={uni.name}>
-                                {uni.name}
-                              </div>
-                            </div>
-
-                            {/* 4. Start test glass pill with 40px white arrow circle */}
-                            <div className="uni-lg-cta">
-                              <span>{t('dashboard.startTest')}</span>
-                              <span className="uni-lg-cta-circle" aria-hidden="true">
-                                <ArrowRight size={17} strokeWidth={2.4} />
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Pagination Dots */}
-                    {liveUniversities.length > 1 && (
-                      <div
-                        className="uni-lg-dots px-4 sm:px-5"
-                        role="tablist"
-                        aria-label="University carousel slides"
-                      >
-                        {liveUniversities.map((uni, idx) => {
-                          const isActive = idx === activeCarouselIdx;
-                          return (
-                            <button
-                              key={uni.id}
-                              type="button"
-                              role="tab"
-                              aria-selected={isActive}
-                              aria-label={`Slide ${idx + 1}: ${uni.name}`}
-                              onClick={() => scrollToCarouselIndex(idx)}
-                              className={`uni-lg-dot${isActive ? ' uni-lg-dot--active' : ''}`}
-                            />
-                          );
-                        })}
-                      </div>
-                    )}
+                    Resets in <PKTMidnightCountdown />
                   </>
                 )}
-
-                {/* Glass pill "N more coming soon" that expands into chips */}
-                {soonUniversities.length > 0 && (
-                  <div className="space-y-2.5 pt-1 px-4 sm:px-5">
-                    <button
-                      type="button"
-                      data-testid="coming-soon-pill-toggle"
-                      onClick={() => setShowAllSoonUnis((prev) => !prev)}
-                      aria-expanded={showAllSoonUnis}
-                      className="uni-lg-glass-pill text-xs font-bold"
-                    >
-                      <span>
-                        <span className="ltr-nums">{formatNumber(soonUniversities.length)}</span> · {t('dashboard.comingSoonBank')}
-                      </span>
-                      <span aria-hidden="true">{showAllSoonUnis ? '▴' : '▾'}</span>
-                    </button>
-
-                    {showAllSoonUnis && (
-                      <div
-                        className="flex flex-wrap items-center gap-2 pt-1"
-                        data-testid="coming-soon-chips"
-                      >
-                        {soonUniversities.map((uni) => (
-                          <span
-                            key={uni.id}
-                            className="uni-lg-glass-chip text-xs font-medium"
-                            style={{ fontFamily: 'var(--font-heading)' }}
-                          >
-                            <UniversityLogoBox
-                              name={uni.name}
-                              logoUrl={uni.logo_url}
-                              size="xs"
-                              eager
-                            />
-                            <span className="truncate max-w-[180px]">{uni.name}</span>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* e) Stats bento (2×2): questions solved, 7-day streak, daily limit, current plan */}
-          <section
-            className="grid grid-cols-2 gap-3 sm:gap-3.5 px-4 sm:px-5"
-            aria-label={t('profile.stats')}
-            data-testid="stats-bento-grid"
-          >
-            <div className="uni-lg-glass-tile text-start">
-              <span
-                className="text-[10.5px] font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {t('dashboard.questionsSolved')}
               </span>
-              <div className="space-y-0.5">
-                <div
-                  className="text-2xl sm:text-3xl font-black tabular-nums leading-none ltr-nums"
-                  style={{ fontFamily: 'var(--font-dot)', color: 'var(--text)' }}
-                >
-                  {formatNumber(d1Stats.questionsSolved)}
-                </div>
-                <p
-                  className="text-[11px] truncate"
-                  style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
-                >
-                  {t('dashboard.universitiesTitle')}
-                </p>
-              </div>
             </div>
+          </div>
 
-            <div className="uni-lg-glass-tile text-start">
-              <div className="flex items-center justify-between gap-1">
-                <span
-                  className="text-[10.5px] font-bold uppercase tracking-wider"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  {t('dashboard.studyStreak')}
-                </span>
-                <Flame size={14} className="shrink-0" style={{ color: 'var(--accent)' }} />
-              </div>
-              <div className="space-y-1.5">
-                <div
-                  className="text-xl sm:text-2xl font-black tabular-nums leading-none"
-                  style={{ color: 'var(--text)' }}
-                >
-                  {safeStreak === 1
-                    ? t('dashboard.streakDay')
-                    : t('dashboard.streakDays', { count: formatNumber(safeStreak) })}
-                </div>
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  {Array.from({ length: 7 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-1.5 flex-1 rounded-full"
-                      style={{
-                        backgroundColor:
-                          i < filledBars ? 'var(--accent)' : 'var(--meter-off)',
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            </div>
-
-        <div
-          className="rounded-[24px] p-4 flex flex-col justify-between gap-2 min-h-[108px] text-start"
-          style={{
-            backgroundColor: 'var(--pill-card-bg)',
-            border: '1px solid var(--pill-card-border)',
-            boxShadow: 'var(--shadow)',
-          }}
-        >
-          <span
-            className="text-[10.5px] font-bold uppercase tracking-wider"
-            style={{ color: 'var(--text-muted)' }}
+          <button
+            type="button"
+            className="db-c db-in"
+            style={{ '--db-i': 5 } as React.CSSProperties}
+            onClick={() => navigate('/dashboard/plans')}
+            aria-label={`Your plan: ${planDisplay.label}, ${planDisplay.credits} AI credits per day. Manage plan`}
           >
-            {t('dashboard.dailyLimits')}
-          </span>
-          <div className="space-y-0.5">
-            <div
-              className="text-xl sm:text-2xl font-black tabular-nums leading-none ltr-nums"
-              style={{ color: 'var(--text)' }}
-            >
-              {isPro ? t('common.unlimited') : `${formatNumber(Number(testsRemaining))} / ${formatNumber(FREE_DAILY_TESTS)}`}
+            <span className="db-lb">Your plan</span>
+            <div>
+              <div className="db-val" style={{ color: planDisplay.color }}>
+                {planDisplay.label}
+              </div>
+              <span className="db-ds">{planDisplay.credits} AI credits per day</span>
             </div>
-            <p
-              className="text-[11px] truncate"
-              style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
-            >
-              {isPro ? (
-                t('dashboard.unlimitedTests')
-              ) : (
-                <>
-                  <PKTMidnightCountdown />
-                </>
-              )}
-            </p>
-          </div>
-        </div>
+          </button>
+        </section>
 
-        <div
-          className="rounded-[24px] p-4 flex flex-col justify-between gap-2 min-h-[108px] text-start"
-          style={{
-            backgroundColor: 'var(--pill-card-bg)',
-            border: '1px solid var(--pill-card-border)',
-            boxShadow: 'var(--shadow)',
-          }}
-        >
-          <div className="flex items-center justify-between gap-1">
-            <span
-              className="text-[10.5px] font-bold uppercase tracking-wider"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {t('plans.yourPlan')}
+        {/* 7. Weak Chapters */}
+        <section aria-label="Weak chapters">
+          <div className="db-sh db-rv">
+            <h2>Weak chapters</h2>
+            <span>
+              {visibleWeakChapters.length > 0
+                ? `01–${String(visibleWeakChapters.length).padStart(2, '0')}`
+                : '00'}
             </span>
-            {isPro && (
-              <Crown
-                size={14}
-                className="shrink-0"
-                style={{ color: isPlus ? '#F59E0B' : 'var(--accent)' }}
-              />
-            )}
           </div>
-          <div className="space-y-0.5">
-            <div
-              className="text-xl sm:text-2xl font-black leading-none"
-              style={{ color: isPlus ? '#F59E0B' : 'var(--text)' }}
-            >
-              {currentPlanLabel}
-            </div>
-            {isPlus || isPro ? (
-              <p
-                className="text-[11px] truncate"
-                style={{ fontFamily: 'var(--font-body)', color: 'var(--text-muted)' }}
-              >
-                {t('plans.unlimitedPractice')}
+
+          {visibleWeakChapters.length === 0 ? (
+            <div className="db-empty db-rv">
+              <b>No weak chapters flagged yet</b>
+              <p style={{ margin: 0 }}>
+                Complete a university practice test and topics under 70% accuracy will show here.
               </p>
-            ) : (
-              <Link
-                to="/dashboard/plans"
-                className="inline-flex items-center gap-1 min-h-[44px] -my-2.5 py-2.5 text-[11px] font-bold hover:underline"
-                style={{ fontFamily: 'var(--font-heading)', color: 'var(--accent)' }}
-              >
-                <span>{t('plans.upgradeToPro')}</span>
-                <ArrowRight size={11} />
-              </Link>
-            )}
+            </div>
+          ) : (
+            visibleWeakChapters.map((item, idx) => {
+              const pct = Math.max(0, Math.min(100, Math.round(Number(item.accuracy || 0))));
+              return (
+                <div key={item.id} className="db-wr db-rv">
+                  <span className="db-ix db-d">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <div className="db-m">
+                    <b>{item.topic}</b>
+                    <small>
+                      {item.universityName} · {item.subject} · {item.answered} · {pct}%
+                    </small>
+                  </div>
+                  <span className="db-pbar" aria-label={`${pct}% accuracy`}>
+                    {pct > 0 && (
+                      <span
+                        className="db-pbar-fill"
+                        style={{ width: `${pct}%` }}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="db-rd"
+                    aria-label={`Practice ${item.topic}`}
+                    onClick={() => void handleDrillWeakChapter(item)}
+                  >
+                    <DashboardIcon name="arrow" size={20} />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </section>
+
+        {/* 8. Recent Attempts */}
+        <section aria-label="Recent attempts">
+          <div className="db-sh db-rv">
+            <h2>Recent attempts</h2>
           </div>
-        </div>
-          </section>
-        </div>
+
+          <div className="db-mini">
+            <div className="db-rv">
+              <small>TESTS</small>
+              <b>{recentSummary.tests}</b>
+            </div>
+            <div className="db-rv">
+              <small>ACCURACY</small>
+              <b>{recentSummary.accuracy}</b>
+            </div>
+            <div className="db-rv">
+              <small>TOP</small>
+              <b>{recentSummary.top}</b>
+            </div>
+          </div>
+
+          {visibleRecentAttempts.length === 0 ? (
+            <div className="db-empty db-rv">
+              <b>No practice attempts yet</b>
+              <p style={{ margin: 0 }}>
+                Start any university test bank above to track your scores and accuracy here.
+              </p>
+            </div>
+          ) : (
+            <div>
+              {visibleRecentAttempts.map((att) => {
+                const pct = Math.max(0, Math.min(100, Math.round(Number(att.accuracy || 0))));
+                return (
+                  <button
+                    key={att.id}
+                    type="button"
+                    className="db-at db-at-btn db-rv"
+                    onClick={() =>
+                      void handleRetakeFromRecent(
+                        att.universityId,
+                        att.universityName,
+                        att.subject,
+                        att.topic
+                      )
+                    }
+                    aria-label={`Retry ${att.universityName} ${att.subject}`}
+                  >
+                    <span className="db-ring">{pct}%</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span className="db-rt">RETRY</span>
+                      <b style={{ marginTop: 4 }}>
+                        {att.universityName}{' '}
+                        <small style={{ display: 'inline' }}>· {att.subject}</small>
+                      </b>
+                      <div className="db-cps">
+                        <span>
+                          {att.correctCount}/{att.totalQuestions} Correct
+                        </span>
+                        <span>{formatAttemptDuration(att.durationSeconds)}</span>
+                        <span>{formatShortAttemptDate(att.createdAt)}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* 9. My Certificates (Admin-uploaded preview + Verify / PDF / PNG / Share) */}
+        <DashboardCertificatesCarousel onToast={showToast} />
       </div>
 
-      {/* f) Weak Chapters */}
-      <div className="cv-auto">
-        <WeakChapters
-          chapters={d1Stats.weakChapters}
-          onDrillChapter={(item) => void handleDrillWeakChapter(item)}
-        />
-      </div>
-
-      {/* Rotating Boardly Ad in dashboard gap (hidden for Pro/Plus with ad-free ON) */}
-      <RotatingBoardlyAd
-        variant="card"
-        slotKey="dashboard_overview_mid"
-        wrapperClassName="cv-auto py-1"
-      />
-
-      {/* g) Recent Attempts */}
-      <div className="cv-auto">
-        <RecentAttempts
-          attempts={d1Stats.recentAttempts}
-          onRetakeUniversity={(uniId, subj, top) =>
-            void handleRetakeFromRecent(uniId, subj, top)
-          }
-        />
-      </div>
-
-      {/* h) My Certificates */}
-      <div className="cv-auto">
-        <MyCertificatesSection compact={true} />
+      {/* 10. Toast */}
+      <div
+        className={`db-toast${toastVisible ? ' db-on' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
+        {toastMsg}
       </div>
 
       {/* ── FULL-SCREEN UNIVERSITY TEST RUNNER (Apple × Nothing OS 100dvh layout) ── */}

@@ -82,6 +82,11 @@ export function DashboardShell() {
   const isStreakRoute =
     location.pathname === '/dashboard/streak' ||
     location.pathname === '/dashboard/streaks';
+  const isOverviewRoute =
+    location.pathname === '/dashboard' ||
+    location.pathname === '/dashboard/' ||
+    location.pathname === '/menu' ||
+    location.pathname === '/dashboard/menu';
   const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
 
   useEffect(() => {
@@ -191,7 +196,8 @@ export function DashboardShell() {
     );
   }
 
-  const showTopBar = !isProfileRoute && !isCommonsRoute && !isSettingsRoute && !isStreakRoute;
+  const showTopBar =
+    !isProfileRoute && !isCommonsRoute && !isSettingsRoute && !isStreakRoute && !isOverviewRoute;
   const hasDockedBottomNav = !isSettingsRoute && !hideBottomNavSpace;
 
   const guestNoticeBanner = isGuest && !guestNoteDismissed && (
@@ -225,7 +231,7 @@ export function DashboardShell() {
   const mainElement = (
     <main
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col ${
-        isSettingsRoute || isCommonsRoute || isStreakRoute
+        isSettingsRoute || isCommonsRoute || isStreakRoute || isOverviewRoute
           ? 'max-w-none p-0'
           : isProfileRoute
           ? 'max-w-none px-0 pt-0'

@@ -2909,9 +2909,9 @@
       "uid": "applicant-42",
       "email": "applicant@boardly.cfd",
       "role": "captain",
-      "custom_role": "1795934264133",
+      "custom_role": "1795935322441",
       "is_posting_banned": 0,
-      "updated_at": 1795934264136,
+      "updated_at": 1795935322445,
       "created_at": 1795934201627
     }
   ],
@@ -2941,6 +2941,19 @@
       "location_hint": "",
       "created_at": 1795933192834,
       "last_seen_at": 1795933192834,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795934870248_ffd453501ad1",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795934870248,
+      "last_seen_at": 1795934870248,
       "revoked_at": null
     }
   ],
@@ -3824,6 +3837,17 @@
       "created_at": 1795933193502,
       "last_used_at": 1795933193502,
       "expires_at": 1798525193502,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_6kvXU5FWM77JBw7w",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "17e4a3944bf7f893efe951c4e382dd8811dd80c2f3ad602198bd4d893a080859",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795934870718,
+      "last_used_at": 1795934870718,
+      "expires_at": 1798526870718,
       "revoked_at": null
     }
   ]

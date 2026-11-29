@@ -1,0 +1,383 @@
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import type { D1UniversityRow } from '@/constants/d1Universities';
+import {
+  UNIVERSITY_LOGO_RETRY_DELAYS_MS,
+  appendLogoRetryQuery,
+  markUniversityLogoCached,
+  normalizeUniversityLogoUrl,
+} from '@/components/ui/UniversityLogoBox';
+import { CountUpNumber, DashboardIcon } from './DashboardIcons';
+
+const FALLBACK_COLORS = [
+  '#d71921',
+  '#8b5cf6',
+  '#0891b2',
+  '#16a34a',
+  '#f97316',
+  '#d71921',
+] as const;
+
+const KNOWN_UNI_COLORS: Record<string, string> = {
+  fast: '#d71921',
+  'fast-nuces': '#d71921',
+  nust: '#8b5cf6',
+  net: '#8b5cf6',
+  giki: '#0891b2',
+  comsats: '#16a34a',
+  pieas: '#f97316',
+  iba: '#d71921',
+  mdcat: '#0891b2',
+  ecat: '#f97316',
+  ca: '#8b5cf6',
+  sat: '#16a34a',
+  lums: '#d71921',
+  uet: '#0891b2',
+  ned: '#16a34a',
+};
+
+function getFallbackUniversityColor(uni: D1UniversityRow, index: number): string {
+  const key = `${uni.slug || ''} ${uni.name || ''}`.toLowerCase();
+  for (const [token, hex] of Object.entries(KNOWN_UNI_COLORS)) {
+    if (key.includes(token)) return hex;
+  }
+  return FALLBACK_COLORS[index % FALLBACK_COLORS.length];
+}
+
+function getTwoLetterInitials(name: string): string {
+  const letters = String(name || 'U')
+    .replace(/[^A-Za-z]/g, '')
+    .slice(0, 2)
+    .toUpperCase();
+  return letters || 'UN';
+}
+
+// Session cache for sampled logo dominant colors so swipes/re-renders stay instant
+const dominantColorCache = new Map<string, string>();
+
+function sampleDominantColorFromLogo(
+  src: string,
+  onColor: (hex: string) => void
+): () => void {
+  const cached = dominantColorCache.get(src);
+  if (cached) {
+    onColor(cached);
+    return () => {};
+  }
+
+  let cancelled = false;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    if (cancelled) return;
+    try {
+      const size = 40;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+
+      const buckets: Record<string, { w: number; r: number; g: number; b: number }> = {};
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const a = data[i + 3];
+        if (a < 200) continue;
+        const mx = Math.max(r, g, b);
+        const mn = Math.min(r, g, b);
+        if (mn > 225 || mx < 30) continue;
+        const sat = mx > 0 ? (mx - mn) / mx : 0;
+        const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
+        const bucket = buckets[key] || (buckets[key] = { w: 0, r: 0, g: 0, b: 0 });
+        const weight = 0.15 + sat * 3;
+        bucket.w += weight;
+        bucket.r += r * weight;
+        bucket.g += g * weight;
+        bucket.b += b * weight;
+      }
+
+      let best: { w: number; r: number; g: number; b: number } | null = null;
+      let bestWeight = 0;
+      for (const k of Object.keys(buckets)) {
+        if (buckets[k].w > bestWeight) {
+          bestWeight = buckets[k].w;
+          best = buckets[k];
+        }
+      }
+      if (!best || best.w <= 0) return;
+      const toHex = (v: number) =>
+        `0${Math.min(255, Math.max(0, Math.round(v / best!.w))).toString(16)}`.slice(-2);
+      const hex = `#${toHex(best.r)}${toHex(best.g)}${toHex(best.b)}`;
+      dominantColorCache.set(src, hex);
+      if (!cancelled) onColor(hex);
+    } catch {
+      // Cross-origin tainted canvas — keep fallback brand color silently
+    }
+  };
+  img.src = src;
+
+  return () => {
+    cancelled = true;
+  };
+}
+
+interface UniversityBankCardProps {
+  uni: D1UniversityRow;
+  index: number;
+  isActive: boolean;
+  onStartTest: (uni: D1UniversityRow) => void;
+}
+
+const UniversityBankCard = memo(function UniversityBankCard({
+  uni,
+  index,
+  isActive,
+  onStartTest,
+}: UniversityBankCardProps) {
+  const cleanLogoUrl = normalizeUniversityLogoUrl(uni.logo_url);
+  const fallbackColor = getFallbackUniversityColor(uni, index);
+  const [brandColor, setBrandColor] = useState<string>(
+    () => (cleanLogoUrl && dominantColorCache.get(cleanLogoUrl)) || fallbackColor
+  );
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const retryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setRetryAttempt(0);
+    setLogoFailed(false);
+    setBrandColor((cleanLogoUrl && dominantColorCache.get(cleanLogoUrl)) || fallbackColor);
+    if (!cleanLogoUrl) return;
+    return sampleDominantColorFromLogo(cleanLogoUrl, setBrandColor);
+  }, [cleanLogoUrl, fallbackColor]);
+
+  useEffect(() => {
+    return () => {
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleLogoError = useCallback(() => {
+    if (!cleanLogoUrl) {
+      setLogoFailed(true);
+      return;
+    }
+    if (retryAttempt < UNIVERSITY_LOGO_RETRY_DELAYS_MS.length) {
+      const delay = UNIVERSITY_LOGO_RETRY_DELAYS_MS[retryAttempt];
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+      }
+      retryTimerRef.current = window.setTimeout(() => {
+        retryTimerRef.current = null;
+        setRetryAttempt((prev) => prev + 1);
+      }, delay);
+    } else {
+      setLogoFailed(true);
+    }
+  }, [cleanLogoUrl, retryAttempt]);
+
+  const activeSrc = cleanLogoUrl ? appendLogoRetryQuery(cleanLogoUrl, retryAttempt) : '';
+  const showImg = Boolean(activeSrc && !logoFailed);
+  const mcqCount = Math.max(0, Number(uni.mcq_count || 0));
+
+  return (
+    <article
+      className={`db-uc${isActive ? '' : ' db-dim'}`}
+      style={{ '--db-c': brandColor, '--db-i': index } as React.CSSProperties}
+    >
+      <span className="db-lv">LIVE</span>
+      <span className="db-lg">
+        {showImg ? (
+          <img
+            src={activeSrc}
+            alt={`${uni.name} logo`}
+            loading={index < 2 ? 'eager' : 'lazy'}
+            decoding="async"
+            onLoad={() => {
+              markUniversityLogoCached(cleanLogoUrl);
+            }}
+            onError={handleLogoError}
+          />
+        ) : (
+          <b className="db-d" aria-hidden="true">
+            {getTwoLetterInitials(uni.name)}
+          </b>
+        )}
+      </span>
+
+      <div className="db-ub">
+        <div className="db-n db-d">
+          <CountUpNumber value={mcqCount} />
+        </div>
+        <small>MCQS</small>
+        <h3 title={uni.name}>{uni.name}</h3>
+        <button
+          type="button"
+          className="db-go"
+          onClick={() => onStartTest(uni)}
+        >
+          Start test
+          <span aria-hidden="true">
+            <DashboardIcon name="arrow" size={18} />
+          </span>
+        </button>
+      </div>
+    </article>
+  );
+});
+
+interface UniversityBanksCarouselProps {
+  universities: D1UniversityRow[];
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onStartTest: (uni: D1UniversityRow) => void;
+}
+
+export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
+  universities,
+  loading,
+  error,
+  onRetry,
+  onStartTest,
+}: UniversityBanksCarouselProps) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const tickingRef = useRef(false);
+
+  const updateActiveFromScroll = useCallback(() => {
+    tickingRef.current = false;
+    const track = trackRef.current;
+    if (!track || universities.length === 0) return;
+    const firstCard = track.firstElementChild as HTMLElement | null;
+    if (!firstCard) return;
+    const cardWidth = firstCard.offsetWidth + 12;
+    if (cardWidth <= 0) return;
+    const nextIdx = Math.max(
+      0,
+      Math.min(universities.length - 1, Math.round(track.scrollLeft / cardWidth))
+    );
+    setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+  }, [universities.length]);
+
+  useEffect(() => {
+    const onResize = () => updateActiveFromScroll();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [updateActiveFromScroll]);
+
+  useEffect(() => {
+    if (activeIndex >= universities.length && universities.length > 0) {
+      setActiveIndex(0);
+    }
+  }, [activeIndex, universities.length]);
+
+  const handleScroll = useCallback(() => {
+    if (tickingRef.current) return;
+    tickingRef.current = true;
+    requestAnimationFrame(updateActiveFromScroll);
+  }, [updateActiveFromScroll]);
+
+  const scrollToIndex = useCallback((idx: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    const firstCard = track.firstElementChild as HTMLElement | null;
+    if (!firstCard) return;
+    const cardWidth = firstCard.offsetWidth + 12;
+    track.scrollTo({
+      left: idx * cardWidth,
+      behavior: 'smooth',
+    });
+    setActiveIndex(idx);
+  }, []);
+
+  return (
+    <section aria-label="University test banks">
+      <div className="db-sh">
+        <h2>University test banks</h2>
+        <span>
+          {universities.length} {universities.length === 1 ? 'bank' : 'banks'}
+        </span>
+      </div>
+      <p className="db-sub">Pick your target university to start practicing MCQs.</p>
+
+      {loading && universities.length === 0 ? (
+        <div className="db-car" aria-label="Loading university test banks">
+          {[0, 1].map((idx) => (
+            <div key={idx} className="db-skel-card">
+              <div className="db-skel-bar" style={{ height: 200, borderRadius: 0 }} />
+              <div style={{ padding: '14px 16px', display: 'grid', gap: 10 }}>
+                <div className="db-skel-bar" style={{ width: '48%', height: 34 }} />
+                <div className="db-skel-bar" style={{ width: '72%', height: 20 }} />
+                <div className="db-skel-bar" style={{ width: '100%', height: 46, borderRadius: 23 }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : error && universities.length === 0 ? (
+        <div className="db-empty" role="alert">
+          <b>Unable to load test banks</b>
+          <p style={{ margin: '4px 0 14px' }}>{error}</p>
+          <button
+            type="button"
+            className="db-ch"
+            onClick={onRetry}
+            style={{
+              background: 'var(--db-red)',
+              borderColor: 'var(--db-red)',
+              color: '#fff',
+              height: 42,
+              padding: '0 20px',
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      ) : universities.length === 0 ? (
+        <div className="db-empty">
+          <b>No live test banks yet</b>
+          <p style={{ margin: 0 }}>
+            Live university MCQ banks will appear here as soon as they are published.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div
+            ref={trackRef}
+            className="db-car"
+            onScroll={handleScroll}
+          >
+            {universities.map((uni, idx) => (
+              <UniversityBankCard
+                key={uni.id}
+                uni={uni}
+                index={idx}
+                isActive={idx === activeIndex}
+                onStartTest={onStartTest}
+              />
+            ))}
+          </div>
+
+          {universities.length > 1 && (
+            <div className="db-pg" role="tablist" aria-label="Select university bank">
+              {universities.map((uni, idx) => (
+                <button
+                  key={uni.id}
+                  type="button"
+                  aria-label={uni.name}
+                  aria-current={idx === activeIndex ? 'true' : undefined}
+                  onClick={() => scrollToIndex(idx)}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+});
