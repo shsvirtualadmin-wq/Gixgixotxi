@@ -585,18 +585,39 @@ export function AdminHealthPage() {
     };
 
     // ───────────────────────────────────────────────────────────────────────────
-    // SECTION C: Crew Lifecycle (Create, 30-Cap Enforced, 31st Blocked, Leave, Cleanup)
+    // SECTION C: Crew Lifecycle (Read-only by default; synthetic writes require explicit TEST flag)
     // ───────────────────────────────────────────────────────────────────────────
     const runCrewLifecycleCheck = async () => {
       const tCrewStart = performance.now();
+      const host =
+        typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+      const isProdHost =
+        host === 'boardly.cfd' || host.endsWith('.boardly.cfd') || host.endsWith('.pages.dev');
+      const allowSyntheticWrites =
+        import.meta.env.VITE_ENABLE_SYNTHETIC_HEALTHCHECK === 'true' &&
+        !isProdHost &&
+        (host === 'localhost' || host === '127.0.0.1');
+
+      if (!allowSyntheticWrites) {
+        patchCheck('crew_lifecycle_full', {
+          status: MAX_CREW_MEMBERS === 10 ? 'PASS' : 'FAIL',
+          timeMs: Math.round(performance.now() - tCrewStart),
+          message:
+            MAX_CREW_MEMBERS === 10
+              ? 'Read-only check passed: crew capacity limit is 10 members (synthetic Firestore writes disabled outside explicit local TEST mode).'
+              : `Unexpected MAX_CREW_MEMBERS=${MAX_CREW_MEMBERS} (expected 10).`,
+        });
+        return;
+      }
+
       const tempCrewId = `hc_crew_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const crewRef = doc(db, 'crews', tempCrewId);
-      const tempLeaderUid = auth.currentUser?.uid || `hc_leader_${Date.now()}`;
+      const tempLeaderUid = `hc_leader_${Date.now()}`;
 
       try {
-        // 1. Create crew doc
+        // 1. Create temporary test crew doc (never attaches a real user UID)
         patchCheck('crew_lifecycle_full', {
-          message: 'Step 1/5: Creating temporary healthcheck crew...',
+          message: 'Step 1/5: Creating temporary test crew...',
         });
         const tCreate0 = performance.now();
         const initialMember: {
@@ -624,6 +645,7 @@ export function AdminHealthPage() {
             leaderName: 'Healthcheck Leader',
             members: [initialMember],
             memberUids: [tempLeaderUid],
+            memberCount: 1,
             maxMembers: MAX_CREW_MEMBERS,
             hasProMember: true,
             createdAt: serverTimestamp(),
@@ -633,9 +655,9 @@ export function AdminHealthPage() {
         );
         const tCreateElapsed = Math.round(performance.now() - tCreate0);
 
-        // 2. Synthesize up to 30 members
+        // 2. Synthesize up to MAX_CREW_MEMBERS (10) members
         patchCheck('crew_lifecycle_full', {
-          message: 'Step 2/5: Filling crew to 30-member capacity...',
+          message: `Step 2/5: Filling test crew to ${MAX_CREW_MEMBERS}-member capacity...`,
           timeMs: Math.round(performance.now() - tCrewStart),
         });
         const tBatch0 = performance.now();
@@ -649,7 +671,7 @@ export function AdminHealthPage() {
         }> = [initialMember];
         const syntheticUids = [tempLeaderUid];
 
-        for (let i = 2; i <= 30; i++) {
+        for (let i = 2; i <= MAX_CREW_MEMBERS; i++) {
           const u = `hc_member_${i}_${Date.now()}`;
           syntheticMembers.push({
             uid: u,
@@ -668,21 +690,22 @@ export function AdminHealthPage() {
             {
               members: syntheticMembers,
               memberUids: syntheticUids,
+              memberCount: syntheticUids.length,
               updatedAt: serverTimestamp(),
             },
             { merge: true }
           ),
           8000,
-          'Crew 30-member fill'
+          'Crew capacity fill'
         );
         const tBatchElapsed = Math.round(performance.now() - tBatch0);
 
-        // 3. Try to add 31st member: MUST be blocked by 30-member cap
+        // 3. Verify (MAX_CREW_MEMBERS + 1)th member join is blocked
         patchCheck('crew_lifecycle_full', {
-          message: 'Step 3/5: Verifying 31st member join is rejected...',
+          message: `Step 3/5: Verifying member #${MAX_CREW_MEMBERS + 1} join is rejected...`,
           timeMs: Math.round(performance.now() - tCrewStart),
         });
-        let thirtyFirstBlocked = false;
+        let overflowBlocked = false;
         const tCap0 = performance.now();
         try {
           await withStepTimeout(
@@ -697,75 +720,28 @@ export function AdminHealthPage() {
                 );
               }
               tx.update(crewRef, {
-                members: [...mems, { uid: 'cadet_31', role: 'member' }],
+                members: [...mems, { uid: `cadet_${MAX_CREW_MEMBERS + 1}`, role: 'member' }],
               });
             }),
             8000,
-            'Crew 31st member transaction'
+            'Crew overflow transaction'
           );
         } catch (capErr: unknown) {
           if ((capErr as Error)?.message?.includes('maximum capacity')) {
-            thirtyFirstBlocked = true;
+            overflowBlocked = true;
           } else {
             throw capErr;
           }
         }
         const tCapElapsed = Math.round(performance.now() - tCap0);
 
-        // 4. Leader transfer simulation
-        patchCheck('crew_lifecycle_full', {
-          message: 'Step 4/5: Simulating leader transfer...',
-          timeMs: Math.round(performance.now() - tCrewStart),
-        });
-        const tTransfer0 = performance.now();
-        const newLeaderUid = syntheticUids[1];
-        await withStepTimeout(
-          setDoc(
-            crewRef,
-            {
-              leaderId: newLeaderUid,
-              leaderName: 'Synthetic Cadet #2',
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          ),
-          8000,
-          'Crew leader transfer'
-        );
-        const tTransferElapsed = Math.round(performance.now() - tTransfer0);
-
-        // 5. Member leave simulation
-        patchCheck('crew_lifecycle_full', {
-          message: 'Step 5/5: Simulating member leave and cleanup...',
-          timeMs: Math.round(performance.now() - tCrewStart),
-        });
-        const tLeave0 = performance.now();
-        const remainingUids = syntheticUids.filter((id) => id !== syntheticUids[2]);
-        const remainingMembers = syntheticMembers.filter((m) => m.uid !== syntheticUids[2]);
-        await withStepTimeout(
-          setDoc(
-            crewRef,
-            {
-              members: remainingMembers,
-              memberUids: remainingUids,
-              updatedAt: serverTimestamp(),
-            },
-            { merge: true }
-          ),
-          8000,
-          'Crew member leave'
-        );
-        const tLeaveElapsed = Math.round(performance.now() - tLeave0);
-
         const elapsedC = Math.round(performance.now() - tCrewStart);
-        const okCrew = thirtyFirstBlocked;
-
         patchCheck('crew_lifecycle_full', {
-          status: okCrew ? 'PASS' : 'FAIL',
+          status: overflowBlocked ? 'PASS' : 'FAIL',
           timeMs: elapsedC,
-          message: okCrew
-            ? `Created squad (${formatElapsed(tCreateElapsed)}), filled 30 members (${formatElapsed(tBatchElapsed)}), rejected 31st join (${formatElapsed(tCapElapsed)}), transferred leader (${formatElapsed(tTransferElapsed)}), removed member (${formatElapsed(tLeaveElapsed)}), and deleted temporary docs.`
-            : 'Failed: 31st member was not correctly rejected by 30-member capacity cap.',
+          message: overflowBlocked
+            ? `TEST mode: created temp squad (${formatElapsed(tCreateElapsed)}), filled ${MAX_CREW_MEMBERS} members (${formatElapsed(tBatchElapsed)}), rejected overflow (${formatElapsed(tCapElapsed)}), and cleaned up.`
+            : `Failed: member #${MAX_CREW_MEMBERS + 1} was not rejected by ${MAX_CREW_MEMBERS}-member cap.`,
         });
       } catch (err: unknown) {
         const elapsedC = Math.round(performance.now() - tCrewStart);

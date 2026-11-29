@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -10,6 +11,7 @@ import { PageMeta } from '@/components/ui/PageMeta';
 import { getDisplayName } from '@/utils/displayName';
 import {
   createBoardlyCrew,
+  deleteConfirmedHealthcheckRecords,
   deleteCrewChatMessage,
   fetchOlderCrewMessages,
   fetchRankedPublicCrews,
@@ -20,6 +22,7 @@ import {
   leaveBoardlyCrew,
   markCrewChatRead,
   respondToCrewJoinRequest,
+  scanHealthcheckRecordsDryRun,
   sendCrewChatMessage,
   sendCrewMemberNudge,
   setCrewTypingState,
@@ -42,6 +45,7 @@ import {
   type CrewJoinRequestDoc,
   type CrewReadState,
   type CrewTrack,
+  type HealthcheckDryRunReport,
   type NakamaApplicationDoc,
   type RankedCrewSummary,
 } from '@/services/boardlyCrewService';
@@ -123,6 +127,12 @@ export function CrewDashboardPage() {
   const [gifStudioOpen, setGifStudioOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
+  // Admin-only dry-run healthcheck cleanup state (never deletes without explicit confirmation)
+  const [dryRunReport, setDryRunReport] = useState<HealthcheckDryRunReport | null>(null);
+  const [dryRunSheetOpen, setDryRunSheetOpen] = useState(false);
+  const [dryRunDeleting, setDryRunDeleting] = useState(false);
+  const tabListRef = useRef<HTMLElement | null>(null);
+
   // Toast feedback
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -142,11 +152,50 @@ export function CrewDashboardPage() {
   }, []);
 
   useBodyScrollLock(
-    chatOpen || createOpen || applyOpen || gifStudioOpen || upgradeOpen,
+    chatOpen || createOpen || applyOpen || gifStudioOpen || upgradeOpen || dryRunSheetOpen,
     'boardly-crew-overlay'
   );
 
-  // Sliding tab indicator measurement
+  // Admin read-only dry-run scan for orphaned healthcheck / Synthetic Cadet records
+  useEffect(() => {
+    if (!uid || !(isAdmin || isSuperAdmin)) {
+      setDryRunReport(null);
+      return;
+    }
+    let cancelled = false;
+    void scanHealthcheckRecordsDryRun()
+      .then((report) => {
+        if (cancelled) return;
+        const hasAny =
+          report.crews.length > 0 || report.chatMessages.length > 0 || report.users.length > 0;
+        setDryRunReport(hasAny ? report : null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, isAdmin, isSuperAdmin]);
+
+  const handleConfirmDeleteHealthcheck = useCallback(async () => {
+    if (!dryRunReport || dryRunDeleting) return;
+    setDryRunDeleting(true);
+    try {
+      const { deletedDocs, unlinkedUsers } = await deleteConfirmedHealthcheckRecords(dryRunReport);
+      setDryRunReport(null);
+      setDryRunSheetOpen(false);
+      showToast(
+        `Deleted ${deletedDocs} test record${deletedDocs === 1 ? '' : 's'}${
+          unlinkedUsers > 0 ? ` · unlinked ${unlinkedUsers} profile` : ''
+        }`
+      );
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to clean up test records.');
+    } finally {
+      setDryRunDeleting(false);
+    }
+  }, [dryRunReport, dryRunDeleting, showToast]);
+
+  // Sliding tab indicator measurement (handles initial render, resize, and font load)
   const updateIndicator = useCallback(() => {
     const btn = tabRefs.current[activeTab];
     if (!btn) return;
@@ -155,12 +204,25 @@ export function CrewDashboardPage() {
 
   useLayoutEffect(() => {
     updateIndicator();
-  }, [updateIndicator, crewLoaded]);
+    const raf = window.requestAnimationFrame(updateIndicator);
+    return () => window.cancelAnimationFrame(raf);
+  }, [updateIndicator, crewLoaded, uid]);
 
   useEffect(() => {
     const onResize = () => updateIndicator();
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && tabListRef.current) {
+      ro = new ResizeObserver(updateIndicator);
+      ro.observe(tabListRef.current);
+    }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(updateIndicator);
+    }
+    return () => {
+      window.removeEventListener('resize', onResize);
+      ro?.disconnect();
+    };
   }, [updateIndicator]);
 
   // 1. Subscribe to user's own crew
@@ -656,41 +718,79 @@ export function CrewDashboardPage() {
       />
 
       <div className="crw-wrap">
-        {/* Header: Back button, BOARDLY eyebrow, Crew Doto title, + Create button */}
+        {/* Header: Back button, BOARDLY eyebrow + Crew Doto title, right-aligned + Create button */}
         <header className="crw-hd">
-          <div className="crw-hd-l">
-            <button
-              type="button"
-              className="crw-ic"
-              aria-label="Go back"
-              onClick={handleBack}
+          <button
+            type="button"
+            className="crw-rb"
+            aria-label="Go back"
+            onClick={handleBack}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-            <div>
-              <div className="crw-eb">
-                <i className="crw-dt" />
-                <span>BOARDLY</span>
-              </div>
-              <h1 className="crw-d">Crew</h1>
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+
+          <div className="crw-hd-title">
+            <div className="crw-eb">
+              <i className="crw-dt" />
+              <span>BOARDLY</span>
             </div>
+            <h1 className="crw-d">Crew</h1>
           </div>
 
           <button
             type="button"
-            className="crw-ic"
+            className="crw-rb"
             aria-label="Create a crew"
             title="Create a crew"
             onClick={handlePressCreatePlus}
           >
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
         </header>
+
+        {/* Admin-only Dry-Run Banner if orphaned healthcheck / Synthetic Cadet records exist */}
+        {dryRunReport && (isAdmin || isSuperAdmin) ? (
+          <div className="crw-c crw-in" style={{ marginTop: 12 }}>
+            <div className="crw-sh" style={{ marginBottom: 4 }}>
+              <h2 style={{ fontSize: 15 }}>Test healthcheck records found</h2>
+              <span>Dry run ready</span>
+            </div>
+            <p className="crw-note" style={{ margin: '0 0 10px' }}>
+              Found {dryRunReport.crews.length} test crew(s), {dryRunReport.totalSyntheticMembers}{' '}
+              synthetic member(s), {dryRunReport.chatMessages.length} test message(s), and{' '}
+              {dryRunReport.users.length} user record(s). Nothing has been deleted yet.
+            </p>
+            <button
+              type="button"
+              className="crw-sb red"
+              onClick={() => setDryRunSheetOpen(true)}
+            >
+              Review dry-run list
+            </button>
+          </div>
+        ) : null}
 
         {/* Signed-out / Guest prompt */}
         {!uid ? (
@@ -713,8 +813,13 @@ export function CrewDashboardPage() {
           </div>
         ) : (
           <>
-            {/* 3 Tabs with sliding red underline */}
-            <nav className="crw-tabs" role="tablist" aria-label="Crew sections">
+            {/* 3 Evenly Spaced Tabs with animated sliding red underline */}
+            <nav
+              ref={tabListRef}
+              className="crw-tbs"
+              role="tablist"
+              aria-label="Crew sections"
+            >
               <button
                 ref={(el) => {
                   tabRefs.current.my = el;
@@ -880,6 +985,84 @@ export function CrewDashboardPage() {
         currentPlan={effectivePlan}
         onClose={() => setUpgradeOpen(false)}
       />
+
+      {/* Admin Dry-Run Confirmation Sheet */}
+      {dryRunSheetOpen && dryRunReport && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="crw-portal crw-ov"
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !dryRunDeleting) {
+                  setDryRunSheetOpen(false);
+                }
+              }}
+            >
+              <div
+                className="crw-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Dry run healthcheck cleanup"
+              >
+                <div className="crw-grab" />
+                <h2>Dry-run: test records found</h2>
+                <p className="crw-note" style={{ margin: 0 }}>
+                  Review every matching &quot;healthcheck&quot; / &quot;Synthetic Cadet&quot; record below. Real user accounts are never deleted (only stale crewId links are cleared).
+                </p>
+
+                <div className="crw-dry-list">
+                  {dryRunReport.crews.map((c) => (
+                    <div key={c.path} className="crw-dry-row">
+                      <code>{c.path}</code>
+                      <span>
+                        Crew &quot;{c.name}&quot; ({c.code || 'no code'}) · {c.memberCount} members ({c.syntheticMembers.length} synthetic) · {c.subcollectionDocPaths.length} sub-docs
+                      </span>
+                    </div>
+                  ))}
+                  {dryRunReport.chatMessages.map((m) => (
+                    <div key={m.path} className="crw-dry-row">
+                      <code>{m.path}</code>
+                      <span>
+                        Message by {m.senderName}: {m.preview || '(empty)'}
+                      </span>
+                    </div>
+                  ))}
+                  {dryRunReport.users.map((u) => (
+                    <div key={u.path} className="crw-dry-row">
+                      <code>{u.path}</code>
+                      <span>
+                        {u.action === 'delete_synthetic_user'
+                          ? `Delete synthetic user "${u.displayName}" (${u.email || u.uid})`
+                          : `Unlink crewId only on real user "${u.displayName}" (${u.email || u.uid})`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button
+                    type="button"
+                    className="crw-sb"
+                    style={{ flex: 1, height: 46, borderRadius: 23 }}
+                    disabled={dryRunDeleting}
+                    onClick={() => setDryRunSheetOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="crw-pb"
+                    style={{ flex: 1, marginTop: 0 }}
+                    disabled={dryRunDeleting}
+                    onClick={() => void handleConfirmDeleteHealthcheck()}
+                  >
+                    {dryRunDeleting ? 'Deleting...' : 'Confirm & delete'}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
 
       {/* Toast feedback */}
       <div className={`crw-toast ${toastMsg ? 'on' : ''}`} role="status" aria-live="polite">

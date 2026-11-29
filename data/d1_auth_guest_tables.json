@@ -2909,9 +2909,9 @@
       "uid": "applicant-42",
       "email": "applicant@boardly.cfd",
       "role": "captain",
-      "custom_role": "1795935603532",
+      "custom_role": "1795938202953",
       "is_posting_banned": 0,
-      "updated_at": 1795935603536,
+      "updated_at": 1795938202960,
       "created_at": 1795934201627
     }
   ],
@@ -2980,6 +2980,97 @@
       "location_hint": "",
       "created_at": 1795935529372,
       "last_seen_at": 1795935529372,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795935672847_a8d1a7b51826",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795935672847,
+      "last_seen_at": 1795935672847,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795935680238_b65ff2ba88e2",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795935680238,
+      "last_seen_at": 1795935680238,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795937502649_94b85f517536",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "bdcde52ceb93083d0faa869fa62cf4acb41722a14bff18e08ebebbcefd6c680a",
+      "location_hint": "",
+      "created_at": 1795937502649,
+      "last_seen_at": 1795937502649,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795937683250_900b38650551",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "bdcde52ceb93083d0faa869fa62cf4acb41722a14bff18e08ebebbcefd6c680a",
+      "location_hint": "",
+      "created_at": 1795937683250,
+      "last_seen_at": 1795937683250,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795937698815_98751577f88c",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "bdcde52ceb93083d0faa869fa62cf4acb41722a14bff18e08ebebbcefd6c680a",
+      "location_hint": "",
+      "created_at": 1795937698815,
+      "last_seen_at": 1795937698815,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795937782388_35e6428c8c8c",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "bdcde52ceb93083d0faa869fa62cf4acb41722a14bff18e08ebebbcefd6c680a",
+      "location_hint": "",
+      "created_at": 1795937782388,
+      "last_seen_at": 1795937782388,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795938067841_c48fb2a1d26c",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Android",
+      "browser": "Chrome",
+      "os": "Android",
+      "user_agent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+      "ip_hash": "eee4e501238c66199fa06408330b2dd09738300c0b085b4ffb123cca88042ffa",
+      "location_hint": "",
+      "created_at": 1795938067841,
+      "last_seen_at": 1795938067841,
       "revoked_at": null
     }
   ],
@@ -3896,6 +3987,83 @@
       "created_at": 1795935529841,
       "last_used_at": 1795935529841,
       "expires_at": 1798527529841,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_Es3wc4AuUDbxhFC9",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "ef821226b1dac5f46a39382d356e273b5556a10417a022c515122c9eb1387422",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795935673480,
+      "last_used_at": 1795935673480,
+      "expires_at": 1798527673480,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_w9PI_12CB4fBASoR",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "3662e4f0a600a1b275427dda872b184e00c4d0766e948ff9709741663a802a46",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795935680679,
+      "last_used_at": 1795935680679,
+      "expires_at": 1798527680679,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_UHJJYSFXdrxw8lHT",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "e5d10720e7031d27e7cdbb36b086a35370e2c48ebc7cb555f030f1c5d3b079ca",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795937503112,
+      "last_used_at": 1795937503112,
+      "expires_at": 1798529503112,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_IbiaUgWGl2Gz_upx",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "f707e8df6ae0a427f5868b5e4973514c32898e6a14e0fdba59974b22d2a724c4",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795937683779,
+      "last_used_at": 1795937683779,
+      "expires_at": 1798529683779,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_ziGJRUzqrVmSMqkO",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "202fd2e9a80f45e903091a38988d48a8391465de2cc9ea0881cf24cc483afc6e",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795937699386,
+      "last_used_at": 1795937699386,
+      "expires_at": 1798529699386,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_p8WFUR5q6rsX5UtO",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "1ed324b0ac7e8199d494836609ad179d370b5b81ede784a6a7b62c8ff9f2b40e",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795937782886,
+      "last_used_at": 1795937782886,
+      "expires_at": 1798529782886,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_AVR7NtCRRyUxpPYa",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "acd5b4567e4c0c42f42b98917c80a261fd679f3448e1991b68aa52727ca672ec",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Android",
+      "created_at": 1795938068386,
+      "last_used_at": 1795938068386,
+      "expires_at": 1798530068386,
       "revoked_at": null
     }
   ]

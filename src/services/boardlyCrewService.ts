@@ -1,7 +1,5 @@
 import {
   addDoc,
-  arrayRemove,
-  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -11,6 +9,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -360,9 +359,42 @@ async function getIdTokenOrThrow(): Promise<string> {
   return u.getIdToken();
 }
 
+export function isHealthcheckText(val: unknown): boolean {
+  const s = String(val || '').toLowerCase();
+  if (!s) return false;
+  return (
+    s.includes('healthcheck') ||
+    s.includes('synthetic cadet') ||
+    s.includes('@healthcheck.internal') ||
+    s.startsWith('hc_crew_') ||
+    s.startsWith('hc_member_') ||
+    s.startsWith('hc_leader_')
+  );
+}
+
+export function isSyntheticHealthcheckCrew(id: string, raw: Record<string, any>): boolean {
+  if (isHealthcheckText(id) || isHealthcheckText(raw.name) || isHealthcheckText(raw.leaderName)) {
+    return true;
+  }
+  const members: any[] = Array.isArray(raw.members) ? raw.members : [];
+  return members.some(
+    (m) =>
+      m &&
+      typeof m === 'object' &&
+      (isHealthcheckText(m.uid) || isHealthcheckText(m.displayName) || isHealthcheckText(m.email))
+  );
+}
+
+export function isUserStrictMemberOfCrew(crew: BoardlyCrew, uid: string): boolean {
+  if (!uid) return false;
+  const inMembersList = crew.members.some((m) => m.uid === uid);
+  const inUidsList = crew.memberUids.includes(uid);
+  return inMembersList && inUidsList;
+}
+
 /**
- * Finds the user's real crew ID (from profile.crewId or Firestore array-contains query)
- * and subscribes in real time to `crews/{crewId}`.
+ * Loads ONLY a real crew where the signed-in user's uid is strictly in the members list.
+ * Never falls back to showing any other crew or synthetic healthcheck crew.
  */
 export function subscribeUserCrew(
   uid: string,
@@ -370,26 +402,40 @@ export function subscribeUserCrew(
   onUpdate: (crew: BoardlyCrew | null) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
+  if (!uid) {
+    onUpdate(null);
+    return () => {};
+  }
+
   let activeUnsub: Unsubscribe | null = null;
+  let fallbackUnsub: Unsubscribe | null = null;
   let cancelled = false;
 
-  const attachToCrewId = (crewId: string) => {
+  const subscribeByMembershipQuery = () => {
     if (cancelled) return;
-    if (activeUnsub) activeUnsub();
-    activeUnsub = onSnapshot(
-      doc(db, 'crews', crewId),
+    if (fallbackUnsub) {
+      fallbackUnsub();
+      fallbackUnsub = null;
+    }
+    const q = query(
+      collection(db, 'crews'),
+      where('memberUids', 'array-contains', uid),
+      limit(10)
+    );
+    fallbackUnsub = onSnapshot(
+      q,
       (snap) => {
         if (cancelled) return;
-        if (!snap.exists()) {
-          onUpdate(null);
-          return;
+        for (const d of snap.docs) {
+          const raw = d.data() as Record<string, any>;
+          if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
+          const mapped = mapCrewSnapshot(d.id, raw);
+          if (isUserStrictMemberOfCrew(mapped, uid)) {
+            onUpdate(mapped);
+            return;
+          }
         }
-        const mapped = mapCrewSnapshot(snap.id, snap.data() as Record<string, any>);
-        if (!mapped.memberUids.includes(uid) && mapped.leaderId !== uid) {
-          onUpdate(null);
-          return;
-        }
-        onUpdate(mapped);
+        onUpdate(null);
       },
       (err) => {
         if (!cancelled) onError?.(err);
@@ -397,34 +443,43 @@ export function subscribeUserCrew(
     );
   };
 
-  if (profileCrewId) {
-    attachToCrewId(profileCrewId);
-  } else {
-    const q = query(
-      collection(db, 'crews'),
-      where('memberUids', 'array-contains', uid),
-      limit(1)
-    );
+  if (profileCrewId && !isHealthcheckText(profileCrewId)) {
     activeUnsub = onSnapshot(
-      q,
+      doc(db, 'crews', profileCrewId),
       (snap) => {
         if (cancelled) return;
-        if (snap.empty) {
-          onUpdate(null);
+        if (!snap.exists()) {
+          subscribeByMembershipQuery();
           return;
         }
-        const first = snap.docs[0];
-        onUpdate(mapCrewSnapshot(first.id, first.data() as Record<string, any>));
+        const raw = snap.data() as Record<string, any>;
+        if (isSyntheticHealthcheckCrew(snap.id, raw)) {
+          subscribeByMembershipQuery();
+          return;
+        }
+        const mapped = mapCrewSnapshot(snap.id, raw);
+        if (!isUserStrictMemberOfCrew(mapped, uid)) {
+          subscribeByMembershipQuery();
+          return;
+        }
+        if (fallbackUnsub) {
+          fallbackUnsub();
+          fallbackUnsub = null;
+        }
+        onUpdate(mapped);
       },
       (err) => {
         if (!cancelled) onError?.(err);
       }
     );
+  } else {
+    subscribeByMembershipQuery();
   }
 
   return () => {
     cancelled = true;
     if (activeUnsub) activeUnsub();
+    if (fallbackUnsub) fallbackUnsub();
   };
 }
 
@@ -605,7 +660,9 @@ export async function fetchRankedPublicCrews(maxCount = 60): Promise<RankedCrewS
   const snap = await getDocs(query(collection(db, 'crews'), limit(maxCount)));
   const list: BoardlyCrew[] = [];
   snap.forEach((d) => {
-    const mapped = mapCrewSnapshot(d.id, d.data() as Record<string, any>);
+    const raw = d.data() as Record<string, any>;
+    if (isSyntheticHealthcheckCrew(d.id, raw)) return;
+    const mapped = mapCrewSnapshot(d.id, raw);
     if (!mapped.isLocked && mapped.memberCount > 0) {
       list.push(mapped);
     }
@@ -683,7 +740,7 @@ export async function joinOrRequestBoardlyCrew(params: {
     return { status: 'requested', crew };
   }
 
-  // Direct join
+  // Direct join — atomic transaction enforcing the 10-member cap
   const newMember: BoardlyCrewMember = {
     uid,
     displayName: displayName || 'Student',
@@ -698,14 +755,44 @@ export async function joinOrRequestBoardlyCrew(params: {
     lastStudiedDay: getLocalDayKey(),
   };
 
-  const nextMembers = [...crew.members.filter((m) => m.uid !== uid), newMember];
-  const nextUids = Array.from(new Set([...crew.memberUids, uid]));
+  const crewRef = doc(db, 'crews', crew.id);
+  const updatedCrew = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(crewRef);
+    if (!snap.exists()) {
+      throw new Error('This crew no longer exists.');
+    }
+    const fresh = mapCrewSnapshot(snap.id, snap.data() as Record<string, any>);
+    if (fresh.isLocked) {
+      throw new Error('This crew is currently closed to new members.');
+    }
+    if (isUserStrictMemberOfCrew(fresh, uid)) {
+      return fresh;
+    }
+    const effectiveLimit = Math.min(CREW_MAX_PAID_MEMBERS, fresh.maxMembers);
+    if (fresh.members.length >= effectiveLimit || fresh.memberUids.length >= CREW_MAX_PAID_MEMBERS) {
+      throw new Error(
+        fresh.tier === 'free'
+          ? `This crew is full (${effectiveLimit}/${effectiveLimit} free slots). Large crews (up to ${CREW_MAX_PAID_MEMBERS} members) require Crew Pass (PKR ${CREW_LARGE_PRICE_PKR}/mo).`
+          : `This crew is full (${CREW_MAX_PAID_MEMBERS}/${CREW_MAX_PAID_MEMBERS} members).`
+      );
+    }
 
-  await updateDoc(doc(db, 'crews', crew.id), {
-    members: nextMembers,
-    memberUids: arrayUnion(uid),
-    memberCount: nextUids.length,
-    updatedAt: serverTimestamp(),
+    const nextMembers = [...fresh.members.filter((m) => m.uid !== uid), newMember];
+    const nextUids = Array.from(new Set([...fresh.memberUids, uid]));
+
+    tx.update(crewRef, {
+      members: nextMembers,
+      memberUids: nextUids,
+      memberCount: nextUids.length,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      ...fresh,
+      members: nextMembers,
+      memberUids: nextUids,
+      memberCount: nextUids.length,
+    };
   });
 
   await setDoc(
@@ -728,12 +815,7 @@ export async function joinOrRequestBoardlyCrew(params: {
 
   return {
     status: 'joined',
-    crew: {
-      ...crew,
-      members: nextMembers,
-      memberUids: nextUids,
-      memberCount: nextUids.length,
-    },
+    crew: updatedCrew,
   };
 }
 
@@ -770,31 +852,69 @@ export async function joinBoardlyCrewByCode(params: {
 }
 
 export async function leaveBoardlyCrew(crew: BoardlyCrew, uid: string): Promise<void> {
-  const remainingMembers = crew.members.filter((m) => m.uid !== uid);
-  const remainingUids = crew.memberUids.filter((id) => id !== uid);
+  const crewRef = doc(db, 'crews', crew.id);
 
-  if (remainingUids.length === 0) {
-    await deleteDoc(doc(db, 'crews', crew.id));
-  } else {
-    const nextLeader =
-      crew.leaderId === uid ? remainingMembers[0] : remainingMembers.find((m) => m.uid === crew.leaderId);
-    const updatedMembers = remainingMembers.map((m) =>
-      nextLeader && m.uid === nextLeader.uid ? { ...m, role: 'captain' as const } : m
-    );
-    await updateDoc(doc(db, 'crews', crew.id), {
-      members: updatedMembers,
-      memberUids: arrayRemove(uid),
-      memberCount: remainingUids.length,
-      ...(nextLeader
-        ? {
-            leaderId: nextLeader.uid,
-            captainId: nextLeader.uid,
-            leaderName: nextLeader.displayName,
-          }
-        : {}),
-      updatedAt: serverTimestamp(),
-    });
-  }
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(crewRef);
+    if (!snap.exists()) return;
+
+    const raw = snap.data() as Record<string, any>;
+    const rawMembers: any[] = Array.isArray(raw.members) ? raw.members : [];
+    const rawUids: string[] = Array.isArray(raw.memberUids)
+      ? raw.memberUids.map((x: unknown) => String(x)).filter(Boolean)
+      : rawMembers.map((m) => String(m?.uid || '')).filter(Boolean);
+
+    const remainingMembers = rawMembers.filter((m) => m && String(m.uid) !== uid);
+    const remainingUids = rawUids.filter((id) => id !== uid);
+
+    const isLeader =
+      String(raw.leaderId || '') === uid ||
+      String(raw.captainId || '') === uid ||
+      String(raw.createdBy || '') === uid ||
+      String(raw.ownerId || '') === uid;
+
+    if (remainingUids.length === 0) {
+      if (isLeader) {
+        tx.delete(crewRef);
+      } else {
+        tx.update(crewRef, {
+          members: [],
+          memberUids: [],
+          memberCount: 0,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      return;
+    }
+
+    if (isLeader) {
+      const nextLeader = remainingMembers[0];
+      const updatedMembers = remainingMembers.map((m, idx) =>
+        idx === 0 ? { ...m, role: 'captain' } : m
+      );
+      tx.update(crewRef, {
+        members: updatedMembers,
+        memberUids: remainingUids,
+        memberCount: remainingUids.length,
+        ...(nextLeader
+          ? {
+              leaderId: String(nextLeader.uid),
+              captainId: String(nextLeader.uid),
+              leaderName: String(nextLeader.displayName || nextLeader.name || 'Captain'),
+            }
+          : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      // Non-leaders only update membership fields allowed by Firestore rules
+      tx.update(crewRef, {
+        members: remainingMembers,
+        memberUids: remainingUids,
+        memberCount: remainingUids.length,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
 
   await setDoc(
     doc(db, 'users', uid),
@@ -830,10 +950,6 @@ export async function respondToCrewJoinRequest(params: {
     return;
   }
 
-  if (crew.memberCount >= crew.maxMembers) {
-    throw new Error(`Crew is full (${crew.maxMembers}/${crew.maxMembers} members).`);
-  }
-
   const newMember: BoardlyCrewMember = {
     uid: reqDoc.uid,
     displayName: reqDoc.displayName,
@@ -848,14 +964,28 @@ export async function respondToCrewJoinRequest(params: {
     lastStudiedDay: getLocalDayKey(),
   };
 
-  const nextMembers = [...crew.members.filter((m) => m.uid !== reqDoc.uid), newMember];
-  const nextUids = Array.from(new Set([...crew.memberUids, reqDoc.uid]));
-
-  await updateDoc(doc(db, 'crews', crew.id), {
-    members: nextMembers,
-    memberUids: arrayUnion(reqDoc.uid),
-    memberCount: nextUids.length,
-    updatedAt: serverTimestamp(),
+  const crewRef = doc(db, 'crews', crew.id);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(crewRef);
+    if (!snap.exists()) {
+      throw new Error('Crew no longer exists.');
+    }
+    const fresh = mapCrewSnapshot(snap.id, snap.data() as Record<string, any>);
+    const effectiveLimit = Math.min(CREW_MAX_PAID_MEMBERS, fresh.maxMembers);
+    if (
+      fresh.members.length >= effectiveLimit ||
+      fresh.memberUids.length >= CREW_MAX_PAID_MEMBERS
+    ) {
+      throw new Error(`Crew is full (${effectiveLimit}/${effectiveLimit} members).`);
+    }
+    const nextMembers = [...fresh.members.filter((m) => m.uid !== reqDoc.uid), newMember];
+    const nextUids = Array.from(new Set([...fresh.memberUids, reqDoc.uid]));
+    tx.update(crewRef, {
+      members: nextMembers,
+      memberUids: nextUids,
+      memberCount: nextUids.length,
+      updatedAt: serverTimestamp(),
+    });
   });
 
   await deleteDoc(reqRef);
@@ -1523,4 +1653,238 @@ export async function saveMadeCrewGif(
 
 export async function removeUserCrewGif(uid: string, gifId: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid, 'crewGifs', gifId));
+}
+
+// ============================================================================
+// ADMIN DRY-RUN SCANNER & CONFIRMED CLEANUP FOR SYNTHETIC HEALTHCHECK RECORDS
+// ============================================================================
+
+export interface HealthcheckDryRunCrew {
+  id: string;
+  path: string;
+  name: string;
+  code: string;
+  memberCount: number;
+  syntheticMembers: Array<{ uid: string; displayName: string; email?: string }>;
+  realMemberUids: string[];
+  subcollectionDocPaths: string[];
+}
+
+export interface HealthcheckDryRunMessage {
+  crewId: string;
+  messageId: string;
+  path: string;
+  senderName: string;
+  preview: string;
+}
+
+export interface HealthcheckDryRunUser {
+  uid: string;
+  path: string;
+  displayName: string;
+  email: string;
+  action: 'delete_synthetic_user' | 'unlink_crew_id_only';
+}
+
+export interface HealthcheckDryRunReport {
+  scannedAt: number;
+  crews: HealthcheckDryRunCrew[];
+  chatMessages: HealthcheckDryRunMessage[];
+  users: HealthcheckDryRunUser[];
+  totalSyntheticMembers: number;
+}
+
+/**
+ * DRY RUN ONLY (read-only): scans Firestore `crews`, crew subcollections (`messages`,
+ * `activity`, `readState`, `nudges`, `joinRequests`), and `users` for records containing
+ * "healthcheck" or "Synthetic Cadet". Does NOT delete or modify anything.
+ */
+export async function scanHealthcheckRecordsDryRun(): Promise<HealthcheckDryRunReport> {
+  const crews: HealthcheckDryRunCrew[] = [];
+  const chatMessages: HealthcheckDryRunMessage[] = [];
+  const users: HealthcheckDryRunUser[] = [];
+  const healthcheckCrewIds = new Set<string>();
+  let totalSyntheticMembers = 0;
+
+  const crewsSnap = await getDocs(query(collection(db, 'crews'), limit(200)));
+
+  for (const d of crewsSnap.docs) {
+    const raw = d.data() as Record<string, any>;
+    const isHcCrew = isSyntheticHealthcheckCrew(d.id, raw);
+    const rawMembers: any[] = Array.isArray(raw.members) ? raw.members : [];
+
+    if (isHcCrew) {
+      healthcheckCrewIds.add(d.id);
+      const syntheticMembers: Array<{ uid: string; displayName: string; email?: string }> = [];
+      const realMemberUids: string[] = [];
+
+      for (const m of rawMembers) {
+        if (!m || typeof m !== 'object') continue;
+        const mUid = String(m.uid || '');
+        const mName = String(m.displayName || m.name || '');
+        const mEmail = String(m.email || '');
+        if (isHealthcheckText(mUid) || isHealthcheckText(mName) || isHealthcheckText(mEmail)) {
+          syntheticMembers.push({ uid: mUid, displayName: mName, email: mEmail || undefined });
+          totalSyntheticMembers += 1;
+        } else if (mUid) {
+          realMemberUids.push(mUid);
+        }
+      }
+
+      const subcollectionDocPaths: string[] = [];
+      for (const sub of ['messages', 'activity', 'readState', 'nudges', 'joinRequests']) {
+        try {
+          const subSnap = await getDocs(query(collection(db, 'crews', d.id, sub), limit(100)));
+          subSnap.forEach((sd) => {
+            const path = `crews/${d.id}/${sub}/${sd.id}`;
+            subcollectionDocPaths.push(path);
+            if (sub === 'messages') {
+              const md = sd.data() as Record<string, any>;
+              chatMessages.push({
+                crewId: d.id,
+                messageId: sd.id,
+                path,
+                senderName: String(md.senderName || 'Unknown'),
+                preview: String(md.text || (md.gif ? '[GIF]' : '')).slice(0, 80),
+              });
+            }
+          });
+        } catch {
+          // Ignore inaccessible subcollections during read-only scan
+        }
+      }
+
+      crews.push({
+        id: d.id,
+        path: `crews/${d.id}`,
+        name: String(raw.name || d.id),
+        code: String(raw.code || ''),
+        memberCount: Math.max(rawMembers.length, Array.isArray(raw.memberUids) ? raw.memberUids.length : 0),
+        syntheticMembers,
+        realMemberUids,
+        subcollectionDocPaths,
+      });
+    } else {
+      // Also check real crews for any stray healthcheck/Synthetic Cadet chat messages
+      try {
+        const msgSnap = await getDocs(query(collection(db, 'crews', d.id, 'messages'), limit(50)));
+        msgSnap.forEach((mdDoc) => {
+          const md = mdDoc.data() as Record<string, any>;
+          if (
+            isHealthcheckText(md.senderId) ||
+            isHealthcheckText(md.senderName) ||
+            isHealthcheckText(md.text)
+          ) {
+            chatMessages.push({
+              crewId: d.id,
+              messageId: mdDoc.id,
+              path: `crews/${d.id}/messages/${mdDoc.id}`,
+              senderName: String(md.senderName || 'Unknown'),
+              preview: String(md.text || '').slice(0, 80),
+            });
+          }
+        });
+      } catch {
+        // Non-member cannot read private messages of unrelated crews
+      }
+    }
+  }
+
+  // Scan users collection for synthetic healthcheck user docs or real users linked to a healthcheck crewId
+  try {
+    const usersSnap = await getDocs(query(collection(db, 'users'), limit(300)));
+    usersSnap.forEach((ud) => {
+      const data = ud.data() as Record<string, any>;
+      const uid = ud.id;
+      const dName = String(data.displayName || data.name || '');
+      const email = String(data.email || '');
+      const linkedCrewId = String(data.crewId || '');
+
+      const isSyntheticUser =
+        isHealthcheckText(uid) || isHealthcheckText(dName) || isHealthcheckText(email);
+      if (isSyntheticUser) {
+        users.push({
+          uid,
+          path: `users/${uid}`,
+          displayName: dName || uid,
+          email,
+          action: 'delete_synthetic_user',
+        });
+      } else if (linkedCrewId && healthcheckCrewIds.has(linkedCrewId)) {
+        users.push({
+          uid,
+          path: `users/${uid}`,
+          displayName: dName || uid,
+          email,
+          action: 'unlink_crew_id_only',
+        });
+      }
+    });
+  } catch {
+    // Non-admin accounts cannot list users collection
+  }
+
+  return {
+    scannedAt: Date.now(),
+    crews,
+    chatMessages,
+    users,
+    totalSyntheticMembers,
+  };
+}
+
+/**
+ * Deletes ONLY the confirmed healthcheck / Synthetic Cadet records from a prior dry-run report.
+ * Never deletes real user profiles — only clears `crewId: null` if a real user was linked to a healthcheck crew.
+ */
+export async function deleteConfirmedHealthcheckRecords(
+  report: HealthcheckDryRunReport
+): Promise<{ deletedDocs: number; unlinkedUsers: number }> {
+  let deletedDocs = 0;
+  let unlinkedUsers = 0;
+
+  // 1. Delete subcollection docs & crew docs for synthetic healthcheck crews
+  for (const c of report.crews) {
+    if (!isHealthcheckText(c.id) && !isHealthcheckText(c.name) && c.syntheticMembers.length === 0) {
+      continue;
+    }
+    for (const subPath of c.subcollectionDocPaths) {
+      const segments = subPath.split('/');
+      if (segments.length === 4) {
+        await deleteDoc(doc(db, segments[0], segments[1], segments[2], segments[3])).catch(() => {});
+        deletedDocs += 1;
+      }
+    }
+    await deleteDoc(doc(db, 'crews', c.id));
+    deletedDocs += 1;
+  }
+
+  // 2. Delete any stray synthetic chat messages on non-healthcheck crews
+  const deletedCrewIds = new Set(report.crews.map((c) => c.id));
+  for (const m of report.chatMessages) {
+    if (deletedCrewIds.has(m.crewId)) continue;
+    await deleteDoc(doc(db, 'crews', m.crewId, 'messages', m.messageId)).catch(() => {});
+    deletedDocs += 1;
+  }
+
+  // 3. Delete synthetic users OR unlink real users' stale crewId safely
+  for (const u of report.users) {
+    if (u.action === 'delete_synthetic_user' && (isHealthcheckText(u.uid) || isHealthcheckText(u.email))) {
+      await deleteDoc(doc(db, 'users', u.uid)).catch(() => {});
+      deletedDocs += 1;
+    } else if (u.action === 'unlink_crew_id_only') {
+      await setDoc(
+        doc(db, 'users', u.uid),
+        {
+          crewId: null,
+          isCrewMember: false,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ).catch(() => {});
+      unlinkedUsers += 1;
+    }
+  }
+
+  return { deletedDocs, unlinkedUsers };
 }

@@ -3324,6 +3324,21 @@ export default {
 
         const now = Date.now();
         if (!existingMember) {
+          const countRow = await db
+            .prepare("SELECT COUNT(*) AS cnt FROM crew_members WHERE crew_id = ?1 AND status = 'active'")
+            .bind(crew.id)
+            .first();
+          const activeCount = Number(countRow?.cnt || 0);
+          if (activeCount >= 10) {
+            return errorResponse(
+              request,
+              env,
+              'This crew is full (maximum 10 members).',
+              'CREW_FULL',
+              409
+            );
+          }
+
           await db.batch([
             db
               .prepare(

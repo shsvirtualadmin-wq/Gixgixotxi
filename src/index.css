@@ -20855,10 +20855,20 @@ html.smooth-mode .bfx-layer,
   --crw-ok: #16a34a;
   --crw-k: #111111;
   --crw-kt: #ffffff;
+  box-sizing: border-box;
   color: var(--crw-ink);
   font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.4;
+}
+
+.crw-root *,
+.crw-root *::before,
+.crw-root *::after,
+.crw-portal *,
+.crw-portal *::before,
+.crw-portal *::after {
+  box-sizing: border-box;
 }
 
 :root[data-theme="dark"] .crw-root,
@@ -20879,13 +20889,17 @@ html.smooth-mode .bfx-layer,
 .crw-root {
   min-height: 100%;
   width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   background: radial-gradient(var(--crw-dot) 1px, transparent 1.3px) 0 0 / 16px 16px var(--crw-bg);
 }
 
 .crw-wrap {
-  max-width: 520px;
+  width: 100%;
+  max-width: 480px;
   margin: 0 auto;
   padding: 0 12px calc(var(--sdn-dock-safe-area, 110px) + 28px);
+  box-sizing: border-box;
 }
 
 @media (min-width: 900px) {
@@ -20903,8 +20917,10 @@ html.smooth-mode .bfx-layer,
 .crw-hd {
   display: flex;
   align-items: center;
-  padding: 16px 4px 0;
-  gap: 10px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 18px 4px 0;
+  gap: 8px;
 }
 
 .crw-hd-title {
@@ -20971,11 +20987,15 @@ html.smooth-mode .bfx-layer,
 }
 
 .crw-c {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   background: var(--crw-card);
   border: 1px solid var(--crw-line);
   border-radius: 28px;
   padding: 18px;
   margin-top: 12px;
+  box-sizing: border-box;
 }
 
 .crw-in {
@@ -20983,17 +21003,31 @@ html.smooth-mode .bfx-layer,
   animation-delay: calc(var(--i, 0) * 65ms);
 }
 
-/* Desktop 2-column responsive layout */
+/* Desktop 2-column responsive layout (minmax(0, 1fr) prevents mobile right-edge clipping) */
 .crw-grid-my {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.crw-grid-my > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .crw-grid-discover {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.crw-grid-discover > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 @media (min-width: 900px) {
@@ -21013,26 +21047,33 @@ html.smooth-mode .bfx-layer,
   }
 }
 
-/* Tabs with sliding red underline */
+/* Evenly spaced tab bar with sliding red underline */
 .crw-tbs {
   display: flex;
-  gap: 26px;
+  align-items: stretch;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
   border-bottom: 2px dotted var(--crw-line);
   margin-top: 14px;
   position: relative;
 }
 
 .crw-tb {
+  flex: 1 1 0;
+  min-width: 0;
   font-weight: 700;
   font-size: 15px;
   color: var(--crw-mut);
-  padding: 12px 0 11px;
+  padding: 12px 4px 11px;
   background: transparent;
   border: 0;
   cursor: pointer;
   transition: color 0.2s ease;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 .crw-tb[aria-selected="true"] {
@@ -21051,7 +21092,40 @@ html.smooth-mode .bfx-layer,
 }
 
 .crw-pan {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   animation: crw-rise 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* Admin Dry-Run Cleanup List inside Crew sheet */
+.crw-dry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 34vh;
+  overflow-y: auto;
+  margin: 10px 0 14px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--crw-in);
+  font-size: 12.5px;
+}
+
+.crw-dry-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--crw-card);
+  word-break: break-word;
+}
+
+.crw-dry-row code {
+  font-size: 11.5px;
+  color: var(--crw-red);
+  font-weight: 700;
 }
 
 /* Raised glossy accents & buttons */

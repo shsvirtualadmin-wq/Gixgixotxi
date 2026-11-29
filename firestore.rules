@@ -812,41 +812,64 @@ service cloud.firestore {
         );
       }
 
+      function withinCrewMemberCap() {
+        return (
+          (!('members' in request.resource.data) || (request.resource.data.members is list && request.resource.data.members.size() <= 10)) &&
+          (!('memberUids' in request.resource.data) || (request.resource.data.memberUids is list && request.resource.data.memberUids.size() <= 10)) &&
+          (!('memberCount' in request.resource.data) || (request.resource.data.memberCount is int && request.resource.data.memberCount <= 10)) &&
+          (!('maxMembers' in request.resource.data) || (request.resource.data.maxMembers is int && request.resource.data.maxMembers <= 10))
+        );
+      }
+
+      function isShrinkingCrewMembership() {
+        return (
+          'memberUids' in resource.data &&
+          resource.data.memberUids is list &&
+          'memberUids' in request.resource.data &&
+          request.resource.data.memberUids is list &&
+          request.resource.data.memberUids.size() < resource.data.memberUids.size()
+        );
+      }
+
       allow read: if signedIn();
-      allow create: if isAdmin() || (
-        signedIn() && (
-          request.resource.data.createdBy == request.auth.uid ||
-          request.resource.data.ownerId == request.auth.uid ||
-          request.resource.data.captainId == request.auth.uid ||
-          request.resource.data.leaderId == request.auth.uid
-        ) &&
-        (!('tier' in request.resource.data) || request.resource.data.tier == 'free') &&
-        (!('paid_until' in request.resource.data) || request.resource.data.paid_until == null)
+      allow create: if withinCrewMemberCap() && (
+        isAdmin() || (
+          signedIn() && (
+            request.resource.data.createdBy == request.auth.uid ||
+            request.resource.data.ownerId == request.auth.uid ||
+            request.resource.data.captainId == request.auth.uid ||
+            request.resource.data.leaderId == request.auth.uid
+          ) &&
+          (!('tier' in request.resource.data) || request.resource.data.tier == 'free') &&
+          (!('paid_until' in request.resource.data) || request.resource.data.paid_until == null)
+        )
       );
-      allow update: if isAdmin() || (
-        signedIn() &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tier', 'paid_until']) &&
-        (
-          resource.data.createdBy == request.auth.uid ||
-          resource.data.ownerId == request.auth.uid ||
-          resource.data.captainId == request.auth.uid ||
-          resource.data.leaderId == request.auth.uid ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'members',
-            'memberUids',
-            'memberCount',
-            'hasProMember',
-            'updatedAt',
-            'weeklyXp',
-            'totalXp',
-            'weeklyMcqs',
-            'currentQuestions',
-            'streak',
-            'score',
-            'lastMessageText',
-            'lastMessageAt',
-            'lastMessageSenderName'
-          ])
+      allow update: if (withinCrewMemberCap() || isShrinkingCrewMembership()) && (
+        isAdmin() || (
+          signedIn() &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tier', 'paid_until']) &&
+          (
+            resource.data.createdBy == request.auth.uid ||
+            resource.data.ownerId == request.auth.uid ||
+            resource.data.captainId == request.auth.uid ||
+            resource.data.leaderId == request.auth.uid ||
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'members',
+              'memberUids',
+              'memberCount',
+              'hasProMember',
+              'updatedAt',
+              'weeklyXp',
+              'totalXp',
+              'weeklyMcqs',
+              'currentQuestions',
+              'streak',
+              'score',
+              'lastMessageText',
+              'lastMessageAt',
+              'lastMessageSenderName'
+            ])
+          )
         )
       );
       allow delete: if isAdmin() || (

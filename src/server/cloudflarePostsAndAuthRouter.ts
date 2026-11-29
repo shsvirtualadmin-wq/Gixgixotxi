@@ -9518,6 +9518,15 @@ ${postSitemaps}
       (m: any) => m.crewId === crew.id && m.userUid === user.uid
     );
     if (!existing) {
+      const activeCount = store.crewMembers.filter(
+        (m: any) => m.crewId === crew.id && m.status === 'active'
+      ).length;
+      if (activeCount >= 10) {
+        return res.status(409).json({
+          error: 'This crew is full (maximum 10 members).',
+          code: 'CREW_FULL',
+        });
+      }
       store.crewMembers.push({
         id: crypto.randomUUID(),
         crewId: crew.id,
