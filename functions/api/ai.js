@@ -28,9 +28,13 @@ import {
 } from '../../shared/aiDepthRouter.js';
 import {
   hashPhysicsQuestion,
-  isPhysicsVisualQuery,
-  validatePhysicsScene,
 } from '../../shared/aishaSceneSchema.js';
+import {
+  MENTOR_META,
+  MENTOR_REQUIRED_PLAN,
+  validateStructuredAiReply,
+  wrapPlainTextAsStructured,
+} from '../../shared/aiStructuredSchema.js';
 
 const DEFAULT_FIREBASE_PROJECT_ID = 'gen-lang-client-0365509316';
 const DEFAULT_FIRESTORE_DATABASE_ID =
@@ -1469,7 +1473,26 @@ export async function handleAiMentorsRequest(request, env) {
     });
   }
 
-  // 3. Enforce plan depth gate & determine Aisha visual mode + exact credit cost
+  // 3. Enforce mentor plan gate, depth gate, and Aisha all-subject visual mode
+  const requiredMentorPlan = MENTOR_REQUIRED_PLAN[mentorId] || 'free';
+  const mentorPlanRank = { free: 0, pro: 1, plus: 2 };
+  const userPlanRank = planInfo.isUnlimited ? 2 : mentorPlanRank[planInfo.plan] ?? 0;
+  if (!planInfo.isUnlimited && userPlanRank < (mentorPlanRank[requiredMentorPlan] ?? 0)) {
+    const mentorMeta = MENTOR_META[mentorId] || MENTOR_META[0];
+    const reqLabel = requiredMentorPlan === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
+    return jsonResponse(
+      {
+        error: `${mentorMeta.name} (${mentorMeta.role}) is included in ${reqLabel}. Upgrade to unlock ${mentorMeta.name}.`,
+        code: 'MENTOR_PLAN_REQUIRED',
+        requiredPlan: requiredMentorPlan,
+        creditsLeft,
+        dailyLimit: planInfo.dailyLimit,
+        resetAt,
+      },
+      403
+    );
+  }
+
   if (!depthCfg.freeAllowed && !planInfo.deepMaxUnlocked) {
     return jsonResponse(
       {
@@ -1491,12 +1514,13 @@ export async function handleAiMentorsRequest(request, env) {
       ? Number(aiConfig.AISHA_VISUAL_CONFIG?.dailyLimits?.paid ?? 50)
       : Number(aiConfig.AISHA_VISUAL_CONFIG?.dailyLimits?.free ?? 5);
   const aishaWithinDailyCap = aishaAnimatedUsed < aishaDailyLimit;
+  // Aisha is Visual Tutor for ALL subjects (physics, chemistry, biology, maths, CS, etc.)
   const useAishaVisualMode =
     isAisha &&
     adminAishaAnimationsOn &&
     body?.visualEnabled !== false &&
     aishaWithinDailyCap &&
-    isPhysicsVisualQuery(latestUserText);
+    Boolean(latestUserText && latestUserText.trim().length > 0);
 
   // Single shared depth execution plan used identically by all 6 AI mentors
   executionPlan = resolveAiDepthExecution({
@@ -2059,111 +2083,119 @@ export async function handleAiMentorsRequest(request, env) {
     }
   }
 
-  // Validates Aisha's visual scene JSON; retries ONCE on invalid schema; falls back to text & refunds visual credits if still invalid
-  const finalizeAishaVisualResponse = async (rawText, inputTokens, outputTokens) => {
+  // Validates structured JSON (and sanitises Aisha SVG) for ALL 6 mentors; retries ONCE on invalid JSON or SVG.
+  const finalizeStructuredMentorResponse = async (rawText, inputTokens, outputTokens) => {
     let totalIn = inputTokens;
     let totalOut = outputTokens;
-    let check = validatePhysicsScene(rawText, executionPlan.maxSteps);
+    let check = validateStructuredAiReply(rawText, {
+      mentorId,
+      latestUserText,
+      depthId,
+    });
 
     if (!check.valid) {
       console.warn(
-        `[Aisha Visual] Schema invalid on first pass (${check.error}); retrying ONCE requestId=${requestId}`
+        `[AI Structured] Invalid on first pass mentor=${mentorId} (${check.error}); retrying ONCE requestId=${requestId}`
       );
       const retryModel = executionPlan.modelCandidates[0] || usedModel;
+      const repairPrompt = isAisha
+        ? `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON with type "visual" (or "redirect" if out of scope), including a clean standalone <svg class="bai-dg" viewBox="0 0 380 300" role="img" aria-label="...">...</svg> using ONLY static vector tags (svg, g, defs, path, line, polygon, rect, circle, ellipse, text) with NO script/foreignObject/image/a/use/on* attributes, plus "legend", "steps", "answer", and plain-text "spoken".`
+        : `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON matching your mentor schema (or type "redirect" if the request belongs to another mentor), with NO markdown fences, NO raw HTML, and a clean plain-text "spoken" field.`;
+
       const retryRes = await invokeGeminiSingleShot({
         modelName: retryModel,
         systemText: systemInstructionText,
         contentsPayload: [
           ...geminiContents,
-          {
-            role: 'user',
-            parts: [
-              {
-                text: `Return ONLY valid raw JSON matching {"title":"...","steps":[{"narration":"...","equation":"...","shapes":[...]}]} with at most ${executionPlan.maxSteps} steps and valid shapes inside 0..400 x 0..240.`,
-              },
-            ],
-          },
+          { role: 'user', parts: [{ text: repairPrompt }] },
         ],
         maxTokens: executionPlan.maxOutputTokens,
         responseMimeType: 'application/json',
+        timeoutMs: 18_000,
       });
       totalIn += retryRes.inputTokens;
       totalOut += retryRes.outputTokens;
-      check = validatePhysicsScene(retryRes.text, executionPlan.maxSteps);
+      if (retryRes.text) {
+        check = validateStructuredAiReply(retryRes.text, {
+          mentorId,
+          latestUserText,
+          depthId,
+        });
+      }
     }
 
     const totalTokens =
       totalIn + totalOut || Math.ceil((rawText.length + latestUserText.length) / 4);
-    const estCostUsd = estimateGeminiCostUsd(usedModel, totalIn || Math.round(totalTokens * 0.35), totalOut || Math.round(totalTokens * 0.65));
+    const estCostUsd = estimateGeminiCostUsd(
+      usedModel,
+      totalIn || Math.round(totalTokens * 0.35),
+      totalOut || Math.round(totalTokens * 0.65)
+    );
 
-    if (check.valid && check.scene) {
-      const cleanJson = JSON.stringify(check.scene);
-      if (sceneCacheHash) {
-        setCachedAishaScene(sceneCacheHash, check.scene, executionPlan.depthKey);
+    if (check.valid && check.payload) {
+      const cleanJson = JSON.stringify(check.payload);
+      const isValidVisual = check.payload.type === 'visual' && Boolean(check.payload.svg);
+      if (isValidVisual && sceneCacheHash) {
+        setCachedAishaScene(sceneCacheHash, check.payload, executionPlan.depthKey);
       }
+      if (isAisha) {
+        recordAishaVisualTelemetry({
+          dateKey,
+          depthKey: executionPlan.depthKey,
+          tokens: totalTokens,
+          costUsd: estCostUsd,
+          cacheHit: false,
+          textFallback: !isValidVisual,
+        });
+      }
+      return {
+        isVisualScene: isValidVisual,
+        text: cleanJson,
+        structured: check.payload,
+        replaced: true,
+        chargeDelta: isAisha && !isValidVisual ? textFallbackCost : cost,
+        aishaAnimatedDelta: isValidVisual ? 1 : 0,
+        tokensUsed: totalTokens,
+        estimatedCostUsd: estCostUsd,
+      };
+    }
+
+    // If Aisha produced valid derivation steps but SVG still failed after 1 retry,
+    // return the clear text derivation with explicit diagram fallback note (and do NOT charge visual credits).
+    if (isAisha && check.svgFailed && check.payload) {
+      const cleanJson = JSON.stringify(check.payload);
       recordAishaVisualTelemetry({
         dateKey,
         depthKey: executionPlan.depthKey,
         tokens: totalTokens,
         costUsd: estCostUsd,
         cacheHit: false,
+        textFallback: true,
       });
       return {
-        isVisualScene: true,
+        isVisualScene: false,
         text: cleanJson,
-        replaced: cleanJson !== rawText.trim(),
-        chargeDelta: cost,
-        aishaAnimatedDelta: 1,
+        structured: check.payload,
+        replaced: true,
+        chargeDelta: textFallbackCost,
+        aishaAnimatedDelta: 0,
         tokensUsed: totalTokens,
         estimatedCostUsd: estCostUsd,
       };
     }
 
-    // Both attempts failed schema validation -> DO NOT charge visual credits; fall back cleanly to warm text answer
-    console.warn(
-      `[Aisha Visual] Retry failed (${check.error}); refunding visual credits and falling back to text requestId=${requestId}`
-    );
-    const textPlan = resolveAiDepthExecution({
-      mentorId: AISHA_MENTOR_ID,
-      depthId,
-      env,
-      isModelInCooldown: (m) => isModelInCooldown(m),
-      visualMode: false,
-      questionText: latestUserText,
-    });
-    const fallbackRes = await invokeGeminiSingleShot({
-      modelName: textPlan.modelCandidates[0] || usedModel,
-      systemText: textPlan.systemInstruction,
-      contentsPayload: geminiContents,
-      maxTokens: Math.min(1200, textPlan.maxOutputTokens),
-      responseMimeType: null,
-    });
-    const fallbackText =
-      fallbackRes.text ||
-      'I had trouble sketching that diagram right now, so let me walk you through it in words — could you share which part you want me to break down first?';
-    const fbTokens = totalTokens + fallbackRes.inputTokens + fallbackRes.outputTokens;
-    const fbCostUsd = Number(
-      (
-        estCostUsd +
-        estimateGeminiCostUsd(usedModel, fallbackRes.inputTokens, fallbackRes.outputTokens)
-      ).toFixed(6)
-    );
-    recordAishaVisualTelemetry({
-      dateKey,
-      depthKey: executionPlan.depthKey,
-      tokens: fbTokens,
-      costUsd: fbCostUsd,
-      cacheHit: false,
-      textFallback: true,
-    });
+    // Final safety wrap so raw broken JSON / HTML never reaches the browser
+    const fallbackPayload = wrapPlainTextAsStructured(rawText, mentorId);
+    const fallbackJson = JSON.stringify(fallbackPayload);
     return {
       isVisualScene: false,
-      text: fallbackText,
+      text: fallbackJson,
+      structured: fallbackPayload,
       replaced: true,
-      chargeDelta: fallbackRes.text ? textFallbackCost : 0,
+      chargeDelta: isAisha ? textFallbackCost : cost,
       aishaAnimatedDelta: 0,
-      tokensUsed: fbTokens,
-      estimatedCostUsd: fbCostUsd,
+      tokensUsed: totalTokens,
+      estimatedCostUsd: estCostUsd,
     };
   };
 
@@ -2178,9 +2210,6 @@ export async function handleAiMentorsRequest(request, env) {
         if (!item.text) continue;
         if (tFirstToken === null) {
           tFirstToken = Date.now();
-          if (!useAishaVisualMode) {
-            void triggerAtomicDeductionOnce();
-          }
         }
         fullText += item.text;
       }
@@ -2198,28 +2227,8 @@ export async function handleAiMentorsRequest(request, env) {
       );
     }
 
-    let answerText = fullText.trim();
-    let finalIsVisualScene = false;
-    let finalChargeDelta = cost;
-    let finalAishaAnimatedDelta = 0;
-    let tokensUsed;
-    let estimatedCostUsd;
-
-    if (useAishaVisualMode) {
-      const finalized = await finalizeAishaVisualResponse(
-        answerText,
-        Number(lastUsageMeta?.promptTokenCount || 0),
-        Number(lastUsageMeta?.candidatesTokenCount || 0)
-      );
-      answerText = finalized.text;
-      finalIsVisualScene = finalized.isVisualScene;
-      finalChargeDelta = finalized.chargeDelta;
-      finalAishaAnimatedDelta = finalized.aishaAnimatedDelta;
-      tokensUsed = finalized.tokensUsed;
-      estimatedCostUsd = finalized.estimatedCostUsd;
-    }
-
-    if (!answerText) {
+    const rawTrimmed = fullText.trim();
+    if (!rawTrimmed) {
       releaseReservation();
       console.warn(
         `[AI Mentor Server] empty answer (json) requestId=${requestId} model=${usedModel} depth=${depthCfg.key}`
@@ -2233,11 +2242,17 @@ export async function handleAiMentorsRequest(request, env) {
       );
     }
 
-    if (isAisha && !finalIsVisualScene && looksLikeRefusalText(answerText)) {
-      aishaLastRefusalByUser.set(authUser.uid, answerText.slice(0, 140));
-    } else if (isAisha) {
-      aishaLastRefusalByUser.delete(authUser.uid);
-    }
+    const finalized = await finalizeStructuredMentorResponse(
+      rawTrimmed,
+      Number(lastUsageMeta?.promptTokenCount || 0),
+      Number(lastUsageMeta?.candidatesTokenCount || 0)
+    );
+    const answerText = finalized.text;
+    const finalIsVisualScene = finalized.isVisualScene;
+    const finalChargeDelta = finalized.chargeDelta;
+    const finalAishaAnimatedDelta = finalized.aishaAnimatedDelta;
+    const tokensUsed = finalized.tokensUsed;
+    const estimatedCostUsd = finalized.estimatedCostUsd;
 
     const finalUsed = await triggerAtomicDeductionOnce(finalChargeDelta, finalAishaAnimatedDelta);
     releaseReservation();
@@ -2253,13 +2268,14 @@ export async function handleAiMentorsRequest(request, env) {
       authDbMs: tGeminiStart - tStart,
     };
     console.log(
-      `[AI Mentor Server] done (json) requestId=${requestId} model=${usedModel} depth=${depthCfg.key} words=${countWords(answerText)} cost=${
+      `[AI Mentor Server] done (json) requestId=${requestId} model=${usedModel} depth=${depthCfg.key} type=${finalized.structured?.type} cost=${
         planInfo.isUnlimited ? 0 : finalChargeDelta
       } visual=${finalIsVisualScene} ttfb=${timings.ttfbMs}ms ttft=${timings.ttftMs}ms total=${timings.totalMs}ms`
     );
 
     return jsonResponse({
       text: answerText,
+      structured: finalized.structured,
       creditsLeft: finalCreditsLeft,
       creditsUsed: finalUsed,
       dailyLimit: planInfo.dailyLimit,
@@ -2277,7 +2293,8 @@ export async function handleAiMentorsRequest(request, env) {
     });
   }
 
-  // 5B. True SSE Streaming mode (zero buffering, first visible token streamed immediately)
+  // 5B. SSE mode — keeps connection alive while validating & sanitising structured JSON
+  //     before delivering the clean structured payload (zero flash of raw JSON or unsafe SVG).
   const encoder = new TextEncoder();
   const sseStream = new ReadableStream({
     async start(controller) {
@@ -2311,6 +2328,7 @@ export async function handleAiMentorsRequest(request, env) {
           depth: depthId,
           depthKey: depthCfg.key,
           visualMode: useAishaVisualMode,
+          structuredMode: true,
           cacheHit: false,
           ttfbMs: tTtfb - tStart,
         });
@@ -2323,41 +2341,12 @@ export async function handleAiMentorsRequest(request, env) {
             console.log(
               `[AI Mentor Server] first-token requestId=${requestId} model=${usedModel} visual=${useAishaVisualMode} ttft=${tFirstToken - tStart}ms`
             );
-            // For non-visual mentors/text replies: fire atomic Firestore increment in parallel (0ms added to TTFT).
-            // For Aisha visual mode: defer charge until full scene JSON validates (so invalid scenes NEVER charge).
-            if (!useAishaVisualMode) {
-              void triggerAtomicDeductionOnce();
-            }
           }
           fullText += item.text;
-          sendEvent('delta', { text: item.text });
         }
 
-        let answerText = fullText.trim();
-        let finalIsVisualScene = false;
-        let finalChargeDelta = cost;
-        let finalAishaAnimatedDelta = 0;
-        let tokensUsed;
-        let estimatedCostUsd;
-
-        if (useAishaVisualMode) {
-          const finalized = await finalizeAishaVisualResponse(
-            answerText,
-            Number(lastUsageMeta?.promptTokenCount || 0),
-            Number(lastUsageMeta?.candidatesTokenCount || 0)
-          );
-          answerText = finalized.text;
-          finalIsVisualScene = finalized.isVisualScene;
-          finalChargeDelta = finalized.chargeDelta;
-          finalAishaAnimatedDelta = finalized.aishaAnimatedDelta;
-          tokensUsed = finalized.tokensUsed;
-          estimatedCostUsd = finalized.estimatedCostUsd;
-          if (finalized.replaced && answerText) {
-            sendEvent('replace', { text: answerText, isVisualScene: finalIsVisualScene });
-          }
-        }
-
-        if (!answerText) {
+        const rawTrimmed = fullText.trim();
+        if (!rawTrimmed) {
           console.warn(
             `[AI Mentor Server] empty answer (sse) requestId=${requestId} model=${usedModel} depth=${depthCfg.key} elapsed=${Date.now() - tStart}ms`
           );
@@ -2368,11 +2357,20 @@ export async function handleAiMentorsRequest(request, env) {
           return;
         }
 
-        if (isAisha && !finalIsVisualScene && looksLikeRefusalText(answerText)) {
-          aishaLastRefusalByUser.set(authUser.uid, answerText.slice(0, 140));
-        } else if (isAisha) {
-          aishaLastRefusalByUser.delete(authUser.uid);
-        }
+        const finalized = await finalizeStructuredMentorResponse(
+          rawTrimmed,
+          Number(lastUsageMeta?.promptTokenCount || 0),
+          Number(lastUsageMeta?.candidatesTokenCount || 0)
+        );
+
+        const answerText = finalized.text;
+        const finalIsVisualScene = finalized.isVisualScene;
+        const finalChargeDelta = finalized.chargeDelta;
+        const finalAishaAnimatedDelta = finalized.aishaAnimatedDelta;
+        const tokensUsed = finalized.tokensUsed;
+        const estimatedCostUsd = finalized.estimatedCostUsd;
+
+        sendEvent('replace', { text: answerText, isVisualScene: finalIsVisualScene });
 
         const finalUsed = await triggerAtomicDeductionOnce(finalChargeDelta, finalAishaAnimatedDelta);
         const finalCreditsLeft = planInfo.isUnlimited
@@ -2389,13 +2387,14 @@ export async function handleAiMentorsRequest(request, env) {
         const words = countWords(answerText);
 
         console.log(
-          `[AI Mentor Server] done (sse) requestId=${requestId} model=${usedModel} depth=${depthCfg.key} words=${words} cost=${
+          `[AI Mentor Server] done (sse) requestId=${requestId} model=${usedModel} depth=${depthCfg.key} type=${finalized.structured?.type} cost=${
             planInfo.isUnlimited ? 0 : finalChargeDelta
           } visual=${finalIsVisualScene} ttfb=${timings.ttfbMs}ms ttft=${timings.ttftMs}ms total=${timings.totalMs}ms`
         );
 
         sendEvent('done', {
           text: answerText,
+          structured: finalized.structured,
           creditsLeft: finalCreditsLeft,
           creditsUsed: finalUsed,
           dailyLimit: planInfo.dailyLimit,

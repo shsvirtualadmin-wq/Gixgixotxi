@@ -1,22 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import {
-  Menu,
-  MessageCircleDashed,
-  PenSquare,
-  X,
-} from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAiCredits } from '@/hooks/useAiCredits';
-import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { getDisplayName } from '@/utils/displayName';
 import {
+  AI_COST_RULES,
+  AI_DEPTHS,
   AI_MENTORS,
-  buildMentorGreeting,
+  AISHA_MENTOR_ID,
+  calculateMessageCreditCost,
+  extractSpokenFromMessage,
   getMentorConfig,
+  getMentorRequiredPlan,
+  isMentorLockedForPlan,
   prepareApiContentsWithSummary,
   resolveAiDepthExecution,
   type AiDepthId,
@@ -29,22 +28,35 @@ import {
   getCachedAiChats,
   getSaveChatHistoryPref,
   loadAiChatsFromFirestore,
+  prepareImageAttachment,
+  preparePdfAttachment,
   saveAiChatToFirestore,
   sendAiMentorMessage,
+  setSaveChatHistoryPref,
+  transcribeVoiceAudio,
   type PreparedAttachment,
   type SavedAiChat,
   type StoredAiMessage,
 } from '@/services/aiMentorsService';
-import { AiMessageRenderer } from './AiMessageRenderer';
-import { AiComposer } from './AiComposer';
-import { AiHistorySidebar } from './AiHistorySidebar';
-import { AiMentorPickerModal } from './AiMentorPickerModal';
-import { AiDepthGaugeModal } from './AiDepthGaugeModal';
+import {
+  MENTOR_VOICE_PROFILES,
+  getSpeechRecognitionCtor,
+  loadVoicePrefs,
+  saveVoicePrefs,
+  speakMentorText,
+  startSpeechDictation,
+  stopMentorSpeech,
+  type DictationHandle,
+  type VoicePrefs,
+} from '@/utils/aiVoiceEngine';
+import './boardlyAi.css';
+import { BaiIcon } from './AiIcons';
+import { AiStructuredCard } from './AiStructuredCards';
+import { AiDrawerSidebar } from './AiDrawerSidebar';
+import { AiSpeedometerSheet } from './AiSpeedometerSheet';
+import { AiVoiceSettingsSheet } from './AiVoiceSettingsSheet';
+import { AiVoiceCallModal } from './AiVoiceCallModal';
 import { AiUpgradeSheet } from './AiUpgradeSheet';
-import { AiDepthThinkingIndicator } from './AiDepthMotion';
-import { AiErrorBoundary } from './AiErrorBoundary';
-import { MentorAvatar } from './MentorAvatar';
-import { isAishaVisualPhysicsFlagEnabled } from '@/utils/aiFeatureFlags';
 
 interface MentorThreadState {
   chatId: string;
@@ -55,7 +67,25 @@ function createChatId(): string {
   return `chat_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-interface AiMentorsOverlayProps {
+function createEmptyThread(): MentorThreadState {
+  return {
+    chatId: createChatId(),
+    messages: [],
+  };
+}
+
+const RING_DOTS = Array.from({ length: 40 }, (_, i) => {
+  const a = (i / 40) * Math.PI * 2;
+  return {
+    cx: (52 + Math.cos(a) * 46).toFixed(2),
+    cy: (52 + Math.sin(a) * 46).toFixed(2),
+  };
+});
+
+const WAVE_BAR_COUNT = 40;
+const WAVE_INDICES = Array.from({ length: WAVE_BAR_COUNT }, (_, i) => i);
+
+export interface AiMentorsOverlayProps {
   initialMentor?: AiMentorId;
   initialPrompt?: string;
   onClose: () => void;
@@ -70,7 +100,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   const { user, isGuest } = useAuth();
   const { profile } = useUserProfile();
   const { credits, resetCountdown, applyServerUpdate } = useAiCredits();
-  const { config: plansConfig } = usePlansConfig();
 
   useBodyScrollLock(true, 'ai-mentors-overlay');
 
@@ -83,918 +112,1620 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     },
     'friend'
   );
+  const firstName = useMemo(() => {
+    const clean = studentDisplayName.trim();
+    return clean.split(/\s+/)[0] || 'friend';
+  }, [studentDisplayName]);
 
-  // Respect "Save chat history" setting from Settings -> Boardly AI
+  // History & temporary chat preferences
   const [saveHistoryEnabled, setSaveHistoryEnabled] = useState<boolean>(() =>
     getSaveChatHistoryPref(uid)
   );
-  const [temporaryToggle, setTemporaryToggle] = useState<boolean>(() => !getSaveChatHistoryPref(uid));
+  const [temporaryToggle, setTemporaryToggle] = useState<boolean>(
+    () => !getSaveChatHistoryPref(uid)
+  );
   const isTemporary = !saveHistoryEnabled || temporaryToggle;
 
-  const [mentorId, setMentorId] = useState<AiMentorId>(initialMentor);
+  // Active mentor & depth
+  const [mentorId, setMentorId] = useState<AiMentorId>(() => {
+    if (isMentorLockedForPlan(initialMentor, credits.plan, credits.isUnlimited)) {
+      return 0;
+    }
+    return initialMentor;
+  });
   const [depthId, setDepthId] = useState<AiDepthId>(1);
 
-  const makeInitialThread = useCallback(
-    (mId: AiMentorId): MentorThreadState => ({
-      chatId: createChatId(),
-      messages: [
-        {
-          id: `greet_${mId}_${Date.now()}`,
-          role: 'model',
-          text: buildMentorGreeting(mId, studentDisplayName),
-          isGreeting: true,
-        },
-      ],
-    }),
-    [studentDisplayName]
-  );
+  // If user's real plan finishes hydrating and unlocks initialMentor, respect it once
+  const hydratedInitialMentorRef = useRef(false);
+  useEffect(() => {
+    if (hydratedInitialMentorRef.current) return;
+    if (credits.syncedFromServer) {
+      hydratedInitialMentorRef.current = true;
+      if (!isMentorLockedForPlan(initialMentor, credits.plan, credits.isUnlimited)) {
+        setMentorId(initialMentor);
+      }
+    }
+  }, [credits.syncedFromServer, credits.plan, credits.isUnlimited, initialMentor]);
 
-  // Each registered mentor keeps its own active chat thread (built dynamically from AI_MENTORS)
+  // Per-mentor active chat threads
   const [threadsByMentor, setThreadsByMentor] = useState<Record<number, MentorThreadState>>(() => {
     const initial: Record<number, MentorThreadState> = {};
     for (const m of AI_MENTORS) {
-      initial[m.id] = makeInitialThread(m.id);
+      initial[m.id] = createEmptyThread();
     }
     return initial;
   });
 
-  // Saved Firestore history list (latest 60)
+  // Saved chats history (Firestore + SWR cache)
   const [savedChats, setSavedChats] = useState<SavedAiChat[]>(() => getCachedAiChats(uid));
-  const [sending, setSending] = useState(false);
-  const [streamingMsgId, setStreamingMsgId] = useState<string | null>(null);
 
-  // Popups & Drawers
-  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
-  const [mentorPickerOpen, setMentorPickerOpen] = useState(false);
-  const [depthGaugeOpen, setDepthGaugeOpen] = useState(false);
-  const [upgradeSheetReason, setUpgradeSheetReason] = useState<string | null>(null);
-
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const activeSessionTokenRef = useRef<string>('');
-  const inFlightAbortRef = useRef<AbortController | null>(null);
-  const safetyTimerRef = useRef<number | null>(null);
-
-  const currentThread = threadsByMentor[mentorId] || makeInitialThread(mentorId);
-  const mentor = getMentorConfig(mentorId);
-  const aishaVisualEnabled = isAishaVisualPhysicsFlagEnabled(
-    plansConfig.aishaAnimationsEnabled
-  );
-
-  const cancelInFlightRequest = useCallback(() => {
-    if (safetyTimerRef.current !== null) {
-      window.clearTimeout(safetyTimerRef.current);
-      safetyTimerRef.current = null;
+  useEffect(() => {
+    if (!uid || isGuest) {
+      setSavedChats([]);
+      return;
     }
-    if (inFlightAbortRef.current) {
-      try {
-        inFlightAbortRef.current.abort();
-      } catch {
-        // Ignore abort errors
-      }
-      inFlightAbortRef.current = null;
-    }
-    setStreamingMsgId(null);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      cancelInFlightRequest();
-    };
-  }, [cancelInFlightRequest]);
-
-  // Keep greeting personalized if profile finishes loading and chat has no user messages yet
-  useEffect(() => {
-    setThreadsByMentor((prev) => {
-      const next = { ...prev };
-      let changed = false;
-      for (const m of AI_MENTORS) {
-        const t = next[m.id];
-        if (t && t.messages.length === 1 && t.messages[0].isGreeting) {
-          const fresh = buildMentorGreeting(m.id, studentDisplayName);
-          if (t.messages[0].text !== fresh) {
-            next[m.id] = { ...t, messages: [{ ...t.messages[0], text: fresh }] };
-            changed = true;
-          }
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [studentDisplayName]);
-
-  // Listen for Settings "Save chat history" toggle changes
-  useEffect(() => {
-    const onPrefChange = (e: Event) => {
-      const val = (e as CustomEvent<{ saveHistory: boolean }>).detail?.saveHistory;
-      if (typeof val === 'boolean') {
-        setSaveHistoryEnabled(val);
-        if (!val) setTemporaryToggle(true);
-      }
-    };
-    window.addEventListener('boardly:ai-prefs-changed', onPrefChange);
-    return () => window.removeEventListener('boardly:ai-prefs-changed', onPrefChange);
-  }, []);
-
-  // Load saved chats from Firestore on open
-  useEffect(() => {
-    if (!uid || isGuest || uid.startsWith('guest_')) return;
-    let active = true;
+    setSavedChats(getCachedAiChats(uid));
+    let cancelled = false;
     void loadAiChatsFromFirestore(uid)
       .then((list) => {
-        if (active) setSavedChats(list);
+        if (!cancelled) setSavedChats(list);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      cancelled = true;
     };
   }, [uid, isGuest]);
 
-  // Clamp depth back to Balanced if user is on Free plan and somehow had Deep/Max selected
-  useEffect(() => {
-    if (!credits.deepMaxUnlocked && depthId >= 2) {
-      setDepthId(1);
+  // UI states & sheets
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [mentorSheetOpen, setMentorSheetOpen] = useState(false);
+  const [speedoOpen, setSpeedoOpen] = useState(false);
+  const [voiceSettingsOpen, setVoiceSettingsOpen] = useState(false);
+  const [voiceCallOpen, setVoiceCallOpen] = useState(false);
+  const [upgradeSheetState, setUpgradeSheetState] = useState<{ open: boolean; reason: string }>({
+    open: false,
+    reason: '',
+  });
+  const [webSearchEnabled, setWebSearchEnabled] = useState(false);
+
+  // Composer state
+  const [draft, setDraft] = useState<string>(() => (initialPrompt || '').trim());
+  const [attachments, setAttachments] = useState<PreparedAttachment[]>([]);
+  const [sending, setSending] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+
+  // Voice preferences & dictation state
+  const [voicePrefs, setVoicePrefs] = useState<VoicePrefs>(() => loadVoicePrefs());
+  const [voiceTyping, setVoiceTyping] = useState(false);
+
+  // Toast
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
     }
-  }, [credits.deepMaxUnlocked, depthId]);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg('');
+      toastTimerRef.current = null;
+    }, 2400);
+  }, []);
 
-  // Scroll smoothly to bottom as messages arrive or stream
-  const lastMsgLength = currentThread.messages[currentThread.messages.length - 1]?.text.length || 0;
+  // Refs
+  const msgsScrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const dictationRef = useRef<DictationHandle | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaChunksRef = useRef<Blob[]>([]);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaSendAfterRef = useRef<boolean>(false);
+  const mediaCancelledRef = useRef<boolean>(false);
+  const holdTimerRef = useRef<number | null>(null);
+  const holdTriggeredRef = useRef(false);
+  const voiceBaseDraftRef = useRef('');
+  const waveBarsRef = useRef<(HTMLElement | null)[]>([]);
+  const waveRafRef = useRef<number>(0);
+
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const photosInputRef = useRef<HTMLInputElement | null>(null);
+  const filesInputRef = useRef<HTMLInputElement | null>(null);
+
+  const threadsRef = useRef(threadsByMentor);
+  threadsRef.current = threadsByMentor;
+
+  const activeMentor = getMentorConfig(mentorId);
+  const activeDepth = AI_DEPTHS[depthId] || AI_DEPTHS[1];
+  const currentThread = threadsByMentor[mentorId] || createEmptyThread();
+  const visibleMessages = useMemo(
+    () => currentThread.messages.filter((m) => !m.isGreeting),
+    [currentThread.messages]
+  );
+
+  // Estimate credit cost for current draft + attachments
+  const estimatedCost = useMemo(() => {
+    const photoCount = attachments.filter((a) => a.kind === 'photo').length;
+    const pdfCount = attachments.filter((a) => a.kind === 'pdf').length;
+    return calculateMessageCreditCost({
+      depth: depthId,
+      mentorId,
+      visualMode: mentorId === AISHA_MENTOR_ID,
+      textLength: draft.trim().length,
+      photoCount,
+      pdfCount,
+      historyMessageCount: visibleMessages.filter((m) => !m.isError).length,
+    }).total;
+  }, [attachments, depthId, mentorId, draft, visibleMessages]);
+
+  const isOutOfCredits = !credits.isUnlimited && credits.creditsLeft < estimatedCost;
+
+  // Auto-resize textarea
+  const resizeTextarea = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(120, Math.max(40, el.scrollHeight))}px`;
+  }, []);
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: streamingMsgId ? 'auto' : 'smooth',
-      block: 'end',
-    });
-  }, [currentThread.messages.length, lastMsgLength, sending, streamingMsgId, mentorId]);
+    resizeTextarea();
+  }, [draft, resizeTextarea]);
 
-  // Esc closes main dialog when no sub-popup is open
+  // Auto-scroll messages when new message arrives or thinking state changes
+  useEffect(() => {
+    const el = msgsScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [visibleMessages.length, sending, mentorId]);
+
+  // Cleanup timers, speech, and abort controllers on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+      if (waveRafRef.current) cancelAnimationFrame(waveRafRef.current);
+      abortControllerRef.current?.abort();
+      dictationRef.current?.cancel();
+      try {
+        mediaRecorderRef.current?.stop();
+      } catch {
+        // ignore
+      }
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      stopMentorSpeech();
+    };
+  }, []);
+
+  // Escape key closes top-most sheet or exits overlay
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        !mentorPickerOpen &&
-        !depthGaugeOpen &&
-        !upgradeSheetReason &&
-        !mobileHistoryOpen
-      ) {
-        e.preventDefault();
+      if (e.key !== 'Escape') return;
+      if (upgradeSheetState.open) {
+        setUpgradeSheetState({ open: false, reason: '' });
+      } else if (voiceSettingsOpen) {
+        setVoiceSettingsOpen(false);
+      } else if (speedoOpen) {
+        setSpeedoOpen(false);
+      } else if (mentorSheetOpen) {
+        setMentorSheetOpen(false);
+      } else if (addSheetOpen) {
+        setAddSheetOpen(false);
+      } else if (drawerOpen) {
+        setDrawerOpen(false);
+      } else if (voiceCallOpen) {
+        setVoiceCallOpen(false);
+      } else {
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mentorPickerOpen, depthGaugeOpen, upgradeSheetReason, mobileHistoryOpen, onClose]);
+  }, [
+    upgradeSheetState.open,
+    voiceSettingsOpen,
+    speedoOpen,
+    mentorSheetOpen,
+    addSheetOpen,
+    drawerOpen,
+    voiceCallOpen,
+    onClose,
+  ]);
 
-  const startFreshChat = useCallback(
-    (targetMentor: AiMentorId) => {
-      cancelInFlightRequest();
-      const fresh = makeInitialThread(targetMentor);
-      activeSessionTokenRef.current = fresh.chatId;
-      setSending(false);
-      setThreadsByMentor((prev) => ({
-        ...prev,
-        [targetMentor]: fresh,
-      }));
-    },
-    [cancelInFlightRequest, makeInitialThread]
-  );
-
-  const handleSelectMentor = (nextMentor: AiMentorId) => {
-    cancelInFlightRequest();
-    setSending(false);
-    setMentorId(nextMentor);
-    if (isTemporary) {
-      startFreshChat(nextMentor);
-    } else {
-      const existing = threadsByMentor[nextMentor];
-      activeSessionTokenRef.current = existing?.chatId || '';
-    }
-  };
-
-  const handleToggleTemporary = () => {
-    if (!saveHistoryEnabled) {
-      startFreshChat(mentorId);
+  // Waveform animation while voiceTyping is active
+  useEffect(() => {
+    if (!voiceTyping) {
+      if (waveRafRef.current) {
+        cancelAnimationFrame(waveRafRef.current);
+        waveRafRef.current = 0;
+      }
       return;
     }
-    const nextTemp = !temporaryToggle;
-    setTemporaryToggle(nextTemp);
-    if (nextTemp) {
-      startFreshChat(mentorId);
-    }
-  };
-
-  const handleSelectSavedChat = (chat: SavedAiChat) => {
-    cancelInFlightRequest();
-    setTemporaryToggle(false);
-    setMentorId(chat.mentor);
-    activeSessionTokenRef.current = chat.id;
-    setSending(false);
-    setThreadsByMentor((prev) => ({
-      ...prev,
-      [chat.mentor]: {
-        chatId: chat.id,
-        messages: chat.messages.map((m, idx) => ({
-          id: `${chat.id}_${idx}`,
-          role: m.role,
-          text: m.text,
-        })),
-      },
-    }));
-  };
-
-  const handleDeleteSavedChat = (chatId: string) => {
-    setSavedChats((prev) => prev.filter((c) => c.id !== chatId));
-    if (uid) {
-      void deleteAiChatFromFirestore(uid, chatId).catch(() => {});
-    }
-    if (currentThread.chatId === chatId) {
-      startFreshChat(mentorId);
-    }
-  };
-
-  const sendPayload = async (
-    userText: string,
-    attachments: PreparedAttachment[],
-    baseMessages?: StoredAiMessage[]
-  ) => {
-    cancelInFlightRequest();
-
-    const thread = currentThread;
-    const targetMentor = mentorId;
-    const targetDepth = depthId;
-    const targetChatId = thread.chatId;
-    const requestToken = `${targetChatId}:${Date.now()}`;
-    activeSessionTokenRef.current = requestToken;
-
-    // Resolve shared depth execution plan (same function used by server & all 6 AIs)
-    const executionPlan = resolveAiDepthExecution({
-      mentorId: targetMentor,
-      depthId: targetDepth,
-    });
-
-    const controller = new AbortController();
-    inFlightAbortRef.current = controller;
-
-    const attachmentLabels = attachments.map((a) =>
-      a.kind === 'photo' ? '📷 Photo' : `📄 PDF`
-    );
-
-    const userMsgParts: ApiContentPart[] = [];
-    for (const att of attachments) {
-      userMsgParts.push({
-        inlineData: {
-          mimeType: att.mimeType,
-          data: att.base64Data,
-        },
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const tick = (t: number) => {
+      waveBarsRef.current.forEach((bar, i) => {
+        if (!bar) return;
+        const h = reduced
+          ? 12
+          : 4 +
+            Math.abs(Math.sin(t / 130 + i * 0.42)) * 18 +
+            Math.abs(Math.cos(t / 85 - i * 0.25)) * 12;
+        bar.style.height = `${Math.round(h)}px`;
       });
-    }
-    if (userText.trim()) {
-      userMsgParts.push({ text: userText.trim() });
-    }
-
-    const userBubble: StoredAiMessage = {
-      id: `u_${Date.now()}`,
-      role: 'user',
-      text: userText.trim(),
-      attachmentLabels,
-      createdAt: Date.now(),
+      waveRafRef.current = requestAnimationFrame(tick);
     };
-
-    const existingList = baseMessages ?? thread.messages;
-    const withUser = [...existingList, userBubble];
-    const replyMsgId = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-
-    setThreadsByMentor((prev) => ({
-      ...prev,
-      [targetMentor]: {
-        chatId: targetChatId,
-        messages: withUser,
-      },
-    }));
-
-    let safetyTriggered = false;
-    let firstTokenReceived = false;
-
-    try {
-      // Immediately enter thinking state (0ms delay — no artificial wait)
-      setSending(true);
-      setStreamingMsgId(null);
-
-      // Belt-and-suspenders safety timer: guarantee thinking state never exceeds 48s
-      safetyTimerRef.current = window.setTimeout(() => {
-        safetyTriggered = true;
-        console.error(
-          `[AI Mentor UI] safety timeout fired after 48s mentor=${targetMentor} depth=${targetDepth}`
-        );
-        try {
-          controller.abort();
-        } catch {
-          // Ignore
-        }
-      }, 48_000);
-
-      // Trim history per depth (Quick=4, Balanced=6, Deep=10, Max=12) for minimal TTFT
-      const apiContents = prepareApiContentsWithSummary(
-        [
-          ...existingList.map((m) => ({
-            role: m.role,
-            text: m.text,
-            isError: m.isError,
-            isGreeting: m.isGreeting,
-          })),
-          {
-            role: 'user',
-            text: userText.trim(),
-            parts: userMsgParts,
-          },
-        ],
-        executionPlan.maxHistoryMessages
-      );
-
-      const result = await sendAiMentorMessage({
-        mentor: targetMentor,
-        depth: targetDepth,
-        contents: apiContents,
-        signal: controller.signal,
-        stream: true,
-        visualEnabled: aishaVisualEnabled,
-        onDelta: (_delta, fullText) => {
-          if (activeSessionTokenRef.current !== requestToken) return;
-
-          if (!firstTokenReceived) {
-            firstTokenReceived = true;
-            setStreamingMsgId(replyMsgId);
-          }
-
-          // Render tokens immediately as they arrive (zero artificial typing delay)
-          const streamingBubble: StoredAiMessage = {
-            id: replyMsgId,
-            role: 'model',
-            text: fullText,
-            isStreaming: true,
-            createdAt: Date.now(),
-          };
-          setThreadsByMentor((prev) => ({
-            ...prev,
-            [targetMentor]: {
-              chatId: targetChatId,
-              messages: [...withUser, streamingBubble],
-            },
-          }));
-        },
-      });
-
-      applyServerUpdate({
-        creditsLeft: result.creditsLeft,
-        creditsUsed: result.creditsUsed,
-        dailyLimit: result.dailyLimit,
-        isUnlimited: result.isUnlimited,
-        resetAt: result.resetAt,
-        dateKey: result.dateKey,
-      });
-
-      // Race-condition guard: ignore reply if user switched chats or started a new chat while waiting
-      if (activeSessionTokenRef.current !== requestToken) {
-        return;
+    waveRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (waveRafRef.current) {
+        cancelAnimationFrame(waveRafRef.current);
+        waveRafRef.current = 0;
       }
+    };
+  }, [voiceTyping]);
 
-      const modelBubble: StoredAiMessage = {
-        id: replyMsgId,
-        role: 'model',
-        text: result.text,
-        isStreaming: false,
-        isVisualScene: Boolean(result.isVisualScene),
-        sceneCacheHit: Boolean(result.cacheHit),
-        createdAt: Date.now(),
-      };
-
-      const updatedMessages = [...withUser, modelBubble];
-      setThreadsByMentor((prev) => ({
-        ...prev,
-        [targetMentor]: {
-          chatId: targetChatId,
-          messages: updatedMessages,
-        },
-      }));
-      setStreamingMsgId(null);
-
-      // Save non-temporary chats to Firestore asynchronously after reply finishes
-      if (!isTemporary && uid && !isGuest && !uid.startsWith('guest_')) {
-        void saveAiChatToFirestore({
+  // Persist thread to Firestore
+  const persistThread = useCallback(
+    async (targetMentor: AiMentorId, thread: MentorThreadState) => {
+      if (isTemporary || !uid || isGuest) return;
+      try {
+        const saved = await saveAiChatToFirestore({
           uid,
-          chatId: targetChatId,
+          chatId: thread.chatId,
           mentor: targetMentor,
-          messages: updatedMessages,
-        })
-          .then((saved) => {
-            if (!saved) return;
-            setSavedChats((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)].slice(0, 60));
-          })
-          .catch(() => {});
-      }
-    } catch (err: any) {
-      if (activeSessionTokenRef.current !== requestToken) {
-        return;
-      }
-      if (!safetyTriggered && err instanceof AiMentorApiError && err.code === 'ABORTED') {
-        return;
-      }
-
-      console.error(
-        `[AI Mentor UI] sendPayload failed mentor=${targetMentor} depth=${targetDepth} safetyTriggered=${safetyTriggered}:`,
-        err
-      );
-
-      if (err instanceof AiMentorApiError) {
-        if (typeof err.creditsLeft === 'number') {
-          applyServerUpdate({
-            creditsLeft: err.creditsLeft,
-            dailyLimit: err.dailyLimit,
-            resetAt: err.resetAt,
-          });
+          messages: thread.messages,
+        });
+        if (saved) {
+          setSavedChats((prev) => [saved, ...prev.filter((c) => c.id !== saved.id)]);
         }
-        if (
-          (err.code === 'PRO_DEPTH_REQUIRED' || err.code === 'INSUFFICIENT_CREDITS') &&
-          credits.plan !== 'plus'
-        ) {
-          setUpgradeSheetReason(err.message);
-        }
+      } catch {
+        // non-blocking persistence error
       }
-
-      const errorText = safetyTriggered
-        ? 'Request timed out while waiting for your AI Mentor. Please tap Retry.'
-        : err?.message || 'Could not get a response right now. Please tap Retry.';
-
-      const errorBubble: StoredAiMessage = {
-        id: `err_${Date.now()}`,
-        role: 'model',
-        text: errorText,
-        isError: true,
-        retryPayload: {
-          text: userText.trim(),
-          attachments,
-        },
-        createdAt: Date.now(),
-      };
-
-      setThreadsByMentor((prev) => ({
-        ...prev,
-        [targetMentor]: {
-          chatId: targetChatId,
-          messages: [...withUser, errorBubble],
-        },
-      }));
-    } finally {
-      if (safetyTimerRef.current !== null) {
-        window.clearTimeout(safetyTimerRef.current);
-        safetyTimerRef.current = null;
-      }
-      if (inFlightAbortRef.current === controller) {
-        inFlightAbortRef.current = null;
-      }
-      if (activeSessionTokenRef.current === requestToken) {
-        setSending(false);
-        setStreamingMsgId(null);
-      }
-    }
-  };
-
-  const handleRegenerate = (modelMsgIndex: number) => {
-    if (sending) return;
-    const msgs = currentThread.messages;
-    let lastUserIdx = -1;
-    for (let i = modelMsgIndex - 1; i >= 0; i--) {
-      if (msgs[i].role === 'user') {
-        lastUserIdx = i;
-        break;
-      }
-    }
-    if (lastUserIdx < 0) return;
-    const promptText = msgs[lastUserIdx].text;
-    const trimmedHistory = msgs.slice(0, lastUserIdx);
-    void sendPayload(promptText, [], trimmedHistory);
-  };
-
-  const handleRetryError = (errorMsgIndex: number) => {
-    if (sending) return;
-    const msgs = currentThread.messages;
-    const errMsg = msgs[errorMsgIndex];
-    let lastUserIdx = -1;
-    for (let i = errorMsgIndex - 1; i >= 0; i--) {
-      if (msgs[i].role === 'user') {
-        lastUserIdx = i;
-        break;
-      }
-    }
-    const retryText = errMsg?.retryPayload?.text ?? (lastUserIdx >= 0 ? msgs[lastUserIdx].text : '');
-    const retryAttachments = errMsg?.retryPayload?.attachments ?? [];
-    if (!retryText && retryAttachments.length === 0) return;
-    const trimmedHistory = lastUserIdx >= 0 ? msgs.slice(0, lastUserIdx) : msgs.slice(0, errorMsgIndex);
-    void sendPayload(retryText, retryAttachments, trimmedHistory);
-  };
-
-  const handleUpgradeNavigate = (targetTier: 'pro' | 'plus' = 'pro') => {
-    setUpgradeSheetReason(null);
-    onClose();
-    navigate(
-      targetTier === 'plus'
-        ? '/dashboard/plan#boardly-plus-card'
-        : '/dashboard/plan#boardly-pro-card'
-    );
-  };
-
-  const handleOpenPastPapers = () => {
-    onClose();
-    navigate('/material');
-  };
-
-  const realHistoryCount = useMemo(
-    () => currentThread.messages.filter((m) => !m.isGreeting && !m.isError).length,
-    [currentThread.messages]
+    },
+    [isTemporary, uid, isGuest]
   );
 
-  const overlayContent = (
+  const openLockedMentorUpgrade = useCallback(
+    (lockedMentorId: AiMentorId) => {
+      const m = getMentorConfig(lockedMentorId);
+      const req = getMentorRequiredPlan(lockedMentorId);
+      const planName = req === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
+      showToast(`${m.name} requires ${planName}`);
+      setUpgradeSheetState({
+        open: true,
+        reason: `${m.name} (${m.role}) is included in ${planName}. Upgrade to unlock ${m.name} and higher daily AI credits.`,
+      });
+    },
+    [showToast]
+  );
+
+  // Core send handler (used by composer, retry, redirect, explain simpler, and voice call)
+  const sendMessageToMentor = useCallback(
+    async (params: {
+      text: string;
+      attachments?: PreparedAttachment[];
+      targetMentor?: AiMentorId;
+      stream?: boolean;
+      retryErrorMsgId?: string;
+    }): Promise<{ rawText: string; spokenText: string } | null> => {
+      const targetMentorId = params.targetMentor ?? mentorId;
+      const cleanText = params.text.trim();
+      const sendAttachments = params.attachments || [];
+
+      if (!cleanText && sendAttachments.length === 0) return null;
+      if (sending) return null;
+
+      if (isMentorLockedForPlan(targetMentorId, credits.plan, credits.isUnlimited)) {
+        openLockedMentorUpgrade(targetMentorId);
+        return null;
+      }
+
+      const activeThread = threadsRef.current[targetMentorId] || createEmptyThread();
+      const photoCount = sendAttachments.filter((a) => a.kind === 'photo').length;
+      const pdfCount = sendAttachments.filter((a) => a.kind === 'pdf').length;
+      const costCheck = calculateMessageCreditCost({
+        depth: depthId,
+        mentorId: targetMentorId,
+        visualMode: targetMentorId === AISHA_MENTOR_ID,
+        textLength: cleanText.length,
+        photoCount,
+        pdfCount,
+        historyMessageCount: activeThread.messages.filter((m) => !m.isGreeting && !m.isError).length,
+      }).total;
+
+      if (!credits.isUnlimited && credits.creditsLeft < costCheck) {
+        setUpgradeSheetState({
+          open: true,
+          reason: `You need ${costCheck} credit${costCheck === 1 ? '' : 's'} for this message, and you have ${credits.creditsLeft} left today. Credits reset at 12:00 AM PKT.`,
+        });
+        return null;
+      }
+
+      // Build user message & history
+      const attachmentLabels = sendAttachments.map((a) =>
+        a.kind === 'photo' ? `📷 ${a.name}` : `📄 ${a.name}`
+      );
+      const userMsgId = `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+      const baseHistory = params.retryErrorMsgId
+        ? activeThread.messages.filter((m) => m.id !== params.retryErrorMsgId)
+        : activeThread.messages;
+
+      const nextMessages: StoredAiMessage[] = params.retryErrorMsgId
+        ? baseHistory
+        : [
+            ...baseHistory,
+            {
+              id: userMsgId,
+              role: 'user',
+              text: cleanText,
+              attachmentLabels: attachmentLabels.length ? attachmentLabels : undefined,
+              createdAt: Date.now(),
+            },
+          ];
+
+      const updatedThreadBefore: MentorThreadState = {
+        chatId: activeThread.chatId,
+        messages: nextMessages,
+      };
+
+      setThreadsByMentor((prev) => ({
+        ...prev,
+        [targetMentorId]: updatedThreadBefore,
+      }));
+
+      // Build API contents with depth-aware history trimming
+      const depthPlan = resolveAiDepthExecution({
+        mentorId: targetMentorId,
+        depthId,
+        visualMode: targetMentorId === AISHA_MENTOR_ID,
+        questionText: cleanText,
+      });
+
+      const currentParts: ApiContentPart[] = [];
+      if (cleanText) {
+        currentParts.push({ text: cleanText });
+      }
+      for (const att of sendAttachments) {
+        currentParts.push({
+          inlineData: {
+            mimeType: att.mimeType,
+            data: att.base64Data,
+          },
+        });
+      }
+
+      const priorHistory = nextMessages.slice(0, -1).map((m) => ({
+        role: m.role,
+        text: m.text,
+        isGreeting: m.isGreeting,
+        isError: m.isError,
+      }));
+
+      const apiContents = prepareApiContentsWithSummary(
+        priorHistory,
+        depthPlan.maxHistoryMessages,
+        currentParts
+      );
+
+      setSending(true);
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
+      try {
+        const res = await sendAiMentorMessage({
+          mentor: targetMentorId,
+          depth: depthId,
+          contents: apiContents,
+          signal: controller.signal,
+          stream: params.stream !== false,
+          visualEnabled: targetMentorId === AISHA_MENTOR_ID,
+        });
+
+        applyServerUpdate({
+          creditsLeft: res.creditsLeft,
+          creditsUsed: res.creditsUsed,
+          dailyLimit: res.dailyLimit,
+          isUnlimited: res.isUnlimited,
+          resetAt: res.resetAt,
+          dateKey: res.dateKey,
+        });
+
+        const modelMsg: StoredAiMessage = {
+          id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          role: 'model',
+          text: res.text,
+          isVisualScene: res.isVisualScene,
+          sceneCacheHit: res.cacheHit,
+          createdAt: Date.now(),
+        };
+
+        const completedThread: MentorThreadState = {
+          chatId: updatedThreadBefore.chatId,
+          messages: [...updatedThreadBefore.messages, modelMsg],
+        };
+
+        setThreadsByMentor((prev) => ({
+          ...prev,
+          [targetMentorId]: completedThread,
+        }));
+
+        void persistThread(targetMentorId, completedThread);
+
+        return {
+          rawText: res.text,
+          spokenText: extractSpokenFromMessage(res.text),
+        };
+      } catch (err: any) {
+        if (err instanceof AiMentorApiError && err.code === 'ABORTED') {
+          showToast('Stopped');
+          return null;
+        }
+
+        if (err instanceof AiMentorApiError) {
+          if (typeof err.creditsLeft === 'number') {
+            applyServerUpdate({
+              creditsLeft: err.creditsLeft,
+              dailyLimit: err.dailyLimit,
+              resetAt: err.resetAt,
+            });
+          }
+          if (
+            err.code === 'MENTOR_PLAN_REQUIRED' ||
+            err.code === 'DEPTH_LOCKED' ||
+            err.code === 'INSUFFICIENT_CREDITS'
+          ) {
+            setUpgradeSheetState({
+              open: true,
+              reason: err.message,
+            });
+          }
+        }
+
+        const errMsg: StoredAiMessage = {
+          id: `e_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          role: 'model',
+          text: err?.message || 'Could not reach your mentor. Please tap Retry.',
+          isError: true,
+          retryPayload: {
+            text: cleanText,
+            attachments: sendAttachments,
+          },
+          createdAt: Date.now(),
+        };
+
+        setThreadsByMentor((prev) => ({
+          ...prev,
+          [targetMentorId]: {
+            chatId: updatedThreadBefore.chatId,
+            messages: [...updatedThreadBefore.messages, errMsg],
+          },
+        }));
+        return null;
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
+        setSending(false);
+      }
+    },
+    [
+      mentorId,
+      sending,
+      credits.plan,
+      credits.isUnlimited,
+      credits.creditsLeft,
+      depthId,
+      openLockedMentorUpgrade,
+      applyServerUpdate,
+      persistThread,
+      showToast,
+    ]
+  );
+
+  // Composer submit
+  const handleSendFromComposer = useCallback(() => {
+    const text = draft.trim();
+    const atts = attachments;
+    if (!text && atts.length === 0) return;
+    setDraft('');
+    setAttachments([]);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
+    void sendMessageToMentor({ text, attachments: atts, stream: true });
+  }, [draft, attachments, sendMessageToMentor]);
+
+  // Scope guard redirect & Explain simpler with Hamza
+  const handleRedirectMentor = useCallback(
+    (targetMentor: AiMentorId, originalQuestion: string) => {
+      if (isMentorLockedForPlan(targetMentor, credits.plan, credits.isUnlimited)) {
+        openLockedMentorUpgrade(targetMentor);
+        return;
+      }
+      const targetCfg = getMentorConfig(targetMentor);
+      setMentorId(targetMentor);
+      showToast(`Switched to ${targetCfg.name}`);
+      const q = originalQuestion.trim();
+      if (q) {
+        void sendMessageToMentor({
+          text: q,
+          targetMentor,
+          stream: true,
+        });
+      }
+    },
+    [credits.plan, credits.isUnlimited, openLockedMentorUpgrade, sendMessageToMentor, showToast]
+  );
+
+  const handleExplainSimplerWithHamza = useCallback(
+    (prompt: string) => {
+      handleRedirectMentor(3, prompt);
+    },
+    [handleRedirectMentor]
+  );
+
+  // Voice typing (SpeechRecognition + MediaRecorder fallback)
+  const stopVoiceTyping = useCallback(
+    (sendAfter = false) => {
+      if (dictationRef.current) {
+        dictationRef.current.stop(sendAfter);
+        return;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaSendAfterRef.current = sendAfter;
+        mediaCancelledRef.current = false;
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          setVoiceTyping(false);
+        }
+        return;
+      }
+      setVoiceTyping(false);
+    },
+    []
+  );
+
+  const cancelVoiceTyping = useCallback(() => {
+    if (dictationRef.current) {
+      dictationRef.current.cancel();
+      dictationRef.current = null;
+      setDraft(voiceBaseDraftRef.current);
+      setVoiceTyping(false);
+      return;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaCancelledRef.current = true;
+      mediaSendAfterRef.current = false;
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+    mediaStreamRef.current = null;
+    setDraft(voiceBaseDraftRef.current);
+    setVoiceTyping(false);
+  }, []);
+
+  const startVoiceTyping = useCallback(() => {
+    if (voiceTyping || sending) return;
+    stopMentorSpeech();
+    setSpeakingMsgId(null);
+    voiceBaseDraftRef.current = draft.trim();
+
+    const SR = getSpeechRecognitionCtor();
+    if (SR) {
+      setVoiceTyping(true);
+      const handle = startSpeechDictation({
+        lang: voicePrefs.lang,
+        continuous: true,
+        onTranscript: (spoken) => {
+          const base = voiceBaseDraftRef.current;
+          setDraft(base ? `${base} ${spoken}` : spoken);
+        },
+        onFinish: (finalText, shouldSend) => {
+          dictationRef.current = null;
+          setVoiceTyping(false);
+          const base = voiceBaseDraftRef.current;
+          const combined = (base && finalText ? `${base} ${finalText}` : finalText || base).trim();
+          setDraft(combined);
+          if (shouldSend && combined) {
+            setDraft('');
+            const atts = attachments;
+            setAttachments([]);
+            void sendMessageToMentor({ text: combined, attachments: atts, stream: true });
+          }
+        },
+        onCancel: () => {
+          dictationRef.current = null;
+          setVoiceTyping(false);
+          setDraft(voiceBaseDraftRef.current);
+        },
+        onError: (code) => {
+          if (code === 'not-allowed' || code === 'service-not-allowed') {
+            showToast('Microphone permission denied');
+          } else if (code !== 'no-speech') {
+            showToast('Voice input unavailable');
+          }
+        },
+      });
+      if (handle) {
+        dictationRef.current = handle;
+      } else {
+        setVoiceTyping(false);
+      }
+      return;
+    }
+
+    // Fallback: MediaRecorder -> /api/ai action:'transcribe'
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast('Voice typing is not supported in this browser');
+      return;
+    }
+
+    setVoiceTyping(true);
+    mediaCancelledRef.current = false;
+    mediaSendAfterRef.current = false;
+    mediaChunksRef.current = [];
+
+    void navigator.mediaDevices
+      .getUserMedia({ audio: true })
+      .then((stream) => {
+        mediaStreamRef.current = stream;
+        const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/mp4';
+        const recorder = new MediaRecorder(stream, { mimeType: mime });
+        mediaRecorderRef.current = recorder;
+
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) mediaChunksRef.current.push(ev.data);
+        };
+
+        recorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+          mediaRecorderRef.current = null;
+          setVoiceTyping(false);
+
+          if (mediaCancelledRef.current || mediaChunksRef.current.length === 0) {
+            return;
+          }
+
+          const blob = new Blob(mediaChunksRef.current, { type: mime });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const dataUrl = String(reader.result || '');
+            const base64 = dataUrl.split(',')[1] || '';
+            if (!base64) return;
+            showToast('Transcribing…');
+            void transcribeVoiceAudio({
+              audioBase64: base64,
+              mimeType: mime,
+              lang: voicePrefs.lang,
+            })
+              .then((transcript) => {
+                const base = voiceBaseDraftRef.current;
+                const combined = (base && transcript ? `${base} ${transcript}` : transcript || base).trim();
+                if (mediaSendAfterRef.current && combined) {
+                  setDraft('');
+                  const atts = attachments;
+                  setAttachments([]);
+                  void sendMessageToMentor({ text: combined, attachments: atts, stream: true });
+                } else {
+                  setDraft(combined);
+                }
+              })
+              .catch(() => {
+                showToast('Could not transcribe audio');
+              });
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        recorder.start();
+      })
+      .catch(() => {
+        setVoiceTyping(false);
+        showToast('Microphone permission denied');
+      });
+  }, [
+    voiceTyping,
+    sending,
+    draft,
+    voicePrefs.lang,
+    attachments,
+    sendMessageToMentor,
+    showToast,
+  ]);
+
+  // Attachment handlers
+  const handleFilesSelected = useCallback(
+    async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      const next: PreparedAttachment[] = [...attachments];
+
+      for (const file of files) {
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        const isImg = file.type.startsWith('image/');
+        if (!isPdf && !isImg) {
+          showToast('Only images and PDF files are supported');
+          continue;
+        }
+        try {
+          if (isImg) {
+            const existingPhotos = next.filter((a) => a.kind === 'photo').length;
+            if (existingPhotos >= AI_COST_RULES.maxPhotosPerMessage) {
+              showToast(`Up to ${AI_COST_RULES.maxPhotosPerMessage} photos per message`);
+              continue;
+            }
+            const prepared = await prepareImageAttachment(file);
+            next.push(prepared);
+          } else {
+            const existingPdfs = next.filter((a) => a.kind === 'pdf').length;
+            if (existingPdfs >= AI_COST_RULES.maxPdfsPerMessage) {
+              showToast(`Up to ${AI_COST_RULES.maxPdfsPerMessage} PDF per message`);
+              continue;
+            }
+            const prepared = await preparePdfAttachment(file);
+            next.push(prepared);
+          }
+        } catch (err: any) {
+          showToast(err?.message || 'Could not attach file');
+        }
+      }
+
+      setAttachments(next);
+      setAddSheetOpen(false);
+    },
+    [attachments, showToast]
+  );
+
+  // Listen button on mentor messages — speaks ONLY clean spoken text
+  const handleListenToggle = useCallback(
+    (msg: StoredAiMessage) => {
+      if (speakingMsgId === msg.id) {
+        stopMentorSpeech();
+        setSpeakingMsgId(null);
+        return;
+      }
+      const spoken = extractSpokenFromMessage(msg.text);
+      if (!spoken) {
+        showToast('Nothing to read aloud');
+        return;
+      }
+      setSpeakingMsgId(msg.id);
+      speakMentorText(spoken, mentorId, {
+        lang: voicePrefs.lang,
+        rate: voicePrefs.rate,
+        onEnd: () => {
+          setSpeakingMsgId((cur) => (cur === msg.id ? null : cur));
+        },
+      });
+    },
+    [speakingMsgId, mentorId, voicePrefs.lang, voicePrefs.rate, showToast]
+  );
+
+  // Drawer actions
+  const handleNewChat = useCallback(() => {
+    stopMentorSpeech();
+    setSpeakingMsgId(null);
+    setThreadsByMentor((prev) => ({
+      ...prev,
+      [mentorId]: createEmptyThread(),
+    }));
+    showToast('New chat started');
+  }, [mentorId, showToast]);
+
+  const handleSelectSavedChat = useCallback(
+    (chat: SavedAiChat) => {
+      stopMentorSpeech();
+      setSpeakingMsgId(null);
+      if (isMentorLockedForPlan(chat.mentor, credits.plan, credits.isUnlimited)) {
+        openLockedMentorUpgrade(chat.mentor);
+        return;
+      }
+      setMentorId(chat.mentor);
+      setThreadsByMentor((prev) => ({
+        ...prev,
+        [chat.mentor]: {
+          chatId: chat.id,
+          messages: chat.messages.map((m, idx) => ({
+            id: `${chat.id}_${idx}`,
+            role: m.role,
+            text: m.text,
+          })),
+        },
+      }));
+    },
+    [credits.plan, credits.isUnlimited, openLockedMentorUpgrade]
+  );
+
+  const handleDeleteSavedChat = useCallback(
+    async (chatId: string) => {
+      setSavedChats((prev) => prev.filter((c) => c.id !== chatId));
+      if (currentThread.chatId === chatId) {
+        setThreadsByMentor((prev) => ({
+          ...prev,
+          [mentorId]: createEmptyThread(),
+        }));
+      }
+      if (uid && !isGuest) {
+        await deleteAiChatFromFirestore(uid, chatId).catch(() => {});
+      }
+      showToast('Chat deleted');
+    },
+    [currentThread.chatId, mentorId, uid, isGuest, showToast]
+  );
+
+  // Voice prefs persistence
+  const handleUpdateVoicePrefs = useCallback((next: VoicePrefs) => {
+    setVoicePrefs(next);
+    saveVoicePrefs(next);
+  }, []);
+
+  // Mentor picker selection
+  const handlePickMentor = useCallback(
+    (id: AiMentorId) => {
+      if (isMentorLockedForPlan(id, credits.plan, credits.isUnlimited)) {
+        openLockedMentorUpgrade(id);
+        return;
+      }
+      stopMentorSpeech();
+      setSpeakingMsgId(null);
+      setMentorId(id);
+      setMentorSheetOpen(false);
+    },
+    [credits.plan, credits.isUnlimited, openLockedMentorUpgrade]
+  );
+
+  // Toggle temporary chat
+  const handleToggleTemporary = () => {
+    if (!saveHistoryEnabled) {
+      setSaveHistoryEnabled(true);
+      setSaveChatHistoryPref(uid, true);
+      setTemporaryToggle(false);
+      showToast('Chat history saving enabled');
+      return;
+    }
+    setTemporaryToggle((prev) => {
+      const next = !prev;
+      showToast(next ? 'Temporary chat on — not saved' : 'Temporary chat off');
+      return next;
+    });
+  };
+
+  // Press-and-hold 450ms on textarea to dictate
+  const handleTextareaPointerDown = () => {
+    if (voiceTyping || sending) return;
+    holdTriggeredRef.current = false;
+    if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTriggeredRef.current = true;
+      startVoiceTyping();
+    }, 450);
+  };
+
+  const clearTextareaHold = (release = false) => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (release && holdTriggeredRef.current && voiceTyping) {
+      holdTriggeredRef.current = false;
+      stopVoiceTyping(false);
+    }
+  };
+
+  const canSend = (draft.trim().length > 0 || attachments.length > 0) && !isOutOfCredits;
+
+  const content = (
     <div
-      data-fullscreen-modal="true"
-      data-ai-mentors-overlay="true"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Boardly AI Mentors"
-      className="fixed inset-0 z-[9950] flex items-end lg:items-center justify-center lg:p-6"
+      className={`bai-root${drawerOpen ? ' bai-so' : ''}`}
+      style={{ '--ac': activeMentor.accent } as React.CSSProperties}
     >
-      {/* Dimmed backdrop (desktop click closes) */}
-      <div
-        className="fixed inset-0 bg-black/55 backdrop-blur-[3px]"
-        onClick={onClose}
-        aria-hidden="true"
+      {/* Hidden real file pickers */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files);
+          e.currentTarget.value = '';
+        }}
+      />
+      <input
+        ref={photosInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files);
+          e.currentTarget.value = '';
+        }}
+      />
+      <input
+        ref={filesInputRef}
+        type="file"
+        accept="application/pdf,image/*"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files);
+          e.currentTarget.value = '';
+        }}
       />
 
-      {/* Main Container: Full-screen 100dvh sheet on <1024px; Centered 1040px x 86vh dialog on >=1024px */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="ai-mentors-sheet relative z-10 flex w-full h-[100dvh] lg:h-[86vh] lg:max-w-[1040px] lg:rounded-[32px] overflow-hidden shadow-2xl"
-        style={{
-          backgroundColor: 'var(--bg)',
-          border: '1px solid var(--border)',
-          color: 'var(--text)',
-        }}
-      >
-        {/* Permanent Left History Column on Laptop (>= 1024px) */}
-        <aside
-          className="hidden lg:flex w-[300px] shrink-0 flex-col min-h-0"
-          style={{ borderRight: '1px solid var(--border)' }}
-        >
-          <AiHistorySidebar
-            chats={savedChats}
-            activeChatId={currentThread.chatId}
-            activeMentor={mentorId}
-            plan={credits.plan}
-            isPro={credits.isPro}
-            isPlus={credits.isPlus}
-            dailyLimit={credits.dailyLimit}
-            isSuperAdmin={credits.isSuperAdmin}
-            planSource={credits.source}
-            onSelectMentor={handleSelectMentor}
-            onSelectChat={handleSelectSavedChat}
-            onDeleteChat={handleDeleteSavedChat}
-            onNewChat={() => startFreshChat(mentorId)}
-            onUpgradeClick={() =>
-              setUpgradeSheetReason(
-                credits.plan === 'pro'
-                  ? `Upgrade to Boardly Plus for ${plansConfig.plus.aiCreditsPerDay} AI Mentor credits/day (2× Pro).`
-                  : `Upgrade to Boardly Pro for ${plansConfig.pro.aiCreditsPerDay} AI Mentor credits/day and Deep & Max thinking.`
-              )
-            }
-          />
-        </aside>
-
-        {/* Right Main Chat Column */}
-        <div className="flex flex-1 min-w-0 flex-col min-h-0">
-          {/* Header */}
-          <header
-            className="shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4 pt-[calc(10px+env(safe-area-inset-top,0px))] lg:pt-3 pb-2.5"
-            style={{
-              backgroundColor: 'var(--bg)',
-              borderBottom: '1px solid var(--border)',
-            }}
+      {/* Main phone-first column */}
+      <div className="bai-app">
+        <header className="bai-hdr">
+          <button
+            type="button"
+            className="bai-rb"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open Boardly AI menu"
           >
-            {/* Left controls: Close (X) + History menu (mobile/tablet only) */}
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close AI Mentors"
-                title="Close"
-                className="flex h-10 w-10 items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95 active:bg-[var(--surface-hover)]"
-                style={{ color: 'var(--text)' }}
-              >
-                <X className="h-[20px] w-[20px]" />
-              </button>
+            <BaiIcon name="menu" />
+          </button>
 
-              <button
-                type="button"
-                onClick={() => setMobileHistoryOpen(true)}
-                aria-label="Open chat history"
-                title="Chat history"
-                className="flex lg:hidden h-10 w-10 items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95 active:bg-[var(--surface-hover)]"
-                style={{ color: 'var(--text)' }}
-              >
-                <Menu className="h-[20px] w-[20px]" />
-              </button>
-            </div>
+          <div className="bai-tmp">{isTemporary ? 'TEMPORARY CHAT' : ''}</div>
 
-            {/* Centered Mentor Name + Role + Avatar */}
+          <div className="bai-hdr-r">
             <button
               type="button"
-              onClick={() => setMentorPickerOpen(true)}
-              className="flex items-center gap-2 min-w-0 px-2.5 py-1 rounded-2xl hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              className={`bai-rb${isTemporary ? ' on' : ''}`}
+              onClick={handleToggleTemporary}
+              aria-label="Toggle temporary chat"
+              title="Temporary chat"
             >
-              <MentorAvatar mentorId={mentorId} size={30} active eager />
-              <div className="flex flex-col items-start justify-center min-w-0 text-left">
-                <span
-                  className="text-[16px] font-bold leading-tight truncate"
-                  style={{
-                    fontFamily: "'Doto', var(--font-dot), sans-serif",
-                    color: 'var(--text)',
-                  }}
-                >
-                  {mentor.name}
-                </span>
-                <span className="text-[11.5px] leading-tight truncate" style={{ color: 'var(--text-muted)' }}>
-                  {mentor.role}
-                </span>
-              </div>
+              <BaiIcon name="ghost" />
             </button>
+            <button
+              type="button"
+              className="bai-rb"
+              onClick={onClose}
+              aria-label="Exit Boardly AI"
+              title="Back to Boardly"
+            >
+              <BaiIcon name="x" />
+            </button>
+          </div>
+        </header>
 
-            {/* Right controls: Temporary-chat toggle + New-chat pencil */}
-            <div className="flex items-center gap-0.5 shrink-0">
-              <button
-                type="button"
-                onClick={handleToggleTemporary}
-                aria-label={isTemporary ? 'Temporary chat is on' : 'Turn on temporary chat'}
-                aria-pressed={isTemporary}
-                title={isTemporary ? 'Temporary chat on' : 'Temporary chat'}
-                className="flex h-10 w-10 items-center justify-center rounded-full border-0 cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95"
-                style={{
-                  backgroundColor: isTemporary
-                    ? `color-mix(in srgb, ${mentor.accent} 14%, transparent)`
-                    : 'transparent',
-                  color: isTemporary ? mentor.accent : 'var(--text)',
-                }}
-              >
-                <MessageCircleDashed className="h-[20px] w-[20px]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => startFreshChat(mentorId)}
-                aria-label="Start new chat"
-                title="New chat"
-                className="flex h-10 w-10 items-center justify-center rounded-full border-0 bg-transparent cursor-pointer transition-all hover:bg-[var(--surface-hover)] active:scale-95 active:bg-[var(--surface-hover)]"
-                style={{ color: 'var(--text)' }}
-              >
-                <PenSquare className="h-[19px] w-[19px]" />
-              </button>
+        {/* Chat area or empty state */}
+        <div ref={msgsScrollRef} className="bai-msgs">
+          {visibleMessages.length === 0 && !sending ? (
+            <div className="bai-empty">
+              <div className="bai-ring">
+                <svg viewBox="0 0 104 104" aria-hidden="true">
+                  {RING_DOTS.map((dot, idx) => (
+                    <circle
+                      key={idx}
+                      cx={dot.cx}
+                      cy={dot.cy}
+                      r={idx % 2 === 0 ? 1.8 : 1.15}
+                      fill="var(--ac)"
+                      opacity={idx % 2 === 0 ? 0.9 : 0.45}
+                    />
+                  ))}
+                </svg>
+                <b className="bai-d" style={{ background: activeMentor.accent }}>
+                  {activeMentor.name[0]}
+                </b>
+              </div>
+              <h1 className="bai-d">Let’s noodle</h1>
+              <span className="bai-tag">
+                {activeMentor.name} · {activeMentor.role}
+              </span>
             </div>
-          </header>
-
-          {/* Messages Scroll Area */}
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 sm:px-6 py-4">
-            <div className="mx-auto max-w-[740px] space-y-5">
-              {isTemporary && (
-                <div className="flex justify-center">
-                  <div
-                    className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px]"
-                    style={{
-                      backgroundColor: 'var(--card)',
-                      border: '1px dashed var(--border)',
-                      color: 'var(--text-muted)',
-                    }}
-                  >
-                    <MessageCircleDashed className="h-3.5 w-3.5 shrink-0" style={{ color: mentor.accent }} />
-                    <span>Temporary chat. This chat won&apos;t appear in history.</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Static Hero Portrait on fresh thread (zero 3D/WebGL, instant load + fallback) */}
-              {realHistoryCount === 0 && !sending && (
-                <div className="flex flex-col items-center pt-2 pb-1">
-                  <div
-                    className="relative flex items-center justify-center rounded-full p-1"
-                    style={{
-                      background: `radial-gradient(circle, color-mix(in srgb, ${mentor.accent} 22%, transparent) 0%, transparent 72%)`,
-                    }}
-                  >
-                    <MentorAvatar mentorId={mentorId} size={116} active eager />
-                  </div>
-                </div>
-              )}
-
-              {currentThread.messages.map((msg, idx) => {
+          ) : (
+            <>
+              {visibleMessages.map((msg) => {
                 if (msg.role === 'user') {
                   return (
-                    <div key={msg.id} className="flex justify-end">
-                      <div
-                        className="max-w-[85%] sm:max-w-[78%] rounded-[24px] rounded-br-[8px] px-4 py-2.5 text-[15px] leading-relaxed text-white shadow-sm break-words"
-                        style={{
-                          backgroundColor: mentor.accent,
-                          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
-                        }}
-                      >
-                        {Array.isArray(msg.attachmentLabels) && msg.attachmentLabels.length > 0 && (
-                          <div className="mb-1.5 flex flex-wrap gap-1.5">
-                            {msg.attachmentLabels.map((lbl, i) => (
-                              <span
-                                key={i}
-                                className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[12px] font-medium"
-                              >
-                                {lbl}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {msg.text && <div className="whitespace-pre-wrap">{msg.text}</div>}
-                      </div>
+                    <div key={msg.id} className="bai-u">
+                      {Array.isArray(msg.attachmentLabels) && msg.attachmentLabels.length > 0 && (
+                        <div className="bai-u-atts">
+                          {msg.attachmentLabels.map((lbl, i) => (
+                            <span key={i} className="bai-u-att">
+                              {lbl}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {msg.text}
                     </div>
                   );
                 }
 
                 return (
-                  <div key={msg.id} className="flex items-start gap-3">
-                    <span className="mt-0.5 inline-flex shrink-0">
-                      <MentorAvatar
-                        mentorId={mentorId}
-                        size={32}
-                        active={Boolean(msg.isStreaming && streamingMsgId === msg.id)}
-                        eager={idx >= currentThread.messages.length - 3}
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1 pt-0.5">
-                      <AiMessageRenderer
-                        text={msg.text}
-                        accentColor={mentor.accent}
-                        mentorId={mentorId}
-                        aishaVisualEnabled={aishaVisualEnabled}
-                        isGreeting={msg.isGreeting}
-                        isError={msg.isError}
-                        isStreaming={msg.isStreaming}
-                        sceneCacheHit={msg.sceneCacheHit}
-                        onRegenerate={
-                          !msg.isGreeting && !msg.isError && !msg.isStreaming
-                            ? () => handleRegenerate(idx)
-                            : undefined
-                        }
-                        onRetry={msg.isError ? () => handleRetryError(idx) : undefined}
-                      />
+                  <div key={msg.id} className="bai-a">
+                    <div className="bai-a-av bai-d">{activeMentor.name[0]}</div>
+                    <div className="bai-a-body">
+                      {msg.isError ? (
+                        <div className="bai-err">
+                          <div>{msg.text}</div>
+                          {msg.retryPayload && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void sendMessageToMentor({
+                                  text: msg.retryPayload!.text,
+                                  attachments: msg.retryPayload!.attachments,
+                                  retryErrorMsgId: msg.id,
+                                  stream: true,
+                                });
+                              }}
+                            >
+                              Retry
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <AiStructuredCard
+                            rawText={msg.text}
+                            msgId={msg.id}
+                            chatId={currentThread.chatId}
+                            uid={uid}
+                            mentorId={mentorId}
+                            onRedirectMentor={handleRedirectMentor}
+                            onExplainSimplerWithHamza={handleExplainSimplerWithHamza}
+                          />
+                          <div className="bai-msg-acts">
+                            <button
+                              type="button"
+                              className={`bai-spk${speakingMsgId === msg.id ? ' speaking' : ''}`}
+                              onClick={() => handleListenToggle(msg)}
+                              aria-label={
+                                speakingMsgId === msg.id ? 'Stop listening' : 'Listen to reply'
+                              }
+                            >
+                              <BaiIcon name="vol" size={16} />
+                              <span>{speakingMsgId === msg.id ? 'Stop' : 'Listen'}</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 );
               })}
 
-              {/* Immediate depth-matched thinking indicator while waiting for first streamed token */}
-              {sending && !streamingMsgId && (
-                <div className="flex items-center gap-3" aria-live="polite">
-                  <MentorAvatar mentorId={mentorId} size={32} active eager />
-                  <AiDepthThinkingIndicator
-                    depthId={depthId}
-                    mentorName={mentor.name}
-                    accentColor={mentor.accent}
-                  />
+              {sending && (
+                <div className="bai-a">
+                  <div className="bai-a-av bai-d">{activeMentor.name[0]}</div>
+                  <div className="bai-a-body">
+                    <div className="bai-th" aria-label={`${activeMentor.name} is thinking`}>
+                      <i />
+                      <i />
+                      <i />
+                    </div>
+                  </div>
                 </div>
               )}
+            </>
+          )}
+        </div>
 
-              <div ref={messagesEndRef} />
-            </div>
+        {/* Bottom floating capsule composer */}
+        <div className="bai-bar">
+          <div className="bai-mline">
+            <button
+              type="button"
+              className="bai-chip"
+              onClick={() => setMentorSheetOpen(true)}
+              aria-label="Select mentor and depth"
+            >
+              <span>{activeMentor.name}</span>
+              <small>{activeDepth.label}</small>
+              <BaiIcon name="updn" size={14} />
+            </button>
+
+            <span className="bai-cr">
+              {credits.isUnlimited
+                ? '∞ credits'
+                : `${credits.creditsLeft}/${credits.dailyLimit} cr`}
+            </span>
           </div>
 
-          {/* Composer */}
-          <AiComposer
-            mentorId={mentorId}
-            depthId={depthId}
-            initialPrompt={initialPrompt}
-            isTemporary={isTemporary}
-            sending={sending}
-            historyMessageCount={realHistoryCount}
-            creditsLeft={credits.creditsLeft}
-            dailyLimit={credits.dailyLimit}
-            isUnlimited={credits.isUnlimited}
-            isPro={credits.isPro}
-            plan={credits.plan}
-            resetCountdown={resetCountdown}
-            proDailyLimit={plansConfig.pro.aiCreditsPerDay}
-            plusDailyLimit={plansConfig.plus.aiCreditsPerDay}
-            aishaVisualEnabled={aishaVisualEnabled}
-            onSend={(text, atts) => void sendPayload(text, atts)}
-            onOpenMentorPicker={() => setMentorPickerOpen(true)}
-            onOpenDepthGauge={() => setDepthGaugeOpen(true)}
-            onOpenPastPapers={handleOpenPastPapers}
-            onOpenUpgrade={(reason) => {
-              if (credits.plan !== 'plus') setUpgradeSheetReason(reason);
-            }}
-          />
+          {isOutOfCredits && (
+            <div className="bai-lim">
+              <b>Out of daily credits</b>
+              <small>Resets at 12:00 AM PKT ({resetCountdown})</small>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate('/dashboard/plan');
+                }}
+              >
+                Upgrade
+              </button>
+            </div>
+          )}
+
+          <div className="bai-cm">
+            {attachments.length > 0 && (
+              <div className="bai-att-bar">
+                {attachments.map((att) => (
+                  <span key={att.id} className="bai-att-pill">
+                    <span>
+                      {att.kind === 'photo' ? '📷' : '📄'} {att.name}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${att.name}`}
+                      onClick={() =>
+                        setAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                      }
+                    >
+                      <BaiIcon name="x" size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {voiceTyping ? (
+              <div className="bai-vrow">
+                <button
+                  type="button"
+                  className="bai-rb"
+                  onClick={cancelVoiceTyping}
+                  aria-label="Cancel voice typing"
+                >
+                  <BaiIcon name="x" />
+                </button>
+
+                <div className="bai-vw" aria-label="Listening waveform">
+                  {WAVE_INDICES.map((i) => (
+                    <i
+                      key={i}
+                      ref={(el) => {
+                        waveBarsRef.current[i] = el;
+                      }}
+                    />
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  className="bai-rb"
+                  onClick={() => stopVoiceTyping(false)}
+                  aria-label="Stop dictation and keep text"
+                >
+                  <BaiIcon name="stop" size={18} />
+                </button>
+
+                <button
+                  type="button"
+                  className="bai-send"
+                  onClick={() => stopVoiceTyping(true)}
+                  aria-label="Stop dictation and send"
+                >
+                  <BaiIcon name="up" />
+                </button>
+              </div>
+            ) : (
+              <div className="bai-row">
+                <button
+                  type="button"
+                  className="bai-rb"
+                  onClick={() => setAddSheetOpen(true)}
+                  aria-label="Add to chat"
+                >
+                  <BaiIcon name="plus" />
+                </button>
+
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (canSend && !sending) {
+                        handleSendFromComposer();
+                      }
+                    }
+                  }}
+                  onPointerDown={handleTextareaPointerDown}
+                  onPointerUp={() => clearTextareaHold(true)}
+                  onPointerCancel={() => clearTextareaHold(false)}
+                  onPointerLeave={() => clearTextareaHold(false)}
+                  placeholder="Reply or hold to talk"
+                  aria-label={`Message ${activeMentor.name}`}
+                  disabled={isOutOfCredits}
+                />
+
+                <button
+                  type="button"
+                  className="bai-rb"
+                  onClick={startVoiceTyping}
+                  disabled={sending || isOutOfCredits}
+                  aria-label="Voice typing"
+                >
+                  <BaiIcon name="mic" />
+                </button>
+
+                {sending ? (
+                  <button
+                    type="button"
+                    className="bai-send"
+                    onClick={() => abortControllerRef.current?.abort()}
+                    aria-label="Stop generating"
+                  >
+                    <BaiIcon name="stop" size={18} />
+                  </button>
+                ) : draft.trim().length > 0 || attachments.length > 0 ? (
+                  <button
+                    type="button"
+                    className="bai-send"
+                    onClick={handleSendFromComposer}
+                    disabled={isOutOfCredits}
+                    aria-label="Send message"
+                  >
+                    <BaiIcon name="up" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="bai-send"
+                    onClick={() => {
+                      stopMentorSpeech();
+                      setSpeakingMsgId(null);
+                      setVoiceCallOpen(true);
+                    }}
+                    disabled={isOutOfCredits}
+                    aria-label="Start voice call"
+                  >
+                    <BaiIcon name="wave" />
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Mobile/Tablet Slide-Over History Drawer */}
-      {mobileHistoryOpen && (
-        <div
-          className="fixed inset-0 z-[10040] flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="AI Mentors chat history"
-        >
-          <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
-            onClick={() => setMobileHistoryOpen(false)}
-            aria-hidden="true"
-          />
-          <div
-            className="relative z-10 flex h-[100dvh] w-[min(86vw,320px)] flex-col shadow-2xl pt-[env(safe-area-inset-top,0px)]"
-            style={{
-              backgroundColor: 'var(--bg)',
-              borderRight: '1px solid var(--border)',
+      {/* Left Swipeable Sidebar Drawer */}
+      <AiDrawerSidebar
+        open={drawerOpen}
+        activeMentor={mentorId}
+        activeChatId={currentThread.chatId}
+        chats={savedChats}
+        creditsLeft={credits.creditsLeft}
+        dailyLimit={credits.dailyLimit}
+        isUnlimited={credits.isUnlimited}
+        plan={credits.plan}
+        userName={studentDisplayName}
+        onClose={() => setDrawerOpen(false)}
+        onNewChat={handleNewChat}
+        onOpenMentors={() => setMentorSheetOpen(true)}
+        onOpenFormulaVault={() => {
+          onClose();
+          navigate('/dashboard/formulas');
+        }}
+        onOpenSaved={() => {
+          onClose();
+          navigate('/saved');
+        }}
+        onOpenSettings={() => {
+          onClose();
+          navigate('/settings');
+        }}
+        onUpgrade={() => {
+          onClose();
+          navigate('/dashboard/plan');
+        }}
+        onSelectChat={handleSelectSavedChat}
+        onDeleteChat={(chatId) => {
+          void handleDeleteSavedChat(chatId);
+        }}
+      />
+
+      {/* Add to Chat Sheet */}
+      <div
+        className={`bai-ov${addSheetOpen ? ' on' : ''}`}
+        onClick={() => setAddSheetOpen(false)}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add to chat"
+      >
+        <div className="bai-sh" onClick={(e) => e.stopPropagation()}>
+          <div className="bai-grip" />
+          <div className="bai-sht">
+            <span style={{ width: 44 }} />
+            <h3 className="bai-d">Add to chat</h3>
+            <button
+              type="button"
+              className="bai-rb"
+              onClick={() => setAddSheetOpen(false)}
+              aria-label="Close add to chat"
+            >
+              <BaiIcon name="x" />
+            </button>
+          </div>
+
+          <div className="bai-tiles">
+            <button type="button" onClick={() => cameraInputRef.current?.click()}>
+              <span className="bai-rb">
+                <BaiIcon name="cam" />
+              </span>
+              <span>Camera</span>
+            </button>
+            <button type="button" onClick={() => photosInputRef.current?.click()}>
+              <span className="bai-rb">
+                <BaiIcon name="img" />
+              </span>
+              <span>Photos</span>
+            </button>
+            <button type="button" onClick={() => filesInputRef.current?.click()}>
+              <span className="bai-rb">
+                <BaiIcon name="file" />
+              </span>
+              <span>Files</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            className="bai-li"
+            onClick={() => {
+              setAddSheetOpen(false);
+              setMentorSheetOpen(true);
             }}
           >
-            <AiHistorySidebar
-              chats={savedChats}
-              activeChatId={currentThread.chatId}
-              activeMentor={mentorId}
-              plan={credits.plan}
-              isPro={credits.isPro}
-              isPlus={credits.isPlus}
-              dailyLimit={credits.dailyLimit}
-              isSuperAdmin={credits.isSuperAdmin}
-              planSource={credits.source}
-              onSelectMentor={handleSelectMentor}
-              onSelectChat={handleSelectSavedChat}
-              onDeleteChat={handleDeleteSavedChat}
-              onNewChat={() => startFreshChat(mentorId)}
-              onUpgradeClick={() => {
-                setMobileHistoryOpen(false);
-                setUpgradeSheetReason(
-                  credits.plan === 'pro'
-                    ? `Upgrade to Boardly Plus for ${plansConfig.plus.aiCreditsPerDay} AI Mentor credits/day (2× Pro).`
-                    : `Upgrade to Boardly Pro for ${plansConfig.pro.aiCreditsPerDay} AI Mentor credits/day and Deep & Max thinking.`
-                );
+            <span className="bai-rb">
+              <BaiIcon name="stack" />
+            </span>
+            <div>
+              <strong>Add to mentor</strong>
+              <small>
+                {activeMentor.name} · {activeMentor.role}
+              </small>
+            </div>
+            <BaiIcon name="arrow" />
+          </button>
+
+          <div className="bai-grp">
+            <button
+              type="button"
+              className="bai-li"
+              onClick={() => {
+                setWebSearchEnabled((v) => {
+                  const next = !v;
+                  showToast(next ? 'Web reference preference on' : 'Web reference preference off');
+                  return next;
+                });
               }}
-              onCloseMobileDrawer={() => setMobileHistoryOpen(false)}
-            />
+            >
+              <span className="bai-rb">
+                <BaiIcon name="globe" />
+              </span>
+              <div>
+                <strong>Web search</strong>
+                <small>Include official board & university references</small>
+              </div>
+              <span className={`bai-tg${webSearchEnabled ? ' on' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              className="bai-li"
+              onClick={() => {
+                setAddSheetOpen(false);
+                onClose();
+                navigate('/dashboard/formulas');
+              }}
+            >
+              <span className="bai-rb">
+                <BaiIcon name="fx" />
+              </span>
+              <div>
+                <strong>Formula Vault</strong>
+                <small>Browse verified board equations</small>
+              </div>
+              <BaiIcon name="arrow" />
+            </button>
+
+            <button
+              type="button"
+              className="bai-li"
+              onClick={() => {
+                const next = !saveHistoryEnabled;
+                setSaveHistoryEnabled(next);
+                setSaveChatHistoryPref(uid, next);
+                if (!next) setTemporaryToggle(true);
+                else setTemporaryToggle(false);
+                showToast(next ? 'Chat memory saved to your account' : 'Chat memory paused');
+              }}
+            >
+              <span className="bai-rb">
+                <BaiIcon name="brain" />
+              </span>
+              <div>
+                <strong>Memory</strong>
+                <small>Save conversations to your history</small>
+              </div>
+              <span className={`bai-tg${saveHistoryEnabled && !temporaryToggle ? ' on' : ''}`} />
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Sub-Popups wrapped in dedicated Error Boundaries */}
-      <AiErrorBoundary
-        scope="picker"
-        compact
-        onClose={() => setMentorPickerOpen(false)}
+      {/* Select Mentor Sheet */}
+      <div
+        className={`bai-ov${mentorSheetOpen ? ' on' : ''}`}
+        onClick={() => setMentorSheetOpen(false)}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Select mentor"
       >
-        <AiMentorPickerModal
-          open={mentorPickerOpen}
-          selectedMentor={mentorId}
-          selectedDepth={depthId}
-          onSelectMentor={handleSelectMentor}
-          onOpenDepthGauge={() => setDepthGaugeOpen(true)}
-          onClose={() => setMentorPickerOpen(false)}
-        />
-      </AiErrorBoundary>
+        <div className="bai-sh" onClick={(e) => e.stopPropagation()}>
+          <div className="bai-grip" />
+          <div className="bai-sht">
+            <span style={{ width: 44 }} />
+            <h3 className="bai-d">Select mentor</h3>
+            <button
+              type="button"
+              className="bai-rb"
+              onClick={() => setMentorSheetOpen(false)}
+              aria-label="Close select mentor"
+            >
+              <BaiIcon name="x" />
+            </button>
+          </div>
 
-      <AiErrorBoundary
-        scope="depth"
-        compact
-        onClose={() => setDepthGaugeOpen(false)}
-      >
-        <AiDepthGaugeModal
-          open={depthGaugeOpen}
-          selectedDepth={depthId}
-          mentorId={mentorId}
-          aishaVisualEnabled={aishaVisualEnabled}
-          deepMaxUnlocked={credits.deepMaxUnlocked}
-          accentColor={mentor.accent}
-          onSelectDepth={(d) => setDepthId(d)}
-          onLockedDepthClick={(depthLabel) => {
-            setDepthGaugeOpen(false);
-            setUpgradeSheetReason(
-              `${depthLabel} thinking is unlocked on Boardly Pro (${plansConfig.pro.aiCreditsPerDay}/day) and Boardly Plus (${plansConfig.plus.aiCreditsPerDay}/day).`
+          {AI_MENTORS.map((m) => {
+            const locked = isMentorLockedForPlan(m.id, credits.plan, credits.isUnlimited);
+            const reqPlan = getMentorRequiredPlan(m.id);
+            const vp = MENTOR_VOICE_PROFILES[m.id] || MENTOR_VOICE_PROFILES[0];
+            const isSelected = m.id === mentorId;
+
+            return (
+              <div
+                key={m.id}
+                role="button"
+                tabIndex={0}
+                className={`bai-mi${isSelected ? ' on' : ''}`}
+                style={{ '--ac': m.accent } as React.CSSProperties}
+                onClick={() => handlePickMentor(m.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handlePickMentor(m.id);
+                  }
+                }}
+              >
+                <div className="bai-mi-av bai-d">{m.name[0]}</div>
+                <div className="bai-mi-txt">
+                  <strong>{m.name}</strong>
+                  {reqPlan !== 'free' && (
+                    <span className="bai-pl">{reqPlan === 'plus' ? 'Plus' : 'Pro'}</span>
+                  )}
+                  <small>
+                    {m.role} · {vp.vibe} voice
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="bai-vp"
+                  aria-label={`Preview ${m.name} voice`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    speakMentorText(
+                      `Hi, I'm ${m.name}, your ${m.role.toLowerCase()}.`,
+                      m.id,
+                      voicePrefs
+                    );
+                  }}
+                >
+                  <BaiIcon name="vol" size={18} />
+                </button>
+                {locked ? (
+                  <BaiIcon name="lock" size={18} />
+                ) : isSelected ? (
+                  <BaiIcon name="check" size={20} />
+                ) : null}
+              </div>
             );
-          }}
-          onClose={() => setDepthGaugeOpen(false)}
-        />
-      </AiErrorBoundary>
+          })}
 
-      <AiUpgradeSheet
-        open={Boolean(upgradeSheetReason) && credits.plan !== 'plus'}
-        currentPlan={credits.plan}
-        reason={
-          upgradeSheetReason ||
-          (credits.plan === 'pro'
-            ? `Upgrade to Boardly Plus for ${plansConfig.plus.aiCreditsPerDay} AI Mentor credits/day (2× Pro).`
-            : `Upgrade to Boardly Pro for ${plansConfig.pro.aiCreditsPerDay} AI Mentor credits/day and Deep & Max thinking.`)
-        }
-        onClose={() => setUpgradeSheetReason(null)}
-        onUpgrade={handleUpgradeNavigate}
+          <p className="bai-note">
+            Hamza and Mahnoor are included in Pro. Aisha is included in Plus.
+          </p>
+
+          <button
+            type="button"
+            className="bai-eff"
+            onClick={() => {
+              setMentorSheetOpen(false);
+              setSpeedoOpen(true);
+            }}
+          >
+            <span>Think harder</span>
+            <b>{activeDepth.label}</b>
+            <BaiIcon name="arrow" />
+          </button>
+        </div>
+      </div>
+
+      {/* Think Harder Speedometer Sheet */}
+      <AiSpeedometerSheet
+        open={speedoOpen}
+        selectedDepth={depthId}
+        mentorId={mentorId}
+        deepMaxUnlocked={credits.deepMaxUnlocked}
+        onSelectDepth={(d) => setDepthId(d)}
+        onLockedDepth={(label) => {
+          showToast(`${label} depth requires Boardly Pro`);
+          setUpgradeSheetState({
+            open: true,
+            reason: `${label} thinking unlocks deeper multi-step reasoning and exam-grade breakdowns on Boardly Pro and Plus.`,
+          });
+        }}
+        onClose={() => setSpeedoOpen(false)}
       />
+
+      {/* Full-Screen Voice Call */}
+      <AiVoiceCallModal
+        open={voiceCallOpen}
+        mentorId={mentorId}
+        firstName={firstName}
+        voicePrefs={voicePrefs}
+        onSendVoiceTurn={(question) =>
+          sendMessageToMentor({
+            text: question,
+            stream: false,
+          })
+        }
+        onOpenVoiceSettings={() => setVoiceSettingsOpen(true)}
+        onOpenMentorPicker={() => setMentorSheetOpen(true)}
+        onOpenAddSheet={() => setAddSheetOpen(true)}
+        onClose={() => setVoiceCallOpen(false)}
+      />
+
+      {/* Voice Settings Carousel Sheet */}
+      <AiVoiceSettingsSheet
+        open={voiceSettingsOpen}
+        selectedMentor={mentorId}
+        plan={credits.plan}
+        isUnlimited={credits.isUnlimited}
+        voicePrefs={voicePrefs}
+        onUpdateVoicePrefs={handleUpdateVoicePrefs}
+        onSelectMentor={(id) => setMentorId(id)}
+        onLockedMentor={(id) => openLockedMentorUpgrade(id)}
+        onClose={() => setVoiceSettingsOpen(false)}
+      />
+
+      {/* Real Boardly Upgrade Sheet */}
+      <AiUpgradeSheet
+        open={upgradeSheetState.open}
+        reason={upgradeSheetState.reason}
+        currentPlan={credits.plan}
+        onClose={() => setUpgradeSheetState({ open: false, reason: '' })}
+        onUpgrade={() => {
+          setUpgradeSheetState({ open: false, reason: '' });
+          onClose();
+          navigate('/dashboard/plan');
+        }}
+      />
+
+      {/* Toast */}
+      <div className={`bai-toast${toastMsg ? ' on' : ''}`} role="status" aria-live="polite">
+        {toastMsg}
+      </div>
     </div>
   );
 
-  if (typeof document === 'undefined') return overlayContent;
-  return createPortal(overlayContent, document.body);
+  return createPortal(content, document.body);
 };
+
+export default AiMentorsOverlay;

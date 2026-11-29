@@ -1,5 +1,6 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getCosmeticById } from '@/data/cosmeticsCatalog';
+import { AvatarFrame, AvatarPicture } from '@/components/koban/CosmeticRenderers';
 import { MatrixAvatar } from '@/lib/matrixAvatars';
 import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
 import {
@@ -8,13 +9,6 @@ import {
   subscribePublicProfile,
   type PublicUserProfile,
 } from '@/services/publicProfileService';
-
-const LazyAvatarPicture = lazy(() =>
-  import('@/components/koban/CosmeticRenderers').then((m) => ({ default: m.AvatarPicture }))
-);
-const LazyAvatarFrame = lazy(() =>
-  import('@/components/koban/CosmeticRenderers').then((m) => ({ default: m.AvatarFrame }))
-);
 
 function isExternalOrDataUrl(val?: string | null): boolean {
   if (!val || typeof val !== 'string') return false;
@@ -327,17 +321,15 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
     innerAvatar = skeletonPlaceholder;
   } else if (resolved.type === 'store' && resolved.storeAvatarId) {
     innerAvatar = (
-      <Suspense fallback={skeletonPlaceholder}>
-        <LazyAvatarPicture
-          avatarId={resolved.storeAvatarId}
-          uid={resolved.uid}
-          seed={resolved.uid}
-          size={size}
-          forceStatic={forceStatic}
-          priority={priority ?? (size >= 56 ? 10 : 1)}
-          className="w-full h-full object-cover rounded-full"
-        />
-      </Suspense>
+      <AvatarPicture
+        avatarId={resolved.storeAvatarId}
+        uid={resolved.uid}
+        seed={resolved.uid}
+        size={size}
+        forceStatic={forceStatic}
+        priority={priority ?? (size >= 56 ? 10 : 1)}
+        className="w-full h-full object-cover rounded-full"
+      />
     );
   } else {
     innerAvatar = (
@@ -366,19 +358,11 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
         className={`inline-flex items-center justify-center shrink-0 overflow-hidden ${className}`}
         style={{ width: size, height: size }}
       >
-        <Suspense
-          fallback={
-            <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
-              {innerAvatar}
-            </div>
-          }
-        >
-          <LazyAvatarFrame itemId={resolvedFrame} size={size} forceStatic={forceStatic}>
-            <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
-              {innerAvatar}
-            </div>
-          </LazyAvatarFrame>
-        </Suspense>
+        <AvatarFrame itemId={resolvedFrame} size={size} forceStatic={forceStatic}>
+          <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+            {innerAvatar}
+          </div>
+        </AvatarFrame>
       </div>
     );
   }

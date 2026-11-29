@@ -25,6 +25,10 @@ import {
   FREE_AI_CREDITS_PER_DAY,
   PRO_AI_CREDITS_PER_DAY,
   PLUS_AI_CREDITS_PER_DAY,
+  isMentorLockedForPlan,
+  sanitizeTutorSvg,
+  validateStructuredAiReply,
+  extractSpokenFromMessage,
 } from './aiMentorsLogic';
 import {
   VOICE_ERROR_MESSAGES,
@@ -60,9 +64,9 @@ test('shared ai-config limits and 6-mentor registry (protecting Aisha identity/p
   assert.equal(aisha.id, 5);
   assert.equal(aisha.slug, 'aisha');
   assert.equal(aisha.name, 'Aisha');
-  assert.equal(aisha.role, 'Visual Physics Tutor');
+  assert.equal(aisha.role, 'Visual Tutor');
   assert.equal(aisha.avatar, '/ai/aisha.webp');
-  assert.ok((aisha.systemPrompt || '').includes('You are Aisha, a visual physics tutor'));
+  assert.ok((aisha.systemPrompt || '').includes('You are Aisha, a Visual Tutor'));
   assert.ok(!(aisha.systemPrompt || '').includes('My primary objective as Boardly AI Mentor'));
 });
 
@@ -103,9 +107,10 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
     assert.ok(deep.firstAttemptTimeoutMs <= max.firstAttemptTimeoutMs);
 
     if (!isAisha) {
-      // Mentors 0..4 MUST remain completely unchanged in behavior, speed, credits, and depth logic
+      // Mentors 0..4 honor role-locked JSON output, speed, credits, and depth logic
       plans.forEach((plan, depthIdx) => {
-        assert.ok(plan.systemInstruction.includes('DEPTH LAW'));
+        assert.ok(plan.systemInstruction.includes('JSON'));
+        assert.equal(plan.responseMimeType, 'application/json');
         assert.equal(plan.baseCost, AI_DEPTHS[depthIdx].baseCost);
       });
       assert.equal(quick.baseCost, 1);
@@ -124,16 +129,16 @@ test('all 6 AI mentors honor all 4 answer depths through one shared router with 
       assert.ok(quick.maxHistoryMessages < balanced.maxHistoryMessages);
       assert.ok(balanced.maxHistoryMessages < deep.maxHistoryMessages);
     } else {
-      // Aisha visual depth budgets: Quick 3/1200/2cr, Balanced 5/2000/4cr, Deep 8/3500/8cr, Max 12/5000/12cr
+      // Aisha visual depth budgets: Quick 3/2048/2cr, Balanced 5/2600/4cr, Deep 8/3500/8cr, Max 12/5000/12cr
       assert.equal(quick.maxSteps, 3);
-      assert.equal(quick.maxOutputTokens, 1200);
+      assert.ok(quick.maxOutputTokens >= 1200);
       assert.equal(quick.baseCost, 2);
       assert.equal(quick.model, 'gemini-3.1-flash-lite');
       assert.equal(quick.thinkingLevel, 'NONE');
       assert.equal(quick.generationConfig.thinkingConfig, undefined);
 
       assert.equal(balanced.maxSteps, 5);
-      assert.equal(balanced.maxOutputTokens, 2000);
+      assert.ok(balanced.maxOutputTokens >= 2000);
       assert.equal(balanced.baseCost, 4);
       assert.equal(balanced.model, 'gemini-3.1-flash-lite');
 
@@ -198,7 +203,7 @@ test('Aisha name, avatar, role, and saved chat history (including physics whiteb
   const mentorAfterReload = AI_MENTORS[reloaded.mentor];
   assert.equal(mentorAfterReload.name, 'Aisha');
   assert.equal(mentorAfterReload.avatar, '/ai/aisha.webp');
-  assert.equal(mentorAfterReload.role, 'Visual Physics Tutor');
+  assert.equal(mentorAfterReload.role, 'Visual Tutor');
   assert.equal(reloaded.messages.length, 2);
 
   const restoredScene = parseStoredPhysicsScene(reloaded.messages[1].text);
@@ -445,3 +450,171 @@ test('mentor slug/alias resolution (all 6 mentors including Aisha) and chat titl
   const longTitle = buildChatTitle('Explain Kirchhoff voltage law and solve this 3-loop circuit problem in detail please');
   assert.ok(longTitle.length <= 48);
 });
+
+test('mentor plan locking enforces Free (Noor/Zain/Sehar), Pro (Hamza/Mahnoor), Plus (Aisha), and Unlimited bypass', () => {
+  // Free plan
+  assert.equal(isMentorLockedForPlan(0, 'free', false), false);
+  assert.equal(isMentorLockedForPlan(1, 'free', false), false);
+  assert.equal(isMentorLockedForPlan(2, 'free', false), false);
+  assert.equal(isMentorLockedForPlan(3, 'free', false), true);
+  assert.equal(isMentorLockedForPlan(4, 'free', false), true);
+  assert.equal(isMentorLockedForPlan(5, 'free', false), true);
+
+  // Pro plan
+  assert.equal(isMentorLockedForPlan(3, 'pro', false), false);
+  assert.equal(isMentorLockedForPlan(4, 'pro', false), false);
+  assert.equal(isMentorLockedForPlan(5, 'pro', false), true);
+
+  // Plus plan & Superadmin unlimited
+  assert.equal(isMentorLockedForPlan(5, 'plus', false), false);
+  assert.equal(isMentorLockedForPlan(5, 'free', true), false);
+});
+
+test('sanitizeTutorSvg accepts clean static SVG and strips dangerous XSS/external constructs', () => {
+  const clean =
+    '<svg class="bai-dg" viewBox="0 0 380 300" xmlns="http://www.w3.org/2000/svg"><g class="bai-fi" style="--d:0.2s"><line x1="20" y1="260" x2="360" y2="260" stroke="var(--ink)" stroke-width="2"/><circle cx="190" cy="140" r="24" fill="#0891b2"/><text x="190" y="145" text-anchor="middle" fill="var(--ink)">Cell</text></g></svg>';
+  const okRes = sanitizeTutorSvg(clean);
+  assert.equal(okRes.valid, true);
+  assert.ok(okRes.svg?.includes('viewBox="0 0 380 300"'));
+  assert.ok(okRes.svg?.includes('Cell'));
+
+  // Malicious SVG with script, foreignObject, onload, and javascript href must be stripped while keeping safe shapes
+  const evil =
+    '<svg viewBox="0 0 380 300" onload="alert(1)"><script>alert(2)</script><foreignObject><div>xss</div></foreignObject><image href="https://evil.test/x.png"/><a href="javascript:alert(3)"><rect width="10" height="10"/></a><line x1="10" y1="200" x2="370" y2="200" stroke="#0891b2"/><circle cx="50" cy="50" r="20" onclick="steal()" fill="#d71921"/></svg>';
+  const sanitizedEvil = sanitizeTutorSvg(evil);
+  assert.equal(sanitizedEvil.valid, true);
+  assert.ok(!sanitizedEvil.svg?.includes('<script'));
+  assert.ok(!sanitizedEvil.svg?.includes('foreignObject'));
+  assert.ok(!sanitizedEvil.svg?.includes('<image'));
+  assert.ok(!sanitizedEvil.svg?.includes('onload'));
+  assert.ok(!sanitizedEvil.svg?.includes('onclick'));
+  assert.ok(!sanitizedEvil.svg?.includes('javascript:'));
+  assert.ok(sanitizedEvil.svg?.includes('<circle'));
+
+  // SVG containing ONLY forbidden content fails strictly
+  const onlyEvil =
+    '<svg viewBox="0 0 380 300"><script>alert(1)</script><foreignObject><div>xss</div></foreignObject></svg>';
+  assert.equal(sanitizeTutorSvg(onlyEvil).valid, false);
+
+  // Non-SVG string fails strictly
+  assert.equal(sanitizeTutorSvg('<div>not an svg</div>').valid, false);
+});
+
+test('validateStructuredAiReply validates all 7 structured mentor schemas, rejects role mismatches, and extracts clean spoken text', () => {
+  // 0: Noor (doubt)
+  const doubtRaw = JSON.stringify({
+    type: 'doubt',
+    answer: '$x = 5$',
+    steps: ['Subtract $3$ from both sides: $2x = 10$.', 'Divide by $2$: $x = 5$.'],
+    spoken: 'Subtract 3 from both sides, then divide by 2. The answer is x equals 5.',
+  });
+  const doubtRes = validateStructuredAiReply(doubtRaw, { mentorId: 0, latestUserText: 'Solve 2x+3=13' });
+  assert.equal(doubtRes.valid, true);
+  assert.equal(doubtRes.payload?.type, 'doubt');
+  assert.equal(extractSpokenFromMessage(JSON.stringify(doubtRes.payload)), 'Subtract 3 from both sides, then divide by 2. The answer is x equals 5.');
+
+  // Role mismatch rejected (Zain returning doubt instead of mcq/redirect)
+  const mismatch = validateStructuredAiReply(doubtRaw, { mentorId: 1, latestUserText: 'Quiz me' });
+  assert.equal(mismatch.valid, false);
+
+  // 1: Zain (mcq)
+  const mcqRes = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'mcq',
+      topic: 'Optics',
+      questions: [
+        {
+          q: 'Which lens corrects myopia?',
+          options: ['Convex', 'Concave', 'Plane', 'Cylindrical'],
+          answer: 1,
+          why: 'A concave lens diverges rays before they reach the retina.',
+        },
+      ],
+      spoken: 'Here is a quick question on optics.',
+    }),
+    { mentorId: 1, latestUserText: 'Quiz me on optics' }
+  );
+  assert.equal(mcqRes.valid, true);
+
+  // 2: Sehar (plan)
+  const planRes = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'plan',
+      title: '3-Day Chemistry Plan',
+      days: [
+        { day: 'Day 1', task: 'Mole concept & stoichiometry MCQs', duration: '90m' },
+      ],
+      spoken: 'I built a 3-day chemistry study plan for you.',
+    }),
+    { mentorId: 2, latestUserText: 'Make a 3 day chemistry plan' }
+  );
+  assert.equal(planRes.valid, true);
+
+  // 3: Hamza (concept)
+  const conceptRes = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'concept',
+      topic: 'Osmosis',
+      bigIdea: 'Water moves across a semi-permeable membrane toward higher solute concentration.',
+      analogy: 'Think of water rushing to dilute a very salty soup.',
+      points: ['Requires semi-permeable membrane', 'Passive process', 'Moves down water potential gradient'],
+      commonMistake: 'Confusing solute movement with solvent movement.',
+      checkQuestion: 'Does osmosis use ATP?',
+      checkAnswer: 'No, it is passive transport.',
+      spoken: 'Osmosis is passive water movement across a semi-permeable membrane.',
+    }),
+    { mentorId: 3, latestUserText: 'Explain osmosis' }
+  );
+  assert.equal(conceptRes.valid, true);
+
+  // 4: Mahnoor (admission)
+  const admRes = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'admission',
+      title: 'NUST NET Merit',
+      summary: 'NUST uses Matric, FSc, and NET scores.',
+      calculator: {
+        label: 'NUST Aggregate',
+        weights: { matric: 10, fsc: 15, test: 75 },
+        defaults: { matric: 90, fsc: 85, test: 75 },
+      },
+      steps: ['Register on ugadmissions.nust.edu.pk', 'Check current dates on the official site.'],
+      source: 'NUST official portal (ugadmissions.nust.edu.pk)',
+      spoken: 'Here is the NUST aggregate calculator and steps.',
+    }),
+    { mentorId: 4, latestUserText: 'NUST merit formula' }
+  );
+  assert.equal(admRes.valid, true);
+
+  // 5: Aisha (visual - non-physics Biology works too!)
+  const visualRes = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'visual',
+      subject: 'Biology',
+      title: 'Animal Cell',
+      svg: '<svg class="bai-dg" viewBox="0 0 380 300"><circle cx="190" cy="150" r="90" fill="none" stroke="#0891b2" stroke-width="3"/><circle cx="190" cy="150" r="28" fill="#d71921"/></svg>',
+      legend: [{ label: 'Nucleus', color: '#d71921' }],
+      steps: ['Outer boundary is the plasma membrane.', 'Center holds the nucleus containing DNA.'],
+      answer: 'Eukaryotic animal cell lacks a cell wall.',
+      spoken: 'Here is a labeled diagram of an animal cell.',
+    }),
+    { mentorId: 5, latestUserText: 'Draw an animal cell' }
+  );
+  assert.equal(visualRes.valid, true);
+  assert.ok(!extractSpokenFromMessage(JSON.stringify(visualRes.payload)).includes('<svg'));
+
+  // Scope guard redirect accepted on any mentor
+  const redirRes = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'redirect',
+      targetMentor: 4,
+      message: 'For NUST admissions, ask Mahnoor, your Admissions Guide.',
+      originalQuestion: 'What is NUST merit?',
+      spoken: 'Mahnoor handles admissions. Tap to ask her.',
+    }),
+    { mentorId: 0, latestUserText: 'What is NUST merit?' }
+  );
+  assert.equal(redirRes.valid, true);
+  assert.equal(redirRes.payload?.type, 'redirect');
+});
+

@@ -22,6 +22,16 @@ import {
   type PhysicsShape,
   type StreamingPhysicsScene,
 } from '../../shared/aishaSceneSchema.js';
+import {
+  MENTOR_META,
+  MENTOR_REQUIRED_PLAN,
+  cleanSpokenText,
+  extractSpokenFromMessage,
+  parseStructuredAiMessage,
+  sanitizeTutorSvg,
+  validateStructuredAiReply,
+  wrapPlainTextAsStructured,
+} from '../../shared/aiStructuredSchema.js';
 
 export {
   AISHA_MENTOR_ID,
@@ -38,6 +48,14 @@ export {
   normalizePhysicsQuestion,
   parseStoredPhysicsScene,
   validatePhysicsScene,
+  MENTOR_META,
+  MENTOR_REQUIRED_PLAN,
+  cleanSpokenText,
+  extractSpokenFromMessage,
+  parseStructuredAiMessage,
+  sanitizeTutorSvg,
+  validateStructuredAiReply,
+  wrapPlainTextAsStructured,
   type AiDepthExecutionPlan,
   type PhysicsScene,
   type PhysicsSceneStep,
@@ -88,6 +106,7 @@ export interface AiMentorConfig {
   aliases?: string[];
   name: string;
   role: string;
+  requiredPlan?: AiPlan;
   accent: string;
   emoji: string;
   tag: string;
@@ -129,6 +148,28 @@ export function getDailyCreditsLimit(
 export function isDepthAllowedForPlan(depth: number, plan: AiPlan): boolean {
   const cfg = getDepthConfig(depth);
   return cfg.freeAllowed || plan === 'pro' || plan === 'plus';
+}
+
+const PLAN_TIER_RANK: Record<AiPlan, number> = {
+  free: 0,
+  pro: 1,
+  plus: 2,
+};
+
+export function getMentorRequiredPlan(mentorId: number): AiPlan {
+  const mentor = getMentorConfig(mentorId);
+  const req = mentor.requiredPlan || (MENTOR_REQUIRED_PLAN as Record<number, AiPlan>)[mentor.id] || 'free';
+  return req === 'plus' ? 'plus' : req === 'pro' ? 'pro' : 'free';
+}
+
+export function isMentorLockedForPlan(
+  mentorId: number,
+  plan: AiPlan,
+  isUnlimited: boolean = false
+): boolean {
+  if (isUnlimited) return false;
+  const required = getMentorRequiredPlan(mentorId);
+  return PLAN_TIER_RANK[required] > (PLAN_TIER_RANK[plan] ?? 0);
 }
 
 export interface CreditCostInput {
