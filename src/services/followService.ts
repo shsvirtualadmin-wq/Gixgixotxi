@@ -602,37 +602,55 @@ export async function getFollowerIds(userId: string, maxCount = 200): Promise<st
   if (!userId) return [];
   const ids = new Set<string>();
 
-  try {
-    const [userSnap, pubSnap, followsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'users', userId, 'followers'), limit(maxCount))).catch(
-        () => null
-      ),
-      getDocs(query(collection(db, 'publicProfiles', userId, 'followers'), limit(maxCount))).catch(
-        () => null
-      ),
-      getDocs(
-        query(collection(db, 'follows'), where('followingId', '==', userId), limit(maxCount))
-      ).catch(() => null),
-    ]);
+  const apiPromise =
+    typeof fetch === 'function'
+      ? withQueryTimeout(
+          fetch(`/api/followers?uid=${encodeURIComponent(userId)}&limit=${Math.min(200, maxCount)}`, {
+            headers: { Accept: 'application/json' },
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .catch(() => null),
+          2000,
+          null
+        )
+      : Promise.resolve(null);
 
-    if (userSnap) {
-      userSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) ids.add(d.id);
-      });
-    }
-    if (pubSnap) {
-      pubSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) ids.add(d.id);
-      });
-    }
-    if (followsSnap) {
-      followsSnap.docs.forEach((d) => {
-        const followerId = d.data()?.followerId;
-        if (followerId && followerId !== userId) ids.add(String(followerId));
-      });
-    }
-  } catch (err: unknown) {
-    console.warn('[followService] getFollowerIds error:', err);
+  const [apiRes, userSnap, pubSnap, followsSnap] = await Promise.all([
+    apiPromise,
+    getDocs(query(collection(db, 'users', userId, 'followers'), limit(maxCount))).catch(() => null),
+    getDocs(query(collection(db, 'publicProfiles', userId, 'followers'), limit(maxCount))).catch(
+      () => null
+    ),
+    getDocs(
+      query(collection(db, 'follows'), where('followingId', '==', userId), limit(maxCount))
+    ).catch(() => null),
+  ]);
+
+  if (!apiRes && !userSnap && !pubSnap && !followsSnap) {
+    throw new Error('Could not load followers right now. Please retry.');
+  }
+
+  if (apiRes && Array.isArray(apiRes.followerIds)) {
+    apiRes.followerIds.forEach((fid: unknown) => {
+      const clean = String(fid || '').trim();
+      if (clean && clean !== userId) ids.add(clean);
+    });
+  }
+  if (userSnap) {
+    userSnap.docs.forEach((d) => {
+      if (d.id && d.id !== userId) ids.add(d.id);
+    });
+  }
+  if (pubSnap) {
+    pubSnap.docs.forEach((d) => {
+      if (d.id && d.id !== userId) ids.add(d.id);
+    });
+  }
+  if (followsSnap) {
+    followsSnap.docs.forEach((d) => {
+      const followerId = d.data()?.followerId;
+      if (followerId && followerId !== userId) ids.add(String(followerId));
+    });
   }
 
   return Array.from(ids).slice(0, maxCount);
@@ -713,17 +731,54 @@ export async function getFollowCounts(
     const needUserDoc = seedUserData === undefined;
     const needPubDoc = seedPublicData === undefined;
 
-    const [uSnap, pubSnap, pubFollowersSnap, pubFollowingSnap, userFollowersSnap, userFollowingSnap, followsInSnap, followsOutSnap] =
-      await Promise.all([
-        needUserDoc ? getDoc(doc(db, 'users', userId)).catch(() => null) : Promise.resolve(null),
-        needPubDoc ? getDoc(doc(db, 'publicProfiles', userId)).catch(() => null) : Promise.resolve(null),
-        getDocs(query(collection(db, 'publicProfiles', userId, 'followers'), limit(500))).catch(() => null),
-        getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(500))).catch(() => null),
-        getDocs(query(collection(db, 'users', userId, 'followers'), limit(500))).catch(() => null),
-        getDocs(query(collection(db, 'users', userId, 'following'), limit(500))).catch(() => null),
-        getDocs(query(collection(db, 'follows'), where('followingId', '==', userId), limit(500))).catch(() => null),
-        getDocs(query(collection(db, 'follows'), where('followerId', '==', userId), limit(500))).catch(() => null),
-      ]);
+    const d1FollowersPromise =
+      typeof fetch === 'function'
+        ? withQueryTimeout(
+            fetch(`/api/followers?uid=${encodeURIComponent(userId)}&limit=100`, {
+              headers: { Accept: 'application/json' },
+            })
+              .then((res) => (res.ok ? res.json() : null))
+              .catch(() => null),
+            1800,
+            null
+          )
+        : Promise.resolve(null);
+    const d1FollowingPromise =
+      typeof fetch === 'function'
+        ? withQueryTimeout(
+            fetch(`/api/following?uid=${encodeURIComponent(userId)}&limit=100`, {
+              headers: { Accept: 'application/json' },
+            })
+              .then((res) => (res.ok ? res.json() : null))
+              .catch(() => null),
+            1800,
+            null
+          )
+        : Promise.resolve(null);
+
+    const [
+      uSnap,
+      pubSnap,
+      pubFollowersSnap,
+      pubFollowingSnap,
+      userFollowersSnap,
+      userFollowingSnap,
+      followsInSnap,
+      followsOutSnap,
+      d1FollowersRes,
+      d1FollowingRes,
+    ] = await Promise.all([
+      needUserDoc ? getDoc(doc(db, 'users', userId)).catch(() => null) : Promise.resolve(null),
+      needPubDoc ? getDoc(doc(db, 'publicProfiles', userId)).catch(() => null) : Promise.resolve(null),
+      getDocs(query(collection(db, 'publicProfiles', userId, 'followers'), limit(500))).catch(() => null),
+      getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(500))).catch(() => null),
+      getDocs(query(collection(db, 'users', userId, 'followers'), limit(500))).catch(() => null),
+      getDocs(query(collection(db, 'users', userId, 'following'), limit(500))).catch(() => null),
+      getDocs(query(collection(db, 'follows'), where('followingId', '==', userId), limit(500))).catch(() => null),
+      getDocs(query(collection(db, 'follows'), where('followerId', '==', userId), limit(500))).catch(() => null),
+      d1FollowersPromise,
+      d1FollowingPromise,
+    ]);
 
     const uData = seedUserData !== undefined ? seedUserData : uSnap?.exists() ? uSnap.data() : null;
     const pubData = seedPublicData !== undefined ? seedPublicData : pubSnap?.exists() ? pubSnap.data() : null;
@@ -737,6 +792,20 @@ export async function getFollowCounts(
     const followingIds = new Set<string>();
     let subcollectionReadSucceeded = false;
 
+    if (d1FollowersRes && Array.isArray(d1FollowersRes.followerIds)) {
+      subcollectionReadSucceeded = true;
+      d1FollowersRes.followerIds.forEach((fid: unknown) => {
+        const clean = String(fid || '').trim();
+        if (clean && clean !== userId) followerIds.add(clean);
+      });
+    }
+    if (d1FollowingRes && Array.isArray(d1FollowingRes.followingIds)) {
+      subcollectionReadSucceeded = true;
+      d1FollowingRes.followingIds.forEach((tid: unknown) => {
+        const clean = String(tid || '').trim();
+        if (clean && clean !== userId) followingIds.add(clean);
+      });
+    }
     if (pubFollowersSnap) {
       subcollectionReadSucceeded = true;
       pubFollowersSnap.docs.forEach((d) => {

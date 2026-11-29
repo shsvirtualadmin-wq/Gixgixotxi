@@ -120,35 +120,49 @@ export async function checkUserActiveProServer(
         env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
         ''
     ).trim();
-    const databaseId =
-      !rawDbId || rawDbId === '(default)' || rawDbId === 'default'
-        ? 'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712'
-        : rawDbId;
+    const dbCandidates = Array.from(
+      new Set(
+        [
+          rawDbId,
+          'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712',
+          '(default)',
+        ].filter(Boolean)
+      )
+    );
     if (sa) {
-      const store = new FirestoreRestAdapter(sa, projectId, databaseId);
-      fsDoc = await store.getDoc(`users/${uid}`);
+      for (const dbId of dbCandidates) {
+        const store = new FirestoreRestAdapter(sa, projectId, dbId);
+        const doc = await store.getDoc(`users/${uid}`).catch(() => null);
+        if (doc) {
+          fsDoc = doc;
+          break;
+        }
+      }
     } else if (bearerToken) {
       const cleanToken = bearerToken.replace(/^Bearer\s+/i, '').trim();
       if (cleanToken) {
-        const res = await fetch(
-          `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(
-            databaseId
-          )}/documents/users/${encodeURIComponent(uid)}`,
-          { headers: { Authorization: `Bearer ${cleanToken}` } }
-        ).catch(() => null);
-        if (res && res.ok) {
-          const rawJson = await res.json().catch(() => null);
-          if (rawJson?.fields) {
-            const parsed: Record<string, any> = {};
-            for (const [k, v] of Object.entries<any>(rawJson.fields)) {
-              if ('stringValue' in v) parsed[k] = v.stringValue;
-              else if ('booleanValue' in v) parsed[k] = Boolean(v.booleanValue);
-              else if ('integerValue' in v) parsed[k] = Number(v.integerValue);
-              else if ('doubleValue' in v) parsed[k] = Number(v.doubleValue);
-              else if ('timestampValue' in v) parsed[k] = v.timestampValue;
-              else if ('nullValue' in v) parsed[k] = null;
+        for (const dbId of dbCandidates) {
+          const res = await fetch(
+            `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(
+              dbId
+            )}/documents/users/${encodeURIComponent(uid)}`,
+            { headers: { Authorization: `Bearer ${cleanToken}` } }
+          ).catch(() => null);
+          if (res && res.ok) {
+            const rawJson = await res.json().catch(() => null);
+            if (rawJson?.fields) {
+              const parsed: Record<string, any> = {};
+              for (const [k, v] of Object.entries<any>(rawJson.fields)) {
+                if ('stringValue' in v) parsed[k] = v.stringValue;
+                else if ('booleanValue' in v) parsed[k] = Boolean(v.booleanValue);
+                else if ('integerValue' in v) parsed[k] = Number(v.integerValue);
+                else if ('doubleValue' in v) parsed[k] = Number(v.doubleValue);
+                else if ('timestampValue' in v) parsed[k] = v.timestampValue;
+                else if ('nullValue' in v) parsed[k] = null;
+              }
+              fsDoc = parsed;
+              break;
             }
-            fsDoc = parsed;
           }
         }
       }

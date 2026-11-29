@@ -768,7 +768,46 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const method = request.method.toUpperCase();
-    const db = env.DB;
+    const db = env?.DB;
+
+    if (!db || typeof db.prepare !== 'function') {
+      console.error(`[CloudflareWorkerJS:${path}] D1 binding missing (env.DB is undefined).`);
+      if (path === '/api/health' && method === 'GET') {
+        return jsonResponse(
+          request,
+          env,
+          {
+            ok: false,
+            status: 'degraded',
+            service: 'boardly-d1-worker',
+            code: 'D1_BINDING_MISSING',
+            error: 'D1 binding missing: Cloudflare D1 database binding "DB" (boardly-posts-db) is not configured.',
+            d1: {
+              bindingName: 'DB',
+              databaseName: 'boardly-posts-db',
+              exists: false,
+              connected: false,
+              postCount: null,
+              error: 'D1 binding missing',
+            },
+            timestamp: Date.now(),
+          },
+          503
+        );
+      }
+      return jsonResponse(
+        request,
+        env,
+        {
+          ok: false,
+          success: false,
+          code: 'D1_BINDING_MISSING',
+          error:
+            'D1 binding missing: Cloudflare D1 database binding "DB" (boardly-posts-db) is not configured on this environment.',
+        },
+        503
+      );
+    }
 
     try {
       await ensureCaptainSchema(db);
@@ -1326,25 +1365,30 @@ export default {
 
       // 1. Health Check (Edge-cached for 5 min so uptime pings never burn D1 reads)
       if (path === '/api/health' && method === 'GET') {
-        if (url.searchParams.get('fresh') !== '1') {
+        const forceFresh = url.searchParams.get('fresh') === '1';
+        if (!forceFresh) {
           const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'health_v1');
           if (edgeHit) return edgeHit;
         }
         const check = await db.prepare('SELECT 1 AS ok').first();
-        return jsonCachedResponse(
-          request,
-          env,
-          ctx,
-          url,
-          'health_v1',
-          {
-            ok: Boolean(check?.ok),
-            service: 'boardly-d1-worker',
-            timestamp: Date.now(),
+        const postCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM posts').first().catch(() => null);
+        const postCount = postCountRow ? Number(postCountRow.cnt ?? 0) : null;
+        const payload = {
+          ok: Boolean(check?.ok),
+          service: 'boardly-d1-worker',
+          d1: {
+            bindingName: 'DB',
+            databaseName: 'boardly-posts-db',
+            exists: true,
+            connected: Boolean(check?.ok),
+            postCount,
           },
-          300,
-          60
-        );
+          timestamp: Date.now(),
+        };
+        if (forceFresh) {
+          return jsonResponse(request, env, payload, 200);
+        }
+        return jsonCachedResponse(request, env, ctx, url, 'health_v1', payload, 300, 60);
       }
 
       // Rate limit write methods

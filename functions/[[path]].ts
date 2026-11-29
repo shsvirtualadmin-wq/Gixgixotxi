@@ -1,5 +1,10 @@
 import worker, { Env } from '../cloudflare/worker';
 import { onRequest as onApiRequest } from './api/[[path]]';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from './_utils/d1BindingGuard';
 
 export async function onRequest(context: {
   request: Request;
@@ -15,6 +20,10 @@ export async function onRequest(context: {
     return onApiRequest(context as any);
   }
   if (url.pathname === '/sitemap.xml') {
+    if (!hasD1Binding(context.env) && !isLocalDevOrTestRequest(context.request)) {
+      console.error('[PagesFunction:/sitemap.xml] D1 binding missing (env.DB is undefined).');
+      return d1BindingMissingResponse(context.request);
+    }
     return worker.fetch(context.request, context.env || ({} as Env), context as any);
   }
   if (

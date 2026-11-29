@@ -6,6 +6,11 @@ import {
   saveAdsConfigServer,
   type AdsApiEnv,
 } from '../../ads/[[path]]';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../../../_utils/d1BindingGuard';
 
 function jsonAdminAdsResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -140,6 +145,14 @@ export async function onRequest(context: {
   env?: AdsApiEnv;
   tokenVerifierOverride?: TokenVerifierFn;
 }): Promise<Response> {
+  if (
+    context.request.method !== 'OPTIONS' &&
+    !hasD1Binding(context.env) &&
+    !isLocalDevOrTestRequest(context.request, Boolean(context.tokenVerifierOverride))
+  ) {
+    console.error('[PagesFunction:/api/admin/ads/*] D1 binding missing (env.DB is undefined).');
+    return d1BindingMissingResponse(context.request);
+  }
   return handleAdminAdsApiRequest({
     request: context.request,
     env: context.env,

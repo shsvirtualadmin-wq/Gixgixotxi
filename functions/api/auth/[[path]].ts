@@ -42,6 +42,11 @@ import {
   type VerifiedFirebaseToken,
 } from '../../_utils/firestoreRestAdmin';
 import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../../_utils/d1BindingGuard';
+import {
   areUsernamesTooSimilar,
   validateUsernameFormat,
 } from '../../../src/utils/usernameValidation';
@@ -9693,6 +9698,14 @@ export const onRequest = async (context: {
   request: Request;
   env: AuthWorkerEnv;
 }): Promise<Response> => {
+  if (
+    context.request.method !== 'OPTIONS' &&
+    !hasD1Binding(context.env) &&
+    !isLocalDevOrTestRequest(context.request)
+  ) {
+    console.error('[PagesFunction:/api/auth/*] D1 binding missing (env.DB is undefined).');
+    return d1BindingMissingResponse(context.request);
+  }
   return handleAuthApiRequest({
     request: context.request,
     env: context.env,

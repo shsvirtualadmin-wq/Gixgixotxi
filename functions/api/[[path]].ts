@@ -7,6 +7,11 @@ import {
   type TokenVerifierFn,
 } from '../_utils/adminRoleGate';
 import { getSharedLocalD1Database } from '../_utils/firestoreRestAdmin';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../_utils/d1BindingGuard';
 import { handleAiMentorsRequest, handleCommonsMentorQuestion } from './ai.js';
 import { handlePlusBadgeRequest } from './plus-badge';
 import {
@@ -31,19 +36,35 @@ export interface PagesApiContext {
 export async function onRequest(context: PagesApiContext): Promise<Response> {
   const { request } = context;
   const env = context.env || ({} as Env & Record<string, any>);
-  if (!env.DB) {
-    env.DB = getSharedLocalD1Database() as any;
-  }
 
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
 
+  // AI endpoints rely on upstream LLM keys rather than D1
   if (path === '/api/ai/commons-mentor') {
     return handleCommonsMentorQuestion(request, env);
   }
 
   if (path === '/api/ai') {
     return handleAiMentorsRequest(request, env);
+  }
+
+  // Health check must run even if D1 is unbound so it can report D1 status cleanly
+  if (path === '/api/health' || path === '/api/posts/health') {
+    return tsWorker.fetch(request as any, env, context as any);
+  }
+
+  if (!hasD1Binding(env) && request.method !== 'OPTIONS') {
+    const allowLocalFallback = isLocalDevOrTestRequest(
+      request,
+      Boolean(context.tokenVerifierOverride || context.adminSdkOverride)
+    );
+    if (allowLocalFallback) {
+      env.DB = getSharedLocalD1Database() as any;
+    } else {
+      console.error(`[PagesFunction:${path}] D1 binding missing (env.DB is undefined).`);
+      return d1BindingMissingResponse(request);
+    }
   }
 
   if (path === '/api/plus-badge' || path === '/api/user/plus-badge') {

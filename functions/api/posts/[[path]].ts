@@ -149,12 +149,14 @@ export async function onRequest(context: {
 
     // Never serve mock/seed preview data in production when D1 binding is missing.
     if (!isLocalDevHost) {
-      console.error('[Posts Function] Cloudflare D1 binding (DB) is missing in production.');
+      console.error('[Posts Function] D1 binding missing (env.DB is undefined).');
       return new Response(
         JSON.stringify({
+          ok: false,
           success: false,
           code: 'D1_BINDING_MISSING',
-          error: 'Posts database is temporarily unavailable. Please retry.',
+          error:
+            'D1 binding missing: Cloudflare D1 database binding "DB" (boardly-posts-db) is not configured on this environment.',
         }),
         { status: 503, headers: jsonHeaders }
       );

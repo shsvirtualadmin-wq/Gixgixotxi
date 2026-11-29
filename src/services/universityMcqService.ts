@@ -941,7 +941,12 @@ export async function fetchUniversityTopics(
         expiresAt: Date.now() + UNIVERSITIES_CACHE_TTL_MS,
       });
       return result;
-    } catch {
+    } catch (err) {
+      if (!import.meta.env.DEV) {
+        throw err instanceof Error
+          ? err
+          : new Error('Could not load subject topics right now. Please retry.');
+      }
       const mirror = loadLocalD1Mirror();
       const matchedUni = universityIdOrSlug
         ? mirror.universities.find(
@@ -1516,8 +1521,10 @@ export async function fetchLiveQuestionBankStats(options?: {
   try {
     return await run;
   } catch (err) {
-    if (strict) {
-      throw err;
+    if (strict || !import.meta.env.DEV) {
+      throw err instanceof Error
+        ? err
+        : new Error('Could not load question bank statistics right now. Please retry.');
     }
     const mirror = loadLocalD1Mirror();
     const uniList = mirror.universities;
@@ -1652,8 +1659,12 @@ export async function fetchMcqReports(): Promise<D1McqReportRow[]> {
         details: r.details || r.comment || '',
       }));
     }
-  } catch {
-    // Fallback
+  } catch (err) {
+    if (!import.meta.env.DEV) {
+      throw err instanceof Error
+        ? err
+        : new Error('Could not load MCQ reports right now. Please retry.');
+    }
   }
   return loadLocalD1Mirror().reports;
 }

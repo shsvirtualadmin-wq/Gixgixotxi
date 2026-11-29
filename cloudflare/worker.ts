@@ -1837,18 +1837,25 @@ export async function handleHealthCheck(req: Request, env: Env): Promise<Respons
       // Lightweight 1-row connectivity check — never run DDL or full-table COUNT(*) on every health ping
       await env.DB.prepare('SELECT 1 AS ok').first();
       d1Connected = true;
-      d1PostCount = await getOrRefreshD1Counter(
-        env.DB,
-        'posts_total_count',
-        30 * 60_000,
-        async () => {
-          const row = await env.DB!.prepare('SELECT COUNT(*) AS cnt FROM posts').first<{ cnt: number }>();
-          return Number(row?.cnt ?? 0);
-        }
-      );
+      if (forceFresh) {
+        const row = await env.DB.prepare('SELECT COUNT(*) AS cnt FROM posts').first<{ cnt: number }>();
+        d1PostCount = Number(row?.cnt ?? 0);
+      } else {
+        d1PostCount = await getOrRefreshD1Counter(
+          env.DB,
+          'posts_total_count',
+          30 * 60_000,
+          async () => {
+            const row = await env.DB!.prepare('SELECT COUNT(*) AS cnt FROM posts').first<{ cnt: number }>();
+            return Number(row?.cnt ?? 0);
+          }
+        );
+      }
     } catch (err: any) {
       d1Error = err?.message || String(err);
     }
+  } else {
+    d1Error = 'D1 binding missing: env.DB (boardly-posts-db) is undefined.';
   }
 
   let r2Connected = false;
@@ -1959,7 +1966,7 @@ export async function handleHealthCheck(req: Request, env: Env): Promise<Respons
       'Cache-Control': hasAuthToken ? 'private, no-store' : 'public, max-age=60, s-maxage=300',
     }
   );
-  if (!hasAuthToken && !forceFresh) {
+  if (!hasAuthToken && !forceFresh && d1Connected) {
     storeInEdgeCache(url, resp, undefined, 'health_v1');
   }
   return resp;
@@ -2930,7 +2937,22 @@ export default {
       return jsonResponse({ success: true, certificates }, 200, { ...cors, 'Cache-Control': 'no-store' });
     }
 
-    if (env.DB) {
+    if (!env.DB || typeof env.DB.prepare !== 'function') {
+      if (url.pathname.startsWith('/api/')) {
+        console.error(`[CloudflareWorker:${url.pathname}] D1 binding missing (env.DB is undefined).`);
+        return jsonResponse(
+          {
+            ok: false,
+            success: false,
+            code: 'D1_BINDING_MISSING',
+            error:
+              'D1 binding missing: Cloudflare D1 database binding "DB" (boardly-posts-db) is not configured on this environment.',
+          },
+          503,
+          { ...cors, 'Cache-Control': 'no-store' }
+        );
+      }
+    } else {
       await ensureD1Schema(env.DB);
     }
 

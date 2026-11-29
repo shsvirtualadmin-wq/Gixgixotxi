@@ -3,6 +3,11 @@ import {
   type TokenVerifierFn,
 } from '../../_utils/adminRoleGate';
 import { getSharedLocalD1Database, type RewardsEnv } from '../../_utils/firestoreRestAdmin';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../../_utils/d1BindingGuard';
 
 export interface MeRolesPagesContext {
   request: Request;
@@ -18,17 +23,17 @@ export interface MeRolesPagesContext {
 export async function onRequest(context: MeRolesPagesContext): Promise<Response> {
   try {
     const env = context.env || ({} as RewardsEnv & Record<string, any>);
-    let isLocalOrTest = Boolean(context.tokenVerifierOverride || context.adminSdkOverride);
-    if (!isLocalOrTest) {
-      try {
-        const hostname = new URL(context.request.url).hostname;
-        isLocalOrTest = hostname === 'localhost' || hostname === '127.0.0.1';
-      } catch {
-        isLocalOrTest = false;
+    const isLocalOrTest = isLocalDevOrTestRequest(
+      context.request,
+      Boolean(context.tokenVerifierOverride || context.adminSdkOverride)
+    );
+    if (!hasD1Binding(env) && context.request.method !== 'OPTIONS') {
+      if (isLocalOrTest) {
+        env.DB = getSharedLocalD1Database() as any;
+      } else {
+        console.error('[PagesFunction:/api/me/roles] D1 binding missing (env.DB is undefined).');
+        return d1BindingMissingResponse(context.request);
       }
-    }
-    if (!env.DB && isLocalOrTest) {
-      env.DB = getSharedLocalD1Database() as any;
     }
     return await handleMeRolesRequest({
       request: context.request,

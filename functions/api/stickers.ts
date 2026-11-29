@@ -378,6 +378,7 @@ export async function handleStickersRequest(opts: HandleStickersOptions): Promis
 
   // 3. GET /api/stickers — owner-only listing (even if PLUS expired, existing items remain readable & sendable)
   if (method === 'GET' && pathname === '/api/stickers') {
+    const emailLower = String(currentUser.email || '').trim().toLowerCase();
     const allRes = await db
       .prepare(
         `SELECT id, user_id, type, source, url, name, payload_json, r2_key, is_favorite, last_used_at, created_at
@@ -389,7 +390,23 @@ export async function handleStickersRequest(opts: HandleStickersOptions): Promis
       .bind(uid, MAX_USER_STICKERS)
       .all<Record<string, any>>();
 
-    const items = (allRes?.results || []).map(mapRow);
+    let rawRows = allRes?.results || [];
+    if (rawRows.length === 0 && emailLower && emailLower !== uid.toLowerCase()) {
+      const emailRes = await db
+        .prepare(
+          `SELECT id, user_id, type, source, url, name, payload_json, r2_key, is_favorite, last_used_at, created_at
+           FROM user_stickers
+           WHERE LOWER(user_id) = ?
+           ORDER BY created_at DESC
+           LIMIT ?`
+        )
+        .bind(emailLower, MAX_USER_STICKERS)
+        .all<Record<string, any>>()
+        .catch(() => ({ results: [] as Record<string, any>[] }));
+      rawRows = emailRes?.results || [];
+    }
+
+    const items = rawRows.map(mapRow);
     const recent = [...items]
       .filter((i) => i.last_used_at > 0)
       .sort((a, b) => b.last_used_at - a.last_used_at)

@@ -6,3 +6,45 @@ pages_build_output_dir = "dist"
 # in supported regions instead of geo-restricted edge PoPs.
 [placement]
 mode = "smart"
+
+# Default D1 binding (local dev + baseline)
+[[d1_databases]]
+binding = "DB"
+database_name = "boardly-posts-db"
+database_id = "e37a41ff-c73c-4ab7-9784-6e635205cdf7"
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0365509316"
+FIREBASE_DATABASE_ID = "ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712"
+ALLOWED_ORIGIN = "https://boardly.cfd"
+OWNER_EMAIL = "shsvirtualadmin@gmail.com"
+
+# Production environment (main branch -> https://boardly.cfd)
+[env.production.placement]
+mode = "smart"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "boardly-posts-db"
+database_id = "e37a41ff-c73c-4ab7-9784-6e635205cdf7"
+
+[env.production.vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0365509316"
+FIREBASE_DATABASE_ID = "ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712"
+ALLOWED_ORIGIN = "https://boardly.cfd"
+OWNER_EMAIL = "shsvirtualadmin@gmail.com"
+
+# Preview environment (branch/PR preview deployments -> *.pages.dev)
+[env.preview.placement]
+mode = "smart"
+
+[[env.preview.d1_databases]]
+binding = "DB"
+database_name = "boardly-posts-db"
+database_id = "e37a41ff-c73c-4ab7-9784-6e635205cdf7"
+
+[env.preview.vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0365509316"
+FIREBASE_DATABASE_ID = "ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712"
+ALLOWED_ORIGIN = "https://boardly.cfd"
+OWNER_EMAIL = "shsvirtualadmin@gmail.com"

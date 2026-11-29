@@ -16,6 +16,11 @@ import {
   type AdDailyStatRow,
   type AdsConfigDoc,
 } from '../../../src/config/ads';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../../_utils/d1BindingGuard';
 
 export interface AdsApiEnv extends RewardsEnv {
   DB?: RewardsD1Database & Record<string, any>;
@@ -596,6 +601,14 @@ export async function onRequest(context: {
   request: Request;
   env?: AdsApiEnv;
 }): Promise<Response> {
+  if (
+    context.request.method !== 'OPTIONS' &&
+    !hasD1Binding(context.env) &&
+    !isLocalDevOrTestRequest(context.request)
+  ) {
+    console.error('[PagesFunction:/api/ads/*] D1 binding missing (env.DB is undefined).');
+    return d1BindingMissingResponse(context.request);
+  }
   return handlePublicAdsApiRequest({
     request: context.request,
     env: context.env,

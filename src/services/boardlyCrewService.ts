@@ -1245,11 +1245,13 @@ export async function respondToCrewJoinRequest(params: {
 
 export function subscribeCrewJoinRequests(
   crewId: string,
-  onUpdate: (requests: CrewJoinRequestDoc[]) => void
+  onUpdate: (requests: CrewJoinRequestDoc[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = query(
     collection(db, 'crews', crewId, 'joinRequests'),
-    where('status', '==', 'pending')
+    where('status', '==', 'pending'),
+    limit(50)
   );
   return onSnapshot(
     q,
@@ -1270,7 +1272,11 @@ export function subscribeCrewJoinRequests(
       });
       onUpdate(list);
     },
-    () => onUpdate([])
+    (err) => {
+      console.error('[boardlyCrewService] subscribeCrewJoinRequests error:', err);
+      if (onError) onError(err);
+      else onUpdate([]);
+    }
   );
 }
 
@@ -1372,7 +1378,8 @@ export function subscribeCrewTodayNudges(
 ): Unsubscribe {
   const q = query(
     collection(db, 'crews', crewId, 'nudges'),
-    where('dayKey', '==', dayKey)
+    where('dayKey', '==', dayKey),
+    limit(50)
   );
   return onSnapshot(
     q,
@@ -1384,7 +1391,9 @@ export function subscribeCrewTodayNudges(
       });
       onUpdate(set);
     },
-    () => {}
+    (err) => {
+      console.error('[boardlyCrewService] subscribeCrewTodayNudges error:', err);
+    }
   );
 }
 
@@ -1436,7 +1445,8 @@ export async function sendCrewMemberNudge(params: {
 
 export function subscribeCrewActivity(
   crewId: string,
-  onUpdate: (items: CrewActivityItem[]) => void
+  onUpdate: (items: CrewActivityItem[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   const q = query(
     collection(db, 'crews', crewId, 'activity'),
@@ -1460,7 +1470,11 @@ export function subscribeCrewActivity(
       });
       onUpdate(list);
     },
-    () => onUpdate([])
+    (err) => {
+      console.error('[boardlyCrewService] subscribeCrewActivity error:', err);
+      if (onError) onError(err);
+      else onUpdate([]);
+    }
   );
 }
 
@@ -1592,7 +1606,8 @@ export async function deleteCrewChatMessage(crewId: string, messageId: string): 
 
 export function subscribeMyNakamaApplication(
   uid: string,
-  onUpdate: (app: NakamaApplicationDoc | null) => void
+  onUpdate: (app: NakamaApplicationDoc | null) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe {
   return onSnapshot(
     doc(db, 'nakamaApplications', uid),
@@ -1615,7 +1630,11 @@ export function subscribeMyNakamaApplication(
         reviewedBy: typeof d.reviewedBy === 'string' ? d.reviewedBy : undefined,
       });
     },
-    () => onUpdate(null)
+    (err) => {
+      console.error('[boardlyCrewService] subscribeMyNakamaApplication error:', err);
+      if (onError) onError(err);
+      else onUpdate(null);
+    }
   );
 }
 

@@ -16,6 +16,11 @@ import {
 } from '../../src/lib/plusBadgeDesigns';
 import { resolveUnifiedPlanStatus } from '../../src/config/plans';
 import type { PlanTier } from '../../src/lib/planTier';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../_utils/d1BindingGuard';
 
 function buildCorsHeaders(request?: Request): Record<string, string> {
   const origin = request?.headers.get('Origin')?.trim() || '';
@@ -734,6 +739,14 @@ export async function onRequest(context: {
   request: Request;
   env?: RewardsEnv;
 }): Promise<Response> {
+  if (
+    context.request.method !== 'OPTIONS' &&
+    !hasD1Binding(context.env) &&
+    !isLocalDevOrTestRequest(context.request)
+  ) {
+    console.error('[PagesFunction:/api/plus-badge] D1 binding missing (env.DB is undefined).');
+    return d1BindingMissingResponse(context.request);
+  }
   return handlePlusBadgeRequest({
     request: context.request,
     env: context.env,

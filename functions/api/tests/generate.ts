@@ -100,11 +100,14 @@ export async function onRequest(context: {
     const universityLower = university.toLowerCase();
 
     if (!isLocalDevHost && (!env?.DB || typeof env.DB.prepare !== 'function')) {
+      console.error('[PagesFunction:/api/tests/generate] D1 binding missing (env.DB is undefined).');
       return new Response(
         JSON.stringify({
+          ok: false,
           success: false,
           code: 'D1_BINDING_MISSING',
-          error: 'Question bank database is temporarily unavailable. Please retry.',
+          error:
+            'D1 binding missing: Cloudflare D1 database binding "DB" (boardly-posts-db) is not configured on this environment.',
         }),
         { status: 503, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
       );

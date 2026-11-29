@@ -62,6 +62,11 @@ import {
   type RewardsEnv,
   type VerifiedFirebaseToken,
 } from '../../_utils/firestoreRestAdmin';
+import {
+  d1BindingMissingResponse,
+  hasD1Binding,
+  isLocalDevOrTestRequest,
+} from '../../_utils/d1BindingGuard';
 
 const MAX_COUNTED_MCQS_PER_ATTEMPT = 200;
 const RATE_LIMIT_WINDOW_MS = 950;
@@ -3063,6 +3068,14 @@ export const onRequest = async (context: {
   request: Request;
   env: RewardsEnv;
 }): Promise<Response> => {
+  if (
+    context.request.method !== 'OPTIONS' &&
+    !hasD1Binding(context.env) &&
+    !isLocalDevOrTestRequest(context.request)
+  ) {
+    console.error('[PagesFunction:/api/rewards/*] D1 binding missing (env.DB is undefined).');
+    return d1BindingMissingResponse(context.request);
+  }
   return handleRewardsApiRequest({
     request: context.request,
     env: context.env,
