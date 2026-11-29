@@ -58,6 +58,11 @@ import {
   useDebouncedValue,
 } from '@/components/admin/AdminGlassPrimitives';
 import type { CaptainApplication, CrewApplication } from '@/types';
+import {
+  fetchAllNakamaApplicationsAdmin,
+  reviewNakamaApplicationServer,
+  type NakamaApplicationDoc,
+} from '@/services/boardlyCrewService';
 
 const APPLICATIONS_PAGE_SIZE = 20;
 
@@ -80,13 +85,14 @@ export function AdminApplicationsPage() {
   const reviewerEmail = user?.email || 'shsvirtualadmin@gmail.com';
 
   const initialCache = getCachedAdminApplications();
-  const [activeTab, setActiveTab] = useState<'captain' | 'crew'>('captain');
+  const [activeTab, setActiveTab] = useState<'nakama' | 'captain' | 'crew'>('nakama');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [searchInput, setSearchInput] = useState('');
   const debouncedSearch = useDebouncedValue(searchInput, 400);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState<number>(APPLICATIONS_PAGE_SIZE);
 
+  const [allNakama, setAllNakama] = useState<NakamaApplicationDoc[]>([]);
   const [allCaptains, setAllCaptains] = useState<CaptainApplication[]>(
     () => initialCache?.captains ?? []
   );
@@ -115,7 +121,7 @@ export function AdminApplicationsPage() {
 
   // Reject modal dialog state
   const [rejectTarget, setRejectTarget] = useState<{
-    type: 'captain' | 'crew';
+    type: 'nakama' | 'captain' | 'crew';
     appId: string;
     uid: string;
     email: string;
@@ -203,10 +209,20 @@ export function AdminApplicationsPage() {
       }
       setError(null);
       try {
-        const snapshot = await fetchAdminApplicationsSWR({
-          force,
-          onUpdate: applySnapshot,
-        });
+        const [snapshot, nakamaList] = await Promise.all([
+          fetchAdminApplicationsSWR({
+            force,
+            onUpdate: applySnapshot,
+          }),
+          fetchAllNakamaApplicationsAdmin().catch(() => [] as NakamaApplicationDoc[]),
+        ]);
+        if (isMountedRef.current) {
+          setAllNakama(nakamaList);
+          if (!hasAutoSelectedTabRef.current && nakamaList.length === 0) {
+            if (snapshot.captains.length > 0) setActiveTab('captain');
+            else if (snapshot.crew.length > 0) setActiveTab('crew');
+          }
+        }
         applySnapshot(snapshot);
       } catch (err: unknown) {
         if (!isMountedRef.current) return;
@@ -288,8 +304,41 @@ export function AdminApplicationsPage() {
     }
   };
 
+  const handleApproveNakama = async (app: NakamaApplicationDoc) => {
+    setActionInProgress(app.uid);
+    setError(null);
+    try {
+      await reviewNakamaApplicationServer({
+        targetUid: app.uid,
+        action: 'approve',
+        applicantEmail: app.email,
+        applicantName: app.displayName,
+        track: app.track,
+      });
+      setAllNakama((prev) =>
+        prev.map((item) =>
+          item.uid === app.uid
+            ? { ...item, status: 'approved', reviewedBy: reviewerEmail, reviewedAtMs: Date.now() }
+            : item
+        )
+      );
+      showNotice(`Approved ${app.displayName || app.email} as Nakama Captain (role elevated server-side).`);
+    } catch (err: unknown) {
+      console.error('Approve Nakama Captain error:', err);
+      const e = err as { code?: string; message?: string };
+      setError({
+        code: e?.code || 'APPROVE_NAKAMA_FAILED',
+        message: e?.message || 'Could not approve this Nakama Captain application.',
+        collection: 'nakamaApplications',
+        operation: 'reviewNakamaApplicationServer',
+      });
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
   const handleOpenReject = (
-    type: 'captain' | 'crew',
+    type: 'nakama' | 'captain' | 'crew',
     appId: string,
     uid: string,
     email: string,
@@ -311,6 +360,33 @@ export function AdminApplicationsPage() {
     setActionInProgress(rejectTarget.appId);
     setError(null);
     try {
+      if (rejectTarget.type === 'nakama') {
+        await reviewNakamaApplicationServer({
+          targetUid: rejectTarget.uid,
+          action: 'reject',
+          reason: trimmedReason,
+          applicantEmail: rejectTarget.email,
+          applicantName: rejectTarget.name,
+        });
+        setAllNakama((prev) =>
+          prev.map((item) =>
+            item.uid === rejectTarget.uid
+              ? {
+                  ...item,
+                  status: 'rejected',
+                  rejectionReason: trimmedReason,
+                  reviewedBy: reviewerEmail,
+                  reviewedAtMs: Date.now(),
+                }
+              : item
+          )
+        );
+        const rejectedName = rejectTarget.name || rejectTarget.email;
+        setRejectTarget(null);
+        showNotice(`Rejected Nakama Captain application for ${rejectedName}. They have been notified and may re-apply.`);
+        return;
+      }
+
       await rejectApplication(
         reviewerEmail,
         rejectTarget.type,
@@ -347,8 +423,13 @@ export function AdminApplicationsPage() {
       setError({
         code: e?.code || 'REJECT_APPLICATION_FAILED',
         message: e?.message || 'Could not reject this application. Please retry.',
-        collection: rejectTarget.type === 'captain' ? 'captainApplications' : 'crewApplications',
-        operation: 'rejectApplication',
+        collection:
+          rejectTarget.type === 'nakama'
+            ? 'nakamaApplications'
+            : rejectTarget.type === 'captain'
+              ? 'captainApplications'
+              : 'crewApplications',
+        operation: rejectTarget.type === 'nakama' ? 'reviewNakamaApplicationServer' : 'rejectApplication',
       });
     } finally {
       setActionInProgress(null);
@@ -405,9 +486,25 @@ export function AdminApplicationsPage() {
     }
   };
 
+  const nakamaPendingCount = useMemo(
+    () => allNakama.filter((a) => a.status === 'pending').length,
+    [allNakama]
+  );
   const captainPendingCount = useMemo(() => countPendingApplications(allCaptains), [allCaptains]);
   const crewPendingCount = useMemo(() => countPendingApplications(allCrew), [allCrew]);
   const activeAllList = activeTab === 'captain' ? allCaptains : allCrew;
+
+  const filteredNakamaList = useMemo(() => {
+    const byStatus =
+      statusFilter === 'all'
+        ? allNakama
+        : allNakama.filter((a) => a.status === statusFilter);
+    const q = debouncedSearch.trim().toLowerCase();
+    if (!q) return byStatus;
+    return byStatus.filter((app) =>
+      [app.displayName, app.email, app.track, app.pitch].join(' ').toLowerCase().includes(q)
+    );
+  }, [allNakama, statusFilter, debouncedSearch]);
 
   const currentList = useMemo(() => {
     const byStatus = filterApplicationsByStatus(activeAllList, statusFilter);
@@ -433,7 +530,15 @@ export function AdminApplicationsPage() {
     });
   }, [activeAllList, statusFilter, debouncedSearch]);
 
-  const activePendingCount = activeTab === 'captain' ? captainPendingCount : crewPendingCount;
+  const activePendingCount =
+    activeTab === 'nakama'
+      ? nakamaPendingCount
+      : activeTab === 'captain'
+        ? captainPendingCount
+        : crewPendingCount;
+
+  const activeTotalCount =
+    activeTab === 'nakama' ? allNakama.length : activeAllList.length;
 
   const approvedCaptainsList = useMemo(
     () => allCaptains.filter((c) => normalizeApplicationStatus(c.status) === 'approved'),
@@ -518,7 +623,13 @@ export function AdminApplicationsPage() {
 
       <AdminDiagnosticBanner
         error={error}
-        collectionName={activeTab === 'captain' ? 'captainApplications' : 'crewApplications'}
+        collectionName={
+          activeTab === 'nakama'
+            ? 'nakamaApplications'
+            : activeTab === 'captain'
+              ? 'captainApplications'
+              : 'crewApplications'
+        }
         onRetry={() => void loadData(true)}
         retrying={loading}
       />
@@ -539,6 +650,12 @@ export function AdminApplicationsPage() {
             onChange={(val) => setActiveTab(val)}
             options={[
               {
+                value: 'nakama',
+                label: 'Nakama Crew Captains',
+                count: nakamaPendingCount,
+                icon: <Sparkles size={14} />,
+              },
+              {
                 value: 'captain',
                 label: 'Campus Captains',
                 count: captainPendingCount,
@@ -556,7 +673,7 @@ export function AdminApplicationsPage() {
           <div className="hidden sm:flex items-center gap-1.5 flex-wrap">
             {(
               [
-                { id: 'all', label: `All (${activeAllList.length})` },
+                { id: 'all', label: `All (${activeTotalCount})` },
                 { id: 'pending', label: `Pending (${activePendingCount})` },
                 { id: 'approved', label: 'Approved' },
                 { id: 'rejected', label: 'Rejected' },
@@ -587,6 +704,100 @@ export function AdminApplicationsPage() {
       <div className="space-y-3">
         {loading && !hasLoadedOnce ? (
           <SkeletonListRows rows={5} />
+        ) : activeTab === 'nakama' ? (
+          filteredNakamaList.length === 0 ? (
+            <AdminEmptyState
+              icon={<Sparkles size={22} />}
+              title="No Nakama Crew Captain applications"
+              description={
+                debouncedSearch.trim() || statusFilter !== 'all'
+                  ? 'Try clearing your search or status filter.'
+                  : 'Students who apply from the Crew page will appear here for server-side role approval.'
+              }
+            />
+          ) : (
+            filteredNakamaList.map((app) => {
+              const isPending = app.status === 'pending';
+              const isApproved = app.status === 'approved';
+              const isRejected = app.status === 'rejected';
+              const isBusy = actionInProgress === app.uid;
+              const appliedDate = formatAppliedDate(app.createdAtMs);
+
+              return (
+                <GlassCard
+                  key={app.uid}
+                  variant="flat"
+                  padding="md"
+                  className="flex flex-col gap-3"
+                >
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="font-bold text-[15px] text-[var(--text)]">
+                          {app.displayName || app.email || 'Student'}
+                        </h2>
+                        <Pill tone="neutral">{app.track}</Pill>
+                        {appliedDate && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)]">
+                            <Clock size={11} />
+                            <span>{appliedDate}</span>
+                          </span>
+                        )}
+                      </div>
+                      {app.email && (
+                        <div className="flex items-center gap-1.5 text-xs font-mono text-[var(--text-muted)] mt-1">
+                          <Mail size={12} />
+                          <span>{app.email}</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <Pill tone={isApproved ? 'success' : isRejected ? 'danger' : 'warning'}>
+                      {app.status}
+                    </Pill>
+                  </div>
+
+                  <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed">
+                    <MonoLabel className="block mb-1">Crew Captain Pitch</MonoLabel>
+                    <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.pitch}</p>
+                  </div>
+
+                  {isRejected && app.rejectionReason && (
+                    <div className="p-3 rounded-[14px] bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+                      <span className="font-semibold">Rejection note: </span>
+                      <span>{app.rejectionReason}</span>
+                    </div>
+                  )}
+
+                  {isPending && (
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+                      <AdminButton
+                        variant="danger"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleOpenReject('nakama', app.uid, app.uid, app.email, app.displayName)
+                        }
+                        className="!min-h-[40px] !py-1.5 !px-3.5 !text-xs"
+                      >
+                        <XCircle size={14} />
+                        <span>Reject</span>
+                      </AdminButton>
+                      <AdminButton
+                        variant="primary"
+                        disabled={isBusy}
+                        onClick={() => void handleApproveNakama(app)}
+                        className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
+                      >
+                        <CheckCircle2 size={14} />
+                        <span>{isBusy ? 'Approving…' : 'Approve & Grant Captain'}</span>
+                        {isBusy && <ButtonLineLoader />}
+                      </AdminButton>
+                    </div>
+                  )}
+                </GlassCard>
+              );
+            })
+          )
         ) : currentList.length === 0 ? (
           <AdminEmptyState
             icon={<Users size={22} />}

@@ -25,6 +25,11 @@ import {
   evaluatePlanPurchaseEligibility,
   type ProPlanId,
 } from '@/config/plans';
+import {
+  DEFAULT_CREW_PRICING,
+  fetchCrewPricing,
+  type CrewPricingConfig,
+} from '@/config/crewPricing';
 import { ProCheckoutSheet } from '@/components/plans/ProCheckoutSheet';
 import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
 import { GetKobansModal } from '@/components/koban/GetKobansModal';
@@ -64,6 +69,17 @@ export function PlansBillingPage() {
 
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const discountPercent = plansConfig.annualDiscountPercent;
+  const [crewPricing, setCrewPricing] = useState<CrewPricingConfig>(DEFAULT_CREW_PRICING);
+
+  useEffect(() => {
+    let active = true;
+    void fetchCrewPricing().then((cfg) => {
+      if (active) setCrewPricing(cfg);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const localizedFeatures = useMemo(() => {
     const freeCredits = formatNumber(plansConfig.free.aiCreditsPerDay);
@@ -100,6 +116,7 @@ export function PlansBillingPage() {
         t('plans.featPlusEverythingPro'),
         t('plans.featPlusAiCredits', { credits: plusCredits }),
         t('plans.featPlusDeepMax'),
+        'Custom Crew GIFs (make, draw & upload in Crew chat)',
         t('plans.featPlusBadge'),
         t('plans.featAdFree'),
       ],
@@ -1139,8 +1156,26 @@ export function PlansBillingPage() {
                   color: 'var(--text)',
                 }}
               >
-                {t('plans.freeSquad')}
+                Free ≤{crewPricing.freeMemberLimit} · {formatPKR(crewPricing.largeCrewPricePKR)}/mo
               </span>
+            </div>
+
+            <div
+              className="mt-3 rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug"
+              style={{
+                backgroundColor: 'var(--bg)',
+                border: '1px solid var(--border)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              <strong style={{ color: 'var(--text)' }}>
+                Free up to {crewPricing.freeMemberLimit} members.
+              </strong>{' '}
+              Crews with more than {crewPricing.freeMemberLimit} members (up to 10) cost{' '}
+              <strong style={{ color: 'var(--text)' }}>
+                {formatPKR(crewPricing.largeCrewPricePKR)}/month
+              </strong>
+              .
             </div>
 
             <ul className="mt-4 space-y-2">

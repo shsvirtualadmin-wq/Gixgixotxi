@@ -1,0 +1,1526 @@
+import {
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  startAfter,
+  Timestamp,
+  updateDoc,
+  where,
+  type QueryDocumentSnapshot,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
+import { DEFAULT_CREW_PRICING, fetchCrewPricing } from '@/config/crewPricing';
+
+export type CrewTrack = 'Matric' | 'FSC' | 'University' | 'Entry tests';
+
+export const CREW_TRACKS: readonly CrewTrack[] = [
+  'Matric',
+  'FSC',
+  'University',
+  'Entry tests',
+] as const;
+
+export const TRACK_COLORS: Record<CrewTrack, string> = {
+  Matric: '#f97316',
+  FSC: '#8b5cf6',
+  University: '#0891b2',
+  'Entry tests': '#d71921',
+};
+
+export const CREW_MAX_PAID_MEMBERS = 10;
+export const CREW_MAX_FREE_MEMBERS = DEFAULT_CREW_PRICING.freeMemberLimit; // 5
+export const CREW_LARGE_PRICE_PKR = DEFAULT_CREW_PRICING.largeCrewPricePKR; // 499
+export const MAX_CREW_MESSAGE_LENGTH = 2000;
+
+export interface CrewMakeGif {
+  id: string;
+  kind: 'make';
+  text: string;
+  caption?: string;
+  motion: string;
+  bg: string;
+  size: number;
+  color: string;
+  gradient?: string;
+  font?: string;
+  textColor?: string;
+  sticker?: string;
+  stickerLayout?: string;
+  effect?: string;
+  frame?: string;
+  speed?: string;
+  createdAt?: number;
+}
+
+export interface CrewFileGif {
+  id: string;
+  kind: 'file';
+  url: string;
+  r2Key?: string;
+  name?: string;
+  size?: number;
+  createdAt?: number;
+}
+
+export interface CrewDrawGif {
+  id: string;
+  kind: 'draw';
+  frames: string[];
+  r2Keys?: string[];
+  delayMs: number;
+  createdAt?: number;
+}
+
+export type CrewGifPayload = CrewMakeGif | CrewFileGif | CrewDrawGif;
+
+export interface BoardlyCrewMember {
+  uid: string;
+  displayName: string;
+  email?: string;
+  role: 'captain' | 'member';
+  avatarKey: string;
+  avatarVariant: MatrixAvatarVariant;
+  joinedAt: string;
+  todayMcqs?: number;
+  weeklyMcqs?: number;
+  streak?: number;
+  lastStudiedDay?: string;
+}
+
+export interface BoardlyCrew {
+  id: string;
+  name: string;
+  code: string;
+  track: CrewTrack;
+  bio: string;
+  avatarKey: string;
+  avatarVariant: MatrixAvatarVariant;
+  leaderId: string;
+  leaderName: string;
+  createdBy: string;
+  captainId: string;
+  joinMode: 'direct' | 'request';
+  minStreak: number;
+  maxMembers: number;
+  tier: 'free' | 'paid';
+  paid_until?: string | null;
+  isLocked: boolean;
+  streak: number;
+  weeklyMcqs: number;
+  goalQuestions: number;
+  score: number;
+  memberUids: string[];
+  memberCount: number;
+  members: BoardlyCrewMember[];
+  lastMessageText?: string;
+  lastMessageSenderName?: string;
+  lastMessageAtMs?: number;
+  createdAtMs?: number;
+}
+
+export interface RankedCrewSummary extends BoardlyCrew {
+  pakistanRank: number;
+}
+
+export interface CrewReadState {
+  uid: string;
+  displayName: string;
+  lastReadAtMs: number;
+  onlineAtMs: number;
+  typingAtMs: number;
+}
+
+export interface CrewChatMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarKey: string;
+  senderAvatarVariant: MatrixAvatarVariant;
+  text: string;
+  gif?: CrewGifPayload | null;
+  createdAtMs: number;
+  _snap?: QueryDocumentSnapshot;
+}
+
+export interface CrewActivityItem {
+  id: string;
+  uid: string;
+  actorName: string;
+  type: 'mcq' | 'join' | 'nudge' | 'create';
+  text: string;
+  count?: number;
+  createdAtMs: number;
+}
+
+export interface CrewJoinRequestDoc {
+  uid: string;
+  displayName: string;
+  email: string;
+  avatarKey: string;
+  avatarVariant: MatrixAvatarVariant;
+  streak: number;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAtMs: number;
+}
+
+export interface NakamaApplicationDoc {
+  uid: string;
+  displayName: string;
+  email: string;
+  track: CrewTrack;
+  pitch: string;
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
+  rejectionReason?: string;
+  createdAtMs: number;
+  reviewedAtMs?: number;
+  reviewedBy?: string;
+}
+
+export function getLocalDayKey(date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function extractMs(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (val instanceof Timestamp) return val.toMillis();
+  if (typeof val === 'object' && val !== null) {
+    const obj = val as { toMillis?: () => number; seconds?: number };
+    if (typeof obj.toMillis === 'function') return obj.toMillis();
+    if (typeof obj.seconds === 'number') return obj.seconds * 1000;
+  }
+  if (typeof val === 'string') {
+    const parsed = Date.parse(val);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+}
+
+export function formatRelativeTime(ms: number): string {
+  if (!ms) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return 'now';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(ms).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+}
+
+export function formatChatTime(ms: number): string {
+  if (!ms) return '';
+  try {
+    return new Date(ms).toLocaleTimeString('en', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+export function normalizeTrack(raw: unknown): CrewTrack {
+  const s = String(raw || '').trim();
+  if (s === 'Matric' || s === 'FSC' || s === 'University' || s === 'Entry tests') {
+    return s;
+  }
+  const lower = s.toLowerCase();
+  if (lower.includes('matric')) return 'Matric';
+  if (lower.includes('fsc') || lower.includes('inter')) return 'FSC';
+  if (lower.includes('uni')) return 'University';
+  if (lower.includes('entry') || lower.includes('mdcat') || lower.includes('ecat') || lower.includes('net')) {
+    return 'Entry tests';
+  }
+  return 'FSC';
+}
+
+export function resolvePresetAvatar(
+  seed: string,
+  candidateKey?: string | null,
+  candidateVariant?: string | null
+): { key: string; variant: MatrixAvatarVariant } {
+  const fallback = getDefaultAvatar(seed || 'boardly');
+  const key =
+    candidateKey && isValidAvatar(candidateKey) ? candidateKey : fallback.key;
+  const variant: MatrixAvatarVariant =
+    candidateVariant === 'red-on-black' ||
+    candidateVariant === 'white-on-black' ||
+    candidateVariant === 'black-on-red' ||
+    candidateVariant === 'white-on-red'
+      ? candidateVariant
+      : fallback.variant;
+  return { key, variant };
+}
+
+export function mapCrewSnapshot(id: string, raw: Record<string, any>): BoardlyCrew {
+  const leaderId = String(raw.leaderId || raw.captainId || raw.createdBy || raw.ownerId || '');
+  const leaderName = String(raw.leaderName || raw.captainName || 'Captain');
+  const crewAvatar = resolvePresetAvatar(id || raw.name || 'crew', raw.avatarKey, raw.avatarVariant);
+
+  const rawMembers: any[] = Array.isArray(raw.members) ? raw.members : [];
+  const members: BoardlyCrewMember[] = rawMembers
+    .filter((m) => m && typeof m === 'object' && m.uid)
+    .map((m) => {
+      const uid = String(m.uid);
+      const av = resolvePresetAvatar(uid, m.avatarKey, m.avatarVariant);
+      const isCap =
+        m.role === 'captain' || m.role === 'leader' || (leaderId !== '' && uid === leaderId);
+      return {
+        uid,
+        displayName: String(m.displayName || m.name || 'Student'),
+        email: typeof m.email === 'string' ? m.email : undefined,
+        role: isCap ? 'captain' : 'member',
+        avatarKey: av.key,
+        avatarVariant: av.variant,
+        joinedAt: String(m.joinedAt || new Date().toISOString()),
+        todayMcqs: Number(m.todayMcqs || 0),
+        weeklyMcqs: Number(m.weeklyMcqs || m.questionsSolved || 0),
+        streak: Number(m.streak || 0),
+        lastStudiedDay: typeof m.lastStudiedDay === 'string' ? m.lastStudiedDay : undefined,
+      };
+    });
+
+  const memberUids: string[] = Array.isArray(raw.memberUids)
+    ? Array.from(new Set(raw.memberUids.map((u: unknown) => String(u)).filter(Boolean)))
+    : members.map((m) => m.uid);
+
+  const tier: 'free' | 'paid' = raw.tier === 'paid' ? 'paid' : 'free';
+  const paidUntilMs = extractMs(raw.paid_until);
+  const isPaidActive = tier === 'paid' && (!paidUntilMs || paidUntilMs > Date.now());
+  const rawMax = Number(raw.maxMembers || (isPaidActive ? CREW_MAX_PAID_MEMBERS : CREW_MAX_FREE_MEMBERS));
+  const maxMembers = Math.min(
+    CREW_MAX_PAID_MEMBERS,
+    Math.max(CREW_MAX_FREE_MEMBERS, isPaidActive ? rawMax : CREW_MAX_FREE_MEMBERS)
+  );
+
+  const weeklyMcqs = Number(raw.weeklyMcqs ?? raw.currentQuestions ?? 0);
+  const streak = Math.max(0, Number(raw.streak ?? 0));
+  const score = Number(raw.score ?? weeklyMcqs * 10 + streak * 25);
+
+  return {
+    id,
+    name: String(raw.name || 'Study Crew'),
+    code: String(raw.code || ''),
+    track: normalizeTrack(raw.track || raw.university),
+    bio: String(raw.bio || raw.description || ''),
+    avatarKey: crewAvatar.key,
+    avatarVariant: crewAvatar.variant,
+    leaderId,
+    leaderName,
+    createdBy: String(raw.createdBy || leaderId),
+    captainId: String(raw.captainId || leaderId),
+    joinMode: raw.joinMode === 'request' ? 'request' : 'direct',
+    minStreak: Math.max(0, Number(raw.minStreak || 0)),
+    maxMembers,
+    tier: isPaidActive ? 'paid' : 'free',
+    paid_until: typeof raw.paid_until === 'string' ? raw.paid_until : null,
+    isLocked: Boolean(raw.isLocked || raw.isClosed),
+    streak,
+    weeklyMcqs,
+    goalQuestions: Math.max(20, Number(raw.goalQuestions || 150)),
+    score,
+    memberUids,
+    memberCount: Math.max(members.length, memberUids.length, Number(raw.memberCount || 0)),
+    members,
+    lastMessageText: typeof raw.lastMessageText === 'string' ? raw.lastMessageText : undefined,
+    lastMessageSenderName:
+      typeof raw.lastMessageSenderName === 'string' ? raw.lastMessageSenderName : undefined,
+    lastMessageAtMs: extractMs(raw.lastMessageAt),
+    createdAtMs: extractMs(raw.createdAt),
+  };
+}
+
+export function generateCrewCode(name: string): string {
+  const letters = name.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase().padEnd(3, 'X');
+  const digits = String(100 + Math.floor(Math.random() * 900));
+  return `${letters}${digits}`;
+}
+
+async function getIdTokenOrThrow(): Promise<string> {
+  const u = auth.currentUser;
+  if (!u) throw new Error('Please sign in first.');
+  return u.getIdToken();
+}
+
+/**
+ * Finds the user's real crew ID (from profile.crewId or Firestore array-contains query)
+ * and subscribes in real time to `crews/{crewId}`.
+ */
+export function subscribeUserCrew(
+  uid: string,
+  profileCrewId: string | null | undefined,
+  onUpdate: (crew: BoardlyCrew | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  let activeUnsub: Unsubscribe | null = null;
+  let cancelled = false;
+
+  const attachToCrewId = (crewId: string) => {
+    if (cancelled) return;
+    if (activeUnsub) activeUnsub();
+    activeUnsub = onSnapshot(
+      doc(db, 'crews', crewId),
+      (snap) => {
+        if (cancelled) return;
+        if (!snap.exists()) {
+          onUpdate(null);
+          return;
+        }
+        const mapped = mapCrewSnapshot(snap.id, snap.data() as Record<string, any>);
+        if (!mapped.memberUids.includes(uid) && mapped.leaderId !== uid) {
+          onUpdate(null);
+          return;
+        }
+        onUpdate(mapped);
+      },
+      (err) => {
+        if (!cancelled) onError?.(err);
+      }
+    );
+  };
+
+  if (profileCrewId) {
+    attachToCrewId(profileCrewId);
+  } else {
+    const q = query(
+      collection(db, 'crews'),
+      where('memberUids', 'array-contains', uid),
+      limit(1)
+    );
+    activeUnsub = onSnapshot(
+      q,
+      (snap) => {
+        if (cancelled) return;
+        if (snap.empty) {
+          onUpdate(null);
+          return;
+        }
+        const first = snap.docs[0];
+        onUpdate(mapCrewSnapshot(first.id, first.data() as Record<string, any>));
+      },
+      (err) => {
+        if (!cancelled) onError?.(err);
+      }
+    );
+  }
+
+  return () => {
+    cancelled = true;
+    if (activeUnsub) activeUnsub();
+  };
+}
+
+/**
+ * Reads each member's real solved MCQs today & current streak from their user doc / today's streak day.
+ */
+export async function syncOwnTodayStudyToCrew(params: {
+  crewId: string;
+  uid: string;
+  displayName: string;
+}): Promise<number> {
+  const { crewId, uid, displayName } = params;
+  const dayKey = getLocalDayKey();
+  let todayMcqs = 0;
+
+  try {
+    const daySnap = await getDoc(doc(db, 'users', uid, 'streakDays', dayKey));
+    if (daySnap.exists()) {
+      const data = daySnap.data() as Record<string, any>;
+      const idsLen = Array.isArray(data.mcqIds) ? data.mcqIds.length : 0;
+      todayMcqs = Math.max(Number(data.mcq || 0), idsLen);
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  try {
+    const crewRef = doc(db, 'crews', crewId);
+    const crewSnap = await getDoc(crewRef);
+    if (!crewSnap.exists()) return todayMcqs;
+    const crewData = crewSnap.data() as Record<string, any>;
+    const members: any[] = Array.isArray(crewData.members) ? crewData.members : [];
+    const idx = members.findIndex((m) => m && m.uid === uid);
+    if (idx === -1) return todayMcqs;
+
+    const prev = members[idx];
+    const prevMcqs = prev.lastStudiedDay === dayKey ? Number(prev.todayMcqs || 0) : 0;
+    if (prevMcqs === todayMcqs && prev.lastStudiedDay === dayKey) {
+      return todayMcqs;
+    }
+
+    const delta = Math.max(0, todayMcqs - prevMcqs);
+    const updatedMembers = members.map((m, i) =>
+      i === idx
+        ? {
+            ...m,
+            todayMcqs,
+            lastStudiedDay: dayKey,
+            weeklyMcqs: Math.max(0, Number(m.weeklyMcqs || 0) + delta),
+          }
+        : m
+    );
+
+    const newWeekly = Math.max(0, Number(crewData.weeklyMcqs || 0) + delta);
+    const newScore = newWeekly * 10 + Number(crewData.streak || 0) * 25;
+
+    await updateDoc(crewRef, {
+      members: updatedMembers,
+      weeklyMcqs: newWeekly,
+      currentQuestions: newWeekly,
+      score: newScore,
+      updatedAt: serverTimestamp(),
+    });
+
+    if (delta > 0) {
+      await addDoc(collection(db, 'crews', crewId, 'activity'), {
+        uid,
+        actorName: displayName,
+        type: 'mcq',
+        text: `${displayName} solved ${todayMcqs} MCQs`,
+        count: todayMcqs,
+        createdAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  } catch {
+    // Non-fatal sync
+  }
+
+  return todayMcqs;
+}
+
+export async function createBoardlyCrew(params: {
+  name: string;
+  track: CrewTrack;
+  joinMode: 'direct' | 'request';
+  minStreak: number;
+  avatarKey: string;
+  avatarVariant: MatrixAvatarVariant;
+  leaderUid: string;
+  leaderName: string;
+  leaderEmail: string;
+  leaderAvatarKey?: string;
+  leaderAvatarVariant?: MatrixAvatarVariant;
+  leaderStreak?: number;
+}): Promise<BoardlyCrew> {
+  const cleanName = params.name.trim().slice(0, 24);
+  if (cleanName.length < 3) {
+    throw new Error('Crew name must be at least 3 characters.');
+  }
+
+  const pricing = await fetchCrewPricing().catch(() => DEFAULT_CREW_PRICING);
+  const code = generateCrewCode(cleanName);
+  const leaderAv = resolvePresetAvatar(
+    params.leaderUid,
+    params.leaderAvatarKey,
+    params.leaderAvatarVariant
+  );
+  const crewAv = resolvePresetAvatar(cleanName + code, params.avatarKey, params.avatarVariant);
+
+  const memberObj: BoardlyCrewMember = {
+    uid: params.leaderUid,
+    displayName: params.leaderName || 'Student',
+    email: params.leaderEmail || '',
+    role: 'captain',
+    avatarKey: leaderAv.key,
+    avatarVariant: leaderAv.variant,
+    joinedAt: new Date().toISOString(),
+    todayMcqs: 0,
+    weeklyMcqs: 0,
+    streak: Number(params.leaderStreak || 0),
+    lastStudiedDay: getLocalDayKey(),
+  };
+
+  const payload = {
+    name: cleanName,
+    code,
+    track: params.track,
+    bio: '',
+    avatarKey: crewAv.key,
+    avatarVariant: crewAv.variant,
+    leaderId: params.leaderUid,
+    captainId: params.leaderUid,
+    createdBy: params.leaderUid,
+    ownerId: params.leaderUid,
+    leaderName: params.leaderName || 'Student',
+    joinMode: params.joinMode,
+    minStreak: Math.max(0, Math.min(365, Math.round(params.minStreak || 0))),
+    maxMembers: pricing.freeMemberLimit || CREW_MAX_FREE_MEMBERS,
+    tier: 'free',
+    paid_until: null,
+    isLocked: false,
+    streak: 0,
+    weeklyMcqs: 0,
+    currentQuestions: 0,
+    goalQuestions: 150,
+    score: 0,
+    memberUids: [params.leaderUid],
+    memberCount: 1,
+    members: [memberObj],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const docRef = await addDoc(collection(db, 'crews'), payload);
+
+  await setDoc(
+    doc(db, 'users', params.leaderUid),
+    {
+      crewId: docRef.id,
+      isCrewMember: true,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
+
+  await addDoc(collection(db, 'crews', docRef.id, 'activity'), {
+    uid: params.leaderUid,
+    actorName: params.leaderName || 'Student',
+    type: 'create',
+    text: `${params.leaderName || 'Student'} created ${cleanName}`,
+    createdAt: serverTimestamp(),
+  }).catch(() => {});
+
+  return mapCrewSnapshot(docRef.id, { ...payload, createdAt: Date.now() });
+}
+
+export async function fetchRankedPublicCrews(maxCount = 60): Promise<RankedCrewSummary[]> {
+  const snap = await getDocs(query(collection(db, 'crews'), limit(maxCount)));
+  const list: BoardlyCrew[] = [];
+  snap.forEach((d) => {
+    const mapped = mapCrewSnapshot(d.id, d.data() as Record<string, any>);
+    if (!mapped.isLocked && mapped.memberCount > 0) {
+      list.push(mapped);
+    }
+  });
+
+  list.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.weeklyMcqs !== a.weeklyMcqs) return b.weeklyMcqs - a.weeklyMcqs;
+    return b.streak - a.streak;
+  });
+
+  return list.map((c, idx) => ({
+    ...c,
+    pakistanRank: idx + 1,
+  }));
+}
+
+export interface JoinActionResult {
+  status: 'joined' | 'requested' | 'cancelled';
+  crew: BoardlyCrew;
+}
+
+export async function joinOrRequestBoardlyCrew(params: {
+  crew: BoardlyCrew;
+  uid: string;
+  displayName: string;
+  email: string;
+  userStreak: number;
+  avatarKey?: string;
+  avatarVariant?: MatrixAvatarVariant;
+  alreadyRequested?: boolean;
+}): Promise<JoinActionResult> {
+  const { crew, uid, displayName, email, userStreak, alreadyRequested } = params;
+
+  if (crew.memberUids.includes(uid)) {
+    return { status: 'joined', crew };
+  }
+
+  if (alreadyRequested) {
+    await deleteDoc(doc(db, 'crews', crew.id, 'joinRequests', uid));
+    return { status: 'cancelled', crew };
+  }
+
+  if (crew.isLocked) {
+    throw new Error('This crew is currently closed to new members.');
+  }
+
+  if (crew.memberCount >= crew.maxMembers) {
+    throw new Error(
+      crew.tier === 'free'
+        ? `This crew is full (${crew.maxMembers}/${crew.maxMembers} free slots). Large crews (up to ${CREW_MAX_PAID_MEMBERS} members) require Crew Pass (PKR ${CREW_LARGE_PRICE_PKR}/mo).`
+        : `This crew is full (${crew.maxMembers}/${crew.maxMembers} members).`
+    );
+  }
+
+  if (crew.minStreak > 0 && userStreak < crew.minStreak) {
+    throw new Error(
+      `${crew.name} requires at least a ${crew.minStreak}-day study streak (your current streak is ${userStreak}).`
+    );
+  }
+
+  const av = resolvePresetAvatar(uid, params.avatarKey, params.avatarVariant);
+
+  if (crew.joinMode === 'request') {
+    await setDoc(doc(db, 'crews', crew.id, 'joinRequests', uid), {
+      uid,
+      displayName: displayName || 'Student',
+      email: email || '',
+      avatarKey: av.key,
+      avatarVariant: av.variant,
+      streak: userStreak,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
+    return { status: 'requested', crew };
+  }
+
+  // Direct join
+  const newMember: BoardlyCrewMember = {
+    uid,
+    displayName: displayName || 'Student',
+    email: email || '',
+    role: 'member',
+    avatarKey: av.key,
+    avatarVariant: av.variant,
+    joinedAt: new Date().toISOString(),
+    todayMcqs: 0,
+    weeklyMcqs: 0,
+    streak: userStreak,
+    lastStudiedDay: getLocalDayKey(),
+  };
+
+  const nextMembers = [...crew.members.filter((m) => m.uid !== uid), newMember];
+  const nextUids = Array.from(new Set([...crew.memberUids, uid]));
+
+  await updateDoc(doc(db, 'crews', crew.id), {
+    members: nextMembers,
+    memberUids: arrayUnion(uid),
+    memberCount: nextUids.length,
+    updatedAt: serverTimestamp(),
+  });
+
+  await setDoc(
+    doc(db, 'users', uid),
+    {
+      crewId: crew.id,
+      isCrewMember: true,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
+
+  await addDoc(collection(db, 'crews', crew.id, 'activity'), {
+    uid,
+    actorName: displayName || 'Student',
+    type: 'join',
+    text: `${displayName || 'Student'} joined the crew`,
+    createdAt: serverTimestamp(),
+  }).catch(() => {});
+
+  return {
+    status: 'joined',
+    crew: {
+      ...crew,
+      members: nextMembers,
+      memberUids: nextUids,
+      memberCount: nextUids.length,
+    },
+  };
+}
+
+export async function joinBoardlyCrewByCode(params: {
+  code: string;
+  uid: string;
+  displayName: string;
+  email: string;
+  userStreak: number;
+  avatarKey?: string;
+  avatarVariant?: MatrixAvatarVariant;
+}): Promise<JoinActionResult> {
+  const cleanCode = params.code.trim().toUpperCase();
+  if (!cleanCode) {
+    throw new Error('Enter a 6-character crew invite code.');
+  }
+
+  const snap = await getDocs(
+    query(collection(db, 'crews'), where('code', '==', cleanCode), limit(1))
+  );
+  if (snap.empty) {
+    throw new Error(`No crew found with code "${cleanCode}". Check the code and try again.`);
+  }
+  const crewDoc = mapCrewSnapshot(snap.docs[0].id, snap.docs[0].data() as Record<string, any>);
+  return joinOrRequestBoardlyCrew({
+    crew: crewDoc,
+    uid: params.uid,
+    displayName: params.displayName,
+    email: params.email,
+    userStreak: params.userStreak,
+    avatarKey: params.avatarKey,
+    avatarVariant: params.avatarVariant,
+  });
+}
+
+export async function leaveBoardlyCrew(crew: BoardlyCrew, uid: string): Promise<void> {
+  const remainingMembers = crew.members.filter((m) => m.uid !== uid);
+  const remainingUids = crew.memberUids.filter((id) => id !== uid);
+
+  if (remainingUids.length === 0) {
+    await deleteDoc(doc(db, 'crews', crew.id));
+  } else {
+    const nextLeader =
+      crew.leaderId === uid ? remainingMembers[0] : remainingMembers.find((m) => m.uid === crew.leaderId);
+    const updatedMembers = remainingMembers.map((m) =>
+      nextLeader && m.uid === nextLeader.uid ? { ...m, role: 'captain' as const } : m
+    );
+    await updateDoc(doc(db, 'crews', crew.id), {
+      members: updatedMembers,
+      memberUids: arrayRemove(uid),
+      memberCount: remainingUids.length,
+      ...(nextLeader
+        ? {
+            leaderId: nextLeader.uid,
+            captainId: nextLeader.uid,
+            leaderName: nextLeader.displayName,
+          }
+        : {}),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  await setDoc(
+    doc(db, 'users', uid),
+    {
+      crewId: null,
+      isCrewMember: false,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
+}
+
+export async function respondToCrewJoinRequest(params: {
+  crew: BoardlyCrew;
+  request: CrewJoinRequestDoc;
+  action: 'approve' | 'reject';
+}): Promise<void> {
+  const { crew, request: reqDoc, action } = params;
+  const reqRef = doc(db, 'crews', crew.id, 'joinRequests', reqDoc.uid);
+
+  if (action === 'reject') {
+    await deleteDoc(reqRef);
+    await addDoc(collection(db, 'notifications'), {
+      userId: reqDoc.uid,
+      uid: reqDoc.uid,
+      type: 'crew',
+      title: `Join request declined`,
+      message: `Your request to join ${crew.name} was declined.`,
+      link: '/dashboard/crew',
+      read: false,
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+    return;
+  }
+
+  if (crew.memberCount >= crew.maxMembers) {
+    throw new Error(`Crew is full (${crew.maxMembers}/${crew.maxMembers} members).`);
+  }
+
+  const newMember: BoardlyCrewMember = {
+    uid: reqDoc.uid,
+    displayName: reqDoc.displayName,
+    email: reqDoc.email,
+    role: 'member',
+    avatarKey: reqDoc.avatarKey,
+    avatarVariant: reqDoc.avatarVariant,
+    joinedAt: new Date().toISOString(),
+    todayMcqs: 0,
+    weeklyMcqs: 0,
+    streak: reqDoc.streak,
+    lastStudiedDay: getLocalDayKey(),
+  };
+
+  const nextMembers = [...crew.members.filter((m) => m.uid !== reqDoc.uid), newMember];
+  const nextUids = Array.from(new Set([...crew.memberUids, reqDoc.uid]));
+
+  await updateDoc(doc(db, 'crews', crew.id), {
+    members: nextMembers,
+    memberUids: arrayUnion(reqDoc.uid),
+    memberCount: nextUids.length,
+    updatedAt: serverTimestamp(),
+  });
+
+  await deleteDoc(reqRef);
+
+  await addDoc(collection(db, 'notifications'), {
+    userId: reqDoc.uid,
+    uid: reqDoc.uid,
+    type: 'crew',
+    title: `Welcome to ${crew.name}!`,
+    message: `Your request to join ${crew.name} was approved.`,
+    link: '/dashboard/crew',
+    read: false,
+    createdAt: serverTimestamp(),
+  }).catch(() => {});
+}
+
+export function subscribeCrewJoinRequests(
+  crewId: string,
+  onUpdate: (requests: CrewJoinRequestDoc[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'crews', crewId, 'joinRequests'),
+    where('status', '==', 'pending')
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CrewJoinRequestDoc[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, any>;
+        const av = resolvePresetAvatar(d.id, data.avatarKey, data.avatarVariant);
+        return {
+          uid: d.id,
+          displayName: String(data.displayName || 'Student'),
+          email: String(data.email || ''),
+          avatarKey: av.key,
+          avatarVariant: av.variant,
+          streak: Number(data.streak || 0),
+          status: 'pending',
+          createdAtMs: extractMs(data.createdAt),
+        };
+      });
+      onUpdate(list);
+    },
+    () => onUpdate([])
+  );
+}
+
+export function subscribeCrewReadStates(
+  crewId: string,
+  onUpdate: (states: Record<string, CrewReadState>) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'crews', crewId, 'readState'),
+    (snap) => {
+      const map: Record<string, CrewReadState> = {};
+      snap.forEach((d) => {
+        const data = d.data() as Record<string, any>;
+        map[d.id] = {
+          uid: d.id,
+          displayName: String(data.displayName || 'Student'),
+          lastReadAtMs: extractMs(data.lastReadAt),
+          onlineAtMs: extractMs(data.onlineAt),
+          typingAtMs: extractMs(data.typingAt),
+        };
+      });
+      onUpdate(map);
+    },
+    () => {}
+  );
+}
+
+export async function heartbeatCrewPresence(
+  crewId: string,
+  uid: string,
+  displayName: string
+): Promise<void> {
+  await setDoc(
+    doc(db, 'crews', crewId, 'readState', uid),
+    {
+      uid,
+      displayName: displayName || 'Student',
+      onlineAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
+}
+
+export async function markCrewChatRead(
+  crewId: string,
+  uid: string,
+  displayName: string
+): Promise<void> {
+  await setDoc(
+    doc(db, 'crews', crewId, 'readState', uid),
+    {
+      uid,
+      displayName: displayName || 'Student',
+      lastReadAt: serverTimestamp(),
+      onlineAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
+}
+
+export async function setCrewTypingState(
+  crewId: string,
+  uid: string,
+  displayName: string,
+  isTyping: boolean
+): Promise<void> {
+  await setDoc(
+    doc(db, 'crews', crewId, 'readState', uid),
+    {
+      uid,
+      displayName: displayName || 'Student',
+      typingAt: isTyping ? serverTimestamp() : null,
+      onlineAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
+}
+
+/**
+ * Daily nudges: deterministic ID `${dayKey}_${toUid}` enforces max 1 nudge per member per day.
+ * Writes a real notification document so the member's notification bell updates and rings.
+ */
+export function subscribeCrewTodayNudges(
+  crewId: string,
+  dayKey: string,
+  onUpdate: (nudgedUids: Set<string>) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'crews', crewId, 'nudges'),
+    where('dayKey', '==', dayKey)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const set = new Set<string>();
+      snap.forEach((d) => {
+        const data = d.data() as Record<string, any>;
+        if (data.toUid) set.add(String(data.toUid));
+      });
+      onUpdate(set);
+    },
+    () => {}
+  );
+}
+
+export async function sendCrewMemberNudge(params: {
+  crewId: string;
+  crewName: string;
+  fromUid: string;
+  fromName: string;
+  targetUid: string;
+  targetName: string;
+}): Promise<void> {
+  const { crewId, crewName, fromUid, fromName, targetUid } = params;
+  if (fromUid === targetUid) {
+    throw new Error('You cannot nudge yourself.');
+  }
+  const dayKey = getLocalDayKey();
+  const nudgeId = `${dayKey}_${targetUid}`;
+  const nudgeRef = doc(db, 'crews', crewId, 'nudges', nudgeId);
+
+  const existing = await getDoc(nudgeRef);
+  if (existing.exists()) {
+    throw new Error('Already nudged today (limit: 1 nudge per member per day).');
+  }
+
+  await setDoc(nudgeRef, {
+    dayKey,
+    fromUid,
+    fromName: fromName || 'Crewmate',
+    toUid: targetUid,
+    createdAt: serverTimestamp(),
+  });
+
+  await addDoc(collection(db, 'notifications'), {
+    userId: targetUid,
+    uid: targetUid,
+    actorId: fromUid,
+    type: 'crew',
+    title: `${fromName || 'A crewmate'} nudged you!`,
+    message: `Keep ${crewName}'s streak alive — solve an MCQ today.`,
+    link: '/dashboard/crew',
+    read: false,
+    createdAt: serverTimestamp(),
+  }).catch(() => {});
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('boardly:bell-ring', { detail: { targetUid } }));
+  }
+}
+
+export function subscribeCrewActivity(
+  crewId: string,
+  onUpdate: (items: CrewActivityItem[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'crews', crewId, 'activity'),
+    orderBy('createdAt', 'desc'),
+    limit(20)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CrewActivityItem[] = snap.docs.map((d) => {
+        const data = d.data() as Record<string, any>;
+        return {
+          id: d.id,
+          uid: String(data.uid || ''),
+          actorName: String(data.actorName || 'Student'),
+          type: (data.type || 'mcq') as CrewActivityItem['type'],
+          text: String(data.text || ''),
+          count: typeof data.count === 'number' ? data.count : undefined,
+          createdAtMs: extractMs(data.createdAt) || Date.now(),
+        };
+      });
+      onUpdate(list);
+    },
+    () => onUpdate([])
+  );
+}
+
+function mapChatMessageDoc(d: QueryDocumentSnapshot): CrewChatMessage {
+  const data = d.data() as Record<string, any>;
+  const senderId = String(data.senderId || '');
+  const av = resolvePresetAvatar(senderId, data.senderAvatarKey, data.senderAvatarVariant);
+  return {
+    id: d.id,
+    senderId,
+    senderName: String(data.senderName || 'Student'),
+    senderAvatarKey: av.key,
+    senderAvatarVariant: av.variant,
+    text: String(data.text || ''),
+    gif: data.gif && typeof data.gif === 'object' ? (data.gif as CrewGifPayload) : null,
+    createdAtMs: extractMs(data.createdAt) || Date.now(),
+    _snap: d,
+  };
+}
+
+export function subscribeCrewMessages(
+  crewId: string,
+  pageSize: number,
+  onUpdate: (messages: CrewChatMessage[], oldestSnap: QueryDocumentSnapshot | null) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'crews', crewId, 'messages'),
+    orderBy('createdAt', 'desc'),
+    limit(pageSize)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const oldestSnap = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      const mapped = snap.docs.map(mapChatMessageDoc).reverse();
+      onUpdate(mapped, oldestSnap);
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+
+export async function fetchOlderCrewMessages(
+  crewId: string,
+  cursor: QueryDocumentSnapshot,
+  pageSize = 30
+): Promise<{ messages: CrewChatMessage[]; oldestSnap: QueryDocumentSnapshot | null }> {
+  const q = query(
+    collection(db, 'crews', crewId, 'messages'),
+    orderBy('createdAt', 'desc'),
+    startAfter(cursor),
+    limit(pageSize)
+  );
+  const snap = await getDocs(q);
+  const oldestSnap = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+  const messages = snap.docs.map(mapChatMessageDoc).reverse();
+  return { messages, oldestSnap };
+}
+
+export async function sendCrewChatMessage(params: {
+  crewId: string;
+  senderId: string;
+  senderName: string;
+  senderAvatarKey?: string;
+  senderAvatarVariant?: MatrixAvatarVariant;
+  text?: string;
+  gif?: CrewGifPayload | null;
+}): Promise<void> {
+  const text = String(params.text || '').trim();
+  const gif = params.gif || null;
+
+  if (!gif && !text) return;
+  if (text.length > MAX_CREW_MESSAGE_LENGTH) {
+    throw new Error(`Message is too long (maximum ${MAX_CREW_MESSAGE_LENGTH} characters).`);
+  }
+
+  // Server-side Plus enforcement before sending any GIF
+  if (gif) {
+    const token = await getIdTokenOrThrow();
+    const res = await fetch('/api/crew/gifs/validate-send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ gif }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || 'Custom GIFs require Boardly Plus.');
+    }
+  }
+
+  const av = resolvePresetAvatar(
+    params.senderId,
+    params.senderAvatarKey,
+    params.senderAvatarVariant
+  );
+
+  await addDoc(collection(db, 'crews', params.crewId, 'messages'), {
+    senderId: params.senderId,
+    senderName: params.senderName || 'Student',
+    senderAvatarKey: av.key,
+    senderAvatarVariant: av.variant,
+    text,
+    ...(gif ? { gif } : {}),
+    createdAt: serverTimestamp(),
+  });
+
+  await updateDoc(doc(db, 'crews', params.crewId), {
+    lastMessageText: gif ? 'GIF' : text.slice(0, 120),
+    lastMessageSenderName: params.senderName || 'Student',
+    lastMessageAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }).catch(() => {});
+
+  await markCrewChatRead(params.crewId, params.senderId, params.senderName);
+}
+
+export async function deleteCrewChatMessage(crewId: string, messageId: string): Promise<void> {
+  await deleteDoc(doc(db, 'crews', crewId, 'messages', messageId));
+}
+
+// ============================================================================
+// NAKAMA CAPTAIN APPLICATIONS (nakamaApplications/{uid})
+// ============================================================================
+
+export function subscribeMyNakamaApplication(
+  uid: string,
+  onUpdate: (app: NakamaApplicationDoc | null) => void
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'nakamaApplications', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(null);
+        return;
+      }
+      const d = snap.data() as Record<string, any>;
+      onUpdate({
+        uid: snap.id,
+        displayName: String(d.displayName || 'Student'),
+        email: String(d.email || ''),
+        track: normalizeTrack(d.track),
+        pitch: String(d.pitch || ''),
+        status: (d.status || 'pending') as NakamaApplicationDoc['status'],
+        rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
+        createdAtMs: extractMs(d.createdAt),
+        reviewedAtMs: extractMs(d.reviewedAt) || undefined,
+        reviewedBy: typeof d.reviewedBy === 'string' ? d.reviewedBy : undefined,
+      });
+    },
+    () => onUpdate(null)
+  );
+}
+
+export async function submitNakamaApplication(params: {
+  uid: string;
+  displayName: string;
+  email: string;
+  track: CrewTrack;
+  pitch: string;
+}): Promise<void> {
+  const trimmedPitch = params.pitch.trim();
+  if (trimmedPitch.length < 20 || trimmedPitch.length > 240) {
+    throw new Error('Your pitch must be between 20 and 240 characters.');
+  }
+
+  const ref = doc(db, 'nakamaApplications', params.uid);
+  const existing = await getDoc(ref);
+  if (existing.exists() && existing.data()?.status === 'pending') {
+    throw new Error('You already have a pending Nakama Captain application.');
+  }
+
+  await setDoc(ref, {
+    uid: params.uid,
+    displayName: params.displayName || 'Student',
+    email: params.email || '',
+    track: params.track,
+    pitch: trimmedPitch,
+    status: 'pending',
+    rejectionReason: null,
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function withdrawNakamaApplication(uid: string): Promise<void> {
+  await deleteDoc(doc(db, 'nakamaApplications', uid));
+}
+
+export async function fetchAllNakamaApplicationsAdmin(): Promise<NakamaApplicationDoc[]> {
+  const snap = await getDocs(
+    query(collection(db, 'nakamaApplications'), orderBy('createdAt', 'desc'), limit(100))
+  );
+  return snap.docs.map((docSnap) => {
+    const d = docSnap.data() as Record<string, any>;
+    return {
+      uid: docSnap.id,
+      displayName: String(d.displayName || 'Student'),
+      email: String(d.email || ''),
+      track: normalizeTrack(d.track),
+      pitch: String(d.pitch || ''),
+      status: (d.status || 'pending') as NakamaApplicationDoc['status'],
+      rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
+      createdAtMs: extractMs(d.createdAt),
+      reviewedAtMs: extractMs(d.reviewedAt) || undefined,
+      reviewedBy: typeof d.reviewedBy === 'string' ? d.reviewedBy : undefined,
+    };
+  });
+}
+
+export async function reviewNakamaApplicationServer(params: {
+  targetUid: string;
+  action: 'approve' | 'reject';
+  reason?: string;
+  applicantEmail?: string;
+  applicantName?: string;
+  track?: string;
+}): Promise<{ ok: boolean; action: string }> {
+  const token = await getIdTokenOrThrow();
+  const res = await fetch('/api/admin/nakama-applications/review', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok) {
+    throw new Error(data?.error || 'Failed to review Nakama Captain application.');
+  }
+
+  // Fallback client sync if server env did not have Firestore service account configured locally
+  if (!data.firestoreUpdated) {
+    const nowIso = new Date().toISOString();
+    await setDoc(
+      doc(db, 'nakamaApplications', params.targetUid),
+      params.action === 'approve'
+        ? { status: 'approved', reviewedAt: serverTimestamp(), approvedAt: nowIso }
+        : {
+            status: 'rejected',
+            rejectionReason:
+              params.reason || 'Not selected this round. Keep studying and apply again anytime.',
+            reviewedAt: serverTimestamp(),
+          },
+      { merge: true }
+    );
+    await addDoc(collection(db, 'notifications'), {
+      userId: params.targetUid,
+      uid: params.targetUid,
+      type: 'crew',
+      title:
+        params.action === 'approve'
+          ? 'You are now a Nakama Captain!'
+          : 'Nakama Captain application update',
+      message:
+        params.action === 'approve'
+          ? 'Your Nakama Captain application was approved. You now hold the Captain role on Boardly.'
+          : `Your Nakama Captain application was not approved this time: ${
+              params.reason || 'Criteria not met at this time.'
+            } You can apply again anytime.`,
+      link: '/dashboard/crew',
+      read: false,
+      createdAt: serverTimestamp(),
+    }).catch(() => {});
+  }
+
+  return { ok: true, action: data.action };
+}
+
+// ============================================================================
+// PLUS-ONLY USER GIF LIBRARY (users/{uid}/crewGifs + server R2 endpoints)
+// ============================================================================
+
+export function subscribeUserCrewGifs(
+  uid: string,
+  onUpdate: (gifs: CrewGifPayload[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'users', uid, 'crewGifs'),
+    orderBy('createdAt', 'desc'),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CrewGifPayload[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, any>;
+          if (data.kind === 'file' && typeof data.url === 'string') {
+            return {
+              id: d.id,
+              kind: 'file' as const,
+              url: data.url,
+              r2Key: data.r2Key,
+              name: data.name,
+              size: Number(data.size || 0),
+              createdAt: extractMs(data.createdAt),
+            };
+          }
+          if (data.kind === 'draw' && Array.isArray(data.frames) && data.frames.length > 0) {
+            return {
+              id: d.id,
+              kind: 'draw' as const,
+              frames: data.frames.filter((f: unknown) => typeof f === 'string'),
+              r2Keys: Array.isArray(data.r2Keys) ? data.r2Keys : undefined,
+              delayMs: Number(data.delayMs || 220),
+              createdAt: extractMs(data.createdAt),
+            };
+          }
+          if (data.kind === 'make' && typeof data.text === 'string') {
+            return {
+              id: d.id,
+              kind: 'make' as const,
+              text: data.text,
+              caption: data.caption || '',
+              motion: data.motion || 'bounce',
+              bg: data.bg || 'dots',
+              size: Number(data.size || 1),
+              color: data.color || '#d71921',
+              gradient: data.gradient || '',
+              font: data.font || 'grot',
+              textColor: data.textColor || 'auto',
+              sticker: data.sticker || '',
+              stickerLayout: data.stickerLayout || 'side',
+              effect: data.effect || '',
+              frame: data.frame || '',
+              speed: data.speed || '',
+              createdAt: extractMs(data.createdAt),
+            };
+          }
+          return null;
+        })
+        .filter((x): x is CrewGifPayload => x !== null);
+      onUpdate(list);
+    },
+    () => onUpdate([])
+  );
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const str = String(reader.result || '');
+      resolve(str.includes(',') ? str.slice(str.indexOf(',') + 1) : str);
+    };
+    reader.onerror = () => reject(new Error('Could not read GIF file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadCrewGifFile(uid: string, file: File): Promise<CrewFileGif> {
+  if (file.type !== 'image/gif') {
+    throw new Error('Pick a GIF file (image/gif only).');
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('Pick a GIF file under 2 MB.');
+  }
+  const token = await getIdTokenOrThrow();
+  const dataBase64 = await fileToBase64(file);
+
+  const res = await fetch('/api/crew/gifs/upload', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      fileName: file.name,
+      mimeType: file.type,
+      dataBase64,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.gif) {
+    throw new Error(data?.error || 'Failed to upload GIF.');
+  }
+
+  const gif: CrewFileGif = data.gif;
+  await setDoc(doc(db, 'users', uid, 'crewGifs', gif.id), {
+    ...gif,
+    createdAt: serverTimestamp(),
+  });
+  return gif;
+}
+
+export async function saveDrawnCrewGif(
+  uid: string,
+  frameDataUrls: string[],
+  delayMs: number
+): Promise<CrewDrawGif> {
+  const token = await getIdTokenOrThrow();
+  const res = await fetch('/api/crew/gifs/draw', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ frames: frameDataUrls, delayMs }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.gif) {
+    throw new Error(data?.error || 'Failed to save drawing.');
+  }
+
+  const gif: CrewDrawGif = data.gif;
+  await setDoc(doc(db, 'users', uid, 'crewGifs', gif.id), {
+    ...gif,
+    createdAt: serverTimestamp(),
+  });
+  return gif;
+}
+
+export async function saveMadeCrewGif(
+  uid: string,
+  settings: Omit<CrewMakeGif, 'id' | 'kind' | 'createdAt'>
+): Promise<CrewMakeGif> {
+  const token = await getIdTokenOrThrow();
+  const res = await fetch('/api/crew/gifs/make', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(settings),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.ok || !data?.gif) {
+    throw new Error(data?.error || 'Failed to save GIF.');
+  }
+
+  const gif: CrewMakeGif = data.gif;
+  await setDoc(doc(db, 'users', uid, 'crewGifs', gif.id), {
+    ...gif,
+    createdAt: serverTimestamp(),
+  });
+  return gif;
+}
+
+export async function removeUserCrewGif(uid: string, gifId: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'crewGifs', gifId));
+}

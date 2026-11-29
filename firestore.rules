@@ -405,6 +405,26 @@ service cloud.firestore {
           && request.resource.data.noteIds is list && request.resource.data.noteIds.size() <= 50;
         allow delete: if false;
       }
+
+      // Plus-only custom Crew GIF library (stores metadata and R2 storage URLs only — never raw image data)
+      match /crewGifs/{gifId} {
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isAdmin() || (
+          isOwner(userId) &&
+          (isPlusPlan(request.auth.uid) || isSuperAdmin()) &&
+          request.resource.data.kind in ['make', 'file', 'draw'] &&
+          (!('url' in request.resource.data) || (
+            request.resource.data.url is string &&
+            !request.resource.data.url.matches('^data:.*') &&
+            !request.resource.data.url.matches('^blob:.*')
+          )) &&
+          (!('frames' in request.resource.data) || (
+            request.resource.data.frames is list &&
+            request.resource.data.frames.size() >= 1 &&
+            request.resource.data.frames.size() <= 8
+          ))
+        );
+      }
     }
 
     // =========================================================================
@@ -483,6 +503,29 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Nakama Captain applications (one open application per user; admin approval changes role server-side)
+    match /nakamaApplications/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow create: if isOwner(uid) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
+        request.resource.data.pitch is string &&
+        request.resource.data.pitch.size() >= 20 &&
+        request.resource.data.pitch.size() <= 240;
+      allow update: if isAdmin() || (
+        isOwner(uid) &&
+        resource.data.status in ['rejected', 'withdrawn'] &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
+        request.resource.data.pitch is string &&
+        request.resource.data.pitch.size() >= 20 &&
+        request.resource.data.pitch.size() <= 240
+      );
+      allow delete: if isAdmin() || (isOwner(uid) && resource.data.status == 'pending');
+    }
+
     match /reports/{reportId} {
       allow read: if isAdmin();
       allow create: if signedIn();
@@ -516,6 +559,12 @@ service cloud.firestore {
 
     // Plan pricing & AI credit limits (public read so client & pricing pages stay synced; admin-only write)
     match /config/plans {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Crew Pass pricing (>5 members = PKR 499/mo; public read, admin-only write)
+    match /config/crewPricing {
       allow read: if true;
       allow write: if isAdmin();
     }
@@ -741,12 +790,35 @@ service cloud.firestore {
     // 7. CREWS, CREW MEMBERS & CREW REQUESTS
     // =========================================================================
     match /crews/{crewId} {
+      function isCrewMemberDoc() {
+        let crewData = get(/databases/$(database)/documents/crews/$(crewId)).data;
+        return signedIn() && (
+          ('memberUids' in crewData && crewData.memberUids is list && request.auth.uid in crewData.memberUids) ||
+          crewData.leaderId == request.auth.uid ||
+          crewData.captainId == request.auth.uid ||
+          crewData.createdBy == request.auth.uid
+        );
+      }
+
+      function isCrewCaptainOrAdminDoc() {
+        let crewData = get(/databases/$(database)/documents/crews/$(crewId)).data;
+        return isAdmin() || (
+          signedIn() && (
+            crewData.leaderId == request.auth.uid ||
+            crewData.captainId == request.auth.uid ||
+            crewData.createdBy == request.auth.uid ||
+            crewData.ownerId == request.auth.uid
+          )
+        );
+      }
+
       allow read: if signedIn();
       allow create: if isAdmin() || (
         signedIn() && (
           request.resource.data.createdBy == request.auth.uid ||
           request.resource.data.ownerId == request.auth.uid ||
-          request.resource.data.captainId == request.auth.uid
+          request.resource.data.captainId == request.auth.uid ||
+          request.resource.data.leaderId == request.auth.uid
         ) &&
         (!('tier' in request.resource.data) || request.resource.data.tier == 'free') &&
         (!('paid_until' in request.resource.data) || request.resource.data.paid_until == null)
@@ -758,6 +830,7 @@ service cloud.firestore {
           resource.data.createdBy == request.auth.uid ||
           resource.data.ownerId == request.auth.uid ||
           resource.data.captainId == request.auth.uid ||
+          resource.data.leaderId == request.auth.uid ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'members',
             'memberUids',
@@ -766,7 +839,13 @@ service cloud.firestore {
             'updatedAt',
             'weeklyXp',
             'totalXp',
-            'score'
+            'weeklyMcqs',
+            'currentQuestions',
+            'streak',
+            'score',
+            'lastMessageText',
+            'lastMessageAt',
+            'lastMessageSenderName'
           ])
         )
       );
@@ -774,13 +853,80 @@ service cloud.firestore {
         signedIn() && (
           resource.data.createdBy == request.auth.uid ||
           resource.data.ownerId == request.auth.uid ||
-          resource.data.captainId == request.auth.uid
+          resource.data.captainId == request.auth.uid ||
+          resource.data.leaderId == request.auth.uid
         )
       );
 
-      match /{subCol}/{docId} {
-        allow read: if signedIn();
-        allow write: if signedIn() || isAdmin();
+      // Single crew group chat — ONLY members of this crew can read/write; captains & admins can delete
+      match /messages/{msgId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create: if isCrewMemberDoc() &&
+          request.resource.data.senderId == request.auth.uid &&
+          (
+            (
+              (!('gif' in request.resource.data) || request.resource.data.gif == null) &&
+              request.resource.data.text is string &&
+              request.resource.data.text.size() > 0 &&
+              request.resource.data.text.size() <= 2000
+            ) ||
+            (
+              'gif' in request.resource.data &&
+              request.resource.data.gif is map &&
+              (isPlusPlan(request.auth.uid) || isSuperAdmin()) &&
+              request.resource.data.gif.kind in ['make', 'file', 'draw'] &&
+              (!('url' in request.resource.data.gif) || (
+                request.resource.data.gif.url is string &&
+                !request.resource.data.gif.url.matches('^data:.*') &&
+                !request.resource.data.gif.url.matches('^blob:.*')
+              )) &&
+              (!('text' in request.resource.data) || (
+                request.resource.data.text is string &&
+                request.resource.data.text.size() <= 2000
+              ))
+            )
+          );
+        allow update: if false;
+        allow delete: if isCrewCaptainOrAdminDoc();
+      }
+
+      // Per-member read cursor, typing status & lightweight online presence
+      match /readState/{memberUid} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create, update: if isOwner(memberUid) && isCrewMemberDoc();
+        allow delete: if isOwner(memberUid) || isCrewCaptainOrAdminDoc();
+      }
+
+      // Daily nudges (deterministic doc ID `${dayKey}_${toUid}` enforces max 1 nudge per member per day)
+      match /nudges/{nudgeId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create: if isCrewMemberDoc() &&
+          request.resource.data.fromUid == request.auth.uid &&
+          request.resource.data.toUid is string &&
+          request.resource.data.toUid != request.auth.uid &&
+          request.resource.data.dayKey is string;
+        allow update, delete: if isAdmin();
+      }
+
+      // Real crew activity feed
+      match /activity/{actId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create: if isCrewMemberDoc() &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 240;
+        allow update, delete: if isAdmin();
+      }
+
+      // Join requests for `request`-mode crews
+      match /joinRequests/{reqUid} {
+        allow read: if isAdmin() || isOwner(reqUid) || isCrewCaptainOrAdminDoc();
+        allow create: if isOwner(reqUid) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.status == 'pending';
+        allow update: if isCrewCaptainOrAdminDoc();
+        allow delete: if isOwner(reqUid) || isCrewCaptainOrAdminDoc();
       }
     }
 

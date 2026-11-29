@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -26,7 +26,7 @@ const CREW_FEATURES = [
   {
     icon: <Users size={20} strokeWidth={2} />,
     title: 'Collaborative Study Squads',
-    desc: `Room for up to ${MAX_CREW_MEMBERS} students per squad with real-time member rosters, active study status, and shareable QR codes.`,
+    desc: 'Free squads for up to 5 students, or scale up to 10 members with Crew Pass (PKR 499/month) — with real-time rosters, daily streaks, and shareable invite codes.',
   },
   {
     icon: <Trophy size={20} strokeWidth={2} />,
@@ -66,11 +66,11 @@ const CREW_ROLES = [
 const CREW_FAQS = [
   {
     q: 'How many students can be in a single study crew?',
-    a: `Each study crew has a strict limit of ${MAX_CREW_MEMBERS} members. This keeps discussion focused and prevents squad rooms from turning into cluttered broadcast channels.`,
+    a: 'Every student can create a free study crew for up to 5 members. Need more space? Crews with 6 to 10 members are PKR 499/month via Crew Pass.',
   },
   {
     q: 'Does it cost anything to create or join a Crew?',
-    a: 'No. Creating and joining a Study Crew is 100% free for all students on Boardly.',
+    a: 'Creating and joining a crew of up to 5 members is 100% free. Expanding a crew beyond 5 members (up to 10) is PKR 499/month.',
   },
   {
     q: 'How do I join a friend’s existing squad?',
@@ -96,6 +96,12 @@ export function CrewPage() {
 
   const isLoggedIn = Boolean(user);
   const isInCrew = Boolean(profile?.crewId || profile?.isCrewMember);
+
+  useEffect(() => {
+    if (isLoggedIn && isInCrew) {
+      navigate('/dashboard/crew', { replace: true });
+    }
+  }, [isLoggedIn, isInCrew, navigate]);
 
   const handleJoinByCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,8 +159,7 @@ export function CrewPage() {
             className="text-sm sm:text-base leading-relaxed"
             style={{ color: 'var(--cw-muted)' }}
           >
-            Entrance exam prep is tough in isolation. Form a focused squad of up to{' '}
-            {MAX_CREW_MEMBERS} peers, compare step derivations, and turn daily practice into a disciplined team habit.
+            Entrance exam prep is tough in isolation. Form a focused squad of up to 5 peers free (or up to 10 with Crew Pass at PKR 499/mo) and turn daily practice into a disciplined team habit.
           </p>
         </div>
 

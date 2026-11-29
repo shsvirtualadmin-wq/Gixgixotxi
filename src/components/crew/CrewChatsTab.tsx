@@ -1,0 +1,140 @@
+import React from 'react';
+import {
+  formatChatTime,
+  type BoardlyCrew,
+  type CrewChatMessage,
+  type CrewReadState,
+} from '@/services/boardlyCrewService';
+import { CrewPresetAvatar } from './CrewAvatar';
+
+interface CrewChatsTabProps {
+  crew: BoardlyCrew | null;
+  currentUid: string;
+  readStates: Record<string, CrewReadState>;
+  lastMessage: CrewChatMessage | null;
+  unreadCount: number;
+  onOpenChat: () => void;
+  onOpenFind: () => void;
+  onOpenCreate: () => void;
+}
+
+const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+
+export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
+  crew,
+  currentUid,
+  readStates,
+  lastMessage,
+  unreadCount,
+  onOpenChat,
+  onOpenFind,
+  onOpenCreate,
+}) => {
+  if (!crew) {
+    return (
+      <div className="crw-pan">
+        <div className="crw-c crw-in" style={{ '--i': 0 } as React.CSSProperties}>
+          <div className="crw-sh">
+            <h2>Crew group chat</h2>
+          </div>
+          <p className="crw-emp">
+            Join or create a crew to unlock your crew group chat. For private 1-to-1 chats, use Boardly Messages.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 8 }}>
+            <button type="button" className="crw-pb" onClick={onOpenCreate}>
+              Create a crew
+            </button>
+            <button type="button" className="crw-sb" onClick={onOpenFind}>
+              Find a crew
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const nowMs = Date.now();
+  const onlineCount = crew.members.filter(
+    (m) => m.uid === currentUid || (readStates[m.uid] && nowMs - readStates[m.uid].onlineAtMs < ONLINE_WINDOW_MS)
+  ).length;
+
+  const previewText = lastMessage
+    ? `${
+        lastMessage.senderId === currentUid
+          ? 'You'
+          : lastMessage.senderName.split(' ')[0]
+      }: ${lastMessage.gif ? 'GIF' : lastMessage.text}`
+    : crew.lastMessageText
+    ? `${crew.lastMessageSenderName ? `${crew.lastMessageSenderName.split(' ')[0]}: ` : ''}${crew.lastMessageText}`
+    : 'No messages yet';
+
+  const previewTime = lastMessage
+    ? formatChatTime(lastMessage.createdAtMs)
+    : crew.lastMessageAtMs
+    ? formatChatTime(crew.lastMessageAtMs)
+    : '';
+
+  const solo = crew.members.length < 2;
+
+  return (
+    <div className="crw-pan">
+      <div className="crw-c crw-in" style={{ '--i': 0 } as React.CSSProperties}>
+        <div className="crw-sh">
+          <h2>Crew group chat</h2>
+          <span>
+            {crew.members.length} members · {onlineCount} online
+          </span>
+        </div>
+
+        <div className="crw-stk" aria-hidden="true">
+          {crew.members.slice(0, 8).map((m) => (
+            <span key={m.uid} className="crw-stk-item">
+              <CrewPresetAvatar
+                seed={m.uid}
+                avatarKey={m.avatarKey}
+                avatarVariant={m.avatarVariant}
+                size={34}
+              />
+            </span>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="crw-cl"
+          style={{ borderTop: 0 }}
+          onClick={onOpenChat}
+        >
+          <CrewPresetAvatar
+            seed={crew.id}
+            avatarKey={crew.avatarKey}
+            avatarVariant={crew.avatarVariant}
+            size={46}
+          />
+          <span className="crw-cm">
+            <b>{crew.name}</b>
+            <small>{previewText}</small>
+          </span>
+          <span className="crw-ct">
+            {previewTime ? <span>{previewTime}</span> : null}
+            {unreadCount > 0 ? <i className="crw-ub">{unreadCount}</i> : null}
+          </span>
+        </button>
+
+        <p className="crw-note" style={{ margin: '10px 0 0' }}>
+          One chat for the whole crew. Everyone in {crew.name} can read and write here. For private chats, use Boardly Messages.
+        </p>
+      </div>
+
+      {solo ? (
+        <div className="crw-c crw-in" style={{ '--i': 1 } as React.CSSProperties}>
+          <p className="crw-emp">
+            You are the only one here. Share code {crew.code} so your crew can join the chat.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+export default CrewChatsTab;

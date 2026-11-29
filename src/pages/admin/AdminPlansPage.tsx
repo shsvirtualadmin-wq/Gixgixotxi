@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   Zap,
   RefreshCw,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -21,6 +22,12 @@ import {
   type PlansConfigDoc,
 } from '@/lib/planTier';
 import { logAdminAction } from '@/services/adminService';
+import {
+  DEFAULT_CREW_PRICING,
+  fetchCrewPricing,
+  updateCrewPricing,
+  type CrewPricingConfig,
+} from '@/config/crewPricing';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import {
@@ -55,6 +62,13 @@ export function AdminPlansPage() {
 
   const [annualDiscountPct, setAnnualDiscountPct] = useState<string>(
     String(DEFAULT_PLANS_CONFIG.annualDiscountPercent)
+  );
+  const [crewConfig, setCrewConfig] = useState<CrewPricingConfig>(DEFAULT_CREW_PRICING);
+  const [crewFreeLimit, setCrewFreeLimit] = useState<string>(
+    String(DEFAULT_CREW_PRICING.freeMemberLimit)
+  );
+  const [crewLargePricePkr, setCrewLargePricePkr] = useState<string>(
+    String(DEFAULT_CREW_PRICING.largeCrewPricePKR)
   );
 
   const [aishaAnimationsEnabled, setAishaAnimationsEnabled] = useState<boolean>(
@@ -96,6 +110,11 @@ export function AdminPlansPage() {
 
   useEffect(() => {
     void refreshAishaStats();
+    void fetchCrewPricing().then((cfg) => {
+      setCrewConfig(cfg);
+      setCrewFreeLimit(String(cfg.freeMemberLimit));
+      setCrewLargePricePkr(String(cfg.largeCrewPricePKR));
+    });
   }, []);
 
   const handleToggleAishaAnimations = async () => {
@@ -141,6 +160,8 @@ export function AdminPlansPage() {
     const plKob = Math.max(1, Math.round(Number(plusPriceKobans) || 0));
     const plCred = Math.max(1, Math.round(Number(plusCredits) || 0));
     const disc = Math.max(0, Math.min(90, Math.round(Number(annualDiscountPct) || 0)));
+    const crewFree = Math.max(2, Math.min(10, Math.round(Number(crewFreeLimit) || 5)));
+    const crewPrice = Math.max(1, Math.round(Number(crewLargePricePkr) || 499));
 
     return {
       freeCredits: fCred,
@@ -156,6 +177,8 @@ export function AdminPlansPage() {
       plusAnnualKobans: computeAnnualPrice(plKob, disc),
       annualDiscountPct: disc,
       sampleProToPlusDays: computeProToPlusCreditDays(15, pPkr, plPkr),
+      crewFreeLimit: crewFree,
+      crewLargePricePkr: crewPrice,
     };
   }, [
     freeCredits,
@@ -166,6 +189,8 @@ export function AdminPlansPage() {
     plusPriceKobans,
     plusCredits,
     annualDiscountPct,
+    crewFreeLimit,
+    crewLargePricePkr,
   ]);
 
   const warnings = useMemo(() => {
@@ -219,13 +244,18 @@ export function AdminPlansPage() {
     setSaving(true);
     try {
       await savePlansConfig(nextConfig, user?.email || 'superadmin');
+      const updatedCrew = await updateCrewPricing(user?.email || 'superadmin', {
+        freeMemberLimit: parsed.crewFreeLimit,
+        largeCrewPricePKR: parsed.crewLargePricePkr,
+      });
+      setCrewConfig(updatedCrew);
       await logAdminAction(
         user?.email || 'superadmin',
         'update_plans_config',
-        { previous: config, next: nextConfig }
+        { previous: config, next: nextConfig, crewPricing: updatedCrew }
       ).catch(() => {});
       setDirty(false);
-      setNotice('Plan settings saved. Billing, AI Mentor limits, and checkout are now live.');
+      setNotice('Plan & Crew Pass settings saved. Billing, Crew limits, and checkout are now live.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save plan settings.');
     } finally {
@@ -247,6 +277,8 @@ export function AdminPlansPage() {
     setPlusPriceKobans(String(config.plus.priceKobansMonthly));
     setPlusCredits(String(config.plus.aiCreditsPerDay));
     setAnnualDiscountPct(String(config.annualDiscountPercent));
+    setCrewFreeLimit(String(crewConfig.freeMemberLimit));
+    setCrewLargePricePkr(String(crewConfig.largeCrewPricePKR));
     setDirty(false);
     setError(null);
     setNotice(null);
@@ -258,6 +290,8 @@ export function AdminPlansPage() {
     setProPriceKobans(String(DEFAULT_PLANS_CONFIG.pro.priceKobansMonthly));
     setProCredits(String(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay));
     setPlusPricePkr(String(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly));
+    setCrewFreeLimit(String(DEFAULT_CREW_PRICING.freeMemberLimit));
+    setCrewLargePricePkr(String(DEFAULT_CREW_PRICING.largeCrewPricePKR));
     setPlusPriceKobans(String(DEFAULT_PLANS_CONFIG.plus.priceKobansMonthly));
     setPlusCredits(String(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay));
     setAnnualDiscountPct(String(DEFAULT_PLANS_CONFIG.annualDiscountPercent));
@@ -576,6 +610,52 @@ export function AdminPlansPage() {
               .
             </p>
           </div>
+        </GlassCard>
+
+        {/* Crew Pass Pricing (>5 Members up to 10) */}
+        <GlassCard variant="glass" padding="md" className="space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Users size={16} className="text-[#E8353B]" />
+              <h2 className="font-heading font-bold text-sm text-[var(--text)]">
+                Nakama Crew Pass Pricing
+              </h2>
+            </div>
+            <Pill tone="accent">
+              Free ≤{parsed.crewFreeLimit} · PKR {parsed.crewLargePricePkr.toLocaleString()}/mo
+            </Pill>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Free Member Limit (1–10)">
+              <input
+                type="number"
+                min={2}
+                max={10}
+                value={crewFreeLimit}
+                onChange={(e) => {
+                  setCrewFreeLimit(e.target.value);
+                  setDirty(true);
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+              />
+            </Field>
+            <Field label="Large Crew (>5 up to 10 members) PKR / month">
+              <input
+                type="number"
+                min={1}
+                value={crewLargePricePkr}
+                onChange={(e) => {
+                  setCrewLargePricePkr(e.target.value);
+                  setDirty(true);
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+              />
+            </Field>
+          </div>
+          <p className="text-xs text-[var(--muted)]">
+            Synced with the Crew creation flow and the student Plans page (`config/crewPricing`). Crews up to {parsed.crewFreeLimit} members stay free; larger crews up to 10 members cost PKR {parsed.crewLargePricePkr.toLocaleString()}/month.
+          </p>
         </GlassCard>
 
         {/* Aisha Animations Instant Switch + Today's Usage & Cost Control */}

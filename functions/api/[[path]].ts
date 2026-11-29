@@ -9,6 +9,10 @@ import {
 import { getSharedLocalD1Database } from '../_utils/firestoreRestAdmin';
 import { handleAiMentorsRequest, handleCommonsMentorQuestion } from './ai.js';
 import { handlePlusBadgeRequest } from './plus-badge';
+import {
+  handleCrewGifsRequest,
+  handleNakamaApplicationReview,
+} from './crew-ops';
 import { handleAuthApiRequest } from './auth/[[path]]';
 import { onRequest as handlePublicAdsRequest } from './ads/[[path]]';
 import { onRequest as handleAdminAdsRequest } from './admin/ads/[[path]]';
@@ -47,6 +51,25 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
       request,
       env,
       tokenVerifierOverride: context.tokenVerifierOverride,
+    });
+  }
+
+  if (path.startsWith('/api/crew/gifs/') || path.startsWith('/api/crew/media/')) {
+    return handleCrewGifsRequest({
+      request,
+      env: env as any,
+      dbOverride: env.DB as any,
+      tokenVerifierOverride: context.tokenVerifierOverride,
+    });
+  }
+
+  if (path === '/api/admin/nakama-applications/review') {
+    return handleNakamaApplicationReview({
+      request,
+      env: env as any,
+      dbOverride: env.DB as any,
+      tokenVerifierOverride: context.tokenVerifierOverride,
+      adminSdkOverride: context.adminSdkOverride,
     });
   }
 

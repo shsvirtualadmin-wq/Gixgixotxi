@@ -2494,6 +2494,22 @@
       "verified_auth_time": 0,
       "verified_at": 1795865170235,
       "updated_at": 1795865170235
+    },
+    {
+      "user_id": "student-1",
+      "email_hash": "student@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1795934132149,
+      "updated_at": 1795934132149
+    },
+    {
+      "user_id": "plus-user-1",
+      "email_hash": "student@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1795934132166,
+      "updated_at": 1795934132166
     }
   ],
   "user_koban_style": [
@@ -2888,6 +2904,15 @@
       "is_posting_banned": 0,
       "updated_at": 1795865168699,
       "created_at": 1795536694477
+    },
+    {
+      "uid": "applicant-42",
+      "email": "applicant@boardly.cfd",
+      "role": "captain",
+      "custom_role": "1795934264133",
+      "is_posting_banned": 0,
+      "updated_at": 1795934264136,
+      "created_at": 1795934201627
     }
   ],
   "passkeys": [],
@@ -2903,6 +2928,19 @@
       "location_hint": "",
       "created_at": 1795892491310,
       "last_seen_at": 1795893091460,
+      "revoked_at": null
+    },
+    {
+      "id": "sess_1795933192834_c6b1c038a07e",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "device_label": "Chrome on Windows",
+      "browser": "Chrome",
+      "os": "Windows",
+      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+      "ip_hash": "72984f40f1ca3d1c38e416f43d7ce0c6fed4ae27f15af5fc8ccc2b723065f001",
+      "location_hint": "",
+      "created_at": 1795933192834,
+      "last_seen_at": 1795933192834,
       "revoked_at": null
     }
   ],
@@ -3775,6 +3813,17 @@
       "created_at": 1795892491921,
       "last_used_at": 1795892491921,
       "expires_at": 1798484491921,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_P0CDzcaEOC1x9RuP",
+      "user_id": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
+      "token_hash": "30866d09a8423ab8682cde1fa929577b9373f836cfe55546e35dc376cdb332ce",
+      "email": "shsvirtualadmin@gmail.com",
+      "device_label": "Chrome on Windows",
+      "created_at": 1795933193502,
+      "last_used_at": 1795933193502,
+      "expires_at": 1798525193502,
       "revoked_at": null
     }
   ]
