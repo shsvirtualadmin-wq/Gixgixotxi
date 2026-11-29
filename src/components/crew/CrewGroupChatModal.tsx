@@ -9,6 +9,7 @@ import { UnifiedChatRoom, type UnifiedChatMessage } from '@/components/chat/v2/U
 import { ChatIcon } from '@/components/chat/v2/ChatIcons';
 import { compressImageToDataUrl, formatFileSize } from '@/components/chat/v2/chatSettingsStore';
 import type { ChatMessageMedia } from '@/services/userStickersService';
+import { formatChatPreview, sanitizeMediaCaption } from '@/utils/chatMediaPreview';
 
 const CREW_ONLINE_WINDOW_MS = 5 * 60 * 1000;
 const CREW_TYPING_WINDOW_MS = 8 * 1000;
@@ -32,7 +33,8 @@ interface CrewGroupChatModalProps {
   ) => Promise<void>;
   onSendMedia: (
     media: ChatMessageMedia,
-    replyTo?: { id: string; text: string; senderName?: string } | null
+    replyTo?: { id: string; text: string; senderName?: string } | null,
+    caption?: string
   ) => Promise<void>;
   onTypingChange: (typing: boolean) => void;
   onDeleteMessage: (msgId: string) => Promise<void>;
@@ -198,7 +200,7 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
         replyTo: m.replyTo
           ? {
               id: m.replyTo.id,
-              text: m.replyTo.text,
+              text: formatChatPreview({ text: m.replyTo.text }),
               senderName: m.replyTo.senderName,
               senderIsMe: false,
             }
@@ -216,14 +218,18 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
   }, [messages, currentUid, maxOtherReadMs, crew.members.length]);
 
   const handlePhotoSelected = useCallback(
-    async (file: File) => {
+    async (file: File, caption?: string) => {
       try {
         const dataUrl = await compressImageToDataUrl(file);
-        await onSendMedia({
-          kind: 'image',
-          url: dataUrl,
-          name: file.name,
-        });
+        const cleanCaption = sanitizeMediaCaption(caption, 'image');
+        await onSendMedia(
+          {
+            kind: 'image',
+            url: dataUrl,
+          },
+          null,
+          cleanCaption
+        );
       } catch {
         onToast?.('Could not attach photo');
       }

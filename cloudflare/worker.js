@@ -1592,20 +1592,6 @@ export default {
       if (scheduleMatch && method === 'POST') {
         const testId = decodeURIComponent(scheduleMatch[1]);
         const user = await authenticateRequest(request, env, true);
-        if (!user.isSuperAdmin) {
-          const bodyCheck = await request.clone().json().catch(() => ({}));
-          const requiredPerm = bodyCheck?.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
-          return jsonResponse(
-            request,
-            env,
-            {
-              error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
-              code: 'PERMISSION_DENIED',
-              permission: requiredPerm,
-            },
-            403
-          );
-        }
         await ensureCertificateD1Tables(db);
         const existing = await db
           .prepare(
@@ -1623,6 +1609,21 @@ export default {
           .first();
         if (!existing) {
           return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
+        }
+        const isOwnerCaptain = Boolean(existing.captainUid && existing.captainUid === user.uid);
+        if (!user.isSuperAdmin && !user.isAdminOrAbove && !isOwnerCaptain) {
+          const bodyCheck = await request.clone().json().catch(() => ({}));
+          const requiredPerm = bodyCheck?.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
+          return jsonResponse(
+            request,
+            env,
+            {
+              error: `Permission denied: ${requiredPerm} or test ownership is required to change a Grand Line test schedule or status.`,
+              code: 'PERMISSION_DENIED',
+              permission: requiredPerm,
+            },
+            403
+          );
         }
 
         const body = await request.json().catch(() => ({}));
@@ -3259,7 +3260,8 @@ export default {
           const { results: membershipsByUid } = await db
             .prepare(
               `SELECT crew_id FROM crew_members
-               WHERE user_uid = ?1 AND (status = 'active' OR status IS NULL OR status = '')
+               WHERE user_uid = ?1
+                 AND LOWER(COALESCE(status, '')) IN ('', 'active', 'approved', 'accepted')
                ORDER BY joined_at DESC LIMIT 10`
             )
             .bind(user.uid)
@@ -3287,7 +3289,8 @@ export default {
             const { results: membershipsByEmail } = await db
               .prepare(
                 `SELECT crew_id FROM crew_members
-                 WHERE LOWER(user_email) = ?1 AND (status = 'active' OR status IS NULL OR status = '')
+                 WHERE LOWER(user_email) = ?1
+                   AND LOWER(COALESCE(status, '')) IN ('', 'active', 'approved', 'accepted')
                  ORDER BY joined_at DESC LIMIT 10`
               )
               .bind(normalizedEmail)
@@ -3314,6 +3317,171 @@ export default {
 
         const realMembers = (members || []).filter((m) => !isHealthcheckMemberRow(m));
         return jsonResponse(request, env, { crew, members: realMembers });
+      }
+
+      // ── Najama Captain Monthly Grants (Server-enforced 5,000 Kobans/month cap) ──
+      if (path === '/api/captain/grants' && method === 'GET') {
+        const user = await authenticateRequest(request, env, true);
+        const CAPTAIN_MONTHLY_GRANT_CAP = 5000;
+        await db.prepare(`CREATE TABLE IF NOT EXISTS captain_grants (
+          id TEXT PRIMARY KEY,
+          captain_uid TEXT NOT NULL,
+          captain_name TEXT DEFAULT '',
+          captain_email TEXT DEFAULT '',
+          month_key TEXT NOT NULL,
+          month_label TEXT NOT NULL,
+          amount INTEGER NOT NULL,
+          status TEXT DEFAULT 'approved',
+          approved_by TEXT DEFAULT '',
+          approved_by_uid TEXT DEFAULT '',
+          note TEXT DEFAULT '',
+          created_at INTEGER NOT NULL
+        )`).run();
+
+        const reqUid = String(url.searchParams.get('captainUid') || '').trim();
+        const targetUid = reqUid && user.isAdminOrAbove ? reqUid : user.uid;
+        const pktNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
+        const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        const reqMonth = String(url.searchParams.get('monthKey') || '').trim();
+        let monthKey = `${pktNow.getUTCFullYear()}-${String(pktNow.getUTCMonth() + 1).padStart(2, '0')}`;
+        let monthLabel = `${monthNames[pktNow.getUTCMonth()]} ${pktNow.getUTCFullYear()}`;
+        if (/^\d{4}-\d{2}$/.test(reqMonth)) {
+          const [yStr, mStr] = reqMonth.split('-');
+          monthKey = reqMonth;
+          monthLabel = `${monthNames[Math.max(0, Math.min(11, Number(mStr) - 1))]} ${yStr}`;
+        }
+
+        const { results: rows } = await db
+          .prepare(
+            `SELECT id, captain_uid AS captainUid, captain_name AS captainName, captain_email AS captainEmail,
+                    month_key AS monthKey, month_label AS monthLabel, amount, status,
+                    approved_by AS approvedBy, approved_by_uid AS approvedByUid, note, created_at AS createdAt
+             FROM captain_grants WHERE captain_uid = ?1 ORDER BY created_at DESC LIMIT 100`
+          )
+          .bind(targetUid)
+          .all();
+
+        const history = rows || [];
+        const usedAmount = history
+          .filter((g) => g.monthKey === monthKey && (g.status || 'approved') === 'approved')
+          .reduce((sum, g) => sum + Math.max(0, Math.floor(Number(g.amount) || 0)), 0);
+
+        return jsonResponse(request, env, {
+          ok: true,
+          captainUid: targetUid,
+          monthKey,
+          monthLabel,
+          monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+          usedAmount,
+          remainingAmount: Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - usedAmount),
+          history,
+        });
+      }
+
+      if (path === '/api/admin/captain/grants/approve' && method === 'POST') {
+        const user = await authenticateRequest(request, env, true);
+        if (!user.isAdminOrAbove) {
+          return errorResponse(request, env, 'Admin permission required to approve Captain grants.', 'PERMISSION_DENIED', 403);
+        }
+        const CAPTAIN_MONTHLY_GRANT_CAP = 5000;
+        await db.prepare(`CREATE TABLE IF NOT EXISTS captain_grants (
+          id TEXT PRIMARY KEY,
+          captain_uid TEXT NOT NULL,
+          captain_name TEXT DEFAULT '',
+          captain_email TEXT DEFAULT '',
+          month_key TEXT NOT NULL,
+          month_label TEXT NOT NULL,
+          amount INTEGER NOT NULL,
+          status TEXT DEFAULT 'approved',
+          approved_by TEXT DEFAULT '',
+          approved_by_uid TEXT DEFAULT '',
+          note TEXT DEFAULT '',
+          created_at INTEGER NOT NULL
+        )`).run();
+
+        const body = await request.json().catch(() => ({}));
+        const captainUid = cleanStr(body.captainUid, 128);
+        if (!captainUid) {
+          return errorResponse(request, env, 'captainUid is required.', 'INVALID_CAPTAIN', 400);
+        }
+        const amount = Math.floor(Number(body.amount ?? CAPTAIN_MONTHLY_GRANT_CAP));
+        if (!Number.isFinite(amount) || amount < 1 || amount > CAPTAIN_MONTHLY_GRANT_CAP) {
+          return errorResponse(request, env, `Grant amount must be between 1 and ${CAPTAIN_MONTHLY_GRANT_CAP} Kobans.`, 'INVALID_AMOUNT', 400);
+        }
+
+        const pktNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
+        const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+        const reqMonth = cleanStr(body.monthKey, 16, '');
+        let monthKey = `${pktNow.getUTCFullYear()}-${String(pktNow.getUTCMonth() + 1).padStart(2, '0')}`;
+        let monthLabel = `${monthNames[pktNow.getUTCMonth()]} ${pktNow.getUTCFullYear()}`;
+        if (/^\d{4}-\d{2}$/.test(reqMonth)) {
+          const [yStr, mStr] = reqMonth.split('-');
+          monthKey = reqMonth;
+          monthLabel = `${monthNames[Math.max(0, Math.min(11, Number(mStr) - 1))]} ${yStr}`;
+        }
+
+        const sumRow = await db
+          .prepare(
+            `SELECT COALESCE(SUM(amount), 0) AS total
+             FROM captain_grants
+             WHERE captain_uid = ?1 AND month_key = ?2 AND COALESCE(status, 'approved') = 'approved'`
+          )
+          .bind(captainUid, monthKey)
+          .first();
+        const usedAmount = Math.max(0, Math.floor(Number(sumRow?.total || 0)));
+        if (usedAmount + amount > CAPTAIN_MONTHLY_GRANT_CAP) {
+          const remainingAmount = Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - usedAmount);
+          return jsonResponse(
+            request,
+            env,
+            {
+              error: `Monthly grant cap exceeded: Captain already received ${usedAmount.toLocaleString()} / ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} Kobans for ${monthLabel} (remaining: ${remainingAmount.toLocaleString()}).`,
+              code: 'MONTHLY_CAP_EXCEEDED',
+              monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+              usedAmount,
+              remainingAmount,
+            },
+            400
+          );
+        }
+
+        const nowMs = Date.now();
+        const id = `cap_grant_${captainUid}_${monthKey}_${nowMs}`;
+        const captainName = cleanStr(body.captainName, 120, 'Captain');
+        const captainEmail = cleanStr(body.captainEmail, 160, '');
+        const note = cleanStr(body.note, 300, `Najama Captain monthly grant (${monthLabel})`);
+        const approvedBy = String(user.email || user.uid);
+
+        await db
+          .prepare(
+            `INSERT INTO captain_grants
+             (id, captain_uid, captain_name, captain_email, month_key, month_label, amount, status, approved_by, approved_by_uid, note, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'approved', ?8, ?9, ?10, ?11)`
+          )
+          .bind(id, captainUid, captainName, captainEmail, monthKey, monthLabel, amount, approvedBy, user.uid, note, nowMs)
+          .run();
+
+        const { results: history } = await db
+          .prepare(
+            `SELECT id, captain_uid AS captainUid, captain_name AS captainName, captain_email AS captainEmail,
+                    month_key AS monthKey, month_label AS monthLabel, amount, status,
+                    approved_by AS approvedBy, approved_by_uid AS approvedByUid, note, created_at AS createdAt
+             FROM captain_grants WHERE captain_uid = ?1 ORDER BY created_at DESC LIMIT 100`
+          )
+          .bind(captainUid)
+          .all();
+
+        const nextUsed = usedAmount + amount;
+        return jsonResponse(request, env, {
+          ok: true,
+          grant: { id, captainUid, captainName, captainEmail, monthKey, monthLabel, amount, status: 'approved', approvedBy, approvedByUid: user.uid, note, createdAt: nowMs },
+          monthKey,
+          monthLabel,
+          monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+          usedAmount: nextUsed,
+          remainingAmount: Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - nextUsed),
+          history: history || [],
+        });
       }
 
       if (path === '/api/crews' && method === 'POST') {

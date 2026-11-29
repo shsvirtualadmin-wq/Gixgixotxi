@@ -10,7 +10,7 @@ import { useChatUserProfiles } from '@/hooks/useChatUserProfiles';
 import {
   CHAT_MESSAGES_PAGE_SIZE,
   checkChatPermission,
-  clearConversationUnreadCount,
+  markConversationRead,
   deleteMessage,
   getCachedChatPermission,
   getCachedConversationMessages,
@@ -37,6 +37,11 @@ import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { PlusUpgradeSheet } from '@/components/crew/PlusUpgradeSheet';
 import { ChatIcon } from './ChatIcons';
 import { ChatInfoView } from './ChatInfoView';
+import {
+  formatChatPreview,
+  sanitizeMediaCaption,
+  type MediaPreviewKind,
+} from '@/utils/chatMediaPreview';
 import {
   CallingOverlay,
   ChatSheets,
@@ -334,7 +339,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       }
     ).catch(() => {});
 
-    void clearConversationUnreadCount(convId, currentUid).catch(() => {});
+    void markConversationRead(convId, currentUid, partner.uid);
   }, [
     currentUid,
     partner.uid,
@@ -390,8 +395,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         });
 
         seedConversationMessagesCache(convId, liveMsgs);
-        if (liveMsgs.some((m) => m.senderId !== currentUid)) {
-          void clearConversationUnreadCount(convId, currentUid).catch(() => {});
+        if (
+          (typeof document === 'undefined' || document.visibilityState === 'visible') &&
+          liveMsgs.some((m) => m.senderId !== currentUid)
+        ) {
+          void markConversationRead(convId, currentUid, partner.uid);
         }
       },
       () => {
@@ -399,8 +407,21 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       }
     );
 
-    return () => unsub();
-  }, [convId, currentUid]);
+    const handleMarkReadOnFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      void markConversationRead(convId, currentUid, partner.uid);
+    };
+    window.addEventListener('focus', handleMarkReadOnFocus);
+    document.addEventListener('visibilitychange', handleMarkReadOnFocus);
+
+    return () => {
+      unsub();
+      window.removeEventListener('focus', handleMarkReadOnFocus);
+      document.removeEventListener('visibilitychange', handleMarkReadOnFocus);
+    };
+  }, [convId, currentUid, partner.uid]);
 
   // Disappearing message sweeper
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -588,9 +609,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
       }
     ) => {
-      const clean = rawText.trim();
+      const rawClean = rawText.trim();
       const media = opts?.media || null;
-      if ((!clean && !media) || !currentUid || !convId) return;
+      const mediaKind = (media?.kind || opts?.localMedia?.kind || null) as MediaPreviewKind | null;
+      const cleanCaption = mediaKind
+        ? sanitizeMediaCaption(rawClean, mediaKind)
+        : rawClean;
+      if (!cleanCaption && !media && !opts?.localMedia) return;
+      if (!currentUid || !convId) return;
       if (settings.blocked) {
         showToast('Unblock this account to send messages');
         return;
@@ -598,15 +624,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
       const nowMs = Date.now();
       const tempId = `opt_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
-      const fallbackText =
-        clean ||
-        (media?.kind === 'sticker'
-          ? 'Sticker'
-          : media?.kind === 'gif'
-          ? 'GIF'
-          : media?.kind === 'image'
-          ? '📷 Photo'
-          : '');
+      const sanitizedReply = opts?.replyTo
+        ? {
+            ...opts.replyTo,
+            text: formatChatPreview({ text: opts.replyTo.text }),
+          }
+        : null;
 
       const optMsg: DirectMessage = {
         id: tempId,
@@ -614,9 +637,9 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         senderId: currentUid,
         recipientId: partner.uid,
         senderName: buildSenderMeta().displayName,
-        text: fallbackText,
+        text: cleanCaption,
         media,
-        replyTo: opts?.replyTo || null,
+        replyTo: sanitizedReply,
         createdAt: null,
         createdAtMs: nowMs,
         deliveryStatus: 'sending',
@@ -654,23 +677,23 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           convId,
           currentUid,
           partner.uid,
-          fallbackText,
+          cleanCaption,
           buildSenderMeta(),
           {
             media,
-            replyTo: opts?.replyTo || null,
+            replyTo: sanitizedReply,
           }
         );
 
-        if (opts?.replyTo || opts?.localMedia || settings.disappearingMs > 0) {
+        if (sanitizedReply || opts?.localMedia || settings.disappearingMs > 0) {
           patchMeta((prev) => {
             const nextReplies = { ...prev.replies };
             const nextMedia = { ...prev.mediaByMsgId };
             const nextExp = { ...prev.expiresAt };
-            if (opts?.replyTo) {
+            if (sanitizedReply) {
               nextReplies[realId] = {
-                text: opts.replyTo.text,
-                senderIsMe: Boolean(opts.replyTo.senderIsMe),
+                text: sanitizedReply.text,
+                senderIsMe: Boolean(sanitizedReply.senderIsMe),
               };
               delete nextReplies[tempId];
             }
@@ -714,14 +737,18 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   );
 
   const handlePhotoFile = useCallback(
-    async (file: File) => {
+    async (file: File, caption?: string) => {
       try {
         const dataUrl = await compressImageToDataUrl(file);
-        await dispatchMessage(`📷 Photo · ${file.name}`, {
+        const cleanCaption = sanitizeMediaCaption(caption, 'image');
+        await dispatchMessage(cleanCaption, {
+          media: {
+            kind: 'image',
+            url: dataUrl,
+          },
           localMedia: {
             kind: 'image',
             url: dataUrl,
-            name: file.name,
             sizeBytes: file.size,
           },
         });
@@ -748,9 +775,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   );
 
   const handleVoiceSend = useCallback(
-    async (elapsedSec: number) => {
-      const formatted = `0:${String(elapsedSec).padStart(2, '0')}`;
-      await dispatchMessage(`🎤 Voice message · ${formatted}`);
+    async (_elapsedSec: number) => {
+      await dispatchMessage('🎤 Voice message');
     },
     [dispatchMessage]
   );
@@ -829,7 +855,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     if (requestBusy || !currentUid) return;
     setRequestBusy(true);
     try {
-      await sendChatRequest(
+      const sent = await sendChatRequest(
         currentUid,
         partner.uid,
         buildSenderMeta(),
@@ -846,7 +872,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       seedChatPermissionCache(currentUid, partner.uid, refreshed);
       setPermission(refreshed);
       onPermissionChange?.();
-      showToast('Chat request sent');
+      showToast(
+        sent.status === 'auto_accepted' || sent.status === 'already_allowed'
+          ? 'Chat unlocked'
+          : 'Chat request sent'
+      );
     } catch (err: any) {
       showToast(err?.message || 'Could not send request');
     } finally {

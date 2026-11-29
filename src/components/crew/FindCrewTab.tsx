@@ -69,22 +69,36 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
 
   return (
     <div className="crw-pan">
-      {/* 1. Nakama Captain Application Card */}
+      {/* 1. Najama Captain Application Card (separate from crew ownership) */}
       <div className="crw-c crw-nkc crw-in" style={{ '--i': 0 } as React.CSSProperties}>
         {isSystemCaptain || nakamaApp?.status === 'approved' ? (
           <>
             <div className="crw-mx">
               <b>
-                Nakama Captain <span className="crw-rl">Active</span>
+                Najama Captain <span className="crw-rl">Approved</span>
               </b>
-              <small>You hold the official Captain role on Boardly.</small>
+              <small>Create live quizzes in Grand Line and earn up to 5000 kobans per month.</small>
             </div>
+            <a
+              href="/dashboard/captain"
+              className="crw-pb"
+              style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+            >
+              Captain Panel
+            </a>
           </>
         ) : nakamaApp?.status === 'pending' ? (
           <>
             <div className="crw-mx">
-              <b>Application under review</b>
-              <small>{nakamaApp.track} · an admin will review it soon.</small>
+              <b>
+                Najama Captain <span className="crw-rl">Pending</span>
+              </b>
+              <small>
+                {[nakamaApp.subjects, nakamaApp.classLevel || nakamaApp.track]
+                  .filter(Boolean)
+                  .join(' · ')}{' '}
+                — an admin will review your application soon.
+              </small>
             </div>
             <button
               type="button"
@@ -105,17 +119,22 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
         ) : (
           <>
             <div className="crw-mx">
-              <b>Become a Nakama Captain</b>
+              <b>
+                Become a Najama Captain
+                {nakamaApp?.status === 'rejected' ? (
+                  <span className="crw-rl" style={{ marginLeft: 6 }}>Rejected</span>
+                ) : null}
+              </b>
               <small>
                 {nakamaApp?.status === 'rejected'
                   ? `Previous application not selected${
                       nakamaApp.rejectionReason ? `: ${nakamaApp.rejectionReason}` : '.'
                     } You can re-apply anytime.`
-                  : 'Lead a crew and climb the national board.'}
+                  : 'Become a Najama Captain: create live quizzes and earn up to 5000 kobans per month.'}
               </small>
             </div>
             <button type="button" className="crw-pb" onClick={onOpenApplyCaptain}>
-              Apply as Nakama Captain
+              Apply as Najama Captain
             </button>
           </>
         )}

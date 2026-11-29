@@ -6,16 +6,11 @@ import { useWallet } from '@/hooks/useWallet';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { useChatUserProfiles, type ChatUserSeed } from '@/hooks/useChatUserProfiles';
 import {
-  clearConversationUnreadCount,
-  getCachedIncomingChatRequests,
-  getCachedUserConversations,
+  markConversationRead,
   respondToChatRequest,
-  subscribeIncomingChatRequests,
-  subscribeOutgoingChatRequests,
-  subscribeUserConversations,
   type ChatRequest,
-  type Conversation,
 } from '@/services/chatService';
+import { useUnreadMessagesState } from '@/hooks/useUnreadMessagesCount';
 import { getFollowingIds, getUsersByIds } from '@/services/followService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
@@ -30,6 +25,7 @@ import {
   isChatMuted,
   subscribeChatSettingsChange,
 } from './chatSettingsStore';
+import { formatChatPreview } from '@/utils/chatMediaPreview';
 
 export interface MessagesHomeViewProps {
   initialTab?: 'chat' | 'requests';
@@ -54,18 +50,24 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
   const { wallet } = useWallet();
   const currentUid = user?.uid || '';
 
+  const {
+    conversations,
+    incomingRequests,
+    outgoingRequests,
+    incomingRequestsError,
+    outgoingRequestsError,
+    incomingRequestsCount,
+    requestsLoading,
+    unreadByConversationId,
+    refreshRequests,
+  } = useUnreadMessagesState();
+
   const [activeTab, setActiveTab] = useState<'chat' | 'requests'>(
     initialRequestId ? 'requests' : initialTab
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [conversations, setConversations] = useState<Conversation[]>(
-    () => getCachedUserConversations(currentUid) || []
-  );
-  const [incomingRequests, setIncomingRequests] = useState<ChatRequest[]>(
-    () => getCachedIncomingChatRequests(currentUid) || []
-  );
-  const [outgoingRequests, setOutgoingRequests] = useState<ChatRequest[]>([]);
   const [respondingReqId, setRespondingReqId] = useState<string | null>(null);
+  const [retryingRequests, setRetryingRequests] = useState(false);
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   // Active opened conversation
@@ -113,24 +115,12 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
     }
   }, [initialPartner, initialConversationId]);
 
-  // Subscribe to real Firestore conversations & requests
+  // Refresh chat requests when switching to the Requests tab
   useEffect(() => {
-    if (!currentUid) return;
-    const unsubConvs = subscribeUserConversations(currentUid, (list) => {
-      setConversations(list);
-    });
-    const unsubIn = subscribeIncomingChatRequests(currentUid, (list) => {
-      setIncomingRequests(list);
-    });
-    const unsubOut = subscribeOutgoingChatRequests(currentUid, (list) => {
-      setOutgoingRequests(list);
-    });
-    return () => {
-      unsubConvs();
-      unsubIn();
-      unsubOut();
-    };
-  }, [currentUid]);
+    if (activeTab === 'requests' && currentUid) {
+      void refreshRequests();
+    }
+  }, [activeTab, currentUid, refreshRequests]);
 
   // If deep-linked via conversationId without explicit partner object, resolve partner from conversations
   useEffect(() => {
@@ -240,12 +230,16 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         const displayName = settings.nick.trim() || rawName;
         const username = liveProf?.username || null;
         const photoURL = liveProf?.photoURL || details?.photoURL || null;
-        const unread = Math.max(0, Number(conv.unreadCounts?.[currentUid] || 0));
+        const unread = Math.max(0, Number(unreadByConversationId[conv.id] || 0));
         const rawPreview = conv.lastMessageText || conv.lastMessage || '';
         const isLastFromMe =
           (conv.lastMessageSenderId || conv.lastSenderId) === currentUid;
         const preview = rawPreview
-          ? `${isLastFromMe ? 'You: ' : ''}${rawPreview}`
+          ? formatChatPreview({
+              text: rawPreview,
+              isOwn: isLastFromMe,
+              fallback: 'Tap to start chatting',
+            })
           : 'Tap to start chatting';
         const timeLabel = formatListTimestamp(
           conv.lastMessageAtMs,
@@ -269,7 +263,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [conversations, currentUid, resolvedProfiles, settingsVersion]);
+  }, [conversations, currentUid, resolvedProfiles, settingsVersion, unreadByConversationId]);
 
   // Live filtered conversations
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -336,8 +330,8 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
   }, [measureTabDot]);
 
   const openConversation = (item: (typeof enrichedConversations)[number]) => {
-    if (item.unread > 0 && currentUid) {
-      void clearConversationUnreadCount(item.conv.id, currentUid).catch(() => {});
+    if (currentUid) {
+      void markConversationRead(item.conv.id, currentUid, item.partnerUid);
     }
     setActivePartner({
       uid: item.partnerUid,
@@ -473,7 +467,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
             onClick={() => setActiveTab('requests')}
           >
             Requests
-            <i>{pendingIncoming.length}</i>
+            <i>{incomingRequestsError ? '!' : requestsLoading ? '…' : incomingRequestsCount}</i>
           </button>
         </div>
 
@@ -570,7 +564,31 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
           ) : (
             <>
               <div className="msg-h2">Received requests</div>
-              {pendingIncoming.length === 0 ? (
+              {incomingRequestsError ? (
+                <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
+                  <span className="msg-emp-ic">
+                    <ChatIcon name="inbox" size={22} />
+                  </span>
+                  <b>Could not load chat requests</b>
+                  <p>{incomingRequestsError}</p>
+                  <button
+                    type="button"
+                    className="msg-emp-cta"
+                    disabled={retryingRequests}
+                    onClick={() => {
+                      setRetryingRequests(true);
+                      void refreshRequests().finally(() => setRetryingRequests(false));
+                    }}
+                  >
+                    {retryingRequests ? 'Retrying…' : 'Retry'}
+                  </button>
+                </div>
+              ) : requestsLoading && pendingIncoming.length === 0 ? (
+                <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
+                  <b>Loading chat requests…</b>
+                  <p>Checking for incoming message requests.</p>
+                </div>
+              ) : pendingIncoming.length === 0 ? (
                 <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
                   <span className="msg-emp-ic">
                     <ChatIcon name="inbox" size={22} />
@@ -649,7 +667,23 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
               )}
 
               <div className="msg-h2">Sent requests</div>
-              {visibleOutgoing.length === 0 ? (
+              {outgoingRequestsError ? (
+                <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
+                  <b>Could not load sent requests</b>
+                  <p>{outgoingRequestsError}</p>
+                  <button
+                    type="button"
+                    className="msg-emp-cta"
+                    disabled={retryingRequests}
+                    onClick={() => {
+                      setRetryingRequests(true);
+                      void refreshRequests().finally(() => setRetryingRequests(false));
+                    }}
+                  >
+                    {retryingRequests ? 'Retrying…' : 'Retry'}
+                  </button>
+                </div>
+              ) : visibleOutgoing.length === 0 ? (
                 <p className="msg-sub">Nothing sent yet.</p>
               ) : (
                 <section className="msg-c msg-lst" style={{ marginTop: 8 }}>

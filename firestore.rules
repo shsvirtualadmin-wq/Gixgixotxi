@@ -503,25 +503,23 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Nakama Captain applications (one open application per user; admin approval changes role server-side)
+    // Najama Captain applications (one open application per user; admin approval changes role server-side)
     match /nakamaApplications/{uid} {
       allow read: if isAdmin() || isOwner(uid);
       allow create: if isOwner(uid) &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.status == 'pending' &&
-        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
         request.resource.data.pitch is string &&
-        request.resource.data.pitch.size() >= 20 &&
-        request.resource.data.pitch.size() <= 240;
+        request.resource.data.pitch.size() >= 10 &&
+        request.resource.data.pitch.size() <= 600;
       allow update: if isAdmin() || (
         isOwner(uid) &&
         resource.data.status in ['rejected', 'withdrawn'] &&
         request.resource.data.uid == request.auth.uid &&
         request.resource.data.status == 'pending' &&
-        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
         request.resource.data.pitch is string &&
-        request.resource.data.pitch.size() >= 20 &&
-        request.resource.data.pitch.size() <= 240
+        request.resource.data.pitch.size() >= 10 &&
+        request.resource.data.pitch.size() <= 600
       );
       allow delete: if isAdmin() || (isOwner(uid) && resource.data.status == 'pending');
     }
@@ -796,6 +794,8 @@ service cloud.firestore {
           ('memberUids' in crewData && crewData.memberUids is list && request.auth.uid in crewData.memberUids) ||
           crewData.leaderId == request.auth.uid ||
           crewData.captainId == request.auth.uid ||
+          crewData.captainUid == request.auth.uid ||
+          crewData.ownerId == request.auth.uid ||
           crewData.createdBy == request.auth.uid
         );
       }
@@ -806,6 +806,7 @@ service cloud.firestore {
           signedIn() && (
             crewData.leaderId == request.auth.uid ||
             crewData.captainId == request.auth.uid ||
+            crewData.captainUid == request.auth.uid ||
             crewData.createdBy == request.auth.uid ||
             crewData.ownerId == request.auth.uid
           )
@@ -938,8 +939,8 @@ service cloud.firestore {
 
       // Per-member read cursor, typing status & lightweight online presence
       match /readState/{memberUid} {
-        allow read: if isAdmin() || isCrewMemberDoc();
-        allow create, update: if isOwner(memberUid) && isCrewMemberDoc();
+        allow read: if isAdmin() || isCrewMemberDoc() || isOwner(memberUid);
+        allow create, update: if isOwner(memberUid);
         allow delete: if isOwner(memberUid) || isCrewCaptainOrAdminDoc();
       }
 
@@ -1121,7 +1122,10 @@ service cloud.firestore {
           signedIn() &&
           request.resource.data.senderId == request.auth.uid &&
           request.resource.data.text is string &&
-          request.resource.data.text.size() > 0 &&
+          (
+            request.resource.data.text.size() > 0 ||
+            ('media' in request.resource.data && request.resource.data.media is map)
+          ) &&
           request.resource.data.text.size() <= 2000 && (
             conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
             conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
@@ -1133,8 +1137,17 @@ service cloud.firestore {
         );
         allow update: if isAdmin() || (
           signedIn() &&
-          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
+          (
+            resource.data.senderId == request.auth.uid ||
+            resource.data.recipientId == request.auth.uid ||
+            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
+            (
+              exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+              request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+            )
+          ) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'readAtMs', 'updatedAt'])
         );
         allow delete: if isSuperAdmin() || (
           signedIn() && resource.data.senderId == request.auth.uid
@@ -1193,13 +1206,25 @@ service cloud.firestore {
           signedIn() &&
           request.resource.data.senderId == request.auth.uid &&
           request.resource.data.text is string &&
-          request.resource.data.text.size() > 0 &&
+          (
+            request.resource.data.text.size() > 0 ||
+            ('media' in request.resource.data && request.resource.data.media is map)
+          ) &&
           request.resource.data.text.size() <= 2000
         );
         allow update: if isAdmin() || (
           signedIn() &&
-          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
+          (
+            resource.data.senderId == request.auth.uid ||
+            resource.data.recipientId == request.auth.uid ||
+            chatId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            chatId.matches('^conv_.*_' + request.auth.uid + '$') ||
+            (
+              exists(/databases/$(database)/documents/chats/$(chatId)) &&
+              request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+            )
+          ) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'readAtMs', 'updatedAt'])
         );
         allow delete: if isSuperAdmin();
       }
@@ -1230,13 +1255,18 @@ service cloud.firestore {
         signedIn() &&
         request.resource.data.fromUid == request.auth.uid &&
         request.resource.data.toUid is string &&
-        request.resource.data.toUid != request.auth.uid
+        request.resource.data.toUid.size() > 0 &&
+        request.resource.data.toUid != request.auth.uid &&
+        request.resource.data.status == 'pending'
       );
       allow update: if isAdmin() || (
         signedIn() &&
-        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid) &&
         request.resource.data.fromUid == resource.data.fromUid &&
-        request.resource.data.toUid == resource.data.toUid
+        request.resource.data.toUid == resource.data.toUid &&
+        (
+          (resource.data.toUid == request.auth.uid && request.resource.data.status in ['accepted', 'declined']) ||
+          (resource.data.fromUid == request.auth.uid && request.resource.data.status == 'pending')
+        )
       );
       allow delete: if isAdmin() || (
         signedIn() && (

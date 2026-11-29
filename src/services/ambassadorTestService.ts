@@ -481,6 +481,9 @@ export async function createAmbassadorTest(params: {
   status?: 'draft' | 'published' | 'unpublished';
   isPublic?: boolean;
   certificateThemeId?: string | null;
+  startAt?: number | null;
+  endAt?: number | null;
+  statusMode?: GrandLineStatusMode;
 }): Promise<string> {
   const visibility =
     params.visibility || (params.isPublic === false ? 'private' : 'public');
@@ -502,6 +505,9 @@ export async function createAmbassadorTest(params: {
         params.durationMinutes || Math.max(10, Math.round(formattedQuestions.length * 1.5)),
       questions: formattedQuestions,
       certificateThemeId: params.certificateThemeId ?? null,
+      ...(params.startAt !== undefined ? { startAt: params.startAt } : {}),
+      ...(params.endAt !== undefined ? { endAt: params.endAt } : {}),
+      ...(params.statusMode !== undefined ? { statusMode: params.statusMode } : {}),
     },
     { requireAuth: true }
   );
@@ -521,6 +527,9 @@ export async function updateAmbassadorTest(
     status?: 'draft' | 'published' | 'unpublished';
     questions?: AmbassadorTestQuestion[];
     certificateThemeId?: string | null;
+    startAt?: number | null;
+    endAt?: number | null;
+    statusMode?: GrandLineStatusMode;
   }
 ): Promise<void> {
   const defaultTopic = params.subject || 'General';
@@ -533,6 +542,9 @@ export async function updateAmbassadorTest(
       visibility: params.visibility,
       status: params.status,
       durationMinutes: params.durationMinutes,
+      ...(params.startAt !== undefined ? { startAt: params.startAt } : {}),
+      ...(params.endAt !== undefined ? { endAt: params.endAt } : {}),
+      ...(params.statusMode !== undefined ? { statusMode: params.statusMode } : {}),
       ...(params.certificateThemeId !== undefined
         ? { certificateThemeId: params.certificateThemeId }
         : {}),

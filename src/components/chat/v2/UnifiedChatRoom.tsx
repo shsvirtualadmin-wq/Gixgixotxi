@@ -12,6 +12,11 @@ import {
   saveUserStickerRecord,
   type ChatMessageMedia,
 } from '@/services/userStickersService';
+import {
+  formatChatPreview,
+  getCleanMediaBubbleCaption,
+  type MediaPreviewKind,
+} from '@/utils/chatMediaPreview';
 
 export interface UnifiedChatMessage {
   id: string;
@@ -85,7 +90,7 @@ export interface UnifiedChatRoomProps {
   onTypingChange?: (typing: boolean) => void;
   onDeleteMessage: (msgId: string) => void | Promise<void>;
   onReactMessage?: (msgId: string, emoji: string) => void;
-  onPhotoFileSelected?: (file: File) => void | Promise<void>;
+  onPhotoFileSelected?: (file: File, caption?: string) => void | Promise<void>;
   onDocFileSelected?: (file: File) => void | Promise<void>;
   onVoiceSend?: (durationSec: number) => void | Promise<void>;
   onOpenPlusMenu?: () => void;
@@ -284,7 +289,7 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
       if (onVoiceSend) {
         void onVoiceSend(secs);
       } else {
-        void onSendText(`🎤 Voice note (0:${String(secs).padStart(2, '0')})`, replyingTo);
+        void onSendText('🎤 Voice message', replyingTo);
         setReplyingTo(null);
       }
     }
@@ -563,7 +568,9 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                                   entry.replyTo.senderName ? ` to ${entry.replyTo.senderName}` : ''
                                 }`}
                           </div>
-                          <div className="msg-qt">{entry.replyTo.text}</div>
+                          <div className="msg-qt">
+                            {formatChatPreview({ text: entry.replyTo.text })}
+                          </div>
                         </>
                       ) : null}
 
@@ -638,12 +645,18 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                               <span>{entry.media?.name || 'Attachment'}</span>
                             </div>
                           ) : null}
-                          {!(isImage && entry.text.startsWith('📷 Photo')) && (
-                            <ChatMathText
-                              text={entry.text}
-                              searchQuery={searchHighlightQuery}
-                            />
-                          )}
+                          {(() => {
+                            const bubbleText = isImage
+                              ? getCleanMediaBubbleCaption(entry.text, 'image')
+                              : entry.text;
+                            if (!bubbleText) return null;
+                            return (
+                              <ChatMathText
+                                text={bubbleText}
+                                searchQuery={searchHighlightQuery}
+                              />
+                            );
+                          })()}
                         </div>
                       )}
 
@@ -702,7 +715,7 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                   <span>
                     Replying to{' '}
                     {replyingTo.senderIsMe ? 'yourself' : replyingTo.senderName || title}:{' '}
-                    {replyingTo.text}
+                    {formatChatPreview({ text: replyingTo.text })}
                   </span>
                   <button
                     type="button"
@@ -859,7 +872,14 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (f) void onPhotoFileSelected?.(f);
+            if (f) {
+              const typedCaption = draft.trim();
+              if (typedCaption) {
+                setDraft('');
+                if (textareaRef.current) textareaRef.current.style.height = 'auto';
+              }
+              void onPhotoFileSelected?.(f, typedCaption || undefined);
+            }
           }}
         />
         <input
@@ -871,7 +891,14 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
-            if (f) void onPhotoFileSelected?.(f);
+            if (f) {
+              const typedCaption = draft.trim();
+              if (typedCaption) {
+                setDraft('');
+                if (textareaRef.current) textareaRef.current.style.height = 'auto';
+              }
+              void onPhotoFileSelected?.(f, typedCaption || undefined);
+            }
           }}
         />
         <input
@@ -893,16 +920,13 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
         onClose={() => setLongPressTarget(null)}
         onMessageReact={handleReaction}
         onMessageReply={(t) => {
+          const replyPreview = formatChatPreview({
+            text: t.text,
+            mediaKind: (t.mediaKind as MediaPreviewKind | null) || null,
+          });
           setReplyingTo({
             id: t.messageId,
-            text:
-              t.mediaKind === 'sticker'
-                ? 'Sticker'
-                : t.mediaKind === 'gif'
-                ? 'GIF'
-                : t.mediaKind === 'image'
-                ? 'Photo'
-                : t.text,
+            text: replyPreview,
             senderName: t.senderName,
             senderIsMe: t.isMe,
           });

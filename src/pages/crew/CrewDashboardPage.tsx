@@ -55,10 +55,15 @@ import { CrewChatsTab } from '@/components/crew/CrewChatsTab';
 import { FindCrewTab } from '@/components/crew/FindCrewTab';
 import { CrewGroupChatModal } from '@/components/crew/CrewGroupChatModal';
 import { CreateCrewSheet } from '@/components/crew/CreateCrewSheet';
-import { NakamaCaptainSheet } from '@/components/crew/NakamaCaptainSheet';
+import {
+  NakamaCaptainSheet,
+  type NajamaCaptainApplicationInput,
+} from '@/components/crew/NakamaCaptainSheet';
 import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { PlusUpgradeSheet } from '@/components/crew/PlusUpgradeSheet';
 import type { ChatMessageMedia } from '@/services/userStickersService';
+import { computeUnifiedUnreadSummary } from '@/utils/unreadMessages';
+import { getChatSettings, isChatMuted } from '@/components/chat/v2/chatSettingsStore';
 
 type CrewTabKey = 'my' | 'chats' | 'find';
 
@@ -95,9 +100,11 @@ export function CrewDashboardPage() {
   });
   const [indStyle, setIndStyle] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
 
-  // Core crew state
+  // Core crew state (single query feeding crew count, My crew, Chats, and Find a crew)
   const [crew, setCrew] = useState<BoardlyCrew | null>(null);
   const [crewLoaded, setCrewLoaded] = useState(false);
+  const [crewError, setCrewError] = useState<string | null>(null);
+  const [crewRetryKey, setCrewRetryKey] = useState(0);
   const [readStates, setReadStates] = useState<Record<string, CrewReadState>>({});
   const [nudgedToday, setNudgedToday] = useState<Set<string>>(() => new Set());
   const [activity, setActivity] = useState<CrewActivityItem[]>([]);
@@ -228,28 +235,33 @@ export function CrewDashboardPage() {
     };
   }, [updateIndicator]);
 
-  // 1. Subscribe to user's own crew
+  // 1. Subscribe to user's own crew (single source of truth for count & Find a crew)
   useEffect(() => {
     if (!uid) {
       setCrew(null);
+      setCrewError(null);
       setCrewLoaded(true);
       return;
     }
     setCrewLoaded(false);
+    setCrewError(null);
     const unsub = subscribeUserCrew(
       uid,
       profileCrewId,
       (nextCrew) => {
         setCrew(nextCrew);
+        setCrewError(null);
         setCrewLoaded(true);
       },
-      () => {
+      (err) => {
+        console.error('[CrewDashboardPage] Failed to load crew membership:', err);
+        setCrewError(err?.message || 'Could not load your crew right now.');
         setCrewLoaded(true);
       },
       user?.email || null
     );
     return () => unsub();
-  }, [uid, profileCrewId, user?.email]);
+  }, [uid, profileCrewId, user?.email, crewRetryKey]);
 
   const crewId = crew?.id || null;
   const normalizedUserEmail = (user?.email || '').trim().toLowerCase();
@@ -378,24 +390,37 @@ export function CrewDashboardPage() {
 
   const lastMessage = allMessages.length > 0 ? allMessages[allMessages.length - 1] : null;
 
-  // Real unread count from readStates[uid].lastReadAtMs
+  // Real unread count from the single unified unread function (excludes own messages & muted crew chat)
   const unreadCount = useMemo(() => {
     if (!crewId || !uid || chatOpen) return 0;
-    const myLastRead = readStates[uid]?.lastReadAtMs || 0;
-    let count = 0;
-    for (const m of recentMessages) {
-      if (m.senderId !== uid && m.createdAtMs > myLastRead) {
-        count += 1;
-      }
-    }
-    return count;
+    const crewMuted = isChatMuted(getChatSettings(uid, `crew_${crewId}`));
+    return computeUnifiedUnreadSummary({
+      currentUid: uid,
+      conversations: [],
+      incomingRequests: [],
+      crewId,
+      crewMuted,
+      crewMessages: recentMessages,
+      crewLastReadAtMs: readStates[uid]?.lastReadAtMs || 0,
+    }).unreadCrewMessagesCount;
   }, [crewId, uid, chatOpen, readStates, recentMessages]);
 
-  // Mark chat read when opening or receiving new messages while open
+  // Mark crew chat read on open, on new messages while open and visible, and on tab focus
   useEffect(() => {
-    if (chatOpen && crewId && uid) {
+    if (!chatOpen || !crewId || !uid) return;
+    const markIfVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
       void markCrewChatRead(crewId, uid, displayName);
-    }
+    };
+    markIfVisible();
+    window.addEventListener('focus', markIfVisible);
+    document.addEventListener('visibilitychange', markIfVisible);
+    return () => {
+      window.removeEventListener('focus', markIfVisible);
+      document.removeEventListener('visibilitychange', markIfVisible);
+    };
   }, [chatOpen, crewId, uid, displayName, recentMessages.length]);
 
   // Handlers
@@ -641,7 +666,8 @@ export function CrewDashboardPage() {
   const handleSendMedia = useCallback(
     async (
       media: ChatMessageMedia,
-      replyTo?: { id: string; text: string; senderName?: string } | null
+      replyTo?: { id: string; text: string; senderName?: string } | null,
+      caption?: string
     ) => {
       if (!crewId || !uid) return;
       try {
@@ -651,7 +677,7 @@ export function CrewDashboardPage() {
           senderName: displayName,
           senderAvatarKey: userAvatarKey,
           senderAvatarVariant: userAvatarVariant,
-          text: media.kind === 'image' ? '📷 Photo' : '',
+          text: caption || '',
           gif: media.kind === 'gif' ? media.gif || null : null,
           sticker:
             media.kind === 'sticker'
@@ -732,16 +758,19 @@ export function CrewDashboardPage() {
   );
 
   const handleSubmitCaptainApp = useCallback(
-    async (params: { track: CrewTrack; pitch: string }) => {
+    async (params: NajamaCaptainApplicationInput) => {
       if (!uid) return;
       await submitNakamaApplication({
         uid,
-        displayName,
+        displayName: params.displayName || displayName,
         email: user?.email || '',
         track: params.track,
+        subjects: params.subjects,
+        classLevel: params.classLevel,
         pitch: params.pitch,
+        sampleQuizIdea: params.sampleQuizIdea,
       });
-      showToast('Nakama Captain application submitted');
+      showToast('Najama Captain application submitted');
     },
     [uid, displayName, user?.email, showToast]
   );
@@ -880,7 +909,12 @@ export function CrewDashboardPage() {
                 className={`crw-tb ${activeTab === 'my' ? 'on' : ''}`}
                 onClick={() => setActiveTab('my')}
               >
-                My crew
+                <span>My crew</span>
+                {crewLoaded && !crewError && (
+                  <span className="crw-nb" style={{ background: 'var(--crw-surface-2, rgba(255,255,255,0.12))', color: 'inherit' }}>
+                    {crew ? 1 : 0}
+                  </span>
+                )}
               </button>
 
               <button
@@ -909,7 +943,7 @@ export function CrewDashboardPage() {
                 className={`crw-tb ${activeTab === 'find' ? 'on' : ''}`}
                 onClick={() => setActiveTab('find')}
               >
-                Find a crew
+                {crew ? 'Explore crews' : 'Find a crew'}
               </button>
 
               <span
@@ -921,11 +955,31 @@ export function CrewDashboardPage() {
               />
             </nav>
 
-            {/* Tab panels */}
-            {!crewLoaded && activeTab === 'my' ? (
+            {/* Tab panels — never show 0 or "Find a crew" empty state while loading or on error */}
+            {!crewLoaded ? (
               <div className="crw-pan">
                 <div className="crw-c">
                   <p className="crw-emp">Loading your crew…</p>
+                </div>
+              </div>
+            ) : crewError && activeTab !== 'find' ? (
+              <div className="crw-pan">
+                <div className="crw-c">
+                  <div className="crw-sh">
+                    <h2>Could not load your crew</h2>
+                  </div>
+                  <p className="crw-emp" style={{ paddingTop: 4, paddingBottom: 12 }}>
+                    {crewError}
+                  </p>
+                  <div style={{ display: 'flex', justifyContent: 'center' }}>
+                    <button
+                      type="button"
+                      className="crw-pb"
+                      onClick={() => setCrewRetryKey((k) => k + 1)}
+                    >
+                      Retry
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : activeTab === 'my' ? (
@@ -1010,9 +1064,10 @@ export function CrewDashboardPage() {
         onCreate={handleCreateCrew}
       />
 
-      {/* Nakama Captain Application Sheet */}
+      {/* Najama Captain Application Sheet */}
       <NakamaCaptainSheet
         open={applyOpen}
+        defaultName={displayName}
         defaultTrack={crew?.track || 'FSC'}
         onClose={() => setApplyOpen(false)}
         onSubmit={handleSubmitCaptainApp}

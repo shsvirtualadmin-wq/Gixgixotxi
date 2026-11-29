@@ -8335,6 +8335,9 @@ ${postSitemaps}
       mockNumber: Number(body.mockNumber || nextMockNumber),
       mock_number: Number(body.mockNumber || nextMockNumber),
       editionLabel: body.editionLabel ? String(body.editionLabel).trim() : null,
+      startAt: normalizeOptionalTimestampMs(body.startAt ?? body.start_at),
+      endAt: normalizeOptionalTimestampMs(body.endAt ?? body.end_at),
+      statusMode: normalizeStatusMode(body.statusMode ?? body.status_mode) || 'auto',
       questions: questions.map((q: any, idx: number) => ({
         id: crypto.randomUUID(),
         position: idx,
@@ -8728,10 +8731,11 @@ ${postSitemaps}
     const existing = store.captainTests.find((t: any) => t.id === rawId || t.id === altId);
     const resolvedTargetId = existing ? existing.id : rawId;
 
+    const isOwnerCaptain = Boolean(existing && existing.captainUid === user.uid);
     const requiredPerm = req.body?.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
-    if (!hasAdminPermission(store, user, requiredPerm, { targetId: resolvedTargetId })) {
+    if (!isOwnerCaptain && !hasAdminPermission(store, user, requiredPerm, { targetId: resolvedTargetId })) {
       return res.status(403).json({
-        error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
+        error: `Permission denied: ${requiredPerm} or test ownership is required to change a Grand Line test schedule or status.`,
         code: 'PERMISSION_DENIED',
         permission: requiredPerm,
       });
@@ -8752,6 +8756,149 @@ ${postSitemaps}
       ok: true,
       test: stripAdminReasonForStudent(existing, true, nowMs),
       serverTimeMs: nowMs,
+    });
+  });
+
+  // ── Najama Captain Monthly Grants (Server-enforced 5,000 Kobans/month cap) ──
+  const CAPTAIN_MONTHLY_GRANT_CAP = 5000;
+
+  function getServerPktMonthInfo(requestedKey?: string): { monthKey: string; monthLabel: string } {
+    const monthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    if (requestedKey && /^\d{4}-\d{2}$/.test(requestedKey)) {
+      const [yStr, mStr] = requestedKey.split('-');
+      const mIdx = Math.max(0, Math.min(11, Number(mStr) - 1));
+      return { monthKey: requestedKey, monthLabel: `${monthNames[mIdx]} ${yStr}` };
+    }
+    const pktNow = new Date(Date.now() + 5 * 60 * 60 * 1000);
+    const y = pktNow.getUTCFullYear();
+    const m = pktNow.getUTCMonth();
+    return {
+      monthKey: `${y}-${String(m + 1).padStart(2, '0')}`,
+      monthLabel: `${monthNames[m]} ${y}`,
+    };
+  }
+
+  app.get('/api/captain/grants', async (req: Request, res: Response) => {
+    const user = await verifyFirebaseJwtZeroFirestore(req);
+    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    const store = loadD1Store() as any;
+    if (!Array.isArray(store.captainGrants)) store.captainGrants = [];
+
+    const requestedUid = typeof req.query.captainUid === 'string' ? req.query.captainUid.trim() : '';
+    const isAdminUser = Boolean(user.admin || user.superAdmin || hasAdminPermission(store, user, 'audit.view', { consumeOnce: false }));
+    const targetUid = requestedUid && isAdminUser ? requestedUid : user.uid;
+    const requestedMonth = typeof req.query.monthKey === 'string' ? req.query.monthKey.trim() : undefined;
+    const { monthKey, monthLabel } = getServerPktMonthInfo(requestedMonth);
+
+    const history = store.captainGrants
+      .filter((g: any) => g && g.captainUid === targetUid)
+      .sort((a: any, b: any) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+    const usedAmount = history
+      .filter((g: any) => g.monthKey === monthKey && (g.status || 'approved') === 'approved')
+      .reduce((sum: number, g: any) => sum + Math.max(0, Math.floor(Number(g.amount) || 0)), 0);
+
+    const remainingAmount = Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - usedAmount);
+
+    return res.status(200).json({
+      ok: true,
+      captainUid: targetUid,
+      monthKey,
+      monthLabel,
+      monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+      usedAmount,
+      remainingAmount,
+      history,
+    });
+  });
+
+  app.post('/api/admin/captain/grants/approve', async (req: Request, res: Response) => {
+    const user = await verifyFirebaseJwtZeroFirestore(req);
+    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    const store = loadD1Store() as any;
+    const isAdminUser = Boolean(
+      user.admin ||
+      user.superAdmin ||
+      hasAdminPermission(store, user, 'users.manage', { consumeOnce: false })
+    );
+    if (!isAdminUser) {
+      return res.status(403).json({
+        error: 'Forbidden: admin permission is required to approve Captain grants.',
+        code: 'PERMISSION_DENIED',
+      });
+    }
+
+    if (!Array.isArray(store.captainGrants)) store.captainGrants = [];
+    const body = req.body || {};
+    const captainUid = String(body.captainUid || '').trim();
+    if (!captainUid) {
+      return res.status(400).json({ error: 'captainUid is required.', code: 'INVALID_CAPTAIN' });
+    }
+    const amount = Math.floor(Number(body.amount ?? CAPTAIN_MONTHLY_GRANT_CAP));
+    if (!Number.isFinite(amount) || amount < 1 || amount > CAPTAIN_MONTHLY_GRANT_CAP) {
+      return res.status(400).json({
+        error: `Grant amount must be between 1 and ${CAPTAIN_MONTHLY_GRANT_CAP} Kobans.`,
+        code: 'INVALID_AMOUNT',
+        monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+      });
+    }
+
+    const requestedMonth = typeof body.monthKey === 'string' ? body.monthKey.trim() : undefined;
+    const { monthKey, monthLabel } = getServerPktMonthInfo(requestedMonth);
+
+    const captainHistory = store.captainGrants.filter((g: any) => g && g.captainUid === captainUid);
+    const usedAmount = captainHistory
+      .filter((g: any) => g.monthKey === monthKey && (g.status || 'approved') === 'approved')
+      .reduce((sum: number, g: any) => sum + Math.max(0, Math.floor(Number(g.amount) || 0)), 0);
+
+    if (usedAmount + amount > CAPTAIN_MONTHLY_GRANT_CAP) {
+      const remainingAmount = Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - usedAmount);
+      return res.status(400).json({
+        error: `Monthly grant cap exceeded: Captain already received ${usedAmount.toLocaleString()} / ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} Kobans for ${monthLabel} (remaining: ${remainingAmount.toLocaleString()}).`,
+        code: 'MONTHLY_CAP_EXCEEDED',
+        monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+        usedAmount,
+        remainingAmount,
+      });
+    }
+
+    const nowMs = Date.now();
+    const grantRecord = {
+      id: `cap_grant_${captainUid}_${monthKey}_${nowMs}_${crypto.randomUUID().slice(0, 6)}`,
+      captainUid,
+      captainName: String(body.captainName || 'Captain').trim().slice(0, 120),
+      captainEmail: String(body.captainEmail || '').trim().slice(0, 160),
+      monthKey,
+      monthLabel,
+      amount,
+      status: 'approved',
+      approvedBy: String(user.email || user.uid),
+      approvedByUid: user.uid,
+      note: String(body.note || `Najama Captain monthly grant (${monthLabel})`).trim().slice(0, 300),
+      createdAt: nowMs,
+    };
+
+    store.captainGrants.unshift(grantRecord);
+    saveD1Store(store);
+
+    const nextUsed = usedAmount + amount;
+    const nextRemaining = Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - nextUsed);
+    const updatedHistory = store.captainGrants
+      .filter((g: any) => g && g.captainUid === captainUid)
+      .sort((a: any, b: any) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+    return res.status(200).json({
+      ok: true,
+      grant: grantRecord,
+      monthKey,
+      monthLabel,
+      monthlyCap: CAPTAIN_MONTHLY_GRANT_CAP,
+      usedAmount: nextUsed,
+      remainingAmount: nextRemaining,
+      history: updatedHistory,
     });
   });
 
@@ -8789,8 +8936,9 @@ ${postSitemaps}
       body.closeAllAttemptsNow !== undefined;
 
     const requiredPerm = body.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
+    const isOwnerCaptain = existing.captainUid === user.uid;
     const hasPerm = hasAdminPermission(store, user, requiredPerm, { targetId: testId });
-    if (existing.captainUid !== user.uid && !hasPerm) {
+    if (!isOwnerCaptain && !hasPerm) {
       return res.status(403).json({
         error: `Permission denied: ${requiredPerm} is required.`,
         code: 'PERMISSION_DENIED',
@@ -8798,16 +8946,8 @@ ${postSitemaps}
       });
     }
 
-    if (touchesScheduleOrStatusMode && !hasPerm) {
-      return res.status(403).json({
-        error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
-        code: 'PERMISSION_DENIED',
-        permission: requiredPerm,
-      });
-    }
-
     const nowMs = Date.now();
-    if (touchesScheduleOrStatusMode && hasPerm) {
+    if (touchesScheduleOrStatusMode && (hasPerm || isOwnerCaptain)) {
       const schedResult = applyAdminScheduleAndStatusUpdate(store, existing, body, user, nowMs);
       if (!schedResult.ok) {
         return res.status(schedResult.status).json({ error: schedResult.error, code: schedResult.code });
@@ -9414,29 +9554,82 @@ ${postSitemaps}
     if (!Array.isArray(store.crews)) store.crews = [];
     if (!Array.isArray(store.crewMembers)) store.crewMembers = [];
 
-    let crew = store.crews.find((c: any) => c.captainUid === user.uid);
+    const isHealthcheckStr = (v: unknown) => {
+      const s = String(v || '').trim().toLowerCase();
+      return (
+        s.includes('healthcheck') ||
+        s.includes('synthetic cadet') ||
+        s.includes('synthetic_cadet') ||
+        s.includes('test-crew-healthcheck')
+      );
+    };
+    const isHealthcheckCrew = (c: any) =>
+      !c ||
+      isHealthcheckStr(c.id) ||
+      isHealthcheckStr(c.name) ||
+      isHealthcheckStr(c.captainName) ||
+      isHealthcheckStr(c.captainEmail);
+    const isHealthcheckMember = (m: any) =>
+      !m ||
+      isHealthcheckStr(m.userUid) ||
+      isHealthcheckStr(m.userName) ||
+      isHealthcheckStr(m.userEmail);
+    const isValidMemberStatus = (status: unknown) => {
+      const s = String(status ?? '').trim().toLowerCase();
+      return s === '' || s === 'active' || s === 'approved' || s === 'accepted';
+    };
+
+    const normalizedEmail = String(user.email || '').trim().toLowerCase();
+    const realCrews = store.crews.filter((c: any) => !isHealthcheckCrew(c));
+    const matchesCrewOwnerUid = (c: any) =>
+      c.captainUid === user.uid ||
+      c.leaderId === user.uid ||
+      c.ownerId === user.uid ||
+      c.captainId === user.uid ||
+      c.createdBy === user.uid;
+
+    // 1. Primary lookup by Firebase UID (owner/captain first, then active/approved/accepted/legacy member row)
+    let crew = realCrews.find(matchesCrewOwnerUid) || null;
     if (!crew) {
-      const m = store.crewMembers.find((cm: any) => cm.userUid === user.uid && cm.status === 'active');
-      if (m) crew = store.crews.find((c: any) => c.id === m.crewId);
+      const memberRow = store.crewMembers.find(
+        (cm: any) =>
+          !isHealthcheckMember(cm) &&
+          cm.userUid === user.uid &&
+          isValidMemberStatus(cm.status)
+      );
+      if (memberRow) {
+        crew = realCrews.find((c: any) => c.id === memberRow.crewId) || null;
+      }
     }
+
+    // 2. Fallback lookup by lowercased email
+    if (!crew && normalizedEmail) {
+      crew =
+        realCrews.find(
+          (c: any) => String(c.captainEmail || '').trim().toLowerCase() === normalizedEmail
+        ) || null;
+      if (!crew) {
+        const memberByEmail = store.crewMembers.find(
+          (cm: any) =>
+            !isHealthcheckMember(cm) &&
+            String(cm.userEmail || '').trim().toLowerCase() === normalizedEmail &&
+            isValidMemberStatus(cm.status)
+        );
+        if (memberByEmail) {
+          crew = realCrews.find((c: any) => c.id === memberByEmail.crewId) || null;
+        }
+      }
+    }
+
     if (!crew) return res.status(200).json({ crew: null, members: [] });
-    const rawMembers = store.crewMembers.filter((cm: any) => cm.crewId === crew.id);
+    const rawMembers = store.crewMembers.filter(
+      (cm: any) => cm.crewId === crew.id && !isHealthcheckMember(cm) && isValidMemberStatus(cm.status)
+    );
     const liveMap = resolveLiveAuthorsBatchSync(
       [crew.captainUid, ...rawMembers.map((m: any) => m.userUid)],
       store
     );
     const capLive = crew.captainUid ? liveMap.get(crew.captainUid) : undefined;
-    const hydratedCrew = {
-      ...crew,
-      captainName:
-        (capLive && !capLive.isDeleted && (capLive.displayName || capLive.username)) ||
-        crew.captainName ||
-        'Captain',
-      captainUsername: (capLive && !capLive.isDeleted && capLive.username) || undefined,
-      captainAvatar: (capLive && !capLive.isDeleted && capLive.avatar) || crew.captainAvatar || null,
-      proBadge: (capLive && !capLive.isDeleted && capLive.proBadge) || null,
-      plusBadge: (capLive && !capLive.isDeleted && capLive.plusBadge) ?? null,
-    };
     const members = rawMembers.map((m: any) => {
       const live = m.userUid ? liveMap.get(m.userUid) : undefined;
       const useLive = Boolean(live && !live.isDeleted);
@@ -9452,6 +9645,18 @@ ${postSitemaps}
         plusBadge: (useLive && live?.plusBadge) ?? null,
       };
     });
+    const hydratedCrew = {
+      ...crew,
+      memberCount: Math.max(members.length, Number(crew.memberCount || 0), 1),
+      captainName:
+        (capLive && !capLive.isDeleted && (capLive.displayName || capLive.username)) ||
+        crew.captainName ||
+        'Captain',
+      captainUsername: (capLive && !capLive.isDeleted && capLive.username) || undefined,
+      captainAvatar: (capLive && !capLive.isDeleted && capLive.avatar) || crew.captainAvatar || null,
+      proBadge: (capLive && !capLive.isDeleted && capLive.proBadge) || null,
+      plusBadge: (capLive && !capLive.isDeleted && capLive.plusBadge) ?? null,
+    };
     return res.status(200).json({ crew: hydratedCrew, members });
   });
 

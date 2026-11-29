@@ -24,6 +24,11 @@ import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib
 import { DEFAULT_CREW_PRICING, fetchCrewPricing } from '@/config/crewPricing';
 import { getMyCrewD1, type D1Crew, type D1CrewMember } from './crewService';
 import type { ChatMessageMedia } from './userStickersService';
+import {
+  formatChatPreview,
+  sanitizeMediaCaption,
+  type MediaPreviewKind,
+} from '@/utils/chatMediaPreview';
 
 export type CrewTrack = 'Matric' | 'FSC' | 'University' | 'Entry tests';
 
@@ -186,7 +191,10 @@ export interface NakamaApplicationDoc {
   displayName: string;
   email: string;
   track: CrewTrack;
+  subjects?: string;
+  classLevel?: string;
   pitch: string;
+  sampleQuizIdea?: string;
   status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
   rejectionReason?: string;
   createdAtMs: number;
@@ -570,9 +578,51 @@ export function subscribeUserCrew(
   let activeUnsub: Unsubscribe | null = null;
   let fallbackUnsub: Unsubscribe | null = null;
   let cancelled = false;
+  let d1Error: Error | null = null;
 
   const subscribeFirestoreFallback = () => {
     if (cancelled) return;
+
+    const scanLegacyCrewsForMember = async (): Promise<BoardlyCrew | null> => {
+      // Check indexed owner/leader fields first
+      const ownerFields = ['leaderId', 'captainId', 'captainUid', 'ownerId', 'createdBy'] as const;
+      for (const field of ownerFields) {
+        if (!uid) break;
+        try {
+          const snap = await getDocs(
+            query(collection(db, 'crews'), where(field, '==', uid), limit(5))
+          );
+          for (const d of snap.docs) {
+            const raw = d.data() as Record<string, any>;
+            if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
+            const mapped = mapCrewSnapshot(d.id, raw);
+            if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
+              return mapped;
+            }
+          }
+        } catch {
+          // Field query may not be indexed or readable; continue
+        }
+      }
+
+      // Final legacy fallback: scan recent non-healthcheck crews to match members[] by UID or email
+      try {
+        const allSnap = await getDocs(query(collection(db, 'crews'), limit(80)));
+        for (const d of allSnap.docs) {
+          const raw = d.data() as Record<string, any>;
+          if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
+          const mapped = mapCrewSnapshot(d.id, raw);
+          if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
+            return mapped;
+          }
+        }
+      } catch (scanErr) {
+        if (d1Error) {
+          throw scanErr instanceof Error ? scanErr : new Error(String(scanErr));
+        }
+      }
+      return null;
+    };
 
     const subscribeByMembershipQuery = () => {
       if (cancelled) return;
@@ -599,28 +649,33 @@ export function subscribeUserCrew(
             }
           }
 
-          // Fallback: check crews where user is leaderId/captainId or matches by email
           try {
-            const leaderSnap = await getDocs(
-              query(collection(db, 'crews'), where('leaderId', '==', uid), limit(5))
-            );
-            for (const d of leaderSnap.docs) {
-              const raw = d.data() as Record<string, any>;
-              if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
-              const mapped = mapCrewSnapshot(d.id, raw);
-              if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
-                if (!cancelled) onUpdate(mapped);
-                return;
+            const legacyCrew = await scanLegacyCrewsForMember();
+            if (!cancelled) {
+              onUpdate(legacyCrew);
+            }
+          } catch (err) {
+            if (!cancelled) {
+              onError?.(err instanceof Error ? err : new Error('Failed to load crew membership.'));
+            }
+          }
+        },
+        async (err) => {
+          if (cancelled) return;
+          try {
+            const legacyCrew = await scanLegacyCrewsForMember();
+            if (!cancelled) {
+              if (legacyCrew) {
+                onUpdate(legacyCrew);
+              } else {
+                onError?.(err instanceof Error ? err : new Error('Failed to load crew membership.'));
               }
             }
           } catch {
-            // Non-fatal fallback query error
+            if (!cancelled) {
+              onError?.(err instanceof Error ? err : new Error('Failed to load crew membership.'));
+            }
           }
-
-          if (!cancelled) onUpdate(null);
-        },
-        (err) => {
-          if (!cancelled) onError?.(err);
         }
       );
     };
@@ -650,8 +705,8 @@ export function subscribeUserCrew(
           }
           onUpdate(mapped);
         },
-        (err) => {
-          if (!cancelled) onError?.(err);
+        () => {
+          if (!cancelled) subscribeByMembershipQuery();
         }
       );
     } else {
@@ -699,7 +754,8 @@ export function subscribeUserCrew(
       // No D1 crew found -> fall back to Firestore crews collection
       subscribeFirestoreFallback();
     })
-    .catch(() => {
+    .catch((err) => {
+      d1Error = err instanceof Error ? err : new Error('Could not reach crew service.');
       if (!cancelled) {
         subscribeFirestoreFallback();
       }
@@ -1275,7 +1331,7 @@ export function subscribeCrewReadStates(
         map[d.id] = {
           uid: d.id,
           displayName: String(data.displayName || 'Student'),
-          lastReadAtMs: extractMs(data.lastReadAt),
+          lastReadAtMs: Math.max(extractMs(data.lastReadAt), Number(data.lastReadAtMs || 0)),
           onlineAtMs: extractMs(data.onlineAt),
           typingAtMs: extractMs(data.typingAt),
         };
@@ -1302,21 +1358,40 @@ export async function heartbeatCrewPresence(
   ).catch(() => {});
 }
 
+export const CREW_CHAT_READ_EVENT = 'boardly:crew-chat-read';
+
 export async function markCrewChatRead(
   crewId: string,
   uid: string,
   displayName: string
 ): Promise<void> {
-  await setDoc(
-    doc(db, 'crews', crewId, 'readState', uid),
-    {
-      uid,
-      displayName: displayName || 'Student',
-      lastReadAt: serverTimestamp(),
-      onlineAt: serverTimestamp(),
-    },
-    { merge: true }
-  ).catch(() => {});
+  if (!crewId || !uid || uid.startsWith('guest_')) return;
+  const nowMs = Date.now();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent(CREW_CHAT_READ_EVENT, {
+        detail: { crewId, uid, lastReadAtMs: nowMs },
+      })
+    );
+  }
+  try {
+    await setDoc(
+      doc(db, 'crews', crewId, 'readState', uid),
+      {
+        uid,
+        displayName: displayName || 'Student',
+        lastReadAt: serverTimestamp(),
+        lastReadAtMs: nowMs,
+        onlineAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err: any) {
+    console.error(
+      `[boardlyCrewService] markCrewChatRead failed for crewId=${crewId}, uid=${uid} (code=${err?.code || 'unknown'}):`,
+      err
+    );
+  }
 }
 
 export async function setCrewTypingState(
@@ -1516,11 +1591,24 @@ export async function sendCrewChatMessage(params: {
   media?: ChatMessageMedia | null;
   replyTo?: { id: string; text: string; senderName?: string } | null;
 }): Promise<void> {
-  const text = String(params.text || '').trim();
+  const rawText = String(params.text || '').trim();
   const gif = params.gif || null;
   const sticker = params.sticker || null;
   const media = params.media || null;
-  const replyTo = params.replyTo || null;
+  const replyTo = params.replyTo
+    ? {
+        ...params.replyTo,
+        text: formatChatPreview({ text: params.replyTo.text }),
+      }
+    : null;
+
+  const mediaKind: MediaPreviewKind | null = sticker
+    ? 'sticker'
+    : gif || media?.kind === 'gif'
+    ? 'gif'
+    : (media?.kind as MediaPreviewKind | undefined) || null;
+
+  const text = mediaKind ? sanitizeMediaCaption(rawText, mediaKind) : rawText;
 
   if (!gif && !sticker && !media && !text) return;
   if (text.length > MAX_CREW_MESSAGE_LENGTH) {
@@ -1546,17 +1634,17 @@ export async function sendCrewChatMessage(params: {
     createdAt: serverTimestamp(),
   });
 
-  const previewText = sticker
-    ? 'Sticker'
-    : gif || media?.kind === 'gif'
-    ? 'GIF'
-    : media?.kind === 'image'
-    ? 'Photo'
-    : text.slice(0, 120);
+  const previewText = formatChatPreview({
+    text,
+    media,
+    gif,
+    sticker,
+  }).slice(0, 120);
 
   await updateDoc(doc(db, 'crews', params.crewId), {
     lastMessageText: previewText,
     lastMessageSenderName: params.senderName || 'Student',
+    lastMessageSenderId: params.senderId,
     lastMessageAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }).catch(() => {});
@@ -1586,10 +1674,13 @@ export function subscribeMyNakamaApplication(
       const d = snap.data() as Record<string, any>;
       onUpdate({
         uid: snap.id,
-        displayName: String(d.displayName || 'Student'),
+        displayName: String(d.displayName || d.name || 'Student'),
         email: String(d.email || ''),
-        track: normalizeTrack(d.track),
-        pitch: String(d.pitch || ''),
+        track: normalizeTrack(d.track || d.classLevel),
+        subjects: typeof d.subjects === 'string' ? d.subjects : undefined,
+        classLevel: typeof d.classLevel === 'string' ? d.classLevel : undefined,
+        pitch: String(d.pitch || d.intro || ''),
+        sampleQuizIdea: typeof d.sampleQuizIdea === 'string' ? d.sampleQuizIdea : undefined,
         status: (d.status || 'pending') as NakamaApplicationDoc['status'],
         rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
         createdAtMs: extractMs(d.createdAt),
@@ -1606,25 +1697,41 @@ export async function submitNakamaApplication(params: {
   displayName: string;
   email: string;
   track: CrewTrack;
+  subjects?: string;
+  classLevel?: string;
   pitch: string;
+  sampleQuizIdea?: string;
 }): Promise<void> {
+  const trimmedName = String(params.displayName || '').trim();
+  const trimmedSubjects = String(params.subjects || '').trim();
+  const trimmedClassLevel = String(params.classLevel || params.track || '').trim();
   const trimmedPitch = params.pitch.trim();
-  if (trimmedPitch.length < 20 || trimmedPitch.length > 240) {
-    throw new Error('Your pitch must be between 20 and 240 characters.');
+  const trimmedSampleQuiz = String(params.sampleQuizIdea || '').trim();
+
+  if (trimmedName.length < 2) {
+    throw new Error('Please enter your name.');
+  }
+  if (trimmedPitch.length < 10 || trimmedPitch.length > 600) {
+    throw new Error('Your short intro must be between 10 and 600 characters.');
   }
 
   const ref = doc(db, 'nakamaApplications', params.uid);
   const existing = await getDoc(ref);
   if (existing.exists() && existing.data()?.status === 'pending') {
-    throw new Error('You already have a pending Nakama Captain application.');
+    throw new Error('You already have a pending Najama Captain application.');
   }
 
   await setDoc(ref, {
     uid: params.uid,
-    displayName: params.displayName || 'Student',
+    displayName: trimmedName,
+    name: trimmedName,
     email: params.email || '',
     track: params.track,
+    subjects: trimmedSubjects,
+    classLevel: trimmedClassLevel,
     pitch: trimmedPitch,
+    intro: trimmedPitch,
+    sampleQuizIdea: trimmedSampleQuiz,
     status: 'pending',
     rejectionReason: null,
     createdAt: serverTimestamp(),
@@ -1643,10 +1750,13 @@ export async function fetchAllNakamaApplicationsAdmin(): Promise<NakamaApplicati
     const d = docSnap.data() as Record<string, any>;
     return {
       uid: docSnap.id,
-      displayName: String(d.displayName || 'Student'),
+      displayName: String(d.displayName || d.name || 'Student'),
       email: String(d.email || ''),
-      track: normalizeTrack(d.track),
-      pitch: String(d.pitch || ''),
+      track: normalizeTrack(d.track || d.classLevel),
+      subjects: typeof d.subjects === 'string' ? d.subjects : undefined,
+      classLevel: typeof d.classLevel === 'string' ? d.classLevel : undefined,
+      pitch: String(d.pitch || d.intro || ''),
+      sampleQuizIdea: typeof d.sampleQuizIdea === 'string' ? d.sampleQuizIdea : undefined,
       status: (d.status || 'pending') as NakamaApplicationDoc['status'],
       rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
       createdAtMs: extractMs(d.createdAt),

@@ -708,11 +708,11 @@ export function AdminApplicationsPage() {
           filteredNakamaList.length === 0 ? (
             <AdminEmptyState
               icon={<Sparkles size={22} />}
-              title="No Nakama Crew Captain applications"
+              title="No Najama Captain applications"
               description={
                 debouncedSearch.trim() || statusFilter !== 'all'
                   ? 'Try clearing your search or status filter.'
-                  : 'Students who apply from the Crew page will appear here for server-side role approval.'
+                  : 'Students who apply as Najama Captains to host live quizzes in Grand Line will appear here for approval.'
               }
             />
           ) : (
@@ -736,7 +736,8 @@ export function AdminApplicationsPage() {
                         <h2 className="font-bold text-[15px] text-[var(--text)]">
                           {app.displayName || app.email || 'Student'}
                         </h2>
-                        <Pill tone="neutral">{app.track}</Pill>
+                        <Pill tone="neutral">{app.classLevel || app.track}</Pill>
+                        {app.subjects && <Pill tone="accent">{app.subjects}</Pill>}
                         {appliedDate && (
                           <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-muted)]">
                             <Clock size={11} />
@@ -757,9 +758,17 @@ export function AdminApplicationsPage() {
                     </Pill>
                   </div>
 
-                  <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed">
-                    <MonoLabel className="block mb-1">Crew Captain Pitch</MonoLabel>
-                    <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.pitch}</p>
+                  <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed space-y-2">
+                    <div>
+                      <MonoLabel className="block mb-1">Short Intro</MonoLabel>
+                      <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.pitch}</p>
+                    </div>
+                    {app.sampleQuizIdea && (
+                      <div className="pt-2 border-t border-white/[0.06]">
+                        <MonoLabel className="block mb-1">Sample Live Quiz Idea</MonoLabel>
+                        <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.sampleQuizIdea}</p>
+                      </div>
+                    )}
                   </div>
 
                   {isRejected && app.rejectionReason && (

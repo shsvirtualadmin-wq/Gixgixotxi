@@ -53,11 +53,7 @@ import {
 } from '@/components/admin/GrandLineScheduleSheet';
 import {
   getMyCrewD1,
-  createCrewD1,
-  toggleSuspendCrewMemberD1,
-  removeCrewMemberD1,
   type D1Crew,
-  type D1CrewMember,
 } from '@/services/crewService';
 import { NAKAMA_CAPTAIN_SINGULAR } from '@/constants/branding';
 import { showApiToast } from '@/lib/api';
@@ -68,6 +64,16 @@ import {
 import { isAdminAccount } from '@/constants/superAdmin';
 import { ThemePicker } from '@/components/certificates/ThemePicker';
 import { finaliseGrandLineTest } from '@/services/certificateService';
+import {
+  CAPTAIN_MONTHLY_GRANT_CAP,
+  fetchCaptainGrantSummary,
+  type CaptainGrantSummary,
+} from '@/services/kobanService';
+import {
+  computeGrandLineTestStatus,
+  msToPktDatetimeLocal,
+  pktDatetimeLocalToMs,
+} from '@/utils/grandLineSchedule';
 
 const SUBJECT_OPTIONS = [
   'Physics',
@@ -80,7 +86,7 @@ const SUBJECT_OPTIONS = [
   'Full Mock',
 ];
 
-type CaptainTab = 'tests' | 'results' | 'crew';
+type CaptainTab = 'tests' | 'results' | 'grants';
 
 function getRankSquareClass(rank: number): string {
   if (rank === 1) return 'ncd-rank-square ncd-rank-square--1';
@@ -115,7 +121,6 @@ export function AmbassadorDashboardPage() {
   // Data state
   const [myTests, setMyTests] = useState<AmbassadorCustomTest[]>([]);
   const [crew, setCrew] = useState<D1Crew | null>(null);
-  const [crewMembers, setCrewMembers] = useState<D1CrewMember[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Results tab state
@@ -124,12 +129,18 @@ export function AmbassadorDashboardPage() {
   const [profilesByUid] = useState<Record<string, PublicUserProfileSummary>>({});
   const [loadingResults, setLoadingResults] = useState(false);
 
+  // Monthly Grants state (5,000 Kobans/month cap enforced on server)
+  const [grantSummary, setGrantSummary] = useState<CaptainGrantSummary | null>(null);
+  const [loadingGrants, setLoadingGrants] = useState(false);
+
   // Create / Edit Test Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTestId, setEditingTestId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [subject, setSubject] = useState('Physics');
   const [targetQuestionCount, setTargetQuestionCount] = useState<string>('20');
+  const [durationMinutes, setDurationMinutes] = useState<string>('20');
+  const [startLocalPkt, setStartLocalPkt] = useState<string>('');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [certificateThemeId, setCertificateThemeId] = useState<string | null>(null);
   const [finalisingTestId, setFinalisingTestId] = useState<string | null>(null);
@@ -145,7 +156,7 @@ export function AmbassadorDashboardPage() {
   const tabBtnRefs = useRef<Record<CaptainTab, HTMLButtonElement | null>>({
     tests: null,
     results: null,
-    crew: null,
+    grants: null,
   });
   const [tabPillMetric, setTabPillMetric] = useState<{ x: number; width: number }>({
     x: 5,
@@ -165,29 +176,24 @@ export function AmbassadorDashboardPage() {
   const [deletingTestId, setDeletingTestId] = useState<string | null>(null);
   const [togglingPublishId, setTogglingPublishId] = useState<string | null>(null);
 
-  // Crew actions state
-  const [newCrewName, setNewCrewName] = useState('');
-  const [newCrewUniversity, setNewCrewUniversity] = useState('');
-  const [creatingCrew, setCreatingCrew] = useState(false);
-  const [memberActionUid, setMemberActionUid] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
-
   const captainName =
     profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Captain';
   const crewNameDisplay =
-    crew?.name || (profile as any)?.crewName || `${captainName}'s Grand Line Crew`;
+    crew?.name || (profile as any)?.crewName || `${captainName}'s Grand Line Quizzes`;
 
   const loadCaptainWorkspace = useCallback(async () => {
     if (!user?.uid) return;
     setLoading(true);
+    setLoadingGrants(true);
     try {
-      const [testsList, crewBundle] = await Promise.all([
+      const [testsList, crewBundle, grantsData] = await Promise.all([
         (isAdmin ? getAllGrandLineTestsForAdmin() : getTestsByCaptain(user.uid)).catch(() => []),
         getMyCrewD1().catch(() => ({ crew: null, members: [] })),
+        fetchCaptainGrantSummary(user.uid).catch(() => null),
       ]);
       setMyTests(testsList);
       setCrew(crewBundle.crew);
-      setCrewMembers(crewBundle.members);
+      setGrantSummary(grantsData);
       if (testsList.length > 0 && !selectedResultTestId) {
         setSelectedResultTestId(testsList[0].id);
       }
@@ -195,6 +201,7 @@ export function AmbassadorDashboardPage() {
       showApiToast(err?.message || 'Failed to load Captain workspace.', 'error');
     } finally {
       setLoading(false);
+      setLoadingGrants(false);
     }
   }, [user?.uid, isAdmin, selectedResultTestId]);
 
@@ -202,27 +209,41 @@ export function AmbassadorDashboardPage() {
     loadCaptainWorkspace();
   }, [loadCaptainWorkspace]);
 
-  // Load per-test student results when Results tab or selected test changes
+  // Load per-test student results & live leaderboard (auto-polls every 8s when quiz is LIVE)
+  const selectedResultTest = myTests.find((t) => t.id === selectedResultTestId) || null;
+  const isSelectedResultLive = Boolean(
+    selectedResultTest && computeGrandLineTestStatus(selectedResultTest, nowMs) === 'live'
+  );
+
   useEffect(() => {
     if (activeTab !== 'results' || !selectedResultTestId) {
       return;
     }
     let active = true;
-    setLoadingResults(true);
-    getTestResultsForCaptain(selectedResultTestId)
-      .then((rows) => {
-        if (active) setTestResults(rows);
-      })
-      .catch(() => {
-        if (active) setTestResults([]);
-      })
-      .finally(() => {
-        if (active) setLoadingResults(false);
-      });
+    const fetchResults = (initial: boolean) => {
+      if (initial) setLoadingResults(true);
+      getTestResultsForCaptain(selectedResultTestId)
+        .then((rows) => {
+          if (active) setTestResults(rows);
+        })
+        .catch(() => {
+          if (active && initial) setTestResults([]);
+        })
+        .finally(() => {
+          if (active && initial) setLoadingResults(false);
+        });
+    };
+    fetchResults(true);
+
+    const pollId = isSelectedResultLive
+      ? window.setInterval(() => fetchResults(false), 8000)
+      : null;
+
     return () => {
       active = false;
+      if (pollId !== null) window.clearInterval(pollId);
     };
-  }, [activeTab, selectedResultTestId]);
+  }, [activeTab, selectedResultTestId, isSelectedResultLive]);
 
   // Re-parse CSV whenever csvText changes
   useEffect(() => {
@@ -299,6 +320,8 @@ export function AmbassadorDashboardPage() {
     setTitle('');
     setSubject('Physics');
     setTargetQuestionCount('20');
+    setDurationMinutes('20');
+    setStartLocalPkt('');
     setVisibility('public');
     setCertificateThemeId(null);
     setCsvText('');
@@ -313,6 +336,8 @@ export function AmbassadorDashboardPage() {
     setTitle(testItem.title);
     setSubject(testItem.subject);
     setTargetQuestionCount(String(Math.max(1, Math.min(200, testItem.questionCount || 20))));
+    setDurationMinutes(String(Math.max(1, Math.min(240, testItem.durationMinutes || 20))));
+    setStartLocalPkt(msToPktDatetimeLocal(testItem.startAt));
     setVisibility(testItem.visibility || 'public');
     setCertificateThemeId(testItem.certificateThemeId || null);
     setCsvText('');
@@ -380,22 +405,29 @@ export function AmbassadorDashboardPage() {
       return;
     }
 
+    const parsedDuration = Math.max(1, Math.min(240, parseInt(durationMinutes, 10) || 20));
+    const parsedStartAt = startLocalPkt.trim() ? pktDatetimeLocalToMs(startLocalPkt) : null;
+
     setSavingTest(true);
     try {
       if (editingTestId) {
         await updateAmbassadorTest(editingTestId, {
           title: title.trim(),
           subject,
+          durationMinutes: parsedDuration,
+          startAt: parsedStartAt,
           visibility,
           status: 'published',
           questions: questionsToSave,
           certificateThemeId,
         });
-        showApiToast('Test updated successfully.', 'success');
+        showApiToast('Quiz updated successfully.', 'success');
       } else {
         await createAmbassadorTest({
           title: title.trim(),
           subject,
+          durationMinutes: parsedDuration,
+          startAt: parsedStartAt,
           visibility,
           status: 'published',
           questions: questionsToSave,
@@ -466,74 +498,6 @@ export function AmbassadorDashboardPage() {
     } finally {
       setDeletingTestId(null);
     }
-  };
-
-  const handleCreateCrew = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCrewName.trim()) {
-      showApiToast('Please enter a crew name.', 'error');
-      return;
-    }
-    setCreatingCrew(true);
-    try {
-      const created = await createCrewD1({
-        name: newCrewName.trim(),
-        university: newCrewUniversity.trim(),
-        captainName,
-        captainEmail: user?.email || '',
-      });
-      setCrew(created);
-      setNewCrewName('');
-      setNewCrewUniversity('');
-      showApiToast(`Crew "${created.name}" created!`, 'success');
-      await loadCaptainWorkspace();
-    } catch (err: any) {
-      showApiToast(err?.message || 'Failed to create crew.', 'error');
-    } finally {
-      setCreatingCrew(false);
-    }
-  };
-
-  const handleToggleSuspendMember = async (member: D1CrewMember) => {
-    if (!crew) return;
-    setMemberActionUid(member.userUid);
-    try {
-      const res = await toggleSuspendCrewMemberD1(crew.id, member.userUid);
-      setCrewMembers((prev) =>
-        prev.map((m) => (m.userUid === member.userUid ? { ...m, status: res.status } : m))
-      );
-      showApiToast(
-        res.status === 'suspended'
-          ? `${member.userName} suspended.`
-          : `${member.userName} reactivated.`,
-        'success'
-      );
-    } catch (err: any) {
-      showApiToast(err?.message || 'Failed to update member status.', 'error');
-    } finally {
-      setMemberActionUid(null);
-    }
-  };
-
-  const handleRemoveMember = async (member: D1CrewMember) => {
-    if (!crew) return;
-    setMemberActionUid(member.userUid);
-    try {
-      await removeCrewMemberD1(crew.id, member.userUid);
-      setCrewMembers((prev) => prev.filter((m) => m.userUid !== member.userUid));
-      showApiToast(`${member.userName} removed from crew.`, 'success');
-    } catch (err: any) {
-      showApiToast(err?.message || 'Failed to remove member.', 'error');
-    } finally {
-      setMemberActionUid(null);
-    }
-  };
-
-  const copyCrewCode = () => {
-    if (!crew?.code) return;
-    navigator.clipboard.writeText(crew.code);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   return (
@@ -692,9 +656,13 @@ export function AmbassadorDashboardPage() {
 
           {(
             [
-              { id: 'tests', label: 'My Tests', count: testsCreatedCount },
-              { id: 'results', label: 'Results', count: totalAttemptsCount },
-              { id: 'crew', label: 'Crew', count: crewMembersCount },
+              { id: 'tests', label: 'My Quizzes', count: testsCreatedCount },
+              { id: 'results', label: 'Live Results', count: totalAttemptsCount },
+              {
+                id: 'grants',
+                label: 'Monthly Grants',
+                count: grantSummary ? `${grantSummary.usedAmount.toLocaleString()}/5k` : '5k cap',
+              },
             ] as const
           ).map((t) => {
             const active = activeTab === t.id;
@@ -842,17 +810,16 @@ export function AmbassadorDashboardPage() {
                       className="w-full sm:w-auto flex items-center gap-2 flex-wrap shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0"
                       style={{ borderColor: 'var(--cw-line)' }}
                     >
-                      {isAdmin && (
-                        <GrandLineAdminRowControls
-                          test={t}
-                          nowMs={nowMs}
-                          onUpdated={(updated) => {
-                            setMyTests((prev) =>
-                              prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
-                            );
-                          }}
-                        />
-                      )}
+                      <GrandLineAdminRowControls
+                        test={t}
+                        nowMs={nowMs}
+                        allowCaptainOwner={true}
+                        onUpdated={(updated) => {
+                          setMyTests((prev) =>
+                            prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+                          );
+                        }}
+                      />
 
                       <button
                         type="button"
@@ -1140,228 +1107,137 @@ export function AmbassadorDashboardPage() {
         </div>
       )}
 
-      {/* ── 7. TAB 3: CREW ───────────────────────────────────────────────────── */}
-      {activeTab === 'crew' && (
+      {/* ── 7. TAB 3: MONTHLY GRANTS (5,000 Kobans/month server-enforced cap) ── */}
+      {activeTab === 'grants' && (
         <div className="space-y-4">
-          {loading ? (
+          {loadingGrants && !grantSummary ? (
             <LineLoader context="dashboard" variant="section" />
-          ) : !crew ? (
-            <div className="ncd-card space-y-5">
-              <div className="flex items-start gap-3.5">
-                <div className="ncd-stat-icon-badge !w-11 !h-11 !rounded-2xl shrink-0">
-                  <Users size={20} />
-                </div>
-                <div>
-                  <h3
-                    className="ncd-font-doto text-lg sm:text-xl"
-                    style={{ color: 'var(--cw-text)' }}
-                  >
-                    Launch Your Nakama Crew
-                  </h3>
-                  <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--cw-muted)' }}>
-                    Create your official crew to invite students, share private or public tests, and manage your roster.
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleCreateCrew} className="space-y-4 pt-1">
-                <div>
-                  <label
-                    className="block text-xs font-bold mb-1.5"
-                    style={{ color: 'var(--cw-text)' }}
-                  >
-                    Crew Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newCrewName}
-                    onChange={(e) => setNewCrewName(e.target.value)}
-                    placeholder="e.g. NUST Seeker Squadron"
-                    className="ncd-input w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm"
-                  />
-                </div>
-                <div>
-                  <label
-                    className="block text-xs font-bold mb-1.5"
-                    style={{ color: 'var(--cw-text)' }}
-                  >
-                    Target University / Campus (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={newCrewUniversity}
-                    onChange={(e) => setNewCrewUniversity(e.target.value)}
-                    placeholder="e.g. NUST / FAST / MDCAT"
-                    className="ncd-input w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={creatingCrew}
-                  {...getNcdPressHandlers(creatingCrew)}
-                  className="ncd-btn ncd-glass-red relative overflow-hidden min-h-[44px] px-6 py-2.5 text-xs sm:text-sm"
-                >
-                  <Plus size={15} />
-                  <span>{creatingCrew ? 'Creating...' : 'Create Crew'}</span>
-                  {creatingCrew && <ButtonLineLoader />}
-                </button>
-              </form>
-            </div>
           ) : (
-            <div className="space-y-4">
-              {/* Crew Summary Card */}
-              <div className="ncd-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
+            <>
+              <div className="ncd-card space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400">
+                      <Award size={13} />
+                      <span>Najama Captain Monthly Grant</span>
+                    </div>
                     <h3
-                      className="ncd-font-doto text-lg sm:text-xl truncate"
+                      className="ncd-font-doto text-lg sm:text-xl mt-1"
                       style={{ color: 'var(--cw-text)' }}
                     >
-                      {crew.name}
+                      {grantSummary?.monthLabel || 'Current Month'} Grant Allowance
                     </h3>
-                    <span
-                      className={
-                        crew.status === 'suspended' ? 'ncd-chip-red' : 'ncd-chip-green'
-                      }
-                    >
-                      {crew.status}
-                    </span>
+                    <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
+                      Become a Najama Captain: create live quizzes and earn up to 5000 kobans per month.
+                      Grants are approved by admins and capped at 5,000 Kobans/month on the server.
+                    </p>
                   </div>
-                  <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
-                    Invite Code:{' '}
-                    <span className="font-mono font-bold" style={{ color: 'var(--cw-text)' }}>
-                      {crew.code}
-                    </span>
-                    {crew.university ? ` • ${crew.university}` : ''}
-                  </p>
+
+                  <div className="text-left sm:text-right shrink-0 tabular-nums">
+                    <div className="ncd-font-doto text-2xl sm:text-3xl" style={{ color: 'var(--cw-text)' }}>
+                      {(grantSummary?.usedAmount ?? 0).toLocaleString()} / {CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()}
+                    </div>
+                    <div className="text-xs font-semibold" style={{ color: 'var(--cw-muted)' }}>
+                      Kobans granted this month · {(grantSummary?.remainingAmount ?? CAPTAIN_MONTHLY_GRANT_CAP).toLocaleString()} remaining
+                    </div>
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={copyCrewCode}
-                  {...getNcdPressHandlers()}
-                  className="ncd-btn ncd-glass min-h-[42px] px-4 py-2 text-xs self-start sm:self-auto"
-                  style={{ color: 'var(--cw-text)' }}
-                >
-                  {copiedCode ? (
-                    <Check size={14} style={{ color: 'var(--cw-green)' }} />
-                  ) : (
-                    <Copy size={14} />
-                  )}
-                  <span>{copiedCode ? 'Copied Code' : 'Copy Invite Code'}</span>
-                </button>
+                {/* Progress bar */}
+                <div className="w-full h-2.5 rounded-full overflow-hidden bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#D71921] to-amber-400 transition-all duration-300"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round(
+                          ((grantSummary?.usedAmount ?? 0) / CAPTAIN_MONTHLY_GRANT_CAP) * 100
+                        )
+                      )}%`,
+                    }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.03]">
+                    <div className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Monthly Cap</div>
+                    <div className="text-base font-bold tabular-nums mt-0.5" style={{ color: 'var(--cw-text)' }}>
+                      {CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} Kobans
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.03]">
+                    <div className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Used This Month</div>
+                    <div className="text-base font-bold tabular-nums mt-0.5 text-emerald-400">
+                      {(grantSummary?.usedAmount ?? 0).toLocaleString()} Kobans
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.03]">
+                    <div className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Remaining Eligible</div>
+                    <div className="text-base font-bold tabular-nums mt-0.5 text-amber-400">
+                      {(grantSummary?.remainingAmount ?? CAPTAIN_MONTHLY_GRANT_CAP).toLocaleString()} Kobans
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              {/* Crew Members List */}
-              <div className="ncd-card space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h4
-                    className="text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--cw-muted)' }}
-                  >
-                    CREW MEMBERS
+              {/* Grant History */}
+              <div className="ncd-card space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold" style={{ color: 'var(--cw-text)' }}>
+                    Grant History
                   </h4>
-                  <span
-                    className="text-xs font-mono tabular-nums"
-                    style={{ color: 'var(--cw-muted)' }}
-                  >
-                    {crewMembers.length} {crewMembers.length === 1 ? 'member' : 'members'}
+                  <span className="text-xs font-mono" style={{ color: 'var(--cw-muted)' }}>
+                    {grantSummary?.history.length || 0} record{(grantSummary?.history.length || 0) === 1 ? '' : 's'}
                   </span>
                 </div>
 
-                {crewMembers.length === 0 ? (
+                {!grantSummary || grantSummary.history.length === 0 ? (
                   <div className="ncd-empty-box">
-                    <Users
-                      size={28}
-                      className="mx-auto mb-2"
-                      style={{ color: 'var(--cw-muted)' }}
-                    />
+                    <Award size={26} className="mx-auto mb-2" style={{ color: 'var(--cw-muted)' }} />
                     <p className="text-xs sm:text-sm font-bold" style={{ color: 'var(--cw-text)' }}>
-                      No members yet
+                      No Captain grants recorded yet
                     </p>
                     <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
-                      Share invite code{' '}
-                      <span className="font-mono font-bold" style={{ color: 'var(--cw-text)' }}>
-                        {crew.code}
-                      </span>{' '}
-                      with students to grow your crew.
+                      Once an admin approves your monthly grant (up to 5,000 Kobans/month), it will appear here.
                     </p>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
-                    {crewMembers.map((m) => {
-                      const isCaptainRow = m.role === 'captain' || m.userUid === crew.captainUid;
-                      const canManage =
-                        !isCaptainRow && (crew.captainUid === user?.uid || isAdmin);
-                      const isSuspended = m.status === 'suspended';
-
-                      return (
-                        <div
-                          key={m.id || m.userUid}
-                          className="ncd-score-row flex flex-col xs:flex-row xs:items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span
-                                className="text-xs sm:text-sm font-bold truncate"
-                                style={{ color: 'var(--cw-text)' }}
-                              >
-                                {m.userName}
-                              </span>
-                              <span
-                                className={
-                                  isCaptainRow ? 'ncd-chip-red' : 'ncd-chip-muted'
-                                }
-                              >
-                                {isCaptainRow ? 'Captain' : 'Member'}
-                              </span>
-                              {isSuspended && (
-                                <span className="ncd-chip-red">Suspended</span>
-                              )}
-                            </div>
-                            {m.userEmail && (
-                              <p
-                                className="text-[11px] truncate mt-0.5"
-                                style={{ color: 'var(--cw-muted)' }}
-                              >
-                                {m.userEmail}
-                              </p>
-                            )}
+                  <div className="space-y-2">
+                    {grantSummary.history.map((g) => (
+                      <div
+                        key={g.id}
+                        className="p-3.5 rounded-2xl border border-white/10 bg-white/[0.03] flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs sm:text-sm font-bold" style={{ color: 'var(--cw-text)' }}>
+                              {g.monthLabel}
+                            </span>
+                            <span className="ncd-chip-green">{g.status}</span>
                           </div>
-
-                          {canManage && (
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                disabled={memberActionUid === m.userUid}
-                                {...getNcdPressHandlers(memberActionUid === m.userUid)}
-                                onClick={() => handleToggleSuspendMember(m)}
-                                className="ncd-btn ncd-glass min-h-[38px] px-3.5 py-1.5 text-xs"
-                                style={{ color: 'var(--cw-gold)' }}
-                              >
-                                <Ban size={12} />
-                                <span>{isSuspended ? 'Unsuspend' : 'Suspend'}</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={memberActionUid === m.userUid}
-                                {...getNcdPressHandlers(memberActionUid === m.userUid)}
-                                onClick={() => handleRemoveMember(m)}
-                                className="ncd-btn ncd-btn-delete !w-auto !h-auto min-h-[38px] px-3.5 py-1.5 text-xs"
-                              >
-                                <UserMinus size={12} />
-                                <span>Remove</span>
-                              </button>
-                            </div>
-                          )}
+                          <p className="text-xs truncate mt-0.5" style={{ color: 'var(--cw-muted)' }}>
+                            {g.note || 'Najama Captain Monthly Grant'}
+                          </p>
+                          <p className="text-[11px] mt-0.5" style={{ color: 'var(--cw-muted)' }}>
+                            {new Date(g.createdAt).toLocaleDateString('en-PK', {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })}
+                          </p>
                         </div>
-                      );
-                    })}
+                        <div className="text-right shrink-0 tabular-nums">
+                          <span className="ncd-font-doto text-base text-emerald-400">
+                            +{Number(g.amount).toLocaleString()}
+                          </span>
+                          <div className="text-[10px]" style={{ color: 'var(--cw-muted)' }}>Kobans</div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>
-            </div>
+            </>
           )}
         </div>
       )}
@@ -1526,6 +1402,41 @@ export function AmbassadorDashboardPage() {
                         <span>Private</span>
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                {/* Timer & Optional Start Time (PKT) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      className="block text-xs font-bold mb-1.5"
+                      style={{ color: 'var(--cw-text)' }}
+                    >
+                      Timer (Minutes)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={240}
+                      value={durationMinutes}
+                      onChange={(e) => setDurationMinutes(e.target.value)}
+                      placeholder="20"
+                      className="ncd-input w-full px-4 py-2.5 text-xs sm:text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="block text-xs font-bold mb-1.5"
+                      style={{ color: 'var(--cw-text)' }}
+                    >
+                      Start Time (PKT, optional)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={startLocalPkt}
+                      onChange={(e) => setStartLocalPkt(e.target.value)}
+                      className="ncd-input w-full px-4 py-2.5 text-xs sm:text-sm"
+                    />
                   </div>
                 </div>
 
