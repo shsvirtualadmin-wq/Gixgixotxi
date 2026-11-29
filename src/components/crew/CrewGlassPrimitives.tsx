@@ -1,5 +1,5 @@
 import React, { useState, useRef, useLayoutEffect, useEffect, useCallback } from 'react';
-import { DashboardTopBar } from '@/components/dashboard/DashboardTopBar';
+import { AppHeader } from '@/components/layout/AppHeader';
 import { DashboardBottomNav } from '@/components/dashboard/DashboardBottomNav';
 
 function prefersReducedMotion(): boolean {
@@ -76,9 +76,9 @@ export function CrewGoldCoinIcon({ size = 15 }: { size?: number }) {
   );
 }
 
-/* ─── Sticky Glass Header Pill (Delegates to Shared DashboardTopBar) ───── */
+/* ─── Sticky Header (Delegates to Shared AppHeader) ────────────────────── */
 export function CrewStickyHeader(_props?: { showProChip?: boolean }) {
-  return <DashboardTopBar />;
+  return <AppHeader />;
 }
 
 /* ─── Interactive Stretching & Sliding Glass Pill Slider ───────────────── */

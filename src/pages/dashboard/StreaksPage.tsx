@@ -534,10 +534,6 @@ export function StreaksPage() {
               <ChevronLeft size={22} strokeWidth={1.8} aria-hidden="true" />
             </button>
             <div>
-              <div className="stk-eb">
-                <span className="stk-dt" aria-hidden="true" />
-                BOARDLY
-              </div>
               <h1 className="stk-d">Streak</h1>
             </div>
           </header>
@@ -607,10 +603,6 @@ export function StreaksPage() {
             <ChevronLeft size={22} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <div>
-            <div className="stk-eb">
-              <span className="stk-dt" aria-hidden="true" />
-              BOARDLY
-            </div>
             <h1 className="stk-d">Streak</h1>
           </div>
         </header>

@@ -2,7 +2,6 @@ import React, { useMemo } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useTheme } from '@/hooks/useTheme';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME } from '@/constants/superAdmin';
 import {
@@ -14,7 +13,6 @@ import { ChatIcon } from '@/components/chat/v2/ChatIcons';
 export function MessagesPage() {
   const { t } = useLanguage();
   const { user, isGuest } = useAuth();
-  const { isDark, toggle: toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const params = useParams<{ conversationId?: string }>();
@@ -88,20 +86,8 @@ export function MessagesPage() {
         <div className="msg-wrap">
           <header className="msg-hd msg-rise" style={{ '--msg-i': 0 } as React.CSSProperties}>
             <div>
-              <div className="msg-eb">
-                <span className="msg-dt" aria-hidden="true" />
-                BOARDLY
-              </div>
               <h1 className="msg-d">Messages</h1>
             </div>
-            <button
-              type="button"
-              className="msg-rb msg-hb"
-              aria-label="Switch light or dark mode"
-              onClick={toggleTheme}
-            >
-              <ChatIcon name={isDark ? 'sun' : 'moon'} size={20} />
-            </button>
           </header>
           <p className="msg-sub msg-rise" style={{ '--msg-i': 1 } as React.CSSProperties}>
             Direct conversations and chat requests with fellow students.

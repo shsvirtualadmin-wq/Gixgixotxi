@@ -1206,10 +1206,6 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         {/* 1. HEADER */}
         <header className="cm-hd">
           <div className="cm-hd-title">
-            <div className="cm-eb">
-              <span className="cm-dt" aria-hidden="true" />
-              BOARDLY
-            </div>
             <h1 className="cm-d">Commons</h1>
           </div>
 

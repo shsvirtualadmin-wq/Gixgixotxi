@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTheme } from '@/hooks/useTheme';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useWallet } from '@/hooks/useWallet';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
@@ -51,7 +50,6 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
 }) => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { isDark, toggle: toggleTheme } = useTheme();
   const { profile } = useUserProfile();
   const { wallet } = useWallet();
   const currentUid = user?.uid || '';
@@ -422,23 +420,11 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
   return (
     <div data-student-page="messages" className="msg-root">
       <div className={`msg-wrap${activePartner ? ' msg-shifted' : ''}`}>
-        {/* Header */}
+        {/* Page Title Row */}
         <header className="msg-hd msg-rise" style={{ '--msg-i': 0 } as React.CSSProperties}>
           <div>
-            <div className="msg-eb">
-              <span className="msg-dt" aria-hidden="true" />
-              BOARDLY
-            </div>
             <h1 className="msg-d">Messages</h1>
           </div>
-          <button
-            type="button"
-            className="msg-rb msg-hb"
-            aria-label="Switch light or dark mode"
-            onClick={toggleTheme}
-          >
-            <ChatIcon name={isDark ? 'sun' : 'moon'} size={20} />
-          </button>
           {onCloseModal && (
             <button
               type="button"

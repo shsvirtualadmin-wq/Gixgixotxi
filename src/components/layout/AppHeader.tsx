@@ -1,0 +1,204 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/contexts/AuthContext';
+import { useUserProfile } from '@/hooks/useUserProfile';
+import { useTheme } from '@/hooks/useTheme';
+import { useWallet } from '@/hooks/useWallet';
+import { useUnreadNotificationsCount } from '@/hooks/useUnreadNotificationsCount';
+import { getEquippedLoadout } from '@/utils/userStateSource';
+import { sanitizeStudentDisplayName } from '@/utils/privacy';
+import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
+import { BoardlyAvatar, resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { DashboardIcon } from '@/components/dashboard/home/DashboardIcons';
+import {
+  getCachedPublicProfile,
+  subscribePublicProfile,
+  type PublicUserProfile,
+} from '@/services/publicProfileService';
+import { PlanBadge } from './PlanBadge';
+
+/**
+ * Single shared sticky AppHeader for all main Boardly screens
+ * (Dashboard, Commons, Messages, Streak, Crew, etc.).
+ *
+ * Matches Boardly_Dashboard.html exactly:
+ * - Single row, no border, no container pill, no subtitle.
+ * - Left: "Boardly" wordmark in Doto 900 (30px, var(--ink)) linking to /dashboard + PlanBadge.
+ * - Right: 42px notification bell (with red unread dot), 42px theme toggle, 42px profile avatar
+ *   (real equipped avatar image, falling back to red gradient circle with user initial).
+ * - Sticky at the top on scroll with the page dotted background so content never overlaps.
+ */
+export const AppHeader: React.FC = () => {
+  const navigate = useNavigate();
+  const { authStatus } = useAuth();
+  const { user, profile } = useUserProfile();
+  const { isDark, toggle: toggleTheme } = useTheme();
+  const { equipped } = useWallet();
+  const unreadNotifications = useUnreadNotificationsCount();
+
+  const uid = user?.uid || profile?.uid || '';
+
+  const [livePublicProfile, setLivePublicProfile] = useState<PublicUserProfile | null>(() =>
+    uid && uid !== 'anonymous' ? getCachedPublicProfile(uid) : null
+  );
+
+  useEffect(() => {
+    if (!uid || uid === 'anonymous') {
+      setLivePublicProfile(null);
+      return;
+    }
+    const cached = getCachedPublicProfile(uid);
+    if (cached) {
+      setLivePublicProfile(cached);
+    }
+    return subscribePublicProfile(uid, (updated) => {
+      setLivePublicProfile(updated);
+    });
+  }, [uid]);
+
+  const headerLoadout = useMemo(
+    () =>
+      getEquippedLoadout({
+        uid: user?.uid,
+        equipped,
+        avatar: (profile as Record<string, unknown> | null)?.avatar as string | undefined,
+        equippedAvatar: (profile as Record<string, unknown> | null)?.equippedAvatar as
+          | string
+          | undefined,
+        equippedFrame: (profile as Record<string, unknown> | null)?.equippedFrame as
+          | string
+          | undefined,
+        photoURL: profile?.photoURL || user?.photoURL,
+      }),
+    [user?.uid, user?.photoURL, equipped, profile]
+  );
+
+  // Resolve real equipped avatar ID (store cosmetic or chosen dot-matrix preset).
+  // If the user has not equipped any avatar, returns null so we show the red gradient initial circle.
+  const resolvedEquippedAvatarId = useMemo(() => {
+    const candidates: Array<string | null | undefined> = [
+      livePublicProfile?.equipped?.avatar,
+      livePublicProfile?.equippedAvatar,
+      headerLoadout.avatar,
+      (profile as Record<string, unknown> | null)?.equippedAvatar as string | undefined,
+      (profile as Record<string, unknown> | null)?.avatar as string | undefined,
+      livePublicProfile?.avatar,
+      livePublicProfile?.avatarUrl,
+    ];
+    for (const cand of candidates) {
+      const resolved = resolveCosmeticItemId(cand, 'avatar');
+      if (resolved) return resolved;
+    }
+    return null;
+  }, [headerLoadout.avatar, livePublicProfile, profile]);
+
+  const resolvedFrameId = useMemo(() => {
+    const frameCand =
+      livePublicProfile?.equipped?.frame ??
+      livePublicProfile?.equippedFrame ??
+      headerLoadout.frame ??
+      null;
+    return resolveCosmeticItemId(frameCand, 'frame');
+  }, [headerLoadout.frame, livePublicProfile]);
+
+  const avatarInitial = useMemo(() => {
+    const rawDisplayName = (
+      profile?.display_name ||
+      profile?.displayName ||
+      profile?.realName ||
+      profile?.name ||
+      user?.displayName ||
+      ''
+    ).trim();
+    const cleanFullName =
+      rawDisplayName && rawDisplayName.toLowerCase() !== 'student'
+        ? sanitizeStudentDisplayName(rawDisplayName, profile?.shortId || user?.uid)
+        : profile?.username
+        ? `@${profile.username}`
+        : '';
+    const firstName =
+      cleanFullName && cleanFullName.toLowerCase() !== 'student'
+        ? cleanFullName.split(' ')[0] || ''
+        : '';
+    const source = (firstName || cleanFullName || profile?.username || user?.email || 'B')
+      .replace(/^@/, '')
+      .trim();
+    return (source[0] || 'B').toUpperCase();
+  }, [profile, user?.displayName, user?.email, user?.uid]);
+
+  const handleOpenProfile = useCallback(() => {
+    if (user || profile?.uid || authStatus === 'loading' || authStatus === 'authenticated') {
+      navigate('/profile');
+    } else {
+      navigate('/login');
+    }
+  }, [user, profile?.uid, authStatus, navigate]);
+
+  return (
+    <header className="bah-bar" data-app-header="true">
+      <div className="bah-inner">
+        <Link to="/dashboard" className="bah-brand" aria-label="Boardly Dashboard">
+          Boardly
+        </Link>
+
+        <PlanBadge />
+
+        <span className="bah-sp" aria-hidden="true" />
+
+        <button
+          type="button"
+          className="bah-rb"
+          aria-label={
+            unreadNotifications > 0
+              ? `Notifications (${unreadNotifications} unread)`
+              : 'Notifications'
+          }
+          onClick={() => navigate('/dashboard/notifications')}
+        >
+          <DashboardIcon
+            name="bell"
+            size={20}
+            className={unreadNotifications > 0 ? 'bah-bell-ring' : ''}
+          />
+          {unreadNotifications > 0 && <i className="bah-bd" aria-hidden="true" />}
+        </button>
+
+        <button
+          type="button"
+          className="bah-rb"
+          data-testid="app-header-theme-toggle"
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          onClick={toggleTheme}
+        >
+          <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
+        </button>
+
+        <button
+          type="button"
+          className={`bah-av${resolvedEquippedAvatarId ? ' bah-av--equipped' : ''}`}
+          aria-label="Open profile"
+          onMouseEnter={() => prefetchTabRouteAndData('profile', user?.uid)}
+          onTouchStart={() => prefetchTabRouteAndData('profile', user?.uid)}
+          onClick={handleOpenProfile}
+        >
+          {resolvedEquippedAvatarId ? (
+            <BoardlyAvatar
+              uid={uid || undefined}
+              equippedAvatar={resolvedEquippedAvatarId}
+              equippedFrameId={resolvedFrameId}
+              preferExplicitProps
+              size={42}
+              className="bah-av-media"
+            />
+          ) : (
+            <span className="bah-av-initial" aria-hidden="true">
+              {avatarInitial}
+            </span>
+          )}
+        </button>
+      </div>
+    </header>
+  );
+};
+
+export default AppHeader;

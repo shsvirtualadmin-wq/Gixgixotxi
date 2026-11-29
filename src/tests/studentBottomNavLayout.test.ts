@@ -49,7 +49,7 @@ assert.match(
   'src/index.css must reserve full --sdn-page-pb bottom clearance inside .student-scroll-viewport .dashboard-main-scroll'
 );
 
-// 2. DashboardShell and AppLayout floating header + bottom nav structure (no solid bottom tray)
+// 2. DashboardShell and AppLayout unified sticky AppHeader + bottom nav structure (no solid bottom tray)
 for (const shellPath of [
   'src/components/dashboard/DashboardShell.tsx',
   'src/components/layout/AppLayout.tsx',
@@ -72,8 +72,13 @@ for (const shellPath of [
   );
   assert.match(
     source,
-    /dashboard-has-topbar/,
-    `${shellPath} must reserve topbar clearance via .dashboard-has-topbar`
+    /<AppHeader\s*\/>/,
+    `${shellPath} must render the single shared <AppHeader />`
+  );
+  assert.doesNotMatch(
+    source,
+    /DashboardTopBar/,
+    `${shellPath} must NOT reference the deleted legacy DashboardTopBar`
   );
   assert.doesNotMatch(
     source,
@@ -82,17 +87,22 @@ for (const shellPath of [
   );
 }
 
-// 2b. Floating topbar & bottom nav component wrappers are transparent and pointer-events-none
-const topBarSource = readSource('src/components/dashboard/DashboardTopBar.tsx');
+// 2b. Unified AppHeader & bottom nav component wrappers
+const appHeaderSource = readSource('src/components/layout/AppHeader.tsx');
 assert.match(
-  topBarSource,
-  /dashboard-topbar-wrap/,
-  'DashboardTopBar must use .dashboard-topbar-wrap'
+  appHeaderSource,
+  /className="bah-bar"/,
+  'AppHeader must use .bah-bar sticky dotted container'
+);
+assert.match(
+  appHeaderSource,
+  /<PlanBadge\s*\/>/,
+  'AppHeader must render the shared <PlanBadge />'
 );
 assert.doesNotMatch(
-  topBarSource,
-  /dashboard-glass-bar/,
-  'DashboardTopBar must NOT render a full-width .dashboard-glass-bar behind floating controls'
+  appHeaderSource,
+  /Admin panel|nav\.adminPanel/,
+  'AppHeader must NOT render "Admin panel" text anywhere in the student header'
 );
 const bottomNavSource = readSource('src/components/dashboard/DashboardBottomNav.tsx');
 assert.match(

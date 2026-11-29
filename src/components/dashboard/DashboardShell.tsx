@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isUserAuthenticated } from '@/utils/homeUrl';
 import { VerificationBanner } from '@/components/auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '@/components/auth/LegalUpdateNoticeBanner';
-import { DashboardTopBar } from './DashboardTopBar';
+import { AppHeader } from '@/components/layout/AppHeader';
 import { DashboardBottomNav } from './DashboardBottomNav';
 import { DashboardErrorBoundary } from './DashboardErrorBoundary';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -87,6 +87,16 @@ export function DashboardShell() {
     location.pathname === '/dashboard/' ||
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
+  const isMessagesRoute =
+    location.pathname === '/dashboard/messages' ||
+    location.pathname.startsWith('/dashboard/messages/') ||
+    location.pathname === '/messages' ||
+    location.pathname.startsWith('/messages/');
+  const isCrewRoute =
+    location.pathname === '/dashboard/crew' ||
+    location.pathname.startsWith('/dashboard/crew/') ||
+    location.pathname === '/crew/my' ||
+    location.pathname === '/crew/dashboard';
   const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
 
   useEffect(() => {
@@ -196,8 +206,7 @@ export function DashboardShell() {
     );
   }
 
-  const showTopBar =
-    !isProfileRoute && !isCommonsRoute && !isSettingsRoute && !isStreakRoute && !isOverviewRoute;
+  const showTopBar = !isProfileRoute && !isSettingsRoute && !isInsideChatRoute;
   const hasDockedBottomNav = !isSettingsRoute && !hideBottomNavSpace;
 
   const guestNoticeBanner = isGuest && !guestNoteDismissed && (
@@ -231,12 +240,17 @@ export function DashboardShell() {
   const mainElement = (
     <main
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col ${
-        isSettingsRoute || isCommonsRoute || isStreakRoute || isOverviewRoute
+        isSettingsRoute ||
+        isCommonsRoute ||
+        isStreakRoute ||
+        isOverviewRoute ||
+        isMessagesRoute ||
+        isCrewRoute
           ? 'max-w-none p-0'
           : isProfileRoute
           ? 'max-w-none px-0 pt-0'
           : showTopBar
-          ? 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-0'
+          ? 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-2'
           : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6'
       } ${hideBottomNavSpace ? '' : 'dashboard-main-scroll'}`}
     >
@@ -259,7 +273,6 @@ export function DashboardShell() {
         description="Private Boardly student dashboard and practice cockpit."
         noindex={true}
       />
-      {showTopBar && <DashboardTopBar />}
 
       <div
         data-student-scroll-container={hasDockedBottomNav ? 'true' : undefined}
@@ -267,8 +280,9 @@ export function DashboardShell() {
           hasDockedBottomNav
             ? 'student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col'
             : 'flex-1 min-h-0 w-full flex flex-col'
-        } ${showTopBar ? 'dashboard-has-topbar' : ''}`}
+        }`}
       >
+        {showTopBar && <AppHeader />}
         {!isGuest && <VerificationBanner />}
         {!isGuest && <LegalUpdateNoticeBanner />}
         {guestNoticeBanner}

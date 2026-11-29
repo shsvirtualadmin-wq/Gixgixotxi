@@ -741,10 +741,6 @@ export function CrewDashboardPage() {
           </button>
 
           <div className="crw-hd-title">
-            <div className="crw-eb">
-              <i className="crw-dt" />
-              <span>BOARDLY</span>
-            </div>
             <h1 className="crw-d">Crew</h1>
           </div>
 

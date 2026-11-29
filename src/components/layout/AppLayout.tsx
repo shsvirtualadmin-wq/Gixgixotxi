@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { BackgroundCanvas } from '../BackgroundCanvas';
 import { VerificationBanner } from '../auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '../auth/LegalUpdateNoticeBanner';
-import { DashboardTopBar } from '../dashboard/DashboardTopBar';
+import { AppHeader } from './AppHeader';
 import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
 import { BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { useNavStore } from '@/lib/navStore';
@@ -18,7 +18,7 @@ interface AppLayoutProps {
  * The unified signed-in application shell for all signed-in pages:
  * Commons, Dashboard, Notifications, Messages, Streak, Friends, Rewards, Store,
  * Leaderboard, Mock Tests, Profile, Settings (/settings/...), Menu, Cockpit, Crew, Captain.
- * Includes the app header (DashboardTopBar), the bottom nav (where applicable), and NO footer.
+ * Includes the shared app header (AppHeader), the bottom nav (where applicable), and NO footer.
  */
 export function AppLayout({ children }: AppLayoutProps) {
   const { isGuest } = useAuth();
@@ -58,7 +58,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       Boolean(searchParams.get('uid') || searchParams.get('conversationId')));
 
   const hideTopBar =
-    isProfileRoute || isSettingsRoute || isCommonsFeedRoute || isStoreMainRoute;
+    isProfileRoute || isSettingsRoute || isStoreMainRoute || isInsideChatRoute;
 
   const showTopBar = !hideTopBar;
 
@@ -107,21 +107,20 @@ export function AppLayout({ children }: AppLayoutProps) {
       }`}
     >
       <BackgroundCanvas />
-      {showTopBar && <DashboardTopBar />}
 
       {hasDockedBottomNav ? (
         <div
           data-student-scroll-container="true"
-          className={`student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col ${
-            showTopBar ? 'dashboard-has-topbar' : ''
-          }`}
+          className="student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col"
         >
+          {showTopBar && <AppHeader />}
           {!isGuest && <VerificationBanner />}
           {!isGuest && <LegalUpdateNoticeBanner />}
           {mainElement}
         </div>
       ) : (
-        <div className={`flex-1 min-h-0 w-full flex flex-col ${showTopBar ? 'dashboard-has-topbar' : ''}`}>
+        <div className="flex-1 min-h-0 w-full flex flex-col">
+          {showTopBar && <AppHeader />}
           {!isGuest && <VerificationBanner />}
           {!isGuest && <LegalUpdateNoticeBanner />}
           {mainElement}

@@ -12,6 +12,7 @@ import {
   LogOut,
   ChevronRight,
   Crown,
+  ShieldCheck,
 } from 'lucide-react';
 import { clearSecurityStatusCache } from '@/hooks/useSecurityStatus';
 import { clearCachedRewardsState } from '@/services/rewardsService';
@@ -99,7 +100,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
   onSignOut,
   showCoinBalanceInStore = true,
 }) => {
-  const { user, profile, authStatus, profileLoading, isGuest } = useAuth();
+  const { user, profile, authStatus, profileLoading, isGuest, isAdmin, isSuperAdmin } = useAuth();
   const { t, formatNumber } = useLanguage();
   const { isDark, toggle: toggleTheme } = useTheme();
   const { isPro, isPlus } = useEffectivePlan();
@@ -220,6 +221,16 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
           </span>
           <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
         </button>
+
+        {(isAdmin || isSuperAdmin) && (
+          <button type="button" onClick={() => onNavigate('/admin')} className={itemClass}>
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
+              <span className="truncate">{t('nav.adminPanel')}</span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
+          </button>
+        )}
 
         <button type="button" onClick={toggleTheme} className={itemClass}>
           <span className="inline-flex items-center gap-2.5 min-w-0">

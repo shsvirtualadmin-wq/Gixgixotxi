@@ -3,9 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useTheme } from '@/hooks/useTheme';
 import { useWallet } from '@/hooks/useWallet';
-import { useUnreadNotificationsCount } from '@/hooks/useUnreadNotificationsCount';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useBodyScrollLock, safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import {
@@ -156,9 +154,7 @@ export function OverviewPage() {
     location.pathname === '/dashboard/menu';
   const { user, profile, streak, loading: profileLoading } = useUserProfile();
   const { formatNumber } = useLanguage();
-  const { isDark, toggle: toggleTheme } = useTheme();
   const { kobanBalance, balanceLoaded } = useWallet();
-  const unreadNotifications = useUnreadNotificationsCount();
   const effectivePlan = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
   const isPro = effectivePlan.isUnlimited;
@@ -319,12 +315,6 @@ export function OverviewPage() {
     cleanFullName && cleanFullName.toLowerCase() !== 'student'
       ? cleanFullName.split(' ')[0] || ''
       : '';
-  const avatarInitial = useMemo(() => {
-    const source = (firstName || cleanFullName || profile?.username || user?.email || 'S')
-      .replace(/^@/, '')
-      .trim();
-    return (source[0] || 'S').toUpperCase();
-  }, [firstName, cleanFullName, profile?.username, user?.email]);
 
   const localStreakInfo = useMemo(() => {
     if (!user?.uid) return { current: 0, didToday: false };
@@ -953,61 +943,7 @@ export function OverviewPage() {
   return (
     <div ref={rootRef} data-student-page="dashboard" className="db-root">
       <div className="db-wrap">
-        {/* 1. Header: Boardly Doto wordmark + Plan Badge + Bell + Theme toggle + Profile avatar */}
-        <header className="db-hd">
-          <span className="db-brand db-d">Boardly</span>
-          {planTier === 'plus' && (
-            <span className="db-bdg db-plus" aria-label="Boardly Plus plan">
-              <i aria-hidden="true" />
-              <b>PLUS</b>
-            </span>
-          )}
-          {planTier === 'pro' && (
-            <span className="db-bdg db-pro" aria-label="Boardly Pro plan">
-              <i aria-hidden="true" />
-              <b>PRO</b>
-            </span>
-          )}
-          <span className="db-sp" />
-
-          <button
-            type="button"
-            className="db-rb"
-            aria-label={
-              unreadNotifications > 0
-                ? `Notifications (${unreadNotifications} unread)`
-                : 'Notifications'
-            }
-            onClick={() => navigate('/dashboard/notifications')}
-          >
-            <DashboardIcon
-              name="bell"
-              size={20}
-              className={unreadNotifications > 0 ? 'db-bell-ring' : ''}
-            />
-            {unreadNotifications > 0 && <i className="db-bd" aria-hidden="true" />}
-          </button>
-
-          <button
-            type="button"
-            className="db-rb"
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            onClick={toggleTheme}
-          >
-            <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
-          </button>
-
-          <button
-            type="button"
-            className="db-av"
-            aria-label="Open profile"
-            onClick={() => navigate('/profile')}
-          >
-            {avatarInitial}
-          </button>
-        </header>
-
-        {/* 2. Chip Row: AI Mentors + Koban balance */}
+        {/* 1. Chip Row: AI Mentors + Koban balance (Dashboard only) */}
         <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
           <button
             type="button"

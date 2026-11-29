@@ -10,6 +10,7 @@ import {
 import { BackgroundCanvas } from '../BackgroundCanvas';
 import { Navbar } from './Navbar';
 import { PublicPageHeader } from './PublicPageHeader';
+import { AppHeader } from './AppHeader';
 import { Footer } from './Footer';
 import { BoardlyLoader, BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { RotatingBoardlyAd } from '@/components/BoardlyAd';
@@ -104,6 +105,7 @@ export function PublicLayout() {
           className="flex-1 w-full flex flex-col"
           style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)' }}
         >
+          {isCommonsFeed && <AppHeader />}
           <BoardlySuspenseBoundary variant="page">
             <Outlet />
           </BoardlySuspenseBoundary>
