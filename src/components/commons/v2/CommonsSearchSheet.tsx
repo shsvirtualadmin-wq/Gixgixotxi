@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import type { CommonsFileAttachment, CommonsPost, CommonsUserPreview } from '@/types/commons';
 import { fetchCommonsPosts, searchPeople } from '@/services/commonsService';
 import { resolveCommonsAttachmentUrl } from '@/services/commonsUploadService';
@@ -13,6 +14,12 @@ import {
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText } from './CommonsMathText';
 import { CommonsPostCardV2 } from './CommonsPostCardV2';
+import {
+  buildBoardlyAiChatUrl,
+  COMMONS_AI_ERROR_MESSAGE,
+  isDiagramOrVisualRequest,
+  requestCommonsAiMentorAnswer,
+} from './commonsAiMentorHelper';
 
 const RECENT_SEARCHES_KEY = 'bc_rs';
 
@@ -101,6 +108,7 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   onReportPost,
   onDeletePost,
 }) => {
+  const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -120,13 +128,20 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
     Array<{ url: string; name: string; post: CommonsPost }>
   >([]);
 
-  const [aiCache, setAiCache] = useState<
-    Record<string, { status: 'loading' | 'done' | 'error'; text?: string }>
-  >({});
+  type AiCacheEntry = {
+    status: 'loading' | 'done' | 'error' | 'visual';
+    text?: string;
+    aiChatUrl?: string;
+  };
+  const [aiCache, setAiCache] = useState<Record<string, AiCacheEntry>>({});
+  const aiCacheRef = useRef<Record<string, AiCacheEntry>>({});
+  aiCacheRef.current = aiCache;
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiRetryNonce, setAiRetryNonce] = useState(0);
 
   const runSearch = React.useCallback(
     (rawQ: string, forceAi = false) => {
-      const q = rawQ.trim().slice(0, 200);
+      const q = rawQ.trim().slice(0, 400);
       if (!q) return;
 
       setRecentSearches((prev) => {
@@ -134,10 +149,15 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
         persistRecentSearches(next);
         return next;
       });
+      const willAskAi = forceAi || isQuestionLike(q) || isDiagramOrVisualRequest(q);
       setInputValue(q);
       setSubmittedQuery(q);
       setActiveTab('All');
-      setAskAi(forceAi || isQuestionLike(q));
+      setAskAi(willAskAi);
+      const cachedEntry = aiCacheRef.current[q];
+      const alreadyResolved =
+        cachedEntry && (cachedEntry.status === 'done' || cachedEntry.status === 'visual');
+      setAiLoading(willAskAi && !isDiagramOrVisualRequest(q) && !alreadyResolved);
       setViewMode('results');
       inputRef.current?.blur();
       if (bodyRef.current) bodyRef.current.scrollTop = 0;
@@ -178,44 +198,82 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
 
   // Trigger AI Mentor call when askAi is active for submittedQuery
   useEffect(() => {
-    if (!isOpen || viewMode !== 'results' || !askAi || !submittedQuery) return;
-    if (aiCache[submittedQuery]) return;
+    if (!isOpen || viewMode !== 'results' || !askAi || !submittedQuery) {
+      setAiLoading(false);
+      return;
+    }
 
     const q = submittedQuery;
+    const cached = aiCacheRef.current[q];
+    if (cached && (cached.status === 'done' || cached.status === 'visual')) {
+      setAiLoading(false);
+      return;
+    }
+
+    if (isDiagramOrVisualRequest(q)) {
+      const aiChatUrl = buildBoardlyAiChatUrl(q, { visual: true });
+      setAiCache((prev) => ({ ...prev, [q]: { status: 'visual', aiChatUrl } }));
+      setAiLoading(false);
+      return;
+    }
+
     const subj = inferSubjectFromQuestion(q);
+    const controller = new AbortController();
+    let active = true;
+
+    setAiLoading(true);
     setAiCache((prev) => ({ ...prev, [q]: { status: 'loading' } }));
 
-    let active = true;
-    void fetch('/api/ai-tutor', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: `${subj ? `Subject: ${subj}\n` : ''}${q}\n\nProvide a clear, concise student explanation using standard $...$ LaTeX when helpful.`,
-        uid: currentUserId || undefined,
-      }),
-    })
-      .then((r) => r.json().then((data) => ({ ok: r.ok, data })))
-      .then(({ ok, data }) => {
+    void (async () => {
+      try {
+        const result = await requestCommonsAiMentorAnswer({
+          question: q,
+          subject: subj,
+          signal: controller.signal,
+        });
         if (!active) return;
-        const reply = String(data?.reply || data?.answer || data?.text || '').trim();
-        if (!ok || !reply) throw new Error('Unavailable');
-        setAiCache((prev) => ({ ...prev, [q]: { status: 'done', text: reply } }));
-      })
-      .catch(() => {
+
+        if (result.ok && result.mode === 'visual') {
+          setAiCache((prev) => ({
+            ...prev,
+            [q]: { status: 'visual', aiChatUrl: result.aiChatUrl },
+          }));
+        } else if (result.ok && result.mode === 'answer') {
+          setAiCache((prev) => ({
+            ...prev,
+            [q]: { status: 'done', text: result.answer },
+          }));
+        } else {
+          setAiCache((prev) => ({
+            ...prev,
+            [q]: {
+              status: 'error',
+              text: result.error || COMMONS_AI_ERROR_MESSAGE,
+            },
+          }));
+        }
+      } catch {
         if (!active) return;
         setAiCache((prev) => ({
           ...prev,
           [q]: {
             status: 'error',
-            text: 'Could not reach AI Mentor. Check your connection and try again.',
+            text: COMMONS_AI_ERROR_MESSAGE,
           },
         }));
-      });
+      } finally {
+        if (active) {
+          setAiLoading(false);
+        }
+      }
+    })();
 
     return () => {
       active = false;
+      controller.abort();
+      setAiLoading(false);
     };
-  }, [isOpen, viewMode, askAi, submittedQuery, aiCache, currentUserId]);
+  }, [isOpen, viewMode, askAi, submittedQuery, aiRetryNonce]);
 
   const highlightTokens = useMemo(
     () => (viewMode === 'results' ? tokenizeQuery(submittedQuery) : []),
@@ -361,60 +419,109 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   const aiEntry = aiCache[submittedQuery];
   const detectedSubj = inferSubjectFromQuestion(submittedQuery);
 
-  const renderAiCard = () => (
-    <section className="cm-mc" style={{ marginTop: 12 }}>
-      <div className="cm-ph">
-        <div className="cm-av sm ai">
-          <CommonsIcon name="ai" size={18} />
-        </div>
-        <div className="cm-pm">
-          <b>AI Mentor</b>
-          <small>{detectedSubj || 'General'} · can be wrong, check your textbook</small>
-        </div>
-      </div>
+  const handleOpenInAiChat = (url: string) => {
+    onClose();
+    navigate(url);
+  };
 
-      {!aiEntry || aiEntry.status === 'loading' ? (
-        <>
-          <div className="cm-sk" />
-          <div className="cm-sk" />
-          <div className="cm-sk" />
-        </>
-      ) : (
-        <div className="cm-mc-body">
-          <CommonsMathText text={aiEntry.text || ''} />
-        </div>
-      )}
+  const handleRetryAi = () => {
+    setAiCache((prev) => {
+      const next = { ...prev };
+      delete next[submittedQuery];
+      aiCacheRef.current = next;
+      return next;
+    });
+    setAiRetryNonce((n) => n + 1);
+  };
 
-      <div className="cm-cw">
-        <button
-          type="button"
-          className="cm-ch k"
-          onClick={() => {
-            onClose();
-            onPostAsDoubt(submittedQuery, detectedSubj);
-          }}
-        >
-          <CommonsIcon name="doubt" size={18} />
-          <span>Post as doubt</span>
-        </button>
-        {aiEntry?.status === 'error' && (
+  const renderAiCard = () => {
+    const isVisual = aiEntry?.status === 'visual';
+    const isDone = aiEntry?.status === 'done' && Boolean(aiEntry.text);
+    const isLoading = !isVisual && !isDone && (aiLoading || aiEntry?.status === 'loading');
+    const isError = !isVisual && !isDone && !isLoading;
+
+    return (
+      <section className="cm-mc" style={{ marginTop: 12 }}>
+        <div className="cm-ph">
+          <div className="cm-av sm ai">
+            <CommonsIcon name="ai" size={18} />
+          </div>
+          <div className="cm-pm">
+            <b>AI Mentor</b>
+            <small>{detectedSubj || 'General'} · can be wrong, check your textbook</small>
+          </div>
+        </div>
+
+        {isLoading ? (
+          <>
+            <div className="cm-sk" />
+            <div className="cm-sk" />
+            <div className="cm-sk" />
+          </>
+        ) : isVisual ? (
+          <div className="cm-mc-body">
+            Visual diagrams work best in Boardly AI chat.
+          </div>
+        ) : isDone ? (
+          <div className="cm-mc-body">
+            <CommonsMathText text={aiEntry.text || ''} />
+          </div>
+        ) : (
+          <div className="cm-mc-body">
+            {aiEntry?.text || COMMONS_AI_ERROR_MESSAGE}
+          </div>
+        )}
+
+        <div className="cm-cw">
+          {isVisual && (
+            <button
+              type="button"
+              className="cm-ch ai"
+              onClick={() =>
+                handleOpenInAiChat(
+                  aiEntry.aiChatUrl || buildBoardlyAiChatUrl(submittedQuery, { visual: true })
+                )
+              }
+            >
+              <CommonsIcon name="ai" size={16} />
+              <span>Open in AI chat</span>
+            </button>
+          )}
+          {isDone && (
+            <button
+              type="button"
+              className="cm-ch ai"
+              onClick={() => handleOpenInAiChat(buildBoardlyAiChatUrl(submittedQuery))}
+            >
+              <CommonsIcon name="ai" size={16} />
+              <span>Open full answer in AI</span>
+            </button>
+          )}
+          {isError && (
+            <button
+              type="button"
+              className="cm-ch"
+              onClick={handleRetryAi}
+            >
+              <CommonsIcon name="ref" size={16} />
+              <span>Retry</span>
+            </button>
+          )}
           <button
             type="button"
-            className="cm-ch"
+            className="cm-ch k"
             onClick={() => {
-              setAiCache((prev) => {
-                const next = { ...prev };
-                delete next[submittedQuery];
-                return next;
-              });
+              onClose();
+              onPostAsDoubt(submittedQuery, detectedSubj);
             }}
           >
-            Try again
+            <CommonsIcon name="doubt" size={18} />
+            <span>Post as doubt</span>
           </button>
-        )}
-      </div>
-    </section>
-  );
+        </div>
+      </section>
+    );
+  };
 
   const resultTabs: Array<{ id: 'All' | 'Posts' | 'Photos' | 'Files' | 'People'; count?: number }> =
     [

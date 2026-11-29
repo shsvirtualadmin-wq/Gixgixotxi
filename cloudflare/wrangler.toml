@@ -2,6 +2,9 @@ name = "boardly-d1-api-worker"
 main = "worker.js"
 compatibility_date = "2025-02-01"
 
+[placement]
+mode = "smart"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "boardly-posts-db"

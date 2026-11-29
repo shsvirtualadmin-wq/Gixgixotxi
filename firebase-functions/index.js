@@ -629,4 +629,101 @@ exports.startTestSessionWithLimit = functions.https.onCall(async (data, context)
   });
 });
 
+/**
+ * HTTP CLOUD FUNCTION (PINNED TO us-central1): geminiRegionProxy
+ * Server-to-server backup relay for Cloudflare Pages Functions when an edge PoP
+ * receives HTTP 400 "User location is not supported for the API use."
+ * - Requires x-ai-proxy-secret matching process.env.AI_PROXY_SECRET (constant-time check)
+ * - Uses server-side GEMINI_API_KEY only
+ * - Strictly validates model name and Gemini action (generateContent | streamGenerateContent)
+ */
+const crypto = require('crypto');
+
+function safeSecretEqual(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+exports.geminiRegionProxy = functions
+  .region('us-central1')
+  .runWith({ timeoutSeconds: 60, memory: '256MB' })
+  .https.onRequest(async (req, res) => {
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'Method not allowed.' });
+      return;
+    }
+
+    const expectedSecret = String(process.env.AI_PROXY_SECRET || '').trim();
+    const providedSecret = String(req.get('x-ai-proxy-secret') || '').trim();
+    if (!expectedSecret || !safeSecretEqual(providedSecret, expectedSecret)) {
+      res.status(401).json({ error: 'Unauthorized.' });
+      return;
+    }
+
+    const apiKey = String(process.env.GEMINI_API_KEY || req.get('x-goog-api-key') || '').trim();
+    if (!apiKey) {
+      res.status(503).json({ error: 'AI is temporarily unavailable, try again' });
+      return;
+    }
+
+    // Expected path: /v1beta/models/<model>:generateContent or :streamGenerateContent
+    const rawPath = String(req.path || '');
+    const match = rawPath.match(/^\/v1beta\/models\/([a-zA-Z0-9._-]{1,80}):(generateContent|streamGenerateContent)$/);
+    if (!match) {
+      res.status(400).json({ error: 'Invalid AI route.' });
+      return;
+    }
+
+    const [, modelName, action] = match;
+    const isSse = action === 'streamGenerateContent' && String(req.query?.alt || '') === 'sse';
+    const targetUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelName
+    )}:${action}${isSse ? '?alt=sse' : ''}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 45_000);
+    try {
+      const upstreamRes = await fetch(targetUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+          'User-Agent': 'aistudio-build',
+        },
+        body: JSON.stringify(req.body || {}),
+        signal: controller.signal,
+      });
+
+      const contentType = upstreamRes.headers.get('content-type') || 'application/json; charset=utf-8';
+      res.status(upstreamRes.status).set('Content-Type', contentType);
+
+      if (isSse && upstreamRes.ok && upstreamRes.body) {
+        res.set('Cache-Control', 'no-cache, no-transform');
+        const reader = upstreamRes.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) res.write(Buffer.from(value));
+        }
+        res.end();
+        return;
+      }
+
+      const text = await upstreamRes.text();
+      res.send(text);
+    } catch (err) {
+      console.error('[geminiRegionProxy] upstream error:', err?.message || err);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'AI is temporarily unavailable, try again' });
+      } else {
+        res.end();
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+
 

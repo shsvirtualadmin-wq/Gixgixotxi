@@ -2626,47 +2626,57 @@ async function startServer() {
   app.post("/api/ai/commons-mentor", async (req, res) => {
     try {
       const body = req.body || {};
-      const question = String(body.question || "").trim().slice(0, 600);
+      const question = String(body.question || "").trim().slice(0, 320);
       const subject = String(body.subject || "General").trim().slice(0, 80) || "General";
       if (!question) {
         return res.status(400).json({ error: "Question is required." });
       }
 
-      const apiKey =
-        process.env.GEMINI_API_KEY ||
-        (process.env.GEMINI_API_KEYS || "").split(",")[0]?.trim() ||
-        "";
+      const {
+        callAiUpstream,
+        FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+        hasAnyAiProviderKey,
+      } = await import("./functions/api/aiGateway.js");
 
-      if (!apiKey) {
-        return res.status(503).json({ error: "AI Mentor is currently unavailable." });
+      if (!hasAnyAiProviderKey(process.env)) {
+        return res.status(503).json({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: "AI_UNAVAILABLE" });
       }
 
       const systemPrompt =
         `You are Boardly AI Mentor, a clear, concise academic tutor for Pakistani Class 9-12, FSC, O/A Level, and university entry-test students (MDCAT, ECAT, NUST NET, FAST, GIKI, LUMS).\n` +
         `Subject context: ${subject}.\n` +
-        `Answer the student's question accurately in 2 to 5 crisp sentences. Use clean LaTeX ($...$) for formulas when helpful. Be direct—do not add greetings, filler, or follow-up questions.`;
+        `Answer the student's question accurately in 2 to 4 crisp sentences (short card answer). Use clean LaTeX ($...$) for formulas when helpful. Be direct—do not add greetings, filler, or follow-up questions.`;
 
       const models = Array.from(
         new Set([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_FALLBACK_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean))
       );
 
+      let sawLocationBlock = false;
       for (const model of models) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`;
-          const r = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              system_instruction: { parts: [{ text: systemPrompt }] },
+          const upstream = await callAiUpstream({
+            env: process.env,
+            model,
+            stream: false,
+            timeoutMs: 8_000,
+            requestId: `exp_cm_${Date.now().toString(36)}`,
+            geminiPayload: {
+              systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: [{ role: "user", parts: [{ text: question }] }],
               generationConfig: {
                 temperature: 0.25,
-                maxOutputTokens: 512,
+                maxOutputTokens: 320,
               },
-            }),
+            },
           });
-          if (!r.ok) continue;
-          const data: any = await r.json();
+          if (!upstream.ok || !upstream.response) {
+            if (upstream.locationBlocked) {
+              sawLocationBlock = true;
+              break;
+            }
+            continue;
+          }
+          const data: any = await upstream.response.json().catch(() => ({}));
           const parts = data?.candidates?.[0]?.content?.parts || [];
           const answer = parts
             .filter((p: any) => p && typeof p.text === "string")
@@ -2674,16 +2684,20 @@ async function startServer() {
             .join("")
             .trim();
           if (answer) {
-            return res.json({ answer, subject, model });
+            return res.json({ answer, subject, model: upstream.model || model });
           }
         } catch {
           continue;
         }
       }
 
-      return res.status(502).json({ error: "Could not reach AI Mentor right now." });
+      return res.status(sawLocationBlock ? 503 : 502).json({
+        error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+        code: sawLocationBlock ? "REGION_UNSUPPORTED" : "UPSTREAM_UNAVAILABLE",
+      });
     } catch (err: any) {
-      return res.status(500).json({ error: err?.message || "Could not reach AI Mentor right now." });
+      console.error("[Express /api/ai/commons-mentor] error:", err?.message || err);
+      return res.status(502).json({ error: "AI is temporarily unavailable, try again" });
     }
   });
 

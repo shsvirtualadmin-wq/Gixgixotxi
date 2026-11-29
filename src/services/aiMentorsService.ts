@@ -404,19 +404,33 @@ export async function sendAiMentorMessage(params: {
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
+      const rawError = String(data?.error || '').trim();
+      const adminDetail = typeof data?.adminError === 'string' ? data.adminError : '';
       console.error(
-        `[AI Mentor Client] HTTP error requestId=${requestId} status=${res.status} code=${data?.code || 'NONE'} error=${data?.error || 'unknown'}`
+        `[AI Mentor Client] HTTP error requestId=${requestId} status=${res.status} code=${data?.code || 'NONE'} error=${rawError || 'unknown'}${adminDetail ? ` adminDetail=${adminDetail}` : ''}`
       );
-      throw new AiMentorApiError(
-        data?.error || `Could not get a response from your AI Mentor (HTTP ${res.status}).`,
-        res.status,
-        {
-          code: data?.code,
-          creditsLeft: typeof data?.creditsLeft === 'number' ? data.creditsLeft : undefined,
-          dailyLimit: typeof data?.dailyLimit === 'number' ? data.dailyLimit : undefined,
-          resetAt: typeof data?.resetAt === 'string' ? data.resetAt : undefined,
-        }
-      );
+
+      const userSafeCodes = new Set([
+        'MENTOR_PLAN_REQUIRED',
+        'DEPTH_LOCKED',
+        'INSUFFICIENT_CREDITS',
+        'RATE_LIMITED',
+      ]);
+      const isTechnicalOrUpstreamError =
+        res.status >= 500 ||
+        /location is not supported|http\s*400|failed_precondition|api key|upstream|gemini/i.test(rawError) ||
+        (!userSafeCodes.has(String(data?.code || '')) && res.status !== 401 && res.status !== 403 && res.status !== 429);
+
+      const userFacingMsg = isTechnicalOrUpstreamError
+        ? 'AI is temporarily unavailable, try again'
+        : rawError || 'AI is temporarily unavailable, try again';
+
+      throw new AiMentorApiError(userFacingMsg, res.status, {
+        code: data?.code,
+        creditsLeft: typeof data?.creditsLeft === 'number' ? data.creditsLeft : undefined,
+        dailyLimit: typeof data?.dailyLimit === 'number' ? data.dailyLimit : undefined,
+        resetAt: typeof data?.resetAt === 'string' ? data.resetAt : undefined,
+      });
     }
 
     // Streaming SSE path — render tokens immediately as they arrive
@@ -490,11 +504,12 @@ export async function sendAiMentorMessage(params: {
         } else if (eventName === 'done') {
           donePayload = parsed;
         } else if (eventName === 'error') {
+          const adminDetail = typeof parsed.adminError === 'string' ? parsed.adminError : '';
           console.error(
-            `[AI Mentor Client] SSE error event requestId=${requestId} code=${parsed.code || 'STREAM_ERROR'} error=${parsed.error || 'unknown'}`
+            `[AI Mentor Client] SSE error event requestId=${requestId} code=${parsed.code || 'STREAM_ERROR'} error=${parsed.error || 'unknown'}${adminDetail ? ` adminDetail=${adminDetail}` : ''}`
           );
           throw new AiMentorApiError(
-            parsed.error || 'Could not get a response from your AI Mentor.',
+            'AI is temporarily unavailable, try again',
             Number(parsed.status) || 502,
             {
               code: typeof parsed.code === 'string' ? parsed.code : undefined,
@@ -650,14 +665,10 @@ export async function sendAiMentorMessage(params: {
     }
     if (err?.name === 'AbortError') {
       if (timedOut) {
-        const msg =
-          timeoutReason === 'inactivity'
-            ? 'The AI Mentor stopped responding mid-reply. Your credits were not used — please tap Retry.'
-            : 'Request timed out after 45 seconds. Please tap Retry.';
         console.error(
           `[AI Mentor Client] timeout (${timeoutReason}) requestId=${requestId} elapsed=${elapsedMs}ms`
         );
-        throw new AiMentorApiError(msg, 408, {
+        throw new AiMentorApiError('AI is temporarily unavailable, try again', 408, {
           code: 'CLIENT_TIMEOUT',
         });
       }
@@ -668,10 +679,7 @@ export async function sendAiMentorMessage(params: {
       `[AI Mentor Client] network/unexpected error requestId=${requestId} elapsed=${elapsedMs}ms`,
       err
     );
-    throw new AiMentorApiError(
-      err?.message || 'Network error while reaching AI Mentor. Please tap Retry.',
-      0
-    );
+    throw new AiMentorApiError('AI is temporarily unavailable, try again', 0);
   } finally {
     window.clearTimeout(timeoutId);
     clearInactivityWatchdog();

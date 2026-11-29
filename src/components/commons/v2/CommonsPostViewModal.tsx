@@ -30,6 +30,10 @@ import {
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
+import {
+  COMMONS_AI_ERROR_MESSAGE,
+  requestCommonsAiMentorAnswer,
+} from './commonsAiMentorHelper';
 
 interface ThreadedComment {
   comment: CommonsComment;
@@ -564,33 +568,57 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       return;
     }
     setAiStateByPost((prev) => ({ ...prev, [post.id]: { status: 'loading' } }));
+    let resolved = false;
     try {
-      const prompt = `Subject: ${post.subject || 'General'}\nQuestion/Post: ${post.title}\n${post.description || ''}\n\nPlease give a clear, concise explanation for a student using standard $...$ LaTeX where helpful.`;
-      const resp = await fetch('/api/ai-tutor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: prompt,
-          uid: currentUser?.uid,
-        }),
+      const prompt = `${post.title}${post.description ? ` — ${post.description}` : ''}`.trim();
+      const result = await requestCommonsAiMentorAnswer({
+        question: prompt,
+        subject: post.subject || 'General',
       });
-      const data = await resp.json().catch(() => ({}));
-      const reply = String(data?.reply || data?.answer || data?.text || '').trim();
-      if (!resp.ok || !reply) {
-        throw new Error('AI Mentor unavailable');
+      if (result.ok && result.mode === 'answer') {
+        resolved = true;
+        setAiStateByPost((prev) => ({
+          ...prev,
+          [post.id]: { status: 'done', text: result.answer },
+        }));
+      } else if (result.ok && result.mode === 'visual') {
+        resolved = true;
+        setAiStateByPost((prev) => ({
+          ...prev,
+          [post.id]: {
+            status: 'done',
+            text: 'Visual diagrams and animations work best in Boardly AI chat.',
+          },
+        }));
+      } else {
+        resolved = true;
+        setAiStateByPost((prev) => ({
+          ...prev,
+          [post.id]: {
+            status: 'error',
+            text: COMMONS_AI_ERROR_MESSAGE,
+          },
+        }));
       }
-      setAiStateByPost((prev) => ({
-        ...prev,
-        [post.id]: { status: 'done', text: reply },
-      }));
     } catch {
+      resolved = true;
       setAiStateByPost((prev) => ({
         ...prev,
         [post.id]: {
           status: 'error',
-          text: 'Could not reach AI Mentor right now. Please try again in a moment.',
+          text: COMMONS_AI_ERROR_MESSAGE,
         },
       }));
+    } finally {
+      if (!resolved) {
+        setAiStateByPost((prev) => ({
+          ...prev,
+          [post.id]: {
+            status: 'error',
+            text: COMMONS_AI_ERROR_MESSAGE,
+          },
+        }));
+      }
     }
   };
 

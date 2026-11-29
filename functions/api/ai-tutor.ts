@@ -1,5 +1,18 @@
+import {
+  callAiUpstream,
+  FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+  hasAnyAiProviderKey,
+} from './aiGateway.js';
+
 interface Env {
   GEMINI_API_KEY?: string;
+  GEMINI_API_KEYS?: string;
+  GEMINI_MODEL?: string;
+  GEMINI_PROXY_BASE_URL?: string;
+  GEMINI_BACKUP_PROXY_URL?: string;
+  AI_PROXY_SECRET?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
 }
 
 interface ChatMessage {
@@ -41,52 +54,57 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
       });
     }
 
-    const apiKey = context.env.GEMINI_API_KEY;
+    if (!hasAnyAiProviderKey(context.env)) {
+      console.error('[AI Tutor] No server AI provider key/proxy configured.');
+      return new Response(
+        JSON.stringify({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_UNAVAILABLE' }),
+        { status: 503, headers: corsHeaders }
+      );
+    }
 
-    if (apiKey) {
-      // Build conversation contents for Gemini REST API
-      const contents = [];
-
-      // Add system prompt as initial turn or systemInstruction
-      const history = body.history ?? [];
-      for (const h of history) {
-        contents.push({
-          role: h.role === 'assistant' || h.role === 'model' ? 'model' : 'user',
-          parts: [{ text: h.content }],
-        });
-      }
-
-      // Add current user message
+    const contents = [];
+    const history = body.history ?? [];
+    for (const h of history) {
       contents.push({
-        role: 'user',
-        parts: [{ text: userMessage }],
+        role: h.role === 'assistant' || h.role === 'model' ? 'model' : 'user',
+        parts: [{ text: h.content }],
       });
+    }
+    contents.push({
+      role: 'user',
+      parts: [{ text: userMessage }],
+    });
 
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${apiKey}`;
+    const primaryModel = String(context.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+    const upstream = await callAiUpstream({
+      env: context.env,
+      model: primaryModel,
+      stream: false,
+      timeoutMs: 12_000,
+      requestId: `tutor_${Date.now().toString(36)}`,
+      cfColo: String((context.request as Request & { cf?: { colo?: string } })?.cf?.colo || ''),
+      geminiPayload: {
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents,
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 1200,
+        },
+      },
+    });
 
-      const geminiRes = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: {
-            parts: [{ text: SYSTEM_PROMPT }],
-          },
-          contents,
-          generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 1200,
-          },
-        }),
-      });
+    if (upstream.ok && upstream.response) {
+      const data = (await upstream.response.json().catch(() => ({}))) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const replyText =
+        data.candidates?.[0]?.content?.parts
+          ?.filter((p) => p && typeof p.text === 'string')
+          .map((p) => p.text)
+          .join('')
+          .trim() || '';
 
-      if (geminiRes.ok) {
-        const data = (await geminiRes.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const replyText =
-          data.candidates?.[0]?.content?.parts?.[0]?.text ??
-          'I reviewed your query. Could you clarify which university syllabus or chapter you are practicing?';
-
+      if (replyText) {
         return new Response(
           JSON.stringify({
             reply: replyText,
@@ -97,30 +115,20 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
       }
     }
 
-    // Heuristic intelligent fallback when GEMINI_API_KEY secret is not yet set in Cloudflare
-    const lower = userMessage.toLowerCase();
-    let reply = `Here is a step-by-step breakdown:\n\nFor entrance tests like **FAST-NUCES** and **NUST NET**, precision and time management are critical.\n\n$$\\text{Target Pace} = \\frac{\\text{Total Duration (min)}}{\\text{Total Questions}} \\approx 45\\text{ to }60\\text{ seconds per MCQ}$$\n\n1. **First Pass:** Solve all high-confidence direct recall & simple algebra questions first.\n2. **Second Pass:** Tackle multi-step calculus, mechanics derivations, and analytical questions.\n3. **Trap Detection:** Notice negative marking rules. In FAST (-0.25), only guess if you can eliminate at least 2 distractors.\n\nWhat specific subject formula or past-paper question would you like to derive together?`;
-
-    if (lower.includes('negative marking') || lower.includes('fast')) {
-      reply = `### FAST-NUCES Marking & Strategy Breakdown\n\nFAST-NUCES entrance test uses **negative marking**:\n- **Correct answer:** $+1.0$ point\n- **Incorrect answer:** $-0.25$ point\n- **Unanswered:** $0.0$ points\n\n$$\\mathbb{E}[\\text{Score}] = p(+1.0) + (1-p)(-0.25)$$\n\n**Decision Heuristic:**\n- If you eliminate **2 options**, your chance is $p = 0.5$:\n$$\\mathbb{E}[\\text{Score}] = 0.5(1.0) - 0.5(0.25) = +0.375 > 0$$\n*Always guess if you have eliminated 2 or more options!*`;
-    } else if (lower.includes('derivative') || lower.includes('differentiation') || lower.includes('calculus')) {
-      reply = `### Standard Entrance Test Differentiation Rules\n\n1. **Product Rule:**\n$$\\frac{d}{dx}[u \\cdot v] = u'v + uv'$$\n\n2. **Quotient Rule:**\n$$\\frac{d}{dx}\\left[\\frac{u}{v}\\right] = \\frac{u'v - uv'}{v^2}$$\n\n3. **Chain Rule with Exponential:**\n$$\\frac{d}{dx}\\left[e^{g(x)}\\right] = g'(x) \\cdot e^{g(x)}$$\n\n*Entrance Tip:* When dealing with $y = [f(x)]^{g(x)}$, take the natural logarithm on both sides before differentiating!`;
-    } else if (lower.includes('kinematic') || lower.includes('physics') || lower.includes('projectile')) {
-      reply = `### High-Yield Mechanics & Kinematics Shortcuts\n\nFor constant acceleration $g$:\n1. **Maximum Height:**\n$$H = \\frac{v_0^2 \\sin^2(\\theta)}{2g}$$\n\n2. **Time of Flight:**\n$$T = \\frac{2 v_0 \\sin(\\theta)}{g}$$\n\n3. **Horizontal Range:**\n$$R = \\frac{v_0^2 \\sin(2\\theta)}{g}$$\n\n*Maximum Range:* Occurs at $\\theta = 45^\\circ$, where $R_{\\max} = \\frac{v_0^2}{g} = 2H_{\\max}$.`;
-    }
-
+    console.error(
+      `[AI Tutor] upstream failed status=${upstream.status} locationBlocked=${upstream.locationBlocked} msg=${String(upstream.upstreamMessage || '').slice(0, 200)}`
+    );
     return new Response(
       JSON.stringify({
-        reply,
-        timestamp: new Date().toISOString(),
-        isFallback: true,
+        error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+        code: upstream.locationBlocked ? 'REGION_UNSUPPORTED' : 'UPSTREAM_UNAVAILABLE',
       }),
-      { status: 200, headers: corsHeaders }
+      { status: upstream.locationBlocked ? 503 : 502, headers: corsHeaders }
     );
   } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : 'Unknown server error';
-    return new Response(JSON.stringify({ error: errorMsg }), {
-      status: 500,
+    console.error('[AI Tutor] exception:', err instanceof Error ? err.message : String(err));
+    return new Response(JSON.stringify({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE }), {
+      status: 502,
       headers: corsHeaders,
     });
   }

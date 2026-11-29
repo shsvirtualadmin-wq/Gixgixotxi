@@ -405,7 +405,8 @@ function aiTutorPlugin() {
       let aiMentorsModPromise: Promise<any> | null = null;
       server.middlewares.use('/api/ai', async (req: any, res: any, next: () => void) => {
         const cleanPath = String(req.url || '/').split('?')[0];
-        if (cleanPath !== '' && cleanPath !== '/') {
+        const isCommonsMentor = cleanPath === '/commons-mentor';
+        if (cleanPath !== '' && cleanPath !== '/' && !isCommonsMentor) {
           return next();
         }
         try {
@@ -448,12 +449,15 @@ function aiTutorPlugin() {
           const rawQuery = String(req.url || '').includes('?')
             ? String(req.url).slice(String(req.url).indexOf('?'))
             : '';
-          const webReq = new Request(`http://localhost:3000/api/ai${rawQuery}`, {
+          const targetSuffix = isCommonsMentor ? '/commons-mentor' : '';
+          const webReq = new Request(`http://localhost:3000/api/ai${targetSuffix}${rawQuery}`, {
             method: req.method || 'GET',
             headers,
             body: bodyBuf && bodyBuf.length > 0 ? bodyBuf : undefined,
           });
-          const webRes: Response = await aiMod.handleAiMentorsRequest(webReq, process.env);
+          const webRes: Response = isCommonsMentor
+            ? await aiMod.handleCommonsMentorQuestion(webReq, process.env)
+            : await aiMod.handleAiMentorsRequest(webReq, process.env);
           const outHeaders: Record<string, string> = {};
           webRes.headers.forEach((v, k) => {
             outHeaders[k] = v;
