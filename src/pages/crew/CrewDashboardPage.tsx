@@ -242,14 +242,27 @@ export function CrewDashboardPage() {
       },
       () => {
         setCrewLoaded(true);
-      }
+      },
+      user?.email || null
     );
     return () => unsub();
-  }, [uid, profileCrewId]);
+  }, [uid, profileCrewId, user?.email]);
 
   const crewId = crew?.id || null;
+  const normalizedUserEmail = (user?.email || '').trim().toLowerCase();
   const isCrewCaptain = Boolean(
-    crew && uid && (crew.leaderId === uid || crew.captainId === uid || crew.createdBy === uid)
+    crew &&
+      uid &&
+      (crew.leaderId === uid ||
+        crew.captainId === uid ||
+        crew.createdBy === uid ||
+        (normalizedUserEmail &&
+          ((crew.captainEmail || '').trim().toLowerCase() === normalizedUserEmail ||
+            (crew.members || []).some(
+              (m) =>
+                m.role === 'captain' &&
+                (m.email || '').trim().toLowerCase() === normalizedUserEmail
+            ))))
   );
   const canDeleteMessages = Boolean(isCrewCaptain || isAdmin || isSuperAdmin);
 

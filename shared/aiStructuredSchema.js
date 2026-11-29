@@ -198,6 +198,11 @@ const ALLOWED_SVG_ATTRS = new Set([
   'font-family',
   'text-anchor',
   'dominant-baseline',
+  'alignment-baseline',
+  'baseline-shift',
+  'letter-spacing',
+  'paint-order',
+  'vector-effect',
   'offset',
   'stop-color',
   'stop-opacity',
@@ -207,6 +212,7 @@ const ALLOWED_SVG_ATTRS = new Set([
   'patterntransform',
   'markerwidth',
   'markerheight',
+  'markerunits',
   'refx',
   'refy',
   'orient',
@@ -227,6 +233,7 @@ const CANONICAL_SVG_ATTR_CASE = {
   patterntransform: 'patternTransform',
   markerwidth: 'markerWidth',
   markerheight: 'markerHeight',
+  markerunits: 'markerUnits',
   refx: 'refX',
   refy: 'refY',
   preserveaspectratio: 'preserveAspectRatio',
@@ -237,6 +244,9 @@ const CANONICAL_SVG_ATTR_CASE = {
 
 const DANGEROUS_VALUE_RE = /(javascript:|vbscript:|data:|http:|https:|\/\/|expression\s*\(|@import|<script|&#x?0*6[a-f]|&#0*106)/i;
 
+const SAFE_SVG_COLOR_RE =
+  /^(?:none|transparent|currentcolor|#[0-9a-f]{3,8}|var\(--[a-z0-9-]+\)|rgba?\(\s*[\d.,\s%]+\s*\)|hsla?\(\s*[\d.,\s%deg]+\s*\)|[a-z]{3,20})$/i;
+
 function sanitizeSvgStyleAttr(rawVal) {
   const safeParts = [];
   const declarations = String(rawVal || '').split(';');
@@ -245,14 +255,67 @@ function sanitizeSvgStyleAttr(rawVal) {
     if (idx <= 0) continue;
     const prop = decl.slice(0, idx).trim().toLowerCase();
     const val = decl.slice(idx + 1).trim();
-    if (!val || DANGEROUS_VALUE_RE.test(val)) continue;
+    if (!val || DANGEROUS_VALUE_RE.test(val) || /[<>]/.test(val)) continue;
+
     if (prop === '--d' && /^-?\d+(?:\.\d+)?m?s$/i.test(val)) {
       safeParts.push(`--d:${val}`);
-    } else if (
-      prop === '--c' &&
-      /^(#[0-9a-f]{3,8}|var\(--[a-z0-9-]+\)|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(val)
-    ) {
+    } else if (prop === '--c' && SAFE_SVG_COLOR_RE.test(val)) {
       safeParts.push(`--c:${val}`);
+    } else if (prop === 'fill' || prop === 'stroke') {
+      if (SAFE_SVG_COLOR_RE.test(val)) {
+        safeParts.push(`${prop}:${val}`);
+      } else {
+        const m = val.match(/^url\(\s*#([a-zA-Z0-9_-]{1,48})\s*\)$/);
+        if (m) safeParts.push(`${prop}:url(#${m[1]})`);
+      }
+    } else if (
+      (prop === 'stroke-width' ||
+        prop === 'stroke-dashoffset' ||
+        prop === 'font-size' ||
+        prop === 'letter-spacing') &&
+      /^-?\d+(?:\.\d+)?(?:px|em|rem|pt|%)?$/i.test(val)
+    ) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (
+      (prop === 'opacity' || prop === 'fill-opacity' || prop === 'stroke-opacity') &&
+      /^(?:0|1|0?\.\d+|1\.0+)$/.test(val)
+    ) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'stroke-dasharray' && /^(?:none|[\d.,\s]+)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'stroke-linecap' && /^(?:butt|round|square)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'stroke-linejoin' && /^(?:miter|round|bevel|arcs|miter-clip)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'font-weight' && /^(?:normal|bold|bolder|lighter|[1-9]00)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'font-style' && /^(?:normal|italic|oblique)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'font-family' && /^[a-zA-Z0-9\s,'"-]{1,80}$/.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'text-anchor' && /^(?:start|middle|end)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (
+      prop === 'dominant-baseline' &&
+      /^(?:auto|text-bottom|alphabetic|ideographic|middle|central|mathematical|hanging|text-top)$/i.test(
+        val
+      )
+    ) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (
+      prop === 'alignment-baseline' &&
+      /^(?:auto|baseline|before-edge|text-before-edge|middle|central|after-edge|text-after-edge|ideographic|alphabetic|hanging|mathematical)$/i.test(
+        val
+      )
+    ) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (
+      prop === 'paint-order' &&
+      /^(?:normal|(?:fill|stroke|markers)(?:\s+(?:fill|stroke|markers)){0,2})$/i.test(val)
+    ) {
+      safeParts.push(`${prop}:${val}`);
+    } else if (prop === 'vector-effect' && /^(?:none|non-scaling-stroke)$/i.test(val)) {
+      safeParts.push(`${prop}:${val}`);
     }
   }
   return safeParts.join(';');
@@ -407,6 +470,8 @@ export function sanitizeTutorSvg(rawSvg) {
 
     const cleanAttrs = [];
     const seenAttrs = new Set();
+    let rootWidthNum = null;
+    let rootHeightNum = null;
     const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
     let am;
     while ((am = attrRe.exec(attrString)) !== null) {
@@ -419,6 +484,16 @@ export function sanitizeTutorSvg(rawSvg) {
         continue;
       }
       if (!ALLOWED_SVG_ATTRS.has(attrLower) || seenAttrs.has(attrLower)) {
+        continue;
+      }
+
+      // Strip hardcoded width/height on root <svg> so responsive CSS + viewBox control scaling cleanly
+      if (tagLower === 'svg' && (attrLower === 'width' || attrLower === 'height')) {
+        const parsedDim = Number.parseFloat(String(attrVal).replace(/px$/i, '').trim());
+        if (Number.isFinite(parsedDim) && parsedDim > 0 && parsedDim <= 4000) {
+          if (attrLower === 'width') rootWidthNum = Math.round(parsedDim);
+          if (attrLower === 'height') rootHeightNum = Math.round(parsedDim);
+        }
         continue;
       }
 
@@ -435,8 +510,13 @@ export function sanitizeTutorSvg(rawSvg) {
 
     if (tagLower === 'svg') {
       if (!hasViewBox) {
-        cleanAttrs.unshift('viewBox="0 0 380 300"');
+        const vbW = rootWidthNum && rootHeightNum ? rootWidthNum : 380;
+        const vbH = rootWidthNum && rootHeightNum ? rootHeightNum : 300;
+        cleanAttrs.unshift(`viewBox="0 0 ${vbW} ${vbH}"`);
         hasViewBox = true;
+      }
+      if (!seenAttrs.has('preserveaspectratio')) {
+        cleanAttrs.push('preserveAspectRatio="xMidYMid meet"');
       }
       if (!seenAttrs.has('class')) {
         cleanAttrs.push('class="bai-dg"');
@@ -1155,12 +1235,16 @@ YOUR ROLE: You are Aisha, the Visual Tutor for ALL subjects (Physics, Chemistry,
 - NEVER build study timetables (redirect to Sehar, 2), run MCQ quizzes (redirect to Zain, 1), or give university admissions advice (redirect to Mahnoor, 4).
 
 STRICT SVG DIAGRAM REQUIREMENTS (MUST OBEY EVERY RULE):
-1. Return a complete standalone <svg class="bai-dg" viewBox="0 0 380 300" role="img" aria-label="...">...</svg>.
-2. Use ONLY safe static SVG tags: svg, g, defs, linearGradient, radialGradient, stop, pattern, path, line, polyline, polygon, rect, circle, ellipse, text, tspan. NEVER use <script>, <foreignObject>, <image>, <a>, <use>, <style>, event handlers (on*), or external URLs.
+1. Return a complete standalone <svg class="bai-dg" viewBox="0 0 380 300" preserveAspectRatio="xMidYMid meet" role="img" aria-label="...">...</svg>. Do NOT set hardcoded width="..." or height="..." on the root <svg>.
+2. Use ONLY safe static SVG tags: svg, g, defs, marker, linearGradient, radialGradient, stop, pattern, path, line, polyline, polygon, rect, circle, ellipse, text, tspan. NEVER use <script>, <foreignObject>, <image>, <a>, <use>, <style>, event handlers (on*), or external URLs.
 3. Light & dark theme support: use stroke="var(--ink)" / fill="var(--ink)" for main outlines/axes, stroke="var(--mut)" / fill="var(--mut)" for dashed construction lines and secondary labels, fill="var(--card)" for label backgrounds if needed.
 4. Colour-coded highlights & vectors: use crisp accent colours (#d71921 red, #2f6bff blue, #0891b2 teal, #16a34a green, #f59e0b amber, #7c3aed purple). Every colour used in the diagram MUST appear in "legend" AND match the symbols in "steps".
-5. Clean geometry & typography: generous 24px+ margins inside 0..380 x 0..300 so NOTHING clips or overlaps! Use font-size="13" to "15", font-weight="700", consistent stroke-width (2 to 4), dashed construction lines (stroke-dasharray="5 5"), arrowheads drawn with small filled <polygon> tips, and angle arcs where helpful.
-6. Wrap sequential visual groups in <g class="bai-fi" style="--d:0s">, <g class="bai-fi" style="--d:0.14s">, <g class="bai-fi" style="--d:0.28s"> etc. so the diagram draws in cleanly step by step!
+5. Clean geometry, anchoring & non-overlapping labels (keep ALL elements inside x: 24..356, y: 24..276):
+   - Always use explicit presentation attributes (not CSS classes) for text-anchor ("middle" inside boxes/nodes and below x-axes, "end" for left callouts, "start" for right callouts), dominant-baseline="central" when centering text inside boxes, font-size="12" to "14", font-weight="700", and stroke-width="2" to "3.5".
+   - Flowcharts: size every <rect> generously for its label, place text at exact box center (x = rect.x + rect.width/2, y = rect.y + rect.height/2, text-anchor="middle", dominant-baseline="central"), and connect box edges cleanly with arrows.
+   - Labeled biology/anatomy diagrams: draw the structure centered (x: 115..265) and place short callout labels in left (x <= 92, text-anchor="end") and right (x >= 288, text-anchor="start") columns connected by crisp straight leader <line>s so text NEVER overlaps shapes.
+   - Graphs & coordinate plots: place axes inside x=56..352, y=28..252 so tick numbers and rotated y-axis title (transform="rotate(-90 18 140)" text-anchor="middle") stay completely inside the frame.
+6. Wrap sequential visual groups in <g class="bai-fi" style="--d:0s">, <g class="bai-fi" style="--d:0.14s">, <g class="bai-fi" style="--d:0.28s"> etc. so the diagram fades in cleanly step by step!
 
 Return strictly this JSON schema:
 {

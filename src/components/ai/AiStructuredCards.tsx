@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getMentorConfig,
   parseStoredPhysicsScene,
@@ -436,11 +436,103 @@ const AdmissionsGuideCard: React.FC<{ data: any }> = ({ data }) => {
 
 /* ── 5. AISHA: VISUAL TUTOR (ALL SUBJECTS) ── */
 const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
+  const svgHostRef = useRef<HTMLDivElement | null>(null);
+
   const safeSvg = useMemo(() => {
     if (typeof data.svg !== 'string' || !data.svg.trim()) return null;
     const res = sanitizeTutorSvg(data.svg);
     return res.valid && res.svg ? res.svg : null;
   }, [data.svg]);
+
+  useLayoutEffect(() => {
+    const host = svgHostRef.current;
+    if (!host || !safeSvg) return;
+    const svg = host.querySelector('svg');
+    if (!svg) return;
+
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    if (!svg.getAttribute('preserveAspectRatio')) {
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    }
+
+    const fitViewBox = () => {
+      try {
+        const bbox = svg.getBBox();
+        if (
+          !bbox ||
+          !Number.isFinite(bbox.width) ||
+          !Number.isFinite(bbox.height) ||
+          bbox.width <= 0 ||
+          bbox.height <= 0
+        ) {
+          return;
+        }
+        const vbRaw = (svg.getAttribute('viewBox') || '0 0 380 300')
+          .trim()
+          .split(/[\s,]+/)
+          .map(Number);
+        const hasValidVb =
+          vbRaw.length === 4 &&
+          vbRaw.every((n) => Number.isFinite(n)) &&
+          vbRaw[2] > 0 &&
+          vbRaw[3] > 0;
+        const vbX = hasValidVb ? vbRaw[0] : 0;
+        const vbY = hasValidVb ? vbRaw[1] : 0;
+        const vbW = hasValidVb ? vbRaw[2] : 380;
+        const vbH = hasValidVb ? vbRaw[3] : 300;
+
+        const pad = 16;
+        const contentMinX = bbox.x - pad;
+        const contentMinY = bbox.y - pad;
+        const contentMaxX = bbox.x + bbox.width + pad;
+        const contentMaxY = bbox.y + bbox.height + pad;
+
+        const overflows =
+          contentMinX < vbX ||
+          contentMinY < vbY ||
+          contentMaxX > vbX + vbW ||
+          contentMaxY > vbY + vbH;
+
+        const contentW = bbox.width + pad * 2;
+        const contentH = bbox.height + pad * 2;
+        const severelyUnderfilled = contentW < vbW * 0.55 && contentH < vbH * 0.55;
+
+        if (overflows) {
+          const nextMinX = Math.min(vbX, contentMinX);
+          const nextMinY = Math.min(vbY, contentMinY);
+          const nextMaxX = Math.max(vbX + vbW, contentMaxX);
+          const nextMaxY = Math.max(vbY + vbH, contentMaxY);
+          const nextW = Math.max(120, Math.ceil(nextMaxX - nextMinX));
+          const nextH = Math.max(90, Math.ceil(nextMaxY - nextMinY));
+          svg.setAttribute(
+            'viewBox',
+            `${Math.floor(nextMinX)} ${Math.floor(nextMinY)} ${nextW} ${nextH}`
+          );
+        } else if (severelyUnderfilled) {
+          const nextW = Math.max(180, Math.ceil(contentW));
+          const nextH = Math.max(120, Math.ceil(contentH));
+          svg.setAttribute(
+            'viewBox',
+            `${Math.floor(contentMinX)} ${Math.floor(contentMinY)} ${nextW} ${nextH}`
+          );
+        }
+      } catch {
+        // Ignore getBBox errors on hidden/unmounted SVG nodes
+      }
+    };
+
+    fitViewBox();
+    let cancelled = false;
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) fitViewBox();
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [safeSvg]);
 
   const legend: Array<{ label: string; color: string }> = Array.isArray(data.legend)
     ? data.legend
@@ -454,7 +546,11 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
         {data.title || 'Visual Tutor'}
       </span>
       {safeSvg ? (
-        <div dangerouslySetInnerHTML={{ __html: safeSvg }} />
+        <div
+          ref={svgHostRef}
+          className="bai-dg-wrap"
+          dangerouslySetInnerHTML={{ __html: safeSvg }}
+        />
       ) : data.diagramFallbackNote ? (
         <div className="bai-cb" style={{ marginTop: 8 }}>
           <b>Text explanation</b>

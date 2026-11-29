@@ -3144,6 +3144,50 @@ export default {
         return jsonCachedResponse(request, env, ctx, url, 'lb_gl_v1', { leaderboard }, 120, 60);
       }
 
+      const isHealthcheckCrewRow = (row) => {
+        if (!row) return false;
+        const fields = [
+          row.id,
+          row.name,
+          row.captainName,
+          row.captain_name,
+          row.captainEmail,
+          row.captain_email,
+        ];
+        return fields.some((v) => {
+          const s = String(v || '').toLowerCase();
+          return (
+            s.includes('healthcheck') ||
+            s.includes('synthetic cadet') ||
+            s.includes('@healthcheck.internal') ||
+            s.startsWith('hc_crew_') ||
+            s.startsWith('hc_leader_')
+          );
+        });
+      };
+
+      const isHealthcheckMemberRow = (row) => {
+        if (!row) return false;
+        const fields = [
+          row.userUid,
+          row.user_uid,
+          row.userName,
+          row.user_name,
+          row.userEmail,
+          row.user_email,
+        ];
+        return fields.some((v) => {
+          const s = String(v || '').toLowerCase();
+          return (
+            s.includes('healthcheck') ||
+            s.includes('synthetic cadet') ||
+            s.includes('@healthcheck.internal') ||
+            s.startsWith('hc_member_') ||
+            s.startsWith('hc_leader_')
+          );
+        });
+      };
+
       // 5. Crews & Crew Members (Edge-cached 2 min for public active list)
       if (path === '/api/crews' && method === 'GET') {
         const wantsAll = url.searchParams.get('all') === '1';
@@ -3167,41 +3211,90 @@ export default {
              FROM crews WHERE status = 'active' ORDER BY member_count DESC, created_at DESC LIMIT 200`;
 
         const { results } = await db.prepare(queryStr).all();
+        const filteredCrews = (results || []).filter((c) => !isHealthcheckCrewRow(c));
         if (!includeSuspended) {
-          return jsonCachedResponse(request, env, ctx, url, 'crews_v1', { crews: results || [] }, 120, 60);
+          return jsonCachedResponse(request, env, ctx, url, 'crews_v1', { crews: filteredCrews }, 120, 60);
         }
-        return jsonResponse(request, env, { crews: results || [] });
+        return jsonResponse(request, env, { crews: filteredCrews });
       }
 
       if (path === '/api/crews/mine' && method === 'GET') {
         const user = await authenticateRequest(request, env, true);
-        let crew = await db
-          .prepare(
-            `SELECT id, code, name, description, university, captain_uid AS captainUid,
-                    captain_name AS captainName, captain_email AS captainEmail,
-                    avatar_url AS avatarUrl, status, member_count AS memberCount,
-                    created_at AS createdAt, updated_at AS updatedAt
-             FROM crews WHERE captain_uid = ?1 LIMIT 1`
-          )
-          .bind(user.uid)
-          .first();
+        const normalizedEmail = String(user.email || '').trim().toLowerCase();
 
-        if (!crew) {
-          const membership = await db
-            .prepare('SELECT crew_id FROM crew_members WHERE user_uid = ?1 AND status = \'active\' LIMIT 1')
-            .bind(user.uid)
-            .first();
-          if (membership?.crew_id) {
-            crew = await db
+        const pickFirstRealCrewByIds = async (crewIds) => {
+          for (const cid of crewIds) {
+            if (!cid) continue;
+            const candidate = await db
               .prepare(
                 `SELECT id, code, name, description, university, captain_uid AS captainUid,
                         captain_name AS captainName, captain_email AS captainEmail,
                         avatar_url AS avatarUrl, status, member_count AS memberCount,
                         created_at AS createdAt, updated_at AS updatedAt
-                 FROM crews WHERE id = ?1`
+                 FROM crews WHERE id = ?1 LIMIT 1`
               )
-              .bind(membership.crew_id)
+              .bind(cid)
               .first();
+            if (candidate && !isHealthcheckCrewRow(candidate)) {
+              return candidate;
+            }
+          }
+          return null;
+        };
+
+        // 1. Primary lookup by Firebase UID (captain first, then active/legacy member row)
+        const { results: captainCrewsByUid } = await db
+          .prepare(
+            `SELECT id, code, name, description, university, captain_uid AS captainUid,
+                    captain_name AS captainName, captain_email AS captainEmail,
+                    avatar_url AS avatarUrl, status, member_count AS memberCount,
+                    created_at AS createdAt, updated_at AS updatedAt
+             FROM crews WHERE captain_uid = ?1 ORDER BY created_at DESC LIMIT 10`
+          )
+          .bind(user.uid)
+          .all();
+        let crew = (captainCrewsByUid || []).find((c) => !isHealthcheckCrewRow(c)) || null;
+
+        if (!crew) {
+          const { results: membershipsByUid } = await db
+            .prepare(
+              `SELECT crew_id FROM crew_members
+               WHERE user_uid = ?1 AND (status = 'active' OR status IS NULL OR status = '')
+               ORDER BY joined_at DESC LIMIT 10`
+            )
+            .bind(user.uid)
+            .all();
+          crew = await pickFirstRealCrewByIds(
+            (membershipsByUid || []).map((m) => m.crew_id)
+          );
+        }
+
+        // 2. Fallback lookup by email (matches rows created under a different UID or admin-assigned email)
+        if (!crew && normalizedEmail) {
+          const { results: captainCrewsByEmail } = await db
+            .prepare(
+              `SELECT id, code, name, description, university, captain_uid AS captainUid,
+                      captain_name AS captainName, captain_email AS captainEmail,
+                      avatar_url AS avatarUrl, status, member_count AS memberCount,
+                      created_at AS createdAt, updated_at AS updatedAt
+               FROM crews WHERE LOWER(captain_email) = ?1 ORDER BY created_at DESC LIMIT 10`
+            )
+            .bind(normalizedEmail)
+            .all();
+          crew = (captainCrewsByEmail || []).find((c) => !isHealthcheckCrewRow(c)) || null;
+
+          if (!crew) {
+            const { results: membershipsByEmail } = await db
+              .prepare(
+                `SELECT crew_id FROM crew_members
+                 WHERE LOWER(user_email) = ?1 AND (status = 'active' OR status IS NULL OR status = '')
+                 ORDER BY joined_at DESC LIMIT 10`
+              )
+              .bind(normalizedEmail)
+              .all();
+            crew = await pickFirstRealCrewByIds(
+              (membershipsByEmail || []).map((m) => m.crew_id)
+            );
           }
         }
 
@@ -3219,7 +3312,8 @@ export default {
           .bind(crew.id)
           .all();
 
-        return jsonResponse(request, env, { crew, members: members || [] });
+        const realMembers = (members || []).filter((m) => !isHealthcheckMemberRow(m));
+        return jsonResponse(request, env, { crew, members: realMembers });
       }
 
       if (path === '/api/crews' && method === 'POST') {

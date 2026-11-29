@@ -618,3 +618,113 @@ test('validateStructuredAiReply validates all 7 structured mentor schemas, rejec
   assert.equal(redirRes.payload?.type, 'redirect');
 });
 
+test('BUG 2 regression: 3 sample diagrams (flowchart, labeled biology diagram, graph) sanitize cleanly with transforms, text anchoring, styles, and responsive viewBox preserved', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  // 1. Sample Flowchart: translated groups, inline text-anchor/dominant-baseline/fill:none styles, and arrow markers
+  const flowchartSvg = `<svg width="640" height="420" viewBox="0 0 380 300" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="fc-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto" markerUnits="strokeWidth">
+        <polygon points="0,0 8,4 0,8" fill="var(--ink)"/>
+      </marker>
+    </defs>
+    <g class="bai-fi" transform="translate(90, 24)" style="--d:0s">
+      <rect x="0" y="0" width="200" height="48" rx="12" style="fill:none;stroke:#2f6bff;stroke-width:2.5"/>
+      <text x="100" y="24" style="text-anchor:middle;dominant-baseline:central;font-size:13px;font-weight:700;fill:var(--ink)">1. Input Stimulus</text>
+    </g>
+    <line x1="190" y1="72" x2="190" y2="122" stroke="var(--ink)" stroke-width="2" marker-end="url(#fc-arrow)"/>
+    <g class="bai-fi" transform="translate(90, 126)" style="--d:0.15s;transform:translateX(999px)">
+      <rect x="0" y="0" width="200" height="52" rx="12" style="fill:none;stroke:#16a34a;stroke-width:2.5"/>
+      <text x="100" y="26" style="text-anchor:middle;dominant-baseline:central;font-size:13px;font-weight:700;fill:var(--ink)">2. Decision Gate</text>
+    </g>
+    <line x1="190" y1="178" x2="190" y2="226" stroke="var(--ink)" stroke-width="2" marker-end="url(#fc-arrow)"/>
+    <g class="bai-fi" transform="translate(90, 230)" style="--d:0.3s">
+      <rect x="0" y="0" width="200" height="44" rx="12" style="fill:none;stroke:#d71921;stroke-width:2.5"/>
+      <text x="100" y="22" style="text-anchor:middle;dominant-baseline:central;font-size:13px;font-weight:700;fill:var(--ink)">3. Output Action</text>
+    </g>
+  </svg>`;
+
+  const fcRes = sanitizeTutorSvg(flowchartSvg);
+  assert.equal(fcRes.valid, true);
+  assert.ok(fcRes.svg, 'Flowchart SVG should sanitize cleanly');
+  assert.ok(!/<svg[^>]*\bwidth=/.test(fcRes.svg), 'Root width must be stripped for responsive scaling');
+  assert.ok(!/<svg[^>]*\bheight=/.test(fcRes.svg), 'Root height must be stripped for responsive scaling');
+  assert.ok(fcRes.svg.includes('viewBox="0 0 380 300"'));
+  assert.ok(fcRes.svg.includes('preserveAspectRatio="xMidYMid meet"'));
+  assert.ok(fcRes.svg.includes('markerUnits="strokeWidth"'));
+  assert.ok(fcRes.svg.includes('marker-end="url(#fc-arrow)"'));
+  assert.ok(fcRes.svg.includes('transform="translate(90, 24)"'));
+  assert.ok(fcRes.svg.includes('fill:none;stroke:#2f6bff;stroke-width:2.5'));
+  assert.ok(fcRes.svg.includes('text-anchor:middle;dominant-baseline:central'));
+  assert.ok(!fcRes.svg.includes('translateX(999px)'), 'Inline CSS transform must still be blocked');
+
+  // 2. Sample Labeled Biology Diagram: central cell anatomy + left/right leader callouts + viewBox synthesized from root width/height when omitted
+  const biologySvg = `<svg width="420" height="320">
+    <g class="bai-fi" style="--d:0s">
+      <ellipse cx="210" cy="160" rx="84" ry="102" fill="none" stroke="#0891b2" stroke-width="3"/>
+      <circle cx="210" cy="148" r="28" fill="none" stroke="#d71921" stroke-width="2.5"/>
+      <ellipse cx="178" cy="212" rx="22" ry="11" fill="none" stroke="#f59e0b" stroke-width="2"/>
+    </g>
+    <g class="bai-fi" style="--d:0.2s">
+      <line x1="126" y1="110" x2="88" y2="110" stroke="var(--mut)" stroke-width="1.5"/>
+      <text x="84" y="110" text-anchor="end" dominant-baseline="central" font-size="12" font-weight="700" fill="var(--ink)">Membrane</text>
+      <line x1="238" y1="148" x2="312" y2="148" stroke="var(--mut)" stroke-width="1.5"/>
+      <text x="316" y="148" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700" fill="#d71921">Nucleus</text>
+      <line x1="200" y1="212" x2="312" y2="218" stroke="var(--mut)" stroke-width="1.5"/>
+      <text x="316" y="218" text-anchor="start" dominant-baseline="central" font-size="12" font-weight="700" fill="#f59e0b">Mitochondrion</text>
+    </g>
+  </svg>`;
+
+  const bioRes = sanitizeTutorSvg(biologySvg);
+  assert.equal(bioRes.valid, true);
+  assert.ok(bioRes.svg, 'Biology SVG should sanitize cleanly');
+  assert.ok(bioRes.svg.includes('viewBox="0 0 420 320"'), 'Missing viewBox should synthesize from root width/height');
+  assert.ok(!/<svg[^>]*\bwidth=/.test(bioRes.svg));
+  assert.ok(bioRes.svg.includes('preserveAspectRatio="xMidYMid meet"'));
+  assert.ok(bioRes.svg.includes('text-anchor="end"'));
+  assert.ok(bioRes.svg.includes('text-anchor="start"'));
+  assert.ok(bioRes.svg.includes('dominant-baseline="central"'));
+  assert.ok(bioRes.svg.includes('Mitochondrion'));
+
+  // 3. Sample Graph: axes, dashed grid, plotted curve with inline fill:none, and rotated y-axis title on .bai-fi
+  const graphSvg = `<svg class="bai-dg" viewBox="0 0 380 300">
+    <g class="bai-fi" style="--d:0s">
+      <line x1="56" y1="252" x2="352" y2="252" stroke="var(--ink)" stroke-width="2"/>
+      <line x1="56" y1="252" x2="56" y2="28" stroke="var(--ink)" stroke-width="2"/>
+      <line x1="56" y1="140" x2="352" y2="140" stroke="var(--mut)" stroke-width="1" stroke-dasharray="4 4"/>
+    </g>
+    <g class="bai-fi" style="--d:0.16s">
+      <path d="M 56 252 Q 160 190 340 46" style="fill:none;stroke:#d71921;stroke-width:3;stroke-linecap:round"/>
+      <text x="204" y="282" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">Time (s)</text>
+      <text class="bai-fi" transform="rotate(-90 18 140)" x="18" y="140" text-anchor="middle" style="--d:0.24s;font-size:13px;font-weight:700;fill:var(--ink)">Velocity (m/s)</text>
+    </g>
+  </svg>`;
+
+  const graphWrap = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'visual',
+      subject: 'Physics',
+      title: 'Velocity-Time Graph',
+      svg: graphSvg,
+      legend: [{ label: 'Uniform acceleration', color: '#d71921' }],
+      steps: ['Slope of $v$-$t$ graph gives acceleration $a = \\Delta v / \\Delta t$.'],
+      answer: '$a = \\text{slope}$',
+      spoken: 'The velocity-time graph shows constant acceleration.',
+    }),
+    { mentorId: 5, latestUserText: 'Draw a velocity time graph' }
+  );
+  assert.equal(graphWrap.valid, true);
+  assert.ok(graphWrap.payload?.svg?.includes('transform="rotate(-90 18 140)"'));
+  assert.ok(graphWrap.payload?.svg?.includes('fill:none;stroke:#d71921;stroke-width:3;stroke-linecap:round'));
+  assert.ok(graphWrap.payload?.svg?.includes('--d:0.24s;font-size:13px;font-weight:700;fill:var(--ink)'));
+
+  // Verify boardlyAi.css @keyframes bai-dfi never animates CSS transform (which overrides SVG transform attributes)
+  const cssPath = path.resolve(process.cwd(), 'src/components/ai/boardlyAi.css');
+  const cssContent = fs.readFileSync(cssPath, 'utf8');
+  const dfiMatch = cssContent.match(/@keyframes\s+bai-dfi\s*\{[\s\S]*?\}\s*\}/);
+  assert.ok(dfiMatch, 'Expected @keyframes bai-dfi in boardlyAi.css');
+  assert.ok(!/transform\s*:/i.test(dfiMatch[0]), '@keyframes bai-dfi must not animate CSS transform on SVG elements');
+});
+
+
