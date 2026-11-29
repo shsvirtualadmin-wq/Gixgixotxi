@@ -10,6 +10,24 @@
  * Node.js, and Vite browser bundles.
  */
 
+import {
+  DIAGRAM_HEIGHT,
+  DIAGRAM_MIN_FONT,
+  DIAGRAM_PAD,
+  DIAGRAM_WIDTH,
+  latexToSvgUnicode,
+  validateAndCompileDiagram,
+} from './diagramEngine.js';
+
+export {
+  DIAGRAM_HEIGHT,
+  DIAGRAM_MIN_FONT,
+  DIAGRAM_PAD,
+  DIAGRAM_WIDTH,
+  latexToSvgUnicode,
+  validateAndCompileDiagram,
+};
+
 export const MENTOR_REQUIRED_PLAN = {
   0: 'free', // Noor
   1: 'free', // Zain
@@ -439,7 +457,9 @@ export function sanitizeTutorSvg(rawSvg) {
       // Only allow text inside <text>, <tspan>, <title>, <desc> (or whitespace elsewhere)
       const parent = openStack[openStack.length - 1] || '';
       if (parent === 'text' || parent === 'tspan' || parent === 'title' || parent === 'desc') {
-        const safeText = textNode
+        const unicodeText =
+          parent === 'text' || parent === 'tspan' ? latexToSvgUnicode(textNode) : textNode;
+        const safeText = unicodeText
           .replace(/&(?!(?:amp|lt|gt|quot|#39|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
@@ -510,21 +530,29 @@ export function sanitizeTutorSvg(rawSvg) {
 
     if (tagLower === 'svg') {
       if (!hasViewBox) {
-        const vbW = rootWidthNum && rootHeightNum ? rootWidthNum : 380;
-        const vbH = rootWidthNum && rootHeightNum ? rootHeightNum : 300;
+        const vbW = rootWidthNum && rootHeightNum ? rootWidthNum : DIAGRAM_WIDTH;
+        const vbH = rootWidthNum && rootHeightNum ? rootHeightNum : DIAGRAM_HEIGHT;
         cleanAttrs.unshift(`viewBox="0 0 ${vbW} ${vbH}"`);
         hasViewBox = true;
       }
       if (!seenAttrs.has('preserveaspectratio')) {
         cleanAttrs.push('preserveAspectRatio="xMidYMid meet"');
       }
+      const hasLegacyTransforms = /\btransform\s*=/i.test(src);
+      const baseClasses = hasLegacyTransforms ? 'bai-dg' : 'diagram-svg bai-dg';
       if (!seenAttrs.has('class')) {
-        cleanAttrs.push('class="bai-dg"');
+        cleanAttrs.push(`class="${baseClasses}"`);
       } else {
-        // Ensure bai-dg class is present
         for (let i = 0; i < cleanAttrs.length; i++) {
-          if (cleanAttrs[i].startsWith('class="') && !cleanAttrs[i].includes('bai-dg')) {
-            cleanAttrs[i] = cleanAttrs[i].replace(/class="([^"]*)"/, 'class="$1 bai-dg"');
+          if (cleanAttrs[i].startsWith('class="')) {
+            let nextCls = cleanAttrs[i];
+            if (!nextCls.includes('bai-dg')) {
+              nextCls = nextCls.replace(/class="([^"]*)"/, 'class="$1 bai-dg"');
+            }
+            if (!hasLegacyTransforms && !nextCls.includes('diagram-svg')) {
+              nextCls = nextCls.replace(/class="([^"]*)"/, 'class="diagram-svg $1"');
+            }
+            cleanAttrs[i] = nextCls;
           }
         }
       }
@@ -909,7 +937,7 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
     const legend = rawLegend
       .map((l) => {
         if (!l || typeof l !== 'object') return null;
-        const label = cleanStr(l.label, 60);
+        const label = latexToSvgUnicode(cleanStr(l.label, 60));
         if (!label) return null;
         return { label, color: sanitizeColorHex(l.color, '#0891b2') };
       })
@@ -927,25 +955,49 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
       return { valid: false, error: 'Visual reply missing derivation steps and final result.' };
     }
 
-    const svgCheck = typeof obj.svg === 'string' && obj.svg.trim()
-      ? sanitizeTutorSvg(obj.svg)
-      : { valid: false, error: 'Missing SVG diagram.' };
-
     const spoken = cleanSpokenText(
       obj.spoken || `${title}. ${steps.slice(0, 2).join(' ')} ${answer ? `Final result: ${answer}` : ''}`
     );
 
-    if (!svgCheck.valid) {
+    // Primary path: structured anchored-point 800x600 diagram JSON
+    let compiledSvg = null;
+    let validDiagram = null;
+    let diagramError = '';
+
+    if (obj.diagram && typeof obj.diagram === 'object' && !Array.isArray(obj.diagram)) {
+      const compiled = validateAndCompileDiagram({
+        ...obj.diagram,
+        title: obj.diagram.title || title,
+      });
+      if (compiled.valid && compiled.svg) {
+        compiledSvg = compiled.svg;
+        validDiagram = obj.diagram;
+      } else {
+        diagramError = compiled.error || 'Structured diagram failed validation.';
+      }
+    }
+
+    // Backwards-compatible fallback path: legacy raw SVG string
+    if (!compiledSvg && typeof obj.svg === 'string' && obj.svg.trim()) {
+      const svgCheck = sanitizeTutorSvg(obj.svg);
+      if (svgCheck.valid && svgCheck.svg) {
+        compiledSvg = svgCheck.svg;
+      } else if (!diagramError) {
+        diagramError = svgCheck.error || 'SVG diagram failed sanitisation.';
+      }
+    }
+
+    if (!compiledSvg) {
       return {
         valid: false,
         svgFailed: true,
-        error: svgCheck.error || 'SVG diagram failed sanitisation.',
+        error: diagramError || 'Missing valid diagram payload.',
         payload: {
           type: 'visual',
           title,
           ...(subject ? { subject } : {}),
           diagramFallbackNote:
-            'I could not render the diagram cleanly for this question, so here is the full step-by-step explanation in text.',
+            'The diagram could not be validated cleanly. Tap Regenerate diagram to draw a fresh one, or follow the step-by-step explanation below.',
           legend,
           steps,
           answer: answer || steps[steps.length - 1] || title,
@@ -960,7 +1012,8 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
         type: 'visual',
         title,
         ...(subject ? { subject } : {}),
-        svg: svgCheck.svg,
+        ...(validDiagram ? { diagram: validDiagram } : {}),
+        svg: compiledSvg,
         legend,
         steps,
         answer: answer || steps[steps.length - 1] || title,
@@ -984,19 +1037,38 @@ export function parseStructuredAiMessage(rawText) {
     return null;
   }
 
-  // Defense-in-depth re-sanitisation of Aisha SVGs on the client before rendering
-  if (obj.type === 'visual' && typeof obj.svg === 'string' && obj.svg.trim()) {
-    const check = sanitizeTutorSvg(obj.svg);
-    if (check.valid && check.svg) {
-      return { ...obj, svg: check.svg };
+  // Defense-in-depth validation & compilation of Aisha diagrams on the client before rendering
+  if (obj.type === 'visual') {
+    if (obj.diagram && typeof obj.diagram === 'object' && !Array.isArray(obj.diagram)) {
+      const compiled = validateAndCompileDiagram({
+        ...obj.diagram,
+        title: obj.diagram.title || obj.title,
+      });
+      if (compiled.valid && compiled.svg) {
+        return { ...obj, svg: compiled.svg };
+      }
+      return {
+        ...obj,
+        diagram: undefined,
+        svg: undefined,
+        diagramFallbackNote:
+          obj.diagramFallbackNote ||
+          'The diagram could not be validated cleanly — tap Regenerate diagram below.',
+      };
     }
-    return {
-      ...obj,
-      svg: undefined,
-      diagramFallbackNote:
-        obj.diagramFallbackNote ||
-        'The diagram could not be displayed safely — here is the full step-by-step explanation.',
-    };
+    if (typeof obj.svg === 'string' && obj.svg.trim()) {
+      const check = sanitizeTutorSvg(obj.svg);
+      if (check.valid && check.svg) {
+        return { ...obj, svg: check.svg };
+      }
+      return {
+        ...obj,
+        svg: undefined,
+        diagramFallbackNote:
+          obj.diagramFallbackNote ||
+          'The diagram could not be displayed safely — tap Regenerate diagram below.',
+      };
+    }
   }
 
   return obj;
@@ -1230,38 +1302,64 @@ Return strictly this JSON schema:
   // Mentor 5: Aisha — Visual Tutor (ALL SUBJECTS!)
   return `${sharedRules}
 
-YOUR ROLE: You are Aisha, the Visual Tutor for ALL subjects (Physics, Chemistry, Biology, Mathematics, Computer Science, Geography, etc. — NOT just physics!).
-- Your ONLY job: explain concepts, structures, graphs, reactions, circuits, geometric figures, biological diagrams, or derivations using a CLEAN, PUBLICATION-GRADE SVG DIAGRAM plus numbered derivation/explanation steps and a boxed final result.
+YOUR ROLE: You are Aisha, the Visual Tutor for ALL subjects (Physics, Chemistry, Biology, Mathematics, Circuits, Optics, Graphs, Flowcharts, Computer Science, Geography — NOT just physics!).
+- Your ONLY job: explain concepts, structures, forces, circuits, optics, graphs, reactions, biological cells, or flowcharts using a CLEAN, ACCURATE STRUCTURED DIAGRAM plus numbered derivation/explanation steps and a boxed final result.
 - NEVER build study timetables (redirect to Sehar, 2), run MCQ quizzes (redirect to Zain, 1), or give university admissions advice (redirect to Mahnoor, 4).
 
-STRICT SVG DIAGRAM REQUIREMENTS (MUST OBEY EVERY RULE):
-1. Return a complete standalone <svg class="bai-dg" viewBox="0 0 380 300" preserveAspectRatio="xMidYMid meet" role="img" aria-label="...">...</svg>. Do NOT set hardcoded width="..." or height="..." on the root <svg>.
-2. Use ONLY safe static SVG tags: svg, g, defs, marker, linearGradient, radialGradient, stop, pattern, path, line, polyline, polygon, rect, circle, ellipse, text, tspan. NEVER use <script>, <foreignObject>, <image>, <a>, <use>, <style>, event handlers (on*), or external URLs.
-3. Light & dark theme support: use stroke="var(--ink)" / fill="var(--ink)" for main outlines/axes, stroke="var(--mut)" / fill="var(--mut)" for dashed construction lines and secondary labels, fill="var(--card)" for label backgrounds if needed.
-4. Colour-coded highlights & vectors: use crisp accent colours (#d71921 red, #2f6bff blue, #0891b2 teal, #16a34a green, #f59e0b amber, #7c3aed purple). Every colour used in the diagram MUST appear in "legend" AND match the symbols in "steps".
-5. Clean geometry, anchoring & non-overlapping labels (keep ALL elements inside x: 24..356, y: 24..276):
-   - Always use explicit presentation attributes (not CSS classes) for text-anchor ("middle" inside boxes/nodes and below x-axes, "end" for left callouts, "start" for right callouts), dominant-baseline="central" when centering text inside boxes, font-size="12" to "14", font-weight="700", and stroke-width="2" to "3.5".
-   - Flowcharts: size every <rect> generously for its label, place text at exact box center (x = rect.x + rect.width/2, y = rect.y + rect.height/2, text-anchor="middle", dominant-baseline="central"), and connect box edges cleanly with arrows.
-   - Labeled biology/anatomy diagrams: draw the structure centered (x: 115..265) and place short callout labels in left (x <= 92, text-anchor="end") and right (x >= 288, text-anchor="start") columns connected by crisp straight leader <line>s so text NEVER overlaps shapes.
-   - Graphs & coordinate plots: place axes inside x=56..352, y=28..252 so tick numbers and rotated y-axis title (transform="rotate(-90 18 140)" text-anchor="middle") stay completely inside the frame.
-6. Wrap sequential visual groups in <g class="bai-fi" style="--d:0s">, <g class="bai-fi" style="--d:0.14s">, <g class="bai-fi" style="--d:0.28s"> etc. so the diagram fades in cleanly step by step!
+STRICT DIAGRAM SPECIFICATION (MUST OBEY EVERY RULE):
+1. ONE 800×600 COORDINATE SPACE: Set "width": 800, "height": 600. Keep EVERY coordinate strictly inside safe bounds x: 70..730 and y: 60..540. NEVER place any element outside 0..800 × 0..600.
+2. SHARED ANCHORED POINTS (DEFINE ONCE, REUSE EVERYWHERE): Put EVERY key geometric point ONCE in "diagram.points" as { "name": [x, y] } (e.g. "pivot": [400, 80], "bob": [540, 355], "eq": [400, 355]). Every attached shape, rod, wire, arrow, arc, curve, and callout MUST reference those EXACT point names ("from", "to", "at", "center", "target", "points") — NEVER duplicate separate hardcoded coordinates for attached parts!
+3. PLAIN UNICODE LABELS ONLY (NO LaTeX IN DIAGRAM): Inside "diagram" and "legend", write crisp plain Unicode ONLY (θ, α, β, γ, ω, Δ, π, μ, λ, Ω, °, ², ³, ₁, ₂, ×, →, ⇌). NEVER write raw LaTeX (\\theta, \\sin, $...$, ^2, _1) in diagram labels. Keep every diagram label SHORT (1–3 words or compact formula like "mg sin θ", "R₁ = 4 Ω", "y = x²", "Nucleus", "Eₐ").
+4. SUPPORTED ELEMENT KINDS IN "diagram.elements":
+   - { "kind": "line", "from": "p1", "to": "p2", "color": "ink"|"muted"|"#hex", "strokeWidth": 3, "dashed": false, "double": false, "layer": "background"|"structure", "label": "optional" }
+   - { "kind": "arrow", "from": "bob", "to": "pivot", "length": 150, "color": "#2f6bff", "dashed": false, "doubleHeaded": false, "layer": "axes"|"arrows", "label": "T" } (can also use "dx"/"dy" or "dirFrom"+"length")
+   - { "kind": "circle"|"dot", "at": "bob", "r": 30, "color": "#0891b2", "fill": "tint"|"card"|"solid"|"none", "label": "m" }
+   - { "kind": "ellipse", "at": "cell", "rx": 180, "ry": 130, "angle": 0, "color": "#16a34a", "fill": "tint", "layer": "structure"|"shapes" }
+   - { "kind": "rect", "at": "box1", "w": 200, "h": 74, "rx": 14, "angle": 0, "color": "#2f6bff", "fill": "card", "label": "Start" }
+   - { "kind": "polygon"|"diamond", "points": ["A","B","C"], "color": "ink", "fill": "tint", "label": "optional" } (diamond can use "at", "w", "h")
+   - { "kind": "polyline"|"curve", "points": ["P1","P2","P3","P4","P5"], "color": "#d71921", "strokeWidth": 3.5, "arrowEnd": false, "label": "y = x²" }
+   - { "kind": "arc", "center": "pivot", "radius": 80, "from": "eq", "to": "bob", "color": "#f59e0b", "label": "θ" }
+   - { "kind": "callout", "target": "nucleus", "at": "lblNucleus", "color": "#d71921", "label": "Nucleus" }
+   - { "kind": "resistor"|"battery", "from": "a", "to": "b", "color": "#2f6bff", "label": "R₁ = 4 Ω" }
+   - { "kind": "lens", "at": "O", "w": 42, "h": 260, "concave": false, "color": "#0891b2", "label": "Convex Lens" }
+   - { "kind": "ceiling", "at": "pivot", "color": "ink" }
+   - { "kind": "label", "at": "p1", "dx": 0, "dy": -26, "color": "ink", "text": "Short label" }
+5. COLOUR PALETTE: Use "ink" / "muted" for structure/axes/dashed lines, and crisp accents (#d71921 red, #2f6bff blue, #0891b2 teal, #16a34a green, #f59e0b amber, #7c3aed purple). Every colour highlight MUST appear in "legend" and match the symbols in "steps".
+6. SPACING: Spread elements cleanly across the 800×600 canvas (leave ~90–140 units between boxes/nodes and place callouts in left x≈110 and right x≈690 columns) so labels never crowd each other.
 
 Return strictly this JSON schema:
 {
   "type": "visual",
-  "title": "Concise diagram title e.g. Cell Mitosis · Metaphase or Free-Body Diagram · Pendulum",
+  "title": "Concise diagram title e.g. Simple Pendulum · Forces or Plant Cell Structure",
   "subject": "Physics | Chemistry | Biology | Mathematics | Computer Science | General",
-  "svg": "<svg class=\\"bai-dg\\" viewBox=\\"0 0 380 300\\" role=\\"img\\" aria-label=\\"...\\">...</svg>",
+  "diagram": {
+    "width": 800,
+    "height": 600,
+    "points": {
+      "pivot": [400, 80],
+      "bob": [540, 355],
+      "eq": [400, 355]
+    },
+    "elements": [
+      { "kind": "ceiling", "at": "pivot", "color": "ink" },
+      { "kind": "line", "from": "pivot", "to": "eq", "dashed": true, "color": "muted", "layer": "background" },
+      { "kind": "line", "from": "pivot", "to": "bob", "color": "ink", "strokeWidth": 4, "label": "L" },
+      { "kind": "arc", "center": "pivot", "radius": 82, "from": "eq", "to": "bob", "color": "#f59e0b", "label": "θ" },
+      { "kind": "circle", "at": "bob", "r": 30, "color": "#0891b2", "fill": "tint", "label": "m" },
+      { "kind": "arrow", "from": "bob", "to": "pivot", "length": 160, "color": "#2f6bff", "label": "T" },
+      { "kind": "arrow", "from": "bob", "dx": 0, "dy": 155, "color": "#d71921", "label": "mg" }
+    ]
+  },
   "legend": [
-    { "label": "Symbol / part name", "color": "#d71921" },
-    { "label": "Symbol / part name", "color": "#2f6bff" }
+    { "label": "T (Tension)", "color": "#2f6bff" },
+    { "label": "mg (Weight)", "color": "#d71921" }
   ],
   "steps": [
     "Step 1 explanation with LaTeX $...$ matching diagram symbols.",
     "Step 2..."
   ],
   "answer": "Boxed final formula or takeaway (with LaTeX $...$ if applicable)",
-  "spoken": "Warm, clear spoken walkthrough of the diagram and final result (no SVG or raw LaTeX)."
+  "spoken": "Warm, clear spoken walkthrough of the diagram and final result (no raw LaTeX)."
 }`;
 }
 

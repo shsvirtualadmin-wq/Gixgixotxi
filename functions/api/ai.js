@@ -2099,7 +2099,7 @@ export async function handleAiMentorsRequest(request, env) {
       );
       const retryModel = executionPlan.modelCandidates[0] || usedModel;
       const repairPrompt = isAisha
-        ? `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON with type "visual" (or "redirect" if out of scope), including a clean standalone <svg class="bai-dg" viewBox="0 0 380 300" role="img" aria-label="...">...</svg> using ONLY static vector tags (svg, g, defs, path, line, polygon, rect, circle, ellipse, text) with NO script/foreignObject/image/a/use/on* attributes, plus "legend", "steps", "answer", and plain-text "spoken".`
+        ? `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON with type "visual" (or "redirect" if out of scope), including a "diagram" object with "width": 800, "height": 600, a shared "points" dictionary (all coordinates strictly inside x: 70..730, y: 60..540), and "elements" referencing those exact point names with SHORT plain Unicode labels (NO LaTeX in diagram labels), plus "legend", "steps", "answer", and plain-text "spoken".`
         : `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON matching your mentor schema (or type "redirect" if the request belongs to another mentor), with NO markdown fences, NO raw HTML, and a clean plain-text "spoken" field.`;
 
       const retryRes = await invokeGeminiSingleShot({

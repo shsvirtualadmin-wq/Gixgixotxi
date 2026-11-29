@@ -29,6 +29,11 @@ import {
   sanitizeTutorSvg,
   validateStructuredAiReply,
   extractSpokenFromMessage,
+  DIAGRAM_WIDTH,
+  DIAGRAM_HEIGHT,
+  DIAGRAM_MIN_FONT,
+  latexToSvgUnicode,
+  validateAndCompileDiagram,
 } from './aiMentorsLogic';
 import {
   VOICE_ERROR_MESSAGES,
@@ -725,6 +730,353 @@ test('BUG 2 regression: 3 sample diagrams (flowchart, labeled biology diagram, g
   const dfiMatch = cssContent.match(/@keyframes\s+bai-dfi\s*\{[\s\S]*?\}\s*\}/);
   assert.ok(dfiMatch, 'Expected @keyframes bai-dfi in boardlyAi.css');
   assert.ok(!/transform\s*:/i.test(dfiMatch[0]), '@keyframes bai-dfi must not animate CSS transform on SVG elements');
+  assert.ok(
+    /\.diagram-svg\s*\*\s*\{[\s\S]*?transform:\s*none\s*!important;[\s\S]*?position:\s*static\s*!important;/.test(
+      cssContent
+    ),
+    'Expected scoped .diagram-svg * CSS reset in boardlyAi.css'
+  );
 });
+
+test('Unified 800x600 diagram engine: LaTeX->Unicode conversion, outlier re-anchoring, validation fallback, and all 8 cross-subject diagrams on 360px mobile', () => {
+  // 0. LaTeX -> Unicode unit assertions (including pendulum symptoms & chemistry)
+  assert.equal(latexToSvgUnicode('$mg \\sin\\theta$'), 'mg sin θ');
+  assert.equal(latexToSvgUnicode('\\theta = 30\\degree'), 'θ = 30°');
+  assert.equal(latexToSvgUnicode('y = x^2 + R_1'), 'y = x² + R₁');
+  assert.equal(latexToSvgUnicode('\\Delta H < 0, E_a'), 'Δ H < 0, Eₐ');
+  assert.equal(latexToSvgUnicode('\\ce{H2O} \\rightarrow \\ce{H2} + O_2'), 'H₂O → H₂ + O₂');
+  assert.equal(latexToSvgUnicode('\\alpha, \\beta, \\gamma, \\omega, \\pi, \\mu, \\lambda, \\times'), 'α, β, γ, ω, π, μ, λ, ×');
+  assert.ok(!latexToSvgUnicode('$mg \\cos\\theta$').includes('\\'));
+  assert.ok(!latexToSvgUnicode('$mg \\cos\\theta$').includes('$'));
+
+  // Helper verifying every universal invariant across all 8 diagrams (including 360px phone screen scaling)
+  const PHONE_360_SVG_WIDTH = 286; // 360px viewport - 32px msgs padding - 30px avatar - 10px gap - 2px border
+  const assertDiagramClean = (name: string, diagram: Record<string, any>) => {
+    const res = validateAndCompileDiagram(diagram);
+    assert.equal(res.valid, true, `${name}: expected valid diagram, got error: ${res.error}`);
+    assert.ok(res.svg, `${name}: expected compiled SVG`);
+
+    // 1. Single 800x600 coordinate system, preserveAspectRatio, zero transforms
+    assert.ok(
+      res.svg.includes(`class="diagram-svg bai-dg" viewBox="0 0 ${DIAGRAM_WIDTH} ${DIAGRAM_HEIGHT}" preserveAspectRatio="xMidYMid meet"`),
+      `${name}: must use single 800x600 viewBox + preserveAspectRatio + diagram-svg class`
+    );
+    assert.ok(!/\btransform\s*=/.test(res.svg), `${name}: must have zero SVG transform attributes`);
+
+    // 2. Zero raw LaTeX in SVG text nodes
+    const textMatches = Array.from(res.svg.matchAll(/<(?:text|tspan)\b[^>]*>([^<]+)<\/(?:text|tspan)>/g));
+    assert.ok(textMatches.length >= 2, `${name}: expected labeled text nodes`);
+    for (const m of textMatches) {
+      const txt = m[1];
+      assert.ok(!txt.includes('\\'), `${name}: raw LaTeX backslash leaked in label "${txt}"`);
+      assert.ok(!txt.includes('$'), `${name}: raw LaTeX $ leaked in label "${txt}"`);
+    }
+
+    // 3. Strict 5-layer draw order: background < structure < shapes < arrows < labels
+    const layerOrder = ['background', 'structure', 'shapes', 'arrows', 'labels']
+      .map((l) => res.svg!.indexOf(`data-layer="${l}"`))
+      .filter((idx) => idx >= 0);
+    for (let i = 1; i < layerOrder.length; i++) {
+      assert.ok(layerOrder[i] > layerOrder[i - 1], `${name}: draw order layers out of sequence`);
+    }
+
+    // 4. Every label strictly inside 800x600 bounds AND >= 12px after scaling at 360px phone width
+    const rects = res.labelRects || [];
+    for (const r of rects) {
+      assert.ok(r.x >= 0 && r.x + r.w <= DIAGRAM_WIDTH, `${name}: label "${r.text}" clips horizontally (${r.x}..${r.x + r.w})`);
+      assert.ok(r.y >= 0 && r.y + r.h <= DIAGRAM_HEIGHT, `${name}: label "${r.text}" clips vertically (${r.y}..${r.y + r.h})`);
+      const scaledPx = r.fontSize * (PHONE_360_SVG_WIDTH / DIAGRAM_WIDTH);
+      assert.ok(
+        scaledPx >= 12 && r.fontSize >= DIAGRAM_MIN_FONT,
+        `${name}: label "${r.text}" scales to ${scaledPx.toFixed(2)}px (< 12px) on 360px phone`
+      );
+    }
+
+    // 5. Zero severe label-to-label overlaps
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i];
+        const b = rects[j];
+        const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        assert.ok(
+          !(ox > 4 && oy > 4),
+          `${name}: labels "${a.text}" and "${b.text}" overlap (${ox.toFixed(1)}x${oy.toFixed(1)})`
+        );
+      }
+    }
+
+    return res;
+  };
+
+  // ── 1. Simple pendulum with forces (raw LaTeX intentionally passed to verify auto-conversion + collinear T offset) ──
+  const pendulumRes = assertDiagramClean('1. Simple Pendulum', {
+    width: 800,
+    height: 600,
+    title: 'Simple Pendulum Forces',
+    points: {
+      pivot: [400, 75],
+      bob: [545, 355],
+      eq: [400, 355],
+    },
+    elements: [
+      { kind: 'ceiling', at: 'pivot', color: 'ink' },
+      { kind: 'line', from: 'pivot', to: 'eq', dashed: true, color: 'muted', layer: 'background' },
+      { kind: 'line', from: 'pivot', to: 'bob', color: 'ink', strokeWidth: 4, label: 'L' },
+      { kind: 'arc', center: 'pivot', radius: 85, from: 'eq', to: 'bob', color: '#f59e0b', label: '\\theta' },
+      { kind: 'circle', at: 'bob', r: 30, color: '#0891b2', fill: 'tint', label: 'm' },
+      { kind: 'arrow', from: 'bob', to: 'pivot', length: 160, color: '#2f6bff', label: 'T' },
+      { kind: 'arrow', from: 'bob', dx: 0, dy: 165, color: '#d71921', label: 'mg' },
+      { kind: 'arrow', from: 'bob', dirFrom: 'pivot', length: 140, dashed: true, color: '#16a34a', label: '$mg \\cos\\theta$' },
+      { kind: 'arrow', from: 'bob', dx: -110, dy: 55, color: '#7c3aed', label: 'mg \\sin\\theta' },
+    ],
+  });
+  assert.ok(pendulumRes.svg!.includes('mg sin θ'));
+  assert.ok(pendulumRes.svg!.includes('mg cos θ'));
+  assert.ok(pendulumRes.svg!.includes('>θ<'));
+  // Verify Tension arrow was offset laterally so it does NOT sit on top of the rod coordinates (545,355 -> 400,75)
+  assert.ok(pendulumRes.svg!.includes('cx="545.0" cy="355.0"'), 'Bob must anchor exactly at rod endpoint');
+
+  // Also test outlier re-anchoring when an AI detaches the bob far away from the rod
+  const detachedBobRes = validateAndCompileDiagram({
+    width: 800,
+    height: 600,
+    points: {
+      pivot: [400, 80],
+      rodEnd: [540, 355],
+      badBob: [120, 500],
+    },
+    elements: [
+      { kind: 'line', from: 'pivot', to: 'rodEnd', color: 'ink', strokeWidth: 4 },
+      { kind: 'circle', at: 'badBob', r: 28, color: '#0891b2', label: 'm' },
+    ],
+  });
+  assert.equal(detachedBobRes.valid, true);
+  assert.equal(detachedBobRes.reanchoredCount, 1, 'Detached bob outlier must be re-anchored to rod endpoint');
+  assert.ok(detachedBobRes.svg!.includes('cx="540.0" cy="355.0"'), 'Re-anchored bob must snap to rodEnd');
+
+  // ── 2. Block on an inclined plane ──
+  assertDiagramClean('2. Inclined Plane', {
+    width: 800,
+    height: 600,
+    title: 'Block on Inclined Plane',
+    points: {
+      A: [100, 490],
+      B: [700, 490],
+      C: [700, 210],
+      block: [425, 315],
+    },
+    elements: [
+      { kind: 'polygon', points: ['A', 'B', 'C'], color: 'ink', fill: 'tint' },
+      { kind: 'arc', center: 'A', radius: 95, from: 'B', to: 'C', color: '#f59e0b', label: 'θ' },
+      { kind: 'rect', at: 'block', w: 110, h: 70, angle: -25, color: '#0891b2', fill: 'card', label: 'm' },
+      { kind: 'arrow', from: 'block', dx: -62, dy: -135, color: '#2f6bff', label: 'N' },
+      { kind: 'arrow', from: 'block', dx: 0, dy: 165, color: '#d71921', label: 'mg' },
+      { kind: 'arrow', from: 'block', dx: 120, dy: -56, color: '#16a34a', label: 'f' },
+    ],
+  });
+
+  // ── 3. Series / parallel circuit ──
+  assertDiagramClean('3. Series-Parallel Circuit', {
+    width: 800,
+    height: 600,
+    title: 'Series-Parallel Circuit',
+    points: {
+      bl: [110, 470],
+      tl: [110, 130],
+      r1L: [180, 130],
+      r1R: [340, 130],
+      jTop: [430, 130],
+      jBot: [430, 470],
+      b1Top: [430, 200],
+      b1Bot: [430, 400],
+      b2TR: [650, 130],
+      b2Top: [650, 200],
+      b2Bot: [650, 400],
+      b2BR: [650, 470],
+    },
+    elements: [
+      { kind: 'battery', from: 'tl', to: 'bl', color: '#d71921', label: '12 V' },
+      { kind: 'line', from: 'tl', to: 'r1L', color: 'ink' },
+      { kind: 'resistor', from: 'r1L', to: 'r1R', color: '#2f6bff', label: 'R_1 = 4 \\Omega' },
+      { kind: 'line', from: 'r1R', to: 'jTop', color: 'ink' },
+      { kind: 'line', from: 'jTop', to: 'b2TR', color: 'ink' },
+      { kind: 'line', from: 'jTop', to: 'b1Top', color: 'ink' },
+      { kind: 'resistor', from: 'b1Top', to: 'b1Bot', color: '#16a34a', label: 'R_2 = 6 \\Omega' },
+      { kind: 'line', from: 'b1Bot', to: 'jBot', color: 'ink' },
+      { kind: 'line', from: 'b2TR', to: 'b2Top', color: 'ink' },
+      { kind: 'resistor', from: 'b2Top', to: 'b2Bot', color: '#7c3aed', label: 'R_3 = 3 \\Omega' },
+      { kind: 'line', from: 'b2Bot', to: 'b2BR', color: 'ink' },
+      { kind: 'line', from: 'b2BR', to: 'bl', color: 'ink' },
+      { kind: 'dot', at: 'jTop', r: 7, color: 'ink' },
+      { kind: 'dot', at: 'jBot', r: 7, color: 'ink' },
+      { kind: 'arrow', from: [210, 90], dx: 95, dy: 0, color: '#d71921', label: 'I' },
+    ],
+  });
+
+  // ── 4. Ray diagram with a convex lens ──
+  assertDiagramClean('4. Lens Ray Diagram', {
+    width: 800,
+    height: 600,
+    title: 'Convex Lens Ray Diagram',
+    points: {
+      axL: [60, 300],
+      axR: [740, 300],
+      O: [400, 300],
+      F1: [275, 300],
+      F2: [525, 300],
+      twoF1: [150, 300],
+      objBase: [185, 300],
+      objTip: [185, 165],
+      lensTop: [400, 165],
+      imgBase: [660, 300],
+      imgTip: [660, 445],
+    },
+    elements: [
+      { kind: 'line', from: 'axL', to: 'axR', dashed: true, color: 'muted', layer: 'background' },
+      { kind: 'lens', at: 'O', w: 42, h: 320, color: '#0891b2', label: 'Convex Lens' },
+      { kind: 'dot', at: 'F1', r: 6, color: '#0891b2', label: 'F' },
+      { kind: 'dot', at: 'F2', r: 6, color: '#0891b2', label: 'F′' },
+      { kind: 'dot', at: 'twoF1', r: 6, color: 'muted', label: '2F' },
+      { kind: 'arrow', from: 'objBase', to: 'objTip', color: '#2f6bff', strokeWidth: 4, label: 'Object' },
+      { kind: 'arrow', from: 'imgBase', to: 'imgTip', color: '#d71921', strokeWidth: 4, label: 'Image' },
+      { kind: 'polyline', points: ['objTip', 'lensTop', 'F2', 'imgTip'], color: '#f59e0b', arrowEnd: true },
+      { kind: 'polyline', points: ['objTip', 'O', 'imgTip'], color: '#16a34a', arrowEnd: true },
+    ],
+  });
+
+  // ── 5. Plant cell with labels ──
+  assertDiagramClean('5. Plant Cell', {
+    width: 800,
+    height: 600,
+    title: 'Plant Cell Structure',
+    points: {
+      cell: [400, 300],
+      nucleus: [345, 225],
+      vacuole: [445, 330],
+      chloro: [320, 385],
+      mito: [480, 210],
+      wallPt: [235, 185],
+    },
+    elements: [
+      { kind: 'rect', at: 'cell', w: 350, h: 360, rx: 46, color: '#16a34a', fill: 'tint', strokeWidth: 5, layer: 'structure' },
+      { kind: 'rect', at: 'cell', w: 326, h: 336, rx: 38, color: '#0891b2', fill: 'card', strokeWidth: 2.5, layer: 'structure' },
+      { kind: 'circle', at: 'nucleus', r: 44, color: '#7c3aed', fill: 'tint' },
+      { kind: 'ellipse', at: 'vacuole', rx: 66, ry: 72, color: '#2f6bff', fill: 'tint' },
+      { kind: 'ellipse', at: 'chloro', rx: 34, ry: 18, angle: -20, color: '#16a34a', fill: 'tint' },
+      { kind: 'ellipse', at: 'mito', rx: 30, ry: 16, angle: 25, color: '#d71921', fill: 'tint' },
+      { kind: 'callout', target: 'wallPt', at: [105, 145], color: '#16a34a', label: 'Cell Wall' },
+      { kind: 'callout', target: 'nucleus', at: [105, 255], color: '#7c3aed', label: 'Nucleus' },
+      { kind: 'callout', target: 'chloro', at: [115, 430], color: '#16a34a', label: 'Chloroplast' },
+      { kind: 'callout', target: 'mito', at: [685, 195], color: '#d71921', label: 'Mitochondria' },
+      { kind: 'callout', target: 'vacuole', at: [685, 365], color: '#2f6bff', label: 'Vacuole' },
+    ],
+  });
+
+  // ── 6. Reaction energy diagram (exothermic) ──
+  assertDiagramClean('6. Reaction Energy Diagram', {
+    width: 800,
+    height: 600,
+    title: 'Exothermic Reaction Profile',
+    points: {
+      origin: [110, 500],
+      yTop: [110, 80],
+      xEnd: [730, 500],
+      rStart: [130, 290],
+      rEnd: [250, 290],
+      peak: [410, 125],
+      pStart: [560, 420],
+      pEnd: [690, 420],
+      eaBase: [410, 290],
+      dhTop: [520, 290],
+      dhBot: [520, 420],
+    },
+    elements: [
+      { kind: 'arrow', from: 'origin', to: 'yTop', color: 'ink', layer: 'axes', label: 'Energy' },
+      { kind: 'arrow', from: 'origin', to: 'xEnd', color: 'ink', layer: 'axes', label: 'Progress' },
+      { kind: 'line', from: 'rEnd', to: 'dhTop', dashed: true, color: 'muted', layer: 'background' },
+      { kind: 'curve', points: ['rStart', 'rEnd', 'peak', 'pStart', 'pEnd'], color: '#2f6bff', strokeWidth: 4 },
+      { kind: 'arrow', from: 'eaBase', to: 'peak', doubleHeaded: true, color: '#d71921', label: 'E_a' },
+      { kind: 'arrow', from: 'dhTop', to: 'dhBot', color: '#16a34a', label: '\\Delta H < 0' },
+      { kind: 'label', at: 'rStart', dx: 55, dy: -32, color: 'ink', text: 'Reactants' },
+      { kind: 'label', at: 'pEnd', dx: -55, dy: 34, color: 'ink', text: 'Products' },
+    ],
+  });
+
+  // ── 7. Graph of y = x² with axes and plotted points ──
+  const graphRes = assertDiagramClean('7. Graph y = x²', {
+    width: 800,
+    height: 600,
+    title: 'Parabola y = x²',
+    points: {
+      xMin: [110, 470],
+      xMax: [690, 470],
+      yMin: [400, 525],
+      yMax: [400, 70],
+      P_n2: [200, 150],
+      P_n1: [300, 390],
+      P_0: [400, 470],
+      P_1: [500, 390],
+      P_2: [600, 150],
+    },
+    elements: [
+      { kind: 'arrow', from: 'xMin', to: 'xMax', color: 'ink', layer: 'axes', label: 'x' },
+      { kind: 'arrow', from: 'yMin', to: 'yMax', color: 'ink', layer: 'axes', label: 'y' },
+      { kind: 'curve', points: ['P_n2', 'P_n1', 'P_0', 'P_1', 'P_2'], color: '#d71921', strokeWidth: 4, label: 'y = x^2' },
+      { kind: 'dot', at: 'P_n2', r: 8, color: '#2f6bff', label: '(-2, 4)' },
+      { kind: 'dot', at: 'P_0', r: 8, color: '#2f6bff', label: '(0, 0)' },
+      { kind: 'dot', at: 'P_2', r: 8, color: '#2f6bff', label: '(2, 4)' },
+    ],
+  });
+  assert.ok(graphRes.svg!.includes('y = x²'));
+
+  // ── 8. Flowchart with 5 boxes ──
+  assertDiagramClean('8. 5-Box Flowchart', {
+    width: 800,
+    height: 600,
+    title: '5-Step Scientific Method Flowchart',
+    points: {
+      b1: [165, 115],
+      b2: [435, 115],
+      b3: [640, 295],
+      b4: [400, 465],
+      b5: [155, 465],
+    },
+    elements: [
+      { kind: 'rect', at: 'b1', w: 190, h: 78, rx: 16, color: '#2f6bff', fill: 'card', label: '1. Observe' },
+      { kind: 'rect', at: 'b2', w: 205, h: 78, rx: 16, color: '#0891b2', fill: 'card', label: '2. Hypothesis' },
+      { kind: 'rect', at: 'b3', w: 195, h: 78, rx: 16, color: '#f59e0b', fill: 'card', label: '3. Experiment' },
+      { kind: 'rect', at: 'b4', w: 190, h: 78, rx: 16, color: '#7c3aed', fill: 'card', label: '4. Analyze' },
+      { kind: 'rect', at: 'b5', w: 195, h: 78, rx: 16, color: '#16a34a', fill: 'card', label: '5. Conclude' },
+      { kind: 'arrow', from: 'b1', to: 'b2', color: 'ink' },
+      { kind: 'arrow', from: 'b2', to: 'b3', color: 'ink' },
+      { kind: 'arrow', from: 'b3', to: 'b4', color: 'ink' },
+      { kind: 'arrow', from: 'b4', to: 'b5', color: 'ink' },
+    ],
+  });
+
+  // ── Validation Safety Net: severely broken payload triggers clean fallback instead of broken SVG ──
+  const brokenReply = validateStructuredAiReply(
+    JSON.stringify({
+      type: 'visual',
+      subject: 'Physics',
+      title: 'Broken Diagram',
+      diagram: {
+        width: 800,
+        height: 600,
+        points: { a: [-9999, 5000], b: [9999, -5000] },
+        elements: [{ kind: 'line', from: 'a', to: 'b' }],
+      },
+      steps: ['Step 1: Force equals mass times acceleration.'],
+      answer: '$F = ma$',
+      spoken: 'Force equals mass times acceleration.',
+    }),
+    { mentorId: 5, latestUserText: 'Draw F=ma' }
+  );
+  assert.equal(brokenReply.valid, false);
+  assert.equal(brokenReply.svgFailed, true);
+  assert.ok(brokenReply.payload?.diagramFallbackNote?.includes('Regenerate diagram'));
+});
+
 
 

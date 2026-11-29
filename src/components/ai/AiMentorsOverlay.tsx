@@ -1131,7 +1131,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
             </div>
           ) : (
             <>
-              {visibleMessages.map((msg) => {
+              {visibleMessages.map((msg, msgIdx) => {
                 if (msg.role === 'user') {
                   return (
                     <div key={msg.id} className="bai-u">
@@ -1147,6 +1147,14 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                       {msg.text}
                     </div>
                   );
+                }
+
+                let prevUserText = '';
+                for (let k = msgIdx - 1; k >= 0; k--) {
+                  if (visibleMessages[k]?.role === 'user' && visibleMessages[k]?.text) {
+                    prevUserText = visibleMessages[k].text;
+                    break;
+                  }
                 }
 
                 return (
@@ -1182,6 +1190,17 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                             mentorId={mentorId}
                             onRedirectMentor={handleRedirectMentor}
                             onExplainSimplerWithHamza={handleExplainSimplerWithHamza}
+                            onRegenerateDiagram={
+                              prevUserText && !sending
+                                ? () => {
+                                    void sendMessageToMentor({
+                                      text: prevUserText,
+                                      retryErrorMsgId: msg.id,
+                                      stream: true,
+                                    });
+                                  }
+                                : undefined
+                            }
                           />
                           <div className="bai-msg-acts">
                             <button

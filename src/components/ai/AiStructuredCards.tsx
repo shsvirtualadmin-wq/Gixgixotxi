@@ -4,6 +4,7 @@ import {
   parseStoredPhysicsScene,
   parseStructuredAiMessage,
   sanitizeTutorSvg,
+  validateAndCompileDiagram,
   type AiMentorId,
 } from '@/utils/aiMentorsLogic';
 import { AiLatexText } from './AiLatexText';
@@ -17,6 +18,7 @@ export interface AiStructuredCardProps {
   mentorId: AiMentorId;
   onRedirectMentor: (targetMentor: AiMentorId, originalQuestion: string) => void;
   onExplainSimplerWithHamza: (topicOrQuestion: string) => void;
+  onRegenerateDiagram?: () => void;
 }
 
 /* ── 0. NOOR: DOUBT SOLVER ── */
@@ -435,14 +437,46 @@ const AdmissionsGuideCard: React.FC<{ data: any }> = ({ data }) => {
 };
 
 /* ── 5. AISHA: VISUAL TUTOR (ALL SUBJECTS) ── */
-const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
+const VisualTutorCard: React.FC<{ data: any; onRegenerateDiagram?: () => void }> = ({
+  data,
+  onRegenerateDiagram,
+}) => {
   const svgHostRef = useRef<HTMLDivElement | null>(null);
 
-  const safeSvg = useMemo(() => {
-    if (typeof data.svg !== 'string' || !data.svg.trim()) return null;
-    const res = sanitizeTutorSvg(data.svg);
-    return res.valid && res.svg ? res.svg : null;
-  }, [data.svg]);
+  const diagramRender = useMemo(() => {
+    if (data.diagram && typeof data.diagram === 'object' && !Array.isArray(data.diagram)) {
+      const compiled = validateAndCompileDiagram({
+        ...data.diagram,
+        title: data.diagram.title || data.title,
+      });
+      if (compiled.valid && compiled.svg) {
+        return { svg: compiled.svg, isCompiledEngine: true, error: null as string | null };
+      }
+      return {
+        svg: null,
+        isCompiledEngine: false,
+        error: compiled.error || 'Diagram failed validation.',
+      };
+    }
+    if (typeof data.svg === 'string' && data.svg.trim()) {
+      const res = sanitizeTutorSvg(data.svg);
+      if (res.valid && res.svg) {
+        return { svg: res.svg, isCompiledEngine: false, error: null as string | null };
+      }
+      return {
+        svg: null,
+        isCompiledEngine: false,
+        error: res.error || 'Diagram failed validation.',
+      };
+    }
+    return {
+      svg: null,
+      isCompiledEngine: false,
+      error: data.diagramFallbackNote ? String(data.diagramFallbackNote) : null,
+    };
+  }, [data.diagram, data.svg, data.title, data.diagramFallbackNote]);
+
+  const safeSvg = diagramRender.svg;
 
   useLayoutEffect(() => {
     const host = svgHostRef.current;
@@ -456,6 +490,12 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
       svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     }
 
+    // Compiled 800x600 engine diagrams already guarantee padded bounds & collision-free layout
+    if (diagramRender.isCompiledEngine) {
+      return;
+    }
+
+    // Legacy raw SVG safety fit: expand viewBox if legacy labels/shapes overflow
     const fitViewBox = () => {
       try {
         const bbox = svg.getBBox();
@@ -468,7 +508,7 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
         ) {
           return;
         }
-        const vbRaw = (svg.getAttribute('viewBox') || '0 0 380 300')
+        const vbRaw = (svg.getAttribute('viewBox') || '0 0 800 600')
           .trim()
           .split(/[\s,]+/)
           .map(Number);
@@ -479,8 +519,8 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
           vbRaw[3] > 0;
         const vbX = hasValidVb ? vbRaw[0] : 0;
         const vbY = hasValidVb ? vbRaw[1] : 0;
-        const vbW = hasValidVb ? vbRaw[2] : 380;
-        const vbH = hasValidVb ? vbRaw[3] : 300;
+        const vbW = hasValidVb ? vbRaw[2] : 800;
+        const vbH = hasValidVb ? vbRaw[3] : 600;
 
         const pad = 16;
         const contentMinX = bbox.x - pad;
@@ -494,10 +534,6 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
           contentMaxX > vbX + vbW ||
           contentMaxY > vbY + vbH;
 
-        const contentW = bbox.width + pad * 2;
-        const contentH = bbox.height + pad * 2;
-        const severelyUnderfilled = contentW < vbW * 0.55 && contentH < vbH * 0.55;
-
         if (overflows) {
           const nextMinX = Math.min(vbX, contentMinX);
           const nextMinY = Math.min(vbY, contentMinY);
@@ -508,13 +544,6 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
           svg.setAttribute(
             'viewBox',
             `${Math.floor(nextMinX)} ${Math.floor(nextMinY)} ${nextW} ${nextH}`
-          );
-        } else if (severelyUnderfilled) {
-          const nextW = Math.max(180, Math.ceil(contentW));
-          const nextH = Math.max(120, Math.ceil(contentH));
-          svg.setAttribute(
-            'viewBox',
-            `${Math.floor(contentMinX)} ${Math.floor(contentMinY)} ${nextW} ${nextH}`
           );
         }
       } catch {
@@ -532,7 +561,7 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
     return () => {
       cancelled = true;
     };
-  }, [safeSvg]);
+  }, [safeSvg, diagramRender.isCompiledEngine]);
 
   const legend: Array<{ label: string; color: string }> = Array.isArray(data.legend)
     ? data.legend
@@ -551,12 +580,21 @@ const VisualTutorCard: React.FC<{ data: any }> = ({ data }) => {
           className="bai-dg-wrap"
           dangerouslySetInnerHTML={{ __html: safeSvg }}
         />
-      ) : data.diagramFallbackNote ? (
-        <div className="bai-cb" style={{ marginTop: 8 }}>
-          <b>Text explanation</b>
-          {String(data.diagramFallbackNote)}
+      ) : (
+        <div className="bai-dg-fallback" role="status">
+          <b>Diagram unavailable</b>
+          <p>
+            {data.diagramFallbackNote
+              ? String(data.diagramFallbackNote)
+              : 'This diagram did not pass layout checks, so it was hidden instead of rendering broken.'}
+          </p>
+          {onRegenerateDiagram && (
+            <button type="button" className="bai-regen-btn" onClick={onRegenerateDiagram}>
+              Regenerate diagram
+            </button>
+          )}
         </div>
-      ) : null}
+      )}
       {legend.length > 0 && (
         <div className="bai-lg">
           {legend.map((item, i) => (
@@ -617,6 +655,7 @@ export const AiStructuredCard: React.FC<AiStructuredCardProps> = React.memo(
     uid,
     onRedirectMentor,
     onExplainSimplerWithHamza,
+    onRegenerateDiagram,
   }) => {
     const structured = useMemo(() => parseStructuredAiMessage(rawText), [rawText]);
 
@@ -649,7 +688,12 @@ export const AiStructuredCard: React.FC<AiStructuredCardProps> = React.memo(
         case 'admission':
           return <AdmissionsGuideCard data={structured} />;
         case 'visual':
-          return <VisualTutorCard data={structured} />;
+          return (
+            <VisualTutorCard
+              data={structured}
+              onRegenerateDiagram={onRegenerateDiagram}
+            />
+          );
         case 'redirect':
           return <ScopeRedirectCard data={structured} onRedirect={onRedirectMentor} />;
         default:

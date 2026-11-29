@@ -796,6 +796,7 @@
   overflow: hidden;
 }
 
+.diagram-svg,
 .bai-vz svg.bai-dg,
 .bai-vz svg.dg {
   display: block;
@@ -809,6 +810,13 @@
   font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
 }
 
+/* Scoped reset so app/redesign CSS can never shift or distort SVG internals */
+.diagram-svg * {
+  transform: none !important;
+  position: static !important;
+}
+
+.bai-vz .bai-dg-wrap svg.diagram-svg,
 .bai-vz .bai-dg-wrap svg.bai-dg,
 .bai-vz .bai-dg-wrap svg.dg {
   margin: 0;
@@ -817,9 +825,48 @@
   background: transparent;
 }
 
+.diagram-svg text,
 .bai-vz svg.bai-dg text,
 .bai-vz svg.dg text {
   font-family: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+.bai-dg-fallback {
+  margin: 8px 0;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.bai-dg-fallback b {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.bai-dg-fallback p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mut);
+  line-height: 1.45;
+}
+
+.bai-regen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px !important;
+  border-radius: 18px;
+  background: var(--ac) !important;
+  color: #ffffff !important;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .bai-fi {
@@ -827,7 +874,7 @@
   animation-delay: var(--d, 0s);
 }
 
-/* Opacity-only fade: never animate CSS transform on SVG elements or it overrides transform="translate/rotate" attributes */
+/* Opacity-only fade: never animate CSS transform on SVG elements */
 @keyframes bai-dfi {
   from { opacity: 0; }
   to { opacity: 1; }
