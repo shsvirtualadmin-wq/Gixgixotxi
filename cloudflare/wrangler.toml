@@ -17,6 +17,7 @@ ALLOWED_ORIGIN = "https://boardly.cfd"
 OWNER_EMAIL = "shsvirtualadmin@gmail.com"
 
 [triggers]
-crons = ["0 3 * * *"]
+# Run inactive guest cleanup weekly (Sundays 03:00 UTC) instead of daily to minimize idle D1 reads
+crons = ["0 3 * * 0"]
 
 

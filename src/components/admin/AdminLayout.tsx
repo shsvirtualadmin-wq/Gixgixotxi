@@ -1,4 +1,4 @@
-import { useState, useEffect, Suspense, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, Suspense, useCallback, useMemo, useRef, type ComponentType } from 'react';
 import { NavLink, Outlet, Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -66,7 +66,7 @@ const AdminKobanNavIcon = ({ size = 16, className = '' }: { size?: number; class
 interface AdminNavItem {
   to: string;
   label: string;
-  icon: typeof LayoutDashboard | typeof AdminKobanNavIcon;
+  icon: ComponentType<{ size?: number; className?: string }>;
   end?: boolean;
   permission?: PermissionKey;
   superAdminOnly?: boolean;
@@ -640,7 +640,7 @@ export function AdminLayout() {
               </h1>
               <p className="text-[14px] text-[var(--text-muted)] leading-relaxed mb-5">
                 This portal is strictly reserved for Boardly administrators.
-                Your account (<strong className="text-[var(--text)] font-semibold">{user.email}</strong>) does not have administrator authority.
+                Your account (<strong className="text-[var(--text)] font-semibold">{user?.email}</strong>) does not have administrator authority.
               </p>
               <Link to="/dashboard" className="inline-block w-full">
                 <Button variant="secondary" size="md" className="w-full justify-center">

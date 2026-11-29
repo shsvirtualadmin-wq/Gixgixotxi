@@ -1732,32 +1732,94 @@ export async function getUserTwoFactorStatusFromD1(
  * Runs 3 parallel aggregate queries instead of 3*N sequential queries,
  * and computes every user's status via `computeUserTwoFactorStatusSummary`.
  */
+const GUEST_ACCOUNT_COLS =
+  'uid, username, username_lower, display_name, short_id, is_guest, status, abandoned_at, purge_after, target_university, tests_completed, total_questions_solved, streak, stats_json, attempts_json, is_suspended, upgraded_to_uid, created_at, last_active_at';
+
 export async function getBatchUsersTwoFactorStatusFromD1(
   db: RewardsD1Database,
   requestedUids: string[],
   nowMs = Date.now()
 ): Promise<Record<string, UserTwoFactorStatusSummary>> {
-  const [all2faRes, backupCountsRes, trustedCountsRes] = await Promise.all([
-    db
-      .prepare(
-        'SELECT user_id, totp_enabled, email_2fa_enabled, recovery_requested_at, recovery_disable_at, updated_at, created_at FROM user_2fa'
-      )
-      .all<RawUser2faStatusRow>()
-      .catch(() => ({ results: [] as RawUser2faStatusRow[] })),
-    db
-      .prepare(
-        'SELECT user_id, COUNT(*) as cnt FROM user_2fa_backup_codes WHERE used = 0 GROUP BY user_id'
-      )
-      .all<{ user_id: string; cnt: number }>()
-      .catch(() => ({ results: [] as { user_id: string; cnt: number }[] })),
-    db
-      .prepare(
-        'SELECT user_id, COUNT(*) as cnt FROM trusted_devices WHERE revoked = 0 AND expires_at > ?1 GROUP BY user_id'
-      )
-      .bind(nowMs)
-      .all<{ user_id: string; cnt: number }>()
-      .catch(() => ({ results: [] as { user_id: string; cnt: number }[] })),
-  ]);
+  const cleanRequestedUids = Array.from(
+    new Set(requestedUids.map((u) => String(u || '').trim()).filter(Boolean))
+  );
+
+  let all2faRows: RawUser2faStatusRow[] = [];
+  let backupCountRows: Array<{ user_id: string; cnt: number }> = [];
+  let trustedCountRows: Array<{ user_id: string; cnt: number }> = [];
+
+  if (cleanRequestedUids.length > 0) {
+    // Query only the requested user IDs in indexed IN (...) chunks of 80 (eliminates full-table scans)
+    const CHUNK = 80;
+    for (let i = 0; i < cleanRequestedUids.length; i += CHUNK) {
+      const slice = cleanRequestedUids.slice(i, i + CHUNK);
+      const placeholders = slice.map((_, idx) => `?${idx + 1}`).join(', ');
+      const trustedPlaceholders = slice.map((_, idx) => `?${idx + 2}`).join(', ');
+      const [r2fa, rBackup, rTrusted] = await Promise.all([
+        db
+          .prepare(
+            `SELECT user_id, totp_enabled, email_2fa_enabled, recovery_requested_at, recovery_disable_at, updated_at, created_at
+             FROM user_2fa
+             WHERE user_id IN (${placeholders})`
+          )
+          .bind(...slice)
+          .all<RawUser2faStatusRow>()
+          .catch(() => ({ results: [] as RawUser2faStatusRow[] })),
+        db
+          .prepare(
+            `SELECT user_id, COUNT(*) as cnt
+             FROM user_2fa_backup_codes
+             WHERE user_id IN (${placeholders}) AND used = 0
+             GROUP BY user_id`
+          )
+          .bind(...slice)
+          .all<{ user_id: string; cnt: number }>()
+          .catch(() => ({ results: [] as { user_id: string; cnt: number }[] })),
+        db
+          .prepare(
+            `SELECT user_id, COUNT(*) as cnt
+             FROM trusted_devices
+             WHERE revoked = 0 AND expires_at > ?1 AND user_id IN (${trustedPlaceholders})
+             GROUP BY user_id`
+          )
+          .bind(nowMs, ...slice)
+          .all<{ user_id: string; cnt: number }>()
+          .catch(() => ({ results: [] as { user_id: string; cnt: number }[] })),
+      ]);
+      all2faRows.push(...(r2fa.results || []));
+      backupCountRows.push(...(rBackup.results || []));
+      trustedCountRows.push(...(rTrusted.results || []));
+    }
+  } else {
+    const [all2faRes, backupCountsRes, trustedCountsRes] = await Promise.all([
+      db
+        .prepare(
+          'SELECT user_id, totp_enabled, email_2fa_enabled, recovery_requested_at, recovery_disable_at, updated_at, created_at FROM user_2fa LIMIT 5000'
+        )
+        .all<RawUser2faStatusRow>()
+        .catch(() => ({ results: [] as RawUser2faStatusRow[] })),
+      db
+        .prepare(
+          'SELECT user_id, COUNT(*) as cnt FROM user_2fa_backup_codes WHERE used = 0 GROUP BY user_id LIMIT 5000'
+        )
+        .all<{ user_id: string; cnt: number }>()
+        .catch(() => ({ results: [] as { user_id: string; cnt: number }[] })),
+      db
+        .prepare(
+          'SELECT user_id, COUNT(*) as cnt FROM trusted_devices WHERE revoked = 0 AND expires_at > ?1 GROUP BY user_id LIMIT 5000'
+        )
+        .bind(nowMs)
+        .all<{ user_id: string; cnt: number }>()
+        .catch(() => ({ results: [] as { user_id: string; cnt: number }[] })),
+    ]);
+    all2faRows = all2faRes.results || [];
+    backupCountRows = backupCountsRes.results || [];
+    trustedCountRows = trustedCountsRes.results || [];
+  }
+
+  const all2faRes = { results: all2faRows };
+  const backupCountsRes = { results: backupCountRows };
+  const trustedCountsRes = { results: trustedCountRows };
 
   const rowByUid = new Map<string, RawUser2faStatusRow>();
   const expiredRecoveryUids: string[] = [];
@@ -2333,7 +2395,7 @@ export async function handleAuthApiRequest(
     }
 
     const row = await db
-      .prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+      .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts WHERE uid = ?1 LIMIT 1`)
       .bind(guestUser.uid)
       .first<Record<string, any>>();
 
@@ -2416,7 +2478,7 @@ export async function handleAuthApiRequest(
     }
 
     const currentRow = await db
-      .prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+      .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts WHERE uid = ?1 LIMIT 1`)
       .bind(guestUser.uid)
       .first<Record<string, any>>();
 
@@ -2665,7 +2727,7 @@ export async function handleAuthApiRequest(
     }
 
     const currentRow = await db
-      .prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+      .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts WHERE uid = ?1 LIMIT 1`)
       .bind(guestUser.uid)
       .first<Record<string, any>>();
 
@@ -2889,7 +2951,7 @@ export async function handleAuthApiRequest(
         .first<{ uid: string; revoked: number; expires_at: number }>();
       if (sessRow && Number(sessRow.revoked) === 0 && Number(sessRow.expires_at) > nowMs) {
         const gRow = await db
-          .prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+          .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts WHERE uid = ?1 LIMIT 1`)
           .bind(sessRow.uid)
           .first<Record<string, any>>();
         if (gRow && String(gRow.status || 'active') !== 'abandoned' && !gRow.abandoned_at) {
@@ -2924,7 +2986,7 @@ export async function handleAuthApiRequest(
     }
 
     const guestRow = await db
-      .prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+      .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts WHERE uid = ?1 LIMIT 1`)
       .bind(targetGuestUid)
       .first<Record<string, any>>();
 
@@ -4526,7 +4588,7 @@ export async function handleAuthApiRequest(
     await purgeExpiredGuestAccounts(db, nowMs).catch(() => {});
 
     const rowsRes = await db
-      .prepare('SELECT * FROM guest_accounts ORDER BY created_at DESC LIMIT 500')
+      .prepare(`SELECT ${GUEST_ACCOUNT_COLS} FROM guest_accounts ORDER BY created_at DESC LIMIT 500`)
       .all<Record<string, any>>();
 
     const guests = (rowsRes.results || [])
@@ -7749,7 +7811,7 @@ export async function handleAuthApiRequest(
         }>()
         .catch(() => ({ results: [] })),
       db
-        .prepare('SELECT uid, email, role, custom_role, is_posting_banned, updated_at FROM user_roles')
+        .prepare('SELECT uid, email, role, custom_role, is_posting_banned, updated_at FROM user_roles LIMIT 5000')
         .all<{
           uid: string;
           email: string;
@@ -7760,7 +7822,7 @@ export async function handleAuthApiRequest(
         }>()
         .catch(() => ({ results: [] })),
       db
-        .prepare('SELECT user_id, design, visible FROM user_pro_badge')
+        .prepare('SELECT user_id, design, visible FROM user_pro_badge LIMIT 5000')
         .all<{ user_id: string; design: string; visible: number }>()
         .catch(() => ({ results: [] })),
     ]);
@@ -7773,7 +7835,7 @@ export async function handleAuthApiRequest(
       d1GuestsActivityRes,
     ] = await Promise.all([
       db
-        .prepare('SELECT user_id, plus_badge_design, plus_badge_visible FROM user_plus_badge')
+        .prepare('SELECT user_id, plus_badge_design, plus_badge_visible FROM user_plus_badge LIMIT 5000')
         .all<{ user_id: string; plus_badge_design: number | null; plus_badge_visible: number }>()
         .catch(() => ({ results: [] })),
       db
@@ -7787,7 +7849,9 @@ export async function handleAuthApiRequest(
              COUNT(aa.id) AS total_answer_rows
            FROM test_attempts ta
            LEFT JOIN attempt_answers aa ON aa.attempt_id = ta.id
-           GROUP BY ta.id`
+           GROUP BY ta.id
+           ORDER BY ta.created_at DESC
+           LIMIT 5000`
         )
         .all<{
           uid: string;
@@ -7800,7 +7864,7 @@ export async function handleAuthApiRequest(
         .catch(() => ({ results: [] })),
       db
         .prepare(
-          'SELECT uid, pkt_date, tests_started, practice_attempts, questions_solved FROM daily_starter_usage'
+          'SELECT uid, pkt_date, tests_started, practice_attempts, questions_solved FROM daily_starter_usage ORDER BY pkt_date DESC LIMIT 5000'
         )
         .all<{
           uid: string;
@@ -7811,11 +7875,11 @@ export async function handleAuthApiRequest(
         }>()
         .catch(() => ({ results: [] })),
       db
-        .prepare('SELECT uid, pkt_date, day_number FROM reward_daily_claims')
+        .prepare('SELECT uid, pkt_date, day_number FROM reward_daily_claims ORDER BY pkt_date DESC LIMIT 5000')
         .all<{ uid: string; pkt_date: string; day_number: number }>()
         .catch(() => ({ results: [] })),
       db
-        .prepare('SELECT uid, total_questions_solved, streak FROM guest_accounts')
+        .prepare('SELECT uid, total_questions_solved, streak FROM guest_accounts ORDER BY last_active_at DESC LIMIT 2000')
         .all<{ uid: string; total_questions_solved: number; streak: number }>()
         .catch(() => ({ results: [] })),
     ]);

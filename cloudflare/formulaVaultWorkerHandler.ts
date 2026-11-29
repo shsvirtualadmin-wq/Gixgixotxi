@@ -132,13 +132,13 @@ export async function normalizeFormulaVaultD1Numbering(
     const chapsRes = targetCategoryId
       ? await db
           .prepare(
-            'SELECT id, category_id, chapter_no, sort_order, title, subtopics, search_text, created_at FROM chapters WHERE category_id = ? ORDER BY CAST(chapter_no AS INTEGER) ASC, sort_order ASC, created_at ASC, id ASC'
+            'SELECT id, category_id, chapter_no, sort_order, title, subtopics, search_text, created_at FROM chapters WHERE category_id = ? ORDER BY chapter_no ASC, sort_order ASC, created_at ASC, id ASC'
           )
           .bind(targetCategoryId)
           .all()
       : await db
           .prepare(
-            'SELECT id, category_id, chapter_no, sort_order, title, subtopics, search_text, created_at FROM chapters ORDER BY category_id ASC, CAST(chapter_no AS INTEGER) ASC, sort_order ASC, created_at ASC, id ASC'
+            'SELECT id, category_id, chapter_no, sort_order, title, subtopics, search_text, created_at FROM chapters ORDER BY category_id ASC, chapter_no ASC, sort_order ASC, created_at ASC, id ASC'
           )
           .all();
 
@@ -217,13 +217,13 @@ export async function normalizeFormulaVaultD1Numbering(
     const formsRes = targetCategoryId
       ? await db
           .prepare(
-            'SELECT id, category_id, chapter_id, formula_no, sort_order, title, formula_latex, description, variables_json, unit, exam_tip, difficulty, status, search_text, created_at FROM formulas WHERE category_id = ? ORDER BY chapter_id ASC, CAST(formula_no AS INTEGER) ASC, sort_order ASC, created_at ASC, id ASC'
+            'SELECT id, category_id, chapter_id, formula_no, sort_order, title, formula_latex, description, variables_json, unit, exam_tip, difficulty, status, search_text, created_at FROM formulas WHERE category_id = ? ORDER BY chapter_id ASC, formula_no ASC, sort_order ASC, created_at ASC, id ASC'
           )
           .bind(targetCategoryId)
           .all()
       : await db
           .prepare(
-            'SELECT id, category_id, chapter_id, formula_no, sort_order, title, formula_latex, description, variables_json, unit, exam_tip, difficulty, status, search_text, created_at FROM formulas ORDER BY chapter_id ASC, CAST(formula_no AS INTEGER) ASC, sort_order ASC, created_at ASC, id ASC'
+            'SELECT id, category_id, chapter_id, formula_no, sort_order, title, formula_latex, description, variables_json, unit, exam_tip, difficulty, status, search_text, created_at FROM formulas ORDER BY chapter_id ASC, formula_no ASC, sort_order ASC, created_at ASC, id ASC'
           )
           .all();
 
@@ -310,7 +310,7 @@ async function repositionChapterNumberD1(
 ): Promise<void> {
   const res = await db
     .prepare(
-      'SELECT * FROM chapters WHERE category_id = ? ORDER BY CAST(chapter_no AS INTEGER) ASC, sort_order ASC, id ASC'
+      `SELECT ${FV_CHAPTER_COLS} FROM chapters WHERE category_id = ? ORDER BY chapter_no ASC, sort_order ASC, id ASC`
     )
     .bind(categoryId)
     .all();
@@ -339,7 +339,7 @@ async function repositionFormulaNumberD1(
 ): Promise<void> {
   const res = await db
     .prepare(
-      'SELECT id, formula_no, sort_order FROM formulas WHERE chapter_id = ? ORDER BY CAST(formula_no AS INTEGER) ASC, sort_order ASC, id ASC'
+      'SELECT id, formula_no, sort_order FROM formulas WHERE chapter_id = ? ORDER BY formula_no ASC, sort_order ASC, id ASC'
     )
     .bind(chapterId)
     .all();
@@ -397,9 +397,44 @@ function clearFvCache(): void {
   FORMULA_VAULT_CACHE.clear();
 }
 
+function getFvEdgeCache(): Cache | null {
+  try {
+    return (caches as any)?.default || null;
+  } catch {
+    return null;
+  }
+}
+
+async function matchFvEdgeCache(req: Request, url: URL): Promise<Response | null> {
+  if (req.method !== 'GET') return null;
+  const cache = getFvEdgeCache();
+  if (!cache) return null;
+  try {
+    const key = new Request(url.toString(), { method: 'GET' });
+    const hit = await cache.match(key);
+    return hit ? new Response(hit.body, hit) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function storeFvEdgeCache(url: URL, res: Response): Promise<void> {
+  const cache = getFvEdgeCache();
+  if (!cache || !res.ok) return;
+  try {
+    const key = new Request(url.toString(), { method: 'GET' });
+    await cache.put(key, res.clone());
+  } catch {
+    // Non-fatal
+  }
+}
+
 const FV_CATEGORY_COLS = `id, name, slug, description, sort_order, chapter_count, formula_count, status, guest_access, created_at, updated_at`;
 const FV_CHAPTER_COLS = `id, category_id, chapter_no, title, slug, subtopics, sort_order, formula_count, status, pdf_r2_key, pdf_updated_at, created_at, updated_at`;
 const FV_FORMULA_COLS = `id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, status, sort_order, is_render_valid, render_error, created_at, updated_at`;
+const FV_FORMULA_ALIAS_COLS = `f.id, f.category_id, f.chapter_id, f.formula_no, f.title, f.formula_latex, f.plain_text, f.note, f.status, f.sort_order, f.is_render_valid, f.render_error, f.created_at, f.updated_at`;
+const FV_REPORT_ALIAS_COLS = `r.id, r.formula_id, r.category_id, r.chapter_id, r.user_id, r.reason, r.details, r.formula_latex_snapshot, r.status, r.resolved_by, r.created_at, r.updated_at`;
+const FV_IMPORT_LOG_ALIAS_COLS = `l.id, l.category_id, l.chapter_id, l.admin_uid, l.source_type, l.file_name, l.csv_r2_key, l.duplicate_strategy, l.total_rows, l.imported_rows, l.updated_rows, l.skipped_rows, l.failed_rows, l.status, l.created_at`;
 
 async function ensureFormulaVaultD1SchemaAndSeed(db: any): Promise<void> {
   if (formulaSchemaEnsured) return;
@@ -558,7 +593,7 @@ async function ensureFormulaVaultD1SchemaAndSeed(db: any): Promise<void> {
     // Load current chapters & formula counts per chapter to heal any mismatched chapter_ids
     // and ensure seed chapters (including 1 Number System, 2 Algebraic Identities, 3 Exponents & Surds) exist with formulas
     const existingChaptersRes = await db
-      .prepare('SELECT * FROM chapters ORDER BY CAST(chapter_no AS INTEGER) ASC, sort_order ASC')
+      .prepare(`SELECT ${FV_CHAPTER_COLS} FROM chapters ORDER BY chapter_no ASC, sort_order ASC`)
       .all()
       .catch(() => ({ results: [] }));
     const existingChapters: any[] = existingChaptersRes.results || [];
@@ -758,9 +793,13 @@ export async function handleFormulaVaultWorkerRequest(params: {
     clearFvCache();
   }
 
-  // GET /api/formulas/overview — Cached catalog + single grouped count query (eliminates correlated subqueries)
+  // GET /api/formulas/overview — Edge-cached (public anonymous) + isolate-cached catalog
   if (sub === '/overview' && method === 'GET') {
     const includeDrafts = url.searchParams.get('include_drafts') === '1' && isAdmin;
+    if (!user && !includeDrafts) {
+      const edgeHit = await matchFvEdgeCache(req, url);
+      if (edgeHit) return edgeHit;
+    }
     const overviewCacheKey = includeDrafts ? 'fv:overview:drafts' : 'fv:overview:live';
 
     let catalog = getFvCache<{
@@ -866,10 +905,10 @@ export async function handleFormulaVaultWorkerRequest(params: {
 
     const cacheHeader =
       !user && !includeDrafts
-        ? 'public, max-age=120, s-maxage=300, stale-while-revalidate=600'
+        ? 'public, max-age=120, s-maxage=600, stale-while-revalidate=600'
         : 'private, no-cache';
 
-    return jsonResponse(
+    const overviewResp = jsonResponse(
       {
         success: true,
         categories: catalog.categories,
@@ -881,6 +920,10 @@ export async function handleFormulaVaultWorkerRequest(params: {
       200,
       { ...cors, 'Cache-Control': cacheHeader }
     );
+    if (!user && !includeDrafts) {
+      await storeFvEdgeCache(url, overviewResp);
+    }
+    return overviewResp;
   }
 
   // GET /api/formulas/chapters/:chapterId
@@ -888,6 +931,10 @@ export async function handleFormulaVaultWorkerRequest(params: {
   if (chapterMatch && method === 'GET') {
     const chapterId = decodeURIComponent(chapterMatch[1]);
     const includeDrafts = url.searchParams.get('include_drafts') === '1' && isAdmin;
+    if (!user && !includeDrafts) {
+      const edgeHit = await matchFvEdgeCache(req, url);
+      if (edgeHit) return edgeHit;
+    }
     const page = Math.max(1, Number(url.searchParams.get('page') || 1));
     const pageSize = Math.min(200, Math.max(10, Number(url.searchParams.get('page_size') || url.searchParams.get('limit') || 100)));
     const offset = Number(url.searchParams.get('offset') ?? (page - 1) * pageSize);
@@ -896,12 +943,14 @@ export async function handleFormulaVaultWorkerRequest(params: {
     if (!includeDrafts) {
       const cachedChap = getFvCache<Record<string, any>>(chCacheKey);
       if (cachedChap) {
-        return jsonResponse(cachedChap, 200, {
+        const resp = jsonResponse(cachedChap, 200, {
           ...cors,
           'Cache-Control': !user
-            ? 'public, max-age=120, s-maxage=300, stale-while-revalidate=600'
+            ? 'public, max-age=120, s-maxage=600, stale-while-revalidate=600'
             : 'private, no-cache',
         });
+        if (!user) await storeFvEdgeCache(url, resp);
+        return resp;
       }
     }
 
@@ -915,17 +964,22 @@ export async function handleFormulaVaultWorkerRequest(params: {
       return jsonResponse({ success: false, error: 'Chapter not found.' }, 404, cors);
     }
 
+    const storedFormulaCount = Number((chapter as any).formula_count || 0);
+    const needCountQuery = includeDrafts || storedFormulaCount <= 0;
+
     const [category, countRow, itemsRes] = await Promise.all([
       env.DB.prepare(`SELECT ${FV_CATEGORY_COLS} FROM categories WHERE id = ? LIMIT 1`)
         .bind(chapter.category_id)
         .first(),
-      env.DB.prepare(
-        includeDrafts
-          ? 'SELECT COUNT(*) AS cnt FROM formulas WHERE chapter_id = ?'
-          : "SELECT COUNT(*) AS cnt FROM formulas WHERE chapter_id = ? AND status = 'live'"
-      )
-        .bind(chapter.id)
-        .first(),
+      needCountQuery
+        ? env.DB.prepare(
+            includeDrafts
+              ? 'SELECT COUNT(*) AS cnt FROM formulas WHERE chapter_id = ?'
+              : "SELECT COUNT(*) AS cnt FROM formulas WHERE chapter_id = ? AND status = 'live'"
+          )
+            .bind(chapter.id)
+            .first()
+        : Promise.resolve({ cnt: storedFormulaCount }),
       env.DB.prepare(
         includeDrafts
           ? `SELECT ${FV_FORMULA_COLS} FROM formulas WHERE chapter_id = ? ORDER BY formula_no ASC, sort_order ASC, id ASC LIMIT ? OFFSET ?`
@@ -937,11 +991,11 @@ export async function handleFormulaVaultWorkerRequest(params: {
 
     const cacheHeader =
       !user && !includeDrafts
-        ? 'public, max-age=120, s-maxage=300, stale-while-revalidate=600'
+        ? 'public, max-age=120, s-maxage=600, stale-while-revalidate=600'
         : 'private, no-cache';
 
     const formulas = itemsRes.results || [];
-    const totalCount = Number((countRow as any)?.cnt ?? chapter.formula_count ?? formulas.length);
+    const totalCount = Number((countRow as any)?.cnt ?? storedFormulaCount ?? formulas.length);
     const payload = {
       success: true,
       chapter: {
@@ -956,9 +1010,13 @@ export async function handleFormulaVaultWorkerRequest(params: {
       hasMore: offset + formulas.length < totalCount,
     };
     if (!includeDrafts) {
-      setFvCache(chCacheKey, payload, 3 * 60_000);
+      setFvCache(chCacheKey, payload, 5 * 60_000);
     }
-    return jsonResponse(payload, 200, { ...cors, 'Cache-Control': cacheHeader });
+    const chapResp = jsonResponse(payload, 200, { ...cors, 'Cache-Control': cacheHeader });
+    if (!user && !includeDrafts) {
+      await storeFvEdgeCache(url, chapResp);
+    }
+    return chapResp;
   }
 
   // GET /api/formulas/search
@@ -968,13 +1026,18 @@ export async function handleFormulaVaultWorkerRequest(params: {
     if (!q || q.length < 2) {
       return jsonResponse({ success: true, query: q, chapters: [], formulas: [] }, 200, cors);
     }
+    const edgeHit = await matchFvEdgeCache(req, url);
+    if (edgeHit) return edgeHit;
+
     const searchCacheKey = `fv:search:${categoryId}:${q}`;
     const cachedSearch = getFvCache<Record<string, any>>(searchCacheKey);
     if (cachedSearch) {
-      return jsonResponse(cachedSearch, 200, {
+      const resp = jsonResponse(cachedSearch, 200, {
         ...cors,
-        'Cache-Control': 'public, max-age=60, s-maxage=120',
+        'Cache-Control': 'public, max-age=60, s-maxage=300',
       });
+      await storeFvEdgeCache(url, resp);
+      return resp;
     }
     const likePattern = `%${q}%`;
     const [chRes, fRes] = await Promise.all([
@@ -1008,13 +1071,15 @@ export async function handleFormulaVaultWorkerRequest(params: {
         chapters: chRes.results || [],
         formulas: fRes.results || [],
       },
-      2 * 60_000
+      3 * 60_000
     );
 
-    return jsonResponse(payload, 200, {
+    const searchResp = jsonResponse(payload, 200, {
       ...cors,
-      'Cache-Control': 'public, max-age=60, s-maxage=120',
+      'Cache-Control': 'public, max-age=60, s-maxage=300',
     });
+    await storeFvEdgeCache(url, searchResp);
+    return searchResp;
   }
 
   // GET /api/formulas/bookmarks
@@ -1023,13 +1088,14 @@ export async function handleFormulaVaultWorkerRequest(params: {
       return jsonResponse({ success: false, error: 'Sign in required.' }, 401, cors);
     }
     const bmRes = await env.DB.prepare(
-      `SELECT f.*, ch.title AS chapter_title, ch.chapter_no AS chapter_no, c.name AS category_name
+      `SELECT ${FV_FORMULA_ALIAS_COLS}, ch.title AS chapter_title, ch.chapter_no AS chapter_no, c.name AS category_name
        FROM bookmarks b
        JOIN formulas f ON f.id = b.formula_id
        LEFT JOIN chapters ch ON ch.id = f.chapter_id
        LEFT JOIN categories c ON c.id = f.category_id
        WHERE b.user_id = ?
-       ORDER BY b.created_at DESC`
+       ORDER BY b.created_at DESC
+       LIMIT 500`
     )
       .bind(user.uid)
       .all();
@@ -1052,12 +1118,14 @@ export async function handleFormulaVaultWorkerRequest(params: {
     }
     const body = (await req.json().catch(() => ({}))) as Record<string, any>;
     const formulaId = String(body.formula_id || body.formulaId || '').trim();
-    const formula = await env.DB.prepare('SELECT * FROM formulas WHERE id = ?').bind(formulaId).first();
+    const formula = await env.DB.prepare('SELECT id, category_id, chapter_id FROM formulas WHERE id = ? LIMIT 1')
+      .bind(formulaId)
+      .first();
     if (!formula) {
       return jsonResponse({ success: false, error: 'Formula not found.' }, 404, cors);
     }
     const existing = await env.DB.prepare(
-      'SELECT id FROM bookmarks WHERE user_id = ? AND formula_id = ?'
+      'SELECT id FROM bookmarks WHERE user_id = ? AND formula_id = ? LIMIT 1'
     )
       .bind(user.uid, formulaId)
       .first();
@@ -1073,7 +1141,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
         .bind(user.uid, formulaId, String(formula.category_id || ''), String(formula.chapter_id || ''))
         .run();
     }
-    const allBm = await env.DB.prepare('SELECT formula_id FROM bookmarks WHERE user_id = ?')
+    const allBm = await env.DB.prepare('SELECT formula_id FROM bookmarks WHERE user_id = ? LIMIT 500')
       .bind(user.uid)
       .all();
     return jsonResponse(
@@ -1094,7 +1162,9 @@ export async function handleFormulaVaultWorkerRequest(params: {
     const formulaId = String(body.formula_id || body.formulaId || '').trim();
     const reason = String(body.reason || 'incorrect_formula').trim();
     const details = String(body.details || '').trim();
-    const formula = await env.DB.prepare('SELECT * FROM formulas WHERE id = ?').bind(formulaId).first();
+    const formula = await env.DB.prepare('SELECT id, category_id, chapter_id, formula_latex FROM formulas WHERE id = ? LIMIT 1')
+      .bind(formulaId)
+      .first();
     if (!formula) {
       return jsonResponse({ success: false, error: 'Formula not found.' }, 404, cors);
     }
@@ -1126,14 +1196,14 @@ export async function handleFormulaVaultWorkerRequest(params: {
     const statusFilter = String(url.searchParams.get('status') || 'all').trim();
     const repRes = await env.DB.prepare(
       statusFilter !== 'all'
-        ? `SELECT r.*, f.formula_no, f.formula_latex, ch.title AS chapter_title, c.name AS category_name
+        ? `SELECT ${FV_REPORT_ALIAS_COLS}, f.formula_no, f.formula_latex, ch.title AS chapter_title, c.name AS category_name
            FROM formula_reports r
            LEFT JOIN formulas f ON f.id = r.formula_id
            LEFT JOIN chapters ch ON ch.id = r.chapter_id
            LEFT JOIN categories c ON c.id = r.category_id
            WHERE r.status = ?
            ORDER BY r.created_at DESC LIMIT 200`
-        : `SELECT r.*, f.formula_no, f.formula_latex, ch.title AS chapter_title, c.name AS category_name
+        : `SELECT ${FV_REPORT_ALIAS_COLS}, f.formula_no, f.formula_latex, ch.title AS chapter_title, c.name AS category_name
            FROM formula_reports r
            LEFT JOIN formulas f ON f.id = r.formula_id
            LEFT JOIN chapters ch ON ch.id = r.chapter_id
@@ -1144,7 +1214,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
       .all()
       .catch(() => ({ results: [] }));
     const logRes = await env.DB.prepare(
-      `SELECT l.*, c.name AS category_name
+      `SELECT ${FV_IMPORT_LOG_ALIAS_COLS}, c.name AS category_name
        FROM import_logs l
        LEFT JOIN categories c ON c.id = l.category_id
        ORDER BY l.created_at DESC LIMIT 100`
@@ -1535,7 +1605,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
     )
       .bind(id, name, slug, description, status, guestAccess, searchText)
       .run();
-    const category = await env.DB.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+    const category = await env.DB.prepare(`SELECT ${FV_CATEGORY_COLS} FROM categories WHERE id = ? LIMIT 1`).bind(id).first();
     return jsonResponse({ success: true, category }, 201, cors);
   }
 
@@ -1554,7 +1624,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
   if (catIdMatch && (method === 'PUT' || method === 'PATCH')) {
     if (!isAdmin) return jsonResponse({ success: false, error: 'Forbidden' }, user ? 403 : 401, cors);
     const catId = decodeURIComponent(catIdMatch[1]);
-    const existing = await env.DB.prepare('SELECT * FROM categories WHERE id = ?').bind(catId).first();
+    const existing = await env.DB.prepare(`SELECT ${FV_CATEGORY_COLS} FROM categories WHERE id = ? LIMIT 1`).bind(catId).first();
     if (!existing) return jsonResponse({ success: false, error: 'Category not found.' }, 404, cors);
     const body = (await req.json().catch(() => ({}))) as Record<string, any>;
     const name = body.name !== undefined ? String(body.name).trim() : String(existing.name);
@@ -1571,7 +1641,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
     )
       .bind(name, description, status, guestAccess, catId)
       .run();
-    const category = await env.DB.prepare('SELECT * FROM categories WHERE id = ?').bind(catId).first();
+    const category = await env.DB.prepare(`SELECT ${FV_CATEGORY_COLS} FROM categories WHERE id = ? LIMIT 1`).bind(catId).first();
     return jsonResponse({ success: true, category }, 200, cors);
   }
 
@@ -1619,7 +1689,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
       .run();
     await repositionChapterNumberD1(env.DB, categoryId, id, requestedNo);
     await recalculateFormulaVaultD1Counts(env.DB, categoryId);
-    const chapter = await env.DB.prepare('SELECT * FROM chapters WHERE id = ?').bind(id).first();
+    const chapter = await env.DB.prepare(`SELECT ${FV_CHAPTER_COLS} FROM chapters WHERE id = ? LIMIT 1`).bind(id).first();
     return jsonResponse({ success: true, chapter }, 201, cors);
   }
 
@@ -1642,7 +1712,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
   if (chapterMatch && (method === 'PUT' || method === 'PATCH')) {
     if (!isAdmin) return jsonResponse({ success: false, error: 'Forbidden' }, user ? 403 : 401, cors);
     const chapId = decodeURIComponent(chapterMatch[1]);
-    const existing = await env.DB.prepare('SELECT * FROM chapters WHERE id = ?').bind(chapId).first();
+    const existing = await env.DB.prepare(`SELECT ${FV_CHAPTER_COLS} FROM chapters WHERE id = ? LIMIT 1`).bind(chapId).first();
     if (!existing) return jsonResponse({ success: false, error: 'Chapter not found.' }, 404, cors);
     const body = (await req.json().catch(() => ({}))) as Record<string, any>;
     const rawTitle = body.title !== undefined ? String(body.title).trim() : String(existing.title);
@@ -1670,14 +1740,14 @@ export async function handleFormulaVaultWorkerRequest(params: {
       await repositionChapterNumberD1(env.DB, String(existing.category_id), chapId, chapterNo);
     }
     await recalculateFormulaVaultD1Counts(env.DB, String(existing.category_id));
-    const chapter = await env.DB.prepare('SELECT * FROM chapters WHERE id = ?').bind(chapId).first();
+    const chapter = await env.DB.prepare(`SELECT ${FV_CHAPTER_COLS} FROM chapters WHERE id = ? LIMIT 1`).bind(chapId).first();
     return jsonResponse({ success: true, chapter }, 200, cors);
   }
 
   if (chapterMatch && method === 'DELETE') {
     if (!isAdmin) return jsonResponse({ success: false, error: 'Forbidden' }, user ? 403 : 401, cors);
     const chapId = decodeURIComponent(chapterMatch[1]);
-    const existing = await env.DB.prepare('SELECT * FROM chapters WHERE id = ?').bind(chapId).first();
+    const existing = await env.DB.prepare('SELECT id, category_id FROM chapters WHERE id = ? LIMIT 1').bind(chapId).first();
     await env.DB.batch([
       env.DB.prepare('DELETE FROM formulas WHERE chapter_id = ?').bind(chapId),
       env.DB.prepare('DELETE FROM chapters WHERE id = ?').bind(chapId),
@@ -1734,7 +1804,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
       .run();
     await repositionFormulaNumberD1(env.DB, chapterId, id, formulaNo);
     await recalculateFormulaVaultD1Counts(env.DB, categoryId);
-    const formula = await env.DB.prepare('SELECT * FROM formulas WHERE id = ?').bind(id).first();
+    const formula = await env.DB.prepare(`SELECT ${FV_FORMULA_COLS} FROM formulas WHERE id = ? LIMIT 1`).bind(id).first();
     return jsonResponse({ success: true, formula }, 201, cors);
   }
 
@@ -1755,7 +1825,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
   if (itemMatch && (method === 'PUT' || method === 'PATCH')) {
     if (!isAdmin) return jsonResponse({ success: false, error: 'Forbidden' }, user ? 403 : 401, cors);
     const itemId = decodeURIComponent(itemMatch[1]);
-    const existing = await env.DB.prepare('SELECT * FROM formulas WHERE id = ?').bind(itemId).first();
+    const existing = await env.DB.prepare(`SELECT ${FV_FORMULA_COLS} FROM formulas WHERE id = ? LIMIT 1`).bind(itemId).first();
     if (!existing) return jsonResponse({ success: false, error: 'Formula not found.' }, 404, cors);
     const body = (await req.json().catch(() => ({}))) as Record<string, any>;
     const formulaLatex =
@@ -1801,14 +1871,14 @@ export async function handleFormulaVaultWorkerRequest(params: {
       }
     }
     await recalculateFormulaVaultD1Counts(env.DB, categoryId);
-    const formula = await env.DB.prepare('SELECT * FROM formulas WHERE id = ?').bind(itemId).first();
+    const formula = await env.DB.prepare(`SELECT ${FV_FORMULA_COLS} FROM formulas WHERE id = ? LIMIT 1`).bind(itemId).first();
     return jsonResponse({ success: true, formula }, 200, cors);
   }
 
   if (itemMatch && method === 'DELETE') {
     if (!isAdmin) return jsonResponse({ success: false, error: 'Forbidden' }, user ? 403 : 401, cors);
     const itemId = decodeURIComponent(itemMatch[1]);
-    const existing = await env.DB.prepare('SELECT * FROM formulas WHERE id = ?').bind(itemId).first();
+    const existing = await env.DB.prepare('SELECT id, category_id FROM formulas WHERE id = ? LIMIT 1').bind(itemId).first();
     await env.DB.prepare('DELETE FROM formulas WHERE id = ?').bind(itemId).run();
     if (existing?.category_id) {
       await normalizeFormulaVaultD1Numbering(env.DB, String(existing.category_id));
@@ -1834,7 +1904,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
     const fileName = String(body.file_name ?? 'bulk_import.csv').trim();
     const sourceType = String(body.source_type ?? 'csv').trim();
 
-    const cat = await env.DB.prepare('SELECT * FROM categories WHERE id = ? OR slug = ?')
+    const cat = await env.DB.prepare(`SELECT ${FV_CATEGORY_COLS} FROM categories WHERE id = ? OR slug = ? LIMIT 1`)
       .bind(categoryId, categoryId.toLowerCase())
       .first();
     if (!cat) {
@@ -1849,10 +1919,10 @@ export async function handleFormulaVaultWorkerRequest(params: {
       }).catch(() => {});
     }
 
-    // Preload all chapters and formulas for this category in 2 fast SELECT queries
+    // Preload all chapters and formulas for this category in 2 fast indexed SELECT queries
     const [existingChRes, existingFormRes] = await Promise.all([
       env.DB.prepare(
-        'SELECT * FROM chapters WHERE category_id = ? ORDER BY CAST(chapter_no AS INTEGER) ASC, sort_order ASC'
+        `SELECT ${FV_CHAPTER_COLS} FROM chapters WHERE category_id = ? ORDER BY chapter_no ASC, sort_order ASC`
       )
         .bind(String(cat.id))
         .all(),

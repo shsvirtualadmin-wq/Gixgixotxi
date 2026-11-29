@@ -2366,21 +2366,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user, isGuest, refreshTokenClaims]);
 
-  // ── Sliding Guest Session Keep-Alive (tab focus + periodic refresh) ──────
+  // ── Sliding Guest Session Keep-Alive (throttled tab focus + 30m refresh) ──
   useEffect(() => {
     if (!isGuest) return;
 
-    const refreshGuestSession = () => {
+    let lastRefreshAt = Date.now();
+    const MIN_FOCUS_REFRESH_MS = 15 * 60 * 1000;
+
+    const refreshGuestSession = (force = false) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (!force && now - lastRefreshAt < MIN_FOCUS_REFRESH_MS) return;
+      lastRefreshAt = now;
       void resolveServerGuestSession();
     };
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        refreshGuestSession();
+        refreshGuestSession(false);
       }
     };
 
-    const interval = setInterval(refreshGuestSession, 4 * 60 * 1000);
+    const interval = setInterval(() => refreshGuestSession(true), 30 * 60 * 1000);
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       clearInterval(interval);
@@ -4450,11 +4457,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
     void heartbeatSession();
+    // Heartbeat every 30 minutes (only while visible) instead of every 5 minutes to avoid idle D1 load
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void heartbeatSession();
       }
-    }, 5 * 60 * 1000);
+    }, 30 * 60 * 1000);
 
     return () => {
       window.clearInterval(timer);

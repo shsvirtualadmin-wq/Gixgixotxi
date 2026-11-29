@@ -1122,7 +1122,7 @@ export const BoardlyAd = memo(function BoardlyAd({
 
   return (
     <aside
-      ref={containerRef}
+      ref={containerRef as React.LegacyRef<HTMLElement>}
       aria-label={`Advertisement: ${headline}`}
       data-boardly-ad="true"
       data-boardly-variant={variant}

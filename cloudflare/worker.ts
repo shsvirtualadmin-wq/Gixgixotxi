@@ -198,6 +198,98 @@ function invalidateWorkerCache(prefixes: string[]): void {
   }
 }
 
+// ── Cloudflare Edge Cache API helpers (survives isolate cold starts) ────────
+function getEdgeCache(): Cache | null {
+  try {
+    return typeof caches !== 'undefined' && (caches as any).default
+      ? ((caches as any).default as Cache)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildEdgeCacheKey(url: URL, suffix = ''): Request {
+  const keyUrl = new URL(url.toString());
+  if (suffix) keyUrl.searchParams.set('__ecv', suffix);
+  return new Request(keyUrl.toString(), { method: 'GET' });
+}
+
+async function matchEdgeCache(
+  url: URL,
+  cors: Record<string, string>,
+  suffix = ''
+): Promise<Response | null> {
+  const cache = getEdgeCache();
+  if (!cache) return null;
+  try {
+    const hit = await cache.match(buildEdgeCacheKey(url, suffix));
+    if (!hit) return null;
+    const headers = new Headers(hit.headers);
+    for (const [k, v] of Object.entries(cors)) {
+      headers.set(k, v);
+    }
+    headers.set('X-Boardly-Cache', 'EDGE-HIT');
+    return new Response(hit.body, { status: hit.status, headers });
+  } catch {
+    return null;
+  }
+}
+
+function storeInEdgeCache(
+  url: URL,
+  resp: Response,
+  ctx?: { waitUntil?: (p: Promise<any>) => void },
+  suffix = ''
+): void {
+  const cache = getEdgeCache();
+  if (!cache) return;
+  try {
+    const putPromise = cache.put(buildEdgeCacheKey(url, suffix), resp.clone()).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(putPromise);
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function getOrRefreshD1Counter(
+  db: D1Database,
+  counterKey: string,
+  ttlMs: number,
+  computeFn: () => Promise<number>
+): Promise<number> {
+  const memKey = `d1counter:${counterKey}`;
+  const memVal = getWorkerCached<number>(memKey);
+  if (memVal !== null) return memVal;
+
+  const now = Date.now();
+  try {
+    const row = await db
+      .prepare('SELECT value, updated_at FROM d1_counter_cache WHERE counter_key = ?1 LIMIT 1')
+      .bind(counterKey)
+      .first<{ value: number; updated_at: number }>();
+    if (row && now - Number(row.updated_at || 0) < ttlMs) {
+      return setWorkerCached(memKey, Number(row.value || 0), Math.min(ttlMs, 5 * 60_000));
+    }
+  } catch {
+    // Table may not exist yet before migration 0016; compute directly
+  }
+
+  const fresh = Math.max(0, Number(await computeFn()) || 0);
+  setWorkerCached(memKey, fresh, Math.min(ttlMs, 5 * 60_000));
+  db.prepare(
+    `INSERT INTO d1_counter_cache (counter_key, value, updated_at)
+     VALUES (?1, ?2, ?3)
+     ON CONFLICT(counter_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+  )
+    .bind(counterKey, fresh, now)
+    .run()
+    .catch(() => {});
+  return fresh;
+}
+
 interface MemoryRateBucket {
   count: number;
   resetAt: number;
@@ -638,9 +730,9 @@ async function ensureD1Schema(db: D1Database): Promise<void> {
     }
 
     try {
-      // Seed initial Commons study material posts if table is completely empty
-      const countRow = await db.prepare('SELECT COUNT(*) as cnt FROM posts').first<{ cnt: number }>();
-      if (Number(countRow?.cnt ?? 0) === 0 && Array.isArray((seedDataset as any)?.posts)) {
+      // Seed initial Commons study material posts if table is completely empty (1-row probe, never COUNT(*))
+      const anyPostRow = await db.prepare('SELECT 1 AS has_any FROM posts LIMIT 1').first<{ has_any: number }>();
+      if (!anyPostRow && Array.isArray((seedDataset as any)?.posts)) {
         const initialPosts = (seedDataset as any).posts as Record<string, any>[];
         const chunkSize = 20;
         const basePastMs = 1743465600000;
@@ -830,7 +922,9 @@ async function verifyD1GuestSessionForWorker(
     if (!sess || Number(sess.revoked) === 1 || Number(sess.expires_at) <= now) {
       return null;
     }
-    const gRow = await env.DB.prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+    const gRow = await env.DB.prepare(
+      'SELECT uid, username, display_name, is_guest, upgraded_to_uid, is_suspended, last_active_at FROM guest_accounts WHERE uid = ?1 LIMIT 1'
+    )
       .bind(sess.uid)
       .first<Record<string, any>>();
     if (
@@ -841,17 +935,20 @@ async function verifyD1GuestSessionForWorker(
     ) {
       return null;
     }
-    const newExpiresAt = now + 30 * 24 * 60 * 60 * 1000;
-    await env.DB.prepare(
-      'UPDATE guest_sessions SET last_active_at = ?1, expires_at = ?2 WHERE session_id = ?3'
-    )
-      .bind(now, newExpiresAt, sess.session_id)
-      .run()
-      .catch(() => {});
-    await env.DB.prepare('UPDATE guest_accounts SET last_active_at = ?1 WHERE uid = ?2')
-      .bind(now, String(gRow.uid))
-      .run()
-      .catch(() => {});
+    // Only refresh last_active_at if > 15 minutes stale to avoid unnecessary D1 writes on every request
+    const lastActiveMs = Number(gRow.last_active_at || 0);
+    if (now - lastActiveMs > 15 * 60 * 1000) {
+      const newExpiresAt = now + 30 * 24 * 60 * 60 * 1000;
+      await env.DB.batch([
+        env.DB.prepare(
+          'UPDATE guest_sessions SET last_active_at = ?1, expires_at = ?2 WHERE session_id = ?3'
+        ).bind(now, newExpiresAt, sess.session_id),
+        env.DB.prepare('UPDATE guest_accounts SET last_active_at = ?1 WHERE uid = ?2').bind(
+          now,
+          String(gRow.uid)
+        ),
+      ]).catch(() => {});
+    }
     const cleanName = String(gRow.display_name || gRow.username || 'Guest').trim();
     return {
       uid: String(gRow.uid),
@@ -1252,7 +1349,9 @@ export async function resolveWorkerLiveAuthorsBatch(
     const placeholders = uniqueUids.map((_, i) => `?${i + 1}`).join(', ');
     const [uRes, gRes, rRes] = await Promise.all([
       db
-        .prepare(`SELECT * FROM user_usernames WHERE uid IN (${placeholders})`)
+        .prepare(
+          `SELECT uid, username_display, username_lower, display_name, avatar, frame, role, custom_role FROM user_usernames WHERE uid IN (${placeholders})`
+        )
         .bind(...uniqueUids)
         .all<Record<string, any>>()
         .catch(() => ({ results: [] as Record<string, any>[] })),
@@ -1699,23 +1798,35 @@ export async function handleHealthCheck(req: Request, env: Env): Promise<Respons
   const d1BindingExists = Boolean(env.DB);
   const r2BindingExists = Boolean(env.R2_BUCKET);
 
+  const url = new URL(req.url);
+  const hasAuthToken = Boolean(req.headers.get('Authorization')?.startsWith('Bearer '));
+  const forceFresh = url.searchParams.get('fresh') === '1';
+
+  // Serve unauthenticated health checks from Cloudflare Edge Cache (5 min TTL)
+  // so uptime monitors / bots do NOT query D1 repeatedly when the app is idle.
+  if (!hasAuthToken && !forceFresh) {
+    const edgeHit = await matchEdgeCache(url, cors, 'health_v1');
+    if (edgeHit) return edgeHit;
+  }
+
   let d1Connected = false;
   let d1PostCount: number | null = null;
   let d1Error: string | null = null;
 
   if (env.DB) {
     try {
-      await ensureD1Schema(env.DB);
-      const cachedPostCount = getWorkerCached<number>('health:posts_count');
-      if (cachedPostCount !== null) {
-        await env.DB.prepare('SELECT 1 AS ok').first();
-        d1Connected = true;
-        d1PostCount = cachedPostCount;
-      } else {
-        const row = await env.DB.prepare('SELECT COUNT(*) as cnt FROM posts').first<{ cnt: number }>();
-        d1Connected = true;
-        d1PostCount = setWorkerCached('health:posts_count', Number(row?.cnt ?? 0), 5 * 60_000);
-      }
+      // Lightweight 1-row connectivity check — never run DDL or full-table COUNT(*) on every health ping
+      await env.DB.prepare('SELECT 1 AS ok').first();
+      d1Connected = true;
+      d1PostCount = await getOrRefreshD1Counter(
+        env.DB,
+        'posts_total_count',
+        30 * 60_000,
+        async () => {
+          const row = await env.DB!.prepare('SELECT COUNT(*) AS cnt FROM posts').first<{ cnt: number }>();
+          return Number(row?.cnt ?? 0);
+        }
+      );
     } catch (err: any) {
       d1Error = err?.message || String(err);
     }
@@ -1743,7 +1854,7 @@ export async function handleHealthCheck(req: Request, env: Env): Promise<Respons
     jwksReachable = keys.length > 0;
   } catch {}
 
-  if (req.headers.get('Authorization')?.startsWith('Bearer ')) {
+  if (hasAuthToken) {
     tokenProvided = true;
     try {
       const u = await verifyFirebaseIdToken(req, env);
@@ -1778,16 +1889,23 @@ export async function handleHealthCheck(req: Request, env: Env): Promise<Respons
   let botPostsCount = 0;
   if (env.DB && d1Connected) {
     try {
-      const [bRow, bpRow] = await Promise.all([
-        env.DB.prepare('SELECT COUNT(*) as cnt FROM bot_accounts WHERE enabled = 1').first<{ cnt: number }>(),
-        env.DB.prepare("SELECT COUNT(*) as cnt FROM posts WHERE author_role = 'bot' OR author_uid LIKE 'bot_%'").first<{ cnt: number }>(),
+      // Cached for 30 min in d1_counter_cache + memory; uses indexed `author_role = 'bot'` instead of LIKE full-table scan
+      const [bCnt, bpCnt] = await Promise.all([
+        getOrRefreshD1Counter(env.DB, 'bot_accounts_enabled', 30 * 60_000, async () => {
+          const r = await env.DB!.prepare('SELECT COUNT(*) AS cnt FROM bot_accounts WHERE enabled = 1').first<{ cnt: number }>();
+          return Number(r?.cnt ?? 12);
+        }),
+        getOrRefreshD1Counter(env.DB, 'bot_posts_count', 30 * 60_000, async () => {
+          const r = await env.DB!.prepare("SELECT COUNT(*) AS cnt FROM posts WHERE author_role = 'bot'").first<{ cnt: number }>();
+          return Number(r?.cnt ?? 0);
+        }),
       ]);
-      enabledBotsCount = Number(bRow?.cnt ?? 12);
-      botPostsCount = Number(bpRow?.cnt ?? 0);
+      enabledBotsCount = bCnt;
+      botPostsCount = bpCnt;
     } catch {}
   }
 
-  return jsonResponse(
+  const resp = jsonResponse(
     {
       ok: bothBindingsWork,
       status: bothBindingsWork ? 'ok' : 'degraded',
@@ -1819,9 +1937,13 @@ export async function handleHealthCheck(req: Request, env: Env): Promise<Respons
     200,
     {
       ...cors,
-      'Cache-Control': 'no-store',
+      'Cache-Control': hasAuthToken ? 'private, no-store' : 'public, max-age=60, s-maxage=300',
     }
   );
+  if (!hasAuthToken && !forceFresh) {
+    storeInEdgeCache(url, resp, undefined, 'health_v1');
+  }
+  return resp;
 }
 
 interface D1BotAccountRow {
@@ -1939,11 +2061,13 @@ async function loadD1BotKeyPoolAndSummary(
   const apiKeys = parseGeminiApiKeys(env.GEMINI_API_KEYS, env.GEMINI_API_KEY);
   const [keyRowsRes, stateRowsRes] = await Promise.all([
     db
-      .prepare('SELECT * FROM bot_key_status ORDER BY key_index ASC')
+      .prepare(
+        'SELECT key_index, status, cooldown_until, last_used_at, calls_today, calls_total, quota_date, last_error, updated_at FROM bot_key_status ORDER BY key_index ASC LIMIT 50'
+      )
       .all<D1BotKeyStatusRow>()
       .catch(() => ({ results: [] as D1BotKeyStatusRow[] })),
     db
-      .prepare('SELECT * FROM bot_system_state')
+      .prepare('SELECT state_key, state_value, updated_at FROM bot_system_state LIMIT 50')
       .all<D1BotSystemStateRow>()
       .catch(() => ({ results: [] as D1BotSystemStateRow[] })),
   ]);
@@ -2961,9 +3085,15 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env).catch(() => null);
         const uid = user?.uid || (url.searchParams.get('userId') || '').trim();
 
-        const welcomeRow = await env.DB.prepare(
-          "SELECT * FROM announcements WHERE id = 'welcome_to_boardly' LIMIT 1"
-        ).first<Record<string, any>>();
+        let welcomeRow = getWorkerCached<Record<string, any>>('announcements:welcome');
+        if (!welcomeRow) {
+          const fetched = await env.DB.prepare(
+            "SELECT id, title, message, author_id, author_email, author_name, is_pinned, is_welcome, created_at, updated_at FROM announcements WHERE id = 'welcome_to_boardly' LIMIT 1"
+          ).first<Record<string, any>>();
+          if (fetched) {
+            welcomeRow = setWorkerCached('announcements:welcome', fetched, 10 * 60_000);
+          }
+        }
 
         let welcomeStatus = { welcomed: false, read: false };
         if (uid) {
@@ -3035,9 +3165,15 @@ ${urls
           isRead = Boolean(existing.read);
         }
 
-        const welcomeRow = await env.DB.prepare(
-          "SELECT * FROM announcements WHERE id = 'welcome_to_boardly' LIMIT 1"
-        ).first<Record<string, any>>();
+        let welcomeRow = getWorkerCached<Record<string, any>>('announcements:welcome');
+        if (!welcomeRow) {
+          const fetched = await env.DB.prepare(
+            "SELECT id, title, message, author_id, author_email, author_name, is_pinned, is_welcome, created_at, updated_at FROM announcements WHERE id = 'welcome_to_boardly' LIMIT 1"
+          ).first<Record<string, any>>();
+          if (fetched) {
+            welcomeRow = setWorkerCached('announcements:welcome', fetched, 10 * 60_000);
+          }
+        }
 
         return jsonResponse(
           {
@@ -5251,22 +5387,31 @@ ${urls
       if (url.pathname.startsWith('/api/universities')) {
         const uniSub = url.pathname.slice('/api/universities'.length).replace(/\/+$/, '') || '/';
 
-        // GET /api/universities — Read-only + 5-min memory & edge cache (counts maintained on writes)
+        // GET /api/universities — Read-only + Cloudflare Edge Cache (10 min) + 5-min memory cache
         if (uniSub === '/' && req.method === 'GET') {
           if (!checkPublicIpRateLimit(req, 'universities_list', 180, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
-          const cacheHeaders = { ...cors, 'Cache-Control': 'public, max-age=120, s-maxage=300' };
+          const edgeHit = await matchEdgeCache(url, cors, 'unis_v1');
+          if (edgeHit) return edgeHit;
+          const cacheHeaders = {
+            ...cors,
+            'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=600',
+          };
           const cachedUnis = getWorkerCached<D1UniversityRow[]>('universities:list');
           if (cachedUnis) {
-            return jsonResponse({ success: true, universities: cachedUnis }, 200, cacheHeaders);
+            const resp = jsonResponse({ success: true, universities: cachedUnis }, 200, cacheHeaders);
+            storeInEdgeCache(url, resp, ctx, 'unis_v1');
+            return resp;
           }
           const universities = setWorkerCached(
             'universities:list',
             await fetchNormalizedD1Universities(),
             5 * 60_000
           );
-          return jsonResponse({ success: true, universities }, 200, cacheHeaders);
+          const resp = jsonResponse({ success: true, universities }, 200, cacheHeaders);
+          storeInEdgeCache(url, resp, ctx, 'unis_v1');
+          return resp;
         }
 
         const adminUser = await verifyD1Admin();
@@ -5691,13 +5836,18 @@ ${urls
             if (matchedUni) resolvedUniId = matchedUni.id;
           }
 
+          const edgeTopicsHit = await matchEdgeCache(url, cors, 'mcq_topics_v1');
+          if (edgeTopicsHit) return edgeTopicsHit;
+
           const topicsCacheKey = `mcqs:topics:${resolvedUniId || 'all'}`;
           const cachedTopics = getWorkerCached<Record<string, any>>(topicsCacheKey);
           if (cachedTopics) {
-            return jsonResponse(cachedTopics, 200, {
+            const resp = jsonResponse(cachedTopics, 200, {
               ...cors,
-              'Cache-Control': 'public, max-age=120, s-maxage=300',
+              'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=600',
             });
+            storeInEdgeCache(url, resp, ctx, 'mcq_topics_v1');
+            return resp;
           }
 
           const { results } = resolvedUniId
@@ -5751,23 +5901,29 @@ ${urls
             },
             5 * 60_000
           );
-          return jsonResponse(payload, 200, {
+          const topicsResp = jsonResponse(payload, 200, {
             ...cors,
-            'Cache-Control': 'public, max-age=120, s-maxage=300',
+            'Cache-Control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=600',
           });
+          storeInEdgeCache(url, topicsResp, ctx, 'mcq_topics_v1');
+          return topicsResp;
         }
 
-        // GET /api/mcqs/health (consolidated aggregate queries + 3-min cache)
+        // GET /api/mcqs/health (consolidated aggregate queries + 5-min Edge Cache)
         if (mcqSub === '/health' && req.method === 'GET') {
           if (!checkPublicIpRateLimit(req, 'mcqs_health', 60, 60_000)) {
             return jsonResponse({ success: false, error: 'Too many requests.' }, 429, cors);
           }
+          const edgeHealthHit = await matchEdgeCache(url, cors, 'mcq_health_v1');
+          if (edgeHealthHit) return edgeHealthHit;
           const cachedHealth = getWorkerCached<Record<string, any>>('mcqs:health');
           if (cachedHealth) {
-            return jsonResponse(cachedHealth, 200, {
+            const resp = jsonResponse(cachedHealth, 200, {
               ...cors,
-              'Cache-Control': 'public, max-age=60, s-maxage=180',
+              'Cache-Control': 'public, max-age=120, s-maxage=300',
             });
+            storeInEdgeCache(url, resp, ctx, 'mcq_health_v1');
+            return resp;
           }
 
           // Consolidated: 1 grouped summary query + 1 scalar aggregate instead of 6 separate full scans of mcqs
@@ -5864,10 +6020,12 @@ ${urls
             3 * 60_000
           );
 
-          return jsonResponse(payload, 200, {
+          const healthResp = jsonResponse(payload, 200, {
             ...cors,
-            'Cache-Control': 'public, max-age=60, s-maxage=180',
+            'Cache-Control': 'public, max-age=120, s-maxage=300',
           });
+          storeInEdgeCache(url, healthResp, ctx, 'mcq_health_v1');
+          return healthResp;
         }
 
         // GET & POST & PATCH /api/mcqs/reports
@@ -8302,6 +8460,20 @@ ${urls
         const flaggedOnly = url.searchParams.get('flaggedOnly') === 'true';
         const sort = (url.searchParams.get('sort') || 'newest').trim();
 
+        // Edge-cache public unauthenticated feed queries for 60s (eliminates repeated D1 reads from page loads/crawlers)
+        const isPublicFeedCacheable =
+          !hasAuthHeader &&
+          !authorUid &&
+          !flaggedOnly &&
+          !savedBy &&
+          !likedBy &&
+          !followingUidsRaw &&
+          !search;
+        if (isPublicFeedCacheable) {
+          const edgePostsHit = await matchEdgeCache(url, cors, 'posts_v1');
+          if (edgePostsHit) return edgePostsHit;
+        }
+
         const clauses: string[] = [
           flaggedOnly ? '(report_count >= 1 OR is_hidden = 1)' : 'is_hidden = 0',
         ];
@@ -8471,7 +8643,7 @@ ${urls
           !savedBy &&
           !likedBy &&
           !canIncludeOwnAnonymous;
-        return jsonResponse(
+        const postsResp = jsonResponse(
           {
             success: true,
             backendMode: bothBindingsPresent ? 'cloudflare-d1-r2' : 'preview-demo',
@@ -8486,10 +8658,14 @@ ${urls
             'Cache-Control': authorUid
               ? 'private, no-store'
               : isPublicFeedQuery
-              ? 'public, max-age=60, stale-while-revalidate=120'
+              ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=120'
               : 'private, max-age=60',
           }
         );
+        if (isPublicFeedCacheable) {
+          storeInEdgeCache(url, postsResp, ctx, 'posts_v1');
+        }
+        return postsResp;
       }
 
       // ── GET /api/posts/limit — Live tiered daily post quota (PKT midnight reset) ──
@@ -9051,7 +9227,13 @@ ${urls
       // GET /api/posts/:slugOrId/comments
       if (action === 'comments' && req.method === 'GET') {
         const { results } = await env.DB.prepare(
-          'SELECT * FROM post_comments WHERE post_id = ? ORDER BY created_at ASC LIMIT 200'
+          `SELECT id, post_id, text, is_anonymous, author_uid, real_author_uid,
+                  author_name, author_avatar, author_frame, author_equipped_avatar,
+                  author_photo_url, author_role, author_custom_role, created_at
+           FROM post_comments
+           WHERE post_id = ?
+           ORDER BY created_at ASC
+           LIMIT 200`
         )
           .bind(postId)
           .all();
@@ -9269,31 +9451,50 @@ ${urls
         const nowMs = event.scheduledTime || Date.now();
         const inactiveCutoffMs = nowMs - 30 * 24 * 60 * 60 * 1000;
         try {
-          // 1. Purge abandoned guests past their 7-day grace period AND guests inactive for 30+ days
-          const expiredGuests = await env.DB!.prepare(
-            `SELECT uid, status, purge_after, last_active_at, is_guest, upgraded_to_uid
-             FROM guest_accounts
-             WHERE is_guest = 1 AND upgraded_to_uid IS NULL
-               AND (
-                 (status = 'abandoned' AND purge_after IS NOT NULL AND purge_after <= ?1)
-                 OR (last_active_at <= ?2)
-               )`
-          )
-            .bind(nowMs, inactiveCutoffMs)
-            .all<{ uid: string }>()
-            .catch(() => ({ results: [] as { uid: string }[] }));
+          // 1. Purge abandoned guests past 7-day grace + guests inactive 30+ days
+          // Split OR into two indexed queries with LIMIT 200 + bulk IN(...) deletes (no full scan, no N+1 loop)
+          const [abandonedRes, inactiveRes] = await Promise.all([
+            env.DB!.prepare(
+              `SELECT uid FROM guest_accounts
+               WHERE is_guest = 1 AND upgraded_to_uid IS NULL AND status = 'abandoned'
+                 AND purge_after IS NOT NULL AND purge_after <= ?1
+               LIMIT 200`
+            )
+              .bind(nowMs)
+              .all<{ uid: string }>()
+              .catch(() => ({ results: [] as { uid: string }[] })),
+            env.DB!.prepare(
+              `SELECT uid FROM guest_accounts
+               WHERE is_guest = 1 AND upgraded_to_uid IS NULL AND last_active_at <= ?1
+               LIMIT 200`
+            )
+              .bind(inactiveCutoffMs)
+              .all<{ uid: string }>()
+              .catch(() => ({ results: [] as { uid: string }[] })),
+          ]);
 
-          for (const row of expiredGuests.results || []) {
-            if (!row?.uid) continue;
+          const expiredUids = Array.from(
+            new Set(
+              [...(abandonedRes.results || []), ...(inactiveRes.results || [])]
+                .map((r) => String(r?.uid || '').trim())
+                .filter(Boolean)
+            )
+          );
+
+          for (let i = 0; i < expiredUids.length; i += 80) {
+            const chunk = expiredUids.slice(i, i + 80);
+            const ph = chunk.map((_, idx) => `?${idx + 1}`).join(', ');
             await env.DB!.batch([
-              env.DB!.prepare("DELETE FROM user_usernames WHERE uid = ?1 AND account_type = 'guest'").bind(row.uid),
-              env.DB!.prepare('DELETE FROM guest_sessions WHERE uid = ?1').bind(row.uid),
-              env.DB!.prepare('DELETE FROM guest_accounts WHERE uid = ?1').bind(row.uid),
+              env.DB!.prepare(
+                `DELETE FROM user_usernames WHERE account_type = 'guest' AND uid IN (${ph})`
+              ).bind(...chunk),
+              env.DB!.prepare(`DELETE FROM guest_sessions WHERE uid IN (${ph})`).bind(...chunk),
+              env.DB!.prepare(`DELETE FROM guest_accounts WHERE uid IN (${ph})`).bind(...chunk),
             ]).catch(() => {});
           }
-          if ((expiredGuests.results || []).length > 0) {
+          if (expiredUids.length > 0) {
             console.log(
-              `[CloudflareWorker] Purged ${(expiredGuests.results || []).length} expired/inactive guest accounts.`
+              `[CloudflareWorker] Purged ${expiredUids.length} expired/inactive guest accounts.`
             );
           }
         } catch (cleanupErr) {

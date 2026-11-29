@@ -12,6 +12,68 @@ const MAX_TEXT_LEN = 8000;
 let cachedJwks = null;
 let cachedJwksExpiresAt = 0;
 
+// Explicit column projections (avoid SELECT * overhead in D1)
+const CERT_COLS =
+  'id, student_uid, student_name, student_email, grand_line_id, grand_line_title, edition_label, rank, score, total_questions, percentage, participants_count, serial, theme_id, signature_version, issued_at, pdf_r2_key, png_r2_key, status';
+const CERT_SIG_COLS =
+  'id, r2_key, signatory_name, signatory_title, version, uploaded_by, created_at, active';
+const DAILY_USAGE_COLS =
+  'uid, pkt_date, tests_started, practice_attempts, questions_solved, ai_tutor_tokens, updated_at';
+const ATTEMPT_COLS =
+  'id, test_id, test_title, subject, captain_uid, captain_name, user_uid, user_name, user_avatar, score, total_questions, percentage, time_taken_seconds, created_at';
+const POST_COMMENT_COLS =
+  'id, post_id, text, is_anonymous, author_uid, real_author_uid, author_name, author_avatar, author_frame, author_equipped_avatar, author_photo_url, author_role, author_custom_role, created_at';
+
+// Cloudflare Edge Cache API helpers (survives isolate cold starts, eliminates idle D1 reads)
+function getWorkerJsEdgeCache() {
+  try {
+    return typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  } catch {
+    return null;
+  }
+}
+
+function buildWorkerJsCacheKey(url, tag) {
+  const keyUrl = new URL(url.toString());
+  if (tag) keyUrl.searchParams.set('__ecv', tag);
+  return new Request(keyUrl.toString(), { method: 'GET' });
+}
+
+async function matchWorkerJsEdgeCache(request, env, url, tag) {
+  const cache = getWorkerJsEdgeCache();
+  if (!cache) return null;
+  try {
+    const hit = await cache.match(buildWorkerJsCacheKey(url, tag));
+    if (!hit) return null;
+    const headers = new Headers(hit.headers);
+    const cors = getCorsHeaders(request, env);
+    for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+    headers.set('X-Boardly-Cache', 'EDGE-HIT');
+    return new Response(hit.body, { status: hit.status, headers });
+  } catch {
+    return null;
+  }
+}
+
+function jsonCachedResponse(request, env, ctx, url, tag, data, sMaxAgeSec, maxAgeSec = 60) {
+  const resp = new Response(JSON.stringify(data), {
+    status: 200,
+    headers: {
+      ...getCorsHeaders(request, env),
+      'Content-Type': 'application/json',
+      'Cache-Control': `public, max-age=${maxAgeSec}, s-maxage=${sMaxAgeSec}, stale-while-revalidate=${sMaxAgeSec}`,
+    },
+  });
+  const cache = getWorkerJsEdgeCache();
+  if (cache) {
+    const putPromise = cache.put(buildWorkerJsCacheKey(url, tag), resp.clone()).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(putPromise);
+    }
+  }
+  return resp;
+}
+
 function base64UrlToUint8Array(base64Url) {
   const padding = '='.repeat((4 - (base64Url.length % 4)) % 4);
   const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -496,7 +558,9 @@ async function resolveWorkerGuestUser(request, env) {
     if (!sess || Number(sess.revoked) === 1 || Number(sess.expires_at) <= now) {
       return null;
     }
-    const gRow = await env.DB.prepare('SELECT * FROM guest_accounts WHERE uid = ?1 LIMIT 1')
+    const gRow = await env.DB.prepare(
+      'SELECT uid, username, display_name, is_guest, upgraded_to_uid, is_suspended, last_active_at FROM guest_accounts WHERE uid = ?1 LIMIT 1'
+    )
       .bind(sess.uid)
       .first();
     if (
@@ -507,17 +571,19 @@ async function resolveWorkerGuestUser(request, env) {
     ) {
       return null;
     }
-    const newExpiresAt = now + 30 * 24 * 60 * 60 * 1000;
-    await env.DB.prepare(
-      'UPDATE guest_sessions SET last_active_at = ?1, expires_at = ?2 WHERE session_id = ?3'
-    )
-      .bind(now, newExpiresAt, sess.session_id)
-      .run()
-      .catch(() => {});
-    await env.DB.prepare('UPDATE guest_accounts SET last_active_at = ?1 WHERE uid = ?2')
-      .bind(now, gRow.uid)
-      .run()
-      .catch(() => {});
+    // Only write last_active_at if > 15 minutes old to avoid churning D1 on every request
+    if (now - Number(gRow.last_active_at || 0) > 15 * 60 * 1000) {
+      const newExpiresAt = now + 30 * 24 * 60 * 60 * 1000;
+      await env.DB.batch([
+        env.DB.prepare(
+          'UPDATE guest_sessions SET last_active_at = ?1, expires_at = ?2 WHERE session_id = ?3'
+        ).bind(now, newExpiresAt, sess.session_id),
+        env.DB.prepare('UPDATE guest_accounts SET last_active_at = ?1 WHERE uid = ?2').bind(
+          now,
+          gRow.uid
+        ),
+      ]).catch(() => {});
+    }
     const cleanUsername = String(gRow.username || '').trim();
     const cleanName = String(gRow.display_name || cleanUsername || 'Guest').trim();
     return {
@@ -694,7 +760,7 @@ function requireRole(user, allowedRoles) {
 let certificateD1TablesEnsured = false;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: getCorsHeaders(request, env) });
     }
@@ -1258,14 +1324,27 @@ export default {
         return { pdfKey, pngKey, pdfBytes, pngBytes };
       }
 
-      // 1. Health Check
+      // 1. Health Check (Edge-cached for 5 min so uptime pings never burn D1 reads)
       if (path === '/api/health' && method === 'GET') {
+        if (url.searchParams.get('fresh') !== '1') {
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'health_v1');
+          if (edgeHit) return edgeHit;
+        }
         const check = await db.prepare('SELECT 1 AS ok').first();
-        return jsonResponse(request, env, {
-          ok: Boolean(check?.ok),
-          service: 'boardly-d1-worker',
-          timestamp: Date.now(),
-        });
+        return jsonCachedResponse(
+          request,
+          env,
+          ctx,
+          url,
+          'health_v1',
+          {
+            ok: Boolean(check?.ok),
+            service: 'boardly-d1-worker',
+            timestamp: Date.now(),
+          },
+          300,
+          60
+        );
       }
 
       // Rate limit write methods
@@ -1393,10 +1472,13 @@ export default {
         });
       }
 
-      // 3. Captain Tests & Grand Line Public Tests
+      // 3. Captain Tests & Grand Line Public Tests (Edge-cached for 2 min)
       if (path === '/api/tests/public' && method === 'GET') {
         if (!PUBLIC_PREVIEW) {
           await authenticateRequest(request, env, true);
+        } else {
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'public_tests_v1');
+          if (edgeHit) return edgeHit;
         }
         await ensureCertificateD1Tables(db);
         const subjectFilter = cleanStr(url.searchParams.get('subject'), 80);
@@ -1413,7 +1495,7 @@ export default {
                       force_close_attempts_at AS forceCloseAttemptsAt,
                       created_at AS createdAt, updated_at AS updatedAt
                FROM captain_tests
-               WHERE visibility = 'public' AND status != 'draft' AND lower(subject) = lower(?1)
+               WHERE visibility = 'public' AND status != 'draft' AND subject = ?1 COLLATE NOCASE
                ORDER BY created_at DESC LIMIT 100`
             )
             .bind(subjectFilter);
@@ -1438,6 +1520,18 @@ export default {
           resultsFinalised: Boolean(r.resultsFinalised),
           statusMode: r.statusMode || 'auto',
         }));
+        if (PUBLIC_PREVIEW) {
+          return jsonCachedResponse(
+            request,
+            env,
+            ctx,
+            url,
+            'public_tests_v1',
+            { tests: mapped, serverTimeMs: Date.now() },
+            120,
+            60
+          );
+        }
         return jsonResponse(request, env, { tests: mapped, serverTimeMs: Date.now() });
       }
 
@@ -2198,7 +2292,10 @@ export default {
         const user = await authenticateRequest(request, env, true);
         await ensureCertificateD1Tables(db);
         const testRow = await db
-          .prepare('SELECT * FROM captain_tests WHERE id = ?1')
+          .prepare(
+            `SELECT id, title, subject, question_count, captain_uid, certificate_theme_id, results_finalised, created_at
+             FROM captain_tests WHERE id = ?1 LIMIT 1`
+          )
           .bind(testId)
           .first();
         if (!testRow) {
@@ -2222,7 +2319,7 @@ export default {
             .catch(() => {});
         }
         const activeSig = await db
-          .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+          .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
           .first();
         if (!activeSig) {
           return errorResponse(
@@ -2236,9 +2333,10 @@ export default {
 
         const { results: attemptRows } = await db
           .prepare(
-            `SELECT * FROM test_attempts
+            `SELECT ${ATTEMPT_COLS} FROM test_attempts
              WHERE test_id = ?1
-             ORDER BY score DESC, percentage DESC, time_taken_seconds ASC, created_at ASC`
+             ORDER BY score DESC, percentage DESC, time_taken_seconds ASC, created_at ASC
+             LIMIT 1000`
           )
           .bind(testId)
           .all();
@@ -2277,7 +2375,7 @@ export default {
             : null;
 
         const existingSerialsRes = await db
-          .prepare('SELECT serial FROM certificates WHERE grand_line_id = ?1')
+          .prepare('SELECT serial FROM certificates WHERE grand_line_id = ?1 LIMIT 500')
           .bind(testId)
           .all();
         let nextSeq = (existingSerialsRes?.results?.length || 0) + 1;
@@ -2287,6 +2385,42 @@ export default {
           activeSig.r2_key
         ).catch(() => null);
 
+        // Batch prefetch winner metadata, existing certificates, and fallback question count (fixes N+1 loop)
+        const winnerUids = Array.from(new Set(winners.map((w) => String(w.user_uid || '').trim()).filter(Boolean)));
+        const winnerPh = winnerUids.map((_, i) => `?${i + 1}`).join(', ');
+        const zeroScoreAttemptIds = winners
+          .filter((w) => Number(w.score ?? 0) === 0 && w.id)
+          .map((w) => String(w.id));
+        const needsQCountFallback = winners.some((w) => Number(w.total_questions || testRow.question_count || 0) <= 0);
+
+        const [rolesRes, unamesRes, guestsRes, certsRes, ansCountsRes, qCountFallbackRow] = await Promise.all([
+          winnerUids.length
+            ? db.prepare(`SELECT uid, email FROM user_roles WHERE uid IN (${winnerPh})`).bind(...winnerUids).all().catch(() => ({ results: [] }))
+            : Promise.resolve({ results: [] }),
+          winnerUids.length
+            ? db.prepare(`SELECT uid, username_display, username FROM user_usernames WHERE uid IN (${winnerPh})`).bind(...winnerUids).all().catch(() => ({ results: [] }))
+            : Promise.resolve({ results: [] }),
+          winnerUids.length
+            ? db.prepare(`SELECT uid, display_name, username FROM guest_accounts WHERE uid IN (${winnerPh})`).bind(...winnerUids).all().catch(() => ({ results: [] }))
+            : Promise.resolve({ results: [] }),
+          winnerUids.length
+            ? db.prepare(`SELECT ${CERT_COLS} FROM certificates WHERE grand_line_id = ?1 AND student_uid IN (${winnerUids.map((_, i) => `?${i + 2}`).join(', ')})`).bind(testId, ...winnerUids).all().catch(() => ({ results: [] }))
+            : Promise.resolve({ results: [] }),
+          zeroScoreAttemptIds.length
+            ? db.prepare(`SELECT attempt_id, COUNT(*) AS cnt FROM attempt_answers WHERE is_correct = 1 AND attempt_id IN (${zeroScoreAttemptIds.map((_, i) => `?${i + 1}`).join(', ')}) GROUP BY attempt_id`).bind(...zeroScoreAttemptIds).all().catch(() => ({ results: [] }))
+            : Promise.resolve({ results: [] }),
+          needsQCountFallback
+            ? db.prepare('SELECT COUNT(*) AS cnt FROM test_questions WHERE test_id = ?1').bind(testId).first().catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+        const roleEmailByUid = new Map((rolesRes?.results || []).map((r) => [String(r.uid), r.email]));
+        const unameByUid = new Map((unamesRes?.results || []).map((r) => [String(r.uid), r]));
+        const guestByUid = new Map((guestsRes?.results || []).map((r) => [String(r.uid), r]));
+        const existingCertByUid = new Map((certsRes?.results || []).map((r) => [String(r.student_uid), r]));
+        const correctAnsByAttempt = new Map((ansCountsRes?.results || []).map((r) => [String(r.attempt_id), Number(r.cnt || 0)]));
+        const fallbackQuestionCount = Math.max(1, Number(qCountFallbackRow?.cnt || 100));
+
         const issued = [];
         const skipped = [];
         const now = Date.now();
@@ -2294,28 +2428,12 @@ export default {
 
         for (const w of winners) {
           const studentUid = String(w.user_uid);
-          const roleEmailRow = await db
-            .prepare('SELECT email FROM user_roles WHERE uid = ?1 LIMIT 1')
-            .bind(studentUid)
-            .first()
-            .catch(() => null);
-          const unameRow = await db
-            .prepare(
-              'SELECT display_username, username FROM user_usernames WHERE uid = ?1 LIMIT 1'
-            )
-            .bind(studentUid)
-            .first()
-            .catch(() => null);
-          const guestRow = await db
-            .prepare(
-              'SELECT display_username, username FROM guest_accounts WHERE guest_uid = ?1 LIMIT 1'
-            )
-            .bind(studentUid)
-            .first()
-            .catch(() => null);
+          const roleEmail = roleEmailByUid.get(studentUid);
+          const unameRow = unameByUid.get(studentUid);
+          const guestRow = guestByUid.get(studentUid);
 
           const resolvedStudentEmail = String(
-            w.user_email || w.student_email || roleEmailRow?.email || ''
+            w.user_email || w.student_email || roleEmail || ''
           )
             .trim()
             .toLowerCase();
@@ -2323,9 +2441,9 @@ export default {
           const candidateName =
             w.user_name && String(w.user_name).trim().toLowerCase() !== 'student'
               ? String(w.user_name).trim()
-              : unameRow?.display_username ||
+              : unameRow?.username_display ||
                 unameRow?.username ||
-                guestRow?.display_username ||
+                guestRow?.display_name ||
                 guestRow?.username ||
                 w.user_name ||
                 '';
@@ -2334,15 +2452,9 @@ export default {
 
           let scoreObtained = Math.max(0, Number(w.score ?? 0));
           if (scoreObtained === 0 && w.id) {
-            const ansRow = await db
-              .prepare(
-                'SELECT COUNT(*) AS cnt FROM attempt_answers WHERE attempt_id = ?1 AND is_correct = 1'
-              )
-              .bind(w.id)
-              .first()
-              .catch(() => null);
-            if (Number(ansRow?.cnt || 0) > 0) {
-              scoreObtained = Number(ansRow.cnt);
+            const prefetchedCnt = correctAnsByAttempt.get(String(w.id)) || 0;
+            if (prefetchedCnt > 0) {
+              scoreObtained = prefetchedCnt;
             }
           }
 
@@ -2351,12 +2463,7 @@ export default {
             Number(w.total_questions || testRow.question_count || 0)
           );
           if (totalMarks <= 0) {
-            const qCountRow = await db
-              .prepare('SELECT COUNT(*) AS cnt FROM test_questions WHERE test_id = ?1')
-              .bind(testId)
-              .first()
-              .catch(() => null);
-            totalMarks = Math.max(1, Number(qCountRow?.cnt || 100));
+            totalMarks = fallbackQuestionCount;
           }
 
           const calculatedPercentage =
@@ -2364,10 +2471,7 @@ export default {
               ? Math.max(0, Math.min(100, Math.round((scoreObtained / totalMarks) * 100)))
               : Math.max(0, Math.min(100, Math.round(Number(w.percentage ?? 0))));
 
-          const existingCert = await db
-            .prepare('SELECT * FROM certificates WHERE student_uid = ?1 AND grand_line_id = ?2')
-            .bind(studentUid, testId)
-            .first();
+          const existingCert = existingCertByUid.get(studentUid) || null;
 
           if (existingCert) {
             const updatedCertRow = {
@@ -2962,8 +3066,10 @@ export default {
         return jsonResponse(request, env, { results: ranked });
       }
 
-      // Global Grand Line Leaderboard: GET /api/leaderboard/grand-line
+      // Global Grand Line Leaderboard: GET /api/leaderboard/grand-line (Edge-cached 2 min)
       if (path === '/api/leaderboard/grand-line' && method === 'GET') {
+        const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'lb_gl_v1');
+        if (edgeHit) return edgeHit;
         const limitParam = Math.max(1, Math.min(200, Number(url.searchParams.get('limit')) || 50));
         const { results } = await db
           .prepare(
@@ -3035,13 +3141,18 @@ export default {
             rank: idx + 1,
           }));
 
-        return jsonResponse(request, env, { leaderboard });
+        return jsonCachedResponse(request, env, ctx, url, 'lb_gl_v1', { leaderboard }, 120, 60);
       }
 
-      // 5. Crews & Crew Members
+      // 5. Crews & Crew Members (Edge-cached 2 min for public active list)
       if (path === '/api/crews' && method === 'GET') {
-        const user = await authenticateRequest(request, env, false);
-        const includeSuspended = user?.isAdminOrAbove && url.searchParams.get('all') === '1';
+        const wantsAll = url.searchParams.get('all') === '1';
+        if (!wantsAll) {
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'crews_v1');
+          if (edgeHit) return edgeHit;
+        }
+        const user = wantsAll ? await authenticateRequest(request, env, false) : null;
+        const includeSuspended = Boolean(user?.isAdminOrAbove && wantsAll);
 
         const queryStr = includeSuspended
           ? `SELECT id, code, name, description, university, captain_uid AS captainUid,
@@ -3056,6 +3167,9 @@ export default {
              FROM crews WHERE status = 'active' ORDER BY member_count DESC, created_at DESC LIMIT 200`;
 
         const { results } = await db.prepare(queryStr).all();
+        if (!includeSuspended) {
+          return jsonCachedResponse(request, env, ctx, url, 'crews_v1', { crews: results || [] }, 120, 60);
+        }
         return jsonResponse(request, env, { crews: results || [] });
       }
 
@@ -3467,16 +3581,18 @@ export default {
         return jsonResponse(request, env, { ok: true, id }, 201);
       }
 
-      // 7. Community Posts, Comments (post_comments), Likes (post_likes)
+      // 7. Community Posts, Comments (post_comments), Likes (post_likes) — Edge-cached 60s
       if (path === '/api/posts' && method === 'GET') {
         if (!checkWorkerJsPublicIpRateLimit(request, 120)) {
           return errorResponse(request, env, 'Too many requests. Please try again shortly.', 'RATE_LIMITED', 429);
         }
+        const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'posts_v1');
+        if (edgeHit) return edgeHit;
         const subject = cleanStr(url.searchParams.get('subject'), 80);
         const limit = Math.max(1, Math.min(100, Number(url.searchParams.get('limit')) || 30));
         const offset = Math.max(0, Number(url.searchParams.get('offset')) || 0);
         const postCols =
-          'id, slug, type, title, description, subject, tags_json, files_json, is_anonymous, author_uid, author_name, author_avatar, author_role, likes_count, comments_count, downloads_count, is_pinned, is_hidden, status, visibility, created_at, updated_at';
+          'id, slug, type, title, description, subject, tags_json, files_json, is_anonymous, author_uid, author_name, author_avatar, author_role, upvotes, comment_count, save_count, is_pinned, is_hidden, status, visibility, created_at, updated_at';
 
         const stmt =
           subject && subject.toLowerCase() !== 'all'
@@ -3494,7 +3610,7 @@ export default {
                 .bind(limit, offset);
 
         const { results } = await stmt.all();
-        return jsonResponse(request, env, { posts: results || [] });
+        return jsonCachedResponse(request, env, ctx, url, 'posts_v1', { posts: results || [] }, 60, 30);
       }
 
       if (path === '/api/posts' && method === 'POST') {
@@ -3577,11 +3693,13 @@ export default {
       if (postCommentsMatch) {
         const postId = decodeURIComponent(postCommentsMatch[1]);
         if (method === 'GET') {
+          const edgeHit = await matchWorkerJsEdgeCache(request, env, url, 'post_comments_v1');
+          if (edgeHit) return edgeHit;
           const { results } = await db
-            .prepare('SELECT * FROM post_comments WHERE post_id = ?1 ORDER BY created_at ASC LIMIT 200')
+            .prepare(`SELECT ${POST_COMMENT_COLS} FROM post_comments WHERE post_id = ?1 ORDER BY created_at ASC LIMIT 200`)
             .bind(postId)
             .all();
-          return jsonResponse(request, env, { comments: results || [] });
+          return jsonCachedResponse(request, env, ctx, url, 'post_comments_v1', { comments: results || [] }, 30, 15);
         }
         if (method === 'POST') {
           const user = await authenticateRequest(request, env, true);
@@ -3685,9 +3803,10 @@ export default {
         const serial = decodeURIComponent(verifyMatch[1]).trim().toUpperCase();
         const cert = await db
           .prepare(
-            `SELECT *
+            `SELECT ${CERT_COLS}
              FROM certificates
-             WHERE UPPER(serial) = ?1`
+             WHERE serial = ?1 COLLATE NOCASE
+             LIMIT 1`
           )
           .bind(serial)
           .first();
@@ -3708,7 +3827,7 @@ export default {
         if ((score === 0 || !studentName || studentName.toLowerCase() === 'student') && cert.student_uid && cert.grand_line_id) {
           const bestAtt = await db
             .prepare(
-              `SELECT * FROM test_attempts
+              `SELECT id, score, total_questions, user_name FROM test_attempts
                WHERE user_uid = ?1 AND test_id = ?2
                ORDER BY score DESC, percentage DESC, created_at ASC LIMIT 1`
             )
@@ -3794,7 +3913,7 @@ export default {
         }
 
         const activeSig = await db
-          .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+          .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
           .first()
           .catch(() => null);
         const sigDataUrl = activeSig
@@ -3822,6 +3941,60 @@ export default {
             user.email
           ) || 'Student';
 
+        // Prefetch repair attempts in a single IN query instead of N+1 queries inside the loop
+        const certRepairTestIds = Array.from(
+          new Set(
+            (results || [])
+              .filter(
+                (c) =>
+                  Number(c.score || 0) === 0 ||
+                  Number(c.total_questions || 0) === 0 ||
+                  !String(c.student_name || '').trim() ||
+                  String(c.student_name || '').trim().toLowerCase() === 'student'
+              )
+              .map((c) => String(c.grand_line_id || '').trim())
+              .filter(Boolean)
+          )
+        );
+        const bestAttByTestId = new Map();
+        const ansCountByAttId = new Map();
+        if (certRepairTestIds.length > 0) {
+          const tPh = certRepairTestIds.map((_, i) => `?${i + 2}`).join(', ');
+          const attRes = await db
+            .prepare(
+              `SELECT id, test_id, score, total_questions, user_name
+               FROM test_attempts
+               WHERE user_uid = ?1 AND test_id IN (${tPh})
+               ORDER BY score DESC, percentage DESC, created_at ASC
+               LIMIT 200`
+            )
+            .bind(user.uid, ...certRepairTestIds)
+            .all()
+            .catch(() => ({ results: [] }));
+          for (const a of attRes?.results || []) {
+            const tid = String(a.test_id || '');
+            if (tid && !bestAttByTestId.has(tid)) bestAttByTestId.set(tid, a);
+          }
+          const zeroIds = Array.from(bestAttByTestId.values())
+            .filter((a) => Number(a.score || 0) === 0 && a.id)
+            .map((a) => String(a.id));
+          if (zeroIds.length > 0) {
+            const aPh = zeroIds.map((_, i) => `?${i + 1}`).join(', ');
+            const ansRes = await db
+              .prepare(
+                `SELECT attempt_id, COUNT(*) AS cnt FROM attempt_answers
+                 WHERE is_correct = 1 AND attempt_id IN (${aPh})
+                 GROUP BY attempt_id`
+              )
+              .bind(...zeroIds)
+              .all()
+              .catch(() => ({ results: [] }));
+            for (const row of ansRes?.results || []) {
+              ansCountByAttId.set(String(row.attempt_id), Number(row.cnt || 0));
+            }
+          }
+        }
+
         const exp = Date.now() + 1000 * 60 * 60 * 24 * 7;
         const mapped = [];
         for (const c of results || []) {
@@ -3831,25 +4004,13 @@ export default {
           let needsDbRepair = false;
 
           if (score === 0 || totalQuestions === 0 || !studentName || studentName.toLowerCase() === 'student') {
-            const bestAtt = await db
-              .prepare(
-                `SELECT * FROM test_attempts
-                 WHERE user_uid = ?1 AND test_id = ?2
-                 ORDER BY score DESC, percentage DESC, created_at ASC LIMIT 1`
-              )
-              .bind(c.student_uid, c.grand_line_id)
-              .first()
-              .catch(() => null);
+            const bestAtt = bestAttByTestId.get(String(c.grand_line_id || '')) || null;
 
             if (bestAtt) {
               let attScore = Math.max(0, Number(bestAtt.score || 0));
               if (attScore === 0 && bestAtt.id) {
-                const ansRow = await db
-                  .prepare('SELECT COUNT(*) AS cnt FROM attempt_answers WHERE attempt_id = ?1 AND is_correct = 1')
-                  .bind(bestAtt.id)
-                  .first()
-                  .catch(() => null);
-                if (Number(ansRow?.cnt || 0) > 0) attScore = Number(ansRow.cnt);
+                const cnt = ansCountByAttId.get(String(bestAtt.id)) || 0;
+                if (cnt > 0) attScore = cnt;
               }
               if (score === 0 && attScore > 0) {
                 score = attScore;
@@ -3943,7 +4104,7 @@ export default {
         await ensureCertificateD1Tables(db);
         const certId = decodeURIComponent(certShareMatch[1]).trim();
         const cert = await db
-          .prepare('SELECT * FROM certificates WHERE id = ?1 OR serial = ?1')
+          .prepare(`SELECT ${CERT_COLS} FROM certificates WHERE id = ?1 OR serial = ?1 LIMIT 1`)
           .bind(certId)
           .first();
         if (!cert) {
@@ -3974,7 +4135,7 @@ export default {
         const isInline = url.searchParams.get('inline') === '1';
 
         const cert = await db
-          .prepare('SELECT * FROM certificates WHERE id = ?1 OR serial = ?1')
+          .prepare(`SELECT ${CERT_COLS} FROM certificates WHERE id = ?1 OR serial = ?1 LIMIT 1`)
           .bind(certId)
           .first();
         if (!cert) {
@@ -4009,7 +4170,7 @@ export default {
           let obj = await env.R2_BUCKET.get(r2Key);
           if (!obj) {
             const sigRow = await db
-              .prepare('SELECT * FROM certificate_signatures WHERE version = ?1 LIMIT 1')
+              .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE version = ?1 LIMIT 1`)
               .bind(Number(cert.signature_version || 1))
               .first();
             await renderAndStoreWorkerCertificate(env, cert, sigRow);
@@ -4265,7 +4426,7 @@ export default {
         if (path === '/api/admin/signatures' && method === 'GET') {
           const { results } = await db
             .prepare(
-              'SELECT id, r2_key, signatory_name, signatory_title, version, uploaded_by, created_at, active FROM certificate_signatures ORDER BY version DESC'
+              `SELECT ${CERT_SIG_COLS} FROM certificate_signatures ORDER BY version DESC LIMIT 100`
             )
             .all();
 
@@ -4339,7 +4500,7 @@ export default {
         // PUT /api/admin/signatures/active — Update signatory name/title on active signature
         if (path === '/api/admin/signatures/active' && method === 'PUT') {
           const active = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
             .first();
           if (!active) {
             return errorResponse(request, env, 'No active signature found.', 'NOT_FOUND', 404);
@@ -4385,7 +4546,7 @@ export default {
         if (sigRestoreMatch && method === 'POST') {
           const targetParam = decodeURIComponent(sigRestoreMatch[1]).trim();
           const targetRow = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE version = ?1 OR id = ?2')
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE version = ?1 OR id = ?2 LIMIT 1`)
             .bind(Number(targetParam), targetParam)
             .first();
           if (!targetRow) {
@@ -4428,8 +4589,8 @@ export default {
           }
 
           const sigRow = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE id = ?1 OR CAST(version AS TEXT) = ?1')
-            .bind(targetId)
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE id = ?1 OR version = ?2 LIMIT 1`)
+            .bind(targetId, Number.isFinite(Number(targetId)) ? Number(targetId) : -1)
             .first();
           if (!sigRow) {
             return errorResponse(request, env, 'Signature not found.', 'NOT_FOUND', 404);
@@ -4460,7 +4621,7 @@ export default {
           if (wasActive) {
             const prevRow = await db
               .prepare(
-                'SELECT * FROM certificate_signatures WHERE id != ?1 ORDER BY version DESC LIMIT 1'
+                `SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE id != ?1 ORDER BY version DESC LIMIT 1`
               )
               .bind(sigRow.id)
               .first();
@@ -4496,7 +4657,7 @@ export default {
           const format = String(url.searchParams.get('format') || 'json').toLowerCase();
           const requestedTheme = String(url.searchParams.get('themeId') || 'default').trim() || 'default';
           const activeSig = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
             .first();
           const previewDataUrl = activeSig
             ? await loadSignatureDataUrlFromR2(env.R2_BUCKET, activeSig.r2_key)
@@ -4568,10 +4729,10 @@ export default {
 
         if (path === '/api/admin/certificates' && method === 'GET') {
           const { results } = await db
-            .prepare('SELECT * FROM certificates ORDER BY issued_at DESC LIMIT 250')
+            .prepare(`SELECT ${CERT_COLS} FROM certificates ORDER BY issued_at DESC LIMIT 250`)
             .all();
           const activeSig = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
             .first();
           let formattedActiveSig = null;
           if (activeSig) {
@@ -4639,7 +4800,8 @@ export default {
               `SELECT id, title, subject, status, visibility, question_count, attempts_count,
                       certificate_theme_id, results_finalised, finalised_at, created_at
                FROM captain_tests
-               ORDER BY created_at ASC`
+               ORDER BY created_at DESC
+               LIMIT 250`
             )
             .all()
             .catch(() => ({ results: [] }));
@@ -4670,7 +4832,7 @@ export default {
         // POST /api/admin/certificates/regenerate-all (super admin / admin only)
         if (path === '/api/admin/certificates/regenerate-all' && method === 'POST') {
           const activeSig = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
             .first();
           if (!activeSig) {
             return errorResponse(
@@ -4727,7 +4889,7 @@ export default {
           if (grandLineId && cursor) {
             batchQuery = db
               .prepare(
-                `SELECT * FROM certificates
+                `SELECT ${CERT_COLS} FROM certificates
                  WHERE status = 'active' AND signature_version != ?1 AND grand_line_id = ?2 AND id > ?3
                  ORDER BY id ASC LIMIT ?4`
               )
@@ -4735,7 +4897,7 @@ export default {
           } else if (grandLineId) {
             batchQuery = db
               .prepare(
-                `SELECT * FROM certificates
+                `SELECT ${CERT_COLS} FROM certificates
                  WHERE status = 'active' AND signature_version != ?1 AND grand_line_id = ?2
                  ORDER BY id ASC LIMIT ?3`
               )
@@ -4743,7 +4905,7 @@ export default {
           } else if (cursor) {
             batchQuery = db
               .prepare(
-                `SELECT * FROM certificates
+                `SELECT ${CERT_COLS} FROM certificates
                  WHERE status = 'active' AND signature_version != ?1 AND id > ?2
                  ORDER BY id ASC LIMIT ?3`
               )
@@ -4751,7 +4913,7 @@ export default {
           } else {
             batchQuery = db
               .prepare(
-                `SELECT * FROM certificates
+                `SELECT ${CERT_COLS} FROM certificates
                  WHERE status = 'active' AND signature_version != ?1
                  ORDER BY id ASC LIMIT ?2`
               )
@@ -4812,7 +4974,7 @@ export default {
         if (regenOneMatch && method === 'POST') {
           const certId = decodeURIComponent(regenOneMatch[1]).trim();
           const activeSig = await db
-            .prepare('SELECT * FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1')
+            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
             .first();
           if (!activeSig) {
             return errorResponse(
@@ -4825,7 +4987,7 @@ export default {
           }
 
           const cert = await db
-            .prepare('SELECT * FROM certificates WHERE id = ?1 OR serial = ?1')
+            .prepare(`SELECT ${CERT_COLS} FROM certificates WHERE id = ?1 OR serial = ?1 LIMIT 1`)
             .bind(certId)
             .first();
           if (!cert) {
@@ -4940,7 +5102,7 @@ export default {
 
           const dateKey = computeWorkerPKTDateKey();
           const row = await db
-            .prepare('SELECT * FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2')
+            .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
             .bind(uid, dateKey)
             .first();
 
@@ -4992,7 +5154,7 @@ export default {
               : `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
           const existingRow = await db
-            .prepare('SELECT * FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2')
+            .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
             .bind(effectiveUid, dateKey)
             .first();
           const currentTestsStarted = Number(existingRow?.tests_started || 0);
@@ -5050,7 +5212,7 @@ export default {
             .run();
 
           const updatedRow = await db
-            .prepare('SELECT * FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2')
+            .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
             .bind(effectiveUid, dateKey)
             .first();
           const nextTestsStarted = Number(updatedRow?.tests_started ?? currentTestsStarted + 1);
@@ -5120,7 +5282,7 @@ export default {
             .run();
 
           const updatedRow = await db
-            .prepare('SELECT * FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2')
+            .prepare(`SELECT ${DAILY_USAGE_COLS} FROM daily_starter_usage WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1`)
             .bind(effectiveUid, dateKey)
             .first();
 
@@ -5849,22 +6011,44 @@ export default {
         const nowMs = (event && event.scheduledTime) || Date.now();
         const inactiveCutoffMs = nowMs - 30 * 24 * 60 * 60 * 1000;
         try {
-          const expired = await env.DB.prepare(
-            `SELECT uid FROM guest_accounts
-             WHERE is_guest = 1 AND upgraded_to_uid IS NULL
-               AND (
-                 (status = 'abandoned' AND purge_after IS NOT NULL AND purge_after <= ?1)
-                 OR (last_active_at <= ?2)
-               )`
-          )
-            .bind(nowMs, inactiveCutoffMs)
-            .all();
-          for (const row of (expired && expired.results) || []) {
-            if (!row || !row.uid) continue;
+          // Split OR into two indexed queries with LIMIT 200 + bulk IN(...) deletes (no full scan, no N+1 loop)
+          const [abandonedRes, inactiveRes] = await Promise.all([
+            env.DB.prepare(
+              `SELECT uid FROM guest_accounts
+               WHERE is_guest = 1 AND upgraded_to_uid IS NULL AND status = 'abandoned'
+                 AND purge_after IS NOT NULL AND purge_after <= ?1
+               LIMIT 200`
+            )
+              .bind(nowMs)
+              .all()
+              .catch(() => ({ results: [] })),
+            env.DB.prepare(
+              `SELECT uid FROM guest_accounts
+               WHERE is_guest = 1 AND upgraded_to_uid IS NULL AND last_active_at <= ?1
+               LIMIT 200`
+            )
+              .bind(inactiveCutoffMs)
+              .all()
+              .catch(() => ({ results: [] })),
+          ]);
+
+          const expiredUids = Array.from(
+            new Set(
+              [...(abandonedRes?.results || []), ...(inactiveRes?.results || [])]
+                .map((r) => String(r?.uid || '').trim())
+                .filter(Boolean)
+            )
+          );
+
+          for (let i = 0; i < expiredUids.length; i += 80) {
+            const chunk = expiredUids.slice(i, i + 80);
+            const ph = chunk.map((_, idx) => `?${idx + 1}`).join(', ');
             await env.DB.batch([
-              env.DB.prepare("DELETE FROM user_usernames WHERE uid = ?1 AND account_type = 'guest'").bind(row.uid),
-              env.DB.prepare('DELETE FROM guest_sessions WHERE uid = ?1').bind(row.uid),
-              env.DB.prepare('DELETE FROM guest_accounts WHERE uid = ?1').bind(row.uid),
+              env.DB.prepare(
+                `DELETE FROM user_usernames WHERE account_type = 'guest' AND uid IN (${ph})`
+              ).bind(...chunk),
+              env.DB.prepare(`DELETE FROM guest_sessions WHERE uid IN (${ph})`).bind(...chunk),
+              env.DB.prepare(`DELETE FROM guest_accounts WHERE uid IN (${ph})`).bind(...chunk),
             ]);
           }
         } catch (err) {

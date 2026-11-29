@@ -25,7 +25,15 @@ export interface AdsApiEnv extends RewardsEnv {
 // Edge / process-level shared fallback stores (keep instant consistency in dev & edge warm instances)
 let edgeAdsConfigCache: AdsConfigDoc | null = null;
 let edgeAdsConfigLoadedAt = 0;
-const EDGE_CONFIG_TTL_MS = 60_000;
+const EDGE_CONFIG_TTL_MS = 5 * 60_000;
+
+function getAdsEdgeCache(): Cache | null {
+  try {
+    return (caches as any)?.default || null;
+  } catch {
+    return null;
+  }
+}
 
 // Key: `${date}::${slotId}::${offerId}` -> { impressions, clicks }
 const edgeStatsStore = new Map<string, AdDailyStatRow>();
@@ -441,7 +449,8 @@ export async function getAdStatsServer(
         `SELECT stat_date, slot_id, offer_id, impressions, clicks
          FROM ad_offer_stats_daily
          WHERE stat_date >= ?1 AND stat_date <= ?2
-         ORDER BY stat_date DESC`
+         ORDER BY stat_date DESC
+         LIMIT 1000`
       )
       .bind(startDate, endDate)
       .all();
@@ -537,13 +546,23 @@ export async function handlePublicAdsApiRequest(params: {
       pathClean === '/api/placements') &&
     method === 'GET'
   ) {
+    const edgeCache = getAdsEdgeCache();
+    const edgeKey = new Request(url.toString(), { method: 'GET' });
+    if (edgeCache) {
+      const hit = await edgeCache.match(edgeKey).catch(() => undefined);
+      if (hit) return new Response(hit.body, hit);
+    }
     try {
       const config = await loadAdsConfigServer(env);
-      return jsonAdsResponse(
+      const resp = jsonAdsResponse(
         { ok: true, config },
         200,
-        'public, max-age=60, stale-while-revalidate=30'
+        'public, max-age=120, s-maxage=300, stale-while-revalidate=300'
       );
+      if (edgeCache) {
+        await edgeCache.put(edgeKey, resp.clone()).catch(() => {});
+      }
+      return resp;
     } catch (err) {
       console.error('[GET /api/ads/config] Failed:', err);
       return jsonAdsResponse({ ok: true, config: createDefaultAdsConfig() }, 200, 'public, max-age=30');

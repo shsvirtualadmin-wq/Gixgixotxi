@@ -196,7 +196,10 @@ function scheduleAdSenseScriptLoad(
     }
   };
 
-  if ('requestIdleCallback' in window) {
+  if (
+    typeof (window as unknown as { requestIdleCallback?: unknown }).requestIdleCallback ===
+    'function'
+  ) {
     const idleId = (
       window as Window & {
         requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number;

@@ -2004,6 +2004,7 @@ function attachUserRealtimeStore(userId: string): void {
   }
 
   void syncUserNotificationsStore(userId);
+  // Firestore onSnapshot already handles real-time updates; keep D1 fallback sync infrequent (10 min)
   activePollTimer = setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;
@@ -2011,7 +2012,7 @@ function attachUserRealtimeStore(userId: string): void {
     if (activeStore.userId === userId && storeSubscribers.size > 0) {
       void syncUserNotificationsStore(userId);
     }
-  }, 60000);
+  }, 10 * 60 * 1000);
 }
 
 /**

@@ -234,7 +234,15 @@ const REWARDS_SETTINGS_CACHE = new WeakMap<
   object,
   { expiresAt: number; value: { mode: RewardsMode; config: RewardsConfig } }
 >();
-const REWARDS_SETTINGS_TTL_MS = 60_000;
+const REWARDS_SETTINGS_TTL_MS = 5 * 60_000;
+
+function getRewardsEdgeCache(): Cache | null {
+  try {
+    return (caches as any)?.default || null;
+  } catch {
+    return null;
+  }
+}
 
 export function invalidateRewardsSettingsCache(db?: RewardsD1Database): void {
   if (db && typeof db === 'object') {
@@ -464,7 +472,7 @@ export async function computeD1DailyProgressForUser(
 ) {
   const { results } = await db
     .prepare(
-      'SELECT pkt_date, day_number, amount, credit_status, created_at FROM reward_daily_claims WHERE uid = ?1 ORDER BY pkt_date DESC'
+      'SELECT pkt_date, day_number, amount, credit_status, created_at FROM reward_daily_claims WHERE uid = ?1 ORDER BY pkt_date DESC LIMIT 400'
     )
     .bind(uid)
     .all<{
@@ -945,6 +953,20 @@ async function handleRewardsApiRequestInner(
   }
   const serverConfigured = Boolean(store);
 
+  // Fast-path Cloudflare Edge Cache for unauthenticated public GET /api/rewards/summary or /state
+  const isSummaryOrStateGet =
+    (subPath === 'summary' || subPath === 'state') && request.method === 'GET';
+  const hasAuthHeader = Boolean(request.headers.get('Authorization') || request.headers.get('Cookie')?.includes('boardly_guest_session'));
+  if (isSummaryOrStateGet && !hasAuthHeader && !opts.tokenVerifierOverride && !opts.dbOverride) {
+    const edgeCache = getRewardsEdgeCache();
+    if (edgeCache) {
+      const edgeHit = await edgeCache
+        .match(new Request(url.toString(), { method: 'GET' }))
+        .catch(() => undefined);
+      if (edgeHit) return new Response(edgeHit.body, edgeHit);
+    }
+  }
+
   // 3 & 4. Load D1 `reward_settings` and verify Signed-In User in parallel
   const [{ mode, config }, d1User] = await Promise.all([
     loadD1RewardsSettings(db),
@@ -956,11 +978,8 @@ async function handleRewardsApiRequestInner(
     }),
   ]);
 
-  const isSummaryOrStateGet =
-    (subPath === 'summary' || subPath === 'state') && request.method === 'GET';
-
   // Public unauthenticated `GET /api/rewards/summary` or `GET /api/rewards/state` returns schedule + current mode
-  // Safe to attach short public Cache-Control + ETag since no user balance or claims are included
+  // Safe to attach public Cache-Control + ETag + Edge Cache since no user balance or claims are included
   if (isSummaryOrStateGet && !d1User) {
     const pktToday = getPktDateString(nowMs);
     const etag = `W/"rw-pub-${mode}-${serverConfigured ? 1 : 0}-${pktToday}"`;
@@ -1012,10 +1031,19 @@ async function handleRewardsApiRequestInner(
         items: [],
       },
     };
-    return jsonResponse(stateResp, 200, {
+    const pubResp = jsonResponse(stateResp, 200, {
       ETag: etag,
-      'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
+      'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=300',
     });
+    if (!hasAuthHeader && !opts.tokenVerifierOverride && !opts.dbOverride) {
+      const edgeCache = getRewardsEdgeCache();
+      if (edgeCache) {
+        await edgeCache
+          .put(new Request(url.toString(), { method: 'GET' }), pubResp.clone())
+          .catch(() => {});
+      }
+    }
+    return pubResp;
   }
 
   if (subPath === 'wingmates' && request.method === 'GET' && !d1User) {

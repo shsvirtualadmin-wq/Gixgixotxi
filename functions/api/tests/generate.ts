@@ -9,6 +9,31 @@ const CORS_HEADERS: Record<string, string> = {
 
 const GENERATE_IP_RATE = new Map<string, { count: number; resetAt: number }>();
 const GENERATE_COUNT_CACHE = new Map<string, { total: number; expiresAt: number }>();
+let GENERATE_UNIS_CACHE: {
+  rows: Array<{ id: string; slug: string; name: string; mcq_count: number }>;
+  expiresAt: number;
+} | null = null;
+
+async function getCachedUniversitiesForGenerate(
+  db: NonNullable<Env['DB']>
+): Promise<Array<{ id: string; slug: string; name: string; mcq_count: number }>> {
+  const now = Date.now();
+  if (GENERATE_UNIS_CACHE && GENERATE_UNIS_CACHE.expiresAt > now) {
+    return GENERATE_UNIS_CACHE.rows;
+  }
+  const res = await db
+    .prepare('SELECT id, slug, name, mcq_count FROM universities LIMIT 200')
+    .all<{ id: string; slug: string; name: string; mcq_count: number }>()
+    .catch(() => ({ results: [] }));
+  const rows = (res.results || []).map((u) => ({
+    id: String(u.id || ''),
+    slug: String(u.slug || '').toLowerCase(),
+    name: String(u.name || '').toLowerCase(),
+    mcq_count: Number(u.mcq_count || 0),
+  }));
+  GENERATE_UNIS_CACHE = { rows, expiresAt: now + 10 * 60_000 };
+  return rows;
+}
 
 function checkGenerateRateLimit(request: Request, maxPerMinute = 60): boolean {
   const ip =
@@ -69,33 +94,62 @@ export async function onRequest(context: {
 
     let pool: BalancedSeedQuestion[] = [...BALANCED_MCQ_POOL];
 
-    // Query D1 `mcqs` table with indexed WHERE filters and bounded random offset
+    // Query D1 `mcqs` table using exact composite index filters (no OR full-table scan)
     if (env?.DB && typeof env.DB.prepare === 'function') {
       try {
         const whereParts: string[] = [];
         const binds: unknown[] = [];
+        let matchedUni: { id: string; slug: string; name: string; mcq_count: number } | undefined;
+
+        const hasSubjectFilter = Boolean(subject && subject !== 'All' && subject !== 'General');
+        const hasChapterFilter = Boolean(chapter && chapter !== 'All');
 
         if (university && university !== 'All') {
           const uniSlug = university.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          whereParts.push('(university_id = ? OR university_slug = ? COLLATE NOCASE)');
-          binds.push(uniSlug, uniSlug);
+          const uniLower = university.toLowerCase();
+          const allUnis = await getCachedUniversitiesForGenerate(env.DB);
+          matchedUni = allUnis.find(
+            (u) => u.id.toLowerCase() === uniSlug || u.slug === uniSlug || u.name === uniLower
+          );
+          if (matchedUni) {
+            whereParts.push('university_id = ?');
+            binds.push(matchedUni.id);
+          } else {
+            whereParts.push('university_slug = ? COLLATE NOCASE');
+            binds.push(uniSlug);
+          }
         }
-        if (subject && subject !== 'All' && subject !== 'General') {
+        if (hasSubjectFilter) {
           whereParts.push('subject = ? COLLATE NOCASE');
           binds.push(subject);
         }
-        if (chapter && chapter !== 'All') {
+        if (hasChapterFilter) {
           whereParts.push('topic = ? COLLATE NOCASE');
           binds.push(chapter);
         }
 
         const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
         const fetchLimit = Math.min(Math.max(count * 3, 15), 40);
-        const cacheKey = `${university.toLowerCase()}|${subject.toLowerCase()}|${chapter.toLowerCase()}`;
+        const cacheKey = `${matchedUni?.id || university.toLowerCase()}|${subject.toLowerCase()}|${chapter.toLowerCase()}`;
         const now = Date.now();
         let totalMatching = GENERATE_COUNT_CACHE.get(cacheKey)?.expiresAt && GENERATE_COUNT_CACHE.get(cacheKey)!.expiresAt > now
           ? GENERATE_COUNT_CACHE.get(cacheKey)!.total
           : -1;
+
+        // Reuse stored universities.mcq_count (0 extra D1 rows scanned) when only filtering by university or unfiltered
+        if (totalMatching < 0 && !hasSubjectFilter && !hasChapterFilter) {
+          if (matchedUni && matchedUni.mcq_count > 0) {
+            totalMatching = matchedUni.mcq_count;
+            GENERATE_COUNT_CACHE.set(cacheKey, { total: totalMatching, expiresAt: now + 10 * 60_000 });
+          } else if (!university || university === 'All') {
+            const allUnis = await getCachedUniversitiesForGenerate(env.DB);
+            const sumMcqs = allUnis.reduce((acc, u) => acc + u.mcq_count, 0);
+            if (sumMcqs > 0) {
+              totalMatching = sumMcqs;
+              GENERATE_COUNT_CACHE.set(cacheKey, { total: totalMatching, expiresAt: now + 10 * 60_000 });
+            }
+          }
+        }
 
         if (totalMatching < 0) {
           const cntRow = await env.DB.prepare(
@@ -105,7 +159,7 @@ export async function onRequest(context: {
             .first<{ cnt?: number }>();
           totalMatching = Number(cntRow?.cnt || 0);
           if (GENERATE_COUNT_CACHE.size >= 200) GENERATE_COUNT_CACHE.clear();
-          GENERATE_COUNT_CACHE.set(cacheKey, { total: totalMatching, expiresAt: now + 180_000 });
+          GENERATE_COUNT_CACHE.set(cacheKey, { total: totalMatching, expiresAt: now + 10 * 60_000 });
         }
 
         const maxOffset = Math.max(0, totalMatching - fetchLimit);

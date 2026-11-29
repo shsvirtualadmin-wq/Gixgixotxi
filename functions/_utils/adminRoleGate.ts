@@ -1130,28 +1130,53 @@ export async function handleSuperAdminAndExtraAdminRoutes(params: {
       let attemptsCount = 0;
       let crewsCount = 0;
       try {
-        // Prefer summing universities.mcq_count (18 rows) over scanning the full mcqs table
-        const [uniSumRow, aRow, cRow] = await Promise.all([
+        const readOrRefreshCounter = async (
+          key: string,
+          ttlMs: number,
+          fallbackSql: string
+        ): Promise<number> => {
+          const cachedRow = await db
+            .prepare('SELECT value, updated_at FROM d1_counter_cache WHERE counter_key = ?1 LIMIT 1')
+            .bind(key)
+            .first<{ value: number; updated_at: number }>()
+            .catch(() => null);
+          if (cachedRow && now - Number(cachedRow.updated_at || 0) < ttlMs) {
+            return Number(cachedRow.value || 0);
+          }
+          const fresh = await db
+            .prepare(fallbackSql)
+            .first<{ cnt: number }>()
+            .catch(() => null);
+          const val = Number(fresh?.cnt || 0);
+          await db
+            .prepare(
+              'INSERT INTO d1_counter_cache (counter_key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(counter_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+            )
+            .bind(key, val, now)
+            .run()
+            .catch(() => {});
+          return val;
+        };
+
+        const COUNTER_TTL_MS = 15 * 60_000;
+        const [uniSumRow, aCnt, cCnt] = await Promise.all([
           db
             .prepare('SELECT COALESCE(SUM(mcq_count), 0) AS cnt FROM universities')
             .first<{ cnt: number }>()
             .catch(() => null),
-          db
-            .prepare('SELECT COUNT(*) as cnt FROM test_attempts')
-            .first<{ cnt: number }>()
-            .catch(() => null),
-          db.prepare('SELECT COUNT(*) as cnt FROM crews').first<{ cnt: number }>().catch(() => null),
+          readOrRefreshCounter('admin_test_attempts_total', COUNTER_TTL_MS, 'SELECT COUNT(*) AS cnt FROM test_attempts'),
+          readOrRefreshCounter('admin_crews_total', COUNTER_TTL_MS, 'SELECT COUNT(*) AS cnt FROM crews'),
         ]);
         questionsCount = Number(uniSumRow?.cnt || 0);
         if (questionsCount === 0) {
-          const qRow = await db
-            .prepare('SELECT COUNT(*) as cnt FROM mcqs')
-            .first<{ cnt: number }>()
-            .catch(() => null);
-          questionsCount = Number(qRow?.cnt || 0);
+          questionsCount = await readOrRefreshCounter(
+            'admin_mcqs_total',
+            COUNTER_TTL_MS,
+            'SELECT COUNT(*) AS cnt FROM mcqs'
+          );
         }
-        attemptsCount = Number(aRow?.cnt || 0);
-        crewsCount = Number(cRow?.cnt || 0);
+        attemptsCount = aCnt;
+        crewsCount = cCnt;
       } catch {
         // Non-fatal
       }
