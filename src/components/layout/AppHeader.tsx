@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useTheme } from '@/hooks/useTheme';
@@ -30,11 +30,15 @@ import { PlanBadge } from './PlanBadge';
  */
 export const AppHeader: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { authStatus } = useAuth();
   const { user, profile } = useUserProfile();
   const { isDark, toggle: toggleTheme } = useTheme();
   const { equipped } = useWallet();
   const unreadNotifications = useUnreadNotificationsCount();
+  const isNotificationsActive =
+    location.pathname === '/dashboard/notifications' ||
+    location.pathname === '/notifications';
 
   const uid = user?.uid || profile?.uid || '';
 
@@ -147,7 +151,8 @@ export const AppHeader: React.FC = () => {
 
         <button
           type="button"
-          className="bah-rb"
+          className={`bah-rb${isNotificationsActive ? ' bah-rb--on' : ''}`}
+          aria-current={isNotificationsActive ? 'page' : undefined}
           aria-label={
             unreadNotifications > 0
               ? `Notifications (${unreadNotifications} unread)`
@@ -158,7 +163,7 @@ export const AppHeader: React.FC = () => {
           <DashboardIcon
             name="bell"
             size={20}
-            className={unreadNotifications > 0 ? 'bah-bell-ring' : ''}
+            className={unreadNotifications > 0 && !isNotificationsActive ? 'bah-bell-ring' : ''}
           />
           {unreadNotifications > 0 && <i className="bah-bd" aria-hidden="true" />}
         </button>

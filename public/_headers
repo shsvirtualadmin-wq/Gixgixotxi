@@ -34,6 +34,30 @@
   Expires: 0
   Vary: User-Agent
 
+/dashboard/*
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/notifications
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/messages/*
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/crew/*
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache

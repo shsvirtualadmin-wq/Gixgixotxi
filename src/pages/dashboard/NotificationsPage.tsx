@@ -1,29 +1,9 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  CheckCheck,
-  RefreshCw,
-  Megaphone,
-  UserPlus,
-  FileText,
-  Sparkles,
-  Inbox,
-  Pin,
-  ChevronDown,
-  ChevronUp,
-  AlertCircle,
-  Coins,
-  Award,
-  ShieldCheck,
-  MessageSquare,
-} from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { BoardlyAvatar, resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { KobanIcon } from '@/components/koban/KobanIcon';
 import {
   getPublicProfiles,
   getCachedPublicProfile,
@@ -67,7 +47,7 @@ import {
 } from '@/utils/notificationGrouping';
 
 type FilterType = NotificationFilterTab;
-type DateGroupKey = 'Today' | 'Yesterday' | 'This week' | 'Earlier';
+type DateGroupKey = 'Today' | 'Yesterday' | 'Earlier';
 type DisplayCategory = NotificationDisplayCategory;
 
 const INITIAL_VISIBLE_COUNT = 20;
@@ -92,7 +72,7 @@ function isPinnedNotification(notif: AppNotification): boolean {
 
 /**
  * Groups notifications strictly by their real createdAt timestamp in Pakistan Standard Time (Asia/Karachi):
- * Today, Yesterday, This week, and Earlier.
+ * Today, Yesterday, and Earlier.
  */
 function resolveDateGroup(notif: AppNotification): DateGroupKey {
   const { ms } = resolveCreatedAtMs(notif);
@@ -102,9 +82,6 @@ function resolveDateGroup(notif: AppNotification): DateGroupKey {
   const baseGroup = getPktDateGroupLabel(ms, nowMs);
   if (baseGroup === 'Today' || baseGroup === 'Yesterday') {
     return baseGroup;
-  }
-  if (nowMs - ms <= 7 * 86_400_000) {
-    return 'This week';
   }
   return 'Earlier';
 }
@@ -172,7 +149,7 @@ function resolveDirectActorUid(notif: AppNotification): string {
     notif.authorId ||
     notif.actorId ||
     notif.followerId ||
-    (notif as any).authorUid ||
+    (notif as { authorUid?: string }).authorUid ||
     '';
 
   if (!uid && notif.id.startsWith('follow_')) {
@@ -262,11 +239,8 @@ function stripFormattingAndLinks(raw: string, preserveNewlines = false): string 
 }
 
 /**
- * Formats the notification heading and body preview so that:
- * 1. "Congratulations undefined!" is fixed.
- * 2. Raw markdown (*IMPORTANT*) and raw links are stripped from the preview.
- * 3. Repeated titles (e.g. "IMPORTANT" as the heading and "IMPORTANT Russian Open Doors Scholarship..." below it)
- *    are deduplicated into a single clean heading + body preview.
+ * Formats the notification heading and body preview cleanly, stripping markdown/URLs
+ * and deduplicating repeated title prefixes.
  */
 function formatHeadingAndPreview(notif: AppNotification): {
   heading: string;
@@ -285,7 +259,6 @@ function formatHeadingAndPreview(notif: AppNotification): {
     preview = '';
   }
 
-  // Check if heading is of the form "Author posted: <PostTitle>" or just "<PostTitle>"
   const postedMatch = heading.match(/^(.+?\s+posted:\s*)(.+)$/i);
   const authorPrefix = postedMatch ? postedMatch[1] : '';
   const coreTitle = (postedMatch ? postedMatch[2] : heading).trim();
@@ -297,9 +270,10 @@ function formatHeadingAndPreview(notif: AppNotification): {
     if (prefixRegex.test(preview)) {
       const remainder = preview.replace(prefixRegex, '').trim();
 
-      // If coreTitle was just a 1-word label like "IMPORTANT" or "URGENT", promote the first phrase of remainder into the heading
       if (coreTitle.split(/\s+/).length <= 1 && remainder.length > 0) {
-        const firstSentenceMatch = remainder.match(/^([^.!?\n]{8,72})(?:[.!?]\s+|\s+-\s+|\s+—\s+|$)(.*)$/);
+        const firstSentenceMatch = remainder.match(
+          /^([^.!?\n]{8,72})(?:[.!?]\s+|\s+-\s+|\s+—\s+|$)(.*)$/
+        );
         if (firstSentenceMatch) {
           heading = `${authorPrefix}${coreTitle}: ${firstSentenceMatch[1].trim()}`;
           preview = (firstSentenceMatch[2] || '').trim();
@@ -316,7 +290,6 @@ function formatHeadingAndPreview(notif: AppNotification): {
     }
   }
 
-  // Final check: if preview is identical to heading (case-insensitive), clear redundant preview
   if (
     preview &&
     (preview.toLowerCase() === heading.toLowerCase() ||
@@ -328,11 +301,57 @@ function formatHeadingAndPreview(notif: AppNotification): {
   return { heading, preview, expandedBody };
 }
 
+function TypeBadgeIcon({ category }: { category: DisplayCategory }) {
+  if (category === 'announcement') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 11v3l12 5V6zM15 9a3 3 0 0 1 0 6" />
+      </svg>
+    );
+  }
+  if (category === 'reward') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9h16v4H4zM6 13v8h12v-8M12 9v12M12 9c-3 0-4-4-1-4 2 0 1 4 1 4zm0 0c3 0 4-4 1-4-2 0-1 4-1 4z" />
+      </svg>
+    );
+  }
+  if (category === 'crew') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="9" cy="8" r="3" />
+        <path d="M3 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6M21 20a5 5 0 0 0-4-4.9" />
+      </svg>
+    );
+  }
+  if (category === 'follower') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="9" cy="8" r="3.2" />
+        <path d="M3 20a6 6 0 0 1 12 0M19 8v6M16 11h6" />
+      </svg>
+    );
+  }
+  if (category === 'post') {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 3h9l3 3v15H6zM9 11h6M9 15h6" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2" />
+    </svg>
+  );
+}
+
 export function NotificationsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { openProfile } = useProfileModal();
-  const { t, formatNumber, resolvedLanguage } = useLanguage();
+  const { t, formatNumber } = useLanguage();
 
   const [filter, setFilter] = useState<FilterType>('all');
   const [storeSnapshot, setStoreSnapshot] = useState(() =>
@@ -520,14 +539,16 @@ export function NotificationsPage() {
                   postAuthorCache.set(postId, emptyMeta);
                   return emptyMeta;
                 }
+                const postRecord = post as unknown as Record<string, unknown>;
                 const meta: CachedPostAuthorMeta = {
                   authorUid: post.authorUid || null,
                   authorName: post.authorName || undefined,
-                  authorEquippedAvatar: (post as any).authorEquippedAvatar || null,
+                  authorEquippedAvatar:
+                    (postRecord.authorEquippedAvatar as string | null) || null,
                   authorAvatar: post.authorAvatar || null,
                   authorPhotoURL: null,
-                  authorFrame: (post as any).authorFrame || null,
-                  authorRole: (post as any).authorRole || undefined,
+                  authorFrame: (postRecord.authorFrame as string | null) || null,
+                  authorRole: (postRecord.authorRole as string | undefined) || undefined,
                 };
                 postAuthorCache.set(postId, meta);
                 return meta;
@@ -626,19 +647,18 @@ export function NotificationsPage() {
     handleLoadMore,
   ]);
 
-  // Group displayed notifications into Today, Yesterday, This week, and Earlier in local time
+  // Group displayed notifications into Today, Yesterday, and Earlier
   const groupedNotifications = useMemo(() => {
     const groups: Record<DateGroupKey, AppNotification[]> = {
       Today: [],
       Yesterday: [],
-      'This week': [],
       Earlier: [],
     };
     for (const item of displayedNotifications) {
       const groupKey = resolveDateGroup(item);
       groups[groupKey].push(item);
     }
-    const order: DateGroupKey[] = ['Today', 'Yesterday', 'This week', 'Earlier'];
+    const order: DateGroupKey[] = ['Today', 'Yesterday', 'Earlier'];
     return order
       .filter((key) => groups[key].length > 0)
       .map((key) => ({
@@ -803,178 +823,114 @@ export function NotificationsPage() {
 
   const isLoading = storeSnapshot.loading && !storeSnapshot.initialized;
 
-  const tabButtonRefs = useRef<Record<FilterType, HTMLButtonElement | null>>({
-    all: null,
-    following: null,
-    announcements: null,
-    rewards: null,
-    system: null,
-  });
-  const [sliderRect, setSliderRect] = useState<{ left: number; width: number }>({
-    left: 4,
-    width: 0,
-  });
-
-  const [segStretching, setSegStretching] = useState(false);
-  const triggerSegStretch = useCallback(() => {
-    setSegStretching(false);
-    if (typeof window !== 'undefined') {
-      window.requestAnimationFrame(() => {
-        setSegStretching(true);
-        window.setTimeout(() => setSegStretching(false), 475);
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    const updateSlider = () => {
-      const activeBtn = tabButtonRefs.current[filter];
-      if (activeBtn) {
-        setSliderRect({
-          left: activeBtn.offsetLeft,
-          width: activeBtn.offsetWidth,
-        });
-      }
-    };
-    updateSlider();
-    window.addEventListener('resize', updateSlider);
-    return () => window.removeEventListener('resize', updateSlider);
-  }, [
-    filter,
-    counts.all,
-    counts.following,
-    counts.announcements,
-    counts.rewards,
-    counts.system,
-    resolvedLanguage,
-  ]);
-
   const dateGroupLabels: Record<DateGroupKey, string> = {
     Today: t('notifications.groupToday'),
     Yesterday: t('notifications.groupYesterday'),
-    'This week': t('notifications.groupThisWeek'),
     Earlier: t('notifications.groupEarlier'),
   };
 
+  const filterChips = [
+    { id: 'all', label: t('common.all'), count: counts.all },
+    { id: 'following', label: t('notifications.tabFollowing'), count: counts.following },
+    { id: 'announcements', label: t('notifications.tabAnnouncements'), count: counts.announcements },
+    { id: 'rewards', label: t('nav.rewards'), count: counts.rewards },
+    { id: 'system', label: t('notifications.tagSystem'), count: counts.system },
+  ] as const;
+
+  const getTagLabel = (category: DisplayCategory): string => {
+    switch (category) {
+      case 'post':
+        return t('notifications.tagPost');
+      case 'follower':
+        return t('notifications.tagFollower');
+      case 'announcement':
+        return 'Announcement';
+      case 'reward':
+        return t('notifications.tagReward');
+      case 'crew':
+        return t('notifications.tagCrew');
+      case 'system':
+      default:
+        return t('notifications.tagSystem');
+    }
+  };
+
+  let runningIndex = 0;
+
   return (
-    <div data-student-page="notifications" className="notif-page page-slide-right">
-      {/* Header & Action Row */}
-      <header className="notif-header">
-        <div className="notif-heading-group">
-          <span className="notif-kicker">{t('notifications.kicker')}</span>
-          <div className="notif-page-title-row">
-            <h1 className="notif-page-title">{t('notifications.title')}</h1>
-            {unreadCount > 0 && (
-              <span className="rs-chip rs-chip--red tabular-nums ltr-nums">
-                {t('notifications.unreadCount', { count: formatNumber(unreadCount) })}
-              </span>
-            )}
-          </div>
-          <p className="notif-subtitle">
-            {t('notifications.subtitle')}
-          </p>
+    <div data-student-page="notifications" className="ntf-root">
+      <div className="ntf-wrap">
+        {/* Title Row */}
+        <div className="ntf-ttl">
+          <h1 className="ntf-d">{t('notifications.title')}</h1>
         </div>
 
-        <div className="notif-actions-row">
+        {/* Unread Pill + Mark All Read + Refresh */}
+        <div className="ntf-ac">
+          {unreadCount > 0 && (
+            <span className="ntf-un ltr-nums">
+              {t('notifications.unreadCount', { count: formatNumber(unreadCount) })}
+            </span>
+          )}
+          <span className="ntf-sp" aria-hidden="true" />
           <button
             type="button"
+            className="ntf-pb ntf-go"
             onClick={handleMarkAllRead}
             disabled={unreadCount === 0 || isLoading}
-            className="rs-glass-btn inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-bold"
           >
-            <CheckCheck className="w-4 h-4 shrink-0" strokeWidth={2} />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12l5 5L17 7M12 16l1 1L22 7" />
+            </svg>
             <span>{t('notifications.markAllRead')}</span>
           </button>
-
           <button
             type="button"
+            className={`ntf-rb${refreshing ? ' ntf-spin' : ''}`}
             onClick={handleRefresh}
             disabled={refreshing || isLoading}
-            className="rs-glass-btn w-[44px] h-[44px] min-w-[44px] min-h-[44px] inline-flex items-center justify-center shrink-0"
             aria-label={t('notifications.refresh')}
             title={t('notifications.refresh')}
           >
-            <RefreshCw
-              className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
-              strokeWidth={2}
-            />
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5" />
+            </svg>
           </button>
         </div>
-      </header>
 
-      {/* Filter Tabs Row (Segmented Tab Bar with Sliding Red Glass Pill) */}
-      <div className="rs-seg-scroll">
-        <div className="rs-seg-track" role="tablist" aria-label={t('notifications.filtersAria')}>
-          {sliderRect.width > 0 && (
-            <span
-              className="rs-seg-slider !bg-transparent !shadow-none"
-              aria-hidden="true"
-              style={{
-                width: `${sliderRect.width}px`,
-                transform: `translate3d(${sliderRect.left}px, 0, 0)`,
-              }}
-            >
-              <span
-                className={`block w-full h-full rounded-full ios-seg-thumb-inner ${
-                  segStretching ? 'is-stretching' : ''
-                }`}
-              />
-            </span>
-          )}
-          {(
-            [
-              { id: 'all', label: t('common.all'), count: counts.all },
-              { id: 'following', label: t('notifications.tabFollowing'), count: counts.following },
-              { id: 'announcements', label: t('notifications.tabAnnouncements'), count: counts.announcements },
-              { id: 'rewards', label: t('nav.rewards'), count: counts.rewards },
-              { id: 'system', label: t('notifications.tagSystem'), count: counts.system },
-            ] as const
-          ).map((tab) => {
+        {/* Horizontally Scrollable Filter Chips */}
+        <div className="ntf-ch" role="tablist" aria-label={t('notifications.filtersAria')}>
+          {filterChips.map((tab) => {
             const active = filter === tab.id;
             return (
               <button
                 key={tab.id}
-                ref={(el) => {
-                  tabButtonRefs.current[tab.id] = el;
-                }}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                className={`ntf-cp${active ? ' ntf-on' : ''}`}
                 onClick={() => {
-                  if (filter !== tab.id) triggerSegStretch();
                   setFilter(tab.id);
                   setVisibleCount(INITIAL_VISIBLE_COUNT);
                 }}
-                className={`rs-seg-tab ${active ? 'rs-seg-tab--active' : ''}`}
               >
                 <span>{tab.label}</span>
-                <span className="rs-seg-badge ltr-nums">{formatNumber(tab.count)}</span>
+                <em className="ltr-nums">{formatNumber(tab.count)}</em>
               </button>
             );
           })}
         </div>
-      </div>
 
-      {/* Main Notification Stage */}
-      <div className="notif-stage">
         {/* Error state with Retry */}
         {error && !isLoading && (
-          <div className="notif-state-card" role="alert">
-            <div className="notif-icon-circle notif-icon-circle--announcement">
-              <AlertCircle className="w-5 h-5" strokeWidth={1.75} />
-            </div>
-            <h2 className="notif-state-title">{t('common.somethingWentWrong')}</h2>
-            <p className="notif-state-desc">{error}</p>
+          <div className="ntf-err" role="alert">
+            <p>{error}</p>
             <button
               type="button"
+              className="ntf-pb"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="rs-glass-btn inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-xs font-bold"
             >
-              <RefreshCw
-                className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
-                strokeWidth={1.75}
-              />
               <span>{t('common.retry')}</span>
             </button>
           </div>
@@ -982,85 +938,54 @@ export function NotificationsPage() {
 
         {/* Loading skeleton cards */}
         {isLoading ? (
-          <ul className="notif-list" aria-busy="true" aria-label={t('notifications.loadingAria')}>
-            {[1, 2, 3, 4].map((n) => (
-              <li key={n} className="notif-list-item">
-                <div className="notif-glass-card notif-glass-card--read animate-pulse pointer-events-none">
-                  <div className="notif-icon-circle" />
-                  <div className="notif-card-body">
-                    <div className="notif-card-top-row">
-                      <div className="h-3.5 w-24 rounded-full bg-current opacity-15" />
-                      <div className="h-3 w-10 rounded-full bg-current opacity-15" />
-                    </div>
-                    <div className="h-4 w-3/4 rounded-full bg-current opacity-20 mt-1" />
-                    <div className="h-3 w-full rounded-full bg-current opacity-10 mt-1" />
+          <div className="ntf-list" aria-busy="true" aria-label={t('notifications.loadingAria')}>
+            {[0, 1, 2, 3].map((n) => (
+              <div key={n} className="ntf-card ntf-skel">
+                <div className="ntf-av ntf-skel-av" />
+                <div className="ntf-bd">
+                  <div className="ntf-tp">
+                    <span className="ntf-skel-bar ntf-skel-sm" />
+                    <span className="ntf-skel-bar ntf-skel-xs" />
                   </div>
+                  <div className="ntf-skel-bar ntf-skel-lg" />
+                  <div className="ntf-skel-bar ntf-skel-md" />
                 </div>
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         ) : filteredNotifications.length === 0 ? (
-          /* Empty state */
-          <div className="notif-state-card">
-            <div className="notif-icon-circle">
-              <Inbox className="w-5 h-5" strokeWidth={1.75} />
-            </div>
-            <h2 className="notif-state-title">{t('notifications.emptyTitle')}</h2>
-            <p className="notif-state-desc">
-              {filter === 'following'
-                ? t('notifications.emptyFollowing')
-                : filter === 'announcements'
-                ? t('notifications.emptyAnnouncements')
-                : filter === 'rewards'
-                ? t('notifications.emptyRewards')
-                : filter === 'system'
-                ? t('notifications.emptySystem')
-                : t('notifications.emptyAll')}
-            </p>
+          <div className="ntf-em">
+            {filter === 'all'
+              ? 'You’re all caught up.'
+              : filter === 'following'
+              ? t('notifications.emptyFollowing')
+              : filter === 'announcements'
+              ? t('notifications.emptyAnnouncements')
+              : filter === 'rewards'
+              ? t('notifications.emptyRewards')
+              : t('notifications.emptySystem')}
           </div>
         ) : (
-          /* Date-Grouped Semantic Notification Lists */
           <>
             {groupedNotifications.map((group) => (
-              <section
-                key={group.label}
-                className="notif-group"
-                aria-label={dateGroupLabels[group.label]}
-              >
-                <h2 className="notif-group-header">{dateGroupLabels[group.label]}</h2>
-
-                <ul className="notif-list stagger-list">
+              <section key={group.label} aria-label={dateGroupLabels[group.label]}>
+                <div className="ntf-gl">{dateGroupLabels[group.label]}</div>
+                <div className="ntf-list">
                   {group.items.map((notif) => {
+                    const idx = runningIndex++;
                     const category = resolveDisplayCategory(notif);
                     const isAnnouncement = category === 'announcement';
-                    const isPinned = isPinnedNotification(notif);
                     const isExpanded =
                       isAnnouncement && expandedAnnouncementIds.has(notif.id);
                     const { heading, preview, expandedBody } =
                       formatHeadingAndPreview(notif);
-                    const directActorUid = resolveDirectActorUid(notif);
-                    const directActorProfile = directActorUid
-                      ? actorProfilesByUid.get(directActorUid) || getCachedPublicProfile(directActorUid)
-                      : null;
-                    const actorProBadge = directActorProfile?.proBadge || null;
-                    const actorPlusBadge =
-                      typeof directActorProfile?.plusBadge === 'number'
-                        ? directActorProfile.plusBadge
-                        : null;
 
-                    const renderLeftAvatarOrIcon = () => {
-                      if (category === 'announcement') {
-                        return (
-                          <div className="notif-icon-circle notif-icon-circle--announcement">
-                            <Megaphone className="w-5 h-5" strokeWidth={1.75} />
-                          </div>
-                        );
-                      }
-
+                    const renderAvatar = () => {
                       if (category === 'follower' || category === 'post') {
                         const actorUid = resolveDirectActorUid(notif);
                         const actorProfile = actorUid
-                          ? actorProfilesByUid.get(actorUid) || getCachedPublicProfile(actorUid)
+                          ? actorProfilesByUid.get(actorUid) ||
+                            getCachedPublicProfile(actorUid)
                           : null;
                         const postId = extractPostIdFromNotification(notif);
                         const postMeta = postId ? postAuthorCache.get(postId) : undefined;
@@ -1072,9 +997,8 @@ export function NotificationsPage() {
                           notif.authorName ||
                           extractedName ||
                           heading ||
-                          'Student';
+                          'B';
 
-                        // Prefer live profile avatar/frame; only fall back to post/notification values if live profile has none
                         const resolvedEquippedAvatar =
                           resolveCosmeticItemId(actorProfile?.equipped?.avatar, 'avatar') ||
                           resolveCosmeticItemId(actorProfile?.equippedAvatar, 'avatar') ||
@@ -1104,220 +1028,112 @@ export function NotificationsPage() {
                               SUPER_ADMIN_NAME.toLowerCase()
                         );
 
+                        const initial = (
+                          resolvedActorName.replace(/^@/, '').trim()[0] || 'B'
+                        ).toUpperCase();
+
                         return (
-                          <div className="notif-icon-circle notif-icon-circle--avatar">
-                            <BoardlyAvatar
-                              uid={actorUid || postMeta?.authorUid || notif.authorId || notif.actorId || notif.followerId || notif.id}
-                              equippedAvatar={resolvedEquippedAvatar}
-                              frame={resolvedFrame}
-                              name={resolvedActorName}
-                              isSuperAdmin={isActorSuperAdmin}
-                              size={46}
-                            />
-                            {category === 'follower' ? (
-                              <span
-                                className="notif-avatar-corner-badge notif-avatar-corner-badge--follower"
-                                aria-hidden="true"
-                              >
-                                <UserPlus className="w-2.5 h-2.5" strokeWidth={2} />
+                          <div
+                            className={`ntf-av${resolvedEquippedAvatar ? ' ntf-av--img' : ''}`}
+                          >
+                            {resolvedEquippedAvatar ? (
+                              <span className="ntf-av-clip">
+                                <BoardlyAvatar
+                                  uid={
+                                    actorUid ||
+                                    postMeta?.authorUid ||
+                                    notif.authorId ||
+                                    notif.actorId ||
+                                    notif.followerId ||
+                                    notif.id
+                                  }
+                                  equippedAvatar={resolvedEquippedAvatar}
+                                  frame={resolvedFrame}
+                                  name={resolvedActorName}
+                                  isSuperAdmin={isActorSuperAdmin}
+                                  preferExplicitProps
+                                  size={48}
+                                />
                               </span>
                             ) : (
-                              <span
-                                className="notif-avatar-corner-badge notif-avatar-corner-badge--post"
-                                aria-hidden="true"
-                              >
-                                <FileText className="w-2.5 h-2.5" strokeWidth={2} />
-                              </span>
+                              <span aria-hidden="true">{initial}</span>
                             )}
+                            <span className="ntf-tb" aria-hidden="true">
+                              <TypeBadgeIcon category={category} />
+                            </span>
                           </div>
                         );
                       }
 
-                      if (category === 'reward') {
-                        return (
-                          <div className="notif-icon-circle notif-icon-circle--reward">
-                            <KobanIcon size={20} decorative />
-                          </div>
-                        );
-                      }
+                      const variantClass =
+                        category === 'announcement'
+                          ? ' ntf-av--a'
+                          : category === 'reward' || category === 'crew'
+                          ? ' ntf-av--g'
+                          : ' ntf-av--s';
+                      const letter =
+                        category === 'announcement'
+                          ? 'B'
+                          : category === 'reward'
+                          ? 'K'
+                          : category === 'crew'
+                          ? 'C'
+                          : 'S';
 
-                      if (category === 'crew') {
-                        return (
-                          <div className="notif-icon-circle notif-icon-circle--crew">
-                            <Award className="w-5 h-5" strokeWidth={1.75} />
-                          </div>
-                        );
-                      }
-
-                      // System or Direct Message
-                      const isMsg =
-                        notif.type === 'new_message' ||
-                        heading.toLowerCase().includes('message');
                       return (
-                        <div className="notif-icon-circle notif-icon-circle--system">
-                          {isMsg ? (
-                            <MessageSquare className="w-5 h-5" strokeWidth={1.75} />
-                          ) : (
-                            <ShieldCheck className="w-5 h-5" strokeWidth={1.75} />
-                          )}
+                        <div className={`ntf-av${variantClass}`}>
+                          <span aria-hidden="true">{letter}</span>
+                          <span className="ntf-tb" aria-hidden="true">
+                            <TypeBadgeIcon category={category} />
+                          </span>
                         </div>
                       );
                     };
 
-                    const renderTypeTag = () => {
-                      if (category === 'announcement') {
-                        return (
-                          <span className="rs-chip rs-chip--red inline-flex items-center gap-1">
-                            <ShieldCheck className="w-2.5 h-2.5" strokeWidth={2.25} />
-                            {t('notifications.boardlyTeam')}
-                          </span>
-                        );
-                      }
-                      if (category === 'follower') {
-                        return (
-                          <span className="rs-chip rs-chip--green">
-                            <UserPlus className="w-2.5 h-2.5" strokeWidth={2} />
-                            {t('notifications.tagFollower')}
-                          </span>
-                        );
-                      }
-                      if (category === 'post') {
-                        return (
-                          <span className="rs-chip">
-                            <FileText className="w-2.5 h-2.5" strokeWidth={2} />
-                            {t('notifications.tagPost')}
-                          </span>
-                        );
-                      }
-                      if (category === 'reward') {
-                        return (
-                          <span className="rs-chip rs-chip--gold">
-                            <KobanIcon size={11} decorative />
-                            {t('notifications.tagReward')}
-                          </span>
-                        );
-                      }
-                      if (category === 'crew') {
-                        return (
-                          <span className="rs-chip rs-chip--gold">
-                            <Award className="w-2.5 h-2.5" strokeWidth={2} />
-                            {t('notifications.tagCrew')}
-                          </span>
-                        );
-                      }
-                      return (
-                        <span className="rs-chip">
-                          <Sparkles className="w-2.5 h-2.5" strokeWidth={2} />
-                          {t('notifications.tagSystem')}
-                        </span>
-                      );
-                    };
+                    const bodyText = isExpanded ? expandedBody : preview;
 
                     return (
-                      <li key={notif.id} className="notif-list-item">
-                        <button
-                          type="button"
-                          onClick={() => handleNotificationTap(notif)}
-                          onTouchStart={(e) => handleTouchStart(notif.id, e)}
-                          onTouchEnd={(e) => handleTouchEnd(notif, e)}
-                          aria-expanded={isAnnouncement ? isExpanded : undefined}
-                          className={`notif-glass-card ${
-                            notif.read
-                              ? 'notif-glass-card--read'
-                              : 'notif-glass-card--unread'
-                          }`}
-                        >
-                          {/* Left Column: 46px Round Avatar or Category Icon */}
-                          {renderLeftAvatarOrIcon()}
+                      <button
+                        key={notif.id}
+                        type="button"
+                        onClick={() => handleNotificationTap(notif)}
+                        onTouchStart={(e) => handleTouchStart(notif.id, e)}
+                        onTouchEnd={(e) => handleTouchEnd(notif, e)}
+                        aria-expanded={isAnnouncement ? isExpanded : undefined}
+                        className={`ntf-card${notif.read ? ' ntf-rd' : ''}`}
+                        style={{ '--i': Math.min(idx, 12) } as React.CSSProperties}
+                      >
+                        {renderAvatar()}
 
-                          {/* Right Content Column: Top row (Chips + Time), Bold 16px Title, Muted 14px Description */}
-                          <div className="notif-card-body">
-                            <div className="notif-card-top-row">
-                              <div className="notif-tags-row">
-                                {isPinned && (
-                                  <span className="rs-chip rs-chip--gold">
-                                    <Pin className="w-2.5 h-2.5" strokeWidth={2} />
-                                    {t('notifications.tagPinned')}
-                                  </span>
-                                )}
-                                {renderTypeTag()}
-                              </div>
-
-                              <div className="notif-card-meta">
-                                <span className="notif-time ltr-nums">
-                                  {formatNotificationTime(notif.createdAt)}
-                                </span>
-                                <span
-                                  className={`notif-unread-dot ${
-                                    notif.read ? 'notif-unread-dot--read' : ''
-                                  }`}
-                                  aria-label={notif.read ? t('notifications.read') : t('notifications.unread')}
-                                />
-                              </div>
-                            </div>
-
-                            <h3 className="notif-card-title flex items-center gap-1.5 flex-wrap">
-                              <span>{heading}</span>
-                              {typeof actorPlusBadge === 'number' ? (
-                                <PlusBadge id={actorPlusBadge} size="sm" listMode />
-                              ) : actorProBadge ? (
-                                <ProBadge design={actorProBadge} size="sm" listMode />
-                              ) : null}
-                            </h3>
-
-                            {(isExpanded ? expandedBody : preview) && (
-                              <p
-                                className={`notif-card-message ${
-                                  isExpanded ? 'notif-card-message--expanded' : ''
-                                }`}
-                              >
-                                {isExpanded ? expandedBody : preview}
-                              </p>
-                            )}
-
-                            {isAnnouncement && (
-                              <div className="notif-inline-meta">
-                                <span className="inline-flex items-center gap-1">
-                                  {isExpanded ? (
-                                    <>
-                                      <ShieldCheck className="w-3.5 h-3.5 text-[#D71921]" strokeWidth={2} />
-                                      <span>{t('notifications.boardlyTeam')}</span>
-                                    </>
-                                  ) : (
-                                    t('notifications.tapToReadAnnouncement')
-                                  )}
-                                </span>
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--rs-muted)]">
-                                  {isExpanded ? (
-                                    <>
-                                      <span>{t('common.showLess')}</span>
-                                      <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                    </>
-                                  ) : (
-                                    <>
-                                      <span>{t('notifications.expand')}</span>
-                                      <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
-                                    </>
-                                  )}
-                                </span>
-                              </div>
-                            )}
+                        <div className="ntf-bd">
+                          <div className="ntf-tp">
+                            <span className="ntf-tg">{getTagLabel(category)}</span>
+                            <span className="ntf-tm ltr-nums">
+                              {formatNotificationTime(notif.createdAt)}
+                            </span>
+                            <b
+                              className="ntf-dt"
+                              aria-label={
+                                notif.read
+                                  ? t('notifications.read')
+                                  : t('notifications.unread')
+                              }
+                            />
                           </div>
-                        </button>
-                      </li>
+                          <h3>{heading}</h3>
+                          {bodyText && (
+                            <p className={isExpanded ? 'ntf-exp' : undefined}>{bodyText}</p>
+                          )}
+                        </div>
+                      </button>
                     );
                   })}
-                </ul>
+                </div>
               </section>
             ))}
 
-            {/* Infinite scroll sentinel & subtle loading indicator */}
             {canLoadMore && (
-              <div
-                ref={sentinelRef}
-                className="flex justify-center pt-2 pb-4 min-h-[36px]"
-                aria-live="polite"
-              >
+              <div ref={sentinelRef} className="ntf-more" aria-live="polite">
                 {loadingMore && <ButtonLineLoader label={t('common.loadingMore')} />}
               </div>
             )}

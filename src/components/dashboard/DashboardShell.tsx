@@ -97,6 +97,9 @@ export function DashboardShell() {
     location.pathname.startsWith('/dashboard/crew/') ||
     location.pathname === '/crew/my' ||
     location.pathname === '/crew/dashboard';
+  const isNotificationsRoute =
+    location.pathname === '/dashboard/notifications' ||
+    location.pathname === '/notifications';
   const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
 
   useEffect(() => {
@@ -245,7 +248,8 @@ export function DashboardShell() {
         isStreakRoute ||
         isOverviewRoute ||
         isMessagesRoute ||
-        isCrewRoute
+        isCrewRoute ||
+        isNotificationsRoute
           ? 'max-w-none p-0'
           : isProfileRoute
           ? 'max-w-none px-0 pt-0'

@@ -13,7 +13,6 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
-import { useUnreadNotificationsCount } from '@/hooks/useUnreadNotificationsCount';
 import { CommonsReportModal } from '@/components/commons/CommonsReportModal';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { AdSlot } from '@/components/AdSlot';
@@ -161,7 +160,6 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   const { isAdmin, isGuest } = useAuth();
   const { requireAuth } = useAuthGate();
   const { openProfile } = useProfileModal();
-  const unreadNotifCount = useUnreadNotificationsCount();
   const location = useLocation();
   const navigate = useNavigate();
   const { subject: routeSubject } = useParams<{ subject?: string }>();
@@ -1209,30 +1207,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             <h1 className="cm-d">Commons</h1>
           </div>
 
-          {/* Bell button: keeps exact existing /dashboard/notifications routing */}
-          <Link
-            to="/dashboard/notifications"
-            className="cm-rb cm-hb"
-            aria-label={
-              unreadNotifCount > 0
-                ? `Notifications (${unreadNotifCount} unread)`
-                : 'Notifications'
-            }
-            title="Notifications"
-          >
-            <CommonsIcon name="bell" size={20} />
-            {unreadNotifCount > 0 && (
-              <span className="cm-bg">
-                {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
-              </span>
-            )}
-          </Link>
-
           {/* More (…) dropdown */}
-          <div ref={moreMenuRef} style={{ position: 'relative' }}>
+          <div ref={moreMenuRef} className="cm-more-wrap">
             <button
               type="button"
-              className="cm-rb cm-hb"
+              className="cm-rb cm-more-btn"
               aria-label="More options"
               aria-expanded={moreMenuOpen}
               onClick={() => setMoreMenuOpen((v) => !v)}
@@ -1246,7 +1225,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 role="menuitem"
                 onClick={() => setMoreMenuOpen(false)}
               >
-                <CommonsIcon name="book" size={18} />
+                <CommonsIcon name="book" size={20} />
                 <span>Library</span>
               </Link>
 
@@ -1256,7 +1235,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                   role="menuitem"
                   onClick={() => setMoreMenuOpen(false)}
                 >
-                  <CommonsIcon name="shield" size={18} />
+                  <CommonsIcon name="shield" size={20} />
                   <span>Moderation</span>
                 </Link>
               )}
@@ -1266,22 +1245,9 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 role="menuitem"
                 onClick={() => setMoreMenuOpen(false)}
               >
-                <CommonsIcon name="shield" size={18} />
+                <CommonsIcon name="guidelines" size={20} />
                 <span>Guidelines</span>
               </Link>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  void loadPosts(true, feedTab);
-                  showToast('Refreshing feed…');
-                }}
-              >
-                <CommonsIcon name="spark" size={18} />
-                <span>Refresh feed</span>
-              </button>
             </div>
           </div>
         </header>

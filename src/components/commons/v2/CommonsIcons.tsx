@@ -13,11 +13,13 @@ export type CommonsIconName =
   | 'help'
   | 'bell'
   | 'dots'
+  | 'more'
   | 'photo'
   | 'file'
   | 'search'
   | 'lib'
   | 'shield'
+  | 'guidelines'
   | 'ref'
   | 'doubt'
   | 'book'
@@ -69,11 +71,11 @@ export const CommonsIcon: React.FC<CommonsIconProps> = ({
         </>
       )}
       {name === 'bell' && <path d="M6 17V11a6 6 0 0112 0v6l1.5 2h-15zM10 21h4" />}
-      {name === 'dots' && (
+      {(name === 'dots' || name === 'more') && (
         <>
-          <circle cx="5" cy="12" r="1.2" />
-          <circle cx="12" cy="12" r="1.2" />
-          <circle cx="19" cy="12" r="1.2" />
+          <circle cx="5" cy="12" r="1.4" />
+          <circle cx="12" cy="12" r="1.4" />
+          <circle cx="19" cy="12" r="1.4" />
         </>
       )}
       {name === 'photo' && (
@@ -96,9 +98,12 @@ export const CommonsIcon: React.FC<CommonsIconProps> = ({
       {name === 'shield' && (
         <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
       )}
+      {name === 'guidelines' && (
+        <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4" />
+      )}
       {name === 'ref' && <path d="M20 12a8 8 0 11-2.5-5.8M20 4v5h-5" />}
       {name === 'book' && (
-        <path d="M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19V5M8 7h7" />
+        <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" />
       )}
       {name === 'uni' && (
         <path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18" />
