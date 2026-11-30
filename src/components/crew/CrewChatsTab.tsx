@@ -5,10 +5,12 @@ import {
   type CrewChatMessage,
   type CrewReadState,
 } from '@/services/boardlyCrewService';
+import { formatChatPreview, type MediaPreviewKind } from '@/utils/chatMediaPreview';
 import { CrewPresetAvatar } from './CrewAvatar';
 
 interface CrewChatsTabProps {
   crew: BoardlyCrew | null;
+  crewLoaded?: boolean;
   currentUid: string;
   readStates: Record<string, CrewReadState>;
   lastMessage: CrewChatMessage | null;
@@ -22,6 +24,7 @@ const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 
 export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
   crew,
+  crewLoaded = true,
   currentUid,
   readStates,
   lastMessage,
@@ -30,6 +33,19 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
   onOpenFind,
   onOpenCreate,
 }) => {
+  if (!crewLoaded) {
+    return (
+      <div className="crw-pan">
+        <div className="crw-c crw-in" style={{ '--i': 0 } as React.CSSProperties}>
+          <div className="crw-sh">
+            <h2>Crew group chat</h2>
+          </div>
+          <p className="crw-emp">Loading your crew chat…</p>
+        </div>
+      </div>
+    );
+  }
+
   if (!crew) {
     return (
       <div className="crw-pan">
@@ -58,15 +74,39 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
     (m) => m.uid === currentUid || (readStates[m.uid] && nowMs - readStates[m.uid].onlineAtMs < ONLINE_WINDOW_MS)
   ).length;
 
-  const previewText = lastMessage
-    ? `${
-        lastMessage.senderId === currentUid
-          ? 'You'
-          : lastMessage.senderName.split(' ')[0]
-      }: ${lastMessage.gif ? 'GIF' : lastMessage.text}`
-    : crew.lastMessageText
-    ? `${crew.lastMessageSenderName ? `${crew.lastMessageSenderName.split(' ')[0]}: ` : ''}${crew.lastMessageText}`
-    : 'No messages yet';
+  let previewText = 'No messages yet';
+  if (lastMessage) {
+    const mediaKind: MediaPreviewKind | null =
+      lastMessage.media?.kind === 'image'
+        ? 'image'
+        : lastMessage.media?.kind === 'sticker'
+        ? 'sticker'
+        : lastMessage.media?.kind === 'gif' || lastMessage.gif
+        ? 'gif'
+        : lastMessage.media?.kind === 'voice'
+        ? 'voice'
+        : lastMessage.media?.kind === 'video'
+        ? 'video'
+        : null;
+    const isMe = lastMessage.senderId === currentUid;
+    const formatted = formatChatPreview({
+      text: lastMessage.text,
+      mediaKind,
+      isOwnMessage: isMe,
+    });
+    previewText = isMe
+      ? formatted
+      : `${lastMessage.senderName.split(' ')[0]}: ${formatted}`;
+  } else if (crew.lastMessageText) {
+    const isMe = Boolean(crew.lastMessageSenderId && crew.lastMessageSenderId === currentUid);
+    const formatted = formatChatPreview({
+      text: crew.lastMessageText,
+      isOwnMessage: isMe,
+    });
+    previewText = isMe
+      ? formatted
+      : `${crew.lastMessageSenderName ? `${crew.lastMessageSenderName.split(' ')[0]}: ` : ''}${formatted}`;
+  }
 
   const previewTime = lastMessage
     ? formatChatTime(lastMessage.createdAtMs)

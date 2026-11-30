@@ -1770,6 +1770,96 @@ RULES:
         }
       });
 
+      // ─── UNIFIED STICKERS, CREW OPS & CAPTAIN GRANTS MIDDLEWARES ──────────
+      const forwardToWebHandler = (
+        mountPrefix: string,
+        invoke: (webReq: Request, envObj: Record<string, any>) => Promise<Response>
+      ) => {
+        return async (req: any, res: any) => {
+          try {
+            const rawBody = await new Promise<Buffer>((resolve) => {
+              if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+                resolve(Buffer.alloc(0));
+                return;
+              }
+              const chunks: Buffer[] = [];
+              req.on('data', (chunk: any) => {
+                chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+              });
+              req.on('end', () => resolve(Buffer.concat(chunks)));
+            });
+
+            const fullUrl = `http://localhost:3000${mountPrefix}${req.url || ''}`;
+            const headers = new Headers();
+            for (const [k, v] of Object.entries(req.headers || {})) {
+              if (typeof v === 'string') headers.set(k, v);
+              else if (Array.isArray(v)) headers.set(k, v.join(', '));
+            }
+
+            const webReq = new Request(fullUrl, {
+              method: req.method || 'GET',
+              headers,
+              body:
+                req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && rawBody.length > 0
+                  ? rawBody
+                  : undefined,
+            });
+
+            const envObj = {
+              FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
+              GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY,
+              FIREBASE_PROJECT_ID:
+                process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID,
+              FIREBASE_DATABASE_ID:
+                process.env.FIREBASE_DATABASE_ID ||
+                process.env.VITE_FIREBASE_DATABASE_ID ||
+                process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID,
+              OWNER_EMAIL: process.env.OWNER_EMAIL,
+            };
+
+            const webRes = await invoke(webReq, envObj);
+            const outHeaders: Record<string, string> = {};
+            webRes.headers.forEach((v, k) => {
+              outHeaders[k] = v;
+            });
+            res.writeHead(webRes.status, outHeaders);
+            const buf = Buffer.from(await webRes.arrayBuffer());
+            res.end(buf);
+          } catch (err: any) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: false, error: err?.message || 'API middleware error' }));
+          }
+        };
+      };
+
+      server.middlewares.use(
+        '/api/stickers',
+        forwardToWebHandler('/api/stickers', async (webReq, envObj) => {
+          const mod = await import('./functions/api/stickers.ts');
+          return mod.handleStickersRequest({ request: webReq, env: envObj });
+        })
+      );
+
+      for (const prefix of ['/api/crew/gifs', '/api/crew/media', '/api/admin/nakama-applications/review']) {
+        server.middlewares.use(
+          prefix,
+          forwardToWebHandler(prefix, async (webReq, envObj) => {
+            const mod = await import('./functions/api/crew-ops.ts');
+            return mod.handleCrewOpsRequest({ request: webReq, env: envObj });
+          })
+        );
+      }
+
+      for (const prefix of ['/api/admin/captain-grants', '/api/captain/grants']) {
+        server.middlewares.use(
+          prefix,
+          forwardToWebHandler(prefix, async (webReq, envObj) => {
+            const mod = await import('./functions/api/captain-grants.ts');
+            return mod.handleCaptainGrantsRequest({ request: webReq, env: envObj });
+          })
+        );
+      }
+
       server.middlewares.use((req: any, res: any, next: any) => {
         const cleanUrl = String(req.url || '').split('?')[0];
         if (cleanUrl === '/ad' || cleanUrl === '/ad/') {

@@ -18470,11 +18470,13 @@ html.smooth-mode .bfx-layer,
 
 .msg-ovh {
   flex: none;
+  position: relative;
+  z-index: 15;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
-  border-bottom: 2px dotted var(--msg-line);
+  border-bottom: 1px solid var(--msg-line);
   background: var(--msg-bg);
   width: 100%;
 }
@@ -18682,17 +18684,35 @@ html.smooth-mode .bfx-layer,
   margin: 4px 0 8px;
 }
 
-/* Date pill & system note */
+/* Date pill & system note — sticky pill scrolls cleanly under flat header */
+.msg-day-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.msg-dsep-wrap {
+  position: sticky;
+  top: 4px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 2px 0;
+}
+
 .msg-dsep {
   align-self: center;
   font-size: 11.5px;
   font-weight: 600;
   color: var(--msg-mut);
-  background: var(--msg-in);
-  border: 1px solid var(--msg-line);
+  background: color-mix(in srgb, var(--msg-in) 90%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 0;
   padding: 4px 12px;
-  border-radius: 12px;
-  margin: 10px 0;
+  border-radius: 999px;
+  margin: 6px 0;
 }
 
 .msg-mg {
@@ -18891,17 +18911,20 @@ html.smooth-mode .bfx-layer,
   font-weight: 700;
 }
 
-/* Reaction chip */
+/* Reaction chip — colorful native emoji, soft floating pill, no dark box or border */
 .msg-rc {
   position: absolute;
   bottom: 14px;
-  font-size: 14px;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 15px;
   line-height: 1.25;
-  background: var(--msg-card);
-  border: 1px solid var(--msg-line);
-  border-radius: 12px;
-  padding: 1px 6px;
-  box-shadow: 0 4px 10px -4px rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--msg-card) 86%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 7px;
+  box-shadow: 0 3px 10px -4px rgba(0, 0, 0, 0.22);
   animation: msg-pup 0.35s cubic-bezier(0.3, 1.7, 0.4, 1) both;
   z-index: 2;
 }
@@ -18909,18 +18932,20 @@ html.smooth-mode .bfx-layer,
 .msg-mg.me .msg-rc { left: -8px; }
 .msg-mg.fr .msg-rc { right: -8px; }
 
-/* Message action bar */
+/* Message action bar — soft floating pill, no hard edge or dark box */
 .msg-mact {
   position: absolute;
   top: -48px;
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 5px;
-  background: var(--msg-card);
-  border: 1px solid var(--msg-line);
-  border-radius: 99px;
-  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, 0.5);
+  gap: 4px;
+  padding: 4px 8px;
+  background: color-mix(in srgb, var(--msg-card) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 8px 20px -10px rgba(0, 0, 0, 0.28);
   z-index: 20;
   transform-origin: bottom left;
   animation: msg-pup 0.28s cubic-bezier(0.3, 1.5, 0.4, 1) both;
@@ -18940,17 +18965,21 @@ html.smooth-mode .bfx-layer,
   min-width: 34px;
   height: 34px;
   border-radius: 50%;
+  border: 0;
+  background: transparent;
   display: grid;
   place-items: center;
-  font-size: 17px;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 19px;
   color: var(--msg-ink) !important;
 }
 
 .msg-mact button:active {
-  background: var(--msg-in) !important;
+  transform: scale(0.9);
 }
 
 .msg-mact .tx {
+  font-family: "Space Grotesk", system-ui, sans-serif;
   font-size: 12.5px;
   font-weight: 600;
   padding: 0 10px;
@@ -19013,32 +19042,13 @@ html.smooth-mode .bfx-layer,
   transform: none;
 }
 
-/* Composer dock */
+/* Composer dock — clean neutral input bar, NO red border or red focus ring */
 .msg-cmp {
   flex: none;
   padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-  border-top: 2px dotted var(--msg-line);
+  border-top: 1px solid var(--msg-line);
   background: var(--msg-bg);
   position: relative;
-}
-
-.msg-cmp::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -2px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--msg-red), transparent);
-  transform: scaleX(0);
-  opacity: 0;
-  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s;
-  pointer-events: none;
-}
-
-.msg-cmp:focus-within::before {
-  transform: scaleX(1);
-  opacity: 1;
 }
 
 .msg-crep {
@@ -19050,7 +19060,7 @@ html.smooth-mode .bfx-layer,
   padding: 6px 10px 6px 12px;
   border-radius: 14px;
   background: var(--msg-in);
-  border-left: 3px solid var(--msg-red);
+  border-left: 3px solid var(--msg-line);
   font-size: 13px;
 }
 
@@ -19073,13 +19083,15 @@ html.smooth-mode .bfx-layer,
   border: 1px solid var(--msg-line);
   border-radius: 28px;
   padding: 5px;
-  transition: border-color 0.3s, transform 0.35s cubic-bezier(0.3, 1.4, 0.4, 1);
+  outline: none;
+  box-shadow: 0 2px 10px -6px rgba(0, 0, 0, 0.14);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .msg-cmp-row:focus-within {
-  border-color: var(--msg-red);
-  transform: translateY(-3px);
-  animation: msg-glw 2.2s ease-in-out infinite;
+  border-color: var(--msg-line);
+  outline: none;
+  box-shadow: 0 4px 16px -8px rgba(0, 0, 0, 0.22);
 }
 
 .msg-tin {
@@ -19093,18 +19105,25 @@ html.smooth-mode .bfx-layer,
   font: 15px/1.3 "Space Grotesk", system-ui, sans-serif;
   color: var(--msg-ink);
   resize: none;
-  outline: none;
+  outline: none !important;
+  box-shadow: none !important;
   overflow-y: auto;
+}
+
+.msg-tin:focus,
+.msg-tin:focus-visible {
+  outline: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 .msg-tin::placeholder {
   color: var(--msg-mut);
-  transition: opacity 0.25s, transform 0.25s;
+  transition: opacity 0.25s;
 }
 
 .msg-tin:focus::placeholder {
-  opacity: 0.3;
-  transform: translateX(6px);
+  opacity: 0.45;
 }
 
 .msg-cmp-btn {
@@ -19118,8 +19137,8 @@ html.smooth-mode .bfx-layer,
   transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.4, 1), background 0.15s;
 }
 
-.msg-cmp-row:focus-within .msg-cmp-btn {
-  transform: scale(1.06);
+.msg-cmp-btn.on {
+  background: var(--msg-in) !important;
 }
 
 .msg-cmp-btn:active {
@@ -21779,345 +21798,7 @@ html.smooth-mode .bfx-layer,
   }
 }
 
-.crw-cvh {
-  position: absolute;
-  z-index: 5;
-  left: 12px;
-  right: 12px;
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 18px 6px 6px;
-  border-radius: 32px;
-  background: color-mix(in srgb, var(--crw-card) 80%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 0;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 2px 4px rgba(0, 0, 0, 0.06),
-    0 14px 30px -8px rgba(0, 0, 0, 0.24);
-}
-
-.dark .crw-cvh,
-:root[data-theme='dark'] .crw-cvh {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.1) inset,
-    0 2px 4px rgba(0, 0, 0, 0.32),
-    0 14px 30px -8px rgba(0, 0, 0, 0.56);
-}
-
-.crw-cvh .crw-rb {
-  width: 40px;
-  height: 40px;
-  background: var(--crw-in);
-  border: 0;
-  box-shadow: none;
-}
-
-.crw-chd {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  flex: 1;
-}
-
-.crw-chd-meta {
-  min-width: 0;
-  flex: 1;
-}
-
-.crw-chd-meta b {
-  display: block;
-  font-family: 'Doto', 'Courier New', monospace;
-  font-size: 16.5px;
-  font-weight: 900;
-  line-height: 1.15;
-  color: var(--crw-ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.crw-chd-meta small {
-  display: block;
-  color: var(--crw-mut);
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.crw-cvm {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
-  padding: calc(78px + env(safe-area-inset-top, 0px)) 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.crw-load-older {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 17px;
-  border: 0;
-  background: color-mix(in srgb, var(--crw-card) 86%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: var(--crw-ink);
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.3) inset,
-    0 2px 6px rgba(0, 0, 0, 0.08);
-  transition: transform 0.15s ease, opacity 0.2s ease;
-}
-
-.crw-load-older:active {
-  transform: scale(0.95);
-}
-
-.crw-load-older:disabled {
-  opacity: 0.55;
-  pointer-events: none;
-}
-
-.crw-day-sec {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.crw-dv-wrap {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  padding: 4px 0;
-  pointer-events: none;
-}
-
-.crw-dv {
-  display: inline-block;
-  text-align: center;
-  font-size: 12px;
-  color: var(--crw-mut);
-  font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 14px;
-  border: 0;
-  background: color-mix(in srgb, var(--crw-bg) 82%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.crw-mg {
-  display: flex;
-  gap: 8px;
-  max-width: 86%;
-  align-items: flex-start;
-}
-
-.crw-mg.me {
-  align-self: flex-end;
-  flex-direction: row-reverse;
-}
-
-.crw-mg-av {
-  flex: none;
-  margin-top: 19px;
-}
-
-.crw-mc2 {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.crw-mg.me .crw-mc2 {
-  align-items: flex-end;
-}
-
-.crw-sn,
-.crw-tm {
-  font-size: 11.5px;
-  color: var(--crw-mut);
-  font-weight: 600;
-  padding: 0 4px;
-}
-
-.crw-msg-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-}
-
-.crw-mg.me .crw-msg-row {
-  flex-direction: row-reverse;
-}
-
-.crw-bb {
-  padding: 10px 14px;
-  border-radius: 20px 20px 20px 6px;
-  background: var(--crw-card);
-  border: 0;
-  color: var(--crw-ink);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.3) inset,
-    0 2px 6px rgba(0, 0, 0, 0.08);
-  overflow-wrap: anywhere;
-  font-size: 15px;
-  line-height: 1.4;
-}
-
-.dark .crw-bb,
-:root[data-theme='dark'] .crw-bb {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.08) inset,
-    0 2px 6px rgba(0, 0, 0, 0.32);
-}
-
-.crw-mg.me .crw-bb {
-  background: var(--crw-red);
-  color: #ffffff;
-  border: 0;
-  border-radius: 20px 20px 6px 20px;
-  box-shadow: 0 3px 0 #7d0b11;
-}
-
-.crw-bb.crw-bb-gif {
-  padding: 4px;
-  overflow: hidden;
-}
-
-.crw-bb.crw-bb-gif .crw-gi {
-  width: 220px;
-  max-width: 100%;
-  border: 0;
-  border-radius: 16px 16px 16px 4px;
-}
-
-.crw-mg.me .crw-bb.crw-bb-gif .crw-gi {
-  border-radius: 16px 16px 4px 16px;
-}
-
-.crw-del-btn {
-  border: 0;
-  background: transparent;
-  color: var(--crw-mut);
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 10px;
-  opacity: 0.72;
-  flex: none;
-  transition: opacity 0.15s ease, color 0.15s ease;
-}
-
-.crw-del-btn:hover {
-  opacity: 1;
-  color: var(--crw-red);
-}
-
-.crw-bb.ty {
-  display: flex;
-  gap: 4px;
-  padding: 13px 14px;
-}
-
-.crw-bb.ty i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--crw-mut);
-  animation: crw-bn 1s infinite;
-}
-
-.crw-bb.ty i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-
-.crw-bb.ty i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-
-/* Floating Borderless Pill Composer */
-.crw-cvc {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
-  padding: 6px;
-  border-radius: 32px;
-  border: 0;
-  background: color-mix(in srgb, var(--crw-card) 88%, transparent);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 2px 4px rgba(0, 0, 0, 0.06),
-    0 14px 30px -8px rgba(0, 0, 0, 0.28);
-  transition: box-shadow 0.25s ease;
-}
-
-.crw-cvc:focus-within {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.35) inset,
-    0 2px 4px rgba(0, 0, 0, 0.06),
-    0 18px 36px -8px rgba(0, 0, 0, 0.36);
-}
-
-.dark .crw-cvc,
-:root[data-theme='dark'] .crw-cvc {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.1) inset,
-    0 2px 4px rgba(0, 0, 0, 0.35),
-    0 14px 30px -8px rgba(0, 0, 0, 0.62);
-}
-
-.dark .crw-cvc:focus-within,
-:root[data-theme='dark'] .crw-cvc:focus-within {
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.14) inset,
-    0 2px 4px rgba(0, 0, 0, 0.38),
-    0 18px 36px -8px rgba(0, 0, 0, 0.78);
-}
-
-.crw-ci {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  border-radius: 22px;
-  background: transparent;
-  padding: 0 6px;
-  border: 0;
-  box-shadow: none;
-  color: var(--crw-ink);
-  font: inherit;
-}
-
-.crw-ci:focus,
-.crw-ci:focus-visible {
-  outline: 0;
-  border: 0;
-  box-shadow: none;
-}
-
-.crw-ci::placeholder {
-  color: var(--crw-mut);
-}
+/* Crew chat now uses UnifiedChatRoom (.msg-* classes) — legacy floating header/delete/composer removed */
 
 .crw-gbtn {
   position: relative;
@@ -24684,6 +24365,748 @@ html.smooth-mode .bfx-layer,
     transition: none !important;
   }
 }
+
+/* ============================================================================
+   UNIFIED CHAT ROOM, MEDIA PICKER (EMOJI / GIF / STICKER) & LONG-PRESS SHEET
+   Shared by Boardly Messages (DM) and Crew Chat
+   ============================================================================ */
+.msg-sender-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--msg-mut);
+  margin: 4px 8px 2px;
+}
+
+.msg-mav-slot {
+  position: absolute;
+  left: -36px;
+  bottom: 20px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.msg-empty-thread {
+  text-align: center;
+  color: var(--msg-mut);
+  font-size: 13.5px;
+  padding: 28px 16px;
+}
+
+.msg-typ-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.msg-typ-lbl {
+  margin-left: 40px;
+  font-size: 11px;
+  color: var(--msg-mut);
+}
+
+/* Sticker message: ~140px, transparent, NO bubble, NO stray overlay */
+.msg-stk-wrap {
+  display: inline-block;
+  width: 140px;
+  max-width: 140px;
+  padding: 0;
+  margin: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  line-height: 0;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.msg-stk-img {
+  display: block;
+  width: 140px;
+  height: 140px;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* GIF message: max 60% width, aspect ratio preserved, NO bubble, NO stray overlay */
+.msg-gif-wrap {
+  display: inline-block;
+  max-width: min(60vw, 260px);
+  width: auto;
+  padding: 0;
+  margin: 2px 0;
+  border: 0;
+  background: transparent;
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  line-height: 0;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.msg-gif-img {
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: 16px;
+}
+
+.msg-gif-wrap .crw-gi {
+  width: 220px;
+  max-width: 100%;
+  border-radius: 16px;
+}
+
+.msg-gif-lightbox {
+  position: relative;
+  width: min(90vw, 420px);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--msg-card);
+  padding: 12px;
+}
+
+.msg-gif-lb-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 14px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+/* Shared Emoji / GIF / Sticker Bottom Sheet Picker */
+.msg-picker {
+  flex: none;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  height: min(46vh, 360px);
+  display: flex;
+  flex-direction: column;
+  background: var(--msg-bg);
+  border-top: 1px solid var(--msg-line);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+  z-index: 12;
+}
+
+.msg-picker-grab-btn {
+  flex: none;
+  width: 100%;
+  padding: 6px 0 2px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.msg-picker-grab {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--msg-line);
+}
+
+.msg-picker-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 6px;
+}
+
+.msg-picker-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--msg-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.msg-picker-icon-btn.on,
+.msg-picker-icon-btn:active {
+  background: var(--msg-in);
+}
+
+.msg-picker-seg {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--msg-in);
+}
+
+.msg-picker-seg button {
+  height: 30px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--msg-mut);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  font-family: "Space Grotesk", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.msg-picker-seg button[aria-selected="true"] {
+  background: var(--msg-card);
+  color: var(--msg-ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+.msg-picker-right-slot {
+  width: 34px;
+  display: flex;
+  justify-content: center;
+  flex: none;
+}
+
+.msg-picker-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 6px;
+  padding: 0 12px;
+  height: 36px;
+  border-radius: 18px;
+  background: var(--msg-in);
+  color: var(--msg-mut);
+}
+
+.msg-picker-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--msg-ink);
+  font-size: 13.5px;
+}
+
+.msg-picker-search-clr {
+  border: 0;
+  background: transparent;
+  color: var(--msg-mut);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.msg-picker-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 10px 8px;
+}
+
+.msg-picker-emoji-wrap,
+.msg-picker-gif-wrap,
+.msg-picker-stk-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.msg-picker-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.msg-picker-sec-hd {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--msg-mut);
+  padding: 0 4px;
+}
+
+/* Colorful native emoji grid — never dot-matrix */
+.msg-picker-emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.msg-picker-em-btn {
+  aspect-ratio: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.msg-picker-em-btn:active {
+  transform: scale(0.88);
+  background: var(--msg-in);
+}
+
+/* GIF masonry grid */
+.msg-picker-plus-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.msg-picker-plus-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.msg-picker-plus-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--msg-line);
+  background: var(--msg-card);
+  color: var(--msg-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.msg-plus-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(230, 168, 0, 0.2);
+  color: #b57a00;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+:is(.dark, [data-theme="dark"]) .msg-plus-tag {
+  color: #f5c43d;
+}
+
+.msg-picker-masonry {
+  column-count: 2;
+  column-gap: 8px;
+}
+
+.msg-picker-gif-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  break-inside: avoid;
+  border: 0;
+  padding: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--msg-in);
+  cursor: pointer;
+  line-height: 0;
+}
+
+.msg-picker-gif-card.aspect-tall { aspect-ratio: 3 / 4; }
+.msg-picker-gif-card.aspect-square { aspect-ratio: 1 / 1; }
+.msg-picker-gif-card.aspect-wide { aspect-ratio: 16 / 10; }
+
+.msg-picker-gif-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Sticker grid */
+.msg-picker-stk-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.msg-picker-stk-create {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 16px;
+  border: 1.5px dashed var(--msg-line);
+  background: var(--msg-card);
+  color: var(--msg-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.msg-picker-create-plus {
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.msg-picker-stk-tile {
+  position: relative;
+  aspect-ratio: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 14px;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.msg-picker-stk-tile:active {
+  transform: scale(0.92);
+  background: var(--msg-in);
+}
+
+.msg-picker-stk-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.msg-picker-fav-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.msg-picker-empty {
+  text-align: center;
+  color: var(--msg-mut);
+  font-size: 13px;
+  padding: 20px 12px;
+}
+
+/* Bottom category / pack bar */
+.msg-picker-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 6px;
+  border-top: 1px solid var(--msg-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.msg-picker-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.msg-picker-bar button {
+  flex: none;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--msg-mut);
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Space Grotesk", sans-serif;
+  font-size: 17px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.msg-picker-bar button[aria-selected="true"] {
+  background: var(--msg-in);
+  color: var(--msg-ink);
+}
+
+/* Long-Press Preview & Floating Reaction Row — NO dark rectangular box/border behind emojis */
+.msg-lp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(0, 0, 0, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.msg-lp-card {
+  width: min(92vw, 340px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Reaction emojis float freely with NO dark rectangular box and NO border */
+.msg-lp-reacts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 6px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.msg-lp-reacts button {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.msg-lp-reacts button:hover,
+.msg-lp-reacts button:active {
+  transform: scale(1.22);
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.msg-lp-preview {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+}
+
+.msg-lp-stk-img {
+  width: 196px;
+  height: 196px;
+  object-fit: contain;
+  background: transparent;
+  border: 0;
+  display: block;
+}
+
+.msg-lp-gif-box {
+  width: min(80vw, 280px);
+  border-radius: 18px;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.msg-lp-gif-img {
+  display: block;
+  width: min(80vw, 280px);
+  max-height: 260px;
+  object-fit: contain;
+  border-radius: 18px;
+}
+
+.msg-lp-text-bubble {
+  max-width: 100%;
+  padding: 11px 16px;
+  border-radius: 20px;
+  background: var(--msg-card, #ffffff);
+  color: var(--msg-ink, #111111);
+  font-size: 15px;
+  line-height: 1.4;
+  word-break: break-word;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.35);
+}
+
+.msg-lp-text-bubble.me {
+  background: var(--msg-mc, #d71921);
+  color: #ffffff;
+}
+
+.msg-lp-actions {
+  width: 100%;
+  border-radius: 20px;
+  background: var(--msg-card, #ffffff);
+  color: var(--msg-ink, #111111);
+  overflow: hidden;
+  box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+}
+
+.msg-lp-act {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--msg-line, rgba(128, 128, 128, 0.16));
+  background: transparent;
+  color: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.msg-lp-act:last-child {
+  border-bottom: 0;
+}
+
+.msg-lp-act:active {
+  background: var(--msg-in, rgba(128, 128, 128, 0.12));
+}
+
+.msg-lp-act.danger {
+  color: var(--msg-red, #d71921);
+}
+
+.msg-lp-ic {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 17px;
+  line-height: 1;
+}
+
+/* Custom Sticker Creator Dialog (PLUS) */
+.msg-stk-creator {
+  width: min(94vw, 380px);
+  border-radius: 24px;
+  background: var(--msg-card, #ffffff);
+  color: var(--msg-ink, #111111);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 18px 42px -10px rgba(0, 0, 0, 0.45);
+}
+
+.msg-stk-creator-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+}
+
+.msg-stk-crop-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: repeating-conic-gradient(rgba(128, 128, 128, 0.14) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+  border-radius: 16px;
+  padding: 12px;
+}
+
+.msg-stk-crop-stage canvas {
+  width: 220px;
+  height: 220px;
+  border-radius: 12px;
+}
+
+.msg-stk-creator-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.msg-stk-bg-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.msg-stk-name-in {
+  width: 100%;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid var(--msg-line);
+  background: var(--msg-in);
+  color: var(--msg-ink);
+  padding: 0 12px;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.msg-stk-creator-acts {
+  display: flex;
+  gap: 8px;
+}
+
+.msg-stk-creator-acts button {
+  flex: 1;
+}
+
+@media (max-width: 400px) {
+  .msg-picker-emoji-grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .msg-picker-stk-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .msg-stk-wrap,
+  .msg-stk-img {
+    width: 128px;
+    height: 128px;
+  }
+  .msg-gif-wrap {
+    max-width: min(60vw, 220px);
+  }
+}
+
 
 
 

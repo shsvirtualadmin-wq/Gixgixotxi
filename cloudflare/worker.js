@@ -1636,20 +1636,6 @@ export default {
       if (scheduleMatch && method === 'POST') {
         const testId = decodeURIComponent(scheduleMatch[1]);
         const user = await authenticateRequest(request, env, true);
-        if (!user.isSuperAdmin) {
-          const bodyCheck = await request.clone().json().catch(() => ({}));
-          const requiredPerm = bodyCheck?.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
-          return jsonResponse(
-            request,
-            env,
-            {
-              error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
-              code: 'PERMISSION_DENIED',
-              permission: requiredPerm,
-            },
-            403
-          );
-        }
         await ensureCertificateD1Tables(db);
         const existing = await db
           .prepare(
@@ -1667,6 +1653,21 @@ export default {
           .first();
         if (!existing) {
           return errorResponse(request, env, 'Test not found.', 'NOT_FOUND', 404);
+        }
+        const isQuizOwner = Boolean(user.uid && existing.captainUid && String(existing.captainUid) === String(user.uid));
+        if (!user.isSuperAdmin && !isQuizOwner) {
+          const bodyCheck = await request.clone().json().catch(() => ({}));
+          const requiredPerm = bodyCheck?.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
+          return jsonResponse(
+            request,
+            env,
+            {
+              error: `Permission denied: ${requiredPerm} is required to change another captain's Grand Line quiz schedule or status.`,
+              code: 'PERMISSION_DENIED',
+              permission: requiredPerm,
+            },
+            403
+          );
         }
 
         const body = await request.json().catch(() => ({}));
@@ -3303,7 +3304,8 @@ export default {
           const { results: membershipsByUid } = await db
             .prepare(
               `SELECT crew_id FROM crew_members
-               WHERE user_uid = ?1 AND (status = 'active' OR status IS NULL OR status = '')
+               WHERE user_uid = ?1
+                 AND LOWER(COALESCE(status, 'active')) IN ('active', 'approved', 'accepted', '')
                ORDER BY joined_at DESC LIMIT 10`
             )
             .bind(user.uid)
@@ -3331,7 +3333,8 @@ export default {
             const { results: membershipsByEmail } = await db
               .prepare(
                 `SELECT crew_id FROM crew_members
-                 WHERE LOWER(user_email) = ?1 AND (status = 'active' OR status IS NULL OR status = '')
+                 WHERE LOWER(user_email) = ?1
+                   AND LOWER(COALESCE(status, 'active')) IN ('active', 'approved', 'accepted', '')
                  ORDER BY joined_at DESC LIMIT 10`
               )
               .bind(normalizedEmail)

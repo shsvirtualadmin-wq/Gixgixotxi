@@ -10,6 +10,20 @@ import {
 } from '@/services/boardlyCrewService';
 import { GifRenderer } from './GifRenderer';
 
+interface GifStudioSheetProps {
+  open: boolean;
+  initialTab?: 'make' | 'draw' | 'mine';
+  uid: string;
+  isPlus: boolean;
+  library?: CrewGifPayload[];
+  onClose: () => void;
+  onRequireUpgrade: () => void;
+  onSendGif: (gif: CrewGifPayload) => Promise<void> | void;
+  onToast?: (msg: string) => void;
+}
+
+type StudioTab = 'lib' | 'mk' | 'dr';
+
 const COLORS = [
   '#d71921',
   '#111111',
@@ -64,88 +78,60 @@ const QUICK_PHRASES = [
   'BREAK?',
 ];
 
-const EXTRA_GROUPS: Array<{
-  key: keyof Omit<CrewMakeGif, 'id' | 'kind' | 'createdAt'>;
-  label: string;
-  options: Array<[string, string]>;
-}> = [
-  {
-    key: 'font',
-    label: 'Font',
-    options: [
-      ['grot', 'Clean'],
-      ['dot', 'Dot-matrix'],
-      ['mono', 'Mono'],
-      ['serif', 'Serif'],
-    ],
-  },
-  {
-    key: 'textColor',
-    label: 'Text colour',
-    options: [
-      ['auto', 'Auto'],
-      ['#ffffff', 'White'],
-      ['#111111', 'Black'],
-      ['#eab308', 'Yellow'],
-      ['#d71921', 'Red'],
-    ],
-  },
-  {
-    key: 'gradient',
-    label: 'Gradient',
-    options: [
-      ['', 'None'],
-      ['sunset', 'Sunset'],
-      ['ocean', 'Ocean'],
-      ['neon', 'Neon'],
-      ['gold', 'Gold'],
-      ['mono', 'Mono'],
-    ],
-  },
-  {
-    key: 'effect',
-    label: 'Effect',
-    options: [
-      ['', 'None'],
-      ['conf', 'Confetti'],
-      ['spark', 'Sparkles'],
-      ['rain', 'Rain'],
-      ['scan', 'Scanlines'],
-    ],
-  },
-  {
-    key: 'frame',
-    label: 'Frame',
-    options: [
-      ['', 'None'],
-      ['solid', 'Solid'],
-      ['dots', 'Dotted'],
-      ['neon', 'Neon'],
-      ['thick', 'Thick'],
-    ],
-  },
-  {
-    key: 'speed',
-    label: 'Speed',
-    options: [
-      ['slow', 'Slow'],
-      ['', 'Normal'],
-      ['fast', 'Fast'],
-    ],
-  },
-  {
-    key: 'stickerLayout',
-    label: 'Sticker layout',
-    options: [
-      ['side', 'Beside'],
-      ['above', 'Above'],
-      ['both', 'Both sides'],
-    ],
-  },
+const FONTS: Array<[string, string]> = [
+  ['grot', 'Clean'],
+  ['dot', 'Dot-matrix'],
+  ['mono', 'Mono'],
+  ['serif', 'Serif'],
 ];
 
-const DRAW_W = 480;
-const DRAW_H = 270;
+const TEXT_COLORS: Array<[string, string]> = [
+  ['auto', 'Auto'],
+  ['#ffffff', 'White'],
+  ['#111111', 'Black'],
+  ['#eab308', 'Yellow'],
+  ['#d71921', 'Red'],
+];
+
+const GRADIENTS: Array<[string, string]> = [
+  ['', 'None'],
+  ['sunset', 'Sunset'],
+  ['ocean', 'Ocean'],
+  ['neon', 'Neon'],
+  ['gold', 'Gold'],
+  ['mono', 'Mono'],
+];
+
+const EFFECTS: Array<[string, string]> = [
+  ['', 'None'],
+  ['conf', 'Confetti'],
+  ['spark', 'Sparkles'],
+  ['rain', 'Rain'],
+  ['scan', 'Scanlines'],
+];
+
+const FRAMES_STYLE: Array<[string, string]> = [
+  ['', 'None'],
+  ['solid', 'Solid'],
+  ['dots', 'Dotted'],
+  ['neon', 'Neon'],
+  ['thick', 'Thick'],
+];
+
+const SPEEDS: Array<[string, string]> = [
+  ['slow', 'Slow'],
+  ['', 'Normal'],
+  ['fast', 'Fast'],
+];
+
+const STICKER_LAYOUTS: Array<[string, string]> = [
+  ['side', 'Beside'],
+  ['above', 'Above'],
+  ['both', 'Both sides'],
+];
+
+const DRAW_WIDTH = 480;
+const DRAW_HEIGHT = 270;
 const DRAW_BG_COLORS = ['#ffffff', '#111111', '#fde68a', '#d71921', '#bfdbfe'];
 const DRAW_PEN_COLORS = [
   '#111111',
@@ -158,83 +144,67 @@ const DRAW_PEN_COLORS = [
   '#ffffff',
 ];
 
-function createOffscreenFrame(): HTMLCanvasElement {
+function createBlankCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = DRAW_W;
-  c.height = DRAW_H;
+  c.width = DRAW_WIDTH;
+  c.height = DRAW_HEIGHT;
   return c;
-}
-
-interface GifStudioSheetProps {
-  open: boolean;
-  uid: string;
-  isPlus: boolean;
-  library: CrewGifPayload[];
-  onClose: () => void;
-  onRequireUpgrade: () => void;
-  onSendGif: (gif: CrewGifPayload) => Promise<void>;
-  onToast: (msg: string) => void;
 }
 
 export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
   open,
+  initialTab,
   uid,
   isPlus,
-  library,
+  library = [],
   onClose,
   onRequireUpgrade,
   onSendGif,
-  onToast,
+  onToast: _onToast,
 }) => {
-  const [tab, setTab] = useState<'lib' | 'mk' | 'dr'>('lib');
+  const [tab, setTab] = useState<StudioTab>(
+    initialTab === 'make' ? 'mk' : initialTab === 'draw' ? 'dr' : 'lib'
+  );
+  useEffect(() => {
+    if (!open || !initialTab) return;
+    setTab(initialTab === 'make' ? 'mk' : initialTab === 'draw' ? 'dr' : 'lib');
+  }, [open, initialTab]);
   const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Make-one state
-  const [maker, setMaker] = useState<Omit<CrewMakeGif, 'id' | 'kind' | 'createdAt'>>({
-    text: 'LET’S GO',
-    caption: '',
-    motion: 'bounce',
-    bg: 'dots',
-    size: 1,
-    color: '#d71921',
-    gradient: '',
-    font: 'grot',
-    textColor: 'auto',
-    sticker: '🔥',
-    stickerLayout: 'side',
-    effect: '',
-    frame: '',
-    speed: '',
-  });
+  // Maker state
+  const [text, setText] = useState('LET’S GO');
+  const [caption, setCaption] = useState('');
+  const [motion, setMotion] = useState('bounce');
+  const [bg, setBg] = useState('dots');
+  const [size, setSize] = useState<number>(1);
+  const [color, setColor] = useState('#d71921');
+  const [gradient, setGradient] = useState('');
+  const [font, setFont] = useState('grot');
+  const [textColor, setTextColor] = useState('auto');
+  const [sticker, setSticker] = useState('🔥');
+  const [stickerLayout, setStickerLayout] = useState('side');
+  const [effect, setEffect] = useState('');
+  const [frameStyle, setFrameStyle] = useState('');
+  const [speed, setSpeed] = useState('');
 
-  // Draw canvas state
+  // Draw studio state
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const framesRef = useRef<HTMLCanvasElement[]>([]);
   const historyRef = useRef<ImageData[][]>([]);
-  const drawingRef = useRef<{ active: boolean; lastPos: [number, number] | null }>({
-    active: false,
-    lastPos: null,
-  });
+  const drawingRef = useRef(false);
+  const lastPointRef = useRef<[number, number] | null>(null);
   const playTimerRef = useRef<number | null>(null);
 
   const [curFrame, setCurFrame] = useState(0);
   const [frameThumbs, setFrameThumbs] = useState<string[]>([]);
-  const [drawTool, setDrawTool] = useState<'pen' | 'eraser'>('pen');
-  const [drawColor, setDrawColor] = useState('#111111');
-  const [drawSize, setDrawSize] = useState(7);
+  const [penColor, setPenColor] = useState('#111111');
+  const [penSize, setPenSize] = useState(7);
+  const [isEraser, setIsEraser] = useState(false);
   const [drawBg, setDrawBg] = useState('#ffffff');
-  const [drawDelay, setDrawDelay] = useState(220);
+  const [delayMs, setDelayMs] = useState(220);
   const [isPlaying, setIsPlaying] = useState(false);
-
-  const guardPlus = useCallback((): boolean => {
-    if (!isPlus) {
-      onClose();
-      onRequireUpgrade();
-      return false;
-    }
-    return true;
-  }, [isPlus, onClose, onRequireUpgrade]);
 
   const stopPlayback = useCallback(() => {
     if (playTimerRef.current !== null) {
@@ -244,107 +214,210 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
     setIsPlaying(false);
   }, []);
 
-  const compositeFrameToDataUrl = useCallback(
-    (index: number, w: number, h: number, bg: string): string => {
-      const src = framesRef.current[index];
+  const compositeFrame = useCallback(
+    (index: number, w: number, h: number, background: string): HTMLCanvasElement => {
       const out = document.createElement('canvas');
       out.width = w;
       out.height = h;
       const ctx = out.getContext('2d');
-      if (!ctx) return '';
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-      if (src) ctx.drawImage(src, 0, 0, w, h);
-      return out.toDataURL('image/png');
+      if (ctx) {
+        ctx.fillStyle = background;
+        ctx.fillRect(0, 0, w, h);
+        const src = framesRef.current[index];
+        if (src) {
+          ctx.drawImage(src, 0, 0, w, h);
+        }
+      }
+      return out;
     },
     []
   );
 
   const refreshThumbs = useCallback(
-    (bgOverride?: string) => {
-      const bg = bgOverride ?? drawBg;
-      setFrameThumbs(
-        framesRef.current.map((_, idx) => compositeFrameToDataUrl(idx, 96, 54, bg))
+    (background: string) => {
+      const thumbs = framesRef.current.map((_, idx) =>
+        compositeFrame(idx, 96, 54, background).toDataURL()
       );
+      setFrameThumbs(thumbs);
     },
-    [compositeFrameToDataUrl, drawBg]
+    [compositeFrame]
   );
 
-  const paintMainCanvas = useCallback(
-    (frameIndex?: number, playingOverride?: boolean, bgOverride?: string) => {
-      const cv = canvasRef.current;
-      if (!cv) return;
-      const ctx = cv.getContext('2d');
+  const paintCanvas = useCallback(
+    (frameIndex?: number, playingNow?: boolean) => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const idx = frameIndex ?? curFrame;
-      const playing = playingOverride ?? isPlaying;
-      const bg = bgOverride ?? drawBg;
 
+      const idx = frameIndex ?? curFrame;
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, DRAW_W, DRAW_H);
+      ctx.fillStyle = drawBg;
+      ctx.fillRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
 
-      // Onion skin of previous frame when not playing
-      if (!playing && idx > 0 && framesRef.current[idx - 1]) {
-        ctx.globalAlpha = 0.25;
-        ctx.drawImage(framesRef.current[idx - 1], 0, 0);
-        ctx.globalAlpha = 1;
+      if (frameIndex === undefined && idx > 0 && !(playingNow ?? isPlaying)) {
+        const prevFrame = framesRef.current[idx - 1];
+        if (prevFrame) {
+          ctx.globalAlpha = 0.25;
+          ctx.drawImage(prevFrame, 0, 0);
+          ctx.globalAlpha = 1;
+        }
       }
-      if (framesRef.current[idx]) {
-        ctx.drawImage(framesRef.current[idx], 0, 0);
+
+      const activeFrame = framesRef.current[idx];
+      if (activeFrame) {
+        ctx.drawImage(activeFrame, 0, 0);
       }
     },
-    [curFrame, isPlaying, drawBg]
+    [curFrame, drawBg, isPlaying]
   );
 
-  const resetDrawSession = useCallback(() => {
+  const resetDrawStudio = useCallback(() => {
     stopPlayback();
-    framesRef.current = [createOffscreenFrame()];
+    if (typeof document !== 'undefined') {
+      framesRef.current = [createBlankCanvas()];
+    } else {
+      framesRef.current = [];
+    }
     historyRef.current = [[]];
     setCurFrame(0);
+    setIsEraser(false);
     setDrawBg('#ffffff');
-    setDrawTool('pen');
-    setFrameThumbs([compositeFrameToDataUrl(0, 96, 54, '#ffffff')]);
-  }, [stopPlayback, compositeFrameToDataUrl]);
+    refreshThumbs('#ffffff');
+  }, [refreshThumbs, stopPlayback]);
 
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      setTab('lib');
+      setErrorMsg(null);
+      setBusy(false);
+      if (framesRef.current.length === 0 && typeof document !== 'undefined') {
+        resetDrawStudio();
+      }
+    } else {
       stopPlayback();
-      return;
     }
-    if (!isPlus) {
-      onClose();
-      onRequireUpgrade();
-      return;
-    }
-    if (framesRef.current.length === 0) {
-      resetDrawSession();
-    }
-  }, [open, isPlus, onClose, onRequireUpgrade, resetDrawSession, stopPlayback]);
-
-  useEffect(() => {
-    if (open && tab === 'dr') {
-      paintMainCanvas();
-      refreshThumbs();
-    }
-  }, [open, tab, curFrame, drawBg, paintMainCanvas, refreshThumbs]);
+  }, [open, resetDrawStudio, stopPlayback]);
 
   useEffect(() => {
     return () => {
-      if (playTimerRef.current !== null) {
-        window.clearInterval(playTimerRef.current);
-      }
+      stopPlayback();
     };
-  }, []);
+  }, [stopPlayback]);
 
-  if (!open || !isPlus) return null;
+  useEffect(() => {
+    if (open && tab === 'dr') {
+      paintCanvas();
+      refreshThumbs(drawBg);
+    }
+  }, [open, tab, curFrame, drawBg, paintCanvas, refreshThumbs]);
 
-  const getPointerPos = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
-    const cv = canvasRef.current;
-    if (!cv) return [0, 0];
-    const r = cv.getBoundingClientRect();
-    return [((e.clientX - r.left) * DRAW_W) / r.width, ((e.clientY - r.top) * DRAW_H) / r.height];
+  if (!open) return null;
+
+  const ensurePlusOrGate = (): boolean => {
+    if (!isPlus) {
+      onRequireUpgrade();
+      return false;
+    }
+    return true;
+  };
+
+  const handleSwitchTab = (next: StudioTab) => {
+    if (!ensurePlusOrGate()) return;
+    if (next !== 'dr') stopPlayback();
+    setErrorMsg(null);
+    setTab(next);
+  };
+
+  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!ensurePlusOrGate()) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await uploadCrewGifFile(uid, file);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to upload GIF.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveGif = async (gifId: string) => {
+    setErrorMsg(null);
+    try {
+      await removeUserCrewGif(uid, gifId);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to remove GIF.');
+    }
+  };
+
+  const handleSaveMadeGif = async () => {
+    if (!ensurePlusOrGate()) return;
+    const trimmed = text.trim();
+    if (!trimmed) {
+      setErrorMsg('Type some text first.');
+      return;
+    }
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      await saveMadeCrewGif(uid, {
+        text: trimmed,
+        caption: caption.trim(),
+        motion,
+        bg,
+        size,
+        color,
+        gradient,
+        font,
+        textColor,
+        sticker,
+        stickerLayout,
+        effect,
+        frame: frameStyle,
+        speed,
+      });
+      setTab('lib');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save GIF.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveDrawnGif = async () => {
+    if (!ensurePlusOrGate()) return;
+    if (framesRef.current.length === 0) return;
+    stopPlayback();
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const frameDataUrls = framesRef.current.map((_, i) =>
+        compositeFrame(i, DRAW_WIDTH, DRAW_HEIGHT, drawBg).toDataURL('image/png')
+      );
+      await saveDrawnCrewGif(uid, frameDataUrls, delayMs);
+      resetDrawStudio();
+      setTab('lib');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save drawing.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Canvas pointer drawing handlers
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
+    const canvas = canvasRef.current;
+    if (!canvas) return [0, 0];
+    const rect = canvas.getBoundingClientRect();
+    return [
+      ((e.clientX - rect.left) * DRAW_WIDTH) / Math.max(1, rect.width),
+      ((e.clientY - rect.top) * DRAW_HEIGHT) / Math.max(1, rect.height),
+    ];
   };
 
   const drawSegment = (a: [number, number], b: [number, number]) => {
@@ -352,21 +425,21 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
     if (!frameCanvas) return;
     const ctx = frameCanvas.getContext('2d');
     if (!ctx) return;
+
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = drawTool === 'eraser' ? drawSize * 2.2 : drawSize;
-    ctx.globalCompositeOperation = drawTool === 'eraser' ? 'destination-out' : 'source-over';
-    ctx.strokeStyle = drawColor;
+    ctx.lineWidth = isEraser ? penSize * 2.2 : penSize;
+    ctx.globalCompositeOperation = isEraser ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = penColor;
     ctx.beginPath();
     ctx.moveTo(a[0], a[1]);
     ctx.lineTo(b[0] + 0.01, b[1]);
     ctx.stroke();
     ctx.globalCompositeOperation = 'source-over';
-    paintMainCanvas(curFrame, false);
+    paintCanvas();
   };
 
-  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!guardPlus()) return;
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (isPlaying) stopPlayback();
     e.preventDefault();
     try {
@@ -375,81 +448,73 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
       // ignore
     }
     const frameCanvas = framesRef.current[curFrame];
-    if (frameCanvas) {
-      const ctx = frameCanvas.getContext('2d');
-      if (ctx) {
-        const stack = historyRef.current[curFrame] || [];
-        stack.push(ctx.getImageData(0, 0, DRAW_W, DRAW_H));
-        if (stack.length > 15) stack.shift();
-        historyRef.current[curFrame] = stack;
-      }
+    const ctx = frameCanvas?.getContext('2d');
+    if (ctx) {
+      const hist = historyRef.current[curFrame] || [];
+      hist.push(ctx.getImageData(0, 0, DRAW_WIDTH, DRAW_HEIGHT));
+      if (hist.length > 15) hist.shift();
+      historyRef.current[curFrame] = hist;
     }
-    const p = getPointerPos(e);
-    drawingRef.current = { active: true, lastPos: p };
-    drawSegment(p, p);
+    drawingRef.current = true;
+    const pt = getCanvasPoint(e);
+    lastPointRef.current = pt;
+    drawSegment(pt, pt);
   };
 
-  const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current.active || !drawingRef.current.lastPos) return;
-    const p = getPointerPos(e);
-    drawSegment(drawingRef.current.lastPos, p);
-    drawingRef.current.lastPos = p;
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current || !lastPointRef.current) return;
+    const pt = getCanvasPoint(e);
+    drawSegment(lastPointRef.current, pt);
+    lastPointRef.current = pt;
   };
 
-  const handleCanvasPointerUp = () => {
-    if (drawingRef.current.active) {
-      drawingRef.current = { active: false, lastPos: null };
-      refreshThumbs();
-    }
+  const handlePointerUp = () => {
+    if (!drawingRef.current) return;
+    drawingRef.current = false;
+    lastPointRef.current = null;
+    refreshThumbs(drawBg);
   };
 
   const handleDrawAction = (action: 'undo' | 'clear' | 'add' | 'dup' | 'del' | 'play') => {
-    if (!guardPlus()) return;
     const frameCanvas = framesRef.current[curFrame];
     const ctx = frameCanvas?.getContext('2d');
-
     if (action === 'undo') {
-      const stack = historyRef.current[curFrame];
-      if (ctx && stack && stack.length > 0) {
-        const snap = stack.pop();
-        if (snap) ctx.putImageData(snap, 0, 0);
-        paintMainCanvas(curFrame, false);
-        refreshThumbs();
+      const hist = historyRef.current[curFrame];
+      const prev = hist?.pop();
+      if (prev && ctx) {
+        ctx.putImageData(prev, 0, 0);
+        paintCanvas();
+        refreshThumbs(drawBg);
       }
       return;
     }
-
     if (action === 'clear') {
       if (ctx) {
-        const stack = historyRef.current[curFrame] || [];
-        stack.push(ctx.getImageData(0, 0, DRAW_W, DRAW_H));
-        if (stack.length > 15) stack.shift();
-        historyRef.current[curFrame] = stack;
-        ctx.clearRect(0, 0, DRAW_W, DRAW_H);
-        paintMainCanvas(curFrame, false);
-        refreshThumbs();
+        const hist = historyRef.current[curFrame] || [];
+        hist.push(ctx.getImageData(0, 0, DRAW_WIDTH, DRAW_HEIGHT));
+        historyRef.current[curFrame] = hist;
+        ctx.clearRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
+        paintCanvas();
+        refreshThumbs(drawBg);
       }
       return;
     }
-
     if (action === 'add' || action === 'dup') {
       if (framesRef.current.length >= 8) {
-        onToast('Up to 8 frames');
+        setErrorMsg('Up to 8 frames');
         return;
       }
       stopPlayback();
-      const next = createOffscreenFrame();
+      const next = createBlankCanvas();
       if (action === 'dup' && frameCanvas) {
         next.getContext('2d')?.drawImage(frameCanvas, 0, 0);
       }
       framesRef.current.splice(curFrame + 1, 0, next);
       historyRef.current.splice(curFrame + 1, 0, []);
-      const nextIdx = curFrame + 1;
-      setCurFrame(nextIdx);
-      refreshThumbs();
+      setCurFrame(curFrame + 1);
+      refreshThumbs(drawBg);
       return;
     }
-
     if (action === 'del') {
       stopPlayback();
       if (framesRef.current.length > 1) {
@@ -457,99 +522,46 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
         historyRef.current.splice(curFrame, 1);
         setCurFrame(Math.min(curFrame, framesRef.current.length - 1));
       } else if (ctx) {
-        ctx.clearRect(0, 0, DRAW_W, DRAW_H);
-        paintMainCanvas(0, false);
+        ctx.clearRect(0, 0, DRAW_WIDTH, DRAW_HEIGHT);
+        paintCanvas();
       }
-      refreshThumbs();
+      refreshThumbs(drawBg);
       return;
     }
-
     if (action === 'play') {
       if (isPlaying) {
         stopPlayback();
-        paintMainCanvas(curFrame, false);
+        paintCanvas(curFrame, false);
       } else {
         setIsPlaying(true);
-        let step = 0;
+        let tick = 0;
+        paintCanvas(0, true);
         playTimerRef.current = window.setInterval(() => {
-          const total = framesRef.current.length || 1;
-          paintMainCanvas(step % total, true);
-          step++;
-        }, drawDelay);
+          tick += 1;
+          const idx = tick % Math.max(1, framesRef.current.length);
+          paintCanvas(idx, true);
+        }, delayMs);
       }
-    }
-  };
-
-  const handleUploadFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !guardPlus()) return;
-    if (file.type !== 'image/gif' || file.size > 2 * 1024 * 1024) {
-      onToast('Pick a GIF file under 2 MB');
-      return;
-    }
-    setBusy(true);
-    try {
-      await uploadCrewGifFile(uid, file);
-      onToast('GIF added to My GIFs');
-    } catch (err: any) {
-      onToast(err?.message || 'Upload failed');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSaveMakeGif = async () => {
-    if (!guardPlus()) return;
-    if (!maker.text.trim()) {
-      onToast('Type some text first');
-      return;
-    }
-    setBusy(true);
-    try {
-      await saveMadeCrewGif(uid, { ...maker, text: maker.text.trim() });
-      setTab('lib');
-      onToast('GIF added to My GIFs');
-    } catch (err: any) {
-      onToast(err?.message || 'Could not save GIF');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSaveDrawGif = async () => {
-    if (!guardPlus()) return;
-    stopPlayback();
-    setBusy(true);
-    try {
-      const frames = framesRef.current.map((_, idx) =>
-        compositeFrameToDataUrl(idx, DRAW_W, DRAW_H, drawBg)
-      );
-      await saveDrawnCrewGif(uid, frames, drawDelay);
-      resetDrawSession();
-      setTab('lib');
-      onToast('Drawing added to My GIFs');
-    } catch (err: any) {
-      onToast(err?.message || 'Could not save drawing');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRemoveGif = async (gifId: string) => {
-    try {
-      await removeUserCrewGif(uid, gifId);
-      onToast('GIF removed');
-    } catch (err: any) {
-      onToast(err?.message || 'Could not remove GIF');
     }
   };
 
   const previewGif: CrewMakeGif = {
     id: 'preview',
     kind: 'make',
-    ...maker,
-    text: maker.text.trim() || 'Your text',
+    text: text.trim() || 'Your text',
+    caption: caption.trim(),
+    motion,
+    bg,
+    size,
+    color,
+    gradient,
+    font,
+    textColor,
+    sticker,
+    stickerLayout,
+    effect,
+    frame: frameStyle,
+    speed,
   };
 
   const content = (
@@ -561,7 +573,7 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
       }}
     >
       <div
-        className="crw-sheet"
+        className="crw-sheet tall"
         role="dialog"
         aria-modal="true"
         aria-label="My GIFs"
@@ -574,28 +586,21 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
           </span>
         </div>
 
-        <div className="crw-chs">
+        <div className="crw-chs" role="tablist" aria-label="GIF Studio mode">
           <button
             type="button"
             className="crw-ch"
             aria-pressed={tab === 'lib'}
-            onClick={() => {
-              if (!guardPlus()) return;
-              stopPlayback();
-              setTab('lib');
-            }}
+            onClick={() => handleSwitchTab('lib')}
           >
-            My GIFs <span style={{ marginLeft: 4, opacity: 0.7 }}>{library.length}</span>
+            My GIFs{' '}
+            <span style={{ marginLeft: 6, opacity: 0.7 }}>{library.length}</span>
           </button>
           <button
             type="button"
             className="crw-ch"
             aria-pressed={tab === 'mk'}
-            onClick={() => {
-              if (!guardPlus()) return;
-              stopPlayback();
-              setTab('mk');
-            }}
+            onClick={() => handleSwitchTab('mk')}
           >
             Make one
           </button>
@@ -603,16 +608,18 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
             type="button"
             className="crw-ch"
             aria-pressed={tab === 'dr'}
-            onClick={() => {
-              if (!guardPlus()) return;
-              setTab('dr');
-            }}
+            onClick={() => handleSwitchTab('dr')}
           >
             Draw
           </button>
         </div>
 
-        {/* TAB 1: MY GIFS */}
+        {errorMsg ? (
+          <p style={{ color: 'var(--crw-red)', fontSize: 13, fontWeight: 600, marginTop: 10 }}>
+            {errorMsg}
+          </p>
+        ) : null}
+
         {tab === 'lib' ? (
           <div className="crw-gg">
             <button
@@ -620,36 +627,53 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
               className="crw-gt up"
               disabled={busy}
               onClick={() => {
-                if (!guardPlus()) return;
+                if (!ensurePlusOrGate()) return;
                 fileInputRef.current?.click();
               }}
             >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              <span>{busy ? 'Uploading...' : 'Upload GIF'}</span>
+              {busy ? 'Uploading...' : 'Upload GIF'}
             </button>
 
-            {library.map((g) => (
-              <div key={g.id} className="crw-gt">
+            {library.map((item) => (
+              <div key={item.id} className="crw-gt">
                 <button
                   type="button"
                   className="crw-gs1"
-                  aria-label={`Send GIF ${g.kind === 'make' ? g.text : g.kind === 'file' ? g.name || 'GIF' : 'Drawing'}`}
-                  onClick={() => {
-                    if (!guardPlus()) return;
-                    void onSendGif(g);
-                  }}
+                  aria-label={`Send GIF ${item.kind === 'make' ? item.text : item.kind === 'file' ? item.name || 'Custom GIF' : 'Drawing'}`}
+                  onClick={() => void onSendGif(item)}
                 >
-                  <GifRenderer gif={g} />
+                  <GifRenderer gif={item} />
                 </button>
                 <button
                   type="button"
                   className="crw-rm"
                   aria-label="Remove GIF"
-                  onClick={() => void handleRemoveGif(g.id)}
+                  onClick={() => void handleRemoveGif(item.id)}
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
                     <path d="M6 6l12 12M18 6L6 18" />
                   </svg>
                 </button>
@@ -658,7 +682,6 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
           </div>
         ) : null}
 
-        {/* TAB 2: MAKE ONE */}
         {tab === 'mk' ? (
           <div>
             <div style={{ marginTop: 12 }}>
@@ -671,8 +694,8 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
               placeholder="Your text"
               aria-label="GIF text"
               autoComplete="off"
-              value={maker.text}
-              onChange={(e) => setMaker((p) => ({ ...p, text: e.target.value }))}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
             />
             <input
               className="crw-fi"
@@ -680,21 +703,21 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
               placeholder="Small caption (optional)"
               aria-label="GIF caption"
               autoComplete="off"
-              value={maker.caption || ''}
-              onChange={(e) => setMaker((p) => ({ ...p, caption: e.target.value }))}
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
             />
 
             <div className="crw-lb">Quick phrases</div>
             <div className="crw-chs">
-              {QUICK_PHRASES.map((q) => (
+              {QUICK_PHRASES.map((phrase) => (
                 <button
-                  key={q}
+                  key={phrase}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={maker.text === q}
-                  onClick={() => setMaker((p) => ({ ...p, text: q }))}
+                  aria-pressed={text === phrase}
+                  onClick={() => setText(phrase)}
                 >
-                  {q}
+                  {phrase}
                 </button>
               ))}
             </div>
@@ -706,8 +729,8 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                   key={m}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={maker.motion === m}
-                  onClick={() => setMaker((p) => ({ ...p, motion: m }))}
+                  aria-pressed={motion === m}
+                  onClick={() => setMotion(m)}
                 >
                   {m[0].toUpperCase() + m.slice(1)}
                 </button>
@@ -721,8 +744,8 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                   key={val}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={maker.bg === val}
-                  onClick={() => setMaker((p) => ({ ...p, bg: val }))}
+                  aria-pressed={bg === val}
+                  onClick={() => setBg(val)}
                 >
                   {label}
                 </button>
@@ -733,11 +756,11 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
             <div className="crw-chs">
               {SIZES.map(([val, label]) => (
                 <button
-                  key={label}
+                  key={val}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={maker.size === val}
-                  onClick={() => setMaker((p) => ({ ...p, size: val }))}
+                  aria-pressed={size === val}
+                  onClick={() => setSize(val)}
                 >
                   {label}
                 </button>
@@ -752,9 +775,12 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                   type="button"
                   className="crw-ch"
                   aria-label={`Colour ${c}`}
-                  aria-pressed={maker.color === c && !maker.gradient}
+                  aria-pressed={color === c && !gradient}
                   style={{ background: c }}
-                  onClick={() => setMaker((p) => ({ ...p, color: c, gradient: '' }))}
+                  onClick={() => {
+                    setColor(c);
+                    setGradient('');
+                  }}
                 />
               ))}
               <label
@@ -764,103 +790,185 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                   height: 34,
                   padding: '0 12px',
                   borderRadius: 17,
+                  gap: 8,
                   border: '1.5px solid var(--crw-line)',
                 }}
               >
                 Custom
                 <input
                   type="color"
-                  value={/^#[0-9a-f]{6}$/i.test(maker.color) ? maker.color : '#d71921'}
-                  onChange={(e) =>
-                    setMaker((p) => ({ ...p, color: e.target.value, gradient: '' }))
-                  }
-                  style={{ width: 24, height: 24, border: 0, padding: 0, background: 'none' }}
+                  value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#d71921'}
+                  onChange={(e) => {
+                    setColor(e.target.value);
+                    setGradient('');
+                  }}
+                  style={{ width: 26, height: 26, border: 0, padding: 0, background: 'none' }}
                 />
               </label>
             </div>
 
             <div className="crw-lb">Sticker</div>
             <div className="crw-chs">
-              {EMOJIS.map((em, idx) => (
+              {EMOJIS.map((em) => (
                 <button
-                  key={idx}
+                  key={em || 'none'}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={maker.sticker === em}
-                  onClick={() => setMaker((p) => ({ ...p, sticker: em }))}
+                  aria-pressed={sticker === em}
+                  onClick={() => setSticker(em)}
                 >
                   {em || 'None'}
                 </button>
               ))}
             </div>
 
-            {EXTRA_GROUPS.map((grp) => (
-              <React.Fragment key={grp.key}>
-                <div className="crw-lb">{grp.label}</div>
-                <div className="crw-chs">
-                  {grp.options.map(([val, label]) => (
-                    <button
-                      key={val || 'none'}
-                      type="button"
-                      className="crw-ch"
-                      aria-pressed={(maker[grp.key] ?? '') === val}
-                      onClick={() =>
-                        setMaker((p) => ({
-                          ...p,
-                          [grp.key]: val,
-                        }))
-                      }
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </React.Fragment>
-            ))}
+            <div className="crw-lb">Font</div>
+            <div className="crw-chs">
+              {FONTS.map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={font === val}
+                  onClick={() => setFont(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crw-lb">Text colour</div>
+            <div className="crw-chs">
+              {TEXT_COLORS.map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={textColor === val}
+                  onClick={() => setTextColor(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crw-lb">Gradient</div>
+            <div className="crw-chs">
+              {GRADIENTS.map(([val, label]) => (
+                <button
+                  key={val || 'none'}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={gradient === val}
+                  onClick={() => setGradient(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crw-lb">Effect</div>
+            <div className="crw-chs">
+              {EFFECTS.map(([val, label]) => (
+                <button
+                  key={val || 'none'}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={effect === val}
+                  onClick={() => setEffect(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crw-lb">Frame</div>
+            <div className="crw-chs">
+              {FRAMES_STYLE.map(([val, label]) => (
+                <button
+                  key={val || 'none'}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={frameStyle === val}
+                  onClick={() => setFrameStyle(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crw-lb">Speed</div>
+            <div className="crw-chs">
+              {SPEEDS.map(([val, label]) => (
+                <button
+                  key={val || 'normal'}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={speed === val}
+                  onClick={() => setSpeed(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="crw-lb">Sticker layout</div>
+            <div className="crw-chs">
+              {STICKER_LAYOUTS.map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className="crw-ch"
+                  aria-pressed={stickerLayout === val}
+                  onClick={() => setStickerLayout(val)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
             <button
               type="button"
               className="crw-pb"
-              style={{ width: '100%', marginTop: 16 }}
-              disabled={busy || !maker.text.trim()}
-              onClick={() => void handleSaveMakeGif()}
+              style={{ width: '100%', marginTop: 14 }}
+              disabled={busy}
+              onClick={() => void handleSaveMadeGif()}
             >
               {busy ? 'Saving...' : 'Add to my GIFs'}
             </button>
           </div>
         ) : null}
 
-        {/* TAB 3: DRAW */}
         {tab === 'dr' ? (
           <div>
             <div className="crw-dw">
               <canvas
                 ref={canvasRef}
-                width={DRAW_W}
-                height={DRAW_H}
+                width={DRAW_WIDTH}
+                height={DRAW_HEIGHT}
                 aria-label="Drawing canvas"
-                onPointerDown={handleCanvasPointerDown}
-                onPointerMove={handleCanvasPointerMove}
-                onPointerUp={handleCanvasPointerUp}
-                onPointerCancel={handleCanvasPointerUp}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
               />
             </div>
 
             <div className="crw-chs" role="group" aria-label="Frames">
-              {frameThumbs.map((src, i) => (
+              {frameThumbs.map((src, idx) => (
                 <button
-                  key={i}
+                  key={idx}
                   type="button"
                   className="crw-dth"
-                  aria-pressed={i === curFrame}
-                  aria-label={`Frame ${i + 1}`}
+                  aria-pressed={idx === curFrame}
+                  aria-label={`Frame ${idx + 1}`}
                   onClick={() => {
                     stopPlayback();
-                    setCurFrame(i);
+                    setCurFrame(idx);
                   }}
                 >
                   <img src={src} alt="" />
-                  <i>{i + 1}</i>
+                  <i>{idx + 1}</i>
                 </button>
               ))}
             </div>
@@ -891,16 +999,16 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
               <button
                 type="button"
                 className="crw-ch"
-                aria-pressed={drawTool === 'pen'}
-                onClick={() => setDrawTool('pen')}
+                aria-pressed={!isEraser}
+                onClick={() => setIsEraser(false)}
               >
                 Pen
               </button>
               <button
                 type="button"
                 className="crw-ch"
-                aria-pressed={drawTool === 'eraser'}
-                onClick={() => setDrawTool('eraser')}
+                aria-pressed={isEraser}
+                onClick={() => setIsEraser(true)}
               >
                 Eraser
               </button>
@@ -913,12 +1021,12 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                   key={c}
                   type="button"
                   className="crw-ch"
-                  aria-label={`Brush colour ${c}`}
-                  aria-pressed={drawTool === 'pen' && drawColor === c}
+                  aria-label={`Colour ${c}`}
+                  aria-pressed={!isEraser && penColor === c}
                   style={{ background: c }}
                   onClick={() => {
-                    setDrawColor(c);
-                    setDrawTool('pen');
+                    setPenColor(c);
+                    setIsEraser(false);
                   }}
                 />
               ))}
@@ -932,11 +1040,11 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                 [16, 'Thick'],
               ].map(([sz, label]) => (
                 <button
-                  key={String(sz)}
+                  key={sz}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={drawSize === sz}
-                  onClick={() => setDrawSize(Number(sz))}
+                  aria-pressed={penSize === sz}
+                  onClick={() => setPenSize(Number(sz))}
                 >
                   {label}
                 </button>
@@ -945,19 +1053,15 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
 
             <div className="crw-lb">Canvas</div>
             <div className="crw-chs crw-sw">
-              {DRAW_BG_COLORS.map((bg) => (
+              {DRAW_BG_COLORS.map((c) => (
                 <button
-                  key={bg}
+                  key={c}
                   type="button"
                   className="crw-ch"
-                  aria-label={`Canvas colour ${bg}`}
-                  aria-pressed={drawBg === bg}
-                  style={{ background: bg }}
-                  onClick={() => {
-                    setDrawBg(bg);
-                    refreshThumbs(bg);
-                    paintMainCanvas(curFrame, false, bg);
-                  }}
+                  aria-label={`Canvas ${c}`}
+                  aria-pressed={drawBg === c}
+                  style={{ background: c }}
+                  onClick={() => setDrawBg(c)}
                 />
               ))}
             </div>
@@ -968,15 +1072,15 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
                 [400, 'Slow'],
                 [220, 'Normal'],
                 [110, 'Fast'],
-              ].map(([d, label]) => (
+              ].map(([ms, label]) => (
                 <button
-                  key={String(d)}
+                  key={ms}
                   type="button"
                   className="crw-ch"
-                  aria-pressed={drawDelay === d}
+                  aria-pressed={delayMs === ms}
                   onClick={() => {
                     stopPlayback();
-                    setDrawDelay(Number(d));
+                    setDelayMs(Number(ms));
                   }}
                 >
                   {label}
@@ -987,11 +1091,11 @@ export const GifStudioSheet: React.FC<GifStudioSheetProps> = ({
             <button
               type="button"
               className="crw-pb"
-              style={{ width: '100%', marginTop: 16 }}
+              style={{ width: '100%', marginTop: 14 }}
               disabled={busy}
-              onClick={() => void handleSaveDrawGif()}
+              onClick={() => void handleSaveDrawnGif()}
             >
-              {busy ? 'Uploading frames...' : 'Add to my GIFs'}
+              {busy ? 'Saving...' : 'Add to my GIFs'}
             </button>
           </div>
         ) : null}

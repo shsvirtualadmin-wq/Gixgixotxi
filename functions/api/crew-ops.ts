@@ -351,17 +351,24 @@ export async function handleCrewGifsRequest(
     );
   }
 
-  // 2. Enforce active Boardly Plus plan SERVER-SIDE at every GIF entry point
+  // 2. Enforce active Boardly Plus plan SERVER-SIDE for creating/uploading/drawing/making GIFs.
+  // For validate-send: allow free/expired-PLUS users to send library, saved, or previously owned items,
+  // while rejecting ad-hoc non-library custom GIF payloads when not active PLUS.
+  const isCreationEndpoint =
+    pathname === '/api/crew/gifs/upload' ||
+    pathname === '/api/crew/gifs/draw' ||
+    pathname === '/api/crew/gifs/make';
+
   const plusCheck =
     typeof opts.activePlusOverride === 'boolean'
       ? { isActivePlus: opts.activePlusOverride, planTier: opts.activePlusOverride ? 'plus' : 'free' }
       : await checkUserActivePlusServer(currentUser, env, nowMs, authHeader);
 
-  if (!plusCheck.isActivePlus) {
+  if (isCreationEndpoint && !plusCheck.isActivePlus) {
     return jsonResponse(
       {
         ok: false,
-        error: 'Custom GIFs are a Boardly Plus feature. Upgrade to Plus to make, draw, upload, or send GIFs.',
+        error: 'Creating or uploading custom GIFs is a Boardly Plus feature. Upgrade to Plus to make, draw, or upload GIFs.',
         code: 'PLUS_REQUIRED',
         planTier: plusCheck.planTier,
       },
@@ -604,6 +611,37 @@ export async function handleCrewGifsRequest(
     if (!gif || typeof gif !== 'object') {
       return jsonResponse({ ok: false, error: 'Missing GIF payload.' }, 400, request);
     }
+
+    if (!plusCheck.isActivePlus) {
+      const source = String(gif.source || '').toLowerCase();
+      const isLibraryOrSaved = source === 'library' || source === 'saved';
+      let isExistingOwned = false;
+      const gifId = String(gif.id || '').trim();
+      if (!isLibraryOrSaved && gifId) {
+        try {
+          const ownedRow = await db
+            .prepare(`SELECT id FROM user_stickers WHERE id = ? AND user_id = ? LIMIT 1`)
+            .bind(gifId, uid)
+            .first<{ id: string }>();
+          isExistingOwned = Boolean(ownedRow?.id);
+        } catch {
+          isExistingOwned = false;
+        }
+      }
+      if (!isLibraryOrSaved && !isExistingOwned) {
+        return jsonResponse(
+          {
+            ok: false,
+            error: 'Creating or sending new custom GIFs is a Boardly Plus feature.',
+            code: 'PLUS_REQUIRED',
+            planTier: plusCheck.planTier,
+          },
+          403,
+          request
+        );
+      }
+    }
+
     const kind = String(gif.kind || '');
     if (kind === 'file') {
       const u = String(gif.url || '').trim();
@@ -789,10 +827,10 @@ export async function handleNakamaApplicationReview(
           {
             userId: targetUid,
             uid: targetUid,
-            type: 'crew',
+            type: 'reward',
             title: 'You are now a Nakama Captain!',
-            message: `${applicantName ? `Congrats ${applicantName}! ` : ''}Your Nakama Captain application${track ? ` (${track})` : ''} was approved. You now hold the Captain role on Boardly.`,
-            link: '/dashboard/crew',
+            message: `${applicantName ? `Congrats ${applicantName}! ` : ''}Your Nakama Captain application${track ? ` (${track})` : ''} was approved. Open your Captain Panel to create live quizzes in Grand Line and earn up to 5000 kobans per month.`,
+            link: '/dashboard/captain',
             read: false,
             createdAt: nowIso,
           },

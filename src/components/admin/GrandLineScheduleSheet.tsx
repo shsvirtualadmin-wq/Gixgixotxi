@@ -45,6 +45,8 @@ export interface SchedulableGrandLineTest extends GrandLineScheduleTestLike {
   id: string;
   title: string;
   subject?: string;
+  captainUid?: string;
+  creatorUid?: string;
 }
 
 /**
@@ -136,8 +138,16 @@ export const GrandLineScheduleSheet: React.FC<{
   open: boolean;
   onClose: () => void;
   onSaved?: (updated: AmbassadorCustomTest) => void;
-}> = ({ test, open, onClose, onSaved }) => {
+  allowOwner?: boolean;
+}> = ({ test, open, onClose, onSaved, allowOwner = false }) => {
   const { user, profile, isAdmin } = useAuth();
+  const isOwner = Boolean(
+    allowOwner &&
+      user?.uid &&
+      test &&
+      (test.captainUid === user.uid || test.creatorUid === user.uid)
+  );
+  const canControl = isAdmin || isOwner;
   const nowMs = useServerSyncedClock(1000, open && Boolean(test));
 
   const [startLocalPkt, setStartLocalPkt] = useState<string>('');
@@ -244,7 +254,7 @@ export const GrandLineScheduleSheet: React.FC<{
     [previewTest, nowMs]
   );
 
-  if (!open || !test || !isAdmin || typeof document === 'undefined') {
+  if (!open || !test || !canControl || typeof document === 'undefined') {
     return null;
   }
 
@@ -286,24 +296,26 @@ export const GrandLineScheduleSheet: React.FC<{
       const nextStatus = computeGrandLineTestStatus(res.test, getServerNowMs());
       const nextWindow = formatPktWindow(res.test.startAt, res.test.endAt) || 'No schedule';
 
-      const adminEmail = user?.email || profile?.email || 'admin';
-      await logAdminAction(
-        adminEmail,
-        'grand_line_schedule_status_updated',
-        {
-          testId: test.id,
-          testTitle: test.title,
-          previousStatus: prevStatus,
-          newStatus: nextStatus,
-          previousWindow: prevWindow,
-          newWindow: nextWindow,
-          statusMode,
-          closeAllAttemptsNow: statusMode === 'forceEnded' ? closeAllAttemptsNow : false,
-          reason: reason.trim() || null,
-        },
-        test.id,
-        test.title
-      );
+      const adminEmail = user?.email || profile?.email || 'captain';
+      if (isAdmin) {
+        await logAdminAction(
+          adminEmail,
+          'grand_line_schedule_status_updated',
+          {
+            testId: test.id,
+            testTitle: test.title,
+            previousStatus: prevStatus,
+            newStatus: nextStatus,
+            previousWindow: prevWindow,
+            newWindow: nextWindow,
+            statusMode,
+            closeAllAttemptsNow: statusMode === 'forceEnded' ? closeAllAttemptsNow : false,
+            reason: reason.trim() || null,
+          },
+          test.id,
+          test.title
+        ).catch(() => {});
+      }
 
       showApiToast(
         `Saved schedule & status for "${test.title}" (${getEffectiveStatusLabel(nextStatus)}).`,
@@ -644,8 +656,16 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
   targetAction: 'endNow' | 'makeLive' | null;
   onClose: () => void;
   onConfirmed?: (updated: AmbassadorCustomTest) => void;
-}> = ({ test, targetAction, onClose, onConfirmed }) => {
+  allowOwner?: boolean;
+}> = ({ test, targetAction, onClose, onConfirmed, allowOwner = false }) => {
   const { user, profile, isAdmin } = useAuth();
+  const isOwner = Boolean(
+    allowOwner &&
+      user?.uid &&
+      test &&
+      (test.captainUid === user.uid || test.creatorUid === user.uid)
+  );
+  const canControl = isAdmin || isOwner;
   const [closeAllAttemptsNow, setCloseAllAttemptsNow] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -664,7 +684,7 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [test, targetAction, submitting, onClose]);
 
-  if (!test || !targetAction || !isAdmin || typeof document === 'undefined') {
+  if (!test || !targetAction || !canControl || typeof document === 'undefined') {
     return null;
   }
 
@@ -686,25 +706,27 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
 
       const nextStatus = computeGrandLineTestStatus(res.test, getServerNowMs());
       const nextWindow = formatPktWindow(res.test.startAt, res.test.endAt) || 'No schedule';
-      const adminEmail = user?.email || profile?.email || 'admin';
+      const adminEmail = user?.email || profile?.email || 'captain';
 
-      await logAdminAction(
-        adminEmail,
-        'grand_line_schedule_status_updated',
-        {
-          testId: test.id,
-          testTitle: test.title,
-          previousStatus: prevStatus,
-          newStatus: nextStatus,
-          previousWindow: prevWindow,
-          newWindow: nextWindow,
-          statusMode: nextMode,
-          closeAllAttemptsNow: isEnding ? closeAllAttemptsNow : false,
-          quickToggle: true,
-        },
-        test.id,
-        test.title
-      );
+      if (isAdmin) {
+        await logAdminAction(
+          adminEmail,
+          'grand_line_schedule_status_updated',
+          {
+            testId: test.id,
+            testTitle: test.title,
+            previousStatus: prevStatus,
+            newStatus: nextStatus,
+            previousWindow: prevWindow,
+            newWindow: nextWindow,
+            statusMode: nextMode,
+            closeAllAttemptsNow: isEnding ? closeAllAttemptsNow : false,
+            quickToggle: true,
+          },
+          test.id,
+          test.title
+        ).catch(() => {});
+      }
 
       showApiToast(
         isEnding
@@ -830,8 +852,9 @@ export const GrandLineAdminRowControls: React.FC<{
   nowMs?: number;
   onUpdated?: (updated: AmbassadorCustomTest) => void;
   compact?: boolean;
-}> = ({ test, nowMs: propNowMs, onUpdated, compact = false }) => {
-  const { isAdmin, hasPermission, refreshActiveGrants } = useAuth();
+  allowOwner?: boolean;
+}> = ({ test, nowMs: propNowMs, onUpdated, compact = false, allowOwner = false }) => {
+  const { user, isAdmin, hasPermission, refreshActiveGrants } = useAuth();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [quickAction, setQuickAction] = useState<'endNow' | 'makeLive' | null>(null);
   const [requestPerm, setRequestPerm] = useState<{
@@ -839,12 +862,17 @@ export const GrandLineAdminRowControls: React.FC<{
     actionLabel: string;
   } | null>(null);
 
-  if (!isAdmin) return null;
+  const isOwner = Boolean(
+    allowOwner &&
+      user?.uid &&
+      (test.captainUid === user.uid || test.creatorUid === user.uid)
+  );
+  if (!isAdmin && !isOwner) return null;
 
   const nowMs = propNowMs ?? getServerNowMs();
   const status = computeGrandLineTestStatus(test, nowMs);
-  const canManageTests = hasPermission('tests.manage', test.id);
-  const canEndTests = hasPermission('tests.end', test.id);
+  const canManageTests = isOwner || hasPermission('tests.manage', test.id);
+  const canEndTests = isOwner || hasPermission('tests.end', test.id);
 
   return (
     <>
@@ -942,6 +970,7 @@ export const GrandLineAdminRowControls: React.FC<{
       <GrandLineScheduleSheet
         test={test}
         open={sheetOpen}
+        allowOwner={allowOwner}
         onClose={() => setSheetOpen(false)}
         onSaved={(updated) => {
           refreshActiveGrants().catch(() => {});
@@ -952,6 +981,7 @@ export const GrandLineAdminRowControls: React.FC<{
       <GrandLineQuickToggleConfirmModal
         test={test}
         targetAction={quickAction}
+        allowOwner={allowOwner}
         onClose={() => setQuickAction(null)}
         onConfirmed={(updated) => {
           refreshActiveGrants().catch(() => {});

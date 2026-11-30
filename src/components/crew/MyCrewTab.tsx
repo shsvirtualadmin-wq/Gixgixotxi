@@ -441,7 +441,7 @@ export const MyCrewTab: React.FC<MyCrewTabProps> = ({
                     >
                       {isMe ? `${m.displayName} (You)` : m.displayName}
                     </span>
-                    {m.role === 'captain' ? <span className="crw-rl">Captain</span> : null}
+                    {m.role === 'captain' ? <span className="crw-rl">Crew Owner</span> : null}
                   </b>
                   <small>
                     {studied ? `Solved ${m.todayMcqs} MCQs today` : 'Not studied yet today'}

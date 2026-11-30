@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -12,6 +11,7 @@ import {
   CHAT_MESSAGES_PAGE_SIZE,
   checkChatPermission,
   clearConversationUnreadCount,
+  deleteDirectMessage,
   getCachedChatPermission,
   getCachedConversationMessages,
   getConversationId,
@@ -23,13 +23,16 @@ import {
   sendChatRequest,
   sendMessage,
   subscribeMessages,
+  toggleDirectMessageReaction,
   type ChatPermissionState,
   type DirectMessage,
 } from '@/services/chatService';
+import type { CrewGifPayload } from '@/services/boardlyCrewService';
+import { saveUserStickerRecord, type ChatMessageMedia } from '@/services/userStickersService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
+import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { ChatIcon } from './ChatIcons';
-import { ChatMathText } from './ChatMathText';
 import { ChatInfoView } from './ChatInfoView';
 import {
   CallingOverlay,
@@ -38,9 +41,8 @@ import {
   type ActiveChatSheet,
   type GroupContactCandidate,
 } from './ChatSheets';
+import { UnifiedChatRoom, type UnifiedChatMessage } from './UnifiedChatRoom';
 import {
-  QUICK_REACTIONS,
-  STICKER_LIST,
   compressImageToDataUrl,
   formatFileSize,
   getChatLocalMeta,
@@ -57,22 +59,6 @@ import {
   type LocalMediaItem,
 } from './chatSettingsStore';
 
-interface HeartBurst {
-  id: number;
-  x: number;
-  y: number;
-}
-
-interface TimelineEntry {
-  kind: 'msg' | 'sys';
-  id: string;
-  senderId: string;
-  text: string;
-  createdAtMs: number;
-  createdAt?: any;
-  deliveryStatus?: DirectMessage['deliveryStatus'];
-}
-
 export interface ChatRoomViewProps {
   partner: TargetChatUser;
   conversationId?: string | null;
@@ -81,33 +67,6 @@ export interface ChatRoomViewProps {
   groupCandidates?: GroupContactCandidate[];
   /** Optional hook to close an enclosing modal before navigating to real Profile */
   onNavigateProfile?: () => void;
-}
-
-function formatBubbleClock(ms?: number, ts?: any): string {
-  const timestamp = resolveTimestampMs(ms, ts);
-  if (!timestamp) return '';
-  const d = new Date(timestamp);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
-function formatDatePill(ms?: number, ts?: any): string {
-  const timestamp = resolveTimestampMs(ms, ts);
-  if (!timestamp) return 'Today';
-  const date = new Date(timestamp);
-  if (Number.isNaN(date.getTime())) return 'Today';
-
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfYesterday = startOfToday - 86_400_000;
-
-  if (timestamp >= startOfToday) return 'Today';
-  if (timestamp >= startOfYesterday) return 'Yesterday';
-  return date.toLocaleDateString([], {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
-  });
 }
 
 export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
@@ -119,7 +78,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   onNavigateProfile,
 }) => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, isAdmin, isSuperAdmin } = useAuth();
   const { profile } = useUserProfile();
   const { wallet } = useWallet();
 
@@ -128,6 +87,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     partner.uid === SUPER_ADMIN_UID ||
     partner.role === 'admin' ||
     partner.role === 'super_admin';
+
+  const isPlus = useMemo(() => {
+    const plan = String(profile?.plan || '').toLowerCase();
+    return plan === 'plus' || plan === 'pro' || Boolean(isAdmin || isSuperAdmin);
+  }, [profile?.plan, isAdmin, isSuperAdmin]);
 
   const convId = useMemo(() => {
     if (explicitConvId) return explicitConvId;
@@ -239,14 +203,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   );
 
   // Toast helper
-  const [toastMsg, setToastMsg] = useState('');
-  const [toastOn, setToastOn] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
-    setToastOn(true);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToastOn(false), 2100);
+    toastTimerRef.current = window.setTimeout(() => setToastMsg(null), 2100);
   }, []);
   useEffect(() => {
     return () => {
@@ -273,34 +235,17 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const [messagesError, setMessagesError] = useState<string | null>(null);
   const [messagesRetryTick, setMessagesRetryTick] = useState(0);
   const [optimisticMessages, setOptimisticMessages] = useState<DirectMessage[]>([]);
-
-  // Track initial load vs new arrivals so existing messages NEVER re-animate
-  const initialHydratedConvRef = useRef<string | null>(null);
-  const initialIdsRef = useRef<Set<string>>(new Set());
-  const seenIdsRef = useRef<Set<string>>(new Set());
-  const [newArrivalIds, setNewArrivalIds] = useState<Set<string>>(new Set());
-
-  // Composer & interactive UI state
-  const [draft, setDraft] = useState('');
-  const [sendBumpKey, setSendBumpKey] = useState(0);
-  const [replyingTo, setReplyingTo] = useState<{
-    id: string;
-    text: string;
-    senderIsMe: boolean;
-  } | null>(null);
-  const [selectedMsgId, setSelectedMsgId] = useState<string | null>(null);
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
-  const [stickerTrayOpen, setStickerTrayOpen] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const recordingStartRef = useRef<number>(0);
-  const [heartBursts, setHeartBursts] = useState<HeartBurst[]>([]);
-  const lastTapRef = useRef<{ id: string; time: number }>({ id: '', time: 0 });
+  const [partnerLastReadMs, setPartnerLastReadMs] = useState<number>(0);
 
   // Overlays & sheets
   const [infoOpen, setInfoOpen] = useState(false);
   const [activeSheet, setActiveSheet] = useState<ActiveChatSheet>(null);
   const [callMode, setCallMode] = useState<'voice' | 'video' | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [gifStudioOpen, setGifStudioOpen] = useState(false);
+  const [gifStudioTab, setGifStudioTab] = useState<'make' | 'draw' | 'mine'>('make');
+  const [pickerRefreshSignal, setPickerRefreshSignal] = useState(0);
 
   // In-chat search state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -308,26 +253,29 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const [hitCount, setHitCount] = useState(0);
   const [activeHitIdx, setActiveHitIdx] = useState(0);
 
-  // Scroll refs
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const photoInputRef = useRef<HTMLInputElement | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const docInputRef = useRef<HTMLInputElement | null>(null);
-  const [showScrollDown, setShowScrollDown] = useState(false);
 
-  const isNearBottom = useCallback(() => {
-    const el = listRef.current;
-    if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight < 90;
-  }, []);
-
-  const scrollToBottom = useCallback((smooth = true) => {
-    const el = listRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-  }, []);
+  // Watch partner's lastReadAtMs on conversation doc for live blue read ticks
+  useEffect(() => {
+    if (!convId || !partner.uid) return;
+    const unsub = onSnapshot(
+      doc(db, 'conversations', convId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as Record<string, any>;
+        const map =
+          data.lastReadAtMs && typeof data.lastReadAtMs === 'object'
+            ? (data.lastReadAtMs as Record<string, number>)
+            : {};
+        const ts = Number(map[partner.uid] || 0);
+        if (ts > 0) setPartnerLastReadMs(ts);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [convId, partner.uid]);
 
   // Load real chat permission
   useEffect(() => {
@@ -351,6 +299,29 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       active = false;
     };
   }, [currentUid, partner.uid]);
+
+  const markReadNow = useCallback(() => {
+    if (!convId || !currentUid) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    void clearConversationUnreadCount(convId, currentUid).catch(() => {});
+  }, [convId, currentUid]);
+
+  // Mark read when opening, when window regains focus, or when tab becomes visible
+  useEffect(() => {
+    if (!convId || !currentUid) return;
+    markReadNow();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        markReadNow();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [convId, currentUid, markReadNow]);
 
   // Ensure conversation doc exists once permitted & clear unread count
   useEffect(() => {
@@ -397,7 +368,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       }
     ).catch(() => {});
 
-    void clearConversationUnreadCount(convId, currentUid).catch(() => {});
+    markReadNow();
   }, [
     currentUid,
     partner.uid,
@@ -422,6 +393,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     partner.equippedFrame,
     partner.frame,
     partner.role,
+    markReadNow,
   ]);
 
   // Subscribe to real-time Firestore messages
@@ -430,43 +402,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     setOlderMessages([]);
     setOptimisticMessages([]);
     setMessagesError(null);
-    initialHydratedConvRef.current = null;
-    initialIdsRef.current = new Set();
-    seenIdsRef.current = new Set();
-    setNewArrivalIds(new Set());
 
     const unsub = subscribeMessages(
       convId,
       (liveMsgs) => {
         setMessagesError(null);
-        const wasNear = isNearBottom();
-        if (initialHydratedConvRef.current !== convId) {
-          initialHydratedConvRef.current = convId;
-          initialIdsRef.current = new Set(liveMsgs.map((m) => m.id));
-          seenIdsRef.current = new Set(liveMsgs.map((m) => m.id));
-          setMessages(liveMsgs);
-          setHasMoreOlder(liveMsgs.length >= CHAT_MESSAGES_PAGE_SIZE);
-          requestAnimationFrame(() => scrollToBottom(false));
-        } else {
-          const freshIds: string[] = [];
-          for (const m of liveMsgs) {
-            if (!seenIdsRef.current.has(m.id)) {
-              freshIds.push(m.id);
-              seenIdsRef.current.add(m.id);
-            }
-          }
-          if (freshIds.length > 0) {
-            setNewArrivalIds((prev) => {
-              const next = new Set(prev);
-              freshIds.forEach((id) => next.add(id));
-              return next;
-            });
-          }
-          setMessages(liveMsgs);
-          if (wasNear || freshIds.some((id) => liveMsgs.find((m) => m.id === id)?.senderId === currentUid)) {
-            requestAnimationFrame(() => scrollToBottom(true));
-          }
-        }
+        setMessages(liveMsgs);
+        setHasMoreOlder(liveMsgs.length >= CHAT_MESSAGES_PAGE_SIZE);
 
         // Reconcile optimistic placeholders once confirmed by Firestore
         setOptimisticMessages((prev) => {
@@ -476,10 +418,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
             const matched = liveMsgs.some(
               (m) =>
                 m.senderId === opt.senderId &&
-                m.text.trim() === opt.text.trim() &&
+                (m.text.trim() === opt.text.trim() ||
+                  (m.media?.url && m.media.url === opt.media?.url)) &&
                 Math.abs(
-                  resolveTimestampMs(m.createdAtMs, m.createdAt) -
-                    (opt.createdAtMs || 0)
+                  resolveTimestampMs(m.createdAtMs, m.createdAt) - (opt.createdAtMs || 0)
                 ) < 15_000
             );
             return !matched;
@@ -487,21 +429,19 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         });
 
         seedConversationMessagesCache(convId, liveMsgs);
-        if (liveMsgs.some((m) => m.senderId !== currentUid)) {
-          void clearConversationUnreadCount(convId, currentUid).catch(() => {});
+        if (liveMsgs.some((m) => m.senderId !== currentUid && m.read !== true)) {
+          markReadNow();
         }
       },
       (err) => {
-        setMessagesError(
-          err?.message || 'Could not load messages right now. Please retry.'
-        );
+        setMessagesError(err?.message || 'Could not load messages right now. Please retry.');
       }
     );
 
     return () => unsub();
-  }, [convId, currentUid, isNearBottom, scrollToBottom, messagesRetryTick]);
+  }, [convId, currentUid, messagesRetryTick, markReadNow]);
 
-  // Disappearing message sweeper (only active when messages have expiration timestamps)
+  // Disappearing message sweeper
   const [nowTick, setNowTick] = useState(() => Date.now());
   const hasExpiringMessages = useMemo(
     () => Object.keys(localMeta.expiresAt).length > 0,
@@ -509,116 +449,9 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   );
   useEffect(() => {
     if (!hasExpiringMessages) return;
-    const timer = window.setInterval(() => {
-      setNowTick(Date.now());
-    }, 3000);
+    const timer = window.setInterval(() => setNowTick(Date.now()), 3000);
     return () => window.clearInterval(timer);
   }, [hasExpiringMessages]);
-
-  // Combine older + live + optimistic + system notes into sorted timeline
-  const timeline = useMemo<TimelineEntry[]>(() => {
-    const deletedSet = new Set(localMeta.deletedIds);
-    const byId = new Map<string, TimelineEntry>();
-
-    const addMsg = (m: DirectMessage) => {
-      if (deletedSet.has(m.id)) return;
-      const exp = localMeta.expiresAt[m.id];
-      if (exp && exp <= nowTick) return;
-      byId.set(m.id, {
-        kind: 'msg',
-        id: m.id,
-        senderId: m.senderId,
-        text: m.text || '',
-        createdAtMs: resolveTimestampMs(m.createdAtMs, m.createdAt) || Date.now(),
-        createdAt: m.createdAt,
-        deliveryStatus: m.deliveryStatus,
-      });
-    };
-
-    olderMessages.forEach(addMsg);
-    messages.forEach(addMsg);
-    optimisticMessages.forEach(addMsg);
-
-    for (const note of localMeta.systemNotes) {
-      byId.set(note.id, {
-        kind: 'sys',
-        id: note.id,
-        senderId: 'system',
-        text: note.text,
-        createdAtMs: note.createdAtMs,
-      });
-    }
-
-    return Array.from(byId.values()).sort((a, b) => a.createdAtMs - b.createdAtMs);
-  }, [olderMessages, messages, optimisticMessages, localMeta.deletedIds, localMeta.expiresAt, localMeta.systemNotes, nowTick]);
-
-  // Shared media & files extracted from localMeta for ChatInfoView
-  const { sharedImages, sharedFiles } = useMemo(() => {
-    const imgs: LocalMediaItem[] = [];
-    const files: LocalMediaItem[] = [];
-    Object.values(localMeta.mediaByMsgId)
-      .sort((a, b) => b.createdAtMs - a.createdAtMs)
-      .forEach((item) => {
-        if (item.kind === 'image') imgs.push(item);
-        else files.push(item);
-      });
-    return { sharedImages: imgs, sharedFiles: files };
-  }, [localMeta.mediaByMsgId]);
-
-  // Sync in-chat search highlight count & active match scrolling
-  useEffect(() => {
-    const container = listRef.current;
-    if (!container) return;
-    const marks = Array.from(container.querySelectorAll<HTMLElement>('mark[data-msg-hit="1"]'));
-    marks.forEach((el) => el.classList.remove('active-hit'));
-
-    if (!searchOpen || !searchQuery.trim()) {
-      setHitCount(0);
-      setActiveHitIdx(0);
-      return;
-    }
-
-    setHitCount(marks.length);
-    if (marks.length === 0) {
-      setActiveHitIdx(0);
-      return;
-    }
-
-    const clamped = ((activeHitIdx % marks.length) + marks.length) % marks.length;
-    const target = marks[clamped];
-    if (target) {
-      target.classList.add('active-hit');
-      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }
-  }, [searchOpen, searchQuery, activeHitIdx, timeline]);
-
-  // Escape key closes chat room (when no sheet/info/lightbox/call is above it)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (lightboxUrl || callMode || activeSheet || infoOpen) return;
-      if (searchOpen) {
-        setSearchOpen(false);
-        setSearchQuery('');
-        return;
-      }
-      if (selectedMsgId) {
-        setSelectedMsgId(null);
-        return;
-      }
-      onBack();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [lightboxUrl, callMode, activeSheet, infoOpen, searchOpen, selectedMsgId, onBack]);
-
-  // Auto-grow textarea up to 5 lines (~120px)
-  const syncTextareaHeight = useCallback(() => {
-    const ta = textareaRef.current;
-    if (!ta) return;
-    ta.style.height = 'auto';
-    ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`;
-  }, []);
 
   const buildSenderMeta = useCallback(() => {
     return {
@@ -641,16 +474,226 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     };
   }, [profile, wallet, user, currentUid]);
 
-  // Core send handler (wired to real Firestore sendMessage)
+  // Map Firestore messages + local meta into UnifiedChatMessage[]
+  const displayName = settings.nick.trim() || partnerName;
+
+  const partnerAvatarSmall = useMemo(
+    () => (
+      <span
+        className="msg-pfp xs"
+        style={{ '--msg-h': getNameHue(partnerName) } as React.CSSProperties}
+      >
+        {partnerPhotoUrl ? (
+          <img src={partnerPhotoUrl} alt={displayName} />
+        ) : (
+          getNameInitial(displayName)
+        )}
+      </span>
+    ),
+    [partnerName, partnerPhotoUrl, displayName]
+  );
+
+  const unifiedMessages = useMemo<UnifiedChatMessage[]>(() => {
+    const deletedSet = new Set(localMeta.deletedIds);
+    const byId = new Map<string, UnifiedChatMessage>();
+
+    const addMsg = (m: DirectMessage) => {
+      if (deletedSet.has(m.id)) return;
+      const exp = localMeta.expiresAt[m.id];
+      if (exp && exp <= nowTick) return;
+
+      const createdAtMs = resolveTimestampMs(m.createdAtMs, m.createdAt) || Date.now();
+      const isMe = m.senderId === currentUid;
+
+      const localAttachment = localMeta.mediaByMsgId[m.id];
+      const resolvedMedia: ChatMessageMedia | null =
+        m.media ||
+        (localAttachment
+          ? {
+              kind: localAttachment.kind === 'image' ? 'image' : 'file',
+              url: localAttachment.url,
+              name: localAttachment.name,
+            }
+          : null);
+
+      const localReply = localMeta.replies[m.id];
+      const resolvedReply = m.replyTo
+        ? {
+            id: m.replyTo.id,
+            text: m.replyTo.text,
+            senderName: m.replyTo.senderName,
+            senderIsMe: m.replyTo.senderIsMe,
+          }
+        : localReply
+        ? {
+            id: m.id,
+            text: localReply.text,
+            senderName: localReply.senderIsMe ? 'yourself' : displayName,
+            senderIsMe: localReply.senderIsMe,
+          }
+        : null;
+
+      // Reaction: prefer persisted Firestore reaction, fallback to local
+      let reactionEmoji = localMeta.reactions[m.id] || '';
+      if (m.reactions && typeof m.reactions === 'object') {
+        const vals = Object.values(m.reactions).filter(Boolean);
+        if (m.reactions[currentUid]) reactionEmoji = m.reactions[currentUid];
+        else if (vals.length > 0) reactionEmoji = vals[vals.length - 1];
+      }
+
+      const computedDelivery: UnifiedChatMessage['deliveryStatus'] =
+        m.deliveryStatus === 'sending' || m.deliveryStatus === 'failed'
+          ? m.deliveryStatus
+          : isMe && (m.read === true || (partnerLastReadMs > 0 && createdAtMs <= partnerLastReadMs))
+          ? 'read'
+          : 'sent';
+
+      byId.set(m.id, {
+        id: m.id,
+        senderId: m.senderId,
+        senderName: isMe ? 'You' : displayName,
+        isMe,
+        kind: 'msg',
+        text: m.text || '',
+        createdAtMs,
+        deliveryStatus: computedDelivery,
+        media: resolvedMedia,
+        gif: resolvedMedia?.kind === 'gif' ? resolvedMedia.gif || null : null,
+        replyTo: resolvedReply,
+        reaction: reactionEmoji || null,
+        senderAvatarNode: isMe ? undefined : partnerAvatarSmall,
+      });
+    };
+
+    olderMessages.forEach(addMsg);
+    messages.forEach(addMsg);
+    optimisticMessages.forEach(addMsg);
+
+    for (const note of localMeta.systemNotes) {
+      byId.set(note.id, {
+        id: note.id,
+        senderId: 'system',
+        senderName: 'System',
+        isMe: false,
+        kind: 'sys',
+        text: note.text,
+        createdAtMs: note.createdAtMs,
+      });
+    }
+
+    return Array.from(byId.values()).sort((a, b) => a.createdAtMs - b.createdAtMs);
+  }, [
+    olderMessages,
+    messages,
+    optimisticMessages,
+    localMeta.deletedIds,
+    localMeta.expiresAt,
+    localMeta.mediaByMsgId,
+    localMeta.replies,
+    localMeta.reactions,
+    localMeta.systemNotes,
+    nowTick,
+    currentUid,
+    displayName,
+    partnerLastReadMs,
+    partnerAvatarSmall,
+  ]);
+
+  // Shared media & files extracted from both Firestore messages and localMeta for ChatInfoView
+  const { sharedImages, sharedFiles } = useMemo(() => {
+    const imgs: LocalMediaItem[] = [];
+    const files: LocalMediaItem[] = [];
+    const seen = new Set<string>();
+
+    for (const m of [...messages, ...olderMessages]) {
+      if (m.media?.kind === 'image' && m.media.url) {
+        seen.add(m.id);
+        imgs.push({
+          id: m.id,
+          kind: 'image',
+          url: m.media.url,
+          name: m.media.name || 'Photo',
+          createdAtMs: resolveTimestampMs(m.createdAtMs, m.createdAt) || Date.now(),
+        });
+      } else if (m.media?.kind === 'file') {
+        seen.add(m.id);
+        files.push({
+          id: m.id,
+          kind: 'file',
+          url: m.media.url || '',
+          name: m.media.name || 'Attachment',
+          createdAtMs: resolveTimestampMs(m.createdAtMs, m.createdAt) || Date.now(),
+        });
+      }
+    }
+
+    Object.values(localMeta.mediaByMsgId)
+      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+      .forEach((item) => {
+        if (seen.has(item.id)) return;
+        if (item.kind === 'image') imgs.push(item);
+        else files.push(item);
+      });
+
+    imgs.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    files.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return { sharedImages: imgs, sharedFiles: files };
+  }, [messages, olderMessages, localMeta.mediaByMsgId]);
+
+  // Sync in-chat search highlight count & active match scrolling
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const marks = Array.from(document.querySelectorAll<HTMLElement>('mark[data-msg-hit="1"]'));
+    marks.forEach((el) => el.classList.remove('active-hit'));
+
+    if (!searchOpen || !searchQuery.trim()) {
+      setHitCount(0);
+      setActiveHitIdx(0);
+      return;
+    }
+
+    setHitCount(marks.length);
+    if (marks.length === 0) {
+      setActiveHitIdx(0);
+      return;
+    }
+
+    const clamped = ((activeHitIdx % marks.length) + marks.length) % marks.length;
+    const target = marks[clamped];
+    if (target) {
+      target.classList.add('active-hit');
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+  }, [searchOpen, searchQuery, activeHitIdx, unifiedMessages]);
+
+  // Escape key closes chat room (when no sheet/info/lightbox/call is above it)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (lightboxUrl || callMode || activeSheet || infoOpen || gifStudioOpen) return;
+      if (searchOpen) {
+        setSearchOpen(false);
+        setSearchQuery('');
+        return;
+      }
+      onBack();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxUrl, callMode, activeSheet, infoOpen, gifStudioOpen, searchOpen, onBack]);
+
+  // Core send handler wired to Firestore sendMessage
   const dispatchMessage = useCallback(
     async (
       rawText: string,
       opts?: {
-        media?: Omit<LocalMediaItem, 'id' | 'createdAtMs'>;
+        media?: ChatMessageMedia;
+        replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
       }
     ) => {
       const clean = rawText.trim();
-      if (!clean || !currentUid || !convId) return;
+      const hasMedia = Boolean(opts?.media);
+      if ((!clean && !hasMedia) || !currentUid || !convId) return;
       if (settings.blocked) {
         showToast('Unblock this account to send messages');
         return;
@@ -658,9 +701,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
       const nowMs = Date.now();
       const tempId = `opt_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
-      const replySnapshot = replyingTo
-        ? { text: replyingTo.text, senderIsMe: replyingTo.senderIsMe }
-        : null;
 
       const optMsg: DirectMessage = {
         id: tempId,
@@ -669,34 +709,21 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         recipientId: partner.uid,
         senderName: buildSenderMeta().displayName,
         text: clean,
+        media: opts?.media || null,
+        replyTo: opts?.replyTo || null,
         createdAt: null,
         createdAtMs: nowMs,
         deliveryStatus: 'sending',
       };
 
-      seenIdsRef.current.add(tempId);
-      setNewArrivalIds((prev) => new Set(prev).add(tempId));
       setOptimisticMessages((prev) => [...prev, optMsg]);
 
-      if (replySnapshot || opts?.media || settings.disappearingMs > 0) {
+      if (settings.disappearingMs > 0) {
         patchMeta((prev) => ({
           ...prev,
-          replies: replySnapshot ? { ...prev.replies, [tempId]: replySnapshot } : prev.replies,
-          mediaByMsgId: opts?.media
-            ? {
-                ...prev.mediaByMsgId,
-                [tempId]: { ...opts.media, id: tempId, createdAtMs: nowMs },
-              }
-            : prev.mediaByMsgId,
-          expiresAt:
-            settings.disappearingMs > 0
-              ? { ...prev.expiresAt, [tempId]: nowMs + settings.disappearingMs }
-              : prev.expiresAt,
+          expiresAt: { ...prev.expiresAt, [tempId]: nowMs + settings.disappearingMs },
         }));
       }
-
-      setReplyingTo(null);
-      requestAnimationFrame(() => scrollToBottom(true));
 
       try {
         const realId = await sendMessage(
@@ -704,33 +731,19 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           currentUid,
           partner.uid,
           clean,
-          buildSenderMeta()
+          buildSenderMeta(),
+          {
+            media: opts?.media || null,
+            replyTo: opts?.replyTo || null,
+          }
         );
 
-        // Migrate any local metadata (reply quote, attachment, disappearing expiry) to the confirmed Firestore message ID
-        if (replySnapshot || opts?.media || settings.disappearingMs > 0) {
+        if (settings.disappearingMs > 0) {
           patchMeta((prev) => {
-            const nextReplies = { ...prev.replies };
-            const nextMedia = { ...prev.mediaByMsgId };
             const nextExp = { ...prev.expiresAt };
-            if (replySnapshot) {
-              nextReplies[realId] = replySnapshot;
-              delete nextReplies[tempId];
-            }
-            if (opts?.media) {
-              nextMedia[realId] = { ...opts.media, id: realId, createdAtMs: nowMs };
-              delete nextMedia[tempId];
-            }
-            if (settings.disappearingMs > 0) {
-              nextExp[realId] = nowMs + settings.disappearingMs;
-              delete nextExp[tempId];
-            }
-            return {
-              ...prev,
-              replies: nextReplies,
-              mediaByMsgId: nextMedia,
-              expiresAt: nextExp,
-            };
+            nextExp[realId] = nowMs + settings.disappearingMs;
+            delete nextExp[tempId];
+            return { ...prev, expiresAt: nextExp };
           });
         }
 
@@ -750,146 +763,105 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       partner.uid,
       settings.blocked,
       settings.disappearingMs,
-      replyingTo,
       buildSenderMeta,
       patchMeta,
-      scrollToBottom,
       showToast,
     ]
   );
 
-  const handleSendText = () => {
-    const clean = draft.trim();
-    if (!clean) return;
-    setDraft('');
-    setStickerTrayOpen(false);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-    void dispatchMessage(clean);
-  };
+  const handlePhotoFileSelected = useCallback(
+    async (file: File, caption?: string) => {
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        // Never save the raw file name as caption!
+        const cleanCaption = (caption || '').trim();
+        await dispatchMessage(cleanCaption, {
+          media: {
+            kind: 'image',
+            url: dataUrl,
+          },
+        });
+      } catch {
+        showToast('Could not attach photo');
+      }
+    },
+    [dispatchMessage, showToast]
+  );
 
-  const handlePhotoSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      const dataUrl = await compressImageToDataUrl(file);
-      await dispatchMessage(`📷 Photo · ${file.name}`, {
-        media: {
-          kind: 'image',
-          url: dataUrl,
-          name: file.name,
-          sizeBytes: file.size,
-        },
-      });
-    } catch {
-      showToast('Could not attach photo');
-    }
-  };
-
-  const handleDocumentSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    const sizeLabel = formatFileSize(file.size);
-    await dispatchMessage(
-      `📄 ${file.name}${sizeLabel ? ` (${sizeLabel})` : ''}`,
-      {
+  const handleDocFileSelected = useCallback(
+    async (file: File) => {
+      const sizeLabel = formatFileSize(file.size);
+      await dispatchMessage(`📄 ${file.name}${sizeLabel ? ` (${sizeLabel})` : ''}`, {
         media: {
           kind: 'file',
           url: '',
           name: file.name,
-          sizeBytes: file.size,
         },
-      }
-    );
-  };
+      });
+    },
+    [dispatchMessage]
+  );
 
-  const handleMicToggle = () => {
-    if (!isRecording) {
-      setIsRecording(true);
-      recordingStartRef.current = Date.now();
-      return;
-    }
-    const elapsedSec = Math.max(1, Math.round((Date.now() - recordingStartRef.current) / 1000));
-    setIsRecording(false);
-    const formatted = `0:${String(elapsedSec).padStart(2, '0')}`;
-    void dispatchMessage(`🎤 Voice message · ${formatted}`);
-  };
+  const handleVoiceSend = useCallback(
+    async (durationSec: number) => {
+      const formatted = `0:${String(Math.max(1, durationSec)).padStart(2, '0')}`;
+      await dispatchMessage(`🎤 Voice message · ${formatted}`, {
+        media: { kind: 'voice', url: '', name: `Voice message (${formatted})` },
+      });
+    },
+    [dispatchMessage]
+  );
 
-  const handleScheduleStudySession = () => {
+  const handleScheduleStudySession = useCallback(() => {
     void dispatchMessage('📅 Want to schedule a study session together?');
-  };
+  }, [dispatchMessage]);
 
-  // Real profile navigation (NEVER a mini popup!)
-  const openRealProfile = useCallback(() => {
-    setInfoOpen(false);
-    setActiveSheet(null);
-    if (onNavigateProfile) {
-      onNavigateProfile();
-    }
-    navigate(`/profile/${encodeURIComponent(partner.uid)}`);
-  }, [navigate, partner.uid, onNavigateProfile]);
+  const handleDeleteMessage = useCallback(
+    async (msgId: string) => {
+      setDeletingIds((prev) => new Set(prev).add(msgId));
+      window.setTimeout(async () => {
+        try {
+          if (!msgId.startsWith('opt_') && !msgId.startsWith('sys_') && convId) {
+            await deleteDirectMessage(convId, msgId);
+          }
+        } catch {
+          // Still hide locally even if server delete falls back
+        }
+        patchMeta((prev) => ({
+          ...prev,
+          deletedIds: prev.deletedIds.includes(msgId)
+            ? prev.deletedIds
+            : [...prev.deletedIds, msgId],
+        }));
+        setOptimisticMessages((prev) => prev.filter((m) => m.id !== msgId));
+        setDeletingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(msgId);
+          return next;
+        });
+      }, 220);
+    },
+    [convId, patchMeta]
+  );
 
-  // Bubble tap & double-tap heart burst
-  const handleBubbleClick = (entry: TimelineEntry, e: React.MouseEvent) => {
-    if (entry.kind === 'sys') return;
-    e.stopPropagation();
-
-    const now = Date.now();
-    if (lastTapRef.current.id === entry.id && now - lastTapRef.current.time < 300) {
-      lastTapRef.current = { id: '', time: 0 };
-      setSelectedMsgId(null);
+  const handleReactMessage = useCallback(
+    (msgId: string, emoji: string) => {
       patchMeta((prev) => {
-        const current = prev.reactions[entry.id];
-        const nextReactions = { ...prev.reactions };
-        if (current === '❤️') delete nextReactions[entry.id];
-        else nextReactions[entry.id] = '❤️';
-        return { ...prev, reactions: nextReactions };
+        const next = { ...prev.reactions };
+        if (next[msgId] === emoji) delete next[msgId];
+        else next[msgId] = emoji;
+        return { ...prev, reactions: next };
       });
-      const burstId = now + Math.random();
-      setHeartBursts((prev) => [...prev, { id: burstId, x: e.clientX, y: e.clientY }]);
-      window.setTimeout(() => {
-        setHeartBursts((prev) => prev.filter((b) => b.id !== burstId));
-      }, 850);
-      return;
-    }
+      if (!msgId.startsWith('opt_') && !msgId.startsWith('sys_') && convId && currentUid) {
+        const existing = messages.find((m) => m.id === msgId)?.reactions?.[currentUid];
+        const nextVal = existing === emoji ? '' : emoji;
+        void toggleDirectMessageReaction(convId, msgId, currentUid, nextVal).catch(() => {});
+      }
+    },
+    [convId, currentUid, messages, patchMeta]
+  );
 
-    lastTapRef.current = { id: entry.id, time: now };
-    setSelectedMsgId((prev) => (prev === entry.id ? null : entry.id));
-  };
-
-  const handleReactionPick = (msgId: string, emoji: string) => {
-    patchMeta((prev) => {
-      const next = { ...prev.reactions };
-      if (next[msgId] === emoji) delete next[msgId];
-      else next[msgId] = emoji;
-      return { ...prev, reactions: next };
-    });
-    setSelectedMsgId(null);
-  };
-
-  const handleDeleteMessage = (msgId: string) => {
-    setSelectedMsgId(null);
-    setDeletingIds((prev) => new Set(prev).add(msgId));
-    window.setTimeout(() => {
-      patchMeta((prev) => ({
-        ...prev,
-        deletedIds: prev.deletedIds.includes(msgId)
-          ? prev.deletedIds
-          : [...prev.deletedIds, msgId],
-      }));
-      setOptimisticMessages((prev) => prev.filter((m) => m.id !== msgId));
-      setDeletingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(msgId);
-        return next;
-      });
-    }, 240);
-  };
-
-  const handleLoadOlder = async () => {
+  const handleLoadOlder = useCallback(async () => {
     if (loadingOlder || !hasMoreOlder || !convId) return;
     const allReal = [...olderMessages, ...messages];
     const earliest = allReal.reduce<number>(
@@ -901,7 +873,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     try {
       const fetched = await loadOlderMessages(convId, earliest, CHAT_MESSAGES_PAGE_SIZE);
       if (fetched.length > 0) {
-        fetched.forEach((m) => seenIdsRef.current.add(m.id));
         setOlderMessages((prev) => [...fetched, ...prev]);
       }
       setHasMoreOlder(fetched.length >= CHAT_MESSAGES_PAGE_SIZE);
@@ -910,7 +881,47 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     } finally {
       setLoadingOlder(false);
     }
-  };
+  }, [loadingOlder, hasMoreOlder, convId, olderMessages, messages, showToast]);
+
+  const handleRequireUpgrade = useCallback(() => {
+    showToast('Creating custom stickers & GIFs requires Boardly Plus');
+    navigate('/dashboard/plans');
+  }, [navigate, showToast]);
+
+  const handleStudioSendGif = useCallback(
+    async (gif: CrewGifPayload) => {
+      await dispatchMessage('', {
+        media: {
+          kind: 'gif',
+          url: gif.kind === 'file' ? gif.url : `boardly-gif://${gif.id}`,
+          name: gif.kind === 'make' ? gif.text : 'GIF',
+          gif,
+        },
+      });
+      // Save to user_stickers so it stays accessible in My Stickers / Recent
+      if (isPlus) {
+        const source = gif.kind === 'file' ? 'uploaded' : gif.kind === 'draw' ? 'drawn' : 'made';
+        await saveUserStickerRecord({
+          type: 'gif',
+          source,
+          url: gif.kind === 'file' ? gif.url : `boardly-gif://${gif.id}`,
+          name: gif.kind === 'make' ? gif.text : 'Custom GIF',
+          payload: gif,
+          markUsed: true,
+        }).catch(() => {});
+        setPickerRefreshSignal((n) => n + 1);
+      }
+    },
+    [dispatchMessage, isPlus]
+  );
+
+  // Real profile navigation
+  const openRealProfile = useCallback(() => {
+    setInfoOpen(false);
+    setActiveSheet(null);
+    if (onNavigateProfile) onNavigateProfile();
+    navigate(`/profile/${encodeURIComponent(partner.uid)}`);
+  }, [navigate, partner.uid, onNavigateProfile]);
 
   // Real Firestore chat request actions when chat is gated
   const handleSendChatRequest = async () => {
@@ -960,7 +971,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     }
   };
 
-  // Real Firestore report submission
   const handleReportSubmit = async (reason: string) => {
     if (!currentUid) return;
     try {
@@ -1017,9 +1027,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const handleToggleRestrict = () => {
     const next = !settings.restricted;
     patchSettings({ restricted: next });
-    showToast(
-      next ? 'Restricted. Their messages go to requests' : 'Unrestricted'
-    );
+    showToast(next ? 'Restricted. Their messages go to requests' : 'Unrestricted');
   };
 
   const handleToggleBlock = () => {
@@ -1037,7 +1045,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     showToast('Blocked');
   };
 
-  const displayName = settings.nick.trim() || partnerName;
   const muted = isChatMuted(settings);
   const canChat = Boolean(permission?.canChat || isOfficialPartner);
   const isMutualFollow = Boolean(permission?.isMutualFollow);
@@ -1064,638 +1071,252 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     ? `@${partnerUsername.replace(/^@/, '')}`
     : 'Boardly student';
 
-  const hasText = draft.trim().length > 0;
   const isCharcoalTheme = settings.themeColor.toLowerCase() === '#2d2d2b';
 
-  if (typeof document === 'undefined') return null;
+  const headerAvatar = (
+    <span
+      className="msg-pfp sm"
+      style={{ '--msg-h': getNameHue(partnerName) } as React.CSSProperties}
+    >
+      {partnerPhotoUrl ? (
+        <img src={partnerPhotoUrl} alt={displayName} />
+      ) : (
+        getNameInitial(displayName)
+      )}
+    </span>
+  );
 
-  return createPortal(
-    <div className="msg-portal">
-      <div
-        className={`msg-ov${entered ? ' on' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Chat with ${displayName}`}
-        style={
-          {
-            '--msg-mc': settings.themeColor || '#d71921',
-            '--msg-cf': settings.fontFamily || 'inherit',
-            ...viewportStyle,
-          } as React.CSSProperties
-        }
-        onClick={() => {
-          if (selectedMsgId) setSelectedMsgId(null);
-        }}
+  const headerActions = (
+    <>
+      <button
+        type="button"
+        className="msg-rb msg-hb"
+        aria-label="Voice call"
+        onClick={() => setCallMode('voice')}
       >
-        {/* Chat Room Header */}
-        <div className="msg-ovh">
-          <div className="msg-ovh-in">
-            <button
-              type="button"
-              className="msg-rb msg-hb"
-              aria-label="Back"
-              onClick={onBack}
-            >
-              <ChatIcon name="back" size={20} />
-            </button>
+        <ChatIcon name="phone" size={20} />
+      </button>
+      <button
+        type="button"
+        className="msg-rb msg-hb"
+        aria-label="Video call"
+        onClick={() => setCallMode('video')}
+      >
+        <ChatIcon name="video" size={20} />
+      </button>
+    </>
+  );
 
-            <button
-              type="button"
-              className="msg-crp"
-              onClick={() => setInfoOpen(true)}
-            >
-              <span
-                className="msg-pfp sm"
-                style={{ '--msg-h': getNameHue(partnerName) } as React.CSSProperties}
-              >
-                {partnerPhotoUrl ? (
-                  <img src={partnerPhotoUrl} alt={displayName} />
-                ) : (
-                  getNameInitial(displayName)
-                )}
-              </span>
-              <div className="msg-crp-meta">
-                <b>
-                  {displayName}
-                  {muted ? ' 🔇' : ''}
-                </b>
-                <small>{headerSubtitle}</small>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className="msg-rb msg-hb"
-              aria-label="Voice call"
-              onClick={() => setCallMode('voice')}
-            >
-              <ChatIcon name="phone" size={20} />
-            </button>
-            <button
-              type="button"
-              className="msg-rb msg-hb"
-              aria-label="Video call"
-              onClick={() => setCallMode('video')}
-            >
-              <ChatIcon name="video" size={20} />
-            </button>
-          </div>
-        </div>
-
-        {/* In-chat Search Bar */}
-        {searchOpen && (
-          <div className="msg-csb">
-            <div className="msg-csb-in">
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setActiveHitIdx(0);
-                }}
-                placeholder="Search in conversation"
-                aria-label="Search in conversation"
-              />
-              {searchQuery.trim() && (
-                <span className="msg-csb-cnt">
-                  {hitCount > 0 ? `${(activeHitIdx % hitCount) + 1}/${hitCount}` : '0'}
-                </span>
-              )}
-              <button
-                type="button"
-                className="msg-csb-btn"
-                aria-label="Previous match"
-                onClick={() => {
-                  if (hitCount > 0) setActiveHitIdx((i) => (i - 1 + hitCount) % hitCount);
-                }}
-              >
-                <ChatIcon name="up" size={16} />
-              </button>
-              <button
-                type="button"
-                className="msg-csb-btn"
-                aria-label="Next match"
-                onClick={() => {
-                  if (hitCount > 0) setActiveHitIdx((i) => (i + 1) % hitCount);
-                }}
-              >
-                <ChatIcon name="dn" size={16} />
-              </button>
-              <button
-                type="button"
-                className="msg-csb-btn"
-                aria-label="Close search"
-                onClick={() => {
-                  setSearchOpen(false);
-                  setSearchQuery('');
-                }}
-              >
-                <ChatIcon name="x" size={16} />
-              </button>
-            </div>
-          </div>
+  const topBanner = searchOpen ? (
+    <div className="msg-csb">
+      <div className="msg-csb-in">
+        <input
+          ref={searchInputRef}
+          type="text"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setActiveHitIdx(0);
+          }}
+          placeholder="Search in conversation"
+          aria-label="Search in conversation"
+        />
+        {searchQuery.trim() && (
+          <span className="msg-csb-cnt">
+            {hitCount > 0 ? `${(activeHitIdx % hitCount) + 1}/${hitCount}` : '0'}
+          </span>
         )}
-
-        {/* Messages Thread */}
-        <div
-          ref={listRef}
-          className="msg-ovb"
-          onScroll={() => setShowScrollDown(!isNearBottom())}
-        >
-          {/* Intro Card */}
-          <div className="msg-intro">
-            <span
-              className="msg-pfp md"
-              style={{ '--msg-h': getNameHue(partnerName) } as React.CSSProperties}
-            >
-              {partnerPhotoUrl ? (
-                <img src={partnerPhotoUrl} alt={displayName} />
-              ) : (
-                getNameInitial(displayName)
-              )}
-            </span>
-            <b>{displayName}</b>
-            <div className="msg-intro-sub">{introSubtitle}</div>
-            <div className="msg-ia">
-              <button type="button" onClick={openRealProfile}>
-                <span>
-                  <ChatIcon name="user" size={20} />
-                </span>
-                Profile
-              </button>
-              <button type="button" onClick={() => setActiveSheet('safety')}>
-                <span>
-                  <ChatIcon name="shield" size={20} />
-                </span>
-                Safety tips
-              </button>
-              <button type="button" onClick={handleToggleBlock}>
-                <span>
-                  <ChatIcon name="ban" size={20} />
-                </span>
-                {settings.blocked ? 'Unblock' : 'Block'}
-              </button>
-            </div>
-          </div>
-
-          {messagesError && (
-            <div className="msg-c msg-emp" style={{ margin: '12px auto', maxWidth: 360 }}>
-              <b>Could not load messages</b>
-              <p>{messagesError}</p>
-              <button
-                type="button"
-                className="msg-emp-cta"
-                onClick={() => setMessagesRetryTick((n) => n + 1)}
-              >
-                Retry
-              </button>
-            </div>
-          )}
-
-          {hasMoreOlder && (
-            <button
-              type="button"
-              className="msg-older-btn"
-              disabled={loadingOlder}
-              onClick={() => void handleLoadOlder()}
-            >
-              {loadingOlder ? 'Loading…' : 'Load earlier messages'}
-            </button>
-          )}
-
-          {timeline.map((entry, idx) => {
-            const prev = idx > 0 ? timeline[idx - 1] : null;
-            const next = idx < timeline.length - 1 ? timeline[idx + 1] : null;
-
-            const dateLabel = formatDatePill(entry.createdAtMs, entry.createdAt);
-            const prevDateLabel = prev
-              ? formatDatePill(prev.createdAtMs, prev.createdAt)
-              : null;
-            const showDateSep = entry.kind !== 'sys' && dateLabel !== prevDateLabel;
-
-            const isMe = entry.senderId === currentUid;
-            const isSys = entry.kind === 'sys';
-            const isLastInGroup =
-              isSys ||
-              !next ||
-              next.kind === 'sys' ||
-              next.senderId !== entry.senderId ||
-              formatDatePill(next.createdAtMs, next.createdAt) !== dateLabel;
-
-            const replyQuote = localMeta.replies[entry.id];
-            const reaction = localMeta.reactions[entry.id];
-            const mediaItem = localMeta.mediaByMsgId[entry.id];
-            const isSelected = selectedMsgId === entry.id;
-            const isDeleting = deletingIds.has(entry.id);
-
-            // Animation class: stagger on initial open, fly-up for new sent, fade-up for new received, none for already-seen
-            let animClass = '';
-            if (isDeleting) {
-              animClass = ' gone';
-            } else if (newArrivalIds.has(entry.id)) {
-              animClass = isMe ? ' anim-mine' : ' anim-in';
-            } else if (initialIdsRef.current.has(entry.id)) {
-              animClass = ' anim-stagger';
-            }
-
-            const readTick =
-              entry.deliveryStatus === 'failed' ? (
-                <span className="fail">Failed</span>
-              ) : entry.deliveryStatus === 'sending' ? (
-                <span>…</span>
-              ) : settings.readReceipts && entry.deliveryStatus === 'read' ? (
-                <span className="rd">✓✓</span>
-              ) : (
-                <span>✓</span>
-              );
-
-            return (
-              <React.Fragment key={entry.id}>
-                {showDateSep && <div className="msg-dsep">{dateLabel}</div>}
-                <div
-                  className={`msg-mg ${isSys ? 'sys' : isMe ? 'me' : 'fr'}${
-                    isSelected ? ' sel' : ''
-                  }${animClass}`}
-                  style={
-                    animClass === ' anim-stagger'
-                      ? ({ '--msg-i': Math.min(idx, 9) } as React.CSSProperties)
-                      : undefined
-                  }
-                >
-                  {/* Floating Action Bar on tap */}
-                  {isSelected && !isSys && (
-                    <div
-                      className="msg-mact"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {QUICK_REACTIONS.map((emoji) => (
-                        <button
-                          key={emoji}
-                          type="button"
-                          aria-label={`React ${emoji}`}
-                          onClick={() => handleReactionPick(entry.id, emoji)}
-                        >
-                          {emoji}
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        className="tx"
-                        onClick={() => {
-                          setReplyingTo({
-                            id: entry.id,
-                            text: mediaItem?.kind === 'image' ? 'Photo' : entry.text,
-                            senderIsMe: isMe,
-                          });
-                          setSelectedMsgId(null);
-                          textareaRef.current?.focus();
-                        }}
-                      >
-                        Reply
-                      </button>
-                      <button
-                        type="button"
-                        className="tx"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(entry.text || '').catch(() => {});
-                          setSelectedMsgId(null);
-                          showToast('Copied');
-                        }}
-                      >
-                        Copy
-                      </button>
-                      {isMe && (
-                        <button
-                          type="button"
-                          className="tx del"
-                          onClick={() => handleDeleteMessage(entry.id)}
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Small 28px avatar beside their last bubble in a group */}
-                  {!isSys && !isMe && isLastInGroup && (
-                    <span
-                      className="msg-mav"
-                      style={{ '--msg-h': getNameHue(partnerName) } as React.CSSProperties}
-                    >
-                      {partnerPhotoUrl ? (
-                        <img src={partnerPhotoUrl} alt={displayName} />
-                      ) : (
-                        getNameInitial(displayName)
-                      )}
-                    </span>
-                  )}
-
-                  {/* Quoted reply snippet */}
-                  {replyQuote && !isSys && (
-                    <>
-                      <div className="msg-rl">
-                        {isMe ? 'You replied' : 'Replied to you'}
-                      </div>
-                      <div className="msg-qt">{replyQuote.text}</div>
-                    </>
-                  )}
-
-                  {/* Message bubble */}
-                  <div
-                    className={`msg-bb${isMe && isCharcoalTheme ? ' is-charcoal' : ''}`}
-                    onClick={(e) => handleBubbleClick(entry, e)}
-                  >
-                    {mediaItem?.kind === 'image' && mediaItem.url && (
-                      <img
-                        className="msg-att-img"
-                        src={mediaItem.url}
-                        alt={mediaItem.name || 'Photo'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setLightboxUrl(mediaItem.url);
-                        }}
-                      />
-                    )}
-                    {mediaItem?.kind === 'file' && (
-                      <div className="msg-att-file">
-                        <ChatIcon name="file" size={16} />
-                        <span>{mediaItem.name}</span>
-                      </div>
-                    )}
-                    {!(mediaItem?.kind === 'image' && entry.text.startsWith('📷 Photo ·')) && (
-                      <ChatMathText
-                        text={entry.text}
-                        searchQuery={searchOpen ? searchQuery : ''}
-                      />
-                    )}
-                  </div>
-
-                  {/* Reaction corner chip */}
-                  {reaction && !isSys && <span className="msg-rc">{reaction}</span>}
-
-                  {/* Timestamp & ticks on last bubble of group */}
-                  {!isSys && isLastInGroup && (
-                    <div className="msg-mt">
-                      <span>{formatBubbleClock(entry.createdAtMs, entry.createdAt)}</span>
-                      {isMe && readTick}
-                    </div>
-                  )}
-                </div>
-              </React.Fragment>
-            );
-          })}
-        </div>
-
-        {/* Scroll to latest button */}
         <button
           type="button"
-          className={`msg-cdn${showScrollDown ? ' on' : ''}`}
-          aria-label="Scroll to latest"
-          onClick={() => scrollToBottom(true)}
+          className="msg-csb-btn"
+          aria-label="Previous match"
+          onClick={() => {
+            if (hitCount > 0) setActiveHitIdx((i) => (i - 1 + hitCount) % hitCount);
+          }}
         >
-          <ChatIcon name="down" size={20} />
+          <ChatIcon name="up" size={16} />
         </button>
-
-        {/* Composer Area */}
-        <div className="msg-cmp">
-          {settings.blocked ? (
-            <div className="msg-blkb">
-              You blocked this account.
-              <button
-                type="button"
-                onClick={() => {
-                  patchSettings({ blocked: false });
-                  showToast('Unblocked');
-                }}
-              >
-                Unblock
-              </button>
-            </div>
-          ) : !canChat && !permLoading ? (
-            <div className="msg-gate-card">
-              {permission?.incomingRequest?.status === 'pending' ? (
-                <>
-                  <p>
-                    <b>{displayName}</b> sent you a chat request. Accept to start messaging.
-                  </p>
-                  <div className="msg-req-acts">
-                    <button
-                      type="button"
-                      className="msg-req-btn pri"
-                      disabled={requestBusy}
-                      onClick={() => void handleRespondIncomingRequest('accepted')}
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      className="msg-req-btn sec"
-                      disabled={requestBusy}
-                      onClick={() => void handleRespondIncomingRequest('declined')}
-                    >
-                      Decline
-                    </button>
-                  </div>
-                </>
-              ) : permission?.outgoingRequest?.status === 'pending' ? (
-                <p>
-                  Chat request sent to <b>{displayName}</b>. You can message once they accept or follow you back.
-                </p>
-              ) : permission?.isCooldownActive ? (
-                <p>
-                  Your previous chat request was declined. You can send another request after 24 hours.
-                </p>
-              ) : (
-                <>
-                  <p>
-                    Send a chat request to <b>{displayName}</b> (or follow each other) to start chatting.
-                  </p>
-                  <div className="msg-gate-row">
-                    <input
-                      type="text"
-                      className="msg-gate-in"
-                      value={requestDraft}
-                      onChange={(e) => setRequestDraft(e.target.value)}
-                      placeholder="Write a short intro…"
-                      maxLength={240}
-                    />
-                    <button
-                      type="button"
-                      className="msg-req-btn pri"
-                      style={{ flex: 'none', padding: '0 18px' }}
-                      disabled={requestBusy}
-                      onClick={() => void handleSendChatRequest()}
-                    >
-                      {requestBusy ? 'Sending…' : 'Request'}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          ) : (
-            <>
-              {/* Slide-up Sticker Tray */}
-              {stickerTrayOpen && (
-                <div className="msg-stkt">
-                  {STICKER_LIST.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => {
-                        setStickerTrayOpen(false);
-                        void dispatchMessage(emoji);
-                      }}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Reply Preview Banner */}
-              {replyingTo && (
-                <div className="msg-crep">
-                  <span>
-                    Replying to {replyingTo.senderIsMe ? 'yourself' : displayName}:{' '}
-                    {replyingTo.text}
-                  </span>
-                  <button
-                    type="button"
-                    className="msg-csb-btn"
-                    aria-label="Cancel reply"
-                    onClick={() => setReplyingTo(null)}
-                  >
-                    <ChatIcon name="x" size={16} />
-                  </button>
-                </div>
-              )}
-
-              {/* Composer Pill */}
-              <div className="msg-cmp-row">
-                <button
-                  type="button"
-                  className="msg-cmp-btn cam"
-                  aria-label="Camera"
-                  onClick={() => cameraInputRef.current?.click()}
-                >
-                  <ChatIcon name="cam" size={20} />
-                </button>
-
-                <textarea
-                  ref={textareaRef}
-                  className="msg-tin"
-                  rows={1}
-                  value={draft}
-                  placeholder={isRecording ? '● Recording… tap mic to send' : 'Message…'}
-                  aria-label="Message"
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setSendBumpKey((k) => k + 1);
-                    requestAnimationFrame(syncTextareaHeight);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendText();
-                    }
-                  }}
-                />
-
-                {hasText ? (
-                  <button
-                    key={sendBumpKey > 0 ? 'snd-active' : 'snd'}
-                    type="button"
-                    className={`msg-cmp-btn snd${sendBumpKey > 1 ? ' bmp' : ''}`}
-                    aria-label="Send"
-                    onClick={handleSendText}
-                  >
-                    <ChatIcon name="send" size={19} />
-                  </button>
-                ) : (
-                  <span className="msg-cix">
-                    <button
-                      type="button"
-                      className={`msg-cmp-btn${isRecording ? ' rec' : ''}`}
-                      aria-label="Voice message"
-                      onClick={handleMicToggle}
-                    >
-                      <ChatIcon name="mic" size={20} />
-                    </button>
-                    <button
-                      type="button"
-                      className="msg-cmp-btn"
-                      aria-label="Attach photo"
-                      onClick={() => photoInputRef.current?.click()}
-                    >
-                      <ChatIcon name="img" size={20} />
-                    </button>
-                    <button
-                      type="button"
-                      className="msg-cmp-btn"
-                      aria-label="Stickers"
-                      onClick={() => setStickerTrayOpen((v) => !v)}
-                    >
-                      <ChatIcon name="stk" size={20} />
-                    </button>
-                    <button
-                      type="button"
-                      className="msg-cmp-btn"
-                      aria-label="More"
-                      onClick={() => setActiveSheet('sharePlus')}
-                    >
-                      <ChatIcon name="plus" size={20} />
-                    </button>
-                  </span>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Hidden native pickers */}
-        <input
-          ref={photoInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => void handlePhotoSelected(e)}
-        />
-        <input
-          ref={cameraInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(e) => void handlePhotoSelected(e)}
-        />
-        <input
-          ref={docInputRef}
-          type="file"
-          accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.zip,image/*"
-          hidden
-          onChange={(e) => void handleDocumentSelected(e)}
-        />
-      </div>
-
-      {/* Floating heart bursts on double-tap */}
-      {heartBursts.map((b) => (
-        <div
-          key={b.id}
-          className="msg-hbt"
-          style={{ left: `${b.x}px`, top: `${b.y}px` }}
-          aria-hidden="true"
+        <button
+          type="button"
+          className="msg-csb-btn"
+          aria-label="Next match"
+          onClick={() => {
+            if (hitCount > 0) setActiveHitIdx((i) => (i + 1) % hitCount);
+          }}
         >
-          ❤️
-        </div>
-      ))}
+          <ChatIcon name="dn" size={16} />
+        </button>
+        <button
+          type="button"
+          className="msg-csb-btn"
+          aria-label="Close search"
+          onClick={() => {
+            setSearchOpen(false);
+            setSearchQuery('');
+          }}
+        >
+          <ChatIcon name="x" size={16} />
+        </button>
+      </div>
+    </div>
+  ) : null;
 
-      {/* Toast */}
-      <div className={`msg-toast${toastOn ? ' on' : ''}`} role="status">
-        {toastMsg}
+  const introSlot = (
+    <>
+      <div className="msg-intro">
+        <span
+          className="msg-pfp md"
+          style={{ '--msg-h': getNameHue(partnerName) } as React.CSSProperties}
+        >
+          {partnerPhotoUrl ? (
+            <img src={partnerPhotoUrl} alt={displayName} />
+          ) : (
+            getNameInitial(displayName)
+          )}
+        </span>
+        <b>{displayName}</b>
+        <div className="msg-intro-sub">{introSubtitle}</div>
+        <div className="msg-ia">
+          <button type="button" onClick={openRealProfile}>
+            <span>
+              <ChatIcon name="user" size={20} />
+            </span>
+            Profile
+          </button>
+          <button type="button" onClick={() => setActiveSheet('safety')}>
+            <span>
+              <ChatIcon name="shield" size={20} />
+            </span>
+            Safety tips
+          </button>
+          <button type="button" onClick={handleToggleBlock}>
+            <span>
+              <ChatIcon name="ban" size={20} />
+            </span>
+            {settings.blocked ? 'Unblock' : 'Block'}
+          </button>
+        </div>
       </div>
 
-      {/* Chat Info Slide-In Screen */}
+      {messagesError && (
+        <div className="msg-c msg-emp" style={{ margin: '12px auto', maxWidth: 360 }}>
+          <b>Could not load messages</b>
+          <p>{messagesError}</p>
+          <button
+            type="button"
+            className="msg-emp-cta"
+            onClick={() => setMessagesRetryTick((n) => n + 1)}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  const composerGateSlot = settings.blocked ? (
+    <div className="msg-blk-bar">
+      <span>You blocked {displayName}.</span>
+      <button
+        type="button"
+        onClick={() => {
+          patchSettings({ blocked: false });
+          showToast('Unblocked');
+        }}
+      >
+        Unblock
+      </button>
+    </div>
+  ) : !canChat && !permLoading ? (
+    <div className="msg-gate-card">
+      {permission?.incomingRequest?.status === 'pending' ? (
+        <>
+          <p>
+            <b>{displayName}</b> sent you a chat request. Accept to start messaging.
+          </p>
+          <div className="msg-req-acts">
+            <button
+              type="button"
+              className="msg-req-btn pri"
+              disabled={requestBusy}
+              onClick={() => void handleRespondIncomingRequest('accepted')}
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              className="msg-req-btn sec"
+              disabled={requestBusy}
+              onClick={() => void handleRespondIncomingRequest('declined')}
+            >
+              Decline
+            </button>
+          </div>
+        </>
+      ) : permission?.outgoingRequest?.status === 'pending' ? (
+        <p>
+          Chat request sent to <b>{displayName}</b>. You can message once they accept or follow you
+          back.
+        </p>
+      ) : permission?.isCooldownActive ? (
+        <p>
+          Your previous chat request was declined. You can send another request after 24 hours.
+        </p>
+      ) : (
+        <>
+          <p>
+            Send a chat request to <b>{displayName}</b> (or follow each other) to start chatting.
+          </p>
+          <div className="msg-gate-row">
+            <input
+              type="text"
+              className="msg-gate-in"
+              value={requestDraft}
+              onChange={(e) => setRequestDraft(e.target.value)}
+              placeholder="Write a short intro…"
+              maxLength={240}
+            />
+            <button
+              type="button"
+              className="msg-req-btn pri"
+              style={{ flex: 'none', padding: '0 18px' }}
+              disabled={requestBusy}
+              onClick={() => void handleSendChatRequest()}
+            >
+              {requestBusy ? 'Sending…' : 'Request'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
+
+  const extraPortals = (
+    <>
+      {/* Hidden inputs for ChatSheets Share+ gallery/document actions */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void handlePhotoFileSelected(f);
+        }}
+      />
+      <input
+        ref={docInputRef}
+        type="file"
+        accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.zip,image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void handleDocFileSelected(f);
+        }}
+      />
+
       <ChatInfoView
         isOpen={infoOpen}
         onClose={() => setInfoOpen(false)}
@@ -1719,7 +1340,6 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         onOpenPhoto={(url) => setLightboxUrl(url)}
       />
 
-      {/* Bottom Sheets */}
       <ChatSheets
         activeSheet={activeSheet}
         onClose={() => setActiveSheet(null)}
@@ -1736,14 +1356,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           showToast('Nicknames saved');
         }}
         onOpenSheet={(sheet) => setActiveSheet(sheet)}
-        onPickGallery={() => photoInputRef.current?.click()}
+        onPickGallery={() => galleryInputRef.current?.click()}
         onPickDocument={() => docInputRef.current?.click()}
         onScheduleStudySession={handleScheduleStudySession}
         groupCandidates={groupCandidates}
         onToast={showToast}
       />
 
-      {/* Calling Overlay */}
       <CallingOverlay
         mode={callMode}
         partnerName={displayName}
@@ -1751,9 +1370,70 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         onEnd={() => setCallMode(null)}
       />
 
-      {/* Full-Screen Photo Lightbox */}
       <PhotoLightbox imageUrl={lightboxUrl} onClose={() => setLightboxUrl(null)} />
-    </div>,
-    document.body
+
+      <GifStudioSheet
+        open={gifStudioOpen}
+        onClose={() => setGifStudioOpen(false)}
+        isPlus={isPlus}
+        initialTab={gifStudioTab}
+        onSendGif={handleStudioSendGif}
+        onRequireUpgrade={handleRequireUpgrade}
+        onToast={showToast}
+      />
+    </>
+  );
+
+  return (
+    <UnifiedChatRoom
+      open={true}
+      entered={entered}
+      ariaLabel={`Chat with ${displayName}`}
+      title={`${displayName}${muted ? ' 🔇' : ''}`}
+      subtitle={headerSubtitle}
+      headerAvatar={headerAvatar}
+      headerActions={headerActions}
+      onBack={onBack}
+      onHeaderClick={() => setInfoOpen(true)}
+      themeColor={settings.themeColor}
+      fontFamily={settings.fontFamily}
+      isCharcoalTheme={isCharcoalTheme}
+      viewportStyle={viewportStyle}
+      topBanner={topBanner}
+      introSlot={introSlot}
+      composerGateSlot={composerGateSlot}
+      extraPortals={extraPortals}
+      messages={unifiedMessages}
+      emptyMessage={`Say hi to ${displayName}!`}
+      hasOlder={hasMoreOlder}
+      loadingOlder={loadingOlder}
+      onLoadOlder={() => void handleLoadOlder()}
+      showSenderNames={false}
+      showReadReceipts={settings.readReceipts !== false}
+      searchHighlightQuery={searchOpen ? searchQuery : ''}
+      deletingIds={deletingIds}
+      isPlus={isPlus}
+      canDeleteMessage={(msg) => msg.isMe}
+      onRequireUpgrade={handleRequireUpgrade}
+      onOpenGifStudio={(mode) => {
+        if (!isPlus) {
+          handleRequireUpgrade();
+          return;
+        }
+        setGifStudioTab(mode || 'make');
+        setGifStudioOpen(true);
+      }}
+      onSendText={(text, replyTo) => dispatchMessage(text, { replyTo })}
+      onSendMedia={(media, replyTo) => dispatchMessage('', { media, replyTo })}
+      onDeleteMessage={handleDeleteMessage}
+      onReactMessage={handleReactMessage}
+      onPhotoFileSelected={handlePhotoFileSelected}
+      onDocFileSelected={handleDocFileSelected}
+      onVoiceSend={handleVoiceSend}
+      onOpenPlusMenu={() => setActiveSheet('sharePlus')}
+      onToast={showToast}
+      pickerRefreshSignal={pickerRefreshSignal}
+      toastMsg={toastMsg}
+    />
   );
 };

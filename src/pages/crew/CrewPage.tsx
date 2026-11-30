@@ -54,9 +54,9 @@ const CREW_ROLES = [
     actionLink: '/dashboard/crew',
   },
   {
-    badge: 'Official Leadership',
+    badge: 'Live Quiz Host',
     title: NAKAMA_CAPTAIN_SINGULAR,
-    desc: 'Student leaders who assemble squads, publish entrance tests on Grand Line, earn weekly Pro rewards, and gain certificates and internship pathways with SHS Virtual Academy.',
+    desc: 'Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month. Publish timed MCQ challenges in Grand Line for students across Pakistan.',
     actionText: `Apply as ${NAKAMA_CAPTAIN_SINGULAR}`,
     actionLink: '/captain/apply',
     highlight: true,
@@ -74,7 +74,7 @@ const CREW_FAQS = [
   },
   {
     q: 'How do I join a friend’s existing squad?',
-    a: 'Ask your squad leader for their 6-character code (e.g. CRW123) or invite link. Enter the code in the Crew portal or visit https://boardly.cfd/join/CODE to join with one click.',
+    a: 'Ask your squad owner for their 6-character code (e.g. CRW123) or invite link. Enter the code in the Crew portal or visit https://boardly.cfd/join/CODE to join with one click.',
   },
   {
     q: 'Can I be in more than one crew simultaneously?',
@@ -82,7 +82,7 @@ const CREW_FAQS = [
   },
   {
     q: `What is the role of a ${NAKAMA_CAPTAIN_SINGULAR}?`,
-    a: `A ${NAKAMA_CAPTAIN_SINGULAR} commands their study squad, publishes timed test drills on Grand Line, and earns extra Pro access extensions for every student they onboard.`,
+    a: `A ${NAKAMA_CAPTAIN_SINGULAR} is a quiz host (separate from crew owners/admins) who creates and runs live quizzes in Grand Line and can earn monthly grants of up to 5,000 kobans per month.`,
   },
 ];
 

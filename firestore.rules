@@ -881,7 +881,7 @@ service cloud.firestore {
         )
       );
 
-      // Single crew group chat — ONLY members of this crew can read/write; captains & admins can delete
+      // Single crew group chat — ONLY members of this crew can read/write; sender or crew admin can delete
       match /messages/{msgId} {
         allow read: if isAdmin() || isCrewMemberDoc();
         allow create: if isCrewMemberDoc() &&
@@ -892,6 +892,15 @@ service cloud.firestore {
               request.resource.data.text is string &&
               request.resource.data.text.size() > 0 &&
               request.resource.data.text.size() <= 2000
+            ) ||
+            (
+              'media' in request.resource.data &&
+              request.resource.data.media is map &&
+              request.resource.data.media.kind in ['sticker', 'gif', 'image', 'photo', 'voice', 'video', 'file'] &&
+              (!('text' in request.resource.data) || (
+                request.resource.data.text is string &&
+                request.resource.data.text.size() <= 2000
+              ))
             ) ||
             (
               'gif' in request.resource.data &&
@@ -909,8 +918,9 @@ service cloud.firestore {
               ))
             )
           );
-        allow update: if false;
-        allow delete: if isCrewCaptainOrAdminDoc();
+        allow update: if isCrewMemberDoc() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
+        allow delete: if (signedIn() && resource.data.senderId == request.auth.uid) || isCrewCaptainOrAdminDoc();
       }
 
       // Per-member read cursor, typing status & lightweight online presence
@@ -1097,9 +1107,21 @@ service cloud.firestore {
         allow create: if isAdmin() || (
           signedIn() &&
           request.resource.data.senderId == request.auth.uid &&
-          request.resource.data.text is string &&
-          request.resource.data.text.size() > 0 &&
-          request.resource.data.text.size() <= 2000 && (
+          (
+            (
+              request.resource.data.text is string &&
+              request.resource.data.text.size() > 0 &&
+              request.resource.data.text.size() <= 2000
+            ) ||
+            (
+              'media' in request.resource.data &&
+              request.resource.data.media is map &&
+              (!('text' in request.resource.data) || (
+                request.resource.data.text is string &&
+                request.resource.data.text.size() <= 2000
+              ))
+            )
+          ) && (
             conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
             conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
             (
@@ -1111,9 +1133,9 @@ service cloud.firestore {
         allow update: if isAdmin() || (
           signedIn() &&
           (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt', 'reactions'])
         );
-        allow delete: if isSuperAdmin();
+        allow delete: if isSuperAdmin() || (signedIn() && resource.data.senderId == request.auth.uid);
       }
     }
 
@@ -1377,6 +1399,26 @@ service cloud.firestore {
     match /announcements/{docId} {
       allow read: if true;
       allow write: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 9B. USER STICKERS & GIFS (owner-only access; PLUS required for custom sources)
+    // =========================================================================
+    match /user_stickers/{stickerId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
+      allow create: if signedIn() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.type in ['gif', 'sticker'] &&
+        request.resource.data.source in ['library', 'saved', 'uploaded', 'made', 'drawn'] &&
+        (
+          request.resource.data.source in ['library', 'saved'] ||
+          isPlusPlan(request.auth.uid) ||
+          isSuperAdmin()
+        );
+      allow update: if signedIn() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.user_id == resource.data.user_id;
+      allow delete: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
     }
 
     // =========================================================================

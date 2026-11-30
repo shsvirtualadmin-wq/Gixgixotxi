@@ -18,6 +18,8 @@ import {
   handleCrewGifsRequest,
   handleNakamaApplicationReview,
 } from './crew-ops';
+import { handleStickersRequest } from './stickers';
+import { handleCaptainGrantsRequest } from './captain-grants';
 import { handleAuthApiRequest } from './auth/[[path]]';
 import { onRequest as handlePublicAdsRequest } from './ads/[[path]]';
 import { onRequest as handleAdminAdsRequest } from './admin/ads/[[path]]';
@@ -75,6 +77,15 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
     });
   }
 
+  if (path === '/api/stickers' || path.startsWith('/api/stickers/')) {
+    return handleStickersRequest({
+      request,
+      env: env as any,
+      dbOverride: env.DB as any,
+      tokenVerifierOverride: context.tokenVerifierOverride,
+    });
+  }
+
   if (path.startsWith('/api/crew/gifs/') || path.startsWith('/api/crew/media/')) {
     return handleCrewGifsRequest({
       request,
@@ -91,6 +102,15 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
       dbOverride: env.DB as any,
       tokenVerifierOverride: context.tokenVerifierOverride,
       adminSdkOverride: context.adminSdkOverride,
+    });
+  }
+
+  if (path === '/api/admin/captain-grants' || path === '/api/captain/grants') {
+    return handleCaptainGrantsRequest({
+      request,
+      env: env as any,
+      dbOverride: env.DB as any,
+      tokenVerifierOverride: context.tokenVerifierOverride,
     });
   }
 

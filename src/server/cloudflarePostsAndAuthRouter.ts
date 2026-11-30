@@ -8729,7 +8729,8 @@ ${postSitemaps}
     const resolvedTargetId = existing ? existing.id : rawId;
 
     const requiredPerm = req.body?.statusMode === 'forceEnded' ? 'tests.end' : 'tests.manage';
-    if (!hasAdminPermission(store, user, requiredPerm, { targetId: resolvedTargetId })) {
+    const isQuizOwner = Boolean(existing && user.uid && String(existing.captainUid || existing.creatorUid || '') === String(user.uid));
+    if (!isQuizOwner && !hasAdminPermission(store, user, requiredPerm, { targetId: resolvedTargetId })) {
       return res.status(403).json({
         error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
         code: 'PERMISSION_DENIED',
@@ -9414,13 +9415,59 @@ ${postSitemaps}
     if (!Array.isArray(store.crews)) store.crews = [];
     if (!Array.isArray(store.crewMembers)) store.crewMembers = [];
 
-    let crew = store.crews.find((c: any) => c.captainUid === user.uid);
+    const normalizedEmail = String(user.email || '').trim().toLowerCase();
+    const isTestCrew = (c: any) => {
+      const hay = `${c?.id || ''} ${c?.name || ''} ${c?.captainName || ''} ${c?.captainEmail || ''}`.toLowerCase();
+      return hay.includes('healthcheck') || hay.includes('synthetic cadet');
+    };
+    const isActiveMemberStatus = (status: any) => {
+      const s = String(status ?? 'active').trim().toLowerCase();
+      return s === '' || s === 'active' || s === 'approved' || s === 'accepted';
+    };
+
+    const realCrews = store.crews.filter((c: any) => !isTestCrew(c));
+
+    // 1. Primary lookup by Firebase UID (owner first, then active/approved/accepted member)
+    let crew = realCrews.find((c: any) => c.captainUid === user.uid) || null;
     if (!crew) {
-      const m = store.crewMembers.find((cm: any) => cm.userUid === user.uid && cm.status === 'active');
-      if (m) crew = store.crews.find((c: any) => c.id === m.crewId);
+      const memberRows = store.crewMembers.filter(
+        (cm: any) => cm.userUid === user.uid && isActiveMemberStatus(cm.status)
+      );
+      for (const m of memberRows) {
+        const found = realCrews.find((c: any) => c.id === m.crewId);
+        if (found) {
+          crew = found;
+          break;
+        }
+      }
     }
+
+    // 2. Fallback lookup by normalized email
+    if (!crew && normalizedEmail) {
+      crew =
+        realCrews.find(
+          (c: any) => String(c.captainEmail || '').trim().toLowerCase() === normalizedEmail
+        ) || null;
+      if (!crew) {
+        const memberRows = store.crewMembers.filter(
+          (cm: any) =>
+            String(cm.userEmail || '').trim().toLowerCase() === normalizedEmail &&
+            isActiveMemberStatus(cm.status)
+        );
+        for (const m of memberRows) {
+          const found = realCrews.find((c: any) => c.id === m.crewId);
+          if (found) {
+            crew = found;
+            break;
+          }
+        }
+      }
+    }
+
     if (!crew) return res.status(200).json({ crew: null, members: [] });
-    const rawMembers = store.crewMembers.filter((cm: any) => cm.crewId === crew.id);
+    const rawMembers = store.crewMembers.filter(
+      (cm: any) => cm.crewId === crew.id && isActiveMemberStatus(cm.status)
+    );
     const liveMap = resolveLiveAuthorsBatchSync(
       [crew.captainUid, ...rawMembers.map((m: any) => m.userUid)],
       store

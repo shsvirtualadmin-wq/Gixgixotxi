@@ -1,105 +1,192 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { CheckCircle2, ArrowLeft, AlertCircle, LogIn, Clock } from 'lucide-react';
+import {
+  CheckCircle2,
+  ArrowLeft,
+  AlertCircle,
+  LogIn,
+  Clock,
+  XCircle,
+  Compass,
+  Sparkles,
+} from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { NAKAMA_CAPTAIN_SINGULAR } from '@/constants/branding';
+import { NAKAMA_CAPTAIN_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
 import { notifyApplicationSubmitted } from '@/services/emailNotificationService';
+import { submitNakamaApplication } from '@/services/boardlyCrewService';
+
+const SUBJECT_CHOICES = [
+  'Physics',
+  'Mathematics',
+  'Chemistry',
+  'Biology',
+  'English',
+  'Computer Science',
+  'IQ / Analytical',
+  'General / Full Mock',
+];
+
+const CLASS_LEVEL_CHOICES = [
+  '9th / Matric Part 1',
+  '10th / Matric Part 2',
+  '11th / FSc Part 1 (HSSC-I)',
+  '12th / FSc Part 2 (HSSC-II)',
+  'O-Levels / A-Levels',
+  'MDCAT / Entry Test',
+  'NET / FAST / ECAT',
+  'University Undergraduate',
+];
 
 interface FieldErrors {
-  studentName?: string;
-  email?: string;
-  phone?: string;
-  institution?: string;
-  city?: string;
-  statement?: string;
+  name?: string;
+  subjects?: string;
+  classLevel?: string;
+  shortIntro?: string;
+  sampleQuizIdea?: string;
+}
+
+interface ExistingStatus {
+  status: 'pending' | 'approved' | 'rejected';
+  appliedAt?: string;
+  rejectionReason?: string;
+  subjects?: string[];
+  classLevel?: string;
+  sampleQuizIdea?: string;
+}
+
+function normalizeStatus(raw: unknown): 'pending' | 'approved' | 'rejected' {
+  const s = String(raw || 'pending').trim().toLowerCase();
+  if (s === 'approved' || s === 'accepted') return 'approved';
+  if (s === 'rejected' || s === 'declined') return 'rejected';
+  return 'pending';
 }
 
 export function CaptainApplyPage() {
-  const { user, profileLoading } = useAuth();
+  const { user, profile, profileLoading, isCaptain } = useAuth();
   const { requireAuth } = useAuthGate();
   const navigate = useNavigate();
 
-  const [studentName, setStudentName] = useState(user?.displayName ?? '');
-  const [email, setEmail] = useState(user?.email ?? '');
-  const [phone, setPhone] = useState('');
-  const [institution, setInstitution] = useState('');
-  const [grade, setGrade] = useState('HSSC-II (12th Class)');
-  const [city, setCity] = useState('');
-  const [statement, setStatement] = useState('');
+  const [name, setName] = useState(profile?.displayName || user?.displayName || '');
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>(['Physics']);
+  const [customSubject, setCustomSubject] = useState('');
+  const [classLevel, setClassLevel] = useState('12th / FSc Part 2 (HSSC-II)');
+  const [shortIntro, setShortIntro] = useState('');
+  const [sampleQuizIdea, setSampleQuizIdea] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [reapplying, setReapplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [existingApp, setExistingApp] = useState<{ status: string; appliedAt?: string } | null>(null);
+  const [existingApp, setExistingApp] = useState<ExistingStatus | null>(null);
+  const [loadingStatus, setLoadingStatus] = useState(false);
 
-  // Sync state if user loads asynchronously
   useEffect(() => {
     if (user) {
-      setStudentName((prev) => (prev ? prev : user.displayName ?? ''));
-      setEmail((prev) => (prev ? prev : user.email ?? ''));
+      setName((prev) => prev || profile?.displayName || user.displayName || '');
     }
-  }, [user]);
+  }, [user, profile?.displayName]);
 
-  // Check if this logged-in user already has an application submitted
   useEffect(() => {
     let isMounted = true;
     async function checkExisting() {
-      if (!user) return;
+      if (!user) {
+        setExistingApp(null);
+        return;
+      }
+      setLoadingStatus(true);
       try {
-        const snap = await getDoc(doc(db, 'captainApplications', user.uid));
+        const [nakamaSnap, captainSnap] = await Promise.all([
+          getDoc(doc(db, 'nakamaApplications', user.uid)).catch(() => null),
+          getDoc(doc(db, 'captainApplications', user.uid)).catch(() => null),
+        ]);
         if (!isMounted) return;
-        if (snap.exists()) {
-          const data = snap.data();
+
+        const data = nakamaSnap?.exists()
+          ? nakamaSnap.data()
+          : captainSnap?.exists()
+          ? captainSnap.data()
+          : null;
+
+        if (isCaptain) {
           setExistingApp({
-            status: data.status || 'Pending',
-            appliedAt: data.appliedAt?.toDate ? data.appliedAt.toDate().toLocaleDateString() : undefined,
+            status: 'approved',
+            appliedAt: data?.appliedAt?.toDate
+              ? data.appliedAt.toDate().toLocaleDateString()
+              : undefined,
+            subjects: Array.isArray(data?.subjects) ? data.subjects : undefined,
+            classLevel: data?.classLevel || data?.grade || undefined,
+            sampleQuizIdea: data?.sampleQuizIdea || undefined,
           });
-          setSubmitted(true);
+          return;
+        }
+
+        if (data) {
+          const st = normalizeStatus(data.status);
+          setExistingApp({
+            status: st,
+            appliedAt: data.appliedAt?.toDate
+              ? data.appliedAt.toDate().toLocaleDateString()
+              : data.createdAtMs
+              ? new Date(Number(data.createdAtMs)).toLocaleDateString()
+              : undefined,
+            rejectionReason: data.rejectionReason ? String(data.rejectionReason) : undefined,
+            subjects: Array.isArray(data.subjects) ? data.subjects : undefined,
+            classLevel: data.classLevel || data.grade || undefined,
+            sampleQuizIdea: data.sampleQuizIdea || undefined,
+          });
         }
       } catch (err) {
         console.warn('[CaptainApply] Error checking existing application:', err);
+      } finally {
+        if (isMounted) setLoadingStatus(false);
       }
     }
-    checkExisting();
+    void checkExisting();
     return () => {
       isMounted = false;
     };
-  }, [user]);
+  }, [user, isCaptain]);
+
+  const toggleSubject = (subj: string) => {
+    setSelectedSubjects((prev) =>
+      prev.includes(subj) ? prev.filter((s) => s !== subj) : [...prev, subj]
+    );
+    if (fieldErrors.subjects) {
+      setFieldErrors((prev) => ({ ...prev, subjects: undefined }));
+    }
+  };
+
+  const resolvedSubjects = (() => {
+    const list = [...selectedSubjects];
+    const extra = customSubject.trim();
+    if (extra && !list.some((s) => s.toLowerCase() === extra.toLowerCase())) {
+      list.push(extra);
+    }
+    return list;
+  })();
 
   const validate = (): boolean => {
     const errs: FieldErrors = {};
 
-    if (!studentName.trim() || studentName.trim().length < 2) {
-      errs.studentName = 'Please enter your full name (at least 2 characters).';
+    if (!name.trim() || name.trim().length < 2) {
+      errs.name = 'Please enter your name (at least 2 characters).';
     }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!email.trim() || !emailRegex.test(email.trim())) {
-      errs.email = 'Please enter a valid email address.';
+    if (resolvedSubjects.length === 0) {
+      errs.subjects = 'Select or enter at least one subject you want to host quizzes for.';
     }
-
-    const cleanPhone = phone.trim().replace(/[\s-]/g, '');
-    if (!cleanPhone || cleanPhone.length < 10) {
-      errs.phone = 'Please enter a valid phone number (at least 10 digits).';
+    if (!classLevel.trim()) {
+      errs.classLevel = 'Please choose your class level.';
     }
-
-    if (!institution.trim() || institution.trim().length < 2) {
-      errs.institution = 'Please enter your college or university name.';
+    if (!shortIntro.trim() || shortIntro.trim().length < 15) {
+      errs.shortIntro = 'Write a short intro about your study background (at least 15 characters).';
     }
-
-    if (!city.trim() || city.trim().length < 2) {
-      errs.city = 'Please enter your current city.';
-    }
-
-    if (!statement.trim() || statement.trim().length < 15) {
-      errs.statement = 'Please provide a short statement explaining your motivation (at least 15 characters).';
+    if (!sampleQuizIdea.trim() || sampleQuizIdea.trim().length < 15) {
+      errs.sampleQuizIdea =
+        'Share a sample live quiz idea — topic, format, or target exam (at least 15 characters).';
     }
 
     setFieldErrors(errs);
@@ -108,33 +195,14 @@ export function CaptainApplyPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    console.log('[CaptainApply] handleSubmit fired', {
-      userUid: user?.uid,
-      studentName,
-      email,
-      phone,
-      institution,
-      grade,
-      city,
-      statement,
-      submitting,
-    });
 
-    // Requirement e: If not logged in, open the Sign in to continue modal
     if (!user) {
       requireAuth(`submit your ${NAKAMA_CAPTAIN_SINGULAR} application`, undefined, '/captain/apply');
       return;
     }
-
-    if (submitting) {
-      console.log('[CaptainApply] Submit ignored: already submitting.');
-      return;
-    }
-
-    // Requirement c: Client-side validation with explicit errors under invalid fields
+    if (submitting) return;
     if (!validate()) {
-      console.warn('[CaptainApply] Validation failed with field errors:', fieldErrors);
-      setError('Please resolve the highlighted errors below before submitting.');
+      setError('Please resolve the highlighted fields below before submitting.');
       return;
     }
 
@@ -142,79 +210,65 @@ export function CaptainApplyPage() {
     setError(null);
     setFieldErrors({});
 
-    const payload = {
-      id: user.uid,
-      type: 'captain',
-      program: 'captain',
-      userId: user.uid,
-      studentName: studentName.trim(),
-      fullName: studentName.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone.trim(),
-      institution: institution.trim(),
-      university: institution.trim(),
-      grade: grade.trim(),
-      city: city.trim(),
-      statement: statement.trim(),
-      status: 'Pending', // Security rules require status 'Pending'
-      createdAt: serverTimestamp(),
-      appliedAt: serverTimestamp(),
-    };
-
-    console.log('[CaptainApply] Writing application payload to Firestore:', payload);
-
     try {
-      // Key application by user.uid so each logged-in student has exactly one application document
-      await setDoc(doc(db, 'captainApplications', user.uid), payload);
-      console.log('[CaptainApply] Successfully written to captainApplications/' + user.uid);
-
-      // Best effort mirror to applications collection
-      try {
-        await setDoc(doc(db, 'applications', user.uid), payload);
-        console.log('[CaptainApply] Successfully mirrored to applications/' + user.uid);
-      } catch (mirrorErr) {
-        console.warn('[CaptainApply] Mirror to applications collection warning:', mirrorErr);
-      }
+      await submitNakamaApplication({
+        uid: user.uid,
+        displayName: name.trim(),
+        email: (user.email || '').trim().toLowerCase(),
+        track: classLevel.trim(),
+        subjects: resolvedSubjects,
+        classLevel: classLevel.trim(),
+        pitch: shortIntro.trim(),
+        sampleQuizIdea: sampleQuizIdea.trim(),
+      });
 
       notifyApplicationSubmitted({
         applicationId: user.uid,
-        programName: 'Nakama Campus Captain',
-        applicantName: studentName.trim(),
-        applicantEmail: email.trim().toLowerCase(),
-        applicantPhone: phone.trim(),
-        institution: institution.trim(),
-        city: city.trim(),
-        statement: statement.trim(),
+        programName: 'Nakama Captain (Grand Line Quiz Host)',
+        applicantName: name.trim(),
+        applicantEmail: (user.email || '').trim().toLowerCase(),
+        applicantPhone: '',
+        institution: classLevel.trim(),
+        city: resolvedSubjects.join(', '),
+        statement: `${shortIntro.trim()}\n\nSample Quiz Idea: ${sampleQuizIdea.trim()}`,
         reviewPath: '/admin/applications',
       });
 
-      setSubmitted(true);
+      setExistingApp({
+        status: 'pending',
+        appliedAt: new Date().toLocaleDateString(),
+        subjects: resolvedSubjects,
+        classLevel: classLevel.trim(),
+        sampleQuizIdea: sampleQuizIdea.trim(),
+      });
+      setReapplying(false);
     } catch (err: unknown) {
-      const e = err as { code?: string; message?: string; name?: string };
-      // Requirement d: Log the full error to console
-      console.error('[CaptainApply] Database write error full details:', err);
-      // Requirement: Show the actual error message on screen (not just "failed")
-      const detailedMessage = e.code
-        ? `[${e.code}] ${e.message || 'Could not submit your application right now. Please try again.'}`
-        : e.message || String(err);
-      setError(detailedMessage);
+      const eObj = err as { code?: string; message?: string };
+      console.error('[CaptainApply] Submission error:', err);
+      setError(
+        eObj.code
+          ? `[${eObj.code}] ${eObj.message || 'Could not submit your application right now.'}`
+          : eObj.message || 'Could not submit your application right now.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
+  const showStatusCard = Boolean(existingApp && !reapplying);
+
   return (
     <div className="max-w-[680px] mx-auto py-8 px-4 sm:px-6 pb-36 sm:pb-44">
       <Link
         to={user ? '/dashboard' : '/captains'}
-        className="glass-pill px-3.5 py-1.5 text-xs sm:text-sm text-[var(--muted)] hover:text-[var(--text)] transition-colors mb-6 cursor-pointer"
+        className="glass-pill px-3.5 py-1.5 text-xs sm:text-sm text-[var(--muted)] hover:text-[var(--text)] transition-colors mb-6 cursor-pointer inline-flex items-center gap-1.5"
         style={{ fontFamily: 'var(--font-heading)' }}
       >
         <ArrowLeft size={16} />
         {user ? 'Back to Dashboard' : 'Back to Nakama Captains'}
       </Link>
 
-      {/* ── NOT LOGGED IN WARNING / REDIRECT CARD ──────────────────────────── */}
+      {/* Not logged in notice */}
       {!profileLoading && !user && (
         <div className="glass-card p-6 mb-6 rounded-[24px] border-amber-500/35 bg-amber-500/5">
           <div className="flex items-start gap-4">
@@ -226,12 +280,14 @@ export function CaptainApplyPage() {
                 Sign In Required to Apply
               </h3>
               <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 leading-relaxed">
-                You must be signed in with your student account to apply for {NAKAMA_CAPTAIN_SINGULAR}. This links your nomination to your campus crew and national leaderboard profile.
+                Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month. Sign in with your student account to submit your application.
               </p>
               <div className="mt-4">
                 <button
                   type="button"
-                  onClick={() => requireAuth(`apply for ${NAKAMA_CAPTAIN_SINGULAR}`, undefined, '/captain/apply')}
+                  onClick={() =>
+                    requireAuth(`apply for ${NAKAMA_CAPTAIN_SINGULAR}`, undefined, '/captain/apply')
+                  }
                   className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold cursor-pointer"
                 >
                   <LogIn size={14} />
@@ -243,38 +299,103 @@ export function CaptainApplyPage() {
         </div>
       )}
 
-      {/* ── CONFIRMATION SCREEN ────────────────────────────────────────────── */}
-      {submitted ? (
-        <div className="glass-panel text-center items-center py-12 px-6 rounded-[32px] flex flex-col">
-          <div className="w-16 h-16 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-[var(--accent)] mb-3">
-            <CheckCircle2 size={32} />
+      {/* Status Card (Pending / Approved / Rejected) */}
+      {showStatusCard && existingApp ? (
+        <div className="glass-panel text-center items-center py-10 px-6 rounded-[32px] flex flex-col">
+          <div
+            className={`w-16 h-16 rounded-full border flex items-center justify-center mb-3 ${
+              existingApp.status === 'approved'
+                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-400'
+                : existingApp.status === 'rejected'
+                ? 'bg-red-500/12 border-red-500/35 text-red-400'
+                : 'bg-amber-500/12 border-amber-500/35 text-amber-400'
+            }`}
+          >
+            {existingApp.status === 'approved' ? (
+              <CheckCircle2 size={32} />
+            ) : existingApp.status === 'rejected' ? (
+              <XCircle size={32} />
+            ) : (
+              <Clock size={32} />
+            )}
           </div>
 
-          {/* Exact required text on confirmation screen */}
           <h2
             className="text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight font-dot"
             style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
           >
-            Application received. We&apos;ll email you after review.
+            {existingApp.status === 'approved'
+              ? 'You are an Approved Nakama Captain!'
+              : existingApp.status === 'rejected'
+              ? 'Application Not Approved'
+              : 'Application Received — Under Review'}
           </h2>
 
           <div className="inline-flex items-center gap-2 mt-3 mb-2">
-            <span className="glass-pill px-3 py-1 text-xs font-semibold text-[var(--red)] border-[#D71921]/40 bg-[#D71921]/15">
-              Status: {existingApp?.status || 'Pending'}
+            <span
+              className={`glass-pill px-3.5 py-1 text-xs font-semibold uppercase tracking-wider ${
+                existingApp.status === 'approved'
+                  ? 'text-emerald-400 border-emerald-500/40 bg-emerald-500/15'
+                  : existingApp.status === 'rejected'
+                  ? 'text-red-400 border-red-500/40 bg-red-500/15'
+                  : 'text-amber-300 border-amber-500/40 bg-amber-500/15'
+              }`}
+            >
+              Status: {existingApp.status}
             </span>
           </div>
 
           <p className="text-sm text-[var(--muted)] max-w-md mt-2 leading-relaxed">
-            Thank you, <strong className="text-[var(--text)]">{studentName || user?.displayName || 'Captain Candidate'}</strong>. Your application for <strong className="text-[var(--text)]">{institution || 'your campus'}</strong> is securely registered. Our review board reviews nominations weekly and will reach out to you directly.
+            {existingApp.status === 'approved'
+              ? `Open your Captain Panel to create live quizzes on ${GRAND_LINE_NAME}, track live participants and leaderboards, and view your monthly Koban grants (up to 5,000 Kobans/month).`
+              : existingApp.status === 'rejected'
+              ? existingApp.rejectionReason ||
+                'Your previous Nakama Captain application was not approved. You can update your sample quiz idea and re-apply below.'
+              : `Thank you, ${name || user?.displayName || 'student'}. Our team reviews Nakama Captain quiz-host applications and updates your status automatically.`}
           </p>
 
-          <div className="pt-6 w-full max-w-xs flex flex-col gap-2">
+          {existingApp.subjects && existingApp.subjects.length > 0 && (
+            <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+              {existingApp.subjects.map((s) => (
+                <span
+                  key={s}
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/[0.06] border border-white/10 text-[var(--text)]"
+                >
+                  {s}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="pt-6 w-full max-w-xs flex flex-col gap-2.5">
+            {existingApp.status === 'approved' ? (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard/captain')}
+                className="btn-primary w-full cursor-pointer inline-flex items-center justify-center gap-2"
+                style={{ height: '52px' }}
+              >
+                <Compass size={16} />
+                <span>Open Captain Panel</span>
+              </button>
+            ) : existingApp.status === 'rejected' ? (
+              <button
+                type="button"
+                onClick={() => setReapplying(true)}
+                className="btn-primary w-full cursor-pointer"
+                style={{ height: '52px' }}
+              >
+                Update &amp; Re-Apply
+              </button>
+            ) : null}
+
             <button
+              type="button"
               onClick={() => navigate('/dashboard')}
-              className="btn-primary w-full cursor-pointer"
-              style={{ height: '52px' }}
+              className="btn-secondary w-full cursor-pointer"
+              style={{ height: '48px' }}
             >
-              Return to Student Dashboard
+              Return to Dashboard
             </button>
           </div>
         </div>
@@ -282,8 +403,8 @@ export function CaptainApplyPage() {
         <div className="glass-panel p-6 sm:p-8 rounded-[32px] relative">
           <div>
             <div className="section-chip section-chip-red mb-3">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#D71921]" />
-              <span>Leadership Program</span>
+              <Sparkles size={12} className="text-[#D71921]" />
+              <span>Grand Line Live Quiz Host</span>
             </div>
             <h1
               className="text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight font-dot"
@@ -291,13 +412,14 @@ export function CaptainApplyPage() {
             >
               Apply for {NAKAMA_CAPTAIN_SINGULAR}
             </h1>
-            {/* Form intro updated to lead crew & publish tests on Grand Line (removed "organize mock sessions") */}
-            <p className="text-xs sm:text-sm text-[var(--muted)] mt-1.5 leading-relaxed">
-              Lead your student crew, publish entrance tests on Grand Line, earn rewards for every aspirant you mentor, and represent your campus on the national leaderboard.
+            <p className="text-xs sm:text-sm text-[var(--muted)] mt-2 leading-relaxed font-medium">
+              Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month.
+            </p>
+            <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
+              Note: Nakama Captain is a Grand Line quiz-host role and is completely separate from owning or managing a Study Crew.
             </p>
           </div>
 
-          {/* Actual error message on screen */}
           {error && (
             <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-[var(--text)] flex items-start gap-2.5 my-3">
               <AlertCircle size={16} className="text-[var(--red)] shrink-0 mt-0.5" />
@@ -308,197 +430,188 @@ export function CaptainApplyPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-4" noValidate>
-            {/* Full Name */}
-            <div className="flex flex-col gap-1.5 text-left">
-              <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                Full Name <span className="text-[var(--red)]">*</span>
-              </label>
-              <input
-                type="text"
-                value={studentName}
-                onChange={(e) => {
-                  setStudentName(e.target.value);
-                  if (fieldErrors.studentName) setFieldErrors((prev) => ({ ...prev, studentName: undefined }));
-                }}
-                placeholder="e.g. Ali Ahmed"
-                className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                  fieldErrors.studentName
-                    ? 'border-[var(--red)]'
-                    : 'border-white/12'
-                }`}
-                style={{ height: '52px' }}
-              />
-              {fieldErrors.studentName && (
-                <p className="text-[11px] text-[var(--red)] font-medium mt-0.5">{fieldErrors.studentName}</p>
-              )}
+          {loadingStatus ? (
+            <div className="py-10 text-center text-xs text-[var(--muted)]">
+              Checking your application status...
             </div>
-
-            {/* Email and Phone */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          ) : (
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4 mt-5" noValidate>
+              {/* 1. Name */}
               <div className="flex flex-col gap-1.5 text-left">
-                <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                  Email Address <span className="text-[var(--red)]">*</span>
-                </label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                  }}
-                  placeholder="student@example.com"
-                  className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.email
-                      ? 'border-[var(--red)]'
-                      : 'border-white/12'
-                  }`}
-                  style={{ height: '52px' }}
-                />
-                {fieldErrors.email && (
-                  <p className="text-[11px] text-[var(--red)] font-medium mt-0.5">{fieldErrors.email}</p>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1.5 text-left">
-                <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                  WhatsApp / Phone <span className="text-[var(--red)]">*</span>
-                </label>
-                <input
-                  type="tel"
-                  placeholder="0300 1234567"
-                  value={phone}
-                  onChange={(e) => {
-                    setPhone(e.target.value);
-                    if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
-                  }}
-                  className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.phone
-                      ? 'border-[var(--red)]'
-                      : 'border-white/12'
-                  }`}
-                  style={{ height: '52px' }}
-                />
-                {fieldErrors.phone && (
-                  <p className="text-[11px] text-[var(--red)] font-medium mt-0.5">{fieldErrors.phone}</p>
-                )}
-              </div>
-            </div>
-
-            {/* Institution and City */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5 text-left">
-                <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                  College / University <span className="text-[var(--red)]">*</span>
+                <label
+                  className="text-xs font-semibold text-[var(--text)]"
+                  style={{ fontFamily: 'var(--font-heading)' }}
+                >
+                  Name <span className="text-[var(--red)]">*</span>
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Government College University / FAST"
-                  value={institution}
+                  value={name}
                   onChange={(e) => {
-                    setInstitution(e.target.value);
-                    if (fieldErrors.institution) setFieldErrors((prev) => ({ ...prev, institution: undefined }));
+                    setName(e.target.value);
+                    if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
                   }}
+                  placeholder="e.g. Ayesha Khan"
                   className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.institution
-                      ? 'border-[var(--red)]'
-                      : 'border-white/12'
+                    fieldErrors.name ? 'border-[var(--red)]' : 'border-white/12'
                   }`}
-                  style={{ height: '52px' }}
+                  style={{ height: '50px' }}
                 />
-                {fieldErrors.institution && (
-                  <p className="text-[11px] text-[var(--red)] font-medium mt-0.5">{fieldErrors.institution}</p>
+                {fieldErrors.name && (
+                  <p className="text-[11px] text-[var(--red)] font-medium">{fieldErrors.name}</p>
                 )}
               </div>
 
-              <div className="flex flex-col gap-1.5 text-left">
-                <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                  City <span className="text-[var(--red)]">*</span>
+              {/* 2. Subject(s) */}
+              <div className="flex flex-col gap-2 text-left">
+                <label
+                  className="text-xs font-semibold text-[var(--text)]"
+                  style={{ fontFamily: 'var(--font-heading)' }}
+                >
+                  Subject(s) <span className="text-[var(--red)]">*</span>
                 </label>
+                <div className="flex flex-wrap gap-2">
+                  {SUBJECT_CHOICES.map((subj) => {
+                    const active = selectedSubjects.includes(subj);
+                    return (
+                      <button
+                        key={subj}
+                        type="button"
+                        onClick={() => toggleSubject(subj)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#D71921] border-[#D71921] text-white'
+                            : 'bg-white/[0.04] border-white/12 text-[var(--muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {subj}
+                      </button>
+                    );
+                  })}
+                </div>
                 <input
                   type="text"
-                  placeholder="e.g. Lahore / Rawalpindi"
-                  value={city}
+                  value={customSubject}
                   onChange={(e) => {
-                    setCity(e.target.value);
-                    if (fieldErrors.city) setFieldErrors((prev) => ({ ...prev, city: undefined }));
+                    setCustomSubject(e.target.value);
+                    if (fieldErrors.subjects) setFieldErrors((p) => ({ ...p, subjects: undefined }));
                   }}
-                  className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.city
-                      ? 'border-[var(--red)]'
-                      : 'border-white/12'
-                  }`}
-                  style={{ height: '52px' }}
+                  placeholder="Optional: add another subject (e.g. Organic Chemistry)"
+                  className="w-full rounded-2xl bg-white/[0.04] border border-white/12 px-4 text-xs text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
+                  style={{ height: '42px' }}
                 />
-                {fieldErrors.city && (
-                  <p className="text-[11px] text-[var(--red)] font-medium mt-0.5">{fieldErrors.city}</p>
+                {fieldErrors.subjects && (
+                  <p className="text-[11px] text-[var(--red)] font-medium">{fieldErrors.subjects}</p>
                 )}
               </div>
-            </div>
 
-            {/* Current Class */}
-            <div className="flex flex-col gap-1.5 text-left">
-              <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                Current Class / Year
-              </label>
-              <select
-                value={grade}
-                onChange={(e) => setGrade(e.target.value)}
-                className="w-full rounded-2xl bg-white/[0.04] border border-white/12 px-4 text-sm text-[var(--text)] focus:outline-none"
-                style={{ height: '52px' }}
-              >
-                <option value="HSSC-I (11th Class)">HSSC-I (11th Class)</option>
-                <option value="HSSC-II (12th Class)">HSSC-II (12th Class)</option>
-                <option value="A-Levels (Year 2)">A-Levels (Year 2)</option>
-                <option value="Repeater / Improver">Repeater / Improver</option>
-                <option value="University Undergraduate">University Undergraduate</option>
-              </select>
-            </div>
+              {/* 3. Class level */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label
+                  className="text-xs font-semibold text-[var(--text)]"
+                  style={{ fontFamily: 'var(--font-heading)' }}
+                >
+                  Class Level <span className="text-[var(--red)]">*</span>
+                </label>
+                <select
+                  value={classLevel}
+                  onChange={(e) => {
+                    setClassLevel(e.target.value);
+                    if (fieldErrors.classLevel)
+                      setFieldErrors((p) => ({ ...p, classLevel: undefined }));
+                  }}
+                  className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] focus:outline-none ${
+                    fieldErrors.classLevel ? 'border-[var(--red)]' : 'border-white/12'
+                  }`}
+                  style={{ height: '50px' }}
+                >
+                  {CLASS_LEVEL_CHOICES.map((lvl) => (
+                    <option key={lvl} value={lvl} className="bg-[#121216] text-white">
+                      {lvl}
+                    </option>
+                  ))}
+                </select>
+                {fieldErrors.classLevel && (
+                  <p className="text-[11px] text-[var(--red)] font-medium">
+                    {fieldErrors.classLevel}
+                  </p>
+                )}
+              </div>
 
-            {/* Statement */}
-            <div className="flex flex-col gap-1.5 text-left">
-              <label className="text-xs font-semibold text-[var(--text)]" style={{ fontFamily: 'var(--font-heading)' }}>
-                Why do you want to represent your campus as Captain? <span className="text-[var(--red)]">*</span>
-              </label>
-              <textarea
-                rows={3}
-                placeholder="Share your student reach, motivation to lead a Study Crew, and plans for publishing tests on Grand Line..."
-                value={statement}
-                onChange={(e) => {
-                  setStatement(e.target.value);
-                  if (fieldErrors.statement) setFieldErrors((prev) => ({ ...prev, statement: undefined }));
-                }}
-                className={`w-full rounded-2xl bg-white/[0.04] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                  fieldErrors.statement
-                    ? 'border-[var(--red)]'
-                    : 'border-white/12'
-                }`}
-              />
-              {fieldErrors.statement && (
-                <p className="text-[11px] text-[var(--red)] font-medium mt-0.5">{fieldErrors.statement}</p>
-              )}
-            </div>
+              {/* 4. Short intro */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label
+                  className="text-xs font-semibold text-[var(--text)]"
+                  style={{ fontFamily: 'var(--font-heading)' }}
+                >
+                  Short Intro <span className="text-[var(--red)]">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={shortIntro}
+                  onChange={(e) => {
+                    setShortIntro(e.target.value);
+                    if (fieldErrors.shortIntro)
+                      setFieldErrors((p) => ({ ...p, shortIntro: undefined }));
+                  }}
+                  placeholder="Tell us about your academic background, strong subjects, and why you want to host live quizzes on Grand Line..."
+                  className={`w-full rounded-2xl bg-white/[0.04] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
+                    fieldErrors.shortIntro ? 'border-[var(--red)]' : 'border-white/12'
+                  }`}
+                />
+                {fieldErrors.shortIntro && (
+                  <p className="text-[11px] text-[var(--red)] font-medium">
+                    {fieldErrors.shortIntro}
+                  </p>
+                )}
+              </div>
 
-            {/* Submit Button */}
-            <div className="relative z-20 pt-2">
-              <button
-                type="submit"
-                onClick={() => {
-                  console.log('[CaptainApply] Submit button clicked');
-                }}
-                disabled={submitting}
-                className="relative overflow-hidden btn-primary w-full cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed z-20 shadow-lg flex items-center justify-center px-4"
-                style={{ height: '52px' }}
-              >
-                <span>
-                  {submitting
-                    ? 'Submitting...'
-                    : `Submit ${NAKAMA_CAPTAIN_SINGULAR} Application`}
-                </span>
-                {submitting && <ButtonLineLoader />}
-              </button>
-            </div>
-          </form>
+              {/* 5. Sample quiz idea */}
+              <div className="flex flex-col gap-1.5 text-left">
+                <label
+                  className="text-xs font-semibold text-[var(--text)]"
+                  style={{ fontFamily: 'var(--font-heading)' }}
+                >
+                  Sample Quiz Idea <span className="text-[var(--red)]">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={sampleQuizIdea}
+                  onChange={(e) => {
+                    setSampleQuizIdea(e.target.value);
+                    if (fieldErrors.sampleQuizIdea)
+                      setFieldErrors((p) => ({ ...p, sampleQuizIdea: undefined }));
+                  }}
+                  placeholder="e.g. 25-MCQ timed Physics Electrostatics & Capacitors sprint for NET/MDCAT with step-by-step explanations..."
+                  className={`w-full rounded-2xl bg-white/[0.04] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
+                    fieldErrors.sampleQuizIdea ? 'border-[var(--red)]' : 'border-white/12'
+                  }`}
+                />
+                {fieldErrors.sampleQuizIdea && (
+                  <p className="text-[11px] text-[var(--red)] font-medium">
+                    {fieldErrors.sampleQuizIdea}
+                  </p>
+                )}
+              </div>
+
+              {/* Submit */}
+              <div className="relative z-20 pt-2">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="relative overflow-hidden btn-primary w-full cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed z-20 shadow-lg flex items-center justify-center px-4"
+                  style={{ height: '52px' }}
+                >
+                  <span>
+                    {submitting
+                      ? 'Submitting...'
+                      : `Submit ${NAKAMA_CAPTAIN_SINGULAR} Application`}
+                  </span>
+                  {submitting && <ButtonLineLoader />}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       )}
     </div>

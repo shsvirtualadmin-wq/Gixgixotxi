@@ -23,6 +23,8 @@ import { auth, db } from '@/lib/firebase';
 import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
 import { DEFAULT_CREW_PRICING, fetchCrewPricing } from '@/config/crewPricing';
 import { getMyCrewD1, type D1Crew, type D1CrewMember } from './crewService';
+import type { ChatMessageMedia } from './userStickersService';
+import { formatChatPreview, type MediaPreviewKind } from '@/utils/chatMediaPreview';
 
 export type CrewTrack = 'Matric' | 'FSC' | 'University' | 'Entry tests';
 
@@ -152,6 +154,9 @@ export interface CrewChatMessage {
   senderAvatarVariant: MatrixAvatarVariant;
   text: string;
   gif?: CrewGifPayload | null;
+  media?: ChatMessageMedia | null;
+  replyTo?: { id: string; text: string; senderName?: string } | null;
+  reactions?: Record<string, string>;
   createdAtMs: number;
   _snap?: QueryDocumentSnapshot;
 }
@@ -182,6 +187,9 @@ export interface NakamaApplicationDoc {
   displayName: string;
   email: string;
   track: CrewTrack;
+  subjects?: string;
+  classLevel?: string;
+  sampleQuizIdea?: string;
   pitch: string;
   status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
   rejectionReason?: string;
@@ -1490,6 +1498,20 @@ function mapChatMessageDoc(d: QueryDocumentSnapshot): CrewChatMessage {
     senderAvatarVariant: av.variant,
     text: String(data.text || ''),
     gif: data.gif && typeof data.gif === 'object' ? (data.gif as CrewGifPayload) : null,
+    media: data.media && typeof data.media === 'object' ? (data.media as ChatMessageMedia) : null,
+    replyTo:
+      data.replyTo && typeof data.replyTo === 'object'
+        ? {
+            id: String(data.replyTo.id || ''),
+            text: String(data.replyTo.text || ''),
+            senderName:
+              typeof data.replyTo.senderName === 'string' ? data.replyTo.senderName : undefined,
+          }
+        : null,
+    reactions:
+      data.reactions && typeof data.reactions === 'object'
+        ? (data.reactions as Record<string, string>)
+        : undefined,
     createdAtMs: extractMs(data.createdAt) || Date.now(),
     _snap: d,
   };
@@ -1544,17 +1566,20 @@ export async function sendCrewChatMessage(params: {
   senderAvatarVariant?: MatrixAvatarVariant;
   text?: string;
   gif?: CrewGifPayload | null;
+  media?: ChatMessageMedia | null;
+  replyTo?: { id: string; text: string; senderName?: string } | null;
 }): Promise<void> {
   const text = String(params.text || '').trim();
   const gif = params.gif || null;
+  const media = params.media || null;
 
-  if (!gif && !text) return;
+  if (!gif && !media && !text) return;
   if (text.length > MAX_CREW_MESSAGE_LENGTH) {
     throw new Error(`Message is too long (maximum ${MAX_CREW_MESSAGE_LENGTH} characters).`);
   }
 
-  // Server-side Plus enforcement before sending any GIF
-  if (gif) {
+  // Server-side validation for legacy bespoke CrewGifPayload sends (only when not sending unified media)
+  if (gif && !media) {
     const token = await getIdTokenOrThrow();
     const res = await fetch('/api/crew/gifs/validate-send', {
       method: 'POST',
@@ -1576,6 +1601,17 @@ export async function sendCrewChatMessage(params: {
     params.senderAvatarVariant
   );
 
+  const mediaKind: MediaPreviewKind | null = media
+    ? ((media.kind === 'photo' ? 'image' : media.kind) as MediaPreviewKind)
+    : gif
+    ? 'gif'
+    : null;
+
+  const cleanPreview = formatChatPreview({
+    text,
+    mediaKind,
+  }).slice(0, 120);
+
   await addDoc(collection(db, 'crews', params.crewId, 'messages'), {
     senderId: params.senderId,
     senderName: params.senderName || 'Student',
@@ -1583,17 +1619,38 @@ export async function sendCrewChatMessage(params: {
     senderAvatarVariant: av.variant,
     text,
     ...(gif ? { gif } : {}),
+    ...(media ? { media } : {}),
+    ...(params.replyTo ? { replyTo: params.replyTo } : {}),
     createdAt: serverTimestamp(),
   });
 
   await updateDoc(doc(db, 'crews', params.crewId), {
-    lastMessageText: gif ? 'GIF' : text.slice(0, 120),
+    lastMessageText: cleanPreview,
     lastMessageSenderName: params.senderName || 'Student',
+    lastMessageSenderId: params.senderId,
     lastMessageAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   }).catch(() => {});
 
   await markCrewChatRead(params.crewId, params.senderId, params.senderName);
+}
+
+export async function toggleCrewMessageReaction(
+  crewId: string,
+  messageId: string,
+  uid: string,
+  emoji: string,
+  currentReactions?: Record<string, string>
+): Promise<void> {
+  const next = { ...(currentReactions || {}) };
+  if (next[uid] === emoji) {
+    delete next[uid];
+  } else {
+    next[uid] = emoji;
+  }
+  await updateDoc(doc(db, 'crews', crewId, 'messages', messageId), {
+    reactions: next,
+  });
 }
 
 export async function deleteCrewChatMessage(crewId: string, messageId: string): Promise<void> {
@@ -1622,6 +1679,9 @@ export function subscribeMyNakamaApplication(
         displayName: String(d.displayName || 'Student'),
         email: String(d.email || ''),
         track: normalizeTrack(d.track),
+        subjects: typeof d.subjects === 'string' ? d.subjects : undefined,
+        classLevel: typeof d.classLevel === 'string' ? d.classLevel : undefined,
+        sampleQuizIdea: typeof d.sampleQuizIdea === 'string' ? d.sampleQuizIdea : undefined,
         pitch: String(d.pitch || ''),
         status: (d.status || 'pending') as NakamaApplicationDoc['status'],
         rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,
@@ -1644,10 +1704,13 @@ export async function submitNakamaApplication(params: {
   email: string;
   track: CrewTrack;
   pitch: string;
+  subjects?: string;
+  classLevel?: string;
+  sampleQuizIdea?: string;
 }): Promise<void> {
   const trimmedPitch = params.pitch.trim();
-  if (trimmedPitch.length < 20 || trimmedPitch.length > 240) {
-    throw new Error('Your pitch must be between 20 and 240 characters.');
+  if (trimmedPitch.length < 15 || trimmedPitch.length > 500) {
+    throw new Error('Your short intro must be between 15 and 500 characters.');
   }
 
   const ref = doc(db, 'nakamaApplications', params.uid);
@@ -1656,16 +1719,43 @@ export async function submitNakamaApplication(params: {
     throw new Error('You already have a pending Nakama Captain application.');
   }
 
-  await setDoc(ref, {
+  const payload = {
     uid: params.uid,
-    displayName: params.displayName || 'Student',
+    displayName: params.displayName.trim() || 'Student',
     email: params.email || '',
     track: params.track,
+    subjects: (params.subjects || '').trim().slice(0, 160),
+    classLevel: (params.classLevel || params.track).trim().slice(0, 80),
+    sampleQuizIdea: (params.sampleQuizIdea || '').trim().slice(0, 300),
     pitch: trimmedPitch,
     status: 'pending',
     rejectionReason: null,
     createdAt: serverTimestamp(),
-  });
+  };
+
+  await setDoc(ref, payload);
+
+  // Best-effort mirror to captainApplications so admins reviewing either tab see it
+  await setDoc(
+    doc(db, 'captainApplications', params.uid),
+    {
+      id: params.uid,
+      type: 'captain',
+      program: 'captain',
+      userId: params.uid,
+      studentName: payload.displayName,
+      fullName: payload.displayName,
+      email: payload.email.toLowerCase(),
+      grade: payload.classLevel,
+      subjects: payload.subjects,
+      sampleQuizIdea: payload.sampleQuizIdea,
+      statement: payload.pitch,
+      status: 'Pending',
+      createdAt: serverTimestamp(),
+      appliedAt: serverTimestamp(),
+    },
+    { merge: true }
+  ).catch(() => {});
 }
 
 export async function withdrawNakamaApplication(uid: string): Promise<void> {
@@ -1683,6 +1773,9 @@ export async function fetchAllNakamaApplicationsAdmin(): Promise<NakamaApplicati
       displayName: String(d.displayName || 'Student'),
       email: String(d.email || ''),
       track: normalizeTrack(d.track),
+      subjects: typeof d.subjects === 'string' ? d.subjects : undefined,
+      classLevel: typeof d.classLevel === 'string' ? d.classLevel : undefined,
+      sampleQuizIdea: typeof d.sampleQuizIdea === 'string' ? d.sampleQuizIdea : undefined,
       pitch: String(d.pitch || ''),
       status: (d.status || 'pending') as NakamaApplicationDoc['status'],
       rejectionReason: typeof d.rejectionReason === 'string' ? d.rejectionReason : undefined,

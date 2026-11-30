@@ -2257,6 +2257,47 @@ export interface InMemoryD1Tables {
         revoked_at: number | null;
       }
     >;
+    user_stickers: Map<
+      string,
+      {
+        id: string;
+        user_id: string;
+        type: string;
+        source: string;
+        url: string;
+        name: string;
+        payload_json: string;
+        r2_key: string;
+        is_favorite: number;
+        last_used_at: number;
+        created_at: number;
+      }
+    >;
+    user_sticker_reports: Map<
+      string,
+      {
+        id: string;
+        reporter_uid: string;
+        item_id: string;
+        item_type: string;
+        reason: string;
+        created_at: number;
+      }
+    >;
+    captain_koban_grants: Map<
+      string,
+      {
+        id: string;
+        captain_uid: string;
+        captain_name: string;
+        captain_email: string;
+        month_key: string;
+        amount: number;
+        reason: string;
+        granted_by: string;
+        created_at: number;
+      }
+    >;
   }
 
 export class InMemoryD1Database implements RewardsD1Database {
@@ -2292,6 +2333,9 @@ export class InMemoryD1Database implements RewardsD1Database {
     sessions: new Map(),
     security_events: new Map(),
     device_account_sessions: new Map(),
+    user_stickers: new Map(),
+    user_sticker_reports: new Map(),
+    captain_koban_grants: new Map(),
   };
 
   constructor() {
@@ -3344,6 +3388,70 @@ export class InMemoryD1Database implements RewardsD1Database {
           .map((r) => ({ ...r }));
       }
       return all.map((r) => ({ ...r }));
+    }
+
+    // 30. user_stickers
+    if (upper.includes('FROM USER_STICKERS')) {
+      const all = Array.from(this.tables.user_stickers.values());
+      if (upper.includes('COUNT(*)')) {
+        const uid = String(args[0] ?? '');
+        const cnt = all.filter((r) => r.user_id === uid).length;
+        return [{ cnt }];
+      }
+      if (upper.includes('WHERE ID =') && upper.includes('AND USER_ID =')) {
+        const id = String(args[0] ?? '');
+        const uid = String(args[1] ?? '');
+        const row = this.tables.user_stickers.get(id);
+        return row && row.user_id === uid ? [{ ...row }] : [];
+      }
+      if (upper.includes('WHERE USER_ID =') && upper.includes('AND TYPE =') && upper.includes('AND URL =')) {
+        const uid = String(args[0] ?? '');
+        const type = String(args[1] ?? '');
+        const url = String(args[2] ?? '');
+        const match = all.find((r) => r.user_id === uid && r.type === type && r.url === url);
+        return match ? [{ ...match }] : [];
+      }
+      if (upper.includes('WHERE LOWER(USER_ID) =')) {
+        const lower = String(args[0] ?? '').toLowerCase();
+        const limit = args.length > 1 ? Number(args[1] ?? 100) : 100;
+        return all
+          .filter((r) => r.user_id.toLowerCase() === lower)
+          .sort((a, b) => b.created_at - a.created_at)
+          .slice(0, limit)
+          .map((r) => ({ ...r }));
+      }
+      if (upper.includes('WHERE USER_ID =')) {
+        const uid = String(args[0] ?? '');
+        const limit = args.length > 1 ? Number(args[1] ?? 100) : 100;
+        return all
+          .filter((r) => r.user_id === uid)
+          .sort((a, b) => b.created_at - a.created_at)
+          .slice(0, limit)
+          .map((r) => ({ ...r }));
+      }
+      return all.sort((a, b) => b.created_at - a.created_at).map((r) => ({ ...r }));
+    }
+
+    // 31. captain_koban_grants
+    if (upper.includes('FROM CAPTAIN_KOBAN_GRANTS')) {
+      const all = Array.from(this.tables.captain_koban_grants.values());
+      if (upper.includes('SUM(AMOUNT)')) {
+        const uid = String(args[0] ?? '');
+        const monthKey = String(args[1] ?? '');
+        const total = all
+          .filter((r) => r.captain_uid === uid && r.month_key === monthKey)
+          .reduce((acc, r) => acc + Number(r.amount || 0), 0);
+        return [{ total }];
+      }
+      if (upper.includes('WHERE CAPTAIN_UID =')) {
+        const uid = String(args[0] ?? '');
+        return all
+          .filter((r) => r.captain_uid === uid)
+          .sort((a, b) => b.created_at - a.created_at)
+          .slice(0, 50)
+          .map((r) => ({ ...r }));
+      }
+      return all.sort((a, b) => b.created_at - a.created_at).map((r) => ({ ...r }));
     }
 
     return [];
@@ -4915,6 +5023,76 @@ export class InMemoryD1Database implements RewardsD1Database {
         }
         return changes;
       }
+    }
+
+    // 30. user_stickers & user_sticker_reports
+    if (upper.includes('INTO USER_STICKERS')) {
+      const id = String(args[0] ?? '');
+      this.tables.user_stickers.set(id, {
+        id,
+        user_id: String(args[1] ?? ''),
+        type: String(args[2] ?? 'sticker'),
+        source: String(args[3] ?? 'saved'),
+        url: String(args[4] ?? ''),
+        name: String(args[5] ?? ''),
+        payload_json: String(args[6] ?? ''),
+        r2_key: String(args[7] ?? ''),
+        is_favorite: Number(args[8] ?? 0),
+        last_used_at: Number(args[9] ?? 0),
+        created_at: Number(args[10] ?? Date.now()),
+      });
+      return 1;
+    }
+
+    if (upper.startsWith('UPDATE USER_STICKERS')) {
+      const nextFav = Number(args[0] ?? 0);
+      const nextUsed = Number(args[1] ?? 0);
+      const id = String(args[2] ?? '');
+      const uid = String(args[3] ?? '');
+      const row = this.tables.user_stickers.get(id);
+      if (!row || row.user_id !== uid) return 0;
+      row.is_favorite = nextFav;
+      row.last_used_at = nextUsed;
+      return 1;
+    }
+
+    if (upper.startsWith('DELETE FROM USER_STICKERS')) {
+      const id = String(args[0] ?? '');
+      const uid = String(args[1] ?? '');
+      const row = this.tables.user_stickers.get(id);
+      if (!row || row.user_id !== uid) return 0;
+      this.tables.user_stickers.delete(id);
+      return 1;
+    }
+
+    if (upper.includes('INTO USER_STICKER_REPORTS')) {
+      const id = String(args[0] ?? '');
+      this.tables.user_sticker_reports.set(id, {
+        id,
+        reporter_uid: String(args[1] ?? ''),
+        item_id: String(args[2] ?? ''),
+        item_type: String(args[3] ?? 'sticker'),
+        reason: String(args[4] ?? ''),
+        created_at: Number(args[5] ?? Date.now()),
+      });
+      return 1;
+    }
+
+    // 31. captain_koban_grants
+    if (upper.includes('INTO CAPTAIN_KOBAN_GRANTS')) {
+      const id = String(args[0] ?? '');
+      this.tables.captain_koban_grants.set(id, {
+        id,
+        captain_uid: String(args[1] ?? ''),
+        captain_name: String(args[2] ?? ''),
+        captain_email: String(args[3] ?? ''),
+        month_key: String(args[4] ?? ''),
+        amount: Number(args[5] ?? 0),
+        reason: String(args[6] ?? ''),
+        granted_by: String(args[7] ?? ''),
+        created_at: Number(args[8] ?? Date.now()),
+      });
+      return 1;
     }
 
     return 0;

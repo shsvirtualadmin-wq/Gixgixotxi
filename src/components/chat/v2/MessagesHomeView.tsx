@@ -7,15 +7,11 @@ import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { useChatUserProfiles, type ChatUserSeed } from '@/hooks/useChatUserProfiles';
 import {
   clearConversationUnreadCount,
-  getCachedIncomingChatRequests,
-  getCachedUserConversations,
   respondToChatRequest,
-  subscribeIncomingChatRequests,
-  subscribeOutgoingChatRequests,
-  subscribeUserConversations,
   type ChatRequest,
-  type Conversation,
 } from '@/services/chatService';
+import { useUnreadMessagesState } from '@/hooks/useUnreadMessagesCount';
+import { formatChatPreview } from '@/utils/chatMediaPreview';
 import { getFollowingIds, getUsersByIds } from '@/services/followService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
@@ -54,20 +50,24 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
   const { wallet } = useWallet();
   const currentUid = user?.uid || '';
 
+  const {
+    conversations,
+    incomingRequests,
+    outgoingRequests,
+    conversationsError,
+    incomingRequestsError,
+    outgoingRequestsError,
+    requestsLoading,
+    unreadByConversationId,
+    refreshRequests,
+  } = useUnreadMessagesState();
+
+  const requestsError = incomingRequestsError || outgoingRequestsError;
+
   const [activeTab, setActiveTab] = useState<'chat' | 'requests'>(
     initialRequestId ? 'requests' : initialTab
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const [conversations, setConversations] = useState<Conversation[]>(
-    () => getCachedUserConversations(currentUid) || []
-  );
-  const [incomingRequests, setIncomingRequests] = useState<ChatRequest[]>(
-    () => getCachedIncomingChatRequests(currentUid) || []
-  );
-  const [outgoingRequests, setOutgoingRequests] = useState<ChatRequest[]>([]);
-  const [conversationsError, setConversationsError] = useState<string | null>(null);
-  const [requestsError, setRequestsError] = useState<string | null>(null);
-  const [retryTick, setRetryTick] = useState(0);
   const [respondingReqId, setRespondingReqId] = useState<string | null>(null);
   const [settingsVersion, setSettingsVersion] = useState(0);
 
@@ -116,50 +116,12 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
     }
   }, [initialPartner, initialConversationId]);
 
-  // Subscribe to real Firestore conversations & requests
+  // Refresh requests whenever user switches to Requests tab
   useEffect(() => {
-    if (!currentUid) return;
-    setConversationsError(null);
-    setRequestsError(null);
-    const unsubConvs = subscribeUserConversations(
-      currentUid,
-      (list) => {
-        setConversationsError(null);
-        setConversations(list);
-      },
-      (err) => {
-        setConversationsError(
-          err?.message || 'Could not load conversations. Please retry.'
-        );
-      }
-    );
-    const unsubIn = subscribeIncomingChatRequests(
-      currentUid,
-      (list) => {
-        setRequestsError(null);
-        setIncomingRequests(list);
-      },
-      (err) => {
-        setRequestsError(
-          err?.message || 'Could not load chat requests. Please retry.'
-        );
-      }
-    );
-    const unsubOut = subscribeOutgoingChatRequests(
-      currentUid,
-      (list) => {
-        setOutgoingRequests(list);
-      },
-      (err) => {
-        setRequestsError((prev) => prev || err?.message || 'Could not load sent requests.');
-      }
-    );
-    return () => {
-      unsubConvs();
-      unsubIn();
-      unsubOut();
-    };
-  }, [currentUid, retryTick]);
+    if (activeTab === 'requests' && currentUid) {
+      void refreshRequests();
+    }
+  }, [activeTab, currentUid, refreshRequests]);
 
   // If deep-linked via conversationId without explicit partner object, resolve partner from conversations
   useEffect(() => {
@@ -269,12 +231,12 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         const displayName = settings.nick.trim() || rawName;
         const username = liveProf?.username || null;
         const photoURL = liveProf?.photoURL || details?.photoURL || null;
-        const unread = Math.max(0, Number(conv.unreadCounts?.[currentUid] || 0));
+        const unread = Math.max(0, Number(unreadByConversationId[conv.id] || 0));
         const rawPreview = conv.lastMessageText || conv.lastMessage || '';
         const isLastFromMe =
           (conv.lastMessageSenderId || conv.lastSenderId) === currentUid;
         const preview = rawPreview
-          ? `${isLastFromMe ? 'You: ' : ''}${rawPreview}`
+          ? formatChatPreview({ text: rawPreview, isOwnMessage: isLastFromMe })
           : 'Tap to start chatting';
         const timeLabel = formatListTimestamp(
           conv.lastMessageAtMs,
@@ -298,7 +260,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [conversations, currentUid, resolvedProfiles, settingsVersion]);
+  }, [conversations, currentUid, resolvedProfiles, settingsVersion, unreadByConversationId]);
 
   // Live filtered conversations
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -540,7 +502,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                   <button
                     type="button"
                     className="msg-emp-cta"
-                    onClick={() => setRetryTick((n) => n + 1)}
+                    onClick={() => void refreshRequests()}
                   >
                     Retry
                   </button>
@@ -611,14 +573,19 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
           ) : (
             <>
               <div className="msg-h2">Received requests</div>
-              {requestsError && pendingIncoming.length === 0 ? (
+              {requestsLoading && pendingIncoming.length === 0 ? (
+                <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
+                  <b>Loading chat requests…</b>
+                  <p>Checking for incoming message requests.</p>
+                </div>
+              ) : requestsError && pendingIncoming.length === 0 ? (
                 <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
                   <b>Could not load chat requests</b>
                   <p>{requestsError}</p>
                   <button
                     type="button"
                     className="msg-emp-cta"
-                    onClick={() => setRetryTick((n) => n + 1)}
+                    onClick={() => void refreshRequests()}
                   >
                     Retry
                   </button>

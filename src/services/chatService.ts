@@ -6,6 +6,8 @@ import {
   setDoc,
   addDoc,
   updateDoc,
+  deleteDoc,
+  writeBatch,
   query,
   orderBy,
   where,
@@ -29,6 +31,8 @@ import {
 } from '@/services/notificationService';
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME } from '@/constants/superAdmin';
 import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
+import type { ChatMessageMedia } from '@/services/userStickersService';
+import { formatChatPreview, type MediaPreviewKind } from '@/utils/chatMediaPreview';
 
 export const CHAT_REQUEST_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -115,6 +119,11 @@ export interface ChatMessage {
   senderAvatar?: string | null;
   senderFrame?: string | null;
   text: string;
+  media?: ChatMessageMedia | null;
+  replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
+  reactions?: Record<string, string>;
+  read?: boolean;
+  readAt?: any;
   createdAt: any;
   createdAtMs?: number;
   /** Client-side optimistic delivery status ('sending' | 'sent' | 'delivered' | 'read' | 'failed') */
@@ -437,6 +446,8 @@ export async function sendChatRequest(
   const payload = {
     fromUid,
     toUid,
+    sender_id: fromUid,
+    receiver_id: toUid,
     participants: sortedParticipants,
     fromName,
     fromAvatar: resolveCosmeticItemId(fromMeta?.avatar, 'avatar'),
@@ -508,15 +519,29 @@ export async function respondToChatRequest(
     throw new Error('Missing request ID or user ID.');
   }
 
-  const snap = await withChatStoreFallback((fb) =>
-    getDoc(getChatRequestDocRef(requestId, fb))
-  );
+  let foundInFallback = useFallbackChatStore;
+  let snap = await withChatStoreFallback((fb) => {
+    foundInFallback = fb;
+    return getDoc(getChatRequestDocRef(requestId, fb));
+  });
+  if (!snap.exists()) {
+    // Check alternate store so split-brain never loses a pending request
+    const altSnap = await getDoc(getChatRequestDocRef(requestId, !foundInFallback)).catch(() => null);
+    if (altSnap && altSnap.exists()) {
+      snap = altSnap;
+      foundInFallback = !foundInFallback;
+    }
+  }
   if (!snap.exists()) {
     throw new Error('Chat request not found.');
   }
 
   const existing = parseChatRequestDoc(snap.id, snap.data());
-  if (existing.toUid !== currentUid) {
+  const currentEmail = String(auth.currentUser?.email || '').trim().toLowerCase();
+  const isRecipient =
+    existing.toUid === currentUid ||
+    (currentEmail && String((snap.data() as any)?.toEmail || '').trim().toLowerCase() === currentEmail);
+  if (!isRecipient) {
     throw new Error('Only the recipient can respond to this chat request.');
   }
   if (existing.status !== 'pending') {
@@ -527,15 +552,13 @@ export async function respondToChatRequest(
   const convId = getConversationId(currentUid, existing.fromUid);
 
   if (decision === 'accepted') {
-    await withChatStoreFallback((fb) =>
-      updateDoc(getChatRequestDocRef(requestId, fb), {
-        status: 'accepted',
-        conversationId: convId,
-        updatedAt: serverTimestamp(),
-        declinedAt: null,
-        declinedAtMs: null,
-      })
-    );
+    await updateDoc(getChatRequestDocRef(requestId, foundInFallback), {
+      status: 'accepted',
+      conversationId: convId,
+      updatedAt: serverTimestamp(),
+      declinedAt: null,
+      declinedAtMs: null,
+    });
 
     // Open / create the conversation for both participants now that request is accepted
     await getOrCreateConversation(
@@ -594,14 +617,12 @@ export async function respondToChatRequest(
       declinedAtMs: null,
     };
   } else {
-    await withChatStoreFallback((fb) =>
-      updateDoc(getChatRequestDocRef(requestId, fb), {
-        status: 'declined',
-        updatedAt: serverTimestamp(),
-        declinedAt: serverTimestamp(),
-        declinedAtMs: nowMs,
-      })
-    );
+    await updateDoc(getChatRequestDocRef(requestId, foundInFallback), {
+      status: 'declined',
+      updatedAt: serverTimestamp(),
+      declinedAt: serverTimestamp(),
+      declinedAtMs: nowMs,
+    });
 
     return {
       ...existing,
@@ -609,6 +630,40 @@ export async function respondToChatRequest(
       declinedAtMs: nowMs,
     };
   }
+}
+
+/**
+ * When `currentUid` follows `targetUid` back, auto-accept any pending incoming
+ * chat request from `targetUid` -> `currentUid` and unlock/create the conversation.
+ */
+export async function autoAcceptIncomingChatRequestOnFollowBack(
+  currentUid: string,
+  targetUid: string,
+  responderMeta?: ConversationParticipant
+): Promise<boolean> {
+  if (!currentUid || !targetUid || currentUid === targetUid) return false;
+  const reqId = getChatRequestId(targetUid, currentUid);
+  try {
+    let snap = await getDoc(getChatRequestDocRef(reqId, false)).catch(() => null);
+    if (!snap || !snap.exists()) {
+      snap = await getDoc(getChatRequestDocRef(reqId, true)).catch(() => null);
+    }
+    if (snap && snap.exists()) {
+      const parsed = parseChatRequestDoc(snap.id, snap.data());
+      if (parsed.status === 'pending' && parsed.toUid === currentUid) {
+        await respondToChatRequest(reqId, currentUid, 'accepted', responderMeta);
+        CHAT_PERM_MEMORY_CACHE.delete(`${currentUid}_${targetUid}`);
+        CHAT_PERM_MEMORY_CACHE.delete(`${targetUid}_${currentUid}`);
+        return true;
+      }
+    }
+    // Even if there was no explicit request doc, invalidate permission cache so mutual follow unlocks chat immediately
+    CHAT_PERM_MEMORY_CACHE.delete(`${currentUid}_${targetUid}`);
+    CHAT_PERM_MEMORY_CACHE.delete(`${targetUid}_${currentUid}`);
+  } catch (err) {
+    console.warn('[chatService] autoAcceptIncomingChatRequestOnFollowBack warning:', err);
+  }
+  return false;
 }
 
 const CHAT_CONVS_CACHE_PREFIX = 'chat_convs_v1:';
@@ -716,10 +771,30 @@ export async function prefetchUserChats(uid?: string | null): Promise<void> {
         participants.forEach((p: string) => {
           if (p && !p.startsWith('anon_')) uidsToPrefetch.add(p);
         });
+        const normalizedUnread: Record<string, number> =
+          data.unreadCounts && typeof data.unreadCounts === 'object'
+            ? { ...data.unreadCounts }
+            : {};
+        for (const [k, v] of Object.entries(data)) {
+          if (k.startsWith('unreadCounts.')) {
+            const targetKey = k.slice('unreadCounts.'.length);
+            const num = Number(v);
+            if (targetKey && Number.isFinite(num) && num > Number(normalizedUnread[targetKey] || 0)) {
+              normalizedUnread[targetKey] = num;
+            }
+          }
+        }
         convs.push({
           id: d.id,
           participants,
           participantDetails: data.participantDetails || {},
+          status: data.status || 'accepted',
+          unreadCounts: normalizedUnread,
+          lastReadAtMs:
+            data.lastReadAtMs && typeof data.lastReadAtMs === 'object'
+              ? { ...data.lastReadAtMs }
+              : {},
+          isOfficialChat: Boolean(data.isOfficialChat),
           lastMessage: lastMsg,
           lastMessageText: lastMsg,
           lastMessageSenderId: lastSender,
@@ -842,53 +917,104 @@ export function subscribeIncomingChatRequests(
       .catch(() => {});
   };
 
-  let unsubSnap: (() => void) | null = null;
+  const unsubs: Array<() => void> = [];
   let isUnsubscribed = false;
+  const primaryMap = new Map<string, ChatRequest>();
+  const receiverIdMap = new Map<string, ChatRequest>();
+  const fallbackMap = new Map<string, ChatRequest>();
 
-  const startSubscription = (useFallback: boolean) => {
+  const flushMerged = () => {
     if (isUnsubscribed) return;
-    const q = query(
-      getChatRequestsCollection(useFallback),
-      where('toUid', '==', uid),
-      where('status', '==', 'pending'),
-      limit(25)
+    const merged = new Map<string, ChatRequest>();
+    for (const [id, req] of fallbackMap.entries()) merged.set(id, req);
+    for (const [id, req] of receiverIdMap.entries()) merged.set(id, req);
+    for (const [id, req] of primaryMap.entries()) merged.set(id, req);
+    const items = Array.from(merged.values()).filter((r) => r.status === 'pending');
+    items.sort(
+      (a, b) =>
+        toTimestampMs(b.createdAt, b.createdAtMs) -
+        toTimestampMs(a.createdAt, a.createdAtMs)
     );
-
-    unsubSnap = onSnapshot(
-      q,
-      (snap) => {
-        const items: ChatRequest[] = [];
-        snap.forEach((d) => {
-          items.push(parseChatRequestDoc(d.id, d.data()));
-        });
-        items.sort(
-          (a, b) =>
-            toTimestampMs(b.createdAt, b.createdAtMs) -
-            toTimestampMs(a.createdAt, a.createdAtMs)
-        );
-        latestRequests = items;
-        emitWithLiveProfiles(items);
-      },
-      (err) => {
-        if (!useFallback && isPermissionDeniedError(err)) {
-          enableFallbackChatStore();
-          if (unsubSnap) {
-            unsubSnap();
-            unsubSnap = null;
-          }
-          startSubscription(true);
-          return;
-        }
-        console.error(
-          `[chatService] subscribeIncomingChatRequests failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
-          err
-        );
-        if (onError) onError(err);
-      }
-    );
+    latestRequests = items;
+    emitWithLiveProfiles(items);
   };
 
-  startSubscription(useFallbackChatStore);
+  // Primary subscription: chatRequests where toUid == uid & status == pending
+  const qPrimary = query(
+    getChatRequestsCollection(false),
+    where('toUid', '==', uid),
+    where('status', '==', 'pending'),
+    limit(25)
+  );
+  unsubs.push(
+    onSnapshot(
+      qPrimary,
+      (snap) => {
+        primaryMap.clear();
+        snap.forEach((d) => {
+          primaryMap.set(d.id, parseChatRequestDoc(d.id, d.data()));
+        });
+        flushMerged();
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          enableFallbackChatStore();
+        } else {
+          console.error(
+            `[chatService] subscribeIncomingChatRequests primary failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
+            err
+          );
+          if (onError) onError(err);
+        }
+      }
+    )
+  );
+
+  // Secondary field match: chatRequests where receiver_id == uid & status == pending (handles legacy/alt schema)
+  const qReceiverId = query(
+    getChatRequestsCollection(false),
+    where('receiver_id', '==', uid),
+    where('status', '==', 'pending'),
+    limit(25)
+  );
+  unsubs.push(
+    onSnapshot(
+      qReceiverId,
+      (snap) => {
+        receiverIdMap.clear();
+        snap.forEach((d) => {
+          receiverIdMap.set(d.id, parseChatRequestDoc(d.id, d.data()));
+        });
+        flushMerged();
+      },
+      () => {
+        // Non-fatal if index or field absent
+      }
+    )
+  );
+
+  // Also listen to legacy fallback hub if any requests were written there so split-brain never drops requests
+  const qFallback = query(
+    getChatRequestsCollection(true),
+    where('toUid', '==', uid),
+    where('status', '==', 'pending'),
+    limit(25)
+  );
+  unsubs.push(
+    onSnapshot(
+      qFallback,
+      (snap) => {
+        fallbackMap.clear();
+        snap.forEach((d) => {
+          fallbackMap.set(d.id, parseChatRequestDoc(d.id, d.data()));
+        });
+        flushMerged();
+      },
+      () => {
+        // Non-fatal if fallback hub is unused
+      }
+    )
+  );
 
   const unsubProfiles = subscribeAllPublicProfiles(() => {
     if (latestRequests.length > 0) {
@@ -898,13 +1024,19 @@ export function subscribeIncomingChatRequests(
 
   return () => {
     isUnsubscribed = true;
-    if (unsubSnap) unsubSnap();
+    unsubs.forEach((u) => {
+      try {
+        u();
+      } catch {
+        // ignore
+      }
+    });
     unsubProfiles();
   };
 }
 
 /**
- * Subscribes to outgoing (sent) pending chat requests for `uid`.
+ * Subscribes to outgoing (sent) chat requests for `uid` (shows Pending + Declined).
  */
 export function subscribeOutgoingChatRequests(
   uid: string,
@@ -916,56 +1048,79 @@ export function subscribeOutgoingChatRequests(
     return () => {};
   }
 
-  let unsubSnap: (() => void) | null = null;
+  const unsubs: Array<() => void> = [];
   let isUnsubscribed = false;
+  const primaryMap = new Map<string, ChatRequest>();
+  const fallbackMap = new Map<string, ChatRequest>();
 
-  const startSubscription = (useFallback: boolean) => {
+  const flushMerged = () => {
     if (isUnsubscribed) return;
-    const q = query(
-      getChatRequestsCollection(useFallback),
-      where('fromUid', '==', uid),
-      where('status', '==', 'pending'),
-      limit(25)
+    const merged = new Map<string, ChatRequest>();
+    for (const [id, req] of fallbackMap.entries()) merged.set(id, req);
+    for (const [id, req] of primaryMap.entries()) merged.set(id, req);
+    const list = Array.from(merged.values()).filter(
+      (r) => r.status === 'pending' || r.status === 'declined'
     );
-
-    unsubSnap = onSnapshot(
-      q,
-      (snap) => {
-        const list: ChatRequest[] = [];
-        snap.forEach((docSnap) => {
-          list.push(parseChatRequestDoc(docSnap.id, docSnap.data()));
-        });
-        list.sort(
-          (a, b) =>
-            toTimestampMs(b.createdAt, b.createdAtMs) -
-            toTimestampMs(a.createdAt, a.createdAtMs)
-        );
-        onUpdate(list);
-      },
-      (err) => {
-        if (!useFallback && isPermissionDeniedError(err)) {
-          enableFallbackChatStore();
-          if (unsubSnap) {
-            unsubSnap();
-            unsubSnap = null;
-          }
-          startSubscription(true);
-          return;
-        }
-        console.error(
-          `[chatService] subscribeOutgoingChatRequests failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
-          err
-        );
-        if (onError) onError(err);
-      }
-    );
+    list.sort((a, b) => {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return (
+        toTimestampMs(b.createdAt, b.createdAtMs) -
+        toTimestampMs(a.createdAt, a.createdAtMs)
+      );
+    });
+    onUpdate(list);
   };
 
-  startSubscription(useFallbackChatStore);
+  unsubs.push(
+    onSnapshot(
+      query(getChatRequestsCollection(false), where('fromUid', '==', uid), limit(25)),
+      (snap) => {
+        primaryMap.clear();
+        snap.forEach((docSnap) => {
+          primaryMap.set(docSnap.id, parseChatRequestDoc(docSnap.id, docSnap.data()));
+        });
+        flushMerged();
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          enableFallbackChatStore();
+        } else {
+          console.error(
+            `[chatService] subscribeOutgoingChatRequests failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
+            err
+          );
+          if (onError) onError(err);
+        }
+      }
+    )
+  );
+
+  unsubs.push(
+    onSnapshot(
+      query(getChatRequestsCollection(true), where('fromUid', '==', uid), limit(25)),
+      (snap) => {
+        fallbackMap.clear();
+        snap.forEach((docSnap) => {
+          fallbackMap.set(docSnap.id, parseChatRequestDoc(docSnap.id, docSnap.data()));
+        });
+        flushMerged();
+      },
+      () => {
+        // Non-fatal
+      }
+    )
+  );
 
   return () => {
     isUnsubscribed = true;
-    if (unsubSnap) unsubSnap();
+    unsubs.forEach((u) => {
+      try {
+        u();
+      } catch {
+        // ignore
+      }
+    });
   };
 }
 
@@ -1106,82 +1261,175 @@ export function subscribeUserConversations(
       .catch(() => {});
   };
 
-  let unsubSnap: (() => void) | null = null;
+  const unsubs: Array<() => void> = [];
   let isUnsubscribed = false;
 
-  const startSubscription = (useFallback: boolean) => {
-    if (isUnsubscribed) return;
-    const q = query(
-      getConversationsCollection(useFallback),
-      where('participants', 'array-contains', uid),
-      limit(25)
-    );
+  const convBuckets = new Map<string, Map<string, Conversation>>();
 
-    unsubSnap = onSnapshot(
-      q,
-      (snap) => {
-        const convs: Conversation[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          const lastMsg = data.lastMessage || data.lastMessageText || '';
-          const lastSender = data.lastSenderId || data.lastMessageSenderId || '';
-          const lastMsgAt = data.lastMessageAt || data.updatedAt || null;
-          const lastMsgAtMs =
-            typeof data.lastMessageAtMs === 'number'
-              ? data.lastMessageAtMs
-              : toTimestampMs(lastMsgAt);
-          convs.push({
-            id: d.id,
-            participants: Array.isArray(data.participants) ? data.participants : [],
-            participantDetails: data.participantDetails || {},
-            status: data.status || 'accepted',
-            unreadCounts:
-              data.unreadCounts && typeof data.unreadCounts === 'object'
-                ? data.unreadCounts
-                : {},
-            isOfficialChat: Boolean(data.isOfficialChat),
-            lastMessage: lastMsg,
-            lastMessageText: lastMsg,
-            lastMessageSenderId: lastSender,
-            lastMessageAt: lastMsgAt,
-            lastMessageAtMs: lastMsgAtMs,
-            lastSenderId: lastSender,
-            createdAt: data.createdAt || null,
-            updatedAt: data.updatedAt || null,
-          });
-        });
-        convs.sort(
-          (a, b) =>
-            toTimestampMs(b.lastMessageAt || b.updatedAt, b.lastMessageAtMs) -
-            toTimestampMs(a.lastMessageAt || a.updatedAt, a.lastMessageAtMs)
-        );
-        latestConvs = convs;
-        emitConvsWithLiveProfiles(convs);
+  const parseConvDoc = (d: { id: string; data: () => Record<string, any> }): Conversation => {
+    const data = d.data();
+    const lastMsg = data.lastMessage || data.lastMessageText || '';
+    const lastSender = data.lastSenderId || data.lastMessageSenderId || '';
+    const lastMsgAt = data.lastMessageAt || data.updatedAt || null;
+    const lastMsgAtMs =
+      typeof data.lastMessageAtMs === 'number'
+        ? data.lastMessageAtMs
+        : toTimestampMs(lastMsgAt);
 
-        // Reconcile any orphan message notifications (e.g. "New message from SHS Virtual Academy")
-        // that lacked a parent conversation document so they appear immediately in Chats.
-        void reconcileOrphanMessageNotificationsForUser(uid, convs);
-      },
-      (err) => {
-        if (!useFallback && isPermissionDeniedError(err)) {
-          enableFallbackChatStore();
-          if (unsubSnap) {
-            unsubSnap();
-            unsubSnap = null;
-          }
-          startSubscription(true);
-          return;
+    // Normalize both nested unreadCounts.{uid} and any legacy literal dotted "unreadCounts.{uid}" keys
+    const unreadCounts: Record<string, number> =
+      data.unreadCounts && typeof data.unreadCounts === 'object'
+        ? { ...data.unreadCounts }
+        : {};
+    for (const [k, v] of Object.entries(data)) {
+      if (k.startsWith('unreadCounts.')) {
+        const targetUid = k.slice('unreadCounts.'.length);
+        const num = Number(v);
+        if (targetUid && Number.isFinite(num) && !(targetUid in unreadCounts)) {
+          unreadCounts[targetUid] = num;
         }
-        console.error(
-          `[chatService] subscribeUserConversations failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
-          err
-        );
-        if (onError) onError(err);
       }
-    );
+    }
+
+    const lastReadAtMs: Record<string, number> =
+      data.lastReadAtMs && typeof data.lastReadAtMs === 'object'
+        ? { ...data.lastReadAtMs }
+        : {};
+    for (const [k, v] of Object.entries(data)) {
+      if (k.startsWith('lastReadAtMs.')) {
+        const targetUid = k.slice('lastReadAtMs.'.length);
+        const num = Number(v);
+        if (targetUid && Number.isFinite(num) && num > Number(lastReadAtMs[targetUid] || 0)) {
+          lastReadAtMs[targetUid] = num;
+        }
+      }
+    }
+
+    return {
+      id: d.id,
+      participants: Array.isArray(data.participants) ? data.participants : [],
+      participantDetails: data.participantDetails || {},
+      status: data.status || 'accepted',
+      unreadCounts,
+      lastReadAtMs,
+      isOfficialChat: Boolean(data.isOfficialChat),
+      lastMessage: lastMsg,
+      lastMessageText: lastMsg,
+      lastMessageSenderId: lastSender,
+      lastMessageAt: lastMsgAt,
+      lastMessageAtMs: lastMsgAtMs,
+      lastSenderId: lastSender,
+      createdAt: data.createdAt || null,
+      updatedAt: data.updatedAt || null,
+    };
   };
 
-  startSubscription(useFallbackChatStore);
+  const flushConversations = () => {
+    if (isUnsubscribed) return;
+    const merged = new Map<string, Conversation>();
+    // Order: fallback -> legacy chats -> email/old-id -> primary uid (primary wins ties)
+    const bucketOrder = ['fallback', 'legacy_chats', 'email', 'primary'];
+    for (const key of bucketOrder) {
+      const bucket = convBuckets.get(key);
+      if (!bucket) continue;
+      for (const [id, c] of bucket.entries()) {
+        const existing = merged.get(id);
+        if (!existing || (c.lastMessageAtMs || 0) >= (existing.lastMessageAtMs || 0)) {
+          merged.set(id, c);
+        }
+      }
+    }
+    const convs = Array.from(merged.values());
+    convs.sort(
+      (a, b) =>
+        toTimestampMs(b.lastMessageAt || b.updatedAt, b.lastMessageAtMs) -
+        toTimestampMs(a.lastMessageAt || a.updatedAt, a.lastMessageAtMs)
+    );
+    latestConvs = convs;
+    emitConvsWithLiveProfiles(convs);
+
+    // Reconcile any orphan message notifications so conversations present in notifications always appear in Chats
+    void reconcileOrphanMessageNotificationsForUser(uid, convs);
+  };
+
+  // 1. Primary: `conversations` where participants contains stored uid
+  unsubs.push(
+    onSnapshot(
+      query(getConversationsCollection(false), where('participants', 'array-contains', uid), limit(30)),
+      (snap) => {
+        const map = new Map<string, Conversation>();
+        snap.forEach((d) => map.set(d.id, parseConvDoc(d)));
+        convBuckets.set('primary', map);
+        flushConversations();
+      },
+      (err) => {
+        if (isPermissionDeniedError(err)) {
+          enableFallbackChatStore();
+        } else {
+          console.error(
+            `[chatService] subscribeUserConversations failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
+            err
+          );
+          if (onError) onError(err);
+        }
+      }
+    )
+  );
+
+  // 2. Fallback match by email (in case stored conversation used normalized email as participant ID)
+  const normalizedEmail = String(auth.currentUser?.email || '').trim().toLowerCase();
+  if (normalizedEmail && normalizedEmail !== uid) {
+    unsubs.push(
+      onSnapshot(
+        query(
+          getConversationsCollection(false),
+          where('participants', 'array-contains', normalizedEmail),
+          limit(20)
+        ),
+        (snap) => {
+          const map = new Map<string, Conversation>();
+          snap.forEach((d) => map.set(d.id, parseConvDoc(d)));
+          convBuckets.set('email', map);
+          flushConversations();
+        },
+        () => {
+          // Non-fatal
+        }
+      )
+    );
+  }
+
+  // 3. Legacy `chats` collection match (if older messages used `/chats/{id}`)
+  unsubs.push(
+    onSnapshot(
+      query(collection(db, 'chats'), where('participants', 'array-contains', uid), limit(20)),
+      (snap) => {
+        const map = new Map<string, Conversation>();
+        snap.forEach((d) => map.set(d.id, parseConvDoc(d)));
+        convBuckets.set('legacy_chats', map);
+        flushConversations();
+      },
+      () => {
+        // Non-fatal
+      }
+    )
+  );
+
+  // 4. Legacy fallback hub (`crews/chat_hub/conversations`) so split-brain never hides conversations
+  unsubs.push(
+    onSnapshot(
+      query(getConversationsCollection(true), where('participants', 'array-contains', uid), limit(25)),
+      (snap) => {
+        const map = new Map<string, Conversation>();
+        snap.forEach((d) => map.set(d.id, parseConvDoc(d)));
+        convBuckets.set('fallback', map);
+        flushConversations();
+      },
+      () => {
+        // Non-fatal
+      }
+    )
+  );
 
   const unsubProfiles = subscribeAllPublicProfiles(() => {
     if (latestConvs.length > 0) {
@@ -1191,7 +1439,13 @@ export function subscribeUserConversations(
 
   return () => {
     isUnsubscribed = true;
-    if (unsubSnap) unsubSnap();
+    unsubs.forEach((u) => {
+      try {
+        u();
+      } catch {
+        // ignore
+      }
+    });
     unsubProfiles();
   };
 }
@@ -1230,21 +1484,20 @@ export async function reconcileOrphanMessageNotificationsForUser(
     // Ignore store snapshot read error
   }
 
-  // 2. Also query Firestore `notifications` directly in case NotificationStore hasn't synced yet
-  try {
-    const notifQ = query(
-      collection(db, 'notifications'),
-      where('userId', '==', uid),
-      limit(50)
-    );
-    const notifSnap = await getDocs(notifQ);
+  // 2. Also query Firestore `notifications` directly by userId, recipientUid, and recipientId
+  const notifFieldQueries = ['userId', 'recipientUid', 'recipientId'].map((field) =>
+    getDocs(query(collection(db, 'notifications'), where(field, '==', uid), limit(50))).catch(
+      () => null
+    )
+  );
+  const notifSnaps = await Promise.all(notifFieldQueries);
+  for (const notifSnap of notifSnaps) {
+    if (!notifSnap) continue;
     notifSnap.forEach((d) => {
       if (!processedSet!.has(d.id) && !candidateNotifs.has(d.id)) {
         candidateNotifs.set(d.id, { id: d.id, ...d.data() });
       }
     });
-  } catch {
-    // Ignore query error
   }
 
   let backfilledCount = 0;
@@ -1439,11 +1692,80 @@ export async function markConversationRead(
         [`lastReadAtMs.${uid}`]: readAtMs,
       })
     );
-  } catch (err: any) {
-    console.error(
-      `[chatService] markConversationRead failed for conversationId=${conversationId}, uid=${uid}:`,
-      err
-    );
+  } catch {
+    // Fallback if parent conversation doc hasn't been created yet
+    await withChatStoreFallback((fb) =>
+      setDoc(
+        getConversationDocRef(conversationId, fb),
+        {
+          unreadCounts: { [uid]: 0 },
+          lastReadAtMs: { [uid]: readAtMs },
+        },
+        { merge: true }
+      )
+    ).catch((err) => {
+      console.error(
+        `[chatService] markConversationRead failed for conversationId=${conversationId}, uid=${uid}:`,
+        err
+      );
+    });
+  }
+
+  // Also mark the other person's recent unread messages in this conversation as read (read: true, readAt)
+  try {
+    const recentMsgs = await withChatStoreFallback((fb) =>
+      getDocs(
+        query(
+          getMessagesCollection(conversationId, fb),
+          orderBy('createdAt', 'desc'),
+          limit(25)
+        )
+      )
+    ).catch(() => null);
+    if (recentMsgs && !recentMsgs.empty) {
+      const batch = writeBatch(db);
+      let count = 0;
+      recentMsgs.forEach((d) => {
+        const data = d.data();
+        if (data.senderId && data.senderId !== uid && data.read !== true) {
+          batch.update(d.ref, { read: true, readAt: serverTimestamp() });
+          count++;
+        }
+      });
+      if (count > 0) {
+        await batch.commit().catch(() => {});
+      }
+    }
+  } catch {
+    // Non-blocking message read-receipt sync
+  }
+
+  // Also clear unread `new_message` notifications for this conversation so badge & notifications stay synced
+  try {
+    const notifSnap = await getDocs(
+      query(
+        collection(db, 'notifications'),
+        where('userId', '==', uid),
+        where('conversationId', '==', conversationId),
+        limit(20)
+      )
+    ).catch(() => null);
+    if (notifSnap && !notifSnap.empty) {
+      const batch = writeBatch(db);
+      let count = 0;
+      notifSnap.forEach((d) => {
+        const data = d.data();
+        if (data.read !== true || data.isRead !== true) {
+          batch.update(d.ref, { read: true, isRead: true });
+          count++;
+        }
+      });
+      if (count > 0) {
+        await batch.commit().catch(() => {});
+      }
+    }
+  } catch {
+    // Non-blocking notification read sync
   }
 }
 
@@ -1624,14 +1946,18 @@ export async function sendMessage(
   senderId: string,
   arg3: string,
   arg4?: string | ConversationParticipant,
-  arg5?: ConversationParticipant | string
+  arg5?: ConversationParticipant | string,
+  options?: {
+    media?: ChatMessageMedia | null;
+    replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
+  }
 ): Promise<string> {
   let recipientId: string | undefined;
   let text: string;
   let senderMeta: ConversationParticipant | undefined;
 
   if (typeof arg4 === 'string') {
-    // Called as (conversationId, senderId, recipientId, text, senderMeta)
+    // Called as (conversationId, senderId, recipientId, text, senderMeta, options)
     recipientId = arg3;
     text = arg4;
     senderMeta = arg5 as ConversationParticipant | undefined;
@@ -1648,8 +1974,10 @@ export async function sendMessage(
     recipientId = parts.find((p) => p !== senderId);
   }
 
+  const media = options?.media || null;
+  const replyTo = options?.replyTo || null;
   const trimmed = text.trim().slice(0, 1000);
-  if (!trimmed) {
+  if (!trimmed && !media) {
     throw new Error('Message cannot be empty.');
   }
   if (!conversationId || !senderId) {
@@ -1714,7 +2042,15 @@ export async function sendMessage(
     },
   };
 
-  // Write parent conversation update and message document in parallel (no sequential round-trips)
+  const mediaKind: MediaPreviewKind | null = media
+    ? ((media.kind === 'photo' ? 'image' : media.kind) as MediaPreviewKind)
+    : null;
+  const previewText = formatChatPreview({
+    text: trimmed,
+    mediaKind,
+  });
+
+  // Write parent conversation update (using proper nested maps for unreadCounts & lastReadAtMs!) and message doc in parallel
   const [, docRef] = await Promise.all([
     withChatStoreFallback((fb) =>
       setDoc(
@@ -1725,14 +2061,20 @@ export async function sendMessage(
           status: 'accepted',
           isOfficialChat: isOfficial,
           participantDetails: mergedParticipantDetails,
-          lastMessage: trimmed,
-          lastMessageText: trimmed,
+          lastMessage: previewText,
+          lastMessageText: previewText,
           lastMessageSenderId: senderId,
           lastSenderId: senderId,
           lastMessageAt: serverTimestamp(),
           lastMessageAtMs: nowMs,
           updatedAt: serverTimestamp(),
-          [`unreadCounts.${recipientId}`]: increment(1),
+          unreadCounts: {
+            [recipientId]: increment(1),
+            [senderId]: 0,
+          },
+          lastReadAtMs: {
+            [senderId]: nowMs,
+          },
         },
         { merge: true }
       )
@@ -1746,6 +2088,9 @@ export async function sendMessage(
         senderAvatar,
         senderFrame,
         text: trimmed,
+        ...(media ? { media } : {}),
+        ...(replyTo ? { replyTo } : {}),
+        read: false,
         createdAtMs: nowMs,
         createdAt: serverTimestamp(),
       })
@@ -1772,7 +2117,7 @@ export async function sendMessage(
             toAvatar: mergedParticipantDetails[recipientId]?.avatar || null,
             toFrame: mergedParticipantDetails[recipientId]?.frame || null,
             toPhotoURL: null,
-            message: trimmed,
+            message: previewText,
             conversationId,
             status: 'accepted',
             createdAt: serverTimestamp(),
@@ -1793,7 +2138,7 @@ export async function sendMessage(
       recipientId,
       type: 'new_message',
       title: `New message from ${senderName}`,
-      message: trimmed.length > 80 ? `${trimmed.slice(0, 77)}...` : trimmed,
+      message: previewText.length > 80 ? `${previewText.slice(0, 77)}...` : previewText,
       authorId: senderId,
       actorId: senderId,
       senderId,
@@ -1809,6 +2154,34 @@ export async function sendMessage(
   }, 0);
 
   return docRef.id;
+}
+
+export async function deleteDirectMessage(
+  conversationId: string,
+  messageId: string
+): Promise<void> {
+  if (!conversationId || !messageId) return;
+  await withChatStoreFallback((fb) =>
+    deleteDoc(getMessageDocRef(conversationId, messageId, fb))
+  );
+}
+
+export async function toggleDirectMessageReaction(
+  conversationId: string,
+  messageId: string,
+  uid: string,
+  emoji: string,
+  currentReactions?: Record<string, string>
+): Promise<void> {
+  if (!conversationId || !messageId || !uid) return;
+  const next = { ...(currentReactions || {}) };
+  if (next[uid] === emoji) delete next[uid];
+  else next[uid] = emoji;
+  await withChatStoreFallback((fb) =>
+    updateDoc(getMessageDocRef(conversationId, messageId, fb), {
+      reactions: next,
+    })
+  );
 }
 
 export const CHAT_MESSAGES_PAGE_SIZE = 30;
@@ -1849,9 +2222,17 @@ export async function loadOlderMessages(
         senderAvatar: data.senderAvatar || null,
         senderFrame: data.senderFrame || null,
         text: data.text || '',
+        media: data.media && typeof data.media === 'object' ? (data.media as ChatMessageMedia) : null,
+        replyTo: data.replyTo && typeof data.replyTo === 'object' ? data.replyTo : null,
+        reactions:
+          data.reactions && typeof data.reactions === 'object'
+            ? (data.reactions as Record<string, string>)
+            : undefined,
+        read: Boolean(data.read),
+        readAt: data.readAt || null,
         createdAt: data.createdAt,
         createdAtMs: data.createdAtMs || toTimestampMs(data.createdAt),
-        deliveryStatus: 'read',
+        deliveryStatus: data.read ? 'read' : 'sent',
       });
     });
     older.sort(
@@ -1937,9 +2318,24 @@ export function subscribeMessages(
             senderAvatar: data.senderAvatar || null,
             senderFrame: data.senderFrame || null,
             text: data.text || '',
+            media:
+              data.media && typeof data.media === 'object'
+                ? (data.media as ChatMessageMedia)
+                : null,
+            replyTo: data.replyTo && typeof data.replyTo === 'object' ? data.replyTo : null,
+            reactions:
+              data.reactions && typeof data.reactions === 'object'
+                ? (data.reactions as Record<string, string>)
+                : undefined,
+            read: Boolean(data.read),
+            readAt: data.readAt || null,
             createdAt: data.createdAt,
             createdAtMs: data.createdAtMs || toTimestampMs(data.createdAt),
-            deliveryStatus: d.metadata.hasPendingWrites ? 'sending' : 'read',
+            deliveryStatus: d.metadata.hasPendingWrites
+              ? 'sending'
+              : data.read
+              ? 'read'
+              : 'sent',
           });
         });
         msgs.sort(

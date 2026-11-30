@@ -18,6 +18,12 @@ import {
   TRENDING_GIF_LIBRARY,
   deleteLastGrapheme,
 } from '../services/userStickersService';
+import {
+  handleCaptainGrantsRequest,
+  CAPTAIN_MONTHLY_KOBAN_CAP,
+} from '../../functions/api/captain-grants';
+import { formatChatPreview } from '../utils/chatMediaPreview';
+import { computeUnifiedUnreadSummary } from '../utils/unreadMessages';
 
 function makeVerifier(uid: string, email: string) {
   return async (): Promise<VerifiedFirebaseToken> => ({
@@ -389,7 +395,185 @@ async function runTests() {
   assert.ok(firestoreRules.includes('match /user_stickers/{stickerId}'), 'firestore.rules must protect user_stickers');
   assert.ok(storageRules.includes('match /user_stickers/{userId}/{allPaths=**}'), 'storage.rules must protect user_stickers uploads');
 
-  console.log('✅ All 14 unified chat & stickers test suites passed!');
+  // 15. Photo preview safety net (never leaks raw filenames; keeps typed captions & "You: ")
+  assert.equal(
+    formatChatPreview({ text: '📷 Photo · wp10970182-luffy-and-zoro-desktop-wallpapers.jpg' }),
+    '📷 Photo'
+  );
+  assert.equal(
+    formatChatPreview({ text: '📷 Photo · wp10970182-luffy-and-zoro-desktop-wal...', isMine: true }),
+    'You: 📷 Photo'
+  );
+  assert.equal(
+    formatChatPreview({ mediaKind: 'photo', text: 'IMG_20261129_143022.HEIC', isMine: true }),
+    'You: 📷 Photo'
+  );
+  assert.equal(
+    formatChatPreview({ mediaKind: 'photo', text: 'Chapter 5 physics notes', isMine: false }),
+    '📷 Photo · Chapter 5 physics notes'
+  );
+  assert.equal(
+    formatChatPreview({ mediaKind: 'photo', text: 'Chapter 5 physics notes', isMine: true }),
+    'You: 📷 Photo · Chapter 5 physics notes'
+  );
+
+  // 16. Unified unread summary (excludes own/blocked/muted; separates unread msgs from conv count)
+  {
+    const summary = computeUnifiedUnreadSummary({
+      currentUid: 'me',
+      conversations: [
+        {
+          id: 'conv-unread',
+          participants: ['me', 'p1'],
+          lastMessage: 'hey',
+          lastMessageSenderId: 'p1',
+          lastMessageAtMs: 5000,
+          unreadCounts: { me: 3, p1: 0 },
+          lastReadAtMs: { me: 1000 },
+        } as any,
+        {
+          id: 'conv-read',
+          participants: ['me', 'p2'],
+          lastMessage: 'already read',
+          lastMessageSenderId: 'p2',
+          lastMessageAtMs: 2000,
+          unreadCounts: { me: 4, p2: 0 },
+          lastReadAtMs: { me: 2500 },
+        } as any,
+        {
+          id: 'conv-mine',
+          participants: ['me', 'p3'],
+          lastMessage: 'my own msg',
+          lastMessageSenderId: 'me',
+          lastMessageAtMs: 6000,
+          unreadCounts: { me: 2, p3: 1 },
+        } as any,
+        {
+          id: 'conv-muted',
+          participants: ['me', 'p4'],
+          lastMessage: 'muted ping',
+          lastMessageSenderId: 'p4',
+          lastMessageAtMs: 7000,
+          unreadCounts: { me: 5, p4: 0 },
+        } as any,
+        {
+          id: 'conv-blocked',
+          participants: ['me', 'p5'],
+          lastMessage: 'blocked ping',
+          lastMessageSenderId: 'p5',
+          lastMessageAtMs: 8000,
+          unreadCounts: { me: 2, p5: 0 },
+        } as any,
+      ],
+      incomingRequests: [
+        { id: 'r1', fromUid: 'stranger', toUid: 'me', status: 'pending' } as any,
+      ],
+      crewId: 'crew-1',
+      crewMuted: false,
+      crewLastReadAtMs: 3000,
+      crewMessages: [
+        { id: 'cm1', senderId: 'me', text: 'own crew msg', createdAtMs: 4000 } as any,
+        { id: 'cm2', senderId: 'ally', text: 'new crew msg', createdAtMs: 4500 } as any,
+      ],
+      getConversationSettings: (cid) => {
+        if (cid === 'conv-muted') return { mutedUntil: Date.now() + 60_000 } as any;
+        if (cid === 'conv-blocked') return { blocked: true } as any;
+        return null;
+      },
+    });
+    assert.equal(summary.unreadDirectMessagesCount, 3);
+    assert.equal(summary.unreadCrewMessagesCount, 1);
+    assert.equal(summary.totalUnreadMessages, 4);
+    assert.equal(summary.unreadConversationsCount, 1);
+    assert.equal(summary.pendingRequestsCount, 1);
+  }
+
+  // 17. Nakama Captain Grants server-side 5,000 Koban/month cap enforcement
+  {
+    const grantsDb = new InMemoryD1Database();
+    const adminVerifier = async (): Promise<VerifiedFirebaseToken> => ({
+      uid: 'admin-1',
+      email: 'shsvirtualadmin@gmail.com',
+      emailVerified: true,
+      admin: true,
+      superAdmin: true,
+      captain: false,
+      rawCustomClaims: { role: 'superAdmin', admin: true },
+    });
+    const studentVerifier = makeVerifier('cap-1', 'captain@boardly.cfd');
+
+    // Non-admin POST rejected with 403
+    const nonAdminRes = await handleCaptainGrantsRequest({
+      request: new Request('https://boardly.cfd/api/admin/captain-grants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+        body: JSON.stringify({ captainUid: 'cap-1', amount: 1000 }),
+      }),
+      dbOverride: grantsDb,
+      tokenVerifierOverride: studentVerifier,
+    });
+    assert.equal(nonAdminRes.status, 403, 'Non-admin cannot grant captain Kobans');
+
+    // Admin grants 3,000 Kobans -> 200
+    const grant1 = await handleCaptainGrantsRequest({
+      request: new Request('https://boardly.cfd/api/admin/captain-grants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+        body: JSON.stringify({ captainUid: 'cap-1', captainName: 'Capt Ali', amount: 3000 }),
+      }),
+      dbOverride: grantsDb,
+      tokenVerifierOverride: adminVerifier,
+    });
+    assert.equal(grant1.status, 200);
+    const g1Body = (await grant1.json()) as any;
+    assert.equal(g1Body.usedThisMonth, 3000);
+    assert.equal(g1Body.remainingThisMonth, CAPTAIN_MONTHLY_KOBAN_CAP - 3000);
+
+    // Admin grants 2,000 Kobans -> reaches exact 5,000 cap -> 200
+    const grant2 = await handleCaptainGrantsRequest({
+      request: new Request('https://boardly.cfd/api/admin/captain-grants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+        body: JSON.stringify({ captainUid: 'cap-1', captainName: 'Capt Ali', amount: 2000 }),
+      }),
+      dbOverride: grantsDb,
+      tokenVerifierOverride: adminVerifier,
+    });
+    assert.equal(grant2.status, 200);
+    const g2Body = (await grant2.json()) as any;
+    assert.equal(g2Body.usedThisMonth, 5000);
+    assert.equal(g2Body.remainingThisMonth, 0);
+
+    // Admin tries to grant +1 more Koban in same month -> rejected with 400 MONTHLY_CAP_EXCEEDED
+    const grantOver = await handleCaptainGrantsRequest({
+      request: new Request('https://boardly.cfd/api/admin/captain-grants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer tok' },
+        body: JSON.stringify({ captainUid: 'cap-1', captainName: 'Capt Ali', amount: 1 }),
+      }),
+      dbOverride: grantsDb,
+      tokenVerifierOverride: adminVerifier,
+    });
+    assert.equal(grantOver.status, 400);
+    const gOverBody = (await grantOver.json()) as any;
+    assert.equal(gOverBody.code, 'MONTHLY_CAP_EXCEEDED');
+
+    // Captain can GET their own summary + history
+    const selfGet = await handleCaptainGrantsRequest({
+      request: new Request('https://boardly.cfd/api/admin/captain-grants?captainUid=cap-1', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer tok' },
+      }),
+      dbOverride: grantsDb,
+      tokenVerifierOverride: studentVerifier,
+    });
+    assert.equal(selfGet.status, 200);
+    const selfBody = (await selfGet.json()) as any;
+    assert.equal(selfBody.usedThisMonth, 5000);
+    assert.equal(selfBody.history.length, 2);
+  }
+
+  console.log('✅ All 17 unified chat, stickers, unread, photo preview & captain grants test suites passed!');
 }
 
 runTests().catch((err) => {

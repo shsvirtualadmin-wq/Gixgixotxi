@@ -808,3 +808,10 @@ export async function handleStickersRequest(opts: HandleStickersOptions): Promis
 
   return jsonResponse({ ok: false, error: 'Route not found.' }, 404, request);
 }
+
+export async function onRequest(context: { request: Request; env?: StickersEnv }): Promise<Response> {
+  return handleStickersRequest({
+    request: context.request,
+    env: context.env,
+  });
+}

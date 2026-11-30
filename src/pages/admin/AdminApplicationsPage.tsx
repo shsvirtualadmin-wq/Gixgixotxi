@@ -651,7 +651,7 @@ export function AdminApplicationsPage() {
             options={[
               {
                 value: 'nakama',
-                label: 'Nakama Crew Captains',
+                label: 'Nakama Captains',
                 count: nakamaPendingCount,
                 icon: <Sparkles size={14} />,
               },
@@ -757,9 +757,26 @@ export function AdminApplicationsPage() {
                     </Pill>
                   </div>
 
-                  <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed">
-                    <MonoLabel className="block mb-1">Crew Captain Pitch</MonoLabel>
-                    <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.pitch}</p>
+                  <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed space-y-2">
+                    {(app as any).subjects && Array.isArray((app as any).subjects) && (app as any).subjects.length > 0 && (
+                      <div>
+                        <MonoLabel className="block mb-1">Subjects &amp; Class Level</MonoLabel>
+                        <p className="text-[var(--text)]/90">
+                          {((app as any).subjects as string[]).join(', ')}
+                          {(app as any).classLevel ? ` · ${(app as any).classLevel}` : ''}
+                        </p>
+                      </div>
+                    )}
+                    <div>
+                      <MonoLabel className="block mb-1">Short Intro</MonoLabel>
+                      <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.pitch}</p>
+                    </div>
+                    {(app as any).sampleQuizIdea && (
+                      <div>
+                        <MonoLabel className="block mb-1">Sample Live Quiz Idea</MonoLabel>
+                        <p className="text-[var(--text)]/90 whitespace-pre-wrap">{(app as any).sampleQuizIdea}</p>
+                      </div>
+                    )}
                   </div>
 
                   {isRejected && app.rejectionReason && (

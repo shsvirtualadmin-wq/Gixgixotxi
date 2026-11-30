@@ -179,7 +179,7 @@ export function AdminCaptainsPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
-            Track student ambassadors, referral counts, bonus Pro weeks earned, and monthly leadership Koban allotments.
+            Manage approved Nakama Captains who host live quizzes on Grand Line and issue monthly Koban grants (up to 5,000 Kobans/month, enforced server-side).
           </p>
         </div>
 

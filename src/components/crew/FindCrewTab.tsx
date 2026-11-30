@@ -69,7 +69,7 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
 
   return (
     <div className="crw-pan">
-      {/* 1. Nakama Captain Application Card */}
+      {/* 1. Nakama Captain Application Card (Quiz Host role — independent from Crew Admin) */}
       <div className="crw-c crw-nkc crw-in" style={{ '--i': 0 } as React.CSSProperties}>
         {isSystemCaptain || nakamaApp?.status === 'approved' ? (
           <>
@@ -77,14 +77,20 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
               <b>
                 Nakama Captain <span className="crw-rl">Active</span>
               </b>
-              <small>You hold the official Captain role on Boardly.</small>
+              <small>Create live quizzes in Grand Line and earn up to 5000 kobans per month.</small>
             </div>
+            <a href="/dashboard/captain" className="crw-pb" style={{ textDecoration: 'none' }}>
+              Captain Panel
+            </a>
           </>
         ) : nakamaApp?.status === 'pending' ? (
           <>
             <div className="crw-mx">
               <b>Application under review</b>
-              <small>{nakamaApp.track} · an admin will review it soon.</small>
+              <small>
+                {nakamaApp.subjects ? `${nakamaApp.subjects} · ` : ''}
+                {nakamaApp.classLevel || nakamaApp.track} · Pending admin review.
+              </small>
             </div>
             <button
               type="button"
@@ -111,7 +117,7 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
                   ? `Previous application not selected${
                       nakamaApp.rejectionReason ? `: ${nakamaApp.rejectionReason}` : '.'
                     } You can re-apply anytime.`
-                  : 'Lead a crew and climb the national board.'}
+                  : 'Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month.'}
               </small>
             </div>
             <button type="button" className="crw-pb" onClick={onOpenApplyCaptain}>
