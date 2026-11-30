@@ -14,6 +14,7 @@ export interface FormatChatPreviewInput {
   mediaKind?: MediaPreviewKind | null;
   fileName?: string | null;
   isMine?: boolean;
+  isOwnMessage?: boolean;
 }
 
 const MEDIA_EXT_RE = /\.(?:jpe?g|png|webp|gif|heic|heif|bmp|svg|avif|mp4|mov|webm|m4v|mkv|mp3|wav|ogg|m4a|opus|aac)(?:\?.*)?$/i;
@@ -99,8 +100,8 @@ export function getCleanMediaBubbleCaption(
  * Formats a clean chat/crew/notification/reply preview string without leaking raw media filenames.
  */
 export function formatChatPreview(input: FormatChatPreviewInput): string {
-  const { text, mediaKind, fileName, isMine } = input || {};
-  const prefix = isMine ? 'You: ' : '';
+  const { text, mediaKind, fileName, isMine, isOwnMessage } = input || {};
+  const prefix = isMine || isOwnMessage ? 'You: ' : '';
   const raw = String(text || '').trim();
 
   if (mediaKind) {

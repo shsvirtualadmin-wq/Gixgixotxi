@@ -1374,6 +1374,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
       <GifStudioSheet
         open={gifStudioOpen}
+        uid={myUid}
         onClose={() => setGifStudioOpen(false)}
         isPlus={isPlus}
         initialTab={gifStudioTab}

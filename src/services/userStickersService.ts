@@ -44,9 +44,10 @@ export interface BuiltInStickerPack {
 }
 
 export interface ChatMessageMedia {
-  kind: 'sticker' | 'gif' | 'image' | 'file';
+  kind: 'sticker' | 'gif' | 'image' | 'file' | 'voice' | 'video';
   url: string;
   name?: string;
+  label?: string;
   source?: UserStickerSource;
   stickerId?: string;
   gif?: CrewGifPayload | null;

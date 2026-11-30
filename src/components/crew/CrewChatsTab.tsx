@@ -70,7 +70,8 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
   }
 
   const nowMs = Date.now();
-  const onlineCount = crew.members.filter(
+  const members = Array.isArray(crew.members) ? crew.members : [];
+  const onlineCount = members.filter(
     (m) => m.uid === currentUid || (readStates[m.uid] && nowMs - readStates[m.uid].onlineAtMs < ONLINE_WINDOW_MS)
   ).length;
 
@@ -98,7 +99,8 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
       ? formatted
       : `${lastMessage.senderName.split(' ')[0]}: ${formatted}`;
   } else if (crew.lastMessageText) {
-    const isMe = Boolean(crew.lastMessageSenderId && crew.lastMessageSenderId === currentUid);
+    const lastSenderId = (crew as BoardlyCrew & { lastMessageSenderId?: string }).lastMessageSenderId;
+    const isMe = Boolean(lastSenderId && lastSenderId === currentUid);
     const formatted = formatChatPreview({
       text: crew.lastMessageText,
       isOwnMessage: isMe,
@@ -114,7 +116,7 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
     ? formatChatTime(crew.lastMessageAtMs)
     : '';
 
-  const solo = crew.members.length < 2;
+  const solo = members.length < 2;
 
   return (
     <div className="crw-pan">
@@ -122,12 +124,12 @@ export const CrewChatsTab: React.FC<CrewChatsTabProps> = ({
         <div className="crw-sh">
           <h2>Crew group chat</h2>
           <span>
-            {crew.members.length} members · {onlineCount} online
+            {members.length} members · {onlineCount} online
           </span>
         </div>
 
         <div className="crw-stk" aria-hidden="true">
-          {crew.members.slice(0, 8).map((m) => (
+          {members.slice(0, 8).map((m) => (
             <span key={m.uid} className="crw-stk-item">
               <CrewPresetAvatar
                 seed={m.uid}

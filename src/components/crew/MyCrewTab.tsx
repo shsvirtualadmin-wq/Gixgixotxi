@@ -156,7 +156,7 @@ export const MyCrewTab: React.FC<MyCrewTabProps> = ({
     );
   }
 
-  const members = crew.members;
+  const members = Array.isArray(crew.members) ? crew.members : [];
   const didStudyToday = (m: BoardlyCrewMember) =>
     m.lastStudiedDay === todayKey && Number(m.todayMcqs || 0) > 0;
   const isOnline = (uid: string) => {
@@ -418,7 +418,7 @@ export const MyCrewTab: React.FC<MyCrewTabProps> = ({
             const isMe = m.uid === currentUid;
             const studied = didStudyToday(m);
             const live = isOnline(m.uid);
-            const alreadyNudged = nudgedToday.has(m.uid);
+            const alreadyNudged = nudgedToday instanceof Set ? nudgedToday.has(m.uid) : false;
 
             return (
               <div key={m.uid} className="crw-mr">

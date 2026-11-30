@@ -62,7 +62,7 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
   const [oldestCursor, setOldestCursor] = useState<QueryDocumentSnapshot | null>(null);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const [readStates, setReadStates] = useState<CrewReadState[]>([]);
+  const [readStates, setReadStates] = useState<Record<string, CrewReadState>>({});
   const [deletingIds, setDeletingIds] = useState<Set<string>>(new Set());
   const [localReactions, setLocalReactions] = useState<Record<string, string>>({});
   const [gifStudioOpen, setGifStudioOpen] = useState(false);
@@ -144,39 +144,56 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
   // Merge older + live messages deduplicated by id
   const rawMessages = useMemo(() => {
     const map = new Map<string, CrewChatMessage>();
-    for (const m of olderMessages) map.set(m.id, m);
-    for (const m of liveMessages) map.set(m.id, m);
+    if (Array.isArray(olderMessages)) {
+      for (const m of olderMessages) map.set(m.id, m);
+    }
+    if (Array.isArray(liveMessages)) {
+      for (const m of liveMessages) map.set(m.id, m);
+    }
     return Array.from(map.values()).sort((a, b) => a.createdAtMs - b.createdAtMs);
   }, [olderMessages, liveMessages]);
+
+  // Normalize readStates (Record<uid, CrewReadState> or array) into a safe iterable array
+  const readStateList = useMemo<CrewReadState[]>(() => {
+    if (!readStates) return [];
+    if (Array.isArray(readStates)) return readStates;
+    if (typeof readStates === 'object') return Object.values(readStates);
+    return [];
+  }, [readStates]);
 
   // Highest lastReadAtMs among OTHER crew members for blue read ticks
   const maxOtherReadAtMs = useMemo(() => {
     let best = 0;
-    for (const s of readStates) {
-      if (s.uid !== currentUid && s.lastReadAtMs > best) {
-        best = s.lastReadAtMs;
+    for (const s of readStateList) {
+      if (s && s.uid !== currentUid && Number(s.lastReadAtMs || 0) > best) {
+        best = Number(s.lastReadAtMs || 0);
       }
     }
     return best;
-  }, [readStates, currentUid]);
+  }, [readStateList, currentUid]);
+
+  const safeMemberCount = Math.max(
+    1,
+    Number(crew.memberCount || (Array.isArray(crew.members) ? crew.members.length : 1))
+  );
 
   // Online member count (always includes current user when open)
   const onlineCount = useMemo(() => {
     const active = new Set<string>([currentUid]);
-    for (const s of readStates) {
-      if (nowTick - s.onlineAtMs <= ONLINE_WINDOW_MS) {
+    for (const s of readStateList) {
+      if (s && nowTick - Number(s.onlineAtMs || 0) <= ONLINE_WINDOW_MS) {
         active.add(s.uid);
       }
     }
-    return Math.min(Math.max(1, active.size), Math.max(1, crew.memberCount));
-  }, [readStates, currentUid, nowTick, crew.memberCount]);
+    return Math.min(Math.max(1, active.size), safeMemberCount);
+  }, [readStateList, currentUid, nowTick, safeMemberCount]);
 
   // Active typing indicator names
   const typingNames = useMemo(() => {
-    return readStates
-      .filter((s) => s.uid !== currentUid && nowTick - s.typingAtMs <= TYPING_WINDOW_MS)
-      .map((s) => s.displayName.split(' ')[0] || 'Member');
-  }, [readStates, currentUid, nowTick]);
+    return readStateList
+      .filter((s) => s && s.uid !== currentUid && nowTick - Number(s.typingAtMs || 0) <= TYPING_WINDOW_MS)
+      .map((s) => (s.displayName || 'Member').split(' ')[0] || 'Member');
+  }, [readStateList, currentUid, nowTick]);
 
   // Map CrewChatMessage -> UnifiedChatMessage
   const unifiedMessages: UnifiedChatMessage[] = useMemo(() => {
@@ -217,7 +234,6 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
             avatarKey={m.senderAvatarKey}
             avatarVariant={m.senderAvatarVariant}
             size={28}
-            alt={m.senderName}
           />
         ) : undefined,
       };
@@ -346,7 +362,7 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
         senderAvatarKey: currentUserAvatarKey,
         senderAvatarVariant: currentUserAvatarVariant,
         text: `🎤 Voice message · ${formatted}`,
-        media: { kind: 'voice', label: formatted },
+        media: { kind: 'voice', url: '', name: `Voice message (${formatted})`, label: formatted },
       }).catch((err: any) => {
         onToast(err?.message || 'Could not send voice note.');
       });
@@ -402,23 +418,27 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
 
   const handleSendStudioGif = useCallback(
     async (gif: CrewGifPayload) => {
+      const gifUrl = gif.kind === 'file' ? gif.url : `boardly-gif://${gif.id}`;
+      const gifName = gif.kind === 'make' ? gif.text || 'Custom GIF' : 'Custom GIF';
+      const gifSource = gif.kind === 'draw' ? 'drawn' : gif.kind === 'make' ? 'made' : 'uploaded';
       const media: ChatMessageMedia = {
         kind: 'gif',
-        url: gif.url || undefined,
-        gifPayload: gif,
-        source: gif.kind === 'draw' ? 'drawn' : gif.kind === 'make' ? 'made' : 'uploaded',
+        url: gifUrl,
+        name: gifName,
+        gif,
+        source: gifSource,
       };
       // Also persist to user_stickers so it shows in My Stickers/GIFs
-      if (gif.url || gif.kind === 'make' || gif.kind === 'draw') {
-        void saveUserStickerRecord({
-          type: 'gif',
-          source: gif.kind === 'draw' ? 'drawn' : gif.kind === 'make' ? 'made' : 'uploaded',
-          url: gif.url || `gif-payload:${encodeURIComponent(JSON.stringify(gif))}`,
-          label: gif.text || 'Custom GIF',
-        })
-          .then(() => setPickerRefreshSignal((n) => n + 1))
-          .catch(() => {});
-      }
+      void saveUserStickerRecord({
+        type: 'gif',
+        source: gifSource,
+        url: gifUrl,
+        name: gifName,
+        payload: gif,
+      })
+        .then(() => setPickerRefreshSignal((n) => n + 1))
+        .catch(() => {});
+
       await sendCrewChatMessage({
         crewId: crew.id,
         senderId: currentUid,
@@ -427,13 +447,14 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
         senderAvatarVariant: currentUserAvatarVariant,
         text: '',
         media,
+        gif,
       });
       setGifStudioOpen(false);
     },
     [crew.id, currentUid, currentUserName, currentUserAvatarKey, currentUserAvatarVariant]
   );
 
-  const headerSubtitle = `${crew.memberCount} ${crew.memberCount === 1 ? 'member' : 'members'} · ${onlineCount} online`;
+  const headerSubtitle = `${safeMemberCount} ${safeMemberCount === 1 ? 'member' : 'members'} · ${onlineCount} online`;
 
   return (
     <UnifiedChatRoom
@@ -449,7 +470,6 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
           avatarKey={crew.avatarKey}
           avatarVariant={crew.avatarVariant}
           size={38}
-          alt={crew.name}
         />
       }
       onBack={onClose}

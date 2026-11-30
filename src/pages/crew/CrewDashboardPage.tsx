@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -12,8 +11,6 @@ import { getDisplayName } from '@/utils/displayName';
 import {
   createBoardlyCrew,
   deleteConfirmedHealthcheckRecords,
-  deleteCrewChatMessage,
-  fetchOlderCrewMessages,
   fetchRankedPublicCrews,
   getLocalDayKey,
   heartbeatCrewPresence,
@@ -25,7 +22,6 @@ import {
   scanHealthcheckRecordsDryRun,
   sendCrewChatMessage,
   sendCrewMemberNudge,
-  setCrewTypingState,
   submitNakamaApplication,
   subscribeCrewActivity,
   subscribeCrewJoinRequests,
@@ -104,12 +100,8 @@ export function CrewDashboardPage() {
   const [activity, setActivity] = useState<CrewActivityItem[]>([]);
   const [joinRequests, setJoinRequests] = useState<CrewJoinRequestDoc[]>([]);
 
-  // Chat messages (real-time tail + paginated older messages)
+  // Chat messages (real-time tail for CrewChatsTab preview & unread count)
   const [recentMessages, setRecentMessages] = useState<CrewChatMessage[]>([]);
-  const [olderMessages, setOlderMessages] = useState<CrewChatMessage[]>([]);
-  const [oldestCursor, setOldestCursor] = useState<QueryDocumentSnapshot | null>(null);
-  const [hasOlder, setHasOlder] = useState(false);
-  const [loadingOlder, setLoadingOlder] = useState(false);
 
   // Find a crew state
   const [publicCrews, setPublicCrews] = useState<RankedCrewSummary[]>([]);
@@ -280,9 +272,6 @@ export function CrewDashboardPage() {
       setActivity([]);
       setJoinRequests([]);
       setRecentMessages([]);
-      setOlderMessages([]);
-      setOldestCursor(null);
-      setHasOlder(false);
       return;
     }
 
@@ -301,10 +290,8 @@ export function CrewDashboardPage() {
     const unsubMsgs = subscribeCrewMessages(
       crewId,
       MESSAGE_PAGE_SIZE,
-      (msgs, oldestSnap) => {
-        setRecentMessages(msgs);
-        setOldestCursor((prev) => prev ?? oldestSnap);
-        setHasOlder((prev) => prev || msgs.length >= MESSAGE_PAGE_SIZE);
+      (msgs) => {
+        setRecentMessages(Array.isArray(msgs) ? msgs : []);
       }
     );
 
@@ -365,21 +352,7 @@ export function CrewDashboardPage() {
     }
   }, [activeTab, crewId, refreshPublicCrews]);
 
-  // Combine older paginated messages + real-time tail (deduplicated)
-  const allMessages = useMemo(() => {
-    if (olderMessages.length === 0) return recentMessages;
-    const seen = new Set<string>();
-    const combined: CrewChatMessage[] = [];
-    for (const m of [...olderMessages, ...recentMessages]) {
-      if (!seen.has(m.id)) {
-        seen.add(m.id);
-        combined.push(m);
-      }
-    }
-    return combined;
-  }, [olderMessages, recentMessages]);
-
-  const lastMessage = allMessages.length > 0 ? allMessages[allMessages.length - 1] : null;
+  const lastMessage = recentMessages.length > 0 ? recentMessages[recentMessages.length - 1] : null;
 
   // Real unread count from readStates[uid].lastReadAtMs
   const unreadCount = useMemo(() => {
@@ -597,80 +570,6 @@ export function CrewDashboardPage() {
     }
   }, [crew, uid, showToast, refreshPublicCrews]);
 
-  const handleLoadOlder = useCallback(async () => {
-    if (!crewId || !oldestCursor || loadingOlder) return;
-    setLoadingOlder(true);
-    try {
-      const { messages, oldestSnap } = await fetchOlderCrewMessages(
-        crewId,
-        oldestCursor,
-        MESSAGE_PAGE_SIZE
-      );
-      if (messages.length > 0) {
-        setOlderMessages((prev) => [...messages, ...prev]);
-      }
-      setOldestCursor(oldestSnap);
-      setHasOlder(messages.length >= MESSAGE_PAGE_SIZE && Boolean(oldestSnap));
-    } catch {
-      setHasOlder(false);
-    } finally {
-      setLoadingOlder(false);
-    }
-  }, [crewId, oldestCursor, loadingOlder]);
-
-  const handleSendText = useCallback(
-    async (
-      text: string,
-      replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null
-    ) => {
-      if (!crewId || !uid) return;
-      try {
-        await sendCrewChatMessage({
-          crewId,
-          senderId: uid,
-          senderName: displayName,
-          senderAvatarKey: userAvatarKey,
-          senderAvatarVariant: userAvatarVariant,
-          text,
-          replyTo: replyTo || null,
-        });
-      } catch (err: unknown) {
-        showToast(err instanceof Error ? err.message : 'Failed to send message.');
-      }
-    },
-    [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
-  );
-
-  const handleSendMedia = useCallback(
-    async (
-      media: import('@/services/userStickersService').ChatMessageMedia,
-      replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null,
-      caption?: string
-    ) => {
-      if (!crewId || !uid) return;
-      try {
-        await sendCrewChatMessage({
-          crewId,
-          senderId: uid,
-          senderName: displayName,
-          senderAvatarKey: userAvatarKey,
-          senderAvatarVariant: userAvatarVariant,
-          text: (caption || '').trim(),
-          media,
-          gif: media.kind === 'gif' ? media.gif || null : null,
-          replyTo: replyTo || null,
-        });
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to send media.';
-        if (msg.toLowerCase().includes('plus')) {
-          setUpgradeOpen(true);
-        }
-        showToast(msg);
-      }
-    },
-    [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
-  );
-
   const handleSendGif = useCallback(
     async (gif: CrewGifPayload) => {
       if (!crewId || !uid) return;
@@ -700,33 +599,6 @@ export function CrewDashboardPage() {
       }
     },
     [crewId, uid, displayName, userAvatarKey, userAvatarVariant, showToast]
-  );
-
-  const handleTypingChange = useCallback(
-    (typing: boolean) => {
-      if (!crewId || !uid) return;
-      void setCrewTypingState(crewId, uid, displayName, typing);
-    },
-    [crewId, uid, displayName]
-  );
-
-  const handleDeleteMessage = useCallback(
-    async (msgId: string) => {
-      if (!crewId || !uid) return;
-      const targetMsg = allMessages.find((m) => m.id === msgId);
-      const isOwn = targetMsg?.senderId === uid;
-      if (!isOwn && !canDeleteMessages) {
-        showToast('Only the sender or a crew admin can delete this message.');
-        return;
-      }
-      try {
-        await deleteCrewChatMessage(crewId, msgId);
-        showToast('Message deleted');
-      } catch (err: unknown) {
-        showToast(err instanceof Error ? err.message : 'Could not delete message.');
-      }
-    },
-    [crewId, uid, allMessages, canDeleteMessages, showToast]
   );
 
   const handleSubmitCaptainApp = useCallback(
@@ -1012,21 +884,12 @@ export function CrewDashboardPage() {
           open={chatOpen}
           crew={crew}
           currentUid={uid}
-          senderName={displayName}
-          senderAvatarKey={userAvatarKey}
-          senderAvatarVariant={userAvatarVariant}
+          currentUserName={displayName}
+          currentUserAvatarKey={userAvatarKey}
+          currentUserAvatarVariant={userAvatarVariant}
           isPlus={isPlus}
           canModerate={canDeleteMessages}
-          messages={allMessages}
-          hasOlder={hasOlder}
-          loadingOlder={loadingOlder}
-          readStates={readStates}
           onClose={() => setChatOpen(false)}
-          onLoadOlder={handleLoadOlder}
-          onSendText={handleSendText}
-          onSendMedia={handleSendMedia}
-          onTypingChange={handleTypingChange}
-          onDeleteMessage={handleDeleteMessage}
           onRequireUpgrade={() => setUpgradeOpen(true)}
           onToast={showToast}
         />
