@@ -14,6 +14,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  isAdminClaim: boolean;
 }
 
 function isChunkLoadFailure(error: unknown): boolean {
@@ -26,10 +27,10 @@ function isChunkLoadFailure(error: unknown): boolean {
 export class DashboardErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, error: null, errorInfo: null };
+    this.state = { hasError: false, error: null, errorInfo: null, isAdminClaim: false };
   }
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return { hasError: true, error, errorInfo: null };
   }
 
@@ -68,6 +69,24 @@ export class DashboardErrorBoundary extends Component<Props, State> {
       // ignore
     }
     this.setState({ errorInfo });
+
+    const currentUser = auth.currentUser;
+    if (currentUser && typeof currentUser.getIdTokenResult === 'function') {
+      void currentUser
+        .getIdTokenResult()
+        .then((res) => {
+          const claims = (res?.claims || {}) as Record<string, unknown>;
+          if (
+            claims.admin === true ||
+            claims.superAdmin === true ||
+            claims.role === 'admin' ||
+            claims.role === 'super_admin'
+          ) {
+            this.setState({ isAdminClaim: true });
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   handleRetry = () => {
@@ -105,7 +124,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
         (currentEmail && currentEmail.toLowerCase() === 'support@boardly.cfd') ||
         (currentEmail && currentEmail.toLowerCase() === 'shsvirtualadmin@gmail.com') ||
         currentUid === 'A5YMRimdHRcmeDWutxtUGt2e4hf2';
-      const showTechDetails = isDebug || Boolean(isSuper);
+      const showTechDetails = isDebug || Boolean(isSuper) || this.state.isAdminClaim;
       const homeUrl = getHomeUrl();
 
       if (!showTechDetails) {
@@ -194,7 +213,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
 
             <div className="p-3.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] overflow-x-auto">
               <p className="text-xs font-mono text-[var(--red)] font-semibold break-words">
-                {this.state.error?.message || 'Unknown runtime error'}
+                Details: {this.state.error?.message || 'Unknown runtime error'}
               </p>
               {this.state.errorInfo?.componentStack && (
                 <pre className="text-[10px] font-mono text-[var(--muted)] mt-2 whitespace-pre-wrap max-h-40 overflow-y-auto">

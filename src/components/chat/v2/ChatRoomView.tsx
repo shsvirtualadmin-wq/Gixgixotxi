@@ -83,10 +83,18 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const { wallet } = useWallet();
 
   const currentUid = user?.uid || '';
+  const safePartner = useMemo<TargetChatUser>(
+    () =>
+      partner && typeof partner === 'object'
+        ? partner
+        : { uid: '', displayName: 'Student' },
+    [partner]
+  );
+  const partnerUid = String(safePartner.uid || '').trim();
   const isOfficialPartner =
-    partner.uid === SUPER_ADMIN_UID ||
-    partner.role === 'admin' ||
-    partner.role === 'super_admin';
+    partnerUid === SUPER_ADMIN_UID ||
+    safePartner.role === 'admin' ||
+    safePartner.role === 'super_admin';
 
   const isPlus = useMemo(() => {
     const plan = String(profile?.plan || '').toLowerCase();
@@ -95,34 +103,39 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   const convId = useMemo(() => {
     if (explicitConvId) return explicitConvId;
-    if (!currentUid || !partner.uid) return '';
-    return getConversationId(currentUid, partner.uid);
-  }, [explicitConvId, currentUid, partner.uid]);
+    if (!currentUid || !partnerUid) return '';
+    return getConversationId(currentUid, partnerUid);
+  }, [explicitConvId, currentUid, partnerUid]);
 
   // Resolve fresh partner metadata from Boardly's profile cache
   const partnerSeeds = useMemo(
-    () => [
-      {
-        uid: partner.uid,
-        displayName: partner.displayName,
-        username: partner.username,
-        avatar: partner.equippedAvatar ?? partner.avatar ?? null,
-        frame: partner.equippedFrame ?? partner.frame ?? null,
-        photoURL: partner.photoURL ?? null,
-        role: partner.role ?? null,
-      },
-    ],
-    [partner]
+    () =>
+      partnerUid
+        ? [
+            {
+              uid: partnerUid,
+              displayName: safePartner.displayName || 'Student',
+              username: safePartner.username || null,
+              avatar: safePartner.equippedAvatar ?? safePartner.avatar ?? null,
+              frame: safePartner.equippedFrame ?? safePartner.frame ?? null,
+              photoURL: safePartner.photoURL ?? null,
+              role: safePartner.role ?? null,
+            },
+          ]
+        : [],
+    [partnerUid, safePartner]
   );
   const resolvedProfiles = useChatUserProfiles(partnerSeeds);
-  const resolvedPartner = resolvedProfiles[partner.uid];
+  const resolvedPartner = partnerUid ? resolvedProfiles?.[partnerUid] : undefined;
 
   const partnerName =
-    resolvedPartner?.displayName ||
-    partner.displayName ||
-    (partner.uid === SUPER_ADMIN_UID ? SUPER_ADMIN_NAME : 'Student');
-  const partnerUsername = resolvedPartner?.username || partner.username || null;
-  const partnerPhotoUrl = resolvedPartner?.photoURL || partner.photoURL || null;
+    String(resolvedPartner?.displayName || safePartner.displayName || '').trim() ||
+    (partnerUid === SUPER_ADMIN_UID ? SUPER_ADMIN_NAME : 'Student');
+  const partnerUsername =
+    (resolvedPartner as (typeof resolvedPartner & { username?: string | null }) | undefined)?.username ||
+    safePartner.username ||
+    null;
+  const partnerPhotoUrl = resolvedPartner?.photoURL || safePartner.photoURL || null;
 
   // Slide-in animation state
   const [entered, setEntered] = useState(false);
@@ -218,8 +231,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   // Chat permission & messages state
   const [permission, setPermission] = useState<ChatPermissionState | null>(() => {
-    if (!currentUid || !partner.uid) return null;
-    return getCachedChatPermission(currentUid, partner.uid);
+    if (!currentUid || !partnerUid) return null;
+    return getCachedChatPermission(currentUid, partnerUid);
   });
   const [permLoading, setPermLoading] = useState(() => !permission);
   const [requestDraft, setRequestDraft] = useState('');
@@ -227,7 +240,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   const [messages, setMessages] = useState<DirectMessage[]>(() => {
     if (!convId) return [];
-    return getCachedConversationMessages(convId) || [];
+    const cached = getCachedConversationMessages(convId);
+    return Array.isArray(cached) ? cached : [];
   });
   const [olderMessages, setOlderMessages] = useState<DirectMessage[]>([]);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
@@ -259,7 +273,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   // Watch partner's lastReadAtMs on conversation doc for live blue read ticks
   useEffect(() => {
-    if (!convId || !partner.uid) return;
+    if (!convId || !partnerUid) return;
     const unsub = onSnapshot(
       doc(db, 'conversations', convId),
       (snap) => {
@@ -269,24 +283,24 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           data.lastReadAtMs && typeof data.lastReadAtMs === 'object'
             ? (data.lastReadAtMs as Record<string, number>)
             : {};
-        const ts = Number(map[partner.uid] || 0);
+        const ts = Number(map[partnerUid] || 0);
         if (ts > 0) setPartnerLastReadMs(ts);
       },
       () => {}
     );
     return () => unsub();
-  }, [convId, partner.uid]);
+  }, [convId, partnerUid]);
 
   // Load real chat permission
   useEffect(() => {
-    if (!currentUid || !partner.uid) return;
+    if (!currentUid || !partnerUid) return;
     let active = true;
-    setPermLoading((prev) => prev && !getCachedChatPermission(currentUid, partner.uid));
+    setPermLoading((prev) => prev && !getCachedChatPermission(currentUid, partnerUid));
 
-    void checkChatPermission(currentUid, partner.uid)
+    void checkChatPermission(currentUid, partnerUid)
       .then((res) => {
         if (!active) return;
-        seedChatPermissionCache(currentUid, partner.uid, res);
+        seedChatPermissionCache(currentUid, partnerUid, res);
         setPermission(res);
         setPermLoading(false);
       })
@@ -298,7 +312,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     return () => {
       active = false;
     };
-  }, [currentUid, partner.uid]);
+  }, [currentUid, partnerUid]);
 
   const markReadNow = useCallback(() => {
     if (!convId || !currentUid) return;
@@ -325,25 +339,32 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   // Ensure conversation doc exists once permitted & clear unread count
   useEffect(() => {
-    if (!currentUid || !partner.uid || !convId) return;
+    if (!currentUid || !partnerUid || !convId) return;
     if (!permission?.canChat && !isOfficialPartner) return;
 
     const myDisplayName =
       profile?.displayName ||
       user?.displayName ||
       (currentUid === SUPER_ADMIN_UID ? SUPER_ADMIN_NAME : 'Student');
+    const walletCosmetics = wallet as (typeof wallet & {
+      equippedAvatar?: string | null;
+      equippedFrame?: string | null;
+    }) | null;
+    const resolvedPartnerFrame = (
+      resolvedPartner as (typeof resolvedPartner & { equippedFrame?: string | null }) | undefined
+    )?.equippedFrame;
     const myAvatar = resolveCosmeticItemId(
-      wallet?.equippedAvatar || profile?.equippedAvatar,
+      walletCosmetics?.equippedAvatar || profile?.equippedAvatar,
       'avatar'
     );
     const myFrame = resolveCosmeticItemId(
-      wallet?.equippedFrame || profile?.equippedFrame,
+      walletCosmetics?.equippedFrame || profile?.equippedFrame,
       'frame'
     );
 
     void getOrCreateConversation(
       currentUid,
-      partner.uid,
+      partnerUid,
       {
         displayName: myDisplayName,
         avatar: myAvatar || null,
@@ -355,15 +376,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         displayName: partnerName,
         avatar:
           resolveCosmeticItemId(
-            resolvedPartner?.equippedAvatar ?? partner.equippedAvatar ?? partner.avatar,
+            resolvedPartner?.equippedAvatar ?? safePartner.equippedAvatar ?? safePartner.avatar,
             'avatar'
           ) || null,
         frame:
           resolveCosmeticItemId(
-            resolvedPartner?.equippedFrame ?? partner.equippedFrame ?? partner.frame,
+            resolvedPartnerFrame ?? safePartner.equippedFrame ?? safePartner.frame,
             'frame'
           ) || null,
-        role: resolvedPartner?.role || partner.role || 'student',
+        role: resolvedPartner?.role || safePartner.role || 'student',
         photoURL: partnerPhotoUrl || null,
       }
     ).catch(() => {});
@@ -371,7 +392,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     markReadNow();
   }, [
     currentUid,
-    partner.uid,
+    partnerUid,
     convId,
     permission?.canChat,
     isOfficialPartner,
@@ -379,20 +400,17 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     profile?.equippedAvatar,
     profile?.equippedFrame,
     profile?.role,
-    wallet?.equippedAvatar,
-    wallet?.equippedFrame,
+    wallet,
     user?.displayName,
     user?.photoURL,
     partnerName,
     partnerPhotoUrl,
-    resolvedPartner?.equippedAvatar,
-    resolvedPartner?.equippedFrame,
-    resolvedPartner?.role,
-    partner.equippedAvatar,
-    partner.avatar,
-    partner.equippedFrame,
-    partner.frame,
-    partner.role,
+    resolvedPartner,
+    safePartner.equippedAvatar,
+    safePartner.avatar,
+    safePartner.equippedFrame,
+    safePartner.frame,
+    safePartner.role,
     markReadNow,
   ]);
 
@@ -406,19 +424,23 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     const unsub = subscribeMessages(
       convId,
       (liveMsgs) => {
+        const safeLive = Array.isArray(liveMsgs)
+          ? liveMsgs.filter((m): m is DirectMessage => Boolean(m && typeof m === 'object' && m.id))
+          : [];
         setMessagesError(null);
-        setMessages(liveMsgs);
-        setHasMoreOlder(liveMsgs.length >= CHAT_MESSAGES_PAGE_SIZE);
+        setMessages(safeLive);
+        setHasMoreOlder(safeLive.length >= CHAT_MESSAGES_PAGE_SIZE);
 
         // Reconcile optimistic placeholders once confirmed by Firestore
         setOptimisticMessages((prev) => {
           if (prev.length === 0) return prev;
           return prev.filter((opt) => {
             if (opt.deliveryStatus === 'failed') return true;
-            const matched = liveMsgs.some(
+            const optText = typeof opt.text === 'string' ? opt.text.trim() : '';
+            const matched = safeLive.some(
               (m) =>
                 m.senderId === opt.senderId &&
-                (m.text.trim() === opt.text.trim() ||
+                ((typeof m.text === 'string' ? m.text.trim() : '') === optText ||
                   (m.media?.url && m.media.url === opt.media?.url)) &&
                 Math.abs(
                   resolveTimestampMs(m.createdAtMs, m.createdAt) - (opt.createdAtMs || 0)
@@ -428,8 +450,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           });
         });
 
-        seedConversationMessagesCache(convId, liveMsgs);
-        if (liveMsgs.some((m) => m.senderId !== currentUid && m.read !== true)) {
+        seedConversationMessagesCache(convId, safeLive);
+        if (safeLive.some((m) => m.senderId !== currentUid && m.read !== true)) {
           markReadNow();
         }
       },
@@ -444,8 +466,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   // Disappearing message sweeper
   const [nowTick, setNowTick] = useState(() => Date.now());
   const hasExpiringMessages = useMemo(
-    () => Object.keys(localMeta.expiresAt).length > 0,
-    [localMeta.expiresAt]
+    () => Object.keys(localMeta?.expiresAt || {}).length > 0,
+    [localMeta?.expiresAt]
   );
   useEffect(() => {
     if (!hasExpiringMessages) return;
@@ -454,6 +476,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   }, [hasExpiringMessages]);
 
   const buildSenderMeta = useCallback(() => {
+    const walletCosmetics = wallet as (typeof wallet & {
+      equippedAvatar?: string | null;
+      equippedFrame?: string | null;
+    }) | null;
     return {
       displayName:
         profile?.displayName ||
@@ -461,12 +487,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         (currentUid === SUPER_ADMIN_UID ? SUPER_ADMIN_NAME : 'Student'),
       avatar:
         resolveCosmeticItemId(
-          wallet?.equippedAvatar || profile?.equippedAvatar,
+          walletCosmetics?.equippedAvatar || profile?.equippedAvatar,
           'avatar'
         ) || null,
       frame:
         resolveCosmeticItemId(
-          wallet?.equippedFrame || profile?.equippedFrame,
+          walletCosmetics?.equippedFrame || profile?.equippedFrame,
           'frame'
         ) || null,
       role: profile?.role || 'student',
@@ -475,7 +501,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   }, [profile, wallet, user, currentUid]);
 
   // Map Firestore messages + local meta into UnifiedChatMessage[]
-  const displayName = settings.nick.trim() || partnerName;
+  const displayName = String(settings?.nick || '').trim() || partnerName || 'Student';
 
   const partnerAvatarSmall = useMemo(
     () => (
@@ -494,50 +520,59 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   );
 
   const unifiedMessages = useMemo<UnifiedChatMessage[]>(() => {
-    const deletedSet = new Set(localMeta.deletedIds);
+    const deletedSet = new Set(Array.isArray(localMeta?.deletedIds) ? localMeta.deletedIds : []);
+    const expiresMap = localMeta?.expiresAt || {};
+    const mediaMap = localMeta?.mediaByMsgId || {};
+    const repliesMap = localMeta?.replies || {};
+    const reactionsMap = localMeta?.reactions || {};
+    const systemNotes = Array.isArray(localMeta?.systemNotes) ? localMeta.systemNotes : [];
     const byId = new Map<string, UnifiedChatMessage>();
 
-    const addMsg = (m: DirectMessage) => {
+    const addMsg = (m: DirectMessage | null | undefined) => {
+      if (!m || typeof m !== 'object' || !m.id) return;
       if (deletedSet.has(m.id)) return;
-      const exp = localMeta.expiresAt[m.id];
+      const exp = expiresMap[m.id];
       if (exp && exp <= nowTick) return;
 
       const createdAtMs = resolveTimestampMs(m.createdAtMs, m.createdAt) || Date.now();
-      const isMe = m.senderId === currentUid;
+      const senderId = String(m.senderId || '');
+      const isMe = Boolean(currentUid) && senderId === currentUid;
 
-      const localAttachment = localMeta.mediaByMsgId[m.id];
+      const localAttachment = mediaMap[m.id];
+      const rawMedia = m.media && typeof m.media === 'object' ? m.media : null;
       const resolvedMedia: ChatMessageMedia | null =
-        m.media ||
-        (localAttachment
+        rawMedia ||
+        (localAttachment && typeof localAttachment === 'object'
           ? {
               kind: localAttachment.kind === 'image' ? 'image' : 'file',
-              url: localAttachment.url,
+              url: String(localAttachment.url || ''),
               name: localAttachment.name,
             }
           : null);
 
-      const localReply = localMeta.replies[m.id];
-      const resolvedReply = m.replyTo
-        ? {
-            id: m.replyTo.id,
-            text: m.replyTo.text,
-            senderName: m.replyTo.senderName,
-            senderIsMe: m.replyTo.senderIsMe,
-          }
-        : localReply
-        ? {
-            id: m.id,
-            text: localReply.text,
-            senderName: localReply.senderIsMe ? 'yourself' : displayName,
-            senderIsMe: localReply.senderIsMe,
-          }
-        : null;
+      const localReply = repliesMap[m.id];
+      const resolvedReply =
+        m.replyTo && typeof m.replyTo === 'object'
+          ? {
+              id: String(m.replyTo.id || m.id),
+              text: String(m.replyTo.text || ''),
+              senderName: m.replyTo.senderName,
+              senderIsMe: Boolean(m.replyTo.senderIsMe),
+            }
+          : localReply && typeof localReply === 'object'
+          ? {
+              id: m.id,
+              text: String(localReply.text || ''),
+              senderName: localReply.senderIsMe ? 'yourself' : displayName,
+              senderIsMe: Boolean(localReply.senderIsMe),
+            }
+          : null;
 
       // Reaction: prefer persisted Firestore reaction, fallback to local
-      let reactionEmoji = localMeta.reactions[m.id] || '';
+      let reactionEmoji = reactionsMap[m.id] || '';
       if (m.reactions && typeof m.reactions === 'object') {
-        const vals = Object.values(m.reactions).filter(Boolean);
-        if (m.reactions[currentUid]) reactionEmoji = m.reactions[currentUid];
+        const vals = Object.values(m.reactions).filter((v): v is string => typeof v === 'string' && v.length > 0);
+        if (m.reactions[currentUid]) reactionEmoji = String(m.reactions[currentUid]);
         else if (vals.length > 0) reactionEmoji = vals[vals.length - 1];
       }
 
@@ -549,12 +584,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           : 'sent';
 
       byId.set(m.id, {
-        id: m.id,
-        senderId: m.senderId,
+        id: String(m.id),
+        senderId,
         senderName: isMe ? 'You' : displayName,
         isMe,
         kind: 'msg',
-        text: m.text || '',
+        text: typeof m.text === 'string' ? m.text : '',
         createdAtMs,
         deliveryStatus: computedDelivery,
         media: resolvedMedia,
@@ -565,19 +600,20 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       });
     };
 
-    olderMessages.forEach(addMsg);
-    messages.forEach(addMsg);
-    optimisticMessages.forEach(addMsg);
+    if (Array.isArray(olderMessages)) olderMessages.forEach(addMsg);
+    if (Array.isArray(messages)) messages.forEach(addMsg);
+    if (Array.isArray(optimisticMessages)) optimisticMessages.forEach(addMsg);
 
-    for (const note of localMeta.systemNotes) {
+    for (const note of systemNotes) {
+      if (!note || !note.id) continue;
       byId.set(note.id, {
         id: note.id,
         senderId: 'system',
         senderName: 'System',
         isMe: false,
         kind: 'sys',
-        text: note.text,
-        createdAtMs: note.createdAtMs,
+        text: String(note.text || ''),
+        createdAtMs: Number(note.createdAtMs || Date.now()),
       });
     }
 
@@ -586,12 +622,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     olderMessages,
     messages,
     optimisticMessages,
-    localMeta.deletedIds,
-    localMeta.expiresAt,
-    localMeta.mediaByMsgId,
-    localMeta.replies,
-    localMeta.reactions,
-    localMeta.systemNotes,
+    localMeta,
     nowTick,
     currentUid,
     displayName,
@@ -604,8 +635,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     const imgs: LocalMediaItem[] = [];
     const files: LocalMediaItem[] = [];
     const seen = new Set<string>();
+    const combined = [
+      ...(Array.isArray(messages) ? messages : []),
+      ...(Array.isArray(olderMessages) ? olderMessages : []),
+    ];
 
-    for (const m of [...messages, ...olderMessages]) {
+    for (const m of combined) {
+      if (!m || typeof m !== 'object' || !m.id) continue;
       if (m.media?.kind === 'image' && m.media.url) {
         seen.add(m.id);
         imgs.push({
@@ -627,10 +663,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       }
     }
 
-    Object.values(localMeta.mediaByMsgId)
-      .sort((a, b) => b.createdAtMs - a.createdAtMs)
+    Object.values(localMeta?.mediaByMsgId || {})
+      .sort((a, b) => Number(b?.createdAtMs || 0) - Number(a?.createdAtMs || 0))
       .forEach((item) => {
-        if (seen.has(item.id)) return;
+        if (!item || !item.id || seen.has(item.id)) return;
         if (item.kind === 'image') imgs.push(item);
         else files.push(item);
       });
@@ -638,7 +674,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     imgs.sort((a, b) => b.createdAtMs - a.createdAtMs);
     files.sort((a, b) => b.createdAtMs - a.createdAtMs);
     return { sharedImages: imgs, sharedFiles: files };
-  }, [messages, olderMessages, localMeta.mediaByMsgId]);
+  }, [messages, olderMessages, localMeta?.mediaByMsgId]);
 
   // Sync in-chat search highlight count & active match scrolling
   useEffect(() => {
@@ -693,7 +729,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     ) => {
       const clean = rawText.trim();
       const hasMedia = Boolean(opts?.media);
-      if ((!clean && !hasMedia) || !currentUid || !convId) return;
+      if ((!clean && !hasMedia) || !currentUid || !convId || !partnerUid) return;
       if (settings.blocked) {
         showToast('Unblock this account to send messages');
         return;
@@ -706,7 +742,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         id: tempId,
         conversationId: convId,
         senderId: currentUid,
-        recipientId: partner.uid,
+        recipientId: partnerUid,
         senderName: buildSenderMeta().displayName,
         text: clean,
         media: opts?.media || null,
@@ -729,7 +765,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         const realId = await sendMessage(
           convId,
           currentUid,
-          partner.uid,
+          partnerUid,
           clean,
           buildSenderMeta(),
           {
@@ -760,7 +796,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     [
       currentUid,
       convId,
-      partner.uid,
+      partnerUid,
       settings.blocked,
       settings.disappearingMs,
       buildSenderMeta,
@@ -917,32 +953,33 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   // Real profile navigation
   const openRealProfile = useCallback(() => {
+    if (!partnerUid) return;
     setInfoOpen(false);
     setActiveSheet(null);
     if (onNavigateProfile) onNavigateProfile();
-    navigate(`/profile/${encodeURIComponent(partner.uid)}`);
-  }, [navigate, partner.uid, onNavigateProfile]);
+    navigate(`/profile/${encodeURIComponent(partnerUid)}`);
+  }, [navigate, partnerUid, onNavigateProfile]);
 
   // Real Firestore chat request actions when chat is gated
   const handleSendChatRequest = async () => {
-    if (requestBusy || !currentUid) return;
+    if (requestBusy || !currentUid || !partnerUid) return;
     setRequestBusy(true);
     try {
       await sendChatRequest(
         currentUid,
-        partner.uid,
+        partnerUid,
         buildSenderMeta(),
         {
           displayName: partnerName,
-          avatar: partner.equippedAvatar ?? partner.avatar ?? null,
-          frame: partner.equippedFrame ?? partner.frame ?? null,
-          role: partner.role || 'student',
+          avatar: safePartner.equippedAvatar ?? safePartner.avatar ?? null,
+          frame: safePartner.equippedFrame ?? safePartner.frame ?? null,
+          role: safePartner.role || 'student',
         },
         requestDraft.trim() || 'Hi! Can we connect on Boardly?'
       );
       setRequestDraft('');
-      const refreshed = await checkChatPermission(currentUid, partner.uid);
-      seedChatPermissionCache(currentUid, partner.uid, refreshed);
+      const refreshed = await checkChatPermission(currentUid, partnerUid);
+      seedChatPermissionCache(currentUid, partnerUid, refreshed);
       setPermission(refreshed);
       onPermissionChange?.();
       showToast('Chat request sent');
@@ -955,12 +992,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   const handleRespondIncomingRequest = async (decision: 'accepted' | 'declined') => {
     const incoming = permission?.incomingRequest;
-    if (!incoming || requestBusy || !currentUid) return;
+    if (!incoming || requestBusy || !currentUid || !partnerUid) return;
     setRequestBusy(true);
     try {
       await respondToChatRequest(incoming.id, currentUid, decision, buildSenderMeta());
-      const refreshed = await checkChatPermission(currentUid, partner.uid);
-      seedChatPermissionCache(currentUid, partner.uid, refreshed);
+      const refreshed = await checkChatPermission(currentUid, partnerUid);
+      seedChatPermissionCache(currentUid, partnerUid, refreshed);
       setPermission(refreshed);
       onPermissionChange?.();
       showToast(decision === 'accepted' ? 'Request accepted' : 'Request declined');
@@ -972,12 +1009,12 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   };
 
   const handleReportSubmit = async (reason: string) => {
-    if (!currentUid) return;
+    if (!currentUid || !partnerUid) return;
     try {
       await addDoc(collection(db, 'reports'), {
         type: 'chat_report',
         reporterUid: currentUid,
-        reportedUid: partner.uid,
+        reportedUid: partnerUid,
         reportedName: partnerName,
         conversationId: convId,
         reason,
@@ -1071,7 +1108,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     ? `@${partnerUsername.replace(/^@/, '')}`
     : 'Boardly student';
 
-  const isCharcoalTheme = settings.themeColor.toLowerCase() === '#2d2d2b';
+  const isCharcoalTheme = String(settings?.themeColor || '#d71921').toLowerCase() === '#2d2d2b';
 
   const headerAvatar = (
     <span
@@ -1320,7 +1357,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       <ChatInfoView
         isOpen={infoOpen}
         onClose={() => setInfoOpen(false)}
-        partnerUid={partner.uid}
+        partnerUid={partnerUid}
         partnerName={partnerName}
         partnerUsername={partnerUsername}
         partnerPhotoUrl={partnerPhotoUrl}
@@ -1343,7 +1380,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       <ChatSheets
         activeSheet={activeSheet}
         onClose={() => setActiveSheet(null)}
-        partnerUid={partner.uid}
+        partnerUid={partnerUid}
         partnerDisplayName={partnerName}
         settings={settings}
         onUpdateSettings={patchSettings}
@@ -1374,7 +1411,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
       <GifStudioSheet
         open={gifStudioOpen}
-        uid={myUid}
+        uid={currentUid}
         onClose={() => setGifStudioOpen(false)}
         isPlus={isPlus}
         initialTab={gifStudioTab}

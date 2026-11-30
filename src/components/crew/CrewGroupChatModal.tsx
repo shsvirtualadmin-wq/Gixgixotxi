@@ -71,6 +71,19 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
   const [nowTick, setNowTick] = useState(() => Date.now());
   const typingTimerRef = useRef<number | null>(null);
 
+  // Hide global bottom navigation bar while Crew chat is open (matches DM ChatRoomView)
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return;
+    document.body.setAttribute('data-chat-open', 'true');
+    document.body.setAttribute('data-fullscreen-modal-open', 'true');
+    window.dispatchEvent(new Event('boardly:modal-change'));
+    return () => {
+      document.body.removeAttribute('data-chat-open');
+      document.body.removeAttribute('data-fullscreen-modal-open');
+      window.dispatchEvent(new Event('boardly:modal-change'));
+    };
+  }, [open]);
+
   // Periodic tick to keep online / typing windows accurate
   useEffect(() => {
     if (!open) return;

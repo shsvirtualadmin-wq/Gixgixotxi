@@ -6,6 +6,7 @@ import {
 } from '@/services/chatService';
 import { MessagesHomeView } from './v2/MessagesHomeView';
 import { ChatRoomView } from './v2/ChatRoomView';
+import { ChatErrorBoundary } from './v2/ChatErrorBoundary';
 import { resolveTimestampMs } from './v2/chatSettingsStore';
 
 export interface TargetChatUser {
@@ -133,13 +134,20 @@ export const FullScreenConversationView: React.FC<FullScreenConversationViewProp
   onNavigateProfile,
 }) => {
   return (
-    <ChatRoomView
-      partner={partner}
-      conversationId={conversationId}
+    <ChatErrorBoundary
+      chatLabel={partner?.displayName || 'this chat'}
+      backLabel="Back to chats"
       onBack={onBack}
-      onPermissionChange={onPermissionChange}
-      onNavigateProfile={onNavigateProfile}
-    />
+      resetKey={conversationId || partner?.uid || 'dm'}
+    >
+      <ChatRoomView
+        partner={partner}
+        conversationId={conversationId}
+        onBack={onBack}
+        onPermissionChange={onPermissionChange}
+        onNavigateProfile={onNavigateProfile}
+      />
+    </ChatErrorBoundary>
   );
 };
 
@@ -177,12 +185,19 @@ export const DirectMessageModal: React.FC<DirectMessageModalProps> = ({
 
   if (resolvedTarget) {
     return (
-      <ChatRoomView
-        partner={resolvedTarget}
+      <ChatErrorBoundary
+        chatLabel={resolvedTarget?.displayName || 'this chat'}
+        backLabel="Back to chats"
         onBack={onClose}
-        onPermissionChange={onPermissionChange}
-        onNavigateProfile={onClose}
-      />
+        resetKey={resolvedTarget?.uid || 'dm-modal'}
+      >
+        <ChatRoomView
+          partner={resolvedTarget}
+          onBack={onClose}
+          onPermissionChange={onPermissionChange}
+          onNavigateProfile={onClose}
+        />
+      </ChatErrorBoundary>
     );
   }
 

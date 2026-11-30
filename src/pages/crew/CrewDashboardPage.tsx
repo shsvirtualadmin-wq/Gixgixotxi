@@ -50,6 +50,7 @@ import { MyCrewTab } from '@/components/crew/MyCrewTab';
 import { CrewChatsTab } from '@/components/crew/CrewChatsTab';
 import { FindCrewTab } from '@/components/crew/FindCrewTab';
 import { CrewGroupChatModal } from '@/components/crew/CrewGroupChatModal';
+import { ChatErrorBoundary } from '@/components/chat/v2/ChatErrorBoundary';
 import { CreateCrewSheet } from '@/components/crew/CreateCrewSheet';
 import { NakamaCaptainSheet } from '@/components/crew/NakamaCaptainSheet';
 import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
@@ -880,19 +881,26 @@ export function CrewDashboardPage() {
 
       {/* Full-screen Crew Group Chat Overlay (Unified with Boardly Messages DM) */}
       {crew && uid && (
-        <CrewGroupChatModal
-          open={chatOpen}
-          crew={crew}
-          currentUid={uid}
-          currentUserName={displayName}
-          currentUserAvatarKey={userAvatarKey}
-          currentUserAvatarVariant={userAvatarVariant}
-          isPlus={isPlus}
-          canModerate={canDeleteMessages}
-          onClose={() => setChatOpen(false)}
-          onRequireUpgrade={() => setUpgradeOpen(true)}
-          onToast={showToast}
-        />
+        <ChatErrorBoundary
+          chatLabel={crew.name || 'crew chat'}
+          backLabel="Back to crew"
+          onBack={() => setChatOpen(false)}
+          resetKey={`${crew.id}:${chatOpen ? 'open' : 'closed'}`}
+        >
+          <CrewGroupChatModal
+            open={chatOpen}
+            crew={crew}
+            currentUid={uid}
+            currentUserName={displayName}
+            currentUserAvatarKey={userAvatarKey}
+            currentUserAvatarVariant={userAvatarVariant}
+            isPlus={isPlus}
+            canModerate={canDeleteMessages}
+            onClose={() => setChatOpen(false)}
+            onRequireUpgrade={() => setUpgradeOpen(true)}
+            onToast={showToast}
+          />
+        </ChatErrorBoundary>
       )}
 
       {/* Create Crew Sheet */}
@@ -1012,10 +1020,12 @@ export function CrewDashboardPage() {
           )
         : null}
 
-      {/* Toast feedback */}
-      <div className={`crw-toast ${toastMsg ? 'on' : ''}`} role="status" aria-live="polite">
-        {toastMsg || ''}
-      </div>
+      {/* Toast feedback — only mount when non-empty to prevent stray black pill */}
+      {toastMsg && toastMsg.trim() ? (
+        <div className="crw-toast on" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -17,7 +17,6 @@ import {
   Menu,
   Compass,
   Sparkles,
-  ChevronUp,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -60,7 +59,6 @@ const INTERACTIVE_TAB_IDS: InteractiveTabId[] = [
 const SWIPE_IGNORE_SELECTOR = [
   '.sdn-dock',
   '[data-bottom-nav-container="true"]',
-  '.sdn-rev',
   'input',
   'textarea',
   'select',
@@ -101,12 +99,14 @@ function isLowEndHardware(): boolean {
   return mem <= 4 || cores <= 4;
 }
 
-function isNavHiddenByScroll(): boolean {
-  if (typeof document === 'undefined') return false;
-  return (
-    document.documentElement.getAttribute('data-chrome-hidden') === 'true' ||
-    document.body.classList.contains('nh')
-  );
+function isEditableElement(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT') {
+    const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+    return !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'range', 'color'].includes(type);
+  }
+  return tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
 function shouldIgnoreHorizontalGestureTarget(target: EventTarget | null): boolean {
@@ -281,13 +281,60 @@ function DashboardBottomNavComponent() {
     /^\/(dashboard\/)?profile(\/|$)/.test(location.pathname) ||
     /^\/u\/[^/]+/.test(location.pathname);
 
+  // Hide bottom bar when the mobile soft keyboard is open
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    let maxHeight = window.innerHeight || 0;
+
+    const evaluateKeyboard = () => {
+      const vv = window.visualViewport;
+      const layoutH = window.innerHeight || maxHeight;
+      if (layoutH > maxHeight) maxHeight = layoutH;
+      const activeIsEditable = isEditableElement(document.activeElement);
+      if (!activeIsEditable) {
+        setIsKeyboardOpen(false);
+        return;
+      }
+      if (vv && vv.height > 0) {
+        const baseline = Math.max(layoutH, maxHeight);
+        setIsKeyboardOpen(baseline - vv.height > 120);
+      } else {
+        setIsKeyboardOpen(false);
+      }
+    };
+
+    const handleFocusIn = () => {
+      evaluateKeyboard();
+      window.setTimeout(evaluateKeyboard, 180);
+    };
+    const handleFocusOut = () => {
+      window.setTimeout(evaluateKeyboard, 120);
+    };
+
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', evaluateKeyboard);
+    window.addEventListener('resize', evaluateKeyboard);
+    document.addEventListener('focusin', handleFocusIn, true);
+    document.addEventListener('focusout', handleFocusOut, true);
+
+    return () => {
+      vv?.removeEventListener('resize', evaluateKeyboard);
+      window.removeEventListener('resize', evaluateKeyboard);
+      document.removeEventListener('focusin', handleFocusIn, true);
+      document.removeEventListener('focusout', handleFocusOut, true);
+    };
+  }, []);
+
   const shouldHideBottomNav =
     isSettingsScreen ||
     isAiScreen ||
     isInsideChatScreen ||
     isProfileModalOpen ||
     isExternalModalOpen ||
-    isMenuOpen;
+    isMenuOpen ||
+    isKeyboardOpen;
 
   // Keep authenticated users inside /dashboard/* routes so DashboardShell stays mounted and KeepAlive tabs swap in 0ms
   const crewLink = isAuthenticated ? '/dashboard/crew' : '/crew';
@@ -634,35 +681,12 @@ function DashboardBottomNavComponent() {
     }
   }, [unreadMessagesCount]);
 
-  // Cancel any active drag cleanly if the bar hides on scroll (data-chrome-hidden or body.nh) or via modal
+  // Cancel any active drag cleanly if the bar hides via modal, open chat, or keyboard
   useEffect(() => {
     if (shouldHideBottomNav) {
       cancelAllDragState();
     }
   }, [shouldHideBottomNav, cancelAllDragState]);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const handleScrollHideMutation = () => {
-      if (isNavHiddenByScroll()) {
-        cancelAllDragState();
-      }
-    };
-    const rootObserver = new MutationObserver(handleScrollHideMutation);
-    rootObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-chrome-hidden'],
-    });
-    const bodyObserver = new MutationObserver(handleScrollHideMutation);
-    bodyObserver.observe(document.body, {
-      attributes: true,
-      attributeFilter: ['class'],
-    });
-    return () => {
-      rootObserver.disconnect();
-      bodyObserver.disconnect();
-    };
-  }, [cancelAllDragState]);
 
   // Initial mount, visibility restore, RTL/language change, and resize placement
   const prevPlacedTabRef = useRef<InteractiveTabId | null>(activeInteractiveTabId);
@@ -948,7 +972,6 @@ function DashboardBottomNavComponent() {
     const canSwipeOrWheel = (): boolean => {
       if (shouldHideRef.current) return false;
       if (isProfileScreenRef.current) return false;
-      if (isNavHiddenByScroll()) return false;
       if (pointerDragRef.current) return false;
       return true;
     };
@@ -1123,13 +1146,6 @@ function DashboardBottomNavComponent() {
     }
   };
 
-  const handleRevealNav = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    document.documentElement.removeAttribute('data-chrome-hidden');
-    document.body.classList.remove('nh');
-  }, []);
-
   const stopEventPropagation = (e: React.SyntheticEvent) => {
     e.stopPropagation();
   };
@@ -1138,17 +1154,15 @@ function DashboardBottomNavComponent() {
   const formattedBadge = renderedUnread > 99 ? '99+' : String(renderedUnread);
 
   const navBarElement = (
-    <>
-      <div
-        data-bottom-nav-wrapper="true"
-        data-scroll-hide-bottom="true"
-        aria-hidden={shouldHideBottomNav}
-        hidden={shouldHideBottomNav}
-        style={shouldHideBottomNav ? { display: 'none' } : undefined}
-        className={`sdn-dock-wrap pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none ${
-          shouldHideBottomNav ? 'invisible hidden' : ''
-        }`}
-      >
+    <div
+      data-bottom-nav-wrapper="true"
+      aria-hidden={shouldHideBottomNav}
+      hidden={shouldHideBottomNav}
+      style={shouldHideBottomNav ? { display: 'none' } : undefined}
+      className={`sdn-dock-wrap ${lowEndDevice || isSmoothMode ? 'low-fx' : ''} ${
+        shouldHideBottomNav ? 'invisible hidden' : ''
+      }`}
+    >
         <nav
           ref={dockRef}
           data-bottom-nav-container="true"
@@ -1260,22 +1274,8 @@ function DashboardBottomNavComponent() {
 
           {/* Floating label tooltip bubble */}
           <em ref={tipRef} className="sdn-tip" aria-hidden="true" />
-        </nav>
-      </div>
-
-      {/* Round reveal button that brings the bar back when hidden on scroll */}
-      {!shouldHideBottomNav && (
-        <button
-          type="button"
-          className="sdn-rev rev"
-          aria-label="Show navigation"
-          title="Show navigation"
-          onClick={handleRevealNav}
-        >
-          <ChevronUp size={22} strokeWidth={2} />
-        </button>
-      )}
-    </>
+      </nav>
+    </div>
   );
 
   return typeof document !== 'undefined'

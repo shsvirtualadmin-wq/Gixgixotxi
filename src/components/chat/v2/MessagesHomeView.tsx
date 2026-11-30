@@ -17,6 +17,7 @@ import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
 import { ChatIcon } from './ChatIcons';
 import { ChatRoomView } from './ChatRoomView';
+import { ChatErrorBoundary } from './ChatErrorBoundary';
 import type { GroupContactCandidate } from './ChatSheets';
 import {
   formatListTimestamp,
@@ -724,21 +725,30 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         </div>
       </div>
 
-      {/* Toast */}
-      <div className={`msg-toast${toastOn ? ' on' : ''}`} role="status">
-        {toastMsg}
-      </div>
+      {/* Toast — only render when there is an active non-empty message */}
+      {toastOn && toastMsg.trim() ? (
+        <div className="msg-toast on" role="status" aria-live="polite">
+          {toastMsg}
+        </div>
+      ) : null}
 
-      {/* Full-Screen Slide-In Chat Room */}
+      {/* Full-Screen Slide-In Chat Room (isolated in its own ChatErrorBoundary) */}
       {activePartner && (
-        <ChatRoomView
-          partner={activePartner}
-          conversationId={activeConvId}
+        <ChatErrorBoundary
+          chatLabel={activePartner.displayName || 'this chat'}
+          backLabel="Back to chats"
           onBack={handleCloseChatRoom}
-          onPermissionChange={onPermissionChange}
-          groupCandidates={groupCandidates}
-          onNavigateProfile={onCloseModal}
-        />
+          resetKey={activeConvId || activePartner.uid}
+        >
+          <ChatRoomView
+            partner={activePartner}
+            conversationId={activeConvId}
+            onBack={handleCloseChatRoom}
+            onPermissionChange={onPermissionChange}
+            groupCandidates={groupCandidates}
+            onNavigateProfile={onCloseModal}
+          />
+        </ChatErrorBoundary>
       )}
     </div>
   );

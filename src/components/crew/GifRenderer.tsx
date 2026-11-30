@@ -116,20 +116,27 @@ interface GifRendererProps {
 export const GifRenderer: React.FC<GifRendererProps> = ({ gif, preview }) => {
   const reducedMotion = usePrefersReducedMotion();
   const [frameIdx, setFrameIdx] = useState(0);
+  const drawFrames =
+    gif && gif.kind === 'draw' && Array.isArray(gif.frames)
+      ? gif.frames.filter((f): f is string => typeof f === 'string' && f.length > 0)
+      : [];
 
   useEffect(() => {
-    if (gif.kind !== 'draw' || reducedMotion || gif.frames.length < 2) {
+    if (!gif || gif.kind !== 'draw' || reducedMotion || drawFrames.length < 2) {
       setFrameIdx(0);
       return;
     }
     const delay = Math.max(80, Math.min(1000, Number(gif.delayMs || 220)));
     const id = window.setInterval(() => {
-      setFrameIdx((prev) => (prev + 1) % gif.frames.length);
+      setFrameIdx((prev) => (prev + 1) % drawFrames.length);
     }, delay);
     return () => window.clearInterval(id);
-  }, [gif, reducedMotion]);
+  }, [gif, reducedMotion, drawFrames.length]);
+
+  if (!gif || typeof gif !== 'object') return null;
 
   if (gif.kind === 'file') {
+    if (!gif.url) return null;
     return (
       <img
         className="crw-gi"
@@ -141,7 +148,8 @@ export const GifRenderer: React.FC<GifRendererProps> = ({ gif, preview }) => {
   }
 
   if (gif.kind === 'draw') {
-    const src = gif.frames[reducedMotion ? 0 : frameIdx % gif.frames.length] || gif.frames[0];
+    if (drawFrames.length === 0) return null;
+    const src = drawFrames[reducedMotion ? 0 : frameIdx % drawFrames.length] || drawFrames[0];
     return (
       <div className="crw-gi" style={{ background: '#ffffff', overflow: 'hidden' }}>
         <img

@@ -210,15 +210,26 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
   }, []);
 
+  // Defensive filter so a malformed message object can never crash the thread
+  const safeMessages = useMemo(
+    () =>
+      Array.isArray(messages)
+        ? messages.filter(
+            (m): m is UnifiedChatMessage => Boolean(m && typeof m === 'object' && m.id)
+          )
+        : [],
+    [messages]
+  );
+
   useEffect(() => {
     if (!open) return;
-    if (prevLenRef.current === 0 && messages.length > 0) {
+    if (prevLenRef.current === 0 && safeMessages.length > 0) {
       requestAnimationFrame(() => scrollToBottom(false));
-    } else if (messages.length > prevLenRef.current && isNearBottom()) {
+    } else if (safeMessages.length > prevLenRef.current && isNearBottom()) {
       requestAnimationFrame(() => scrollToBottom(true));
     }
-    prevLenRef.current = messages.length;
-  }, [open, messages.length, isNearBottom, scrollToBottom]);
+    prevLenRef.current = safeMessages.length;
+  }, [open, safeMessages.length, isNearBottom, scrollToBottom]);
 
   useEffect(() => {
     if (!open) {
@@ -244,17 +255,18 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
       label: string;
       items: UnifiedChatMessage[];
     }> = [];
-    for (const msg of messages) {
-      const key = getDayKey(msg.createdAtMs);
+    for (const msg of safeMessages) {
+      const ts = Number(msg.createdAtMs || Date.now());
+      const key = getDayKey(ts);
       let sec = sections[sections.length - 1];
       if (!sec || sec.dayKey !== key) {
-        sec = { dayKey: key, label: formatDayPillLabel(msg.createdAtMs), items: [] };
+        sec = { dayKey: key, label: formatDayPillLabel(ts), items: [] };
         sections.push(sec);
       }
       sec.items.push(msg);
     }
     return sections;
-  }, [messages]);
+  }, [safeMessages]);
 
   const handleSendDraft = useCallback(() => {
     const clean = draft.trim();
@@ -466,7 +478,7 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
             </button>
           ) : null}
 
-          {messages.length === 0 ? (
+          {safeMessages.length === 0 ? (
             <div className="msg-empty-thread">{emptyMessage}</div>
           ) : (
             daySections.map((section) => (
@@ -646,9 +658,20 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                             </div>
                           ) : null}
                           {(() => {
+                            const safeText = typeof entry.text === 'string' ? entry.text : '';
                             const bubbleText = isImage
-                              ? getCleanMediaBubbleCaption(entry.text, 'image')
-                              : entry.text;
+                              ? getCleanMediaBubbleCaption(safeText, 'image')
+                              : safeText ||
+                                (entry.media?.kind === 'voice'
+                                  ? `🎤 Voice message${entry.media.label ? ` · ${entry.media.label}` : ''}`
+                                  : entry.media?.kind === 'sticker'
+                                  ? '🏷 Sticker'
+                                  : entry.media?.kind === 'gif'
+                                  ? '🎞 GIF'
+                                  : '');
+                            if (!bubbleText && !isImage && !isFile) {
+                              return <span className="opacity-60">Message unavailable</span>;
+                            }
                             if (!bubbleText) return null;
                             return (
                               <ChatMathText
@@ -953,10 +976,10 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
         </div>
       ))}
 
-      {/* Toast */}
-      {toastMsg !== undefined ? (
-        <div className={`msg-toast${toastMsg ? ' on' : ''}`} role="status">
-          {toastMsg || ''}
+      {/* Toast — only mounted when non-empty so no stray pill can ever appear */}
+      {toastMsg && toastMsg.trim() ? (
+        <div className="msg-toast on" role="status" aria-live="polite">
+          {toastMsg}
         </div>
       ) : null}
 

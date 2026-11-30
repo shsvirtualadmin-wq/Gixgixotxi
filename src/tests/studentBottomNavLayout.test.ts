@@ -35,8 +35,8 @@ assert.match(
 );
 assert.match(
   indexCss,
-  /\.sdn-dock-wrap\s*\{[\s\S]*?width:\s*fit-content[\s\S]*?background:\s*transparent\s*!important[\s\S]*?pointer-events:\s*none/,
-  'src/index.css must keep .sdn-dock-wrap fit-content, transparent, and pointer-events: none'
+  /\.sdn-dock-wrap\s*\{[\s\S]*?position:\s*fixed[\s\S]*?left:\s*0[\s\S]*?right:\s*0[\s\S]*?bottom:\s*0[\s\S]*?width:\s*100%[\s\S]*?env\(safe-area-inset-bottom/,
+  'src/index.css must dock .sdn-dock-wrap full-width at bottom: 0 with safe-area-inset-bottom padding'
 );
 assert.match(
   indexCss,
@@ -107,8 +107,13 @@ assert.doesNotMatch(
 const bottomNavSource = readSource('src/components/dashboard/DashboardBottomNav.tsx');
 assert.match(
   bottomNavSource,
-  /sdn-dock-wrap[\s\S]*?pointer-events-none/,
-  'DashboardBottomNav must wrap the pill in a pointer-events-none .sdn-dock-wrap'
+  /className=\{`sdn-dock-wrap/,
+  'DashboardBottomNav must render the docked .sdn-dock-wrap bar'
+);
+assert.doesNotMatch(
+  bottomNavSource,
+  /data-scroll-hide-bottom="true"|sdn-rev/,
+  'DashboardBottomNav must NOT auto-hide on scroll or render a floating reveal button'
 );
 
 // 3. Key student scroll integrations use the shared scrollContainer helper

@@ -7411,42 +7411,43 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
    ========================================================================== */
 
 :root {
-  /* Safe clearance above the floating bottom pill */
-  --sdn-dock-safe-area: calc(92px + env(safe-area-inset-bottom, 0px));
-  --sdn-page-pb: calc(144px + env(safe-area-inset-bottom, 0px));
+  /* Safe clearance above the fixed docked bottom bar (bar height ~60px + safe area) */
+  --sdn-dock-h: 60px;
+  --sdn-dock-safe-area: calc(var(--sdn-dock-h) + env(safe-area-inset-bottom, 0px));
+  --sdn-page-pb: calc(var(--sdn-dock-h) + 32px + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 900px) and (max-width: 1023.98px) {
   :root {
-    --sdn-dock-safe-area: calc(92px + env(safe-area-inset-bottom, 0px));
+    --sdn-dock-safe-area: calc(var(--sdn-dock-h) + env(safe-area-inset-bottom, 0px));
   }
 }
 
 @media (min-width: 1024px) {
   :root {
-    --sdn-dock-safe-area: calc(92px + env(safe-area-inset-bottom, 0px));
-    --sdn-page-pb: calc(144px + env(safe-area-inset-bottom, 0px));
+    --sdn-dock-safe-area: calc(var(--sdn-dock-h) + env(safe-area-inset-bottom, 0px));
+    --sdn-page-pb: calc(var(--sdn-dock-h) + 36px + env(safe-area-inset-bottom, 0px));
   }
 }
 
-/* Explicit scroll clearance helper so last cards & CTAs never sit under the floating dock */
+/* Explicit scroll clearance so last cards, lists & buttons are always fully visible above the docked bar */
 .dashboard-main-scroll {
   padding-bottom: var(--sdn-page-pb) !important;
 }
 
-/* Docked student scroll viewport: full-height content scrolls freely behind the floating pill */
+/* Docked student scroll viewport */
 .student-scroll-viewport {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
   scroll-padding-bottom: var(--sdn-page-pb);
 }
 
-/* Reserve full floating bottom pill clearance inside .student-scroll-viewport (no solid tray bar) */
+/* Reserve full docked bottom bar clearance inside .student-scroll-viewport */
 .student-scroll-viewport .dashboard-main-scroll {
   padding-bottom: var(--sdn-page-pb) !important;
 }
 
-/* Legacy safe-area tray disabled so no solid rectangular bar ever appears behind the floating pill */
+/* Legacy safe-area tray disabled (the docked .sdn-dock-wrap itself handles safe-area padding) */
 .student-bottom-nav-tray,
 .student-bottom-nav-tray--rewards {
   display: none !important;
@@ -7457,32 +7458,37 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   box-shadow: none !important;
 }
 
-/* Centered, fit-content transparent wrapper around the floating bottom pill (never full width) */
+/* Fixed docked bottom navigation bar — flush to bottom, full width, no floating gap, no scroll auto-hide */
 .sdn-dock-wrap {
   position: fixed;
-  left: 50%;
-  right: auto;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  transform: translate3d(-50%, 0, 0);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: 100%;
+  transform: none;
   z-index: 1000;
 
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: fit-content;
-  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 4px 8px calc(4px + env(safe-area-inset-bottom, 0px));
 
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  border: none !important;
-  border-top: none !important;
-  box-shadow: none !important;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  backdrop-filter: blur(14px) saturate(1.35);
+  border-top: 1px solid var(--border);
+  box-shadow: none;
+  pointer-events: auto;
+  overflow: visible;
+}
+
+.sdn-dock-wrap.low-fx,
+:is(html.smooth-mode, html[data-smooth-mode="true"]) .sdn-dock-wrap {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  pointer-events: none;
-  overflow: visible;
-  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+  background: var(--card);
 }
 
 .sdn-dock-wrap::before,
@@ -7494,18 +7500,12 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
 body[data-modal-open="true"] .sdn-dock-wrap,
 body[data-chat-open="true"] .sdn-dock-wrap,
 body.modal-open .sdn-dock-wrap {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transform: translate3d(-50%, 24px, 0) !important;
-}
-
-body.nh .sdn-dock-wrap {
-  transform: translate3d(-50%, calc(100% + 40px), 0) !important;
+  display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
-/* Floating frosted-glass bottom nav pill */
+/* Centered tab row inside the docked bar (keeps exact icons + red active circle) */
 .sdn-dock {
   --s: 1;
   --gs: 1;
@@ -7517,38 +7517,26 @@ body.nh .sdn-dock-wrap {
   z-index: 1;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
-  padding: 6px;
+  padding: 4px 6px;
   border-radius: 999px;
   box-sizing: border-box;
+  max-width: 100%;
 
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5);
-  backdrop-filter: blur(16px) saturate(1.5);
-  border: 1px solid var(--border);
-  box-shadow: 0 18px 36px -16px rgba(0, 0, 0, 0.45);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: none;
+  box-shadow: none;
 
-  transform: scale(var(--s, 1));
-  transform-origin: 50% 100%;
-  touch-action: none;
+  transform: none;
+  touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: auto;
   overflow: visible;
-
-  transition:
-    transform 0.45s cubic-bezier(0.3, 1.5, 0.4, 1),
-    opacity 0.25s,
-    box-shadow 0.3s,
-    background 0.3s;
-  animation: sdn-navin 0.8s cubic-bezier(0.3, 1.3, 0.4, 1) backwards;
-}
-
-@keyframes sdn-navin {
-  from {
-    transform: translateY(150px) scale(0.85);
-    opacity: 0;
-  }
+  animation: none;
 }
 
 body[data-modal-open="true"] .sdn-dock,
@@ -7558,22 +7546,17 @@ body.modal-open .sdn-dock {
   pointer-events: none !important;
 }
 
-/* Drag / swipe iOS-style pill grow */
+/* Drag / swipe active state (subtle indicator grow, bar stays docked) */
 .sdn-dock.drag {
-  --s: 1.16;
-  --gs: 1.34;
-  background: color-mix(in srgb, var(--card) 68%, transparent);
-  box-shadow:
-    0 28px 52px -16px rgba(0, 0, 0, 0.55),
-    0 0 0 1px color-mix(in srgb, var(--nav-active-bg) 35%, transparent);
+  --gs: 1.14;
 }
 
-/* Low-memory devices or Smooth Mode: drop backdrop blur and use opaque card color */
+/* Low-memory devices or Smooth Mode */
 .sdn-dock.low-fx,
 :is(html.smooth-mode, html[data-smooth-mode="true"]) .sdn-dock {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background: var(--card);
+  background: transparent;
 }
 
 /* Round 42px tab buttons and hamburger button */
@@ -7600,8 +7583,6 @@ body.modal-open .sdn-dock {
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
   transition: color 0.25s, transform 0.15s;
-  animation: sdn-bin 0.55s cubic-bezier(0.3, 1.5, 0.4, 1) backwards;
-  animation-delay: calc(var(--i, 0) * 70ms + 0.25s);
 }
 
 @keyframes sdn-bin {
@@ -7665,7 +7646,7 @@ body.modal-open .sdn-dock {
 /* One-piece red glass indicator (single DOM element, individual translate + scale) */
 .sdn-dock .sdn-ind {
   position: absolute;
-  top: 6px;
+  top: 4px;
   left: 6px;
   width: 42px;
   height: 42px;
@@ -7895,71 +7876,38 @@ body.modal-open .sdn-dock {
   transform: translateX(calc(var(--tx, 0px) - 50%)) translateY(0) scale(1);
 }
 
-/* Round reveal button when bottom nav is hidden on scroll */
+/* Narrow phones (<= 360px): keep all 7 icons + separator comfortably inside viewport */
+@media (max-width: 360px) {
+  .sdn-dock-wrap {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .sdn-dock {
+    gap: 2px;
+  }
+  .sdn-dock button.sdn-t,
+  .sdn-dock button.sdn-hb {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .sdn-dock .sdn-ind {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* Laptop / desktop: wider comfortable spacing inside the docked bar */
+@media (min-width: 768px) {
+  .sdn-dock {
+    gap: 8px;
+  }
+}
+
+/* Legacy scroll-reveal button permanently disabled (bottom bar is always docked) */
 .sdn-rev {
-  position: fixed;
-  right: 14px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  z-index: 999;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--text-primary);
-  color: var(--card);
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transform: scale(0);
-  opacity: 0;
-  pointer-events: none;
-  -webkit-tap-highlight-color: transparent;
-  transition:
-    transform 0.35s cubic-bezier(0.3, 1.5, 0.4, 1),
-    opacity 0.2s ease;
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.5);
-}
-
-html[dir="rtl"] .sdn-rev {
-  right: auto;
-  left: 14px;
-}
-
-.sdn-rev::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--nav-active-bg, #d71921);
-  border: 2px solid var(--bg);
-}
-
-body.nh .sdn-rev,
-html[data-chrome-hidden="true"] .sdn-rev {
-  transform: scale(1);
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.sdn-rev:active {
-  transform: scale(0.9) !important;
-}
-
-.sdn-rev:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--nav-active-bg);
-}
-
-body[data-modal-open="true"] .sdn-rev,
-body[data-chat-open="true"] .sdn-rev,
-body.modal-open .sdn-rev {
-  transform: scale(0) !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
+  display: none !important;
 }
 
 /* Reduced motion: disable all bottom nav animations and transitions */
@@ -14810,7 +14758,6 @@ html[dir="rtl"] select {
 }
 
 [data-scroll-hide-bottom="true"],
-.sdn-dock-wrap,
 [data-admin-bottom-nav="true"] {
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease !important;
   will-change: transform, opacity;
@@ -14834,8 +14781,7 @@ html[data-chrome-hidden="true"] .boardly-nav-shell:not(.boardly-nav-shell--open)
   pointer-events: none !important;
 }
 
-/* Centered floating bottom nav wrappers preserve -50% X translation */
-html[data-chrome-hidden="true"] .sdn-dock-wrap,
+/* Admin bottom nav wrapper only — student .sdn-dock-wrap stays docked and never auto-hides on scroll */
 html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] {
   transform: translate3d(-50%, calc(100% + 28px), 0) !important;
   opacity: 0 !important;
@@ -14849,7 +14795,6 @@ html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"]:not(.sdn-dock-w
 }
 
 html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"] *,
-html[data-chrome-hidden="true"] .sdn-dock-wrap *,
 html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] * {
   pointer-events: none !important;
 }
@@ -14861,7 +14806,6 @@ html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] * {
   .commons-sticky-header-wrap,
   .commons-sticky-tabs-bar,
   .boardly-nav-shell:not(.boardly-nav-shell--open),
-  .sdn-dock-wrap,
   [data-admin-bottom-nav="true"] {
     transition: opacity 140ms ease !important;
   }
@@ -22269,8 +22213,8 @@ html.smooth-mode .bfx-layer,
 .crw-toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--sdn-dock-safe-area, 92px) + 16px);
-  transform: translate(-50%, 0);
+  bottom: calc(var(--sdn-dock-safe-area, 64px) + 16px);
+  transform: translate(-50%, 10px);
   padding: 12px 20px;
   border-radius: 26px;
   background: var(--crw-k);
@@ -22283,7 +22227,21 @@ html.smooth-mode .bfx-layer,
   max-width: 90vw;
   overflow: hidden;
   text-overflow: ellipsis;
-  animation: crw-rise 0.28s cubic-bezier(0.3, 1.4, 0.5, 1);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+}
+
+.crw-toast.on {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.crw-toast:empty,
+.msg-toast:empty {
+  display: none !important;
 }
 
 @keyframes crw-pl {
