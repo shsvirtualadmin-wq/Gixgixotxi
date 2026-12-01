@@ -957,18 +957,6 @@
       "profile_layout": "game-card"
     },
     {
-      "username_lower": "uid_admin",
-      "username": "uid_admin",
-      "username_display": "uid_admin",
-      "normalized_lookalike": "uid_admin",
-      "uid": "uid_admin",
-      "account_type": "registered",
-      "email": "admin@boardly.cfd",
-      "profile_layout": "game-card",
-      "created_at": null,
-      "updated_at": null
-    },
-    {
       "username_lower": "uid_student1",
       "username": "uid_student1",
       "username_display": "uid_student1",
@@ -991,6 +979,18 @@
       "profile_layout": "game-card",
       "created_at": null,
       "updated_at": null
+    },
+    {
+      "username_lower": "uid_admin_custom_tok",
+      "username": "uid_admin_custom_tok",
+      "username_display": "uid_admin_custom_tok",
+      "normalized_lookalike": "uid_admin_custom_tok",
+      "uid": "uid_admin",
+      "account_type": "registered",
+      "email": "admin@boardly.cfd",
+      "profile_layout": "game-card",
+      "created_at": 1796047200000,
+      "updated_at": 1796047200000
     }
   ],
   "username_history": [],
@@ -2377,27 +2377,27 @@
     },
     {
       "user_id": "uid_admin",
-      "email_hash": "hash_uid_admin",
+      "email_hash": "05727a9344c0c7291cc092d803c64559c29b69e040a4007ad7b55b5fab423090",
       "email_verified": 1,
-      "verified_auth_time": 1795539600,
-      "verified_at": 1795539600000,
-      "updated_at": 1795539600000
+      "verified_auth_time": 1795532530,
+      "verified_at": 1795532410000,
+      "updated_at": 1795532410000
     },
     {
       "user_id": "uid_student1",
       "email_hash": "hash_uid_student1",
       "email_verified": 1,
-      "verified_auth_time": 1795539600,
-      "verified_at": 1795539600000,
-      "updated_at": 1795539600000
+      "verified_auth_time": 1795532400,
+      "verified_at": 1795532400000,
+      "updated_at": 1795532400000
     },
     {
       "user_id": "uid_student2",
       "email_hash": "hash_uid_student2",
       "email_verified": 1,
-      "verified_auth_time": 1795539600,
-      "verified_at": 1795539600000,
-      "updated_at": 1795539600000
+      "verified_auth_time": 1795532400,
+      "verified_at": 1795532400000,
+      "updated_at": 1795532400000
     },
     {
       "user_id": "test_superadmin_plus_1795650211015",
@@ -2924,9 +2924,9 @@
       "uid": "uid_admin",
       "email": "admin@boardly.cfd",
       "role": "admin",
-      "custom_role": "1795539600000",
+      "custom_role": "1795532400000",
       "is_posting_banned": 0,
-      "updated_at": 1795865168699,
+      "updated_at": 1796100729868,
       "created_at": 1795536694477
     },
     {
@@ -4137,6 +4137,501 @@
       "last_used_at": 1795940365522,
       "expires_at": 1798532365522,
       "revoked_at": null
+    },
+    {
+      "session_id": "sws_GLqcsnrWsc--O9iz",
+      "user_id": "uid_admin",
+      "token_hash": "1d14667151e5cec722acb6a78781ec8fa80935f4972d2e0beb2dc6c24054eb5d",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795514400000,
+      "last_used_at": 1795514420000,
+      "expires_at": 1798106420000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_ZEHcS2TU8LEqHWNN",
+      "user_id": "uid_student1",
+      "token_hash": "bfcade84dbe3b8c3bcdcba605e932484e04f45e11395ea9fe81234f4059c0095",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795514410000,
+      "last_used_at": 1795514430000,
+      "expires_at": 1798106430000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_x5ZIaG5YpmZKJVgy",
+      "user_id": "uid_admin",
+      "token_hash": "53fdbe0ebb460831ab2b244ec2026065b40b616abb7b91b95bc01c8aec3e23d5",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518020000,
+      "expires_at": 1798110020000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_NoTcyATiAZPJRyvB",
+      "user_id": "uid_student1",
+      "token_hash": "cf2f54f09f29a7a002e2108e8d454990ef493e862f3a7b0a4b40a283c7408ece",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518015000,
+      "expires_at": 1798110015000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_cqgNqJynYce17ZVb",
+      "user_id": "uid_student2",
+      "token_hash": "8c8317453cef5c3e7a9e7fc17ec4cf6f4c3c0f58c3f7eb2424c9bb1f0c68d90c",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518025000,
+      "expires_at": 1798110025000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_UKGr8ynWLDIjls0D",
+      "user_id": "uid_admin",
+      "token_hash": "25ebf520a6f5d06c4092319447682a1290a4d73f5653ee17d24d6aeb1f5e20d2",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521620000,
+      "expires_at": 1798113620000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_bpjaEaKYqEoveeu3",
+      "user_id": "uid_student1",
+      "token_hash": "c97dfaea3e19c03592a503a209317f68de4ea51713c34a86e7e2c1570a651add",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521600000,
+      "expires_at": 1798113600000,
+      "revoked_at": 1795521610000
+    },
+    {
+      "session_id": "sws_GhQOCDAmRtyzGx6S",
+      "user_id": "uid_student2",
+      "token_hash": "920f135a4ffcea03aca61c04842fae7527a2171594a1a120cf7c6077976e355b",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521625000,
+      "expires_at": 1798113625000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_H6cXOTN99mR2IZPS",
+      "user_id": "uid_admin",
+      "token_hash": "becb85446b301297aff05746e34683a7f12fa110a25bc8c6256b7d6a609d4dab",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795525200000,
+      "last_used_at": 1795525210000,
+      "expires_at": 1798117210000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_JMnyea3fW22azT75",
+      "user_id": "uid_student1",
+      "token_hash": "c1b7866223c6f650fb4d601caf9bbc19d3497f8453b75b91d145597fcb722608",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795525200000,
+      "last_used_at": 1795525200000,
+      "expires_at": 1795525199000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_7NgiYGUQBdv8vRDl",
+      "user_id": "uid_admin",
+      "token_hash": "31bf4760f7a03491d967573d3b4948471ea5820bb9e0ac6f85a4f6d0b63b16a5",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795532400000,
+      "last_used_at": 1795532410000,
+      "expires_at": 1798124410000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_6u_3_9jTNtXsJGJN",
+      "user_id": "uid_student1",
+      "token_hash": "7e4bfd21895372b6282b4fbc79ab7d522e24c09d9b14933c090c4e03a6f2757d",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795532400000,
+      "last_used_at": 1795532400000,
+      "expires_at": 1798124400000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_pYggVghjG6tT251M",
+      "user_id": "uid_admin",
+      "token_hash": "07655bc108dca98771e0134ccb3626ff36ce5bb8c6822129b4be70c9121bbdfe",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795536000000,
+      "last_used_at": 1795536000000,
+      "expires_at": 1798128000000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_ydS8INHPXMYHUdEY",
+      "user_id": "uid_student1",
+      "token_hash": "2f896e9d9c415c99ae33e5d208bafe00c6f05e46379ed51b2e35d1640d64b752",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795536000000,
+      "last_used_at": 1795536000000,
+      "expires_at": 1798128000000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_u5duZzny9J7Hz-2v",
+      "user_id": "uid_student2",
+      "token_hash": "5078da8ebb1f26c2a319d0ebbc30b338e2478f9b3ccd9f7ceea792be5b9aa1ba",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795536000000,
+      "last_used_at": 1795536000000,
+      "expires_at": 1798128000000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws__kWBDfiy2A2D8rVY",
+      "user_id": "uid_admin",
+      "token_hash": "80502996af96b82d0feb0af719bc57bf9904f7d538bef15737abb846d7c9d4d6",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795539600000,
+      "last_used_at": 1795539600000,
+      "expires_at": 1798131600000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_sMmo_BYdsPdTxFnN",
+      "user_id": "uid_admin",
+      "token_hash": "eea9582cc3df93c1d61df5e6c73d3d0993fa7dd10e51efce4c6fc9467473146b",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795514400000,
+      "last_used_at": 1795514420000,
+      "expires_at": 1798106420000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_I3MXYCynOiep0DnT",
+      "user_id": "uid_student1",
+      "token_hash": "2bf2baedc23aba88d3e085879538d21854362852a82a5911e656bfcd913094b3",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795514410000,
+      "last_used_at": 1795514430000,
+      "expires_at": 1798106430000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_0yEUcF4_5FzVFDiV",
+      "user_id": "uid_admin",
+      "token_hash": "5efe23b00eb9badf8ccfd4ed0d12e12786f83efdea7ec6d7710b3277effaccfe",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518020000,
+      "expires_at": 1798110020000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_TjSW5Zz_UN4vk6kQ",
+      "user_id": "uid_student1",
+      "token_hash": "65cef5b1e8401557ef5103f7007aea845593693758137b84831df7f6863d1818",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518015000,
+      "expires_at": 1798110015000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_UkHiHR-UBYmv_BmY",
+      "user_id": "uid_student2",
+      "token_hash": "5230a41613d849c034fc6c68413aa189a200d87ac1cf30bf9658c8615fd27388",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518025000,
+      "expires_at": 1798110025000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_oqKsknNwUS2aDU46",
+      "user_id": "uid_admin",
+      "token_hash": "4643bf8c02b8189838dfc17ba99a4ba78df59917d5a7ccda67383169dbf0ecd9",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521620000,
+      "expires_at": 1798113620000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_-5FvGdHI5BdEzlI9",
+      "user_id": "uid_student1",
+      "token_hash": "071bb63f1539136fd70e1191b0c75ae384eb7d47430ef0cc0190569097fd36de",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521600000,
+      "expires_at": 1798113600000,
+      "revoked_at": 1795521610000
+    },
+    {
+      "session_id": "sws_8vpKj4sse_899w5C",
+      "user_id": "uid_student2",
+      "token_hash": "00c82c8a61ac43316976a15bbe8c6f6c8e62a3e42b3d0de46f3ab5bed52564a9",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521625000,
+      "expires_at": 1798113625000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_TXqA-xcViS_myIN3",
+      "user_id": "uid_admin",
+      "token_hash": "c9b3c22128910f6bd2ed7489a2c721a4341958f19eb86306340a73412af2b133",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795525200000,
+      "last_used_at": 1795525210000,
+      "expires_at": 1798117210000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_oXyq8v6z903IM4QL",
+      "user_id": "uid_student1",
+      "token_hash": "e8234a386e4c1ec298a69f380ca440cf740cd47cb74c54c8ac5eb04f9025ee05",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795525200000,
+      "last_used_at": 1795525200000,
+      "expires_at": 1795525199000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_y3uT0xfL7mCalE5I",
+      "user_id": "uid_admin",
+      "token_hash": "7d5b14de7a848307c7a82d68cdf21c06c09bb5cb8c1355a725d44032051f0b24",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795532400000,
+      "last_used_at": 1795532410000,
+      "expires_at": 1798124410000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_iPrRXOkLkAIxEsTZ",
+      "user_id": "uid_student1",
+      "token_hash": "add99ea29f805fc632c34ba17831cc75efa9bd7b82953c2502b7910fd90b3e29",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795532400000,
+      "last_used_at": 1795532400000,
+      "expires_at": 1798124400000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_9ZH_B3JKknhtHMnQ",
+      "user_id": "uid_admin",
+      "token_hash": "b79729c2a76a719faec0abe2ad39d741d5de9d7ba58bade25afa577c0337483f",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795536000000,
+      "last_used_at": 1795536000000,
+      "expires_at": 1798128000000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_Xok61g4JCKfEYi32",
+      "user_id": "uid_student1",
+      "token_hash": "e2c3a1f7ff4c9429d94e1b02b5732c8f062088bbb38eb849c2002ca4cc826125",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795536000000,
+      "last_used_at": 1795536000000,
+      "expires_at": 1798128000000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_kzlUzZS_qNTggOfe",
+      "user_id": "uid_student2",
+      "token_hash": "b6ca6697e1aebe8463774c1a7ca59c2f20652f66f552fdcd9b9941dcd4b648f7",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795536000000,
+      "last_used_at": 1795536000000,
+      "expires_at": 1798128000000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_qr72ibIaoWujkjp6",
+      "user_id": "uid_admin",
+      "token_hash": "5ee085bd6b77c44e09adf2bee3959d49f873f7b3c702c9bee451840e96523711",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795539600000,
+      "last_used_at": 1795539600000,
+      "expires_at": 1798131600000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_yPkFAn_BntfqpmbO",
+      "user_id": "uid_admin",
+      "token_hash": "24e2e91f096c99881db605af4094b0c1d73185ce20b3a8856849daf9a08982e7",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795514400000,
+      "last_used_at": 1795514420000,
+      "expires_at": 1798106420000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_0Ql1_tOgRl9jWUBN",
+      "user_id": "uid_student1",
+      "token_hash": "19b48288e0e19fa2baf9f1fabfbca8ffadde775cc6cdff300827c5f628fd0460",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795514410000,
+      "last_used_at": 1795514430000,
+      "expires_at": 1798106430000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_V3rJONi-R90GlVyF",
+      "user_id": "uid_admin",
+      "token_hash": "b042dc9f41d237b928a22043a4519a338ac5a66596c76edb7af294b75e5b7c25",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518020000,
+      "expires_at": 1798110020000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_NLiAgz4jVMwD61ZS",
+      "user_id": "uid_student1",
+      "token_hash": "6b6786b6ba1095259592e0feaebabb3185c499553dd65335382a3d913b53c241",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518015000,
+      "expires_at": 1798110015000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_q-OmMe0BoN3GNCJ_",
+      "user_id": "uid_student2",
+      "token_hash": "b9e321bf373f97e14f17d4679039a6b3548ce56a40698fa71a9781b4ba12d773",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795518000000,
+      "last_used_at": 1795518025000,
+      "expires_at": 1798110025000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_6D485KZ7NF3BzBqi",
+      "user_id": "uid_admin",
+      "token_hash": "497ddb263a0548f3fce4498ef060b1a5df219e984688c3c29470eed7796626ac",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521620000,
+      "expires_at": 1798113620000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_traiyM7_t6M7QZHz",
+      "user_id": "uid_student1",
+      "token_hash": "b5cd0da78e93454f6a98ff6613fca06005b73f4b8af3598e7e6d966238a2c71a",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521600000,
+      "expires_at": 1798113600000,
+      "revoked_at": 1795521610000
+    },
+    {
+      "session_id": "sws_cIWLX2wzo2X_PlrB",
+      "user_id": "uid_student2",
+      "token_hash": "b5cc479add1172d13c2ef123ef4b48e8863425abebca8b96d6d56d8c7edc1360",
+      "email": "bilal@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795521600000,
+      "last_used_at": 1795521625000,
+      "expires_at": 1798113625000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_3imov4Ifq8GWSGDt",
+      "user_id": "uid_admin",
+      "token_hash": "8638bd5e51e4b84113d8bb23d9e2a8d882f6a6d30f105cd6d471e2f6842e0612",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795525200000,
+      "last_used_at": 1795525210000,
+      "expires_at": 1798117210000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_EfXjvA5EcB_LdvJE",
+      "user_id": "uid_student1",
+      "token_hash": "ea391b6f69a21d2abde401388117e4fd3d0ecff5221662833bd008ce5f865f89",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795525200000,
+      "last_used_at": 1795525200000,
+      "expires_at": 1795525199000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_Qt_fte0DQ_2ivYs8",
+      "user_id": "uid_admin",
+      "token_hash": "404781f2fc0c899174aa4cf02dbac37121db7d249905c76c9cab25b347ca3074",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795532400000,
+      "last_used_at": 1795532410000,
+      "expires_at": 1798124410000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_aSppkClOND7rlsYE",
+      "user_id": "uid_student1",
+      "token_hash": "c3e0389693aa197313f80db12f161f99c21a8d23247dd48a15e6279f6e34dd18",
+      "email": "amina@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1795532400000,
+      "last_used_at": 1795532400000,
+      "expires_at": 1798124400000,
+      "revoked_at": null
+    },
+    {
+      "session_id": "sws_umds6IyfQII-Lho3",
+      "user_id": "uid_admin",
+      "token_hash": "af2ce7455e2e1272e79f9dab7cff045d0f49c909e8838cb6ea86cdc2edb33618",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1796047200000,
+      "last_used_at": 1796047200000,
+      "expires_at": 1798639200000,
+      "revoked_at": 1796047202000
     }
   ]
 }

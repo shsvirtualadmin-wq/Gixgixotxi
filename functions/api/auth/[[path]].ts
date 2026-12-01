@@ -27,6 +27,7 @@ import {
   extractGuestSessionTokenFromRequest,
   extractSessionIdFromRequest,
   getSharedLocalD1Database,
+  inspectServiceAccountForCustomToken,
   isD1UserSessionVerified,
   isSessionRevokedInD1,
   parseServiceAccountFromEnv,
@@ -1237,22 +1238,105 @@ function switchSessionJsonResponse(
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
 }
 
-async function mintFirebaseCustomToken(
+export type CustomTokenMintResult =
+  | {
+      ok: true;
+      token: string;
+      expectedProjectId?: string;
+      saProjectId?: string;
+    }
+  | {
+      ok: false;
+      stage: 'token_mint';
+      code:
+        | 'INVALID_UID'
+        | 'MISSING_SERVICE_ACCOUNT'
+        | 'INVALID_SERVICE_ACCOUNT_JSON'
+        | 'INVALID_PRIVATE_KEY_PEM'
+        | 'CUSTOM_TOKEN_PROJECT_MISMATCH'
+        | 'PRIVATE_KEY_SIGN_FAILED';
+      detail: string;
+      expectedProjectId?: string;
+      saProjectId?: string | null;
+      secretSource?: string;
+    };
+
+export async function mintFirebaseCustomTokenResult(
   env: AuthWorkerEnv | undefined,
   uid: string,
   nowMs: number,
   override?: (uid: string, nowMs: number) => Promise<string | null>
-): Promise<string | null> {
-  if (override) {
-    return override(uid, nowMs);
+): Promise<CustomTokenMintResult> {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid || cleanUid.length > 128) {
+    console.error('[BoardlyAuth]', {
+      stage: 'token_mint',
+      code: 'INVALID_UID',
+      detail: 'Target uid is empty or exceeds 128 characters.',
+    });
+    return {
+      ok: false,
+      stage: 'token_mint',
+      code: 'INVALID_UID',
+      detail: 'Invalid user identifier for custom token.',
+    };
   }
+
+  if (override) {
+    try {
+      const token = await override(cleanUid, nowMs);
+      if (token) return { ok: true, token };
+      return {
+        ok: false,
+        stage: 'token_mint',
+        code: 'MISSING_SERVICE_ACCOUNT',
+        detail: 'Custom token minter override returned null.',
+      };
+    } catch (err: any) {
+      console.error('[BoardlyAuth]', {
+        stage: 'token_mint',
+        code: 'PRIVATE_KEY_SIGN_FAILED',
+        detail: err?.message || 'Custom token minter override failed.',
+      });
+      return {
+        ok: false,
+        stage: 'token_mint',
+        code: 'PRIVATE_KEY_SIGN_FAILED',
+        detail: 'Could not sign custom token.',
+      };
+    }
+  }
+
+  const inspection = inspectServiceAccountForCustomToken(env);
+  if (!inspection.ok) {
+    console.error('[BoardlyAuth]', {
+      stage: 'token_mint',
+      code: inspection.code,
+      expectedProjectId: inspection.expectedProjectId,
+      saProjectId: inspection.saProjectId,
+      secretSource: inspection.secretSource,
+      detail: inspection.detail,
+    });
+    return {
+      ok: false,
+      stage: 'token_mint',
+      code: inspection.code,
+      detail: inspection.detail,
+      expectedProjectId: inspection.expectedProjectId,
+      saProjectId: inspection.saProjectId,
+      secretSource: inspection.secretSource,
+    };
+  }
+
+  const { sa, expectedProjectId, saProjectId, secretSource } = inspection;
+
   try {
-    const sa = parseServiceAccountFromEnv(env);
-    if (!sa || !sa.private_key || !sa.client_email) return null;
     const header = base64UrlEncodeBytes(
       new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))
     );
-    const iat = Math.floor(nowMs / 1000);
+    // Subtract 5s from iat as a mild clock-skew guard while keeping exp <= iat + 3600 (1 hour max).
+    const iat = Math.floor(nowMs / 1000) - 5;
+    const exp = iat + 3600;
     const claims = base64UrlEncodeBytes(
       new TextEncoder().encode(
         JSON.stringify({
@@ -1260,8 +1344,8 @@ async function mintFirebaseCustomToken(
           sub: sa.client_email,
           aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
           iat,
-          exp: iat + 3600,
-          uid,
+          exp,
+          uid: cleanUid,
         })
       )
     );
@@ -1282,10 +1366,41 @@ async function mintFirebaseCustomToken(
       signingKey,
       new TextEncoder().encode(`${header}.${claims}`)
     );
-    return `${header}.${claims}.${base64UrlEncodeBytes(new Uint8Array(sigBuf))}`;
-  } catch {
-    return null;
+    return {
+      ok: true,
+      token: `${header}.${claims}.${base64UrlEncodeBytes(new Uint8Array(sigBuf))}`,
+      expectedProjectId,
+      saProjectId,
+    };
+  } catch (err: any) {
+    console.error('[BoardlyAuth]', {
+      stage: 'token_mint',
+      code: 'PRIVATE_KEY_SIGN_FAILED',
+      expectedProjectId,
+      saProjectId,
+      secretSource,
+      detail: err?.message || 'PKCS#8 RS256 signing failed.',
+    });
+    return {
+      ok: false,
+      stage: 'token_mint',
+      code: 'PRIVATE_KEY_SIGN_FAILED',
+      detail: 'Private key in service account could not be imported or signed as PKCS#8 RS256.',
+      expectedProjectId,
+      saProjectId,
+      secretSource,
+    };
   }
+}
+
+async function mintFirebaseCustomToken(
+  env: AuthWorkerEnv | undefined,
+  uid: string,
+  nowMs: number,
+  override?: (uid: string, nowMs: number) => Promise<string | null>
+): Promise<string | null> {
+  const result = await mintFirebaseCustomTokenResult(env, uid, nowMs, override);
+  return result.ok ? result.token : null;
 }
 
 function mapAuditEventToSecurityEvent(eventType: string): { type: string; title: string; detail: string } | null {
@@ -4992,47 +5107,29 @@ export async function handleAuthApiRequest(
       nowMs,
     });
 
-    // If Firebase service account is configured, mint a Firebase Custom Token so client calls signInWithCustomToken
-    let customToken: string | null = null;
-    try {
-      const sa = parseServiceAccountFromEnv(env);
-      if (sa && sa.private_key && sa.client_email) {
-        const header = base64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
-        const iat = Math.floor(nowMs / 1000);
-        const claims = base64UrlEncodeBytes(
-          new TextEncoder().encode(
-            JSON.stringify({
-              iss: sa.client_email,
-              sub: sa.client_email,
-              aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',
-              iat,
-              exp: iat + 3600,
-              uid: pkRow.user_id,
-            })
-          )
-        );
-        const pemBody = sa.private_key
-          .replace(/-----BEGIN PRIVATE KEY-----/g, '')
-          .replace(/-----END PRIVATE KEY-----/g, '')
-          .replace(/\s+/g, '');
-        const keyDer = Uint8Array.from(atob(pemBody), (c) => c.charCodeAt(0));
-        const signingKey = await crypto.subtle.importKey(
-          'pkcs8',
-          keyDer,
-          { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-          false,
-          ['sign']
-        );
-        const sigBuf = await crypto.subtle.sign(
-          'RSASSA-PKCS1-v1_5',
-          signingKey,
-          new TextEncoder().encode(`${header}.${claims}`)
-        );
-        customToken = `${header}.${claims}.${base64UrlEncodeBytes(new Uint8Array(sigBuf))}`;
-      }
-    } catch {
-      customToken = null;
+    // Mint Firebase Custom Token using the single project-validated RS256 signer
+    const mintResult = await mintFirebaseCustomTokenResult(
+      env,
+      pkRow.user_id,
+      nowMs,
+      opts.customTokenMinterOverride
+    );
+    if (!mintResult.ok && mintResult.code !== 'MISSING_SERVICE_ACCOUNT') {
+      return jsonResponse(
+        {
+          ok: false,
+          verified: true,
+          stage: mintResult.stage,
+          code: mintResult.code,
+          error:
+            mintResult.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH'
+              ? 'Passkey verified, but the server Firebase service account belongs to a different Firebase project. Please sign in with email/password or Google.'
+              : 'Passkey verified, but server sign-in token signing failed. Please sign in with email/password or Google.',
+        },
+        503
+      );
     }
+    const customToken = mintResult.ok ? mintResult.token : null;
 
     const userRow = await db
       .prepare('SELECT username_display, display_name, email FROM user_usernames WHERE uid = ?1 LIMIT 1')
@@ -5381,9 +5478,19 @@ export async function handleAuthApiRequest(
     const targetUid = typeof body.uid === 'string' ? body.uid.trim() : '';
     const requestedSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
     if (!targetUid || targetUid.length > 128 || targetUid.startsWith('guest_')) {
+      console.error('[BoardlyAuth]', {
+        stage: 'session_refresh',
+        code: 'SWITCH_SESSION_EXPIRED',
+        reason: 'invalid_target_uid',
+      });
       return switchSessionJsonResponse(
         request,
-        { ok: false, code: 'SWITCH_SESSION_EXPIRED', error: 'Session expired, please sign in again.' },
+        {
+          ok: false,
+          stage: 'session_refresh',
+          code: 'SWITCH_SESSION_EXPIRED',
+          error: 'Session expired, please sign in again.',
+        },
         401
       );
     }
@@ -5392,9 +5499,20 @@ export async function handleAuthApiRequest(
     const vault = await decryptSwitchVault(rawVaultCookie, secret);
     const slot = vault[targetUid];
     if (!slot || !slot.sid || !slot.tok) {
+      console.error('[BoardlyAuth]', {
+        stage: 'session_refresh',
+        code: 'SWITCH_SESSION_EXPIRED',
+        uid: targetUid,
+        reason: 'missing_vault_slot',
+      });
       return switchSessionJsonResponse(
         request,
-        { ok: false, code: 'SWITCH_SESSION_EXPIRED', error: 'Session expired, please sign in again.' },
+        {
+          ok: false,
+          stage: 'session_refresh',
+          code: 'SWITCH_SESSION_EXPIRED',
+          error: 'Session expired, please sign in again.',
+        },
         401
       );
     }
@@ -5431,34 +5549,57 @@ export async function handleAuthApiRequest(
     );
 
     if (!isRowValid || !row) {
+      const reason = !row
+        ? 'missing_d1_session'
+        : row.revoked_at !== null
+        ? 'session_revoked'
+        : Number(row.expires_at) <= nowMs
+        ? 'session_expired'
+        : 'token_hash_mismatch';
+      console.error('[BoardlyAuth]', {
+        stage: 'session_refresh',
+        code: 'SWITCH_SESSION_EXPIRED',
+        uid: targetUid,
+        reason,
+      });
       // Remove ONLY this expired/invalid account from the vault cookie; keep all other saved accounts intact
       delete vault[targetUid];
       const nextCookieVal = await encryptSwitchVault(vault, secret);
       return switchSessionJsonResponse(
         request,
-        { ok: false, code: 'SWITCH_SESSION_EXPIRED', error: 'Session expired, please sign in again.' },
+        {
+          ok: false,
+          stage: 'session_refresh',
+          code: 'SWITCH_SESSION_EXPIRED',
+          error: 'Session expired, please sign in again.',
+        },
         401,
         { 'Set-Cookie': buildSwitchVaultCookieHeader(nextCookieVal, isHttps) }
       );
     }
 
-    const customToken = await mintFirebaseCustomToken(
+    const mintResult = await mintFirebaseCustomTokenResult(
       env,
       targetUid,
       nowMs,
       opts.customTokenMinterOverride
     );
-    if (!customToken) {
+    if (!mintResult.ok) {
+      const isProjectMismatch = mintResult.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH';
       return switchSessionJsonResponse(
         request,
         {
           ok: false,
-          code: 'SWITCH_UNAVAILABLE',
-          error: 'Quick account switching requires server sign-in credentials. Please sign in again.',
+          stage: mintResult.stage,
+          code: isProjectMismatch ? 'CUSTOM_TOKEN_PROJECT_MISMATCH' : 'SWITCH_UNAVAILABLE',
+          error: isProjectMismatch
+            ? 'Quick account switching failed because the server Firebase service account belongs to a different project. Please sign in with email/password or Google.'
+            : 'Quick account switching requires server sign-in credentials. Please sign in again.',
         },
         503
       );
     }
+    const customToken = mintResult.token;
 
     // Rotate switch token atomically for ONLY this account and extend sliding 30-day expiry
     const rotatedToken = generateSwitchTokenSecret();
@@ -5541,15 +5682,30 @@ export async function handleAuthApiRequest(
       );
     }
 
-    let body: { uid?: string; sessionId?: string } = {};
+    let body: { uid?: string; sessionId?: string; reason?: string; stage?: string } = {};
     try {
-      body = (await request.json()) as { uid?: string; sessionId?: string };
+      body = (await request.json()) as {
+        uid?: string;
+        sessionId?: string;
+        reason?: string;
+        stage?: string;
+      };
     } catch {
       body = {};
     }
 
     const targetUid = typeof body.uid === 'string' ? body.uid.trim() : '';
     const requestedSessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+    const revokeReason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 64) : '';
+    const revokeStage =
+      body.stage === 'token_exchange' || body.stage === 'session_refresh' ? body.stage : '';
+    if (revokeStage === 'token_exchange' || revokeReason === 'auth/custom-token-mismatch') {
+      console.error('[BoardlyAuth]', {
+        stage: 'token_exchange',
+        code: revokeReason || 'auth/custom-token-mismatch',
+        uid: targetUid || null,
+      });
+    }
     if (!targetUid || targetUid.length > 128) {
       return switchSessionJsonResponse(request, { ok: true, revokedUid: null }, 200);
     }

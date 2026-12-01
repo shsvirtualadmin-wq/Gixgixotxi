@@ -49,6 +49,9 @@ interface AuthCardProps {
 
 function sanitizeFriendlyAuthMessage(raw?: string | null): string {
   if (!raw) return '';
+  if (/custom-token-mismatch|invalid-custom-token|CUSTOM_TOKEN_PROJECT_MISMATCH/i.test(raw)) {
+    return 'Sign-in token could not be verified for this project. Tap Retry or sign in with email/password or Google.';
+  }
   return raw
     .replace(/\[auth\/[^\]]+\]\s*/gi, '')
     .replace(/^Firebase:\s*/i, '')
@@ -142,11 +145,19 @@ export function AuthCard({
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState('');
+  const [retryAction, setRetryAction] = useState<
+    | { type: 'passkey' }
+    | { type: 'saved_account'; account: SavedAccountEntry }
+    | null
+  >(null);
   const [emailAlreadyInUse, setEmailAlreadyInUse] = useState(false);
   const passkeySupported = useMemo(() => isWebAuthnSupported(), []);
 
   const handlePasskeySignIn = useCallback(async () => {
     setGeneralError('');
+    setRetryAction(null);
+    clearAuthError();
+    clearProfileError();
     setPasskeyLoading(true);
     try {
       await signInWithPasskey(email.trim() || undefined);
@@ -155,11 +166,21 @@ export function AuthCard({
       setHasSubmittedNewAuth(true);
       onAuthSubmitSuccess?.(nextUid);
     } catch (err: any) {
-      setGeneralError(sanitizeFriendlyAuthMessage(err?.message) || t('auth.errPasskeySignIn'));
+      const code = String(err?.code || '');
+      const msg = sanitizeFriendlyAuthMessage(err?.message) || t('auth.errPasskeySignIn');
+      setGeneralError(msg);
+      if (
+        code === 'auth/custom-token-mismatch' ||
+        code === 'auth/invalid-custom-token' ||
+        code === 'CUSTOM_TOKEN_PROJECT_MISMATCH' ||
+        /token|project|try again|retry/i.test(msg)
+      ) {
+        setRetryAction({ type: 'passkey' });
+      }
     } finally {
       setPasskeyLoading(false);
     }
-  }, [email, onAuthSubmitSuccess, t]);
+  }, [clearAuthError, clearProfileError, email, onAuthSubmitSuccess, t]);
 
   // Segmented thumb liquid stretch state
   const [segStretching, setSegStretching] = useState(false);
@@ -946,6 +967,9 @@ export function AuthCard({
                     disabled={Boolean(switchingSavedUid)}
                     onClick={async () => {
                       setGeneralError('');
+                      setRetryAction(null);
+                      clearAuthError();
+                      clearProfileError();
                       setSwitchingSavedUid(acc.uid);
                       try {
                         const res = await switchToSavedAccount(acc);
@@ -964,6 +988,9 @@ export function AuthCard({
                         }
                         if (res.email) setEmail(res.email);
                         setGeneralError(res.error || t('auth.sessionExpiredTitle'));
+                        if (res.mismatch || !res.expired) {
+                          setRetryAction({ type: 'saved_account', account: acc });
+                        }
                       } finally {
                         setSwitchingSavedUid(null);
                       }
@@ -1030,6 +1057,7 @@ export function AuthCard({
                 type="button"
                 onClick={() => {
                   setGeneralError('');
+                  setRetryAction(null);
                   clearAuthError();
                   clearProfileError();
                 }}
@@ -1039,6 +1067,56 @@ export function AuthCard({
                 &times;
               </button>
             </div>
+
+            {retryAction && (
+              <div className="pt-2 border-t border-[#D71921]/25 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={passkeyLoading || Boolean(switchingSavedUid)}
+                  onClick={async () => {
+                    const action = retryAction;
+                    setGeneralError('');
+                    setRetryAction(null);
+                    clearAuthError();
+                    clearProfileError();
+                    if (action.type === 'passkey') {
+                      await handlePasskeySignIn();
+                      return;
+                    }
+                    if (action.type === 'saved_account') {
+                      const acc = action.account;
+                      setSwitchingSavedUid(acc.uid);
+                      try {
+                        const res = await switchToSavedAccount(acc);
+                        setSavedAccounts(getSavedAccounts());
+                        if (res.ok) {
+                          const sp = new URLSearchParams(window.location.search);
+                          const explicitTarget = isAddAccountFlow
+                            ? null
+                            : sanitizeRedirectTarget(sp.get('redirect') || sp.get('returnTo')) ||
+                              readPostLoginRedirect();
+                          clearPostLoginRedirect();
+                          navigate(explicitTarget || res.redirectTo || '/dashboard', {
+                            replace: true,
+                          });
+                          return;
+                        }
+                        if (res.email) setEmail(res.email);
+                        setGeneralError(res.error || t('auth.sessionExpiredTitle'));
+                        if (res.mismatch || !res.expired) {
+                          setRetryAction({ type: 'saved_account', account: acc });
+                        }
+                      } finally {
+                        setSwitchingSavedUid(null);
+                      }
+                    }
+                  }}
+                  className="py-1.5 px-3.5 rounded-xl bg-[#D71921] text-white font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-60"
+                >
+                  {t('common.retry') || 'Retry'}
+                </button>
+              </div>
+            )}
 
             {emailAlreadyInUse && (
               <div className="pt-2 border-t border-[#D71921]/25 flex flex-wrap items-center gap-2.5">
@@ -1053,6 +1131,7 @@ export function AuthCard({
                   onClick={() => {
                     setMode('signin');
                     setGeneralError('');
+                    setRetryAction(null);
                     setFieldErrors({});
                     setEmailAlreadyInUse(false);
                   }}

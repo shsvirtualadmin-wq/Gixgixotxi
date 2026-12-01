@@ -465,16 +465,34 @@ export async function signInWithPasskey(identifier?: string): Promise<{
   }>(verifyRes);
 
   if (verifyData.customToken) {
-    await signInWithCustomToken(auth, verifyData.customToken);
-    return {
-      uid: verifyData.uid,
-      passkeyName: verifyData.passkeyName,
-      signedInWithCustomToken: true,
-    };
+    try {
+      await signInWithCustomToken(auth, verifyData.customToken);
+      return {
+        uid: verifyData.uid,
+        passkeyName: verifyData.passkeyName,
+        signedInWithCustomToken: true,
+      };
+    } catch (err: any) {
+      const code = String(err?.code || '');
+      console.error('[Boardly Auth] Passkey custom token exchange failed', {
+        stage: 'token_exchange',
+        code: code || null,
+        uid: verifyData.uid,
+      });
+      if (code === 'auth/custom-token-mismatch' || code === 'auth/invalid-custom-token') {
+        const friendlyErr = new Error(
+          'Passkey sign-in token could not be verified for this project. Tap Retry or sign in with email/password or Google.'
+        ) as Error & { code?: string; stage?: string };
+        friendlyErr.code = code;
+        friendlyErr.stage = 'token_exchange';
+        throw friendlyErr;
+      }
+      throw err;
+    }
   }
 
   throw new Error(
-    'Passkey verified, but server-side Firebase custom token signing is not configured in this environment. Sign in with password or Google.'
+    'Passkey verified, but server-side sign-in credentials are not configured in this environment. Sign in with password or Google.'
   );
 }
 

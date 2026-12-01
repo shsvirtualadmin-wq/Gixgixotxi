@@ -219,9 +219,18 @@ export function LoginPage() {
 
   const handleCancelAddAccount = () => {
     const searchParams = new URLSearchParams(location.search);
-    const fromParam = searchParams.get('from');
-    if (fromParam && fromParam.startsWith('/') && !fromParam.startsWith('/login')) {
+    const fromParam = sanitizeRedirectTarget(searchParams.get('from'));
+    if (fromParam && !fromParam.startsWith('/login') && !fromParam.startsWith('/signup')) {
       navigate(fromParam, { replace: true });
+      return;
+    }
+    if (user?.uid) {
+      const effectiveRole = isSuperAdmin
+        ? 'super_admin'
+        : isAdmin
+        ? 'admin'
+        : profile?.role || 'student';
+      navigate(getRoleRedirectUrl(effectiveRole), { replace: true });
       return;
     }
     navigate('/settings', { replace: true });

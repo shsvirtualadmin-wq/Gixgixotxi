@@ -369,6 +369,9 @@ interface AuthContextValue {
     uid?: string;
     redirectTo?: string;
     expired?: boolean;
+    mismatch?: boolean;
+    code?: string;
+    stage?: string;
     email?: string;
     planTier?: string | null;
     error?: string;
@@ -3871,30 +3874,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           expiresAt?: number;
           customToken?: string;
           code?: string;
+          stage?: string;
           error?: string;
         };
 
         if (!res.ok || !data.ok || !data.customToken) {
           const isExpired = res.status === 401 || data.code === 'SWITCH_SESSION_EXPIRED';
+          const isMismatch = data.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH';
           console.error('[Boardly Auth] switchToSavedAccount failed', {
             fn: 'switchToSavedAccount',
+            stage: data.stage || (isExpired ? 'session_refresh' : 'token_mint'),
             url: exchangeUrl,
             status: res.status,
             code: data.code || null,
             targetUid,
             error: data.error || null,
           });
+          if (isMismatch) {
+            upsertSavedAccount({
+              uid: targetUid,
+              email: data.email || targetEmail,
+              displayName: data.displayName || targetEmail || 'Account',
+              role: data.role || account.role || null,
+              sessionId: null,
+              sessionExpiresAt: null,
+            });
+          }
           return {
             ok: false,
             expired: isExpired,
+            mismatch: isMismatch,
+            code: data.code || undefined,
+            stage: data.stage || (isExpired ? 'session_refresh' : 'token_mint'),
             email: data.email || targetEmail,
             error: isExpired
               ? 'Session expired, please sign in again.'
+              : isMismatch
+              ? 'Quick sign-in token does not match this Boardly project. Tap Retry or sign in with email/password or Google.'
               : data.error || 'Could not switch accounts right now. Please try again.',
           };
         }
 
-        // Cleanly detach caches/listeners for the previous account before signing into the target account
+        // Exchange custom token FIRST so if Firebase rejects it (e.g. auth/custom-token-mismatch),
+        // the previously signed-in account stays intact and clicking "Back" returns cleanly.
+        const cred = await signInWithCustomToken(auth, data.customToken);
+        const switchedUser = cred.user;
+
+        // Cleanly detach caches/listeners for the previous account now that the new account is signed in
         try {
           teardownSharedUserProfile();
         } catch {
@@ -3924,10 +3950,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setActiveGrants([]);
         setProfile(null);
         setProfileLoading(true);
-        registeredSwitchUidRef.current = null;
-
-        const cred = await signInWithCustomToken(auth, data.customToken);
-        const switchedUser = cred.user;
         registeredSwitchUidRef.current = switchedUser.uid;
 
         const tokenResult = await switchedUser.getIdTokenResult(true).catch(() => null);
@@ -4004,23 +4026,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           planTier: data.planTier ?? null,
         };
       } catch (err: any) {
+        const errCode = String(err?.code || '');
+        const isCustomTokenMismatch =
+          errCode === 'auth/custom-token-mismatch' || errCode === 'auth/invalid-custom-token';
         console.error('[Boardly Auth] switchToSavedAccount exception', {
           fn: 'switchToSavedAccount',
+          stage: 'token_exchange',
           url: exchangeUrl,
           targetUid,
-          code: err?.code || null,
+          code: errCode || null,
           message: err?.message || String(err),
-          error: err,
         });
-        const isTokenExpired =
-          err?.code === 'auth/invalid-custom-token' || err?.code === 'auth/custom-token-mismatch';
+        if (isCustomTokenMismatch) {
+          // Clear ONLY this stale session slot so the client never retries a broken custom token
+          upsertSavedAccount({
+            uid: targetUid,
+            email: targetEmail,
+            displayName: targetEmail || 'Account',
+            role: account.role || null,
+            sessionId: null,
+            sessionExpiresAt: null,
+          });
+          void fetch('/api/auth/switch-session/revoke', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+              uid: targetUid,
+              sessionId: account.sessionId || undefined,
+              reason: errCode,
+              stage: 'token_exchange',
+            }),
+          }).catch(() => {});
+          return {
+            ok: false,
+            expired: false,
+            mismatch: true,
+            code: errCode,
+            stage: 'token_exchange',
+            email: targetEmail,
+            error:
+              'Quick sign-in token could not be verified for this project. Tap Retry or sign in with email/password or Google.',
+          };
+        }
         return {
           ok: false,
-          expired: isTokenExpired,
+          expired: false,
+          code: errCode || undefined,
+          stage: 'token_exchange',
           email: targetEmail,
-          error: isTokenExpired
-            ? 'Session expired, please sign in again.'
-            : err?.message || 'Could not switch accounts right now. Please try again.',
+          error: err?.message || 'Could not switch accounts right now. Please try again.',
         };
       }
     },

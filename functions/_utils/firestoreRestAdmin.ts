@@ -123,6 +123,8 @@ export interface RewardsEnv {
   DB?: RewardsD1Database;
   FIREBASE_SERVICE_ACCOUNT?: string;
   GOOGLE_SERVICE_ACCOUNT_KEY?: string;
+  FIREBASE_CLIENT_EMAIL?: string;
+  FIREBASE_PRIVATE_KEY?: string;
   FIREBASE_PROJECT_ID?: string;
   VITE_FIREBASE_PROJECT_ID?: string;
   FIREBASE_DATABASE_ID?: string;
@@ -1050,32 +1052,204 @@ export async function authenticateD1RewardsUser(params: {
 
 // ─── Service Account Parsing & OAuth2 Token Exchange ──────────────────────────
 
-export function parseServiceAccountFromEnv(env?: RewardsEnv): ServiceAccountCredentials | null {
-  if (!env) return null;
-  const raw = (env.FIREBASE_SERVICE_ACCOUNT || env.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
-  if (!raw) return null;
+function stripWrappingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
 
-  try {
-    const jsonStr = raw.startsWith('{') ? raw : atob(raw);
-    const parsed = JSON.parse(jsonStr) as Partial<ServiceAccountCredentials>;
-    if (
-      parsed &&
-      typeof parsed.client_email === 'string' &&
-      parsed.client_email.includes('@') &&
-      typeof parsed.private_key === 'string' &&
-      parsed.private_key.includes('PRIVATE KEY')
-    ) {
+export function normalizeServiceAccountPrivateKey(rawKey: string): string {
+  const cleaned = stripWrappingQuotes(String(rawKey || ''))
+    .replace(/\\\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .trim();
+  return cleaned;
+}
+
+export function extractProjectIdFromServiceAccountEmail(clientEmail: string): string | null {
+  const match = String(clientEmail || '')
+    .trim()
+    .toLowerCase()
+    .match(/@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/);
+  return match ? match[1] : null;
+}
+
+export type ServiceAccountInspectionResult =
+  | {
+      ok: true;
+      sa: ServiceAccountCredentials;
+      expectedProjectId: string;
+      saProjectId: string;
+      secretSource:
+        | 'FIREBASE_SERVICE_ACCOUNT'
+        | 'GOOGLE_SERVICE_ACCOUNT_KEY'
+        | 'FIREBASE_CLIENT_EMAIL+FIREBASE_PRIVATE_KEY';
+    }
+  | {
+      ok: false;
+      code:
+        | 'MISSING_SERVICE_ACCOUNT'
+        | 'INVALID_SERVICE_ACCOUNT_JSON'
+        | 'INVALID_PRIVATE_KEY_PEM'
+        | 'CUSTOM_TOKEN_PROJECT_MISMATCH';
+      detail: string;
+      expectedProjectId: string;
+      saProjectId: string | null;
+      secretSource:
+        | 'FIREBASE_SERVICE_ACCOUNT'
+        | 'GOOGLE_SERVICE_ACCOUNT_KEY'
+        | 'FIREBASE_CLIENT_EMAIL+FIREBASE_PRIVATE_KEY'
+        | 'none';
+    };
+
+function decodeBase64JsonCandidate(raw: string): string {
+  const compact = raw.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  const padded = compact + '='.repeat((4 - (compact.length % 4)) % 4);
+  return atob(padded);
+}
+
+export function inspectServiceAccountForCustomToken(
+  env?: RewardsEnv
+): ServiceAccountInspectionResult {
+  const expectedProjectId = String(
+    env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID
+  )
+    .trim()
+    .toLowerCase();
+
+  if (!env) {
+    return {
+      ok: false,
+      code: 'MISSING_SERVICE_ACCOUNT',
+      detail: 'Worker environment is not available.',
+      expectedProjectId,
+      saProjectId: null,
+      secretSource: 'none',
+    };
+  }
+
+  const rawPrimary = typeof env.FIREBASE_SERVICE_ACCOUNT === 'string' ? env.FIREBASE_SERVICE_ACCOUNT.trim() : '';
+  const rawAlias = typeof env.GOOGLE_SERVICE_ACCOUNT_KEY === 'string' ? env.GOOGLE_SERVICE_ACCOUNT_KEY.trim() : '';
+  const rawSplitEmail = typeof env.FIREBASE_CLIENT_EMAIL === 'string' ? env.FIREBASE_CLIENT_EMAIL.trim() : '';
+  const rawSplitKey = typeof env.FIREBASE_PRIVATE_KEY === 'string' ? env.FIREBASE_PRIVATE_KEY.trim() : '';
+
+  let parsed: Partial<ServiceAccountCredentials> | null = null;
+  let secretSource:
+    | 'FIREBASE_SERVICE_ACCOUNT'
+    | 'GOOGLE_SERVICE_ACCOUNT_KEY'
+    | 'FIREBASE_CLIENT_EMAIL+FIREBASE_PRIVATE_KEY'
+    | 'none' = 'none';
+
+  if (rawPrimary || rawAlias) {
+    secretSource = rawPrimary ? 'FIREBASE_SERVICE_ACCOUNT' : 'GOOGLE_SERVICE_ACCOUNT_KEY';
+    const raw = stripWrappingQuotes(rawPrimary || rawAlias);
+    try {
+      const jsonStr = raw.startsWith('{') ? raw : decodeBase64JsonCandidate(raw);
+      parsed = JSON.parse(jsonStr) as Partial<ServiceAccountCredentials>;
+    } catch {
       return {
-        project_id: parsed.project_id || env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID,
-        client_email: parsed.client_email,
-        private_key: parsed.private_key.replace(/\\n/g, '\n'),
-        token_uri: parsed.token_uri || 'https://oauth2.googleapis.com/token',
+        ok: false,
+        code: 'INVALID_SERVICE_ACCOUNT_JSON',
+        detail: `${secretSource} is not valid JSON or base64-encoded service account JSON.`,
+        expectedProjectId,
+        saProjectId: null,
+        secretSource,
       };
     }
-    return null;
-  } catch {
-    return null;
+  } else if (rawSplitEmail && rawSplitKey) {
+    secretSource = 'FIREBASE_CLIENT_EMAIL+FIREBASE_PRIVATE_KEY';
+    parsed = {
+      project_id: extractProjectIdFromServiceAccountEmail(rawSplitEmail) || undefined,
+      client_email: stripWrappingQuotes(rawSplitEmail),
+      private_key: rawSplitKey,
+    };
+  } else {
+    return {
+      ok: false,
+      code: 'MISSING_SERVICE_ACCOUNT',
+      detail:
+        'FIREBASE_SERVICE_ACCOUNT secret is not configured in Cloudflare Pages Settings -> Variables and Secrets.',
+      expectedProjectId,
+      saProjectId: null,
+      secretSource: 'none',
+    };
   }
+
+  const clientEmail = stripWrappingQuotes(String(parsed?.client_email || '')).trim();
+  const normalizedKey = normalizeServiceAccountPrivateKey(String(parsed?.private_key || ''));
+  const explicitProjectId = stripWrappingQuotes(String(parsed?.project_id || '')).trim().toLowerCase();
+  const emailProjectId = extractProjectIdFromServiceAccountEmail(clientEmail);
+  const resolvedSaProjectId = explicitProjectId || emailProjectId || null;
+
+  if (!clientEmail || !clientEmail.includes('@')) {
+    return {
+      ok: false,
+      code: 'INVALID_SERVICE_ACCOUNT_JSON',
+      detail: `${secretSource} is missing a valid client_email.`,
+      expectedProjectId,
+      saProjectId: resolvedSaProjectId,
+      secretSource,
+    };
+  }
+
+  const hasPkcs8Headers =
+    normalizedKey.includes('-----BEGIN PRIVATE KEY-----') &&
+    normalizedKey.includes('-----END PRIVATE KEY-----');
+  if (!hasPkcs8Headers) {
+    return {
+      ok: false,
+      code: 'INVALID_PRIVATE_KEY_PEM',
+      detail: `${secretSource} private_key is missing PKCS#8 PEM BEGIN/END PRIVATE KEY headers or has corrupted newline escaping.`,
+      expectedProjectId,
+      saProjectId: resolvedSaProjectId,
+      secretSource,
+    };
+  }
+
+  // Enforce strict project match: both JSON project_id and client_email project domain must match expectedProjectId.
+  const explicitMismatch = Boolean(explicitProjectId && explicitProjectId !== expectedProjectId);
+  const emailMismatch = Boolean(emailProjectId && emailProjectId !== expectedProjectId);
+  if (explicitMismatch || emailMismatch || !resolvedSaProjectId) {
+    return {
+      ok: false,
+      code: 'CUSTOM_TOKEN_PROJECT_MISMATCH',
+      detail: `Service account in ${secretSource} belongs to Firebase project "${
+        explicitProjectId || emailProjectId || 'unknown'
+      }", but Boardly client & FIREBASE_PROJECT_ID use "${expectedProjectId}".`,
+      expectedProjectId,
+      saProjectId: explicitProjectId || emailProjectId || null,
+      secretSource,
+    };
+  }
+
+  return {
+    ok: true,
+    sa: {
+      project_id: resolvedSaProjectId,
+      client_email: clientEmail,
+      private_key: normalizedKey,
+      token_uri: parsed?.token_uri || 'https://oauth2.googleapis.com/token',
+    },
+    expectedProjectId,
+    saProjectId: resolvedSaProjectId,
+    secretSource,
+  };
+}
+
+export function parseServiceAccountFromEnv(env?: RewardsEnv): ServiceAccountCredentials | null {
+  const inspected = inspectServiceAccountForCustomToken(env);
+  if (inspected.ok) {
+    return inspected.sa;
+  }
+  return null;
 }
 
 let cachedAccessToken: { token: string; clientEmail: string; expiresAt: number } | null = null;
