@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  AI_ERROR_STAGES,
+  buildAiFailurePayload,
   callAiUpstream,
+  classifyAiError,
+  convertGeminiPayloadToOpenRouterMessages,
+  DEFAULT_CONFIGURED_AI_MODEL,
   FRIENDLY_AI_UNAVAILABLE_MESSAGE,
   isLocationNotSupportedError,
+  resolveConfiguredAiModel,
+  resolveConfiguredFallbackModels,
+  sanitizeAiErrorDetail,
   validateSafeProxyBaseUrl,
 } from './aiGateway.js';
+import { handleCommonsMentorQuestion } from './ai.js';
 
 const silentLogger = {
   info: () => {},
@@ -21,31 +30,43 @@ const LOCATION_400_BODY = JSON.stringify({
   },
 });
 
-test('1. Short question succeeds directly via pinned proxy when configured', async () => {
+const SAMPLE_TINY_JPEG_BASE64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==';
+
+test('1. "Hi" message succeeds via single configured model and pinned proxy when configured', async () => {
   const seenUrls: string[] = [];
   const seenSecrets: string[] = [];
+  const seenPayloads: Array<Record<string, unknown>> = [];
 
   const mockFetch: typeof fetch = async (input, init) => {
     seenUrls.push(String(input));
     const hdrs = (init?.headers || {}) as Record<string, string>;
     seenSecrets.push(hdrs['x-ai-proxy-secret'] || '');
+    seenPayloads.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
     return new Response(
       JSON.stringify({
-        candidates: [{ content: { parts: [{ text: 'Force equals mass times acceleration: $F = ma$.' }] } }],
+        candidates: [{ content: { parts: [{ text: 'Assalam-o-Alaikum! How can I help you study today?' }] } }],
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   };
 
+  const configuredModel = resolveConfiguredAiModel({});
+  assert.equal(configuredModel, DEFAULT_CONFIGURED_AI_MODEL);
+  assert.ok(!resolveConfiguredFallbackModels({}).includes('gemini-2.0-flash'));
+
   const res = await callAiUpstream({
     env: {
-      GEMINI_API_KEY: 'test-key',
+      GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456',
       GEMINI_PROXY_BASE_URL: 'https://us-central1-boardly.cloudfunctions.net/geminiRegionProxy',
       AI_PROXY_SECRET: 'shared-secret',
     },
-    model: 'gemini-2.5-flash',
+    model: configuredModel,
     stream: false,
-    requestId: 'req_short',
+    requestId: 'req_hi',
+    geminiPayload: {
+      contents: [{ role: 'user', parts: [{ text: 'Hi' }] }],
+      generationConfig: { maxOutputTokens: 512 },
+    },
     fetchImpl: mockFetch,
     logger: silentLogger,
   });
@@ -53,8 +74,13 @@ test('1. Short question succeeds directly via pinned proxy when configured', asy
   assert.equal(res.ok, true);
   assert.equal(res.route, 'pinned-proxy');
   assert.equal(seenUrls.length, 1);
-  assert.ok(seenUrls[0].startsWith('https://us-central1-boardly.cloudfunctions.net/geminiRegionProxy/v1beta/models/gemini-2.5-flash:generateContent'));
+  assert.ok(
+    seenUrls[0].startsWith(
+      `https://us-central1-boardly.cloudfunctions.net/geminiRegionProxy/v1beta/models/${configuredModel}:generateContent`
+    )
+  );
   assert.equal(seenSecrets[0], 'shared-secret');
+  assert.deepEqual(seenPayloads[0].contents, [{ role: 'user', parts: [{ text: 'Hi' }] }]);
 });
 
 test('2. Long question retries ONCE through backup region proxy when primary hits HTTP 400 User location is not supported', async () => {
@@ -77,20 +103,21 @@ test('2. Long question retries ONCE through backup region proxy when primary hit
   };
 
   const longQuestion =
-    'Explain why the time period of a simple pendulum depends on length and gravitational acceleration rather than bob mass, including small-angle approximation sin(theta) ≈ theta and energy conservation.';
+    'Explain why the time period of a simple pendulum depends on length and gravitational acceleration rather than bob mass, including small-angle approximation sin(theta) ≈ theta, torque equation tau = -mgL sin(theta), angular frequency omega = sqrt(g/L), and energy conservation across extreme and mean positions.';
 
   const res = await callAiUpstream({
     env: {
-      GEMINI_API_KEY: 'test-key',
+      GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456',
       GEMINI_BACKUP_PROXY_URL: 'https://us-central1-boardly.cloudfunctions.net/geminiRegionProxy',
       AI_PROXY_SECRET: 'backup-secret',
     },
-    model: 'gemini-2.5-flash',
+    model: DEFAULT_CONFIGURED_AI_MODEL,
     stream: false,
     requestId: 'req_long',
     cfColo: 'KHI',
     geminiPayload: {
       contents: [{ role: 'user', parts: [{ text: longQuestion }] }],
+      generationConfig: { maxOutputTokens: 2048 },
     },
     fetchImpl: mockFetch,
     logger: silentLogger,
@@ -104,18 +131,39 @@ test('2. Long question retries ONCE through backup region proxy when primary hit
   assert.equal(res.recoveredFromLocationError, true);
 });
 
-test('3. "Visual animation of pendulum" (streaming SSE) falls back to OpenRouter on HTTP 400 location error and returns valid Gemini SSE stream', async () => {
-  const calls: string[] = [];
-  const pendulumJson = JSON.stringify({
-    type: 'visual',
-    diagram: { width: 800, height: 600, points: { pivot: [400, 100], bob: [510, 420] }, elements: [] },
-    answer: 'A simple pendulum oscillates under gravity with restoring torque.',
-    spoken: 'A simple pendulum swings back and forth under gravity.',
-  });
+test('3. Image question sends multimodal inlineData directly AND converts cleanly to OpenRouter image_url on region failover', async () => {
+  const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+  const imagePayload = {
+    systemInstruction: { parts: [{ text: 'Solve the equation shown in the photo step by step.' }] },
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType: 'image/jpeg', data: SAMPLE_TINY_JPEG_BASE64 } },
+          { text: 'Solve the physics problem in this image.' },
+        ],
+      },
+    ],
+    generationConfig: { maxOutputTokens: 1536 },
+  };
 
-  const mockFetch: typeof fetch = async (input) => {
+  // Verify direct OpenRouter multimodal conversion
+  const orMessages = convertGeminiPayloadToOpenRouterMessages(imagePayload);
+  assert.equal(orMessages.length, 2);
+  assert.equal(orMessages[0].role, 'system');
+  assert.equal(orMessages[1].role, 'user');
+  assert.ok(Array.isArray(orMessages[1].content));
+  assert.ok(
+    (orMessages[1].content as Array<{ type: string; image_url?: { url: string } }>).some(
+      (b) => b.type === 'image_url' && b.image_url?.url.startsWith('data:image/jpeg;base64,')
+    )
+  );
+
+  // Simulate region block on primary -> automatic failover to OpenRouter with image attached
+  const mockFetch: typeof fetch = async (input, init) => {
     const url = String(input);
-    calls.push(url);
+    const body = JSON.parse(String(init?.body || '{}')) as Record<string, unknown>;
+    calls.push({ url, body });
     if (url.includes('generativelanguage.googleapis.com')) {
       return new Response(LOCATION_400_BODY, {
         status: 400,
@@ -124,8 +172,8 @@ test('3. "Visual animation of pendulum" (streaming SSE) falls back to OpenRouter
     }
     return new Response(
       JSON.stringify({
-        choices: [{ message: { content: pendulumJson } }],
-        usage: { prompt_tokens: 120, completion_tokens: 240, total_tokens: 360 },
+        choices: [{ message: { content: 'From the image, F = ma = 2 kg × 5 m/s² = 10 N.' } }],
+        usage: { prompt_tokens: 210, completion_tokens: 45, total_tokens: 255 },
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
@@ -133,35 +181,30 @@ test('3. "Visual animation of pendulum" (streaming SSE) falls back to OpenRouter
 
   const res = await callAiUpstream({
     env: {
-      GEMINI_API_KEY: 'test-key',
-      OPENROUTER_API_KEY: 'or-test-key',
+      GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456',
+      OPENROUTER_API_KEY: 'sk-or-v1-test-backup-key-0123456789',
       OPENROUTER_MODEL: 'google/gemini-2.5-flash',
     },
-    model: 'gemini-2.5-flash',
+    model: DEFAULT_CONFIGURED_AI_MODEL,
     stream: true,
-    requestId: 'req_pendulum',
+    requestId: 'req_image',
     cfColo: 'HKG',
-    geminiPayload: {
-      systemInstruction: { parts: [{ text: 'Return valid JSON.' }] },
-      contents: [{ role: 'user', parts: [{ text: 'Visual animation of pendulum' }] }],
-      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 1200 },
-    },
+    geminiPayload: imagePayload,
     fetchImpl: mockFetch,
     logger: silentLogger,
   });
 
   assert.equal(calls.length, 2);
-  assert.ok(calls[1].startsWith('https://openrouter.ai/api/v1/chat/completions'));
+  assert.ok(calls[1].url.startsWith('https://openrouter.ai/api/v1/chat/completions'));
   assert.equal(res.ok, true);
   assert.equal(res.provider, 'openrouter');
   assert.equal(res.recoveredFromLocationError, true);
-  assert.ok(res.response);
-  const sseText = await res.response.text();
+  const sseText = await res.response!.text();
   assert.ok(sseText.startsWith('data: '));
-  assert.ok(sseText.includes('pendulum'));
+  assert.ok(sseText.includes('10 N'));
 });
 
-test('4. Forced failure (HTTP 400 location blocked with no backup) logs real error for admins and exposes friendly user message constant', async () => {
+test('4. Forced failures return exact { ok:false, code, stage, detail } for all 8 stages, log via console.error, and scrub secrets', async () => {
   const loggedErrors: string[] = [];
   const captureLogger = {
     info: () => {},
@@ -169,33 +212,238 @@ test('4. Forced failure (HTTP 400 location blocked with no backup) logs real err
     error: (...args: unknown[]) => loggedErrors.push(args.map(String).join(' ')),
   };
 
-  const mockFetch: typeof fetch = async () =>
-    new Response(LOCATION_400_BODY, {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
+  const secretKey = 'AIzaSuperSecretFakeKey9876543210';
 
-  const res = await callAiUpstream({
-    env: { GEMINI_API_KEY: 'test-key' },
-    model: 'gemini-2.5-flash',
+  // 4a. missing_key (via handleCommonsMentorQuestion with empty env)
+  const missingKeyRes = await handleCommonsMentorQuestion(
+    new Request('https://boardly.cfd/api/ai/commons-mentor', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'Hi', subject: 'General' }),
+    }),
+    {}
+  );
+  assert.equal(missingKeyRes.status, 503);
+  const missingBody = (await missingKeyRes.json()) as Record<string, unknown>;
+  assert.equal(missingBody.ok, false);
+  assert.equal(missingBody.stage, 'missing_key');
+  assert.equal(missingBody.code, 'MISSING_GEMINI_API_KEY');
+  assert.equal(missingBody.error, FRIENDLY_AI_UNAVAILABLE_MESSAGE);
+  assert.ok(String(missingBody.detail || '').includes('GEMINI_API_KEY'));
+
+  // 4b. auth (Google returns HTTP 400 API_KEY_INVALID and echoes key — key MUST be scrubbed!)
+  const authRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: DEFAULT_CONFIGURED_AI_MODEL,
     stream: false,
-    requestId: 'req_forced_fail',
-    cfColo: 'SIN',
-    geminiPayload: {
-      contents: [{ role: 'user', parts: [{ text: 'Forced failure check' }] }],
-    },
-    fetchImpl: mockFetch,
+    requestId: 'req_fail_auth',
+    cfColo: 'LHR',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message: `API key not valid. Please pass a valid API key. (key=${secretKey})`,
+            status: 'INVALID_ARGUMENT',
+          },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      ),
     logger: captureLogger,
   });
+  assert.equal(authRes.ok, false);
+  assert.equal(authRes.stage, 'auth');
+  assert.equal(authRes.code, 'UPSTREAM_AUTH_ERROR');
+  assert.ok(authRes.detail.includes('API key not valid'));
+  assert.ok(!authRes.detail.includes(secretKey), 'API key must never appear in detail');
+  assert.ok(!loggedErrors.some((l) => l.includes(secretKey)), 'API key must never appear in logs');
 
-  assert.equal(res.ok, false);
-  assert.equal(res.locationBlocked, true);
+  // 4c. model_not_found (HTTP 404 retired/invalid model)
+  const modelRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: 'gemini-retired-model',
+    stream: false,
+    requestId: 'req_fail_model',
+    cfColo: 'IAD',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 404,
+            message: 'models/gemini-retired-model is not found for API version v1beta, or is not supported for generateContent.',
+            status: 'NOT_FOUND',
+          },
+        }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } }
+      ),
+    logger: captureLogger,
+  });
+  assert.equal(modelRes.ok, false);
+  assert.equal(modelRes.stage, 'model_not_found');
+  assert.equal(modelRes.code, 'MODEL_NOT_FOUND');
+  assert.ok(modelRes.detail.includes('is not found'));
+
+  // 4d. region_blocked (HTTP 400 User location is not supported, no backup)
+  const regionRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: DEFAULT_CONFIGURED_AI_MODEL,
+    stream: false,
+    requestId: 'req_fail_region',
+    cfColo: 'SIN',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () =>
+      new Response(LOCATION_400_BODY, {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    logger: captureLogger,
+  });
+  assert.equal(regionRes.ok, false);
+  assert.equal(regionRes.stage, 'region_blocked');
+  assert.equal(regionRes.code, 'REGION_UNSUPPORTED');
+  assert.equal(regionRes.locationBlocked, true);
   assert.equal(isLocationNotSupportedError(400, LOCATION_400_BODY), true);
-  assert.equal(FRIENDLY_AI_UNAVAILABLE_MESSAGE, 'AI is temporarily unavailable, try again');
-  assert.ok(loggedErrors.some((line) => line.includes('User location is not supported')));
+  assert.ok(regionRes.detail.includes('User location is not supported'));
+  assert.ok(loggedErrors.some((line) => line.includes('stage=region_blocked')));
+
+  // 4e. quota (HTTP 429 RESOURCE_EXHAUSTED)
+  const quotaRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: DEFAULT_CONFIGURED_AI_MODEL,
+    stream: false,
+    requestId: 'req_fail_quota',
+    cfColo: 'IAD',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 429,
+            message: 'You exceeded your current quota, please check your plan and billing details.',
+            status: 'RESOURCE_EXHAUSTED',
+          },
+        }),
+        { status: 429, headers: { 'Content-Type': 'application/json' } }
+      ),
+    logger: captureLogger,
+  });
+  assert.equal(quotaRes.ok, false);
+  assert.equal(quotaRes.stage, 'quota');
+  assert.equal(quotaRes.code, 'RATE_LIMITED');
+  assert.ok(quotaRes.detail.includes('exceeded your current quota'));
+
+  // 4f. timeout (AbortError)
+  const timeoutRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: DEFAULT_CONFIGURED_AI_MODEL,
+    stream: false,
+    timeoutMs: 25,
+    requestId: 'req_fail_timeout',
+    cfColo: 'IAD',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('The operation was aborted.');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }),
+    logger: captureLogger,
+  });
+  assert.equal(timeoutRes.ok, false);
+  assert.equal(timeoutRes.stage, 'timeout');
+  assert.equal(timeoutRes.code, 'UPSTREAM_TIMEOUT');
+  assert.equal(timeoutRes.timedOut, true);
+
+  // 4g. bad_request (HTTP 400 INVALID_ARGUMENT)
+  const badReqRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: DEFAULT_CONFIGURED_AI_MODEL,
+    stream: false,
+    requestId: 'req_fail_badreq',
+    cfColo: 'IAD',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 400,
+            message: 'Invalid value at contents[0].role: expected user or model.',
+            status: 'INVALID_ARGUMENT',
+          },
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      ),
+    logger: captureLogger,
+  });
+  assert.equal(badReqRes.ok, false);
+  assert.equal(badReqRes.stage, 'bad_request');
+  assert.equal(badReqRes.code, 'UPSTREAM_BAD_REQUEST');
+  assert.ok(badReqRes.detail.includes('contents[0].role'));
+
+  // 4h. upstream_error (HTTP 503 INTERNAL/UNAVAILABLE)
+  const upstreamRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: secretKey },
+    model: DEFAULT_CONFIGURED_AI_MODEL,
+    stream: false,
+    requestId: 'req_fail_upstream',
+    cfColo: 'IAD',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          error: {
+            code: 503,
+            message: 'The service is currently unavailable.',
+            status: 'UNAVAILABLE',
+          },
+        }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } }
+      ),
+    logger: captureLogger,
+  });
+  assert.equal(upstreamRes.ok, false);
+  assert.equal(upstreamRes.stage, 'upstream_error');
+  assert.equal(upstreamRes.code, 'UPSTREAM_UNAVAILABLE');
+  assert.ok(upstreamRes.detail.includes('currently unavailable'));
+
+  // Verify all 8 stages are covered and payload builder enforces schema
+  const seenStages = new Set([
+    missingBody.stage,
+    authRes.stage,
+    modelRes.stage,
+    regionRes.stage,
+    quotaRes.stage,
+    timeoutRes.stage,
+    badReqRes.stage,
+    upstreamRes.stage,
+  ]);
+  for (const stage of AI_ERROR_STAGES) {
+    assert.ok(seenStages.has(stage), `Expected forced failure coverage for stage=${stage}`);
+  }
+
+  const built = buildAiFailurePayload({
+    stage: 'auth',
+    code: 'UPSTREAM_AUTH_ERROR',
+    detail: `Invalid Bearer eyJhbGciOiJIUzI1NiJ9.secret and ${secretKey}`,
+    env: { GEMINI_API_KEY: secretKey },
+  });
+  assert.equal(built.ok, false);
+  assert.equal(built.stage, 'auth');
+  assert.equal(built.error, FRIENDLY_AI_UNAVAILABLE_MESSAGE);
+  assert.ok(!built.detail.includes(secretKey));
+  assert.ok(!built.detail.includes('eyJhbGciOiJIUzI1NiJ9'));
+  assert.equal(
+    classifyAiError({ status: 403, errorBody: 'PERMISSION_DENIED: API not enabled' }).stage,
+    'auth'
+  );
+  assert.ok(!sanitizeAiErrorDetail(`https://x.test?key=${secretKey}`).includes(secretKey));
 });
 
-test('Proxy URL validator enforces external HTTPS and blocks SSRF private/loopback targets', () => {
+test('5. Proxy URL validator enforces external HTTPS and blocks SSRF private/loopback targets', () => {
   assert.equal(
     validateSafeProxyBaseUrl('https://us-central1-boardly.cloudfunctions.net/geminiRegionProxy/'),
     'https://us-central1-boardly.cloudfunctions.net/geminiRegionProxy'

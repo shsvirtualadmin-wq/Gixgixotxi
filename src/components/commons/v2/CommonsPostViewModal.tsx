@@ -30,6 +30,7 @@ import {
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
+import { useAuth } from '@/contexts/AuthContext';
 import {
   COMMONS_AI_ERROR_MESSAGE,
   requestCommonsAiMentorAnswer,
@@ -225,9 +226,12 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const [sharesCount, setSharesCount] = useState(0);
   const [resolvedImages, setResolvedImages] = useState<Array<{ url: string; name: string }>>([]);
 
+  const { isAdmin, isSuperAdmin } = useAuth();
+  const showAdminDetails = Boolean(isAdmin || isSuperAdmin);
+
   // AI Mentor answer per postId
   const [aiStateByPost, setAiStateByPost] = useState<
-    Record<string, { status: 'loading' | 'done' | 'error'; text?: string }>
+    Record<string, { status: 'loading' | 'done' | 'error'; text?: string; stage?: string; detail?: string }>
   >({});
 
   const theme = useMemo(() => resolveSubjectTheme(post?.subject), [post?.subject]);
@@ -605,16 +609,20 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
           [post.id]: {
             status: 'error',
             text: COMMONS_AI_ERROR_MESSAGE,
+            stage: result.stage,
+            detail: result.detail,
           },
         }));
       }
-    } catch {
+    } catch (err: unknown) {
       resolved = true;
       setAiStateByPost((prev) => ({
         ...prev,
         [post.id]: {
           status: 'error',
           text: COMMONS_AI_ERROR_MESSAGE,
+          stage: 'upstream_error',
+          detail: err instanceof Error ? err.message : String(err),
         },
       }));
     } finally {
@@ -1167,6 +1175,22 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                     ) : (
                       <div className="cm-mc-body">
                         <CommonsMathText text={aiEntry.text || ''} />
+                        {aiEntry.status === 'error' && showAdminDetails && (aiEntry.stage || aiEntry.detail) && (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              fontSize: 11,
+                              lineHeight: 1.4,
+                              opacity: 0.72,
+                              fontFamily:
+                                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            Details: {aiEntry.stage ? `[${aiEntry.stage}] ` : ''}
+                            {aiEntry.detail || 'No upstream detail'}
+                          </div>
+                        )}
                       </div>
                     )}
                   </section>

@@ -44,12 +44,24 @@ export interface AiCreditsStatus {
   syncedFromServer: boolean;
 }
 
+export type AiErrorStage =
+  | 'missing_key'
+  | 'auth'
+  | 'model_not_found'
+  | 'region_blocked'
+  | 'quota'
+  | 'timeout'
+  | 'bad_request'
+  | 'upstream_error';
+
 export interface StoredAiMessage {
   id: string;
   role: 'user' | 'model';
   text: string;
   isGreeting?: boolean;
   isError?: boolean;
+  errorStage?: AiErrorStage;
+  errorDetail?: string;
   isStreaming?: boolean;
   isVisualScene?: boolean;
   sceneCacheHit?: boolean;
@@ -256,6 +268,8 @@ export interface SendAiMessageResult {
 export class AiMentorApiError extends Error {
   status: number;
   code?: string;
+  stage?: AiErrorStage;
+  detail?: string;
   creditsLeft?: number;
   dailyLimit?: number;
   resetAt?: string;
@@ -263,12 +277,21 @@ export class AiMentorApiError extends Error {
   constructor(
     message: string,
     status: number,
-    meta?: { code?: string; creditsLeft?: number; dailyLimit?: number; resetAt?: string }
+    meta?: {
+      code?: string;
+      stage?: AiErrorStage;
+      detail?: string;
+      creditsLeft?: number;
+      dailyLimit?: number;
+      resetAt?: string;
+    }
   ) {
     super(message);
     this.name = 'AiMentorApiError';
     this.status = status;
     this.code = meta?.code;
+    this.stage = meta?.stage;
+    this.detail = meta?.detail;
     this.creditsLeft = meta?.creditsLeft;
     this.dailyLimit = meta?.dailyLimit;
     this.resetAt = meta?.resetAt;
@@ -405,9 +428,14 @@ export async function sendAiMentorMessage(params: {
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const rawError = String(data?.error || '').trim();
-      const adminDetail = typeof data?.adminError === 'string' ? data.adminError : '';
+      const stage = (typeof data?.stage === 'string' ? data.stage : undefined) as AiErrorStage | undefined;
+      const detail =
+        (typeof data?.detail === 'string' && data.detail.trim()) ||
+        (typeof data?.adminError === 'string' && data.adminError.trim()) ||
+        rawError ||
+        `HTTP ${res.status}`;
       console.error(
-        `[AI Mentor Client] HTTP error requestId=${requestId} status=${res.status} code=${data?.code || 'NONE'} error=${rawError || 'unknown'}${adminDetail ? ` adminDetail=${adminDetail}` : ''}`
+        `[AI Mentor Client] HTTP error requestId=${requestId} status=${res.status} stage=${stage || 'unknown'} code=${data?.code || 'NONE'} error=${rawError || 'unknown'} detail=${detail}`
       );
 
       const userSafeCodes = new Set([
@@ -427,6 +455,8 @@ export async function sendAiMentorMessage(params: {
 
       throw new AiMentorApiError(userFacingMsg, res.status, {
         code: data?.code,
+        stage,
+        detail,
         creditsLeft: typeof data?.creditsLeft === 'number' ? data.creditsLeft : undefined,
         dailyLimit: typeof data?.dailyLimit === 'number' ? data.dailyLimit : undefined,
         resetAt: typeof data?.resetAt === 'string' ? data.resetAt : undefined,
@@ -504,15 +534,22 @@ export async function sendAiMentorMessage(params: {
         } else if (eventName === 'done') {
           donePayload = parsed;
         } else if (eventName === 'error') {
-          const adminDetail = typeof parsed.adminError === 'string' ? parsed.adminError : '';
+          const stage = (typeof parsed.stage === 'string' ? parsed.stage : 'upstream_error') as AiErrorStage;
+          const detail =
+            (typeof parsed.detail === 'string' && parsed.detail.trim()) ||
+            (typeof parsed.adminError === 'string' && parsed.adminError.trim()) ||
+            (typeof parsed.error === 'string' && parsed.error.trim()) ||
+            'SSE stream error';
           console.error(
-            `[AI Mentor Client] SSE error event requestId=${requestId} code=${parsed.code || 'STREAM_ERROR'} error=${parsed.error || 'unknown'}${adminDetail ? ` adminDetail=${adminDetail}` : ''}`
+            `[AI Mentor Client] SSE error event requestId=${requestId} stage=${stage} code=${parsed.code || 'STREAM_ERROR'} detail=${detail}`
           );
           throw new AiMentorApiError(
             'AI is temporarily unavailable, try again',
             Number(parsed.status) || 502,
             {
               code: typeof parsed.code === 'string' ? parsed.code : undefined,
+              stage,
+              detail,
               creditsLeft: typeof parsed.creditsLeft === 'number' ? parsed.creditsLeft : undefined,
               dailyLimit: typeof parsed.dailyLimit === 'number' ? parsed.dailyLimit : undefined,
               resetAt: typeof parsed.resetAt === 'string' ? parsed.resetAt : undefined,
@@ -562,9 +599,13 @@ export async function sendAiMentorMessage(params: {
       if (!finalText) {
         console.error(`[AI Mentor Client] empty SSE answer requestId=${requestId}`);
         throw new AiMentorApiError(
-          'The mentor returned an empty reply. Please tap Retry.',
+          'AI is temporarily unavailable, try again',
           502,
-          { code: 'EMPTY_ANSWER' }
+          {
+            code: 'EMPTY_ANSWER',
+            stage: 'upstream_error',
+            detail: 'AI endpoint closed SSE stream with an empty answer.',
+          }
         );
       }
 
@@ -612,9 +653,13 @@ export async function sendAiMentorMessage(params: {
     if (!answerText) {
       console.error(`[AI Mentor Client] empty JSON answer requestId=${requestId}`);
       throw new AiMentorApiError(
-        'The mentor returned an empty reply. Please tap Retry.',
+        'AI is temporarily unavailable, try again',
         502,
-        { code: 'EMPTY_ANSWER' }
+        {
+          code: 'EMPTY_ANSWER',
+          stage: 'upstream_error',
+          detail: 'AI endpoint returned JSON with an empty answer.',
+        }
       );
     }
 
@@ -659,7 +704,7 @@ export async function sendAiMentorMessage(params: {
     );
     if (err instanceof AiMentorApiError) {
       console.error(
-        `[AI Mentor Client] failed requestId=${requestId} elapsed=${elapsedMs}ms status=${err.status} code=${err.code || 'NONE'} msg=${err.message}`
+        `[AI Mentor Client] failed requestId=${requestId} elapsed=${elapsedMs}ms status=${err.status} stage=${err.stage || 'unknown'} code=${err.code || 'NONE'} detail=${err.detail || err.message}`
       );
       throw err;
     }
@@ -670,6 +715,8 @@ export async function sendAiMentorMessage(params: {
         );
         throw new AiMentorApiError('AI is temporarily unavailable, try again', 408, {
           code: 'CLIENT_TIMEOUT',
+          stage: 'timeout',
+          detail: `Client ${timeoutReason} timeout after ${elapsedMs}ms waiting for /api/ai.`,
         });
       }
       console.info(`[AI Mentor Client] aborted requestId=${requestId} elapsed=${elapsedMs}ms`);
@@ -679,7 +726,11 @@ export async function sendAiMentorMessage(params: {
       `[AI Mentor Client] network/unexpected error requestId=${requestId} elapsed=${elapsedMs}ms`,
       err
     );
-    throw new AiMentorApiError('AI is temporarily unavailable, try again', 0);
+    throw new AiMentorApiError('AI is temporarily unavailable, try again', 0, {
+      code: 'NETWORK_ERROR',
+      stage: 'upstream_error',
+      detail: err instanceof Error ? err.message : String(err || 'Network request failed'),
+    });
   } finally {
     window.clearTimeout(timeoutId);
     clearInactivityWatchdog();

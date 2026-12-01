@@ -4,11 +4,10 @@
   "PLUS_CREDITS_PER_DAY": 100,
   "DEFAULT_MODEL": "gemini-2.5-flash",
   "FAST_MODEL": "gemini-2.5-flash-lite",
-  "FALLBACK_MODEL": "gemini-2.5-flash",
+  "FALLBACK_MODEL": "gemini-2.5-flash-lite",
   "FALLBACK_MODELS": [
     "gemini-2.5-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.0-flash"
+    "gemini-2.5-flash-lite"
   ],
   "TIMEZONE": "Asia/Karachi",
   "COST_RULES": {
@@ -31,7 +30,7 @@
       "label": "Quick",
       "baseCost": 1,
       "model": "gemini-2.5-flash-lite",
-      "fallbackModels": ["gemini-2.5-flash", "gemini-2.0-flash"],
+      "fallbackModels": ["gemini-2.5-flash"],
       "thinkingLevel": "MINIMAL",
       "maxOutputTokens": 512,
       "targetVisibleTokens": 240,
@@ -49,7 +48,7 @@
       "label": "Balanced",
       "baseCost": 1,
       "model": "gemini-2.5-flash",
-      "fallbackModels": ["gemini-2.5-flash-lite", "gemini-2.0-flash"],
+      "fallbackModels": ["gemini-2.5-flash-lite"],
       "thinkingLevel": "LOW",
       "maxOutputTokens": 1536,
       "targetVisibleTokens": 700,
@@ -67,7 +66,7 @@
       "label": "Deep",
       "baseCost": 3,
       "model": "gemini-2.5-flash",
-      "fallbackModels": ["gemini-2.5-flash-lite", "gemini-2.0-flash"],
+      "fallbackModels": ["gemini-2.5-flash-lite"],
       "thinkingLevel": "MEDIUM",
       "maxOutputTokens": 3584,
       "targetVisibleTokens": 1800,
@@ -85,7 +84,7 @@
       "label": "Max",
       "baseCost": 5,
       "model": "gemini-2.5-flash",
-      "fallbackModels": ["gemini-2.5-flash-lite", "gemini-2.0-flash"],
+      "fallbackModels": ["gemini-2.5-flash-lite"],
       "thinkingLevel": "HIGH",
       "maxOutputTokens": 8192,
       "targetVisibleTokens": 4200,
@@ -204,7 +203,7 @@
         "maxSteps": 3,
         "maxOutputTokens": 1200,
         "model": "gemini-2.5-flash-lite",
-        "fallbackModels": ["gemini-2.5-flash", "gemini-2.0-flash"],
+        "fallbackModels": ["gemini-2.5-flash"],
         "thinkingLevel": "NONE",
         "maxHistoryMessages": 10,
         "firstAttemptTimeoutMs": 5000
@@ -216,7 +215,7 @@
         "maxSteps": 5,
         "maxOutputTokens": 2000,
         "model": "gemini-2.5-flash-lite",
-        "fallbackModels": ["gemini-2.5-flash", "gemini-2.0-flash"],
+        "fallbackModels": ["gemini-2.5-flash"],
         "thinkingLevel": "MINIMAL",
         "maxHistoryMessages": 10,
         "firstAttemptTimeoutMs": 6500
@@ -228,7 +227,7 @@
         "maxSteps": 8,
         "maxOutputTokens": 3500,
         "model": "gemini-2.5-flash",
-        "fallbackModels": ["gemini-2.5-flash-lite", "gemini-2.0-flash"],
+        "fallbackModels": ["gemini-2.5-flash-lite"],
         "thinkingLevel": "LOW",
         "maxHistoryMessages": 10,
         "firstAttemptTimeoutMs": 10000
@@ -240,7 +239,7 @@
         "maxSteps": 12,
         "maxOutputTokens": 5000,
         "model": "gemini-2.5-flash",
-        "fallbackModels": ["gemini-2.5-flash-lite", "gemini-2.0-flash"],
+        "fallbackModels": ["gemini-2.5-flash-lite"],
         "thinkingLevel": "MEDIUM",
         "maxHistoryMessages": 10,
         "firstAttemptTimeoutMs": 12000

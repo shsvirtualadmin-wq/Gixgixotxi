@@ -185,9 +185,8 @@ export function resolveAiDepthExecution({
     envFallbackModel,
     aiConfig.FALLBACK_MODEL,
     ...globalFallbacks,
-    'gemini-2.5-flash',
-    'gemini-2.5-flash-lite',
-    'gemini-2.0-flash',
+    aiConfig.DEFAULT_MODEL,
+    aiConfig.FAST_MODEL,
   ]
     .map((m) => String(m || '').trim())
     .filter(Boolean);

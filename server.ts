@@ -2629,17 +2629,29 @@ async function startServer() {
       const question = String(body.question || "").trim().slice(0, 320);
       const subject = String(body.subject || "General").trim().slice(0, 80) || "General";
       if (!question) {
-        return res.status(400).json({ error: "Question is required." });
+        return res.status(400).json({ ok: false, error: "Question is required.", code: "EMPTY_QUESTION", stage: "bad_request", detail: "Question is required." });
       }
 
       const {
+        buildAiFailurePayload,
         callAiUpstream,
-        FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+        classifyAiError,
         hasAnyAiProviderKey,
+        resolveConfiguredFallbackModels,
+        sanitizeAiErrorDetail,
       } = await import("./functions/api/aiGateway.js");
 
       if (!hasAnyAiProviderKey(process.env)) {
-        return res.status(503).json({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: "AI_UNAVAILABLE" });
+        const classified = classifyAiError({ missingKey: true, env: process.env });
+        console.error(`[Express /api/ai/commons-mentor] stage=${classified.stage} code=${classified.code} detail=${classified.detail}`);
+        return res.status(503).json(
+          buildAiFailurePayload({
+            stage: classified.stage,
+            code: classified.code,
+            detail: classified.detail,
+            env: process.env,
+          })
+        );
       }
 
       const systemPrompt =
@@ -2647,11 +2659,11 @@ async function startServer() {
         `Subject context: ${subject}.\n` +
         `Answer the student's question accurately in 2 to 4 crisp sentences (short card answer). Use clean LaTeX ($...$) for formulas when helpful. Be direct—do not add greetings, filler, or follow-up questions.`;
 
-      const models = Array.from(
-        new Set([DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_FALLBACK_MODEL, "gemini-2.5-flash", "gemini-2.0-flash"].filter(Boolean))
-      );
+      const models = resolveConfiguredFallbackModels(process.env);
+      let lastStage = "upstream_error";
+      let lastCode = "UPSTREAM_UNAVAILABLE";
+      let lastDetail = "";
 
-      let sawLocationBlock = false;
       for (const model of models) {
         try {
           const upstream = await callAiUpstream({
@@ -2670,8 +2682,10 @@ async function startServer() {
             },
           });
           if (!upstream.ok || !upstream.response) {
-            if (upstream.locationBlocked) {
-              sawLocationBlock = true;
+            lastStage = upstream.stage || "upstream_error";
+            lastCode = upstream.code || "UPSTREAM_UNAVAILABLE";
+            lastDetail = upstream.detail || upstream.upstreamMessage || "";
+            if (lastStage === "missing_key" || lastStage === "auth" || lastStage === "region_blocked" || lastStage === "bad_request") {
               break;
             }
             continue;
@@ -2686,18 +2700,40 @@ async function startServer() {
           if (answer) {
             return res.json({ answer, subject, model: upstream.model || model });
           }
-        } catch {
+        } catch (err: any) {
+          lastDetail = sanitizeAiErrorDetail(err?.message || String(err), process.env);
           continue;
         }
       }
 
-      return res.status(sawLocationBlock ? 503 : 502).json({
-        error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
-        code: sawLocationBlock ? "REGION_UNSUPPORTED" : "UPSTREAM_UNAVAILABLE",
-      });
+      const statusOut =
+        lastStage === "missing_key" || lastStage === "region_blocked"
+          ? 503
+          : lastStage === "timeout"
+            ? 504
+            : lastStage === "quota"
+              ? 429
+              : lastStage === "bad_request"
+                ? 400
+                : 502;
+      console.error(`[Express /api/ai/commons-mentor] failed stage=${lastStage} code=${lastCode} detail=${lastDetail}`);
+      return res.status(statusOut).json(
+        buildAiFailurePayload({
+          stage: lastStage,
+          code: lastCode,
+          detail: lastDetail,
+          env: process.env,
+        })
+      );
     } catch (err: any) {
       console.error("[Express /api/ai/commons-mentor] error:", err?.message || err);
-      return res.status(502).json({ error: "AI is temporarily unavailable, try again" });
+      return res.status(502).json({
+        ok: false,
+        error: "AI is temporarily unavailable, try again",
+        code: "AI_INTERNAL_ERROR",
+        stage: "upstream_error",
+        detail: String(err?.message || err).slice(0, 240),
+      });
     }
   });
 

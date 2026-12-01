@@ -8,7 +8,7 @@
  *
  * Environment variables read:
  * - GEMINI_API_KEY (or fallback first key from GEMINI_API_KEYS)
- * - GEMINI_MODEL (optional, defaults to "gemini-4-hydrogen" from ai-config.json)
+ * - GEMINI_MODEL (optional, defaults to ai-config.json DEFAULT_MODEL = "gemini-2.5-flash")
  * - FIREBASE_SERVICE_ACCOUNT (JSON or base64 JSON; fallback GOOGLE_SERVICE_ACCOUNT_KEY)
  * - FIREBASE_PROJECT_ID (optional, fallback VITE_FIREBASE_PROJECT_ID)
  * - FIREBASE_DATABASE_ID (optional, fallback VITE_FIREBASE_DATABASE_ID / VITE_FIREBASE_FIRESTORE_DATABASE_ID)
@@ -36,11 +36,15 @@ import {
   wrapPlainTextAsStructured,
 } from '../../shared/aiStructuredSchema.js';
 import {
+  buildAiFailurePayload,
   callAiUpstream,
+  classifyAiError,
   extractUpstreamErrorMessage,
   FRIENDLY_AI_UNAVAILABLE_MESSAGE,
   hasAnyAiProviderKey,
   isLocationNotSupportedError,
+  resolveConfiguredFallbackModels,
+  sanitizeAiErrorDetail,
 } from './aiGateway.js';
 
 const DEFAULT_FIREBASE_PROJECT_ID = 'gen-lang-client-0365509316';
@@ -1114,9 +1118,17 @@ export async function handleCommonsMentorQuestion(request, env) {
   }
 
   if (!hasAnyAiProviderKey(env)) {
-    console.error('[Commons AI Mentor] No server AI provider key/proxy configured.');
+    const classified = classifyAiError({ missingKey: true, env });
+    console.error(
+      `[Commons AI Mentor] stage=${classified.stage} code=${classified.code} detail=${classified.detail}`
+    );
     return jsonResponse(
-      { error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_UNAVAILABLE' },
+      buildAiFailurePayload({
+        stage: classified.stage,
+        code: classified.code,
+        detail: classified.detail,
+        env,
+      }),
       503
     );
   }
@@ -1128,13 +1140,15 @@ export async function handleCommonsMentorQuestion(request, env) {
     `Subject context: ${subject}.\n` +
     `Answer the student's question accurately in 2 to 4 crisp sentences (short card answer). Use clean LaTeX ($...$) for formulas when helpful. Be direct—do not add greetings, filler, or follow-up questions.`;
 
-  const primaryModel = String(env?.GEMINI_MODEL || aiConfig?.DEFAULT_MODEL || 'gemini-2.5-flash').trim();
-  const modelsToTry = Array.from(new Set([primaryModel, 'gemini-2.5-flash', 'gemini-2.0-flash']));
-  let lastUpstreamMsg = '';
+  const modelsToTry = resolveConfiguredFallbackModels(env);
+  let lastStage = 'upstream_error';
+  let lastCode = 'UPSTREAM_UNAVAILABLE';
+  let lastDetail = '';
   let lastStatus = 502;
-  let sawLocationBlock = false;
+  let lastModel = modelsToTry[0] || '';
 
   for (const model of modelsToTry) {
+    lastModel = model;
     try {
       const upstream = await callAiUpstream({
         env,
@@ -1155,10 +1169,15 @@ export async function handleCommonsMentorQuestion(request, env) {
 
       if (!upstream.ok || !upstream.response) {
         lastStatus = upstream.status || 502;
-        lastUpstreamMsg = upstream.upstreamMessage || upstream.errorBody || '';
-        if (upstream.locationBlocked) {
-          sawLocationBlock = true;
-          // Backup region/OpenRouter was already attempted inside callAiUpstream; switching Gemini models won't bypass a geo block.
+        lastStage = upstream.stage || 'upstream_error';
+        lastCode = upstream.code || 'UPSTREAM_UNAVAILABLE';
+        lastDetail = upstream.detail || upstream.upstreamMessage || upstream.errorBody || '';
+        if (
+          lastStage === 'missing_key' ||
+          lastStage === 'auth' ||
+          lastStage === 'region_blocked' ||
+          lastStage === 'bad_request'
+        ) {
           break;
         }
         continue;
@@ -1174,21 +1193,47 @@ export async function handleCommonsMentorQuestion(request, env) {
       if (answer) {
         return jsonResponse({ answer, subject, model: upstream.model || model });
       }
+      lastStage = 'upstream_error';
+      lastCode = 'EMPTY_ANSWER';
+      lastDetail = `Model ${model} returned an empty response.`;
     } catch (err) {
-      lastUpstreamMsg = err?.message || String(err);
+      const classified = classifyAiError({
+        status: err?.name === 'AbortError' ? 504 : 502,
+        errorBody: err?.message || String(err),
+        timedOut: err?.name === 'AbortError',
+        model,
+        env,
+      });
+      lastStatus = classified.httpStatus;
+      lastStage = classified.stage;
+      lastCode = classified.code;
+      lastDetail = classified.detail;
       continue;
     }
   }
 
+  const safeDetail = sanitizeAiErrorDetail(lastDetail, env) || `HTTP ${lastStatus} from ${lastModel}`;
   console.error(
-    `[Commons AI Mentor] failed reqId=${reqId} colo=${cfColo || 'unknown'} status=${lastStatus} locationBlocked=${sawLocationBlock} err=${String(lastUpstreamMsg).slice(0, 220)}`
+    `[Commons AI Mentor] failed reqId=${reqId} stage=${lastStage} code=${lastCode} model=${lastModel} colo=${cfColo || 'unknown'} status=${lastStatus} detail=${safeDetail}`
   );
+  const statusOut =
+    lastStage === 'missing_key' || lastStage === 'region_blocked'
+      ? 503
+      : lastStage === 'timeout'
+        ? 504
+        : lastStage === 'quota'
+          ? 429
+          : lastStage === 'bad_request'
+            ? 400
+            : 502;
   return jsonResponse(
-    {
-      error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
-      code: sawLocationBlock ? 'REGION_UNSUPPORTED' : 'UPSTREAM_UNAVAILABLE',
-    },
-    sawLocationBlock ? 503 : 502
+    buildAiFailurePayload({
+      stage: lastStage,
+      code: lastCode,
+      detail: safeDetail,
+      env,
+    }),
+    statusOut
   );
 }
 
@@ -1270,9 +1315,17 @@ export async function handleAiMentorsRequest(request, env) {
   // ── POST /api/ai { action: 'transcribe' } -> MediaRecorder Audio Fallback ──
   if (request.method === 'POST' && body?.action === 'transcribe') {
     if (!hasAnyAiProviderKey(env)) {
-      console.error('[AI Mentor Server] Voice transcription requested without AI provider key.');
+      const classified = classifyAiError({ missingKey: true, env });
+      console.error(
+        `[AI Mentor Server] transcribe stage=${classified.stage} code=${classified.code} detail=${classified.detail}`
+      );
       return jsonResponse(
-        { error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_UNAVAILABLE' },
+        buildAiFailurePayload({
+          stage: classified.stage,
+          code: classified.code,
+          detail: classified.detail,
+          env,
+        }),
         503
       );
     }
@@ -1288,11 +1341,29 @@ export async function handleAiMentorsRequest(request, env) {
       'audio/x-m4a',
     ]);
     if (!audioBase64 || !allowedAudio.has(rawMime)) {
-      return jsonResponse({ error: 'Invalid voice audio payload.' }, 400);
+      return jsonResponse(
+        buildAiFailurePayload({
+          stage: 'bad_request',
+          code: 'INVALID_AUDIO_PAYLOAD',
+          detail: 'Invalid or unsupported voice audio payload.',
+          friendlyMessage: 'Invalid voice audio payload.',
+          env,
+        }),
+        400
+      );
     }
     const approxBytes = Math.ceil((audioBase64.length * 3) / 4);
     if (approxBytes > 2 * 1024 * 1024) {
-      return jsonResponse({ error: 'Voice clip is too long. Please keep recordings under 45 seconds.' }, 400);
+      return jsonResponse(
+        buildAiFailurePayload({
+          stage: 'bad_request',
+          code: 'AUDIO_TOO_LARGE',
+          detail: 'Voice recording exceeded the 2 MB server limit.',
+          friendlyMessage: 'Voice clip is too long. Please keep recordings under 45 seconds.',
+          env,
+        }),
+        400
+      );
     }
     const langHint = String(body?.lang || 'en-PK');
     const transcribePrompt =
@@ -1301,7 +1372,10 @@ export async function handleAiMentorsRequest(request, env) {
         : 'Transcribe this student voice clip cleanly in English (or Roman Urdu if spoken). Preserve math and physics terms. Return ONLY the transcript text.';
 
     const cfColo = String(request?.cf?.colo || '');
-    const audioModels = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+    const audioModels = resolveConfiguredFallbackModels(env);
+    let lastStage = 'upstream_error';
+    let lastCode = 'UPSTREAM_UNAVAILABLE';
+    let lastDetail = '';
     for (const audioModel of audioModels) {
       try {
         const upstream = await callAiUpstream({
@@ -1324,7 +1398,16 @@ export async function handleAiMentorsRequest(request, env) {
           },
         });
         if (!upstream.ok || !upstream.response) {
-          if (upstream.locationBlocked) break;
+          lastStage = upstream.stage || 'upstream_error';
+          lastCode = upstream.code || 'UPSTREAM_UNAVAILABLE';
+          lastDetail = upstream.detail || upstream.upstreamMessage || '';
+          if (
+            lastStage === 'missing_key' ||
+            lastStage === 'auth' ||
+            lastStage === 'region_blocked'
+          ) {
+            break;
+          }
           continue;
         }
         const data = await upstream.response.json().catch(() => ({}));
@@ -1335,11 +1418,23 @@ export async function handleAiMentorsRequest(request, env) {
           .join(' ')
           .trim();
         return jsonResponse({ transcript, model: upstream.model || audioModel });
-      } catch {
+      } catch (err) {
+        lastDetail = sanitizeAiErrorDetail(err?.message || String(err), env);
         continue;
       }
     }
-    return jsonResponse({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'UPSTREAM_UNAVAILABLE' }, 502);
+    console.error(
+      `[AI Mentor Server] transcribe failed stage=${lastStage} code=${lastCode} colo=${cfColo || 'unknown'} detail=${lastDetail}`
+    );
+    return jsonResponse(
+      buildAiFailurePayload({
+        stage: lastStage,
+        code: lastCode,
+        detail: lastDetail || 'Voice transcription upstream request failed.',
+        env,
+      }),
+      lastStage === 'region_blocked' || lastStage === 'missing_key' ? 503 : lastStage === 'timeout' ? 504 : 502
+    );
   }
 
   // Validate POST payload synchronously BEFORE any Firestore reads
@@ -1356,15 +1451,17 @@ export async function handleAiMentorsRequest(request, env) {
 
   if (request.method === 'POST') {
     if (!hasAnyAiProviderKey(env)) {
-      console.error('[AI Mentor Server] Server configuration incomplete: no GEMINI_API_KEY / proxy / OPENROUTER_API_KEY.');
+      const classified = classifyAiError({ missingKey: true, env });
+      console.error(
+        `[AI Mentor Server] stage=${classified.stage} code=${classified.code} uid=${authUser.uid} detail=${classified.detail}`
+      );
       return jsonResponse(
-        {
-          error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
-          code: 'MISSING_GEMINI_API_KEY',
-          ...(authUser.isAdmin || authUser.isSuperAdmin
-            ? { adminError: 'No GEMINI_API_KEY, GEMINI_PROXY_BASE_URL, or OPENROUTER_API_KEY configured.' }
-            : {}),
-        },
+        buildAiFailurePayload({
+          stage: classified.stage,
+          code: classified.code,
+          detail: classified.detail,
+          env,
+        }),
         503
       );
     }
@@ -1438,20 +1535,34 @@ export async function handleAiMentorsRequest(request, env) {
     };
   } else {
     if (!sa) {
+      const detail =
+        'FIREBASE_SERVICE_ACCOUNT is not configured in Cloudflare Secrets (required for non-superadmin AI credit checks).';
+      console.error(`[AI Mentor Server] stage=missing_key code=MISSING_SERVICE_ACCOUNT uid=${authUser.uid} detail=${detail}`);
       return jsonResponse(
-        {
-          error:
-            'Server configuration incomplete: FIREBASE_SERVICE_ACCOUNT is not configured for AI Mentors credit enforcement.',
+        buildAiFailurePayload({
+          stage: 'missing_key',
           code: 'MISSING_SERVICE_ACCOUNT',
-        },
+          detail,
+          env,
+        }),
         503
       );
     }
 
     const saTokenRes = await saTokenPromise;
     if (!saTokenRes || typeof saTokenRes !== 'string') {
+      const detail = sanitizeAiErrorDetail(
+        saTokenRes?.error?.message || 'Unable to mint OAuth token from FIREBASE_SERVICE_ACCOUNT.',
+        env
+      );
+      console.error(`[AI Mentor Server] stage=auth code=SERVICE_ACCOUNT_AUTH_ERROR uid=${authUser.uid} detail=${detail}`);
       return jsonResponse(
-        { error: 'Unable to authenticate with database service. Please try again shortly.' },
+        buildAiFailurePayload({
+          stage: 'auth',
+          code: 'SERVICE_ACCOUNT_AUTH_ERROR',
+          detail,
+          env,
+        }),
         503
       );
     }
@@ -1790,7 +1901,6 @@ export async function handleAiMentorsRequest(request, env) {
   const systemInstructionText = executionPlan.systemInstruction;
   const geminiContents = trimContentsForDepth(validatedContents, executionPlan.maxHistoryMessages);
   const cfColo = String(request?.cf?.colo || '');
-  const isAdminCaller = Boolean(authUser.isAdmin || authUser.isSuperAdmin);
 
   console.log(
     `[AI Mentor Server] request start requestId=${requestId} uid=${authUser.uid} colo=${cfColo || 'unknown'} plan=${planInfo.plan} ` +
@@ -1877,6 +1987,9 @@ export async function handleAiMentorsRequest(request, env) {
   let lastErrorStatus = 0;
   let lastErrorWasTimeout = false;
   let lastErrorWasLocation = false;
+  let lastAttemptStage = '';
+  let lastAttemptCode = '';
+  let lastAttemptDetail = '';
   let usedRoute = 'direct-gemini';
 
   for (let idx = 0; idx < modelCandidates.length; idx++) {
@@ -1906,14 +2019,15 @@ export async function handleAiMentorsRequest(request, env) {
       if (
         !attempt.ok &&
         attempt.status === 400 &&
+        attempt.stage === 'bad_request' &&
         !attempt.locationBlocked &&
         modelSupportsThinkingConfig(candidateModel)
       ) {
-        const err400 = attempt.errorBody || '';
+        const err400 = attempt.detail || attempt.errorBody || '';
         console.warn(
           `[AI Mentor Server] HTTP 400 with thinkingConfig requestId=${requestId} model=${candidateModel} retrying without thinkingConfig: ${err400.slice(0, 160)}`
         );
-        lastErrorBody = err400;
+        lastErrorBody = attempt.errorBody || err400;
         attempt = await invokeGeminiStream(candidateModel, false, Math.min(10_000, attemptTimeoutMs));
       }
 
@@ -1934,18 +2048,33 @@ export async function handleAiMentorsRequest(request, env) {
       lastErrorWasLocation = Boolean(
         attempt.locationBlocked || isLocationNotSupportedError(lastErrorStatus, lastErrorBody)
       );
-      console.warn(
-        `[AI Mentor Server] upstream non-OK requestId=${requestId} model=${candidateModel} status=${lastErrorStatus} locationBlocked=${lastErrorWasLocation} elapsed=${attemptMs}ms body=${lastErrorBody.slice(0, 180)}`
+      lastAttemptStage = attempt.stage || '';
+      lastAttemptCode = attempt.code || '';
+      lastAttemptDetail = attempt.detail || '';
+      usedRoute = attempt.route || usedRoute;
+
+      console.error(
+        `[AI Mentor Server] upstream non-OK requestId=${requestId} stage=${lastAttemptStage || 'unknown'} code=${lastAttemptCode || 'NONE'} model=${candidateModel} route=${usedRoute} colo=${cfColo || 'unknown'} status=${lastErrorStatus} elapsed=${attemptMs}ms detail=${lastAttemptDetail || extractUpstreamErrorMessage(lastErrorBody).slice(0, 200)}`
       );
 
-      // Location block already tried backup region + OpenRouter inside callAiUpstream; switching Gemini model won't change region
-      if (lastErrorWasLocation || lastErrorStatus === 401 || lastErrorStatus === 403) {
+      // Location block / missing key / auth errors won't be fixed by switching Gemini models
+      if (
+        lastErrorWasLocation ||
+        lastAttemptStage === 'missing_key' ||
+        lastAttemptStage === 'auth' ||
+        lastAttemptStage === 'region_blocked' ||
+        lastErrorStatus === 401 ||
+        lastErrorStatus === 403
+      ) {
         geminiRes = attempt.response || null;
         break;
       }
 
       // Retryable upstream status -> cool down this model & try next candidate
       if (
+        lastAttemptStage === 'model_not_found' ||
+        lastAttemptStage === 'quota' ||
+        lastAttemptStage === 'timeout' ||
         lastErrorStatus === 404 ||
         lastErrorStatus === 429 ||
         lastErrorStatus === 500 ||
@@ -1966,8 +2095,18 @@ export async function handleAiMentorsRequest(request, env) {
       lastErrorWasTimeout = isTimeout;
       lastErrorStatus = isTimeout ? 504 : 502;
       lastErrorBody = err?.message || String(err);
-      console.warn(
-        `[AI Mentor Server] upstream ${isTimeout ? 'timeout' : 'network error'} requestId=${requestId} model=${candidateModel} elapsed=${attemptMs}ms err=${lastErrorBody}`
+      const classifiedCatch = classifyAiError({
+        status: lastErrorStatus,
+        errorBody: lastErrorBody,
+        timedOut: isTimeout,
+        model: candidateModel,
+        env,
+      });
+      lastAttemptStage = classifiedCatch.stage;
+      lastAttemptCode = classifiedCatch.code;
+      lastAttemptDetail = classifiedCatch.detail;
+      console.error(
+        `[AI Mentor Server] upstream exception requestId=${requestId} stage=${classifiedCatch.stage} model=${candidateModel} elapsed=${attemptMs}ms detail=${classifiedCatch.detail}`
       );
       markModelUnhealthy(candidateModel, isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR');
       continue;
@@ -1978,42 +2117,50 @@ export async function handleAiMentorsRequest(request, env) {
 
   if (!geminiRes || !geminiRes.ok) {
     releaseReservation();
-    const upstreamMessage = extractUpstreamErrorMessage(lastErrorBody);
-    const adminErrorDetail = `HTTP ${lastErrorStatus || geminiRes?.status || 502}${
-      upstreamMessage ? `: ${upstreamMessage.slice(0, 220)}` : ''
-    } (colo=${cfColo || 'unknown'}, model=${usedModel}, route=${usedRoute})`;
+    const classified = lastAttemptStage
+      ? {
+          stage: lastAttemptStage,
+          code: lastAttemptCode || 'UPSTREAM_UNAVAILABLE',
+          detail: lastAttemptDetail || extractUpstreamErrorMessage(lastErrorBody),
+          httpStatus:
+            lastAttemptStage === 'missing_key' || lastAttemptStage === 'region_blocked'
+              ? 503
+              : lastAttemptStage === 'timeout'
+                ? 504
+                : lastAttemptStage === 'quota'
+                  ? 429
+                  : lastAttemptStage === 'bad_request'
+                    ? 400
+                    : 502,
+        }
+      : classifyAiError({
+          status: lastErrorStatus || geminiRes?.status || 502,
+          errorBody: lastErrorBody,
+          timedOut: lastErrorWasTimeout,
+          locationBlocked: lastErrorWasLocation,
+          model: usedModel,
+          env,
+        });
 
+    const safeDetail = sanitizeAiErrorDetail(classified.detail, env);
     console.error(
-      `[AI Mentor Server] returning error requestId=${requestId} total=${tTtfb - tStart}ms locationBlocked=${lastErrorWasLocation} timeout=${lastErrorWasTimeout} detail=${adminErrorDetail}`
+      `[AI Mentor Server] returning error requestId=${requestId} total=${tTtfb - tStart}ms stage=${classified.stage} code=${classified.code} status=${lastErrorStatus || classified.httpStatus} model=${usedModel} route=${usedRoute} colo=${cfColo || 'unknown'} detail=${safeDetail}`
     );
 
-    if (lastErrorStatus === 429) {
-      return jsonResponse(
-        {
-          error: 'Too many requests. Try again in a minute.',
-          code: 'RATE_LIMITED',
-          ...(isAdminCaller ? { adminError: adminErrorDetail } : {}),
-        },
-        429
-      );
-    }
-
-    const statusOut = lastErrorWasTimeout ? 504 : lastErrorWasLocation ? 503 : 502;
-    const codeOut = lastErrorWasLocation
-      ? 'REGION_UNSUPPORTED'
-      : lastErrorWasTimeout
-        ? 'UPSTREAM_TIMEOUT'
-        : lastErrorStatus === 401 || lastErrorStatus === 403
-          ? 'UPSTREAM_AUTH_ERROR'
-          : 'UPSTREAM_UNAVAILABLE';
+    const friendlyMessage =
+      classified.stage === 'quota'
+        ? 'Too many requests. Try again in a minute.'
+        : FRIENDLY_AI_UNAVAILABLE_MESSAGE;
 
     return jsonResponse(
-      {
-        error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
-        code: codeOut,
-        ...(isAdminCaller ? { adminError: adminErrorDetail } : {}),
-      },
-      statusOut
+      buildAiFailurePayload({
+        stage: classified.stage,
+        code: classified.code,
+        detail: safeDetail,
+        friendlyMessage,
+        env,
+      }),
+      classified.httpStatus
     );
   }
 
@@ -2250,29 +2397,37 @@ export async function handleAiMentorsRequest(request, env) {
       }
     } catch (err) {
       releaseReservation();
+      const isStreamTimeout = err?.code === 'STREAM_TIMEOUT';
+      const stage = isStreamTimeout ? 'timeout' : 'upstream_error';
+      const detail = sanitizeAiErrorDetail(err?.message || String(err), env);
       console.error(
-        `[AI Mentor Server] JSON stream error requestId=${requestId} model=${usedModel} code=${err?.code || 'STREAM_ERROR'} err=${err?.message || err}`
+        `[AI Mentor Server] JSON stream error requestId=${requestId} stage=${stage} model=${usedModel} code=${err?.code || 'STREAM_ERROR'} detail=${detail}`
       );
       return jsonResponse(
-        {
-          error: err?.message || 'The AI stream was interrupted. Please tap Retry.',
+        buildAiFailurePayload({
+          stage,
           code: err?.code || 'STREAM_ERROR',
-        },
-        err?.code === 'STREAM_TIMEOUT' ? 504 : 502
+          detail,
+          env,
+        }),
+        isStreamTimeout ? 504 : 502
       );
     }
 
     const rawTrimmed = fullText.trim();
     if (!rawTrimmed) {
       releaseReservation();
-      console.warn(
-        `[AI Mentor Server] empty answer (json) requestId=${requestId} model=${usedModel} depth=${depthCfg.key}`
+      const detail = `Model ${usedModel} returned an empty response (depth=${depthCfg.key}).`;
+      console.error(
+        `[AI Mentor Server] empty answer (json) requestId=${requestId} stage=upstream_error model=${usedModel} depth=${depthCfg.key}`
       );
       return jsonResponse(
-        {
-          error: 'The mentor could not generate an answer for that message. Your credits were not used.',
+        buildAiFailurePayload({
+          stage: 'upstream_error',
           code: 'EMPTY_ANSWER',
-        },
+          detail,
+          env,
+        }),
         502
       );
     }
@@ -2382,13 +2537,20 @@ export async function handleAiMentorsRequest(request, env) {
 
         const rawTrimmed = fullText.trim();
         if (!rawTrimmed) {
-          console.warn(
-            `[AI Mentor Server] empty answer (sse) requestId=${requestId} model=${usedModel} depth=${depthCfg.key} elapsed=${Date.now() - tStart}ms`
+          const detail = `Model ${usedModel} returned an empty SSE stream (depth=${depthCfg.key}).`;
+          console.error(
+            `[AI Mentor Server] empty answer (sse) requestId=${requestId} stage=upstream_error model=${usedModel} depth=${depthCfg.key} elapsed=${Date.now() - tStart}ms`
           );
-          sendEvent('error', {
-            error: 'The mentor could not generate an answer for that message. Your credits were not used — please tap Retry.',
-            code: 'EMPTY_ANSWER',
-          });
+          sendEvent(
+            'error',
+            buildAiFailurePayload({
+              stage: 'upstream_error',
+              code: 'EMPTY_ANSWER',
+              detail,
+              env,
+              extra: { status: 502 },
+            })
+          );
           return;
         }
 
@@ -2448,18 +2610,25 @@ export async function handleAiMentorsRequest(request, env) {
           timings,
         });
       } catch (err) {
+        const isStreamTimeout = err?.code === 'STREAM_TIMEOUT';
+        const stage = isStreamTimeout ? 'timeout' : 'upstream_error';
+        const detail = sanitizeAiErrorDetail(err?.message || String(err), env);
         console.error(
-          `[AI Mentor Server] SSE stream error requestId=${requestId} model=${usedModel} code=${err?.code || 'STREAM_ERROR'} elapsed=${Date.now() - tStart}ms err=${err?.message || err}`
+          `[AI Mentor Server] SSE stream error requestId=${requestId} stage=${stage} model=${usedModel} code=${err?.code || 'STREAM_ERROR'} elapsed=${Date.now() - tStart}ms detail=${detail}`
         );
-        if (err?.code === 'STREAM_TIMEOUT') {
+        if (isStreamTimeout) {
           markModelUnhealthy(usedModel, 'STREAM_TIMEOUT');
         }
-        sendEvent('error', {
-          error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
-          code: err?.code || 'STREAM_ERROR',
-          status: err?.code === 'STREAM_TIMEOUT' ? 504 : 502,
-          ...(isAdminCaller ? { adminError: String(err?.message || err) } : {}),
-        });
+        sendEvent(
+          'error',
+          buildAiFailurePayload({
+            stage,
+            code: err?.code || 'STREAM_ERROR',
+            detail,
+            env,
+            extra: { status: isStreamTimeout ? 504 : 502 },
+          })
+        );
       } finally {
         releaseReservation();
         safeClose();
@@ -2490,9 +2659,15 @@ export async function onRequestGet(context) {
   try {
     return await handleAiMentorsRequest(context.request, context.env);
   } catch (err) {
-    console.error('[AI Mentor Server] Unhandled GET error:', err?.message || err);
+    const detail = sanitizeAiErrorDetail(err?.message || String(err), context?.env);
+    console.error(`[AI Mentor Server] Unhandled GET error stage=upstream_error detail=${detail}`);
     return jsonResponse(
-      { error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_INTERNAL_ERROR' },
+      buildAiFailurePayload({
+        stage: 'upstream_error',
+        code: 'AI_INTERNAL_ERROR',
+        detail,
+        env: context?.env,
+      }),
       500
     );
   }
@@ -2502,9 +2677,15 @@ export async function onRequestPost(context) {
   try {
     return await handleAiMentorsRequest(context.request, context.env);
   } catch (err) {
-    console.error('[AI Mentor Server] Unhandled POST error:', err?.message || err);
+    const detail = sanitizeAiErrorDetail(err?.message || String(err), context?.env);
+    console.error(`[AI Mentor Server] Unhandled POST error stage=upstream_error detail=${detail}`);
     return jsonResponse(
-      { error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_INTERNAL_ERROR' },
+      buildAiFailurePayload({
+        stage: 'upstream_error',
+        code: 'AI_INTERNAL_ERROR',
+        detail,
+        env: context?.env,
+      }),
       500
     );
   }

@@ -131,6 +131,8 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   type AiCacheEntry = {
     status: 'loading' | 'done' | 'error' | 'visual';
     text?: string;
+    stage?: string;
+    detail?: string;
     aiChatUrl?: string;
   };
   const [aiCache, setAiCache] = useState<Record<string, AiCacheEntry>>({});
@@ -249,16 +251,20 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
             [q]: {
               status: 'error',
               text: result.error || COMMONS_AI_ERROR_MESSAGE,
+              stage: result.stage,
+              detail: result.detail,
             },
           }));
         }
-      } catch {
+      } catch (err: unknown) {
         if (!active) return;
         setAiCache((prev) => ({
           ...prev,
           [q]: {
             status: 'error',
             text: COMMONS_AI_ERROR_MESSAGE,
+            stage: 'upstream_error',
+            detail: err instanceof Error ? err.message : String(err),
           },
         }));
       } finally {
@@ -468,7 +474,22 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
           </div>
         ) : (
           <div className="cm-mc-body">
-            {aiEntry?.text || COMMONS_AI_ERROR_MESSAGE}
+            <div>{aiEntry?.text || COMMONS_AI_ERROR_MESSAGE}</div>
+            {isAdmin && (aiEntry?.stage || aiEntry?.detail) && (
+              <div
+                style={{
+                  marginTop: 6,
+                  fontSize: 11,
+                  lineHeight: 1.4,
+                  opacity: 0.72,
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+                  wordBreak: 'break-word',
+                }}
+              >
+                Details: {aiEntry.stage ? `[${aiEntry.stage}] ` : ''}
+                {aiEntry.detail || 'No upstream detail'}
+              </div>
+            )}
           </div>
         )}
 

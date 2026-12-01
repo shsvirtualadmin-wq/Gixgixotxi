@@ -1,7 +1,10 @@
 import {
+  buildAiFailurePayload,
   callAiUpstream,
-  FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+  classifyAiError,
   hasAnyAiProviderKey,
+  resolveConfiguredAiModel,
+  sanitizeAiErrorDetail,
 } from './aiGateway.js';
 
 interface Env {
@@ -48,41 +51,68 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
     const userMessage = body.message?.trim();
 
     if (!userMessage) {
-      return new Response(JSON.stringify({ error: 'Message cannot be empty' }), {
-        status: 400,
-        headers: corsHeaders,
-      });
+      return new Response(
+        JSON.stringify(
+          buildAiFailurePayload({
+            stage: 'bad_request',
+            code: 'EMPTY_MESSAGE',
+            detail: 'Message cannot be empty.',
+            friendlyMessage: 'Message cannot be empty',
+            env: context.env,
+          })
+        ),
+        {
+          status: 400,
+          headers: corsHeaders,
+        }
+      );
     }
 
     if (!hasAnyAiProviderKey(context.env)) {
-      console.error('[AI Tutor] No server AI provider key/proxy configured.');
+      const classified = classifyAiError({ missingKey: true, env: context.env });
+      console.error(
+        `[AI Tutor] stage=${classified.stage} code=${classified.code} detail=${classified.detail}`
+      );
       return new Response(
-        JSON.stringify({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE, code: 'AI_UNAVAILABLE' }),
+        JSON.stringify(
+          buildAiFailurePayload({
+            stage: classified.stage,
+            code: classified.code,
+            detail: classified.detail,
+            env: context.env,
+          })
+        ),
         { status: 503, headers: corsHeaders }
       );
     }
 
     const contents = [];
-    const history = body.history ?? [];
+    const history = Array.isArray(body.history) ? body.history.slice(-10) : [];
     for (const h of history) {
+      const text = String(h?.content || '').trim();
+      if (!text) continue;
       contents.push({
         role: h.role === 'assistant' || h.role === 'model' ? 'model' : 'user',
-        parts: [{ text: h.content }],
+        parts: [{ text }],
       });
     }
     contents.push({
       role: 'user',
       parts: [{ text: userMessage }],
     });
+    while (contents.length > 0 && contents[0].role !== 'user') {
+      contents.shift();
+    }
 
-    const primaryModel = String(context.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+    const primaryModel = resolveConfiguredAiModel(context.env);
+    const cfColo = String((context.request as Request & { cf?: { colo?: string } })?.cf?.colo || '');
     const upstream = await callAiUpstream({
       env: context.env,
       model: primaryModel,
       stream: false,
       timeoutMs: 12_000,
       requestId: `tutor_${Date.now().toString(36)}`,
-      cfColo: String((context.request as Request & { cf?: { colo?: string } })?.cf?.colo || ''),
+      cfColo,
       geminiPayload: {
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents,
@@ -108,29 +138,76 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
         return new Response(
           JSON.stringify({
             reply: replyText,
+            model: upstream.model || primaryModel,
             timestamp: new Date().toISOString(),
           }),
           { status: 200, headers: corsHeaders }
         );
       }
+
+      const emptyDetail = `Model ${primaryModel} returned an empty response.`;
+      console.error(`[AI Tutor] stage=upstream_error code=EMPTY_ANSWER detail=${emptyDetail}`);
+      return new Response(
+        JSON.stringify(
+          buildAiFailurePayload({
+            stage: 'upstream_error',
+            code: 'EMPTY_ANSWER',
+            detail: emptyDetail,
+            env: context.env,
+          })
+        ),
+        { status: 502, headers: corsHeaders }
+      );
     }
 
+    const stage = upstream.stage || 'upstream_error';
+    const code = upstream.code || 'UPSTREAM_UNAVAILABLE';
+    const detail = sanitizeAiErrorDetail(upstream.detail || upstream.upstreamMessage || '', context.env);
+    const statusOut =
+      stage === 'missing_key' || stage === 'region_blocked'
+        ? 503
+        : stage === 'timeout'
+          ? 504
+          : stage === 'quota'
+            ? 429
+            : stage === 'bad_request'
+              ? 400
+              : 502;
+
     console.error(
-      `[AI Tutor] upstream failed status=${upstream.status} locationBlocked=${upstream.locationBlocked} msg=${String(upstream.upstreamMessage || '').slice(0, 200)}`
+      `[AI Tutor] upstream failed stage=${stage} code=${code} model=${primaryModel} colo=${cfColo || 'unknown'} status=${upstream.status} detail=${detail}`
     );
     return new Response(
-      JSON.stringify({
-        error: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
-        code: upstream.locationBlocked ? 'REGION_UNSUPPORTED' : 'UPSTREAM_UNAVAILABLE',
-      }),
-      { status: upstream.locationBlocked ? 503 : 502, headers: corsHeaders }
+      JSON.stringify(
+        buildAiFailurePayload({
+          stage,
+          code,
+          detail,
+          env: context.env,
+        })
+      ),
+      { status: statusOut, headers: corsHeaders }
     );
   } catch (err: unknown) {
-    console.error('[AI Tutor] exception:', err instanceof Error ? err.message : String(err));
-    return new Response(JSON.stringify({ error: FRIENDLY_AI_UNAVAILABLE_MESSAGE }), {
-      status: 502,
-      headers: corsHeaders,
-    });
+    const detail = sanitizeAiErrorDetail(
+      err instanceof Error ? err.message : String(err),
+      context.env
+    );
+    console.error(`[AI Tutor] exception stage=upstream_error detail=${detail}`);
+    return new Response(
+      JSON.stringify(
+        buildAiFailurePayload({
+          stage: 'upstream_error',
+          code: 'AI_INTERNAL_ERROR',
+          detail,
+          env: context.env,
+        })
+      ),
+      {
+        status: 502,
+        headers: corsHeaders,
+      }
+    );
   }
 }
 

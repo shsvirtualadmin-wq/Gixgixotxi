@@ -2,22 +2,42 @@
  * Unified Server-Side AI Gateway for Boardly
  *
  * Single server-side upstream layer shared by:
- * - /api/ai (Boardly AI Mentors: Noor, Aisha, Hamza, Bilal, Sana, Tariq + voice transcription)
+ * - /api/ai (Boardly AI Mentors: Noor, Zain, Sehar, Hamza, Mahnoor, Aisha + voice transcription)
  * - /api/ai/commons-mentor (Community Search AI Mentor card & Post View AI Mentor)
  * - /api/ai-tutor (Legacy tutor endpoint)
  *
  * Guarantees:
- * 1. API keys stay strictly server-side (never exposed to browser code).
- * 2. Supports a pinned supported-region proxy (GEMINI_PROXY_BASE_URL, e.g. US/EU Cloudflare/Firebase proxy)
+ * 1. API keys stay strictly server-side (never exposed to browser code, responses, or logs).
+ * 2. Single configured model source of truth (ai-config.json DEFAULT_MODEL, overridable via GEMINI_MODEL).
+ * 3. Supports a pinned supported-region proxy (GEMINI_PROXY_BASE_URL, e.g. US/EU Cloudflare/Firebase proxy)
  *    plus Cloudflare Smart Placement ([placement] mode = "smart" in wrangler.toml).
- * 3. Automatic 1x fallback on HTTP 400/403 "User location is not supported" (or upstream outage):
+ * 4. Automatic 1x fallback on HTTP 400/403 "User location is not supported" (or upstream outage):
  *    - Retries once through GEMINI_BACKUP_PROXY_URL (different region proxy), and/or
  *    - Retries once through OpenRouter (OPENROUTER_API_KEY) normalized to Gemini response/SSE shape.
- * 4. Keeps user-facing errors friendly ("AI is temporarily unavailable, try again") while logging
- *    real upstream diagnostics on the server (and optionally for verified admins).
+ * 5. Structured diagnostics: every error classifies into one of:
+ *    missing_key | auth | model_not_found | region_blocked | quota | timeout | bad_request | upstream_error
+ *    with a key-scrubbed provider detail string and console.error logging for Cloudflare real-time logs.
  */
 
+import aiConfig from '../../ai-config.json';
+
 export const FRIENDLY_AI_UNAVAILABLE_MESSAGE = 'AI is temporarily unavailable, try again';
+
+export const AI_ERROR_STAGES = Object.freeze([
+  'missing_key',
+  'auth',
+  'model_not_found',
+  'region_blocked',
+  'quota',
+  'timeout',
+  'bad_request',
+  'upstream_error',
+]);
+
+export const DEFAULT_CONFIGURED_AI_MODEL =
+  String(aiConfig?.DEFAULT_MODEL || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+export const DEFAULT_CONFIGURED_FAST_MODEL =
+  String(aiConfig?.FAST_MODEL || 'gemini-2.5-flash-lite').trim() || 'gemini-2.5-flash-lite';
 
 const DEFAULT_GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -25,6 +45,24 @@ const DEFAULT_OPENROUTER_MODEL = 'google/gemini-2.5-flash';
 
 const PRIVATE_HOST_RE =
   /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?)$/i;
+
+export function resolveConfiguredAiModel(env) {
+  const fromEnv = String(env?.GEMINI_MODEL || '').trim();
+  return fromEnv || DEFAULT_CONFIGURED_AI_MODEL;
+}
+
+export function resolveConfiguredFallbackModels(env) {
+  const primary = resolveConfiguredAiModel(env);
+  const envFallback = String(env?.GEMINI_FALLBACK_MODEL || '').trim();
+  const cfgList = Array.isArray(aiConfig?.FALLBACK_MODELS) ? aiConfig.FALLBACK_MODELS : [];
+  return Array.from(
+    new Set(
+      [primary, envFallback, aiConfig?.FALLBACK_MODEL, DEFAULT_CONFIGURED_FAST_MODEL, ...cfgList]
+        .map((m) => String(m || '').trim())
+        .filter(Boolean)
+    )
+  );
+}
 
 export function resolveGeminiApiKey(env) {
   const direct = String(env?.GEMINI_API_KEY || '').trim();
@@ -42,7 +80,8 @@ export function resolveGeminiApiKey(env) {
 
 export function resolveOpenRouterConfig(env) {
   const apiKey = String(env?.OPENROUTER_API_KEY || '').trim();
-  const model = String(env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).trim() || DEFAULT_OPENROUTER_MODEL;
+  const model =
+    String(env?.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL).trim() || DEFAULT_OPENROUTER_MODEL;
   return { apiKey, model };
 }
 
@@ -74,6 +113,50 @@ export function hasAnyAiProviderKey(env) {
 }
 
 /**
+ * Strips any API key, bearer token, proxy secret, or query-string key from error strings
+ * so secrets can NEVER leak into API responses, UI details, or Cloudflare logs.
+ */
+export function sanitizeAiErrorDetail(rawText, env = null, maxLen = 280) {
+  let out = String(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!out) return '';
+
+  const secretValues = [];
+  if (env && typeof env === 'object') {
+    for (const k of [
+      'GEMINI_API_KEY',
+      'OPENROUTER_API_KEY',
+      'AI_PROXY_SECRET',
+      'FIREBASE_SERVICE_ACCOUNT',
+      'GOOGLE_SERVICE_ACCOUNT_KEY',
+    ]) {
+      const val = String(env[k] || '').trim();
+      if (val && val.length >= 6) secretValues.push(val);
+    }
+    const pool = String(env.GEMINI_API_KEYS || '').trim();
+    if (pool) {
+      for (const item of pool.split(/[\n,]+/)) {
+        const val = item.trim();
+        if (val && val.length >= 6) secretValues.push(val);
+      }
+    }
+  }
+
+  for (const secret of secretValues) {
+    out = out.split(secret).join('[REDACTED]');
+  }
+
+  out = out
+    .replace(/\bAIza[0-9A-Za-z\-_]{16,}\b/g, '[REDACTED_KEY]')
+    .replace(/\bsk-or-v1-[0-9A-Za-z\-_]{16,}\b/g, '[REDACTED_KEY]')
+    .replace(/\bsk-[0-9A-Za-z\-_]{16,}\b/g, '[REDACTED_KEY]')
+    .replace(/([?&](?:key|api_key|apikey|token)=)[^&\s"'<>]+/gi, '$1[REDACTED]')
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._\-+/=]{8,}/gi, '$1[REDACTED]')
+    .replace(/\b(x-goog-api-key|x-ai-proxy-secret|authorization)\s*[:=]\s*[^\s,;]+/gi, '$1=[REDACTED]');
+
+  return out.slice(0, maxLen).trim();
+}
+
+/**
  * Detects Google Gemini geo-restriction errors such as:
  * HTTP 400: "User location is not supported for the API use."
  */
@@ -102,8 +185,157 @@ export function extractUpstreamErrorMessage(bodyText) {
       '';
     return String(msg || '').trim();
   } catch {
-    return raw.slice(0, 240);
+    return raw.slice(0, 260);
   }
+}
+
+/**
+ * Maps any upstream / configuration / timeout failure into the strict stage taxonomy:
+ *   missing_key | auth | model_not_found | region_blocked | quota | timeout | bad_request | upstream_error
+ */
+export function classifyAiError({
+  status = 0,
+  errorBody = '',
+  timedOut = false,
+  missingKey = false,
+  locationBlocked = false,
+  model = '',
+  env = null,
+} = {}) {
+  const numericStatus = Number(status) || 0;
+  const extracted = extractUpstreamErrorMessage(errorBody);
+  const rawMessage = extracted || String(errorBody || '').trim();
+  const safeDetail = sanitizeAiErrorDetail(rawMessage, env);
+  const lower = rawMessage.toLowerCase();
+
+  if (missingKey) {
+    return {
+      stage: 'missing_key',
+      code: 'MISSING_GEMINI_API_KEY',
+      httpStatus: 503,
+      detail:
+        safeDetail ||
+        'GEMINI_API_KEY is not configured in Cloudflare Secrets (Settings -> Variables and Secrets).',
+    };
+  }
+
+  if (
+    timedOut ||
+    numericStatus === 504 ||
+    numericStatus === 408 ||
+    lower.includes('aborted') ||
+    lower.includes('timed out') ||
+    lower.includes('timeout')
+  ) {
+    return {
+      stage: 'timeout',
+      code: 'UPSTREAM_TIMEOUT',
+      httpStatus: 504,
+      detail: safeDetail || `Upstream AI request timed out${model ? ` (model=${model})` : ''}.`,
+    };
+  }
+
+  if (locationBlocked || isLocationNotSupportedError(numericStatus, errorBody)) {
+    return {
+      stage: 'region_blocked',
+      code: 'REGION_UNSUPPORTED',
+      httpStatus: 503,
+      detail: safeDetail || 'User location is not supported for the API use.',
+    };
+  }
+
+  if (
+    numericStatus === 429 ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota exceeded') ||
+    lower.includes('rate limit') ||
+    lower.includes('too many requests')
+  ) {
+    return {
+      stage: 'quota',
+      code: 'RATE_LIMITED',
+      httpStatus: 429,
+      detail: safeDetail || 'AI provider quota or rate limit exceeded.',
+    };
+  }
+
+  const isModelNotFound =
+    numericStatus === 404 ||
+    ((lower.includes('model') || lower.includes('models/')) &&
+      (lower.includes('not found') ||
+        lower.includes('not supported for generatecontent') ||
+        lower.includes('is no longer available') ||
+        lower.includes('has been retired') ||
+        lower.includes('deprecated')));
+
+  if (isModelNotFound) {
+    return {
+      stage: 'model_not_found',
+      code: 'MODEL_NOT_FOUND',
+      httpStatus: 502,
+      detail:
+        safeDetail ||
+        `Configured model${model ? ` "${model}"` : ''} was not found or is unsupported by the provider.`,
+    };
+  }
+
+  const isAuthError =
+    numericStatus === 401 ||
+    numericStatus === 403 ||
+    lower.includes('api key not valid') ||
+    lower.includes('api_key_invalid') ||
+    lower.includes('invalid api key') ||
+    lower.includes('api key expired') ||
+    lower.includes('permission_denied') ||
+    lower.includes('unauthenticated') ||
+    lower.includes('unauthorized');
+
+  if (isAuthError) {
+    return {
+      stage: 'auth',
+      code: 'UPSTREAM_AUTH_ERROR',
+      httpStatus: 502,
+      detail: safeDetail || `AI provider rejected credentials (HTTP ${numericStatus || 401}).`,
+    };
+  }
+
+  if (numericStatus === 400 || lower.includes('invalid_argument') || lower.includes('bad request')) {
+    return {
+      stage: 'bad_request',
+      code: 'UPSTREAM_BAD_REQUEST',
+      httpStatus: 400,
+      detail: safeDetail || 'AI provider rejected the request payload (HTTP 400).',
+    };
+  }
+
+  return {
+    stage: 'upstream_error',
+    code: 'UPSTREAM_UNAVAILABLE',
+    httpStatus: 502,
+    detail:
+      safeDetail ||
+      `AI provider request failed (HTTP ${numericStatus || 502}${model ? `, model=${model}` : ''}).`,
+  };
+}
+
+export function buildAiFailurePayload({
+  stage = 'upstream_error',
+  code = 'UPSTREAM_UNAVAILABLE',
+  detail = '',
+  friendlyMessage = FRIENDLY_AI_UNAVAILABLE_MESSAGE,
+  env = null,
+  extra = {},
+} = {}) {
+  const safeStage = AI_ERROR_STAGES.includes(stage) ? stage : 'upstream_error';
+  const safeDetail = sanitizeAiErrorDetail(detail, env) || `AI failure at stage=${safeStage}`;
+  return {
+    ok: false,
+    error: friendlyMessage,
+    code,
+    stage: safeStage,
+    detail: safeDetail,
+    ...extra,
+  };
 }
 
 async function fetchWithAbortTimeout(url, options, timeoutMs, fetchImpl = fetch) {
@@ -114,6 +346,25 @@ async function fetchWithAbortTimeout(url, options, timeoutMs, fetchImpl = fetch)
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Normalizes Gemini payload for model-specific constraints:
+ * - Gemini 4 models disallow temperature, topP, topK, and candidateCount.
+ */
+function sanitizeGeminiPayloadForModel(geminiPayload, modelName) {
+  if (!geminiPayload || typeof geminiPayload !== 'object') return geminiPayload;
+  const lower = String(modelName || '').toLowerCase();
+  if (!/^gemini-4-/i.test(lower)) return geminiPayload;
+  if (!geminiPayload.generationConfig || typeof geminiPayload.generationConfig !== 'object') {
+    return geminiPayload;
+  }
+  const genCfg = { ...geminiPayload.generationConfig };
+  delete genCfg.temperature;
+  delete genCfg.topP;
+  delete genCfg.topK;
+  delete genCfg.candidateCount;
+  return { ...geminiPayload, generationConfig: genCfg };
 }
 
 /**
@@ -204,7 +455,7 @@ export function wrapTextAsGeminiResponse(text, { stream = false, usage = null } 
 }
 
 function buildGeminiTargetUrl(baseUrl, modelName, stream) {
-  const safeModel = encodeURIComponent(String(modelName || 'gemini-2.5-flash').trim());
+  const safeModel = encodeURIComponent(String(modelName || DEFAULT_CONFIGURED_AI_MODEL).trim());
   const action = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
   return `${baseUrl}/v1beta/models/${safeModel}:${action}`;
 }
@@ -274,10 +525,11 @@ async function invokeOpenRouterBackup({
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
+      const safeDetail = sanitizeAiErrorDetail(extractUpstreamErrorMessage(errBody) || errBody, env);
       logger.error(
-        `[AI Gateway] OpenRouter backup failed requestId=${requestId} model=${model} status=${res.status} body=${errBody.slice(0, 200)}`
+        `[AI Gateway] OpenRouter backup failed requestId=${requestId} model=${model} status=${res.status} detail=${safeDetail}`
       );
-      return { attempted: true, ok: false, status: res.status, errorBody: errBody };
+      return { attempted: true, ok: false, status: res.status, errorBody: errBody, detail: safeDetail };
     }
 
     const data = await res.json().catch(() => ({}));
@@ -292,7 +544,13 @@ async function invokeOpenRouterBackup({
 
     if (!text) {
       logger.error(`[AI Gateway] OpenRouter backup returned empty text requestId=${requestId} model=${model}`);
-      return { attempted: true, ok: false, status: 502, errorBody: 'Empty OpenRouter response' };
+      return {
+        attempted: true,
+        ok: false,
+        status: 502,
+        errorBody: 'Empty OpenRouter response',
+        detail: 'Empty OpenRouter response',
+      };
     }
 
     logger.info(`[AI Gateway] OpenRouter backup succeeded requestId=${requestId} model=${model}`);
@@ -305,14 +563,18 @@ async function invokeOpenRouterBackup({
       model,
     };
   } catch (err) {
+    const isTimeout = err?.name === 'AbortError';
+    const safeDetail = sanitizeAiErrorDetail(err?.message || String(err), env);
     logger.error(
-      `[AI Gateway] OpenRouter backup exception requestId=${requestId} err=${err?.message || String(err)}`
+      `[AI Gateway] OpenRouter backup exception requestId=${requestId} timeout=${isTimeout} detail=${safeDetail}`
     );
     return {
       attempted: true,
       ok: false,
-      status: err?.name === 'AbortError' ? 504 : 502,
-      errorBody: err?.message || String(err),
+      status: isTimeout ? 504 : 502,
+      timedOut: isTimeout,
+      errorBody: safeDetail,
+      detail: safeDetail,
     };
   }
 }
@@ -323,6 +585,7 @@ async function invokeOpenRouterBackup({
  * - Automatic 1x backup retry on HTTP 400/403 "User location is not supported" (or provider failure):
  *   1) GEMINI_BACKUP_PROXY_URL (different supported region proxy)
  *   2) OpenRouter backup provider (if OPENROUTER_API_KEY is configured)
+ * - Structured failure classification ({ ok: false, code, stage, detail, status, ... })
  */
 export async function callAiUpstream({
   env,
@@ -335,6 +598,7 @@ export async function callAiUpstream({
   fetchImpl = fetch,
   logger = console,
 }) {
+  const resolvedModel = String(model || resolveConfiguredAiModel(env)).trim() || DEFAULT_CONFIGURED_AI_MODEL;
   const apiKey = resolveGeminiApiKey(env);
   const proxySecret = String(env?.AI_PROXY_SECRET || '').trim();
   const primaryProxyBase = validateSafeProxyBaseUrl(env?.GEMINI_PROXY_BASE_URL);
@@ -344,23 +608,48 @@ export async function callAiUpstream({
   const primaryIsProxy = Boolean(primaryProxyBase);
   const primaryBase = primaryProxyBase || DEFAULT_GEMINI_ORIGIN;
   const primaryRoute = primaryIsProxy ? 'pinned-proxy' : 'direct-gemini';
+  const normalizedPayload = sanitizeGeminiPayloadForModel(geminiPayload, resolvedModel);
+
+  // Fast-fail if no provider credentials or proxy are configured at all
+  if (!apiKey && !primaryIsProxy && !backupProxyBase && !openRouterCfg.apiKey) {
+    const classified = classifyAiError({ missingKey: true, model: resolvedModel, env });
+    logger.error(
+      `[AI Gateway] stage=${classified.stage} code=${classified.code} requestId=${requestId} colo=${cfColo || 'unknown'} model=${resolvedModel} detail=${classified.detail}`
+    );
+    return {
+      ok: false,
+      response: null,
+      status: classified.httpStatus,
+      code: classified.code,
+      stage: classified.stage,
+      detail: classified.detail,
+      errorBody: classified.detail,
+      upstreamMessage: classified.detail,
+      locationBlocked: false,
+      timedOut: false,
+      provider: 'gemini',
+      route: primaryRoute,
+      model: resolvedModel,
+    };
+  }
 
   let lastStatus = 0;
   let lastErrorBody = '';
   let lastResponse = null;
   let locationBlocked = false;
   let timedOut = false;
+  let primaryClassified = null;
 
   // 1. Primary Gemini route (pinned proxy if configured, else Google endpoint)
   if (apiKey || primaryIsProxy) {
-    const primaryUrl = buildGeminiTargetUrl(primaryBase, model, stream);
+    const primaryUrl = buildGeminiTargetUrl(primaryBase, resolvedModel, stream);
     try {
       const res = await fetchWithAbortTimeout(
         primaryUrl,
         {
           method: 'POST',
           headers: buildGeminiHeaders(apiKey, proxySecret, primaryIsProxy),
-          body: JSON.stringify(geminiPayload),
+          body: JSON.stringify(normalizedPayload),
         },
         timeoutMs,
         fetchImpl
@@ -373,7 +662,7 @@ export async function callAiUpstream({
           status: res.status,
           provider: 'gemini',
           route: primaryRoute,
-          model,
+          model: resolvedModel,
           locationBlocked: false,
           recoveredFromLocationError: false,
         };
@@ -383,40 +672,62 @@ export async function callAiUpstream({
       lastErrorBody = await res.text().catch(() => '');
       lastResponse = res;
       locationBlocked = isLocationNotSupportedError(res.status, lastErrorBody);
+      primaryClassified = classifyAiError({
+        status: lastStatus,
+        errorBody: lastErrorBody,
+        timedOut: false,
+        locationBlocked,
+        model: resolvedModel,
+        env,
+      });
 
       logger.error(
-        `[AI Gateway] primary failed requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
-          `model=${model} status=${res.status} locationBlocked=${locationBlocked} msg=${extractUpstreamErrorMessage(lastErrorBody).slice(0, 200)}`
+        `[AI Gateway] primary failed stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
+          `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
+          `model=${resolvedModel} status=${res.status} locationBlocked=${locationBlocked} detail=${primaryClassified.detail}`
       );
     } catch (err) {
       timedOut = err?.name === 'AbortError';
       lastStatus = timedOut ? 504 : 502;
       lastErrorBody = err?.message || String(err);
+      primaryClassified = classifyAiError({
+        status: lastStatus,
+        errorBody: lastErrorBody,
+        timedOut,
+        locationBlocked: false,
+        model: resolvedModel,
+        env,
+      });
       logger.error(
-        `[AI Gateway] primary exception requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
-          `model=${model} timeout=${timedOut} err=${lastErrorBody.slice(0, 200)}`
+        `[AI Gateway] primary exception stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
+          `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
+          `model=${resolvedModel} timeout=${timedOut} detail=${primaryClassified.detail}`
       );
     }
   } else {
     lastStatus = 503;
     lastErrorBody = 'GEMINI_API_KEY is not configured.';
+    primaryClassified = classifyAiError({ missingKey: true, model: resolvedModel, env });
   }
 
   // Determine whether we should try a backup region/provider:
-  // Always retry ONCE on HTTP 400/403 location-not-supported, OR when primary had no key/network/5xx failure.
+  // Always retry ONCE on HTTP 400/403 location-not-supported, OR when primary had no key/network/429/5xx/timeout failure.
   const shouldTryBackup =
     locationBlocked ||
     !apiKey ||
+    timedOut ||
     lastStatus === 0 ||
     lastStatus === 429 ||
     lastStatus >= 500;
 
+  let backupFailureNote = '';
+
   if (shouldTryBackup) {
     // 2. Backup Region Proxy (1x retry to a different pinned region, e.g. Firebase us-central1 / EU worker)
     if (backupProxyBase && backupProxyBase !== primaryBase) {
-      const backupUrl = buildGeminiTargetUrl(backupProxyBase, model, stream);
+      const backupUrl = buildGeminiTargetUrl(backupProxyBase, resolvedModel, stream);
       logger.info(
-        `[AI Gateway] retrying via backup region proxy requestId=${requestId} model=${model} locationBlocked=${locationBlocked}`
+        `[AI Gateway] retrying via backup region proxy requestId=${requestId} model=${resolvedModel} locationBlocked=${locationBlocked}`
       );
       try {
         const backupRes = await fetchWithAbortTimeout(
@@ -424,7 +735,7 @@ export async function callAiUpstream({
           {
             method: 'POST',
             headers: buildGeminiHeaders(apiKey, proxySecret, true),
-            body: JSON.stringify(geminiPayload),
+            body: JSON.stringify(normalizedPayload),
           },
           Math.min(timeoutMs, 15_000),
           fetchImpl
@@ -432,7 +743,7 @@ export async function callAiUpstream({
 
         if (backupRes.ok) {
           logger.info(
-            `[AI Gateway] backup region proxy succeeded requestId=${requestId} model=${model}`
+            `[AI Gateway] backup region proxy succeeded requestId=${requestId} model=${resolvedModel}`
           );
           return {
             ok: true,
@@ -440,23 +751,33 @@ export async function callAiUpstream({
             status: backupRes.status,
             provider: 'gemini',
             route: 'backup-region-proxy',
-            model,
+            model: resolvedModel,
             locationBlocked: false,
             recoveredFromLocationError: locationBlocked,
           };
         }
 
         const backupErrBody = await backupRes.text().catch(() => '');
-        logger.error(
-          `[AI Gateway] backup region proxy failed requestId=${requestId} status=${backupRes.status} msg=${extractUpstreamErrorMessage(backupErrBody).slice(0, 200)}`
+        const backupSafe = sanitizeAiErrorDetail(
+          extractUpstreamErrorMessage(backupErrBody) || backupErrBody,
+          env,
+          140
         );
-        lastStatus = backupRes.status;
-        lastErrorBody = backupErrBody || lastErrorBody;
-        lastResponse = backupRes;
+        logger.error(
+          `[AI Gateway] backup region proxy failed requestId=${requestId} status=${backupRes.status} detail=${backupSafe}`
+        );
+        backupFailureNote = `backup-region-proxy HTTP ${backupRes.status}: ${backupSafe}`;
+        if (!locationBlocked) {
+          lastStatus = backupRes.status;
+          lastErrorBody = backupErrBody || lastErrorBody;
+          lastResponse = backupRes;
+        }
         locationBlocked = locationBlocked || isLocationNotSupportedError(backupRes.status, backupErrBody);
       } catch (err) {
+        const backupSafe = sanitizeAiErrorDetail(err?.message || String(err), env, 140);
+        backupFailureNote = `backup-region-proxy error: ${backupSafe}`;
         logger.error(
-          `[AI Gateway] backup region proxy exception requestId=${requestId} err=${err?.message || String(err)}`
+          `[AI Gateway] backup region proxy exception requestId=${requestId} detail=${backupSafe}`
         );
       }
     }
@@ -468,7 +789,7 @@ export async function callAiUpstream({
       );
       const orResult = await invokeOpenRouterBackup({
         env,
-        geminiPayload,
+        geminiPayload: normalizedPayload,
         stream,
         timeoutMs: Math.min(timeoutMs, 15_000),
         fetchImpl,
@@ -487,19 +808,53 @@ export async function callAiUpstream({
           recoveredFromLocationError: locationBlocked,
         };
       }
+      if (orResult.attempted) {
+        backupFailureNote = `openrouter-backup HTTP ${orResult.status || 502}: ${orResult.detail || 'failed'}`;
+        if (!apiKey && !primaryIsProxy) {
+          lastStatus = orResult.status || 502;
+          lastErrorBody = orResult.errorBody || orResult.detail || lastErrorBody;
+          timedOut = Boolean(orResult.timedOut);
+          primaryClassified = classifyAiError({
+            status: lastStatus,
+            errorBody: lastErrorBody,
+            timedOut,
+            locationBlocked: false,
+            model: openRouterCfg.model,
+            env,
+          });
+        }
+      }
     }
   }
+
+  const finalClassified =
+    primaryClassified ||
+    classifyAiError({
+      status: lastStatus || 502,
+      errorBody: lastErrorBody,
+      timedOut,
+      locationBlocked,
+      model: resolvedModel,
+      env,
+    });
+
+  const combinedDetail = backupFailureNote
+    ? sanitizeAiErrorDetail(`${finalClassified.detail} (${backupFailureNote})`, env)
+    : finalClassified.detail;
 
   return {
     ok: false,
     response: lastResponse,
-    status: lastStatus || 502,
+    status: lastStatus || finalClassified.httpStatus,
+    code: finalClassified.code,
+    stage: finalClassified.stage,
+    detail: combinedDetail,
     errorBody: lastErrorBody,
-    upstreamMessage: extractUpstreamErrorMessage(lastErrorBody),
+    upstreamMessage: combinedDetail,
     locationBlocked,
     timedOut,
     provider: 'gemini',
     route: primaryRoute,
-    model,
+    model: resolvedModel,
   };
 }

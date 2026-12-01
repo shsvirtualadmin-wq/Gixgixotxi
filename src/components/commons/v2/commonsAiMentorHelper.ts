@@ -23,6 +23,8 @@ export type CommonsAiMentorResult =
       error: string;
       reason: 'timeout' | 'offline' | 'http_error' | 'empty_response' | 'invalid_json' | 'aborted';
       status?: number;
+      stage?: string;
+      detail?: string;
       sentQuestion: string;
     };
 
@@ -242,12 +244,26 @@ export async function requestCommonsAiMentorAnswer(
     });
 
     if (!response.ok) {
+      const stage =
+        parsed && typeof parsed.stage === 'string' && parsed.stage.trim()
+          ? parsed.stage.trim()
+          : response.status === 429
+            ? 'quota'
+            : response.status === 504
+              ? 'timeout'
+              : 'upstream_error';
+      const detail =
+        (parsed && typeof parsed.detail === 'string' && parsed.detail.trim()) ||
+        (parsed && typeof parsed.error === 'string' && parsed.error.trim()) ||
+        `HTTP ${response.status}`;
       return {
         ok: false,
         mode: 'error',
         error: COMMONS_AI_ERROR_MESSAGE,
         reason: 'http_error',
         status: response.status,
+        stage,
+        detail,
         sentQuestion,
       };
     }
@@ -259,6 +275,8 @@ export async function requestCommonsAiMentorAnswer(
         error: COMMONS_AI_ERROR_MESSAGE,
         reason: 'invalid_json',
         status: response.status,
+        stage: 'upstream_error',
+        detail: 'Commons AI endpoint returned non-JSON response.',
         sentQuestion,
       };
     }
@@ -271,6 +289,8 @@ export async function requestCommonsAiMentorAnswer(
         error: COMMONS_AI_ERROR_MESSAGE,
         reason: 'empty_response',
         status: response.status,
+        stage: 'upstream_error',
+        detail: 'Commons AI endpoint returned an empty answer.',
         sentQuestion,
       };
     }
@@ -285,15 +305,18 @@ export async function requestCommonsAiMentorAnswer(
   } catch (err) {
     const isAbort = err instanceof Error && err.name === 'AbortError';
     const reason = timedOut ? 'timeout' : isAbort ? 'aborted' : 'offline';
+    const errMessage = err instanceof Error ? err.message : String(err);
     logger.warn('[Commons AI Mentor] request failed', {
       reason,
-      message: err instanceof Error ? err.message : String(err),
+      message: errMessage,
     });
     return {
       ok: false,
       mode: 'error',
       error: COMMONS_AI_ERROR_MESSAGE,
       reason,
+      stage: timedOut ? 'timeout' : 'upstream_error',
+      detail: timedOut ? `Request timed out after ${timeoutMs}ms.` : errMessage,
       sentQuestion,
     };
   } finally {

@@ -96,7 +96,8 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   onClose,
 }) => {
   const navigate = useNavigate();
-  const { user, isGuest } = useAuth();
+  const { user, isGuest, isAdmin, isSuperAdmin } = useAuth();
+  const showAdminErrorDetails = Boolean(isAdmin || isSuperAdmin);
   const { profile } = useUserProfile();
   const { credits, resetCountdown, applyServerUpdate } = useAiCredits();
 
@@ -590,8 +591,15 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         const errMsg: StoredAiMessage = {
           id: `e_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           role: 'model',
-          text: err?.message || 'Could not reach your mentor. Please tap Retry.',
+          text: err?.message || 'AI is temporarily unavailable, try again',
           isError: true,
+          errorStage: err instanceof AiMentorApiError ? err.stage : undefined,
+          errorDetail:
+            err instanceof AiMentorApiError
+              ? err.detail
+              : typeof err?.message === 'string'
+                ? err.message
+                : undefined,
           retryPayload: {
             text: cleanText,
             attachments: sendAttachments,
@@ -1164,6 +1172,12 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                       {msg.isError ? (
                         <div className="bai-err">
                           <div>{msg.text}</div>
+                          {showAdminErrorDetails && (msg.errorStage || msg.errorDetail) && (
+                            <div className="bai-err-detail">
+                              Details: {msg.errorStage ? `[${msg.errorStage}] ` : ''}
+                              {msg.errorDetail || 'No upstream error detail returned.'}
+                            </div>
+                          )}
                           {msg.retryPayload && (
                             <button
                               type="button"

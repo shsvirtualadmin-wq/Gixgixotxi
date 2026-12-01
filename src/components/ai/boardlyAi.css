@@ -934,6 +934,15 @@
   font-size: 14px;
 }
 
+.bai-err-detail {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--mut);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  word-break: break-word;
+}
+
 .bai-err button {
   margin-top: 8px;
   height: 36px;
