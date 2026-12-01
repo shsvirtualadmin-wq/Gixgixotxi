@@ -38,7 +38,7 @@ import {
   runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
-import { auth, db } from '@/lib/firebase';
+import { auth, db, TARGET_PROJECT_ID } from '@/lib/firebase';
 import {
   getStoredGuestSessionToken,
   setStoredGuestSessionToken,
@@ -64,7 +64,10 @@ import {
 } from '@/services/publicProfileService';
 import { teardownEffectivePlanListeners } from '@/hooks/useEffectivePlan';
 import {
+  clearSavedAccountSessionToken,
   getSavedAccounts,
+  isSavedAccountProjectMismatch,
+  pruneStaleSavedAccounts,
   removeSavedAccount,
   upsertSavedAccount,
   type LiveSavedAccountInfo,
@@ -359,17 +362,19 @@ interface AuthContextValue {
   registerCurrentAccountSwitchSession: () => Promise<{ ok: boolean; sessionId?: string; expiresAt?: number }>;
   refreshSavedAccountsStatus: () => Promise<{
     ok: boolean;
+    projectId?: string;
     accounts: Record<string, LiveSavedAccountInfo>;
     error?: string;
   }>;
   switchToSavedAccount: (
-    account: Pick<SavedAccountEntry, 'uid' | 'email' | 'sessionId' | 'role'>
+    account: Pick<SavedAccountEntry, 'uid' | 'email' | 'sessionId' | 'role' | 'projectId'>
   ) => Promise<{
     ok: boolean;
     uid?: string;
     redirectTo?: string;
     expired?: boolean;
     mismatch?: boolean;
+    needsReauth?: boolean;
     code?: string;
     stage?: string;
     email?: string;
@@ -2154,10 +2159,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 updated.displayName ||
                 updated.display_name ||
                 updated.username ||
-                firebaseUser.email ||
-                'Account',
+                firebaseUser.displayName ||
+                '',
               username: updated.username || null,
               role: updated.role || 'student',
+              projectId: TARGET_PROJECT_ID,
+              photoURL:
+                updated.photoURL ||
+                (updated as any).avatarUrl ||
+                firebaseUser.photoURL ||
+                null,
               equippedAvatar:
                 updated.equipped?.avatar ||
                 (updated as any).equippedAvatar ||
@@ -3642,6 +3653,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        projectId?: string;
+        displayName?: string;
+        photoURL?: string | null;
         sessionId?: string;
         expiresAt?: number;
       };
@@ -3658,10 +3672,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           curProfile?.display_name ||
           curProfile?.username ||
           activeUser.displayName ||
-          activeUser.email ||
-          'Account',
+          data.displayName ||
+          '',
         username: curProfile?.username || null,
         role: curProfile?.role || null,
+        projectId: data.projectId || TARGET_PROJECT_ID,
+        photoURL:
+          curProfile?.photoURL ||
+          (curProfile as any)?.avatarUrl ||
+          activeUser.photoURL ||
+          data.photoURL ||
+          null,
         equippedAvatar:
           curProfile?.equipped?.avatar ||
           (curProfile as any)?.equippedAvatar ||
@@ -3682,6 +3703,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [isGuest]);
 
+  // Silently prune any stale, Supabase, or cross-project saved account entries on app mount
+  useEffect(() => {
+    pruneStaleSavedAccounts(undefined, TARGET_PROJECT_ID);
+  }, []);
+
   // Automatically register a per-account device switch session once the current user is authenticated & verified
   useEffect(() => {
     if (!user?.uid || isGuest || !isSessionVerified) {
@@ -3696,6 +3722,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refreshSavedAccountsStatus = useCallback(async (): Promise<{
     ok: boolean;
+    projectId?: string;
     accounts: Record<string, LiveSavedAccountInfo>;
     error?: string;
   }> => {
@@ -3717,6 +3744,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        projectId?: string;
         accounts?: Array<{
           uid?: string;
           email?: string;
@@ -3725,8 +3753,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           role?: string;
           planTier?: string | null;
           isSuperAdmin?: boolean;
+          photoURL?: string | null;
           equippedAvatar?: string | null;
           equippedFrameId?: string | null;
+          projectId?: string;
+          projectMismatch?: boolean;
           sessionStatus?: 'active' | 'expired' | 'error';
           expiresAt?: number | null;
           error?: string | null;
@@ -3750,9 +3781,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const map: Record<string, LiveSavedAccountInfo> = {};
       const rows = Array.isArray(data.accounts) ? data.accounts : [];
+      const serverProjectId = String(data.projectId || TARGET_PROJECT_ID).trim();
+
       for (const row of rows) {
         const rowUid = String(row.uid || '').trim();
         if (!rowUid) continue;
+        if (row.projectMismatch) {
+          removeSavedAccount(rowUid);
+          continue;
+        }
         const status =
           row.sessionStatus === 'active' ||
           row.sessionStatus === 'expired' ||
@@ -3766,14 +3803,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         map[rowUid] = {
           uid: rowUid,
           planTier,
+          sessionStatus: status,
           status,
           displayName: row.displayName || undefined,
           username: row.username || null,
           email: row.email || undefined,
           role: row.role || null,
           isSuperAdmin: Boolean(row.isSuperAdmin),
+          photoURL: row.photoURL ?? null,
           equippedAvatar: row.equippedAvatar ?? null,
           equippedFrameId: row.equippedFrameId ?? null,
+          projectId: row.projectId || serverProjectId,
+          expiresAt: typeof row.expiresAt === 'number' ? row.expiresAt : null,
           error: row.error || null,
         };
         if (status === 'active') {
@@ -3785,6 +3826,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               displayName: row.displayName || existing.displayName,
               username: row.username ?? existing.username ?? null,
               role: row.role ?? existing.role ?? null,
+              projectId: row.projectId || serverProjectId,
+              photoURL: row.photoURL ?? existing.photoURL ?? null,
               equippedAvatar: row.equippedAvatar ?? existing.equippedAvatar ?? null,
               equippedFrameId: row.equippedFrameId ?? existing.equippedFrameId ?? null,
               sessionId: existing.sessionId ?? null,
@@ -3798,7 +3841,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      return { ok: true, accounts: map };
+      return { ok: true, projectId: serverProjectId, accounts: map };
     } catch (err: any) {
       console.error('[Boardly Auth] refreshSavedAccountsStatus exception', {
         fn: 'refreshSavedAccountsStatus',
@@ -3816,24 +3859,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const switchToSavedAccount = useCallback(
     async (
-      account: Pick<SavedAccountEntry, 'uid' | 'email' | 'sessionId' | 'role'>
+      account: Pick<SavedAccountEntry, 'uid' | 'email' | 'sessionId' | 'role' | 'projectId'>
     ): Promise<{
       ok: boolean;
       uid?: string;
       redirectTo?: string;
       expired?: boolean;
+      mismatch?: boolean;
+      needsReauth?: boolean;
+      code?: string;
+      stage?: string;
       email?: string;
       planTier?: string | null;
       error?: string;
     }> => {
       const targetUid = String(account.uid || '').trim();
-      const targetEmail = String(account.email || '').trim();
+      const targetEmail = String(account.email || '').trim().toLowerCase();
       if (!targetUid || targetUid.startsWith('guest_')) {
         return {
           ok: false,
           expired: true,
+          needsReauth: true,
           email: targetEmail,
-          error: 'Session expired, please sign in again.',
+          error: targetEmail
+            ? `Please sign in again to continue as ${targetEmail}`
+            : 'Please sign in again to continue.',
+        };
+      }
+
+      // If this saved entry is tagged with a different Firebase project, silently remove it and prompt fresh sign-in
+      if (isSavedAccountProjectMismatch(account, TARGET_PROJECT_ID)) {
+        removeSavedAccount(targetUid);
+        return {
+          ok: false,
+          expired: true,
+          mismatch: true,
+          needsReauth: true,
+          email: targetEmail,
+          error: targetEmail
+            ? `Please sign in again to continue as ${targetEmail}`
+            : 'Please sign in again to continue.',
         };
       }
 
@@ -3870,17 +3935,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           username?: string;
           role?: string;
           planTier?: string | null;
+          projectId?: string;
+          photoURL?: string | null;
+          equippedAvatar?: string | null;
+          equippedFrameId?: string | null;
           sessionId?: string;
           expiresAt?: number;
           customToken?: string;
           code?: string;
           stage?: string;
+          projectMismatch?: boolean;
           error?: string;
         };
 
         if (!res.ok || !data.ok || !data.customToken) {
           const isExpired = res.status === 401 || data.code === 'SWITCH_SESSION_EXPIRED';
-          const isMismatch = data.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH';
+          const isMismatch =
+            data.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH' || Boolean(data.projectMismatch);
+          const isUnavailable = res.status === 503 || data.code === 'SWITCH_UNAVAILABLE';
+          const needsReauth = isExpired || isMismatch || isUnavailable;
+          const resolvedEmail = String(data.email || targetEmail).trim().toLowerCase();
+
           console.error('[Boardly Auth] switchToSavedAccount failed', {
             fn: 'switchToSavedAccount',
             stage: data.stage || (isExpired ? 'session_refresh' : 'token_mint'),
@@ -3890,27 +3965,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             targetUid,
             error: data.error || null,
           });
-          if (isMismatch) {
-            upsertSavedAccount({
-              uid: targetUid,
-              email: data.email || targetEmail,
-              displayName: data.displayName || targetEmail || 'Account',
-              role: data.role || account.role || null,
-              sessionId: null,
-              sessionExpiresAt: null,
-            });
+
+          if (needsReauth) {
+            // Clear ONLY the invalid/stale token (never overwrite displayName/avatar with email)
+            // and revoke the server cookie slot so Retry/Continue never repeats the same dead token.
+            if (data.projectMismatch) {
+              removeSavedAccount(targetUid);
+            } else {
+              clearSavedAccountSessionToken(targetUid);
+            }
+            void fetch('/api/auth/switch-session/revoke', {
+              method: 'POST',
+              credentials: 'include',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+              },
+              body: JSON.stringify({
+                uid: targetUid,
+                sessionId: account.sessionId || undefined,
+                reason: data.code || (isExpired ? 'SWITCH_SESSION_EXPIRED' : 'TOKEN_CLEARED'),
+                stage: data.stage || 'session_refresh',
+              }),
+            }).catch(() => {});
           }
+
           return {
             ok: false,
             expired: isExpired,
             mismatch: isMismatch,
+            needsReauth,
             code: data.code || undefined,
             stage: data.stage || (isExpired ? 'session_refresh' : 'token_mint'),
-            email: data.email || targetEmail,
-            error: isExpired
-              ? 'Session expired, please sign in again.'
-              : isMismatch
-              ? 'Quick sign-in token does not match this Boardly project. Tap Retry or sign in with email/password or Google.'
+            email: resolvedEmail,
+            error: needsReauth
+              ? resolvedEmail
+                ? `Please sign in again to continue as ${resolvedEmail}`
+                : 'Please sign in again to continue.'
               : data.error || 'Could not switch accounts right now. Please try again.',
           };
         }
@@ -3996,14 +4087,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         upsertSavedAccount({
           uid: switchedUser.uid,
           email: switchedUser.email || data.email || targetEmail,
-          displayName:
-            data.displayName ||
-            switchedUser.displayName ||
-            switchedUser.email ||
-            targetEmail ||
-            'Account',
+          displayName: data.displayName || switchedUser.displayName || '',
           username: data.username || null,
           role: resolvedRole,
+          projectId: data.projectId || TARGET_PROJECT_ID,
+          photoURL: data.photoURL ?? switchedUser.photoURL ?? null,
+          equippedAvatar: data.equippedAvatar ?? undefined,
+          equippedFrameId: data.equippedFrameId ?? undefined,
           sessionId: data.sessionId || account.sessionId || null,
           sessionExpiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : null,
           isGuest: false,
@@ -4027,8 +4117,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         };
       } catch (err: any) {
         const errCode = String(err?.code || '');
-        const isCustomTokenMismatch =
-          errCode === 'auth/custom-token-mismatch' || errCode === 'auth/invalid-custom-token';
+        const isCustomTokenInvalid =
+          errCode === 'auth/custom-token-mismatch' ||
+          errCode === 'auth/invalid-custom-token' ||
+          errCode === 'auth/user-disabled' ||
+          errCode === 'auth/user-not-found';
         console.error('[Boardly Auth] switchToSavedAccount exception', {
           fn: 'switchToSavedAccount',
           stage: 'token_exchange',
@@ -4037,16 +4130,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           code: errCode || null,
           message: err?.message || String(err),
         });
-        if (isCustomTokenMismatch) {
-          // Clear ONLY this stale session slot so the client never retries a broken custom token
-          upsertSavedAccount({
-            uid: targetUid,
-            email: targetEmail,
-            displayName: targetEmail || 'Account',
-            role: account.role || null,
-            sessionId: null,
-            sessionExpiresAt: null,
-          });
+        if (isCustomTokenInvalid) {
+          // Clear ONLY this stale session token while preserving real name & avatar, and revoke server cookie slot
+          clearSavedAccountSessionToken(targetUid);
           void fetch('/api/auth/switch-session/revoke', {
             method: 'POST',
             credentials: 'include',
@@ -4065,16 +4151,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ok: false,
             expired: false,
             mismatch: true,
+            needsReauth: true,
             code: errCode,
             stage: 'token_exchange',
             email: targetEmail,
-            error:
-              'Quick sign-in token could not be verified for this project. Tap Retry or sign in with email/password or Google.',
+            error: targetEmail
+              ? `Please sign in again to continue as ${targetEmail}`
+              : 'Please sign in again to continue.',
           };
         }
         return {
           ok: false,
           expired: false,
+          needsReauth: false,
           code: errCode || undefined,
           stage: 'token_exchange',
           email: targetEmail,

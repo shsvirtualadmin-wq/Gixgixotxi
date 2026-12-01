@@ -5,7 +5,11 @@ import { BoardlyAvatar } from '../ui/BoardlyAvatar';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { formatPlanLabel } from '@/lib/planTier';
-import type { LiveSavedAccountInfo, SavedAccountEntry } from '@/utils/savedAccounts';
+import {
+  formatSavedAccountDisplayName,
+  type LiveSavedAccountInfo,
+  type SavedAccountEntry,
+} from '@/utils/savedAccounts';
 
 export interface SettingsSheetProps {
   open: boolean;
@@ -581,7 +585,11 @@ export const SwitchAccountSheet: React.FC<{
             const isExpiredState = liveStatus === 'expired';
             const isCheckingLive = liveStatus === 'loading';
 
-            const resolvedDisplayName = live?.displayName || acc.displayName;
+            const resolvedDisplayName = formatSavedAccountDisplayName({
+              displayName: live?.displayName || acc.displayName,
+              username: live?.username || acc.username,
+              email: live?.email || acc.email,
+            });
             const resolvedEmailOrHandle =
               live?.email || acc.email || (live?.username || acc.username ? `@${live?.username || acc.username}` : '');
             const resolvedLivePlanLabel =
@@ -636,6 +644,7 @@ export const SwitchAccountSheet: React.FC<{
                 >
                   <BoardlyAvatar
                     uid={acc.uid}
+                    photoURL={live?.photoURL || acc.photoURL || undefined}
                     equippedAvatar={live?.equippedAvatar || acc.equippedAvatar || undefined}
                     equippedFrameId={live?.equippedFrameId || acc.equippedFrameId || undefined}
                     name={resolvedDisplayName}

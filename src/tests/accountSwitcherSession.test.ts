@@ -4,9 +4,12 @@ import { handleAuthApiRequest } from '../../functions/api/auth/[[path]]';
 import { InMemoryD1Database } from '../../functions/_utils/firestoreRestAdmin';
 import {
   buildAddAccountUrl,
+  clearSavedAccountSessionToken,
+  formatSavedAccountDisplayName,
   getAddAccountPrefillEmail,
   getAddAccountReason,
   getSavedAccounts,
+  pruneStaleSavedAccounts,
   removeSavedAccount,
   upsertSavedAccount,
 } from '../utils/savedAccounts';
@@ -704,3 +707,98 @@ test('(h) Genuine switch failure returns 503 SWITCH_UNAVAILABLE (not misclassifi
   assert.equal(csrfGetBlocked.status, 403);
   assert.equal(csrfGetBlocked.json.code, 'CSRF_REJECTED');
 });
+
+test('(i) Saved accounts tag projectId, silently prune mismatched/Supabase/expired entries, never duplicate email, and clear bad token without losing name/avatar', async () => {
+  const storage = createMemoryStorage();
+  const nowMs = Date.UTC(2026, 11, 1, 12, 0, 0);
+
+  storage.setItem(
+    'boardly_saved_accounts_v1',
+    JSON.stringify([
+      {
+        uid: 'uid_old_project',
+        email: 'old@boardly.cfd',
+        displayName: 'Old Project User',
+        projectId: 'ai-studio-applet-webapp-b6148',
+        sessionId: 'sws_old',
+        lastUsedAt: nowMs - 10_000,
+      },
+      {
+        uid: '11111111-2222-3333-4444-555555555555',
+        email: 'legacy-supa@boardly.cfd',
+        displayName: 'Legacy Supa',
+        provider: 'supabase',
+        access_token: 'sb-secret',
+        lastUsedAt: nowMs - 5_000,
+      },
+      {
+        uid: 'uid_expired_same_proj',
+        email: 'expired@boardly.cfd',
+        displayName: 'Expired User',
+        projectId: 'gen-lang-client-0365509316',
+        sessionId: 'sws_exp',
+        sessionExpiresAt: nowMs - 1_000,
+        lastUsedAt: nowMs - 2_000,
+      },
+      {
+        uid: 'uid_valid_student',
+        email: 'amina@boardly.cfd',
+        displayName: 'Amina Tariq',
+        username: 'amina_t',
+        projectId: 'gen-lang-client-0365509316',
+        photoURL: 'https://example.com/amina.png',
+        sessionId: 'sws_valid',
+        sessionExpiresAt: nowMs + 86_400_000,
+        password: 'must-never-be-stored',
+        lastUsedAt: nowMs - 1_000,
+      },
+    ])
+  );
+
+  const { kept, removedUids } = pruneStaleSavedAccounts(
+    storage,
+    'gen-lang-client-0365509316',
+    nowMs
+  );
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].uid, 'uid_valid_student');
+  assert.equal(kept[0].projectId, 'gen-lang-client-0365509316');
+  assert.equal(kept[0].photoURL, 'https://example.com/amina.png');
+  assert.equal((kept[0] as any).password, undefined, 'Never store password in saved accounts');
+  assert.ok(removedUids.includes('uid_old_project'));
+  assert.ok(removedUids.includes('11111111-2222-3333-4444-555555555555'));
+  assert.ok(removedUids.includes('uid_expired_same_proj'));
+
+  // Upserting with an email as displayName must NEVER clobber the real saved displayName
+  upsertSavedAccount(
+    {
+      uid: 'uid_valid_student',
+      email: 'amina@boardly.cfd',
+      displayName: 'amina@boardly.cfd',
+      sessionId: 'sws_rotated',
+      sessionExpiresAt: nowMs + 172_800_000,
+    },
+    storage
+  );
+  const afterUpsert = getSavedAccounts(storage);
+  assert.equal(afterUpsert[0].displayName, 'Amina Tariq');
+  assert.equal(afterUpsert[0].photoURL, 'https://example.com/amina.png');
+  assert.equal(afterUpsert[0].projectId, 'gen-lang-client-0365509316');
+
+  // Clearing a bad token preserves displayName, email, and avatar while nulling sessionId
+  const afterClear = clearSavedAccountSessionToken('uid_valid_student', storage);
+  assert.equal(afterClear[0].sessionId, null);
+  assert.equal(afterClear[0].sessionExpiresAt, null);
+  assert.equal(afterClear[0].displayName, 'Amina Tariq');
+  assert.equal(afterClear[0].photoURL, 'https://example.com/amina.png');
+
+  // Formatter never duplicates the full email as displayName even when only email is available
+  assert.equal(
+    formatSavedAccountDisplayName({
+      displayName: 'student.one@gmail.com',
+      email: 'student.one@gmail.com',
+    }),
+    'student.one'
+  );
+});
+

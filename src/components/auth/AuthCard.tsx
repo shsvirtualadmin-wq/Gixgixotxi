@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, type FormEvent, type FocusEvent } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, type FormEvent, type FocusEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Mail,
@@ -15,15 +15,20 @@ import {
   KeyRound,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { auth } from '@/lib/firebase';
+import { auth, TARGET_PROJECT_ID } from '@/lib/firebase';
+import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { logRedirect } from '@/utils/debugTracker';
 import { OtpVerificationCard } from './OtpVerificationCard';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
 import { isWebAuthnSupported, signInWithPasskey } from '@/services/securityCenterService';
 import {
+  clearSavedAccountSessionToken,
+  formatSavedAccountDisplayName,
   getAddAccountReason,
   getSavedAccounts,
   isAddAccountUrl,
+  pruneStaleSavedAccounts,
+  removeSavedAccount,
   shouldAutoRedirectFromAuthScreen,
   type SavedAccountEntry,
 } from '@/utils/savedAccounts';
@@ -107,13 +112,18 @@ export function AuthCard({
     profile,
     profileLoading,
     getRoleRedirectUrl,
+    refreshSavedAccountsStatus,
     switchToSavedAccount,
     removeSavedAccountSession,
   } = useAuth();
   const navigate = useNavigate();
   const { t, isRtl } = useLanguage();
-  const [savedAccounts, setSavedAccounts] = useState<SavedAccountEntry[]>(() => getSavedAccounts());
+  const [savedAccounts, setSavedAccounts] = useState<SavedAccountEntry[]>(
+    () => pruneStaleSavedAccounts(undefined, TARGET_PROJECT_ID).kept
+  );
   const [switchingSavedUid, setSwitchingSavedUid] = useState<string | null>(null);
+  const [reauthPrompt, setReauthPrompt] = useState<{ uid?: string; email: string } | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form State
   const [displayName, setDisplayName] = useState('');
@@ -122,6 +132,84 @@ export function AuthCard({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const focusPasswordField = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const input = passwordInputRef.current;
+        if (!input) return;
+        try {
+          input.focus({ preventScroll: false });
+          input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch {
+          try {
+            input.focus();
+          } catch {
+            // ignore focus errors
+          }
+        }
+      }, 40);
+    });
+  }, []);
+
+  const promptFreshSignInForAccount = useCallback(
+    (target: { uid?: string; email?: string | null }) => {
+      const cleanEmail = String(target.email || '').trim().toLowerCase();
+      setMode('signin');
+      setGeneralError('');
+      setRetryAction(null);
+      setFieldErrors({});
+      clearAuthError();
+      clearProfileError();
+      if (cleanEmail) {
+        setEmail(cleanEmail);
+      }
+      setPassword('');
+      setReauthPrompt({ uid: target.uid, email: cleanEmail });
+      focusPasswordField();
+    },
+    [clearAuthError, clearProfileError, focusPasswordField]
+  );
+
+  // On load, silently hydrate live display names/avatars and prune stale untagged/mismatched saved entries
+  useEffect(() => {
+    if (user || isAddAccountFlow) return;
+    const pruned = pruneStaleSavedAccounts(undefined, TARGET_PROJECT_ID).kept;
+    setSavedAccounts(pruned);
+    if (pruned.length === 0) return;
+
+    let cancelled = false;
+    void refreshSavedAccountsStatus()
+      .then((res) => {
+        if (cancelled || !res.ok) return;
+        const current = getSavedAccounts();
+        let removedAny = false;
+        for (const entry of current) {
+          const live = res.accounts[entry.uid];
+          // Silently remove untagged legacy entries whose server session is gone/expired/mismatched
+          if (!entry.projectId && (!live || live.sessionStatus !== 'active')) {
+            removeSavedAccount(entry.uid);
+            removedAny = true;
+          }
+        }
+        setSavedAccounts(removedAny ? getSavedAccounts() : getSavedAccounts());
+      })
+      .catch(() => {
+        // Silent best-effort check — never show an error on load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user, isAddAccountFlow, refreshSavedAccountsStatus]);
+
+  // When redirected from Settings Switch Account with reason=session_expired, focus password automatically
+  useEffect(() => {
+    if (addAccountReason === 'session_expired' && initialEmail.trim()) {
+      setEmail(initialEmail.trim());
+      focusPasswordField();
+    }
+  }, [addAccountReason, initialEmail, focusPasswordField]);
 
   // Guest Mode State
   const [guestUsername, setGuestUsername] = useState('');
@@ -430,6 +518,7 @@ export function AuthCard({
 
   const handleGoogleSignIn = async () => {
     setGeneralError('');
+    setReauthPrompt(null);
     clearAuthError();
     clearProfileError();
     setFieldErrors({});
@@ -463,6 +552,7 @@ export function AuthCard({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setGeneralError('');
+    setReauthPrompt(null);
     const errors: Record<string, string> = {};
 
     if (mode === 'signin') {
@@ -957,6 +1047,11 @@ export function AuthCard({
           <div className="space-y-1.5">
             {savedAccounts.map((acc) => {
               const isSwitching = switchingSavedUid === acc.uid;
+              const accountName = formatSavedAccountDisplayName(acc);
+              const secondaryLabel = acc.email || (acc.username ? `@${acc.username}` : '');
+              const showSecondary =
+                Boolean(secondaryLabel) &&
+                secondaryLabel.trim().toLowerCase() !== accountName.trim().toLowerCase();
               return (
                 <div
                   key={acc.uid}
@@ -968,6 +1063,7 @@ export function AuthCard({
                     onClick={async () => {
                       setGeneralError('');
                       setRetryAction(null);
+                      setReauthPrompt(null);
                       clearAuthError();
                       clearProfileError();
                       setSwitchingSavedUid(acc.uid);
@@ -986,26 +1082,41 @@ export function AuthCard({
                           });
                           return;
                         }
+                        if (res.needsReauth || res.expired || res.mismatch) {
+                          promptFreshSignInForAccount({
+                            uid: acc.uid,
+                            email: res.email || acc.email,
+                          });
+                          return;
+                        }
                         if (res.email) setEmail(res.email);
                         setGeneralError(res.error || t('auth.sessionExpiredTitle'));
-                        if (res.mismatch || !res.expired) {
-                          setRetryAction({ type: 'saved_account', account: acc });
-                        }
+                        setRetryAction({ type: 'saved_account', account: acc });
                       } finally {
                         setSwitchingSavedUid(null);
                       }
                     }}
-                    className="flex min-w-0 flex-1 items-center justify-between gap-2 text-start cursor-pointer disabled:cursor-wait"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-2.5 text-start cursor-pointer disabled:cursor-wait"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-[var(--text)]">
-                        {acc.displayName}
-                      </p>
-                      <p className="truncate text-[11px] text-[var(--text-muted)]">
-                        {isSwitching
-                          ? t('auth.switchingAccount')
-                          : acc.email || (acc.username ? `@${acc.username}` : '')}
-                      </p>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <BoardlyAvatar
+                        uid={acc.uid}
+                        photoURL={acc.photoURL || undefined}
+                        equippedAvatar={acc.equippedAvatar || undefined}
+                        equippedFrameId={acc.equippedFrameId || undefined}
+                        name={accountName}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[var(--text)]">
+                          {accountName}
+                        </p>
+                        {(isSwitching || showSecondary) && (
+                          <p className="truncate text-[11px] text-[var(--text-muted)]">
+                            {isSwitching ? t('auth.switchingAccount') : secondaryLabel}
+                          </p>
+                        )}
+                      </div>
                     </div>
                     {isSwitching ? (
                       <Loader2 size={14} className="animate-spin text-[#D71921] shrink-0" />
@@ -1019,11 +1130,18 @@ export function AuthCard({
                     type="button"
                     disabled={Boolean(switchingSavedUid)}
                     aria-label={t('auth.removeAccountAria', {
-                      name: acc.displayName || acc.email || t('settings.account'),
+                      name: accountName || acc.email || t('settings.account'),
                     })}
                     onClick={async () => {
                       const next = await removeSavedAccountSession(acc.uid);
                       setSavedAccounts(next);
+                      if (reauthPrompt?.uid === acc.uid) {
+                        setReauthPrompt(null);
+                      }
+                      if (retryAction?.type === 'saved_account' && retryAction.account.uid === acc.uid) {
+                        setRetryAction(null);
+                        setGeneralError('');
+                      }
                     }}
                     className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] px-1.5 py-1 rounded-lg cursor-pointer"
                   >
@@ -1033,6 +1151,29 @@ export function AuthCard({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Friendly re-sign-in prompt when a saved quick sign-in token is expired or invalid */}
+      {reauthPrompt && mode === 'signin' && !displayedError && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/[0.14] bg-white/[0.04] px-3.5 py-2.5 text-xs text-[var(--text)] text-start"
+        >
+          <p className="leading-relaxed font-medium">
+            {reauthPrompt.email
+              ? `Please sign in again to continue as ${reauthPrompt.email}`
+              : 'Please sign in again to continue.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setReauthPrompt(null)}
+            className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm font-bold px-1.5 py-0.5 cursor-pointer shrink-0"
+            aria-label={t('common.dismiss')}
+          >
+            &times;
+          </button>
         </div>
       )}
 
@@ -1087,25 +1228,28 @@ export function AuthCard({
                       const acc = action.account;
                       setSwitchingSavedUid(acc.uid);
                       try {
-                        const res = await switchToSavedAccount(acc);
+                        // Clear the bad/stale saved token first and revoke it on the server
+                        // so Retry never repeats the same failing token call.
+                        clearSavedAccountSessionToken(acc.uid);
+                        await fetch('/api/auth/switch-session/revoke', {
+                          method: 'POST',
+                          credentials: 'include',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                          },
+                          body: JSON.stringify({
+                            uid: acc.uid,
+                            sessionId: acc.sessionId || undefined,
+                            reason: 'RETRY_FRESH_SIGN_IN',
+                            stage: 'session_refresh',
+                          }),
+                        }).catch(() => {});
                         setSavedAccounts(getSavedAccounts());
-                        if (res.ok) {
-                          const sp = new URLSearchParams(window.location.search);
-                          const explicitTarget = isAddAccountFlow
-                            ? null
-                            : sanitizeRedirectTarget(sp.get('redirect') || sp.get('returnTo')) ||
-                              readPostLoginRedirect();
-                          clearPostLoginRedirect();
-                          navigate(explicitTarget || res.redirectTo || '/dashboard', {
-                            replace: true,
-                          });
-                          return;
-                        }
-                        if (res.email) setEmail(res.email);
-                        setGeneralError(res.error || t('auth.sessionExpiredTitle'));
-                        if (res.mismatch || !res.expired) {
-                          setRetryAction({ type: 'saved_account', account: acc });
-                        }
+                        promptFreshSignInForAccount({
+                          uid: acc.uid,
+                          email: acc.email,
+                        });
                       } finally {
                         setSwitchingSavedUid(null);
                       }
@@ -1360,6 +1504,7 @@ export function AuthCard({
               <Lock size={18} />
             </div>
             <input
+              ref={passwordInputRef}
               id="auth-password"
               type={showPassword ? 'text' : 'password'}
               value={password}

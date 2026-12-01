@@ -2015,9 +2015,10 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               const nextList = upsertSavedAccount({
                 uid: user.uid,
                 email: user.email || profile?.email || '',
-                displayName: currentDisplayName || profile?.username || user.email || 'Account',
+                displayName: currentDisplayName || profile?.username || '',
                 username: profile?.username || null,
                 role: profile?.role || (isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : 'student'),
+                photoURL: equippedLoadout.photoURL || user.photoURL || null,
                 equippedAvatar: equippedLoadout.avatar || null,
                 equippedFrameId: equippedLoadout.frame || null,
               });
@@ -2036,12 +2037,13 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               return;
             }
 
-            if (result.expired) {
+            if (result.expired || result.needsReauth || result.mismatch) {
               setLiveAccountsMap((prev) => ({
                 ...prev,
                 [account.uid]: {
                   uid: account.uid,
                   planTier: null,
+                  sessionStatus: 'expired',
                   status: 'expired',
                 },
               }));

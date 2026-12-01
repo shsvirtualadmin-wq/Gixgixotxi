@@ -1067,6 +1067,7 @@ interface SwitchVaultSlot {
   sid: string;
   tok: string;
   exp: number;
+  pid?: string;
 }
 type SwitchVaultMap = Record<string, SwitchVaultSlot>;
 
@@ -1138,6 +1139,9 @@ async function decryptSwitchVault(rawCookieValue: string | null, secret: string)
           sid: String((v as any).sid),
           tok: String((v as any).tok),
           exp: Number((v as any).exp || 0),
+          ...(typeof (v as any).pid === 'string' && (v as any).pid.trim()
+            ? { pid: String((v as any).pid).trim() }
+            : {}),
         };
       }
     }
@@ -5160,6 +5164,7 @@ export async function handleAuthApiRequest(
     role: string;
     planTier: PlanTier;
     isSuperAdmin: boolean;
+    photoURL: string | null;
     equippedAvatar: string | null;
     equippedFrameId: string | null;
   }> => {
@@ -5286,14 +5291,19 @@ export async function handleAuthApiRequest(
         (resolvedEmail.includes('@') ? resolvedEmail.split('@')[0] : '')
     ).trim();
 
+    const photoURL =
+      typeof userDoc?.photoURL === 'string' && userDoc.photoURL.trim()
+        ? userDoc.photoURL.trim()
+        : typeof userDoc?.avatarUrl === 'string' && userDoc.avatarUrl.trim()
+        ? userDoc.avatarUrl.trim()
+        : null;
+
     const equippedAvatar =
       typeof userDoc?.equippedAvatar === 'string' && userDoc.equippedAvatar.trim()
         ? userDoc.equippedAvatar.trim()
-        : typeof userDoc?.avatarUrl === 'string' && userDoc.avatarUrl.trim()
-        ? userDoc.avatarUrl.trim()
-        : typeof userDoc?.photoURL === 'string' && userDoc.photoURL.trim()
-        ? userDoc.photoURL.trim()
-        : null;
+        : typeof userDoc?.equipped?.avatar === 'string' && userDoc.equipped.avatar.trim()
+        ? userDoc.equipped.avatar.trim()
+        : photoURL;
 
     const equippedFrameId =
       typeof userDoc?.equippedFrameId === 'string' && userDoc.equippedFrameId.trim()
@@ -5311,6 +5321,7 @@ export async function handleAuthApiRequest(
       role: resolvedRole,
       planTier,
       isSuperAdmin: isSuperAdminAccount,
+      photoURL,
       equippedAvatar,
       equippedFrameId,
     };
@@ -5326,19 +5337,21 @@ export async function handleAuthApiRequest(
       );
     }
 
+    const targetProjectId = String(
+      env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID
+    ).trim();
     const rawVaultCookie = extractSwitchVaultCookieFromRequest(request);
     const vault = await decryptSwitchVault(rawVaultCookie, secret);
+    let vaultMutated = false;
 
     // Optional: include the currently authenticated caller's own UID even if not yet registered in the vault
     let callerUid: string | null = null;
     let callerEmail = '';
     const maybeAuthHeader = request.headers.get('Authorization');
     if (maybeAuthHeader && maybeAuthHeader.startsWith('Bearer ')) {
-      const pId =
-        env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
       const vFn =
         opts.tokenVerifierOverride ||
-        ((hdr: string | null | undefined) => verifyFirebaseIdToken(hdr, pId));
+        ((hdr: string | null | undefined) => verifyFirebaseIdToken(hdr, targetProjectId));
       const vTok = await vFn(maybeAuthHeader).catch(() => null);
       if (vTok && vTok.uid && !vTok.uid.startsWith('guest_')) {
         callerUid = vTok.uid;
@@ -5359,8 +5372,11 @@ export async function handleAuthApiRequest(
       role?: string;
       planTier: PlanTier | null;
       isSuperAdmin?: boolean;
+      photoURL?: string | null;
       equippedAvatar?: string | null;
       equippedFrameId?: string | null;
+      projectId?: string;
+      projectMismatch?: boolean;
       sessionStatus: 'active' | 'expired' | 'error';
       expiresAt?: number | null;
       error?: string | null;
@@ -5373,6 +5389,24 @@ export async function handleAuthApiRequest(
 
       const slot = vault[targetUid];
       const isCallerOwnUid = Boolean(callerUid && callerUid === targetUid);
+
+      if (
+        slot?.pid &&
+        slot.pid.toLowerCase() !== targetProjectId.toLowerCase() &&
+        !isCallerOwnUid
+      ) {
+        delete vault[targetUid];
+        vaultMutated = true;
+        accounts.push({
+          uid: targetUid,
+          planTier: null,
+          projectId: slot.pid,
+          projectMismatch: true,
+          sessionStatus: 'expired',
+          expiresAt: null,
+        });
+        continue;
+      }
 
       try {
         let sessionValid = false;
@@ -5416,6 +5450,7 @@ export async function handleAuthApiRequest(
             uid: targetUid,
             email: rowEmail,
             planTier: null,
+            projectId: targetProjectId,
             sessionStatus: 'expired',
             expiresAt,
           });
@@ -5431,8 +5466,10 @@ export async function handleAuthApiRequest(
           role: live.role,
           planTier: live.planTier,
           isSuperAdmin: live.isSuperAdmin,
+          photoURL: live.photoURL,
           equippedAvatar: live.equippedAvatar,
           equippedFrameId: live.equippedFrameId,
+          projectId: targetProjectId,
           sessionStatus: 'active',
           expiresAt,
         });
@@ -5441,20 +5478,27 @@ export async function handleAuthApiRequest(
           uid: targetUid,
           email: isCallerOwnUid ? callerEmail : '',
           planTier: null,
+          projectId: targetProjectId,
           sessionStatus: 'error',
           error: accountErr?.message || 'Failed to load account status.',
         });
       }
     }
 
+    const extraHeaders = vaultMutated
+      ? { 'Set-Cookie': buildSwitchVaultCookieHeader(await encryptSwitchVault(vault, secret), isHttps) }
+      : undefined;
+
     return switchSessionJsonResponse(
       request,
       {
         ok: true,
+        projectId: targetProjectId,
         accounts,
         refreshedAt: nowMs,
       },
-      200
+      200,
+      extraHeaders
     );
   }
 
@@ -5495,6 +5539,9 @@ export async function handleAuthApiRequest(
       );
     }
 
+    const targetProjectId = String(
+      env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID
+    ).trim();
     const rawVaultCookie = extractSwitchVaultCookieFromRequest(request);
     const vault = await decryptSwitchVault(rawVaultCookie, secret);
     const slot = vault[targetUid];
@@ -5514,6 +5561,22 @@ export async function handleAuthApiRequest(
           error: 'Session expired, please sign in again.',
         },
         401
+      );
+    }
+    if (slot.pid && slot.pid.toLowerCase() !== targetProjectId.toLowerCase()) {
+      delete vault[targetUid];
+      const nextCookieVal = await encryptSwitchVault(vault, secret);
+      return switchSessionJsonResponse(
+        request,
+        {
+          ok: false,
+          stage: 'session_refresh',
+          code: 'SWITCH_SESSION_EXPIRED',
+          projectMismatch: true,
+          error: 'Session expired, please sign in again.',
+        },
+        401,
+        { 'Set-Cookie': buildSwitchVaultCookieHeader(nextCookieVal, isHttps) }
       );
     }
     if (requestedSessionId && requestedSessionId !== slot.sid) {
@@ -5586,12 +5649,16 @@ export async function handleAuthApiRequest(
     );
     if (!mintResult.ok) {
       const isProjectMismatch = mintResult.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH';
+      const fallbackRowEmail = String(row.email || '').trim().toLowerCase();
       return switchSessionJsonResponse(
         request,
         {
           ok: false,
           stage: mintResult.stage,
           code: isProjectMismatch ? 'CUSTOM_TOKEN_PROJECT_MISMATCH' : 'SWITCH_UNAVAILABLE',
+          email: fallbackRowEmail || undefined,
+          expectedProjectId: mintResult.expectedProjectId || targetProjectId,
+          saProjectId: mintResult.saProjectId || null,
           error: isProjectMismatch
             ? 'Quick account switching failed because the server Firebase service account belongs to a different project. Please sign in with email/password or Google.'
             : 'Quick account switching requires server sign-in credentials. Please sign in again.',
@@ -5650,6 +5717,7 @@ export async function handleAuthApiRequest(
       sid: slot.sid,
       tok: rotatedToken,
       exp: nextExpiresAt,
+      pid: targetProjectId,
     };
     const nextVaultCookie = await encryptSwitchVault(vault, secret);
 
@@ -5663,6 +5731,10 @@ export async function handleAuthApiRequest(
         username: liveProfile?.username || '',
         role: resolvedRole,
         planTier: resolvedPlanTier,
+        projectId: targetProjectId,
+        photoURL: liveProfile?.photoURL || null,
+        equippedAvatar: liveProfile?.equippedAvatar || null,
+        equippedFrameId: liveProfile?.equippedFrameId || null,
         sessionId: slot.sid,
         expiresAt: nextExpiresAt,
         customToken,
@@ -5861,11 +5933,24 @@ export async function handleAuthApiRequest(
             .bind(expectedHash, nowMs, expiresAt, existingSlot.sid, uid)
             .run()
             .catch(() => {});
-          vault[uid] = { sid: existingSlot.sid, tok: existingSlot.tok, exp: expiresAt };
+          vault[uid] = {
+            sid: existingSlot.sid,
+            tok: existingSlot.tok,
+            exp: expiresAt,
+            pid: projectId,
+          };
           const updatedCookie = await encryptSwitchVault(vault, secret);
           return switchSessionJsonResponse(
             request,
-            { ok: true, uid, sessionId: existingSlot.sid, expiresAt },
+            {
+              ok: true,
+              uid,
+              projectId,
+              displayName: verifiedToken.name || '',
+              photoURL: verifiedToken.picture || null,
+              sessionId: existingSlot.sid,
+              expiresAt,
+            },
             200,
             { 'Set-Cookie': buildSwitchVaultCookieHeader(updatedCookie, isHttps) }
           );
@@ -5887,12 +5972,20 @@ export async function handleAuthApiRequest(
       .run();
 
     // Merge ONLY this account into the encrypted HttpOnly vault cookie — never overwrite other accounts!
-    vault[uid] = { sid: sessionId, tok: switchToken, exp: expiresAt };
+    vault[uid] = { sid: sessionId, tok: switchToken, exp: expiresAt, pid: projectId };
     const nextVaultCookie = await encryptSwitchVault(vault, secret);
 
     return switchSessionJsonResponse(
       request,
-      { ok: true, uid, sessionId, expiresAt },
+      {
+        ok: true,
+        uid,
+        projectId,
+        displayName: verifiedToken.name || '',
+        photoURL: verifiedToken.picture || null,
+        sessionId,
+        expiresAt,
+      },
       200,
       { 'Set-Cookie': buildSwitchVaultCookieHeader(nextVaultCookie, isHttps) }
     );

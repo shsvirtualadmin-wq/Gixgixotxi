@@ -8,6 +8,8 @@
  * Pure TypeScript (safe in browser and Node tests).
  */
 
+import { TARGET_PROJECT_ID } from '../lib/firebaseConfig';
+
 export type SavedAccountLiveStatus = 'loading' | 'active' | 'expired' | 'error';
 
 export interface LiveSavedAccountInfo {
@@ -18,9 +20,13 @@ export interface LiveSavedAccountInfo {
   role?: string | null;
   planTier?: 'free' | 'pro' | 'plus' | null;
   isSuperAdmin?: boolean;
+  photoURL?: string | null;
   equippedAvatar?: string | null;
   equippedFrameId?: string | null;
-  sessionStatus: SavedAccountLiveStatus;
+  projectId?: string | null;
+  projectMismatch?: boolean;
+  sessionStatus?: SavedAccountLiveStatus;
+  status?: SavedAccountLiveStatus;
   expiresAt?: number | null;
   error?: string | null;
 }
@@ -31,11 +37,14 @@ export interface SavedAccountEntry {
   displayName: string;
   username?: string | null;
   role?: string | null;
+  /** Firebase project ID this saved account belongs to (used to prune stale/cross-project entries). */
+  projectId?: string | null;
   /**
    * Deprecated for persistence: never stored in localStorage so stale plans cannot leak into UI.
    * Kept optional on the type only for backward compatibility with existing callers/tests.
    */
   planLabel?: string | null;
+  photoURL?: string | null;
   equippedAvatar?: string | null;
   equippedFrameId?: string | null;
   /** Public opaque session reference ID (raw switch token stays exclusively in HttpOnly server cookie). */
@@ -47,6 +56,7 @@ export interface SavedAccountEntry {
 
 export const SAVED_ACCOUNTS_STORAGE_KEY = 'boardly_saved_accounts_v1';
 const MAX_SAVED_ACCOUNTS = 8;
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function getSafeStorage(storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null) {
   if (storage) return storage;
@@ -60,8 +70,156 @@ function getSafeStorage(storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeI
   return null;
 }
 
+export function isEmailLike(value?: string | null): boolean {
+  const clean = String(value || '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
+}
+
+/**
+ * Resolves a human-readable account label for saved account rows so an email address
+ * is never displayed twice (once as title and once as subtitle).
+ */
+export function formatSavedAccountDisplayName(entry: {
+  displayName?: string | null;
+  username?: string | null;
+  email?: string | null;
+}): string {
+  const cleanEmail = String(entry.email || '').trim().toLowerCase();
+  const candidates = [entry.displayName, entry.username];
+  for (const raw of candidates) {
+    const clean = String(raw || '').trim();
+    if (!clean) continue;
+    if (cleanEmail && clean.toLowerCase() === cleanEmail) continue;
+    if (isEmailLike(clean)) continue;
+    return clean;
+  }
+  if (cleanEmail && cleanEmail.includes('@')) {
+    const localPart = cleanEmail.split('@')[0]?.trim();
+    if (localPart) return localPart;
+  }
+  return 'Account';
+}
+
+function resolveBestStoredDisplayName(params: {
+  incomingDisplayName?: string | null;
+  prevDisplayName?: string | null;
+  username?: string | null;
+  email?: string | null;
+}): string {
+  const cleanEmail = String(params.email || '').trim().toLowerCase();
+  const pickIfRealName = (raw?: string | null): string => {
+    const clean = String(raw || '').trim();
+    if (!clean || clean.toLowerCase() === 'account') return '';
+    if (cleanEmail && clean.toLowerCase() === cleanEmail) return '';
+    if (isEmailLike(clean)) return '';
+    return clean;
+  };
+
+  return (
+    pickIfRealName(params.incomingDisplayName) ||
+    pickIfRealName(params.prevDisplayName) ||
+    pickIfRealName(params.username) ||
+    formatSavedAccountDisplayName({ email: cleanEmail })
+  );
+}
+
+export function isSupabaseOrInvalidSavedEntry(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return true;
+  const obj = raw as Record<string, unknown>;
+  const uid = typeof obj.uid === 'string' ? obj.uid.trim() : '';
+  if (!uid || uid.startsWith('guest_') || obj.isGuest === true) return true;
+
+  const providerHint = String(obj.provider || obj.authProvider || obj.source || '')
+    .trim()
+    .toLowerCase();
+  if (providerHint.includes('supabase')) return true;
+
+  if (
+    Boolean(obj.supabase) ||
+    Boolean(obj.supabaseSession) ||
+    Boolean(obj.supabaseUser) ||
+    typeof obj.access_token === 'string' ||
+    typeof obj.refresh_token === 'string'
+  ) {
+    return true;
+  }
+
+  if (typeof obj.sessionId === 'string' && /^sb[-_]/i.test(obj.sessionId.trim())) {
+    return true;
+  }
+
+  // Legacy Supabase Auth UIDs are hyphenated UUIDv4s and lack a Firebase projectId tag
+  if (UUID_V4_RE.test(uid) && !obj.projectId) {
+    return true;
+  }
+
+  return false;
+}
+
+export function isSavedAccountProjectMismatch(
+  entry: Pick<SavedAccountEntry, 'projectId'>,
+  expectedProjectId: string = TARGET_PROJECT_ID,
+  options?: { requireProjectId?: boolean }
+): boolean {
+  const expected = String(expectedProjectId || TARGET_PROJECT_ID).trim().toLowerCase();
+  const entryPid = typeof entry.projectId === 'string' ? entry.projectId.trim().toLowerCase() : '';
+  if (entryPid && expected && entryPid !== expected) {
+    return true;
+  }
+  if (options?.requireProjectId && !entryPid) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeStoredEntry(raw: Record<string, unknown>): SavedAccountEntry {
+  const email = String(raw.email || '').trim().toLowerCase();
+  const username = typeof raw.username === 'string' && raw.username.trim() ? raw.username.trim() : null;
+  const displayName = resolveBestStoredDisplayName({
+    incomingDisplayName: typeof raw.displayName === 'string' ? raw.displayName : null,
+    username,
+    email,
+  });
+
+  // Explicitly construct allowlisted fields so legacy planLabel, tokens, or passwords can never leak
+  return {
+    uid: String(raw.uid || '').trim(),
+    email,
+    displayName,
+    username,
+    role: typeof raw.role === 'string' && raw.role.trim() ? raw.role.trim() : null,
+    projectId: typeof raw.projectId === 'string' && raw.projectId.trim() ? raw.projectId.trim() : null,
+    photoURL: typeof raw.photoURL === 'string' && raw.photoURL.trim() ? raw.photoURL.trim() : null,
+    equippedAvatar:
+      typeof raw.equippedAvatar === 'string' && raw.equippedAvatar.trim()
+        ? raw.equippedAvatar.trim()
+        : null,
+    equippedFrameId:
+      typeof raw.equippedFrameId === 'string' && raw.equippedFrameId.trim()
+        ? raw.equippedFrameId.trim()
+        : null,
+    sessionId:
+      typeof raw.sessionId === 'string' && raw.sessionId.trim() ? raw.sessionId.trim() : null,
+    sessionExpiresAt:
+      typeof raw.sessionExpiresAt === 'number' && Number.isFinite(raw.sessionExpiresAt)
+        ? raw.sessionExpiresAt
+        : null,
+    isGuest: false,
+    lastUsedAt:
+      typeof raw.lastUsedAt === 'number' && Number.isFinite(raw.lastUsedAt) ? raw.lastUsedAt : 0,
+  };
+}
+
+export interface GetSavedAccountsOptions {
+  expectedProjectId?: string;
+  pruneUntagged?: boolean;
+  pruneExpired?: boolean;
+  nowMs?: number;
+}
+
 export function getSavedAccounts(
-  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  options?: GetSavedAccountsOptions
 ): SavedAccountEntry[] {
   const store = getSafeStorage(storage);
   if (!store) return [];
@@ -70,20 +228,95 @@ export function getSavedAccounts(
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(
-        (entry): entry is SavedAccountEntry =>
-          Boolean(entry && typeof entry === 'object' && typeof entry.uid === 'string' && entry.uid.trim())
-      )
-      .map((entry) => {
-        // Strip any legacy cached planLabel so stale localStorage values are never displayed as truth
-        const { planLabel: _ignoredLegacyPlan, ...rest } = entry;
-        return rest;
-      })
-      .sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+
+    const expectedProjectId = options?.expectedProjectId ?? TARGET_PROJECT_ID;
+    const nowMs = options?.nowMs ?? Date.now();
+    let prunedAny = false;
+    const cleaned: SavedAccountEntry[] = [];
+
+    for (const item of parsed) {
+      if (isSupabaseOrInvalidSavedEntry(item)) {
+        prunedAny = true;
+        continue;
+      }
+      const entry = sanitizeStoredEntry(item as Record<string, unknown>);
+      if (
+        isSavedAccountProjectMismatch(entry, expectedProjectId, {
+          requireProjectId: Boolean(options?.pruneUntagged),
+        })
+      ) {
+        prunedAny = true;
+        continue;
+      }
+      if (
+        options?.pruneExpired &&
+        typeof entry.sessionExpiresAt === 'number' &&
+        entry.sessionExpiresAt > 0 &&
+        entry.sessionExpiresAt <= nowMs
+      ) {
+        prunedAny = true;
+        continue;
+      }
+      // Untagged legacy entries that have no active sessionId are stale leftovers -> prune silently when pruning
+      if (options?.pruneExpired && !entry.projectId && !entry.sessionId) {
+        prunedAny = true;
+        continue;
+      }
+      cleaned.push(entry);
+    }
+
+    cleaned.sort((a, b) => (b.lastUsedAt || 0) - (a.lastUsedAt || 0));
+
+    if (prunedAny) {
+      try {
+        store.setItem(SAVED_ACCOUNTS_STORAGE_KEY, JSON.stringify(cleaned));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    return cleaned;
   } catch {
     return [];
   }
+}
+
+/**
+ * Silently removes stale, expired, Supabase, or cross-project saved account entries on load
+ * without showing an error to the user.
+ */
+export function pruneStaleSavedAccounts(
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+  expectedProjectId: string = TARGET_PROJECT_ID,
+  nowMs: number = Date.now()
+): { kept: SavedAccountEntry[]; removedUids: string[] } {
+  const store = getSafeStorage(storage);
+  if (!store) return { kept: [], removedUids: [] };
+
+  let beforeUids: string[] = [];
+  try {
+    const raw = store.getItem(SAVED_ACCOUNTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        beforeUids = parsed
+          .map((item) => (item && typeof item === 'object' && typeof (item as any).uid === 'string' ? (item as any).uid.trim() : ''))
+          .filter(Boolean);
+      }
+    }
+  } catch {
+    beforeUids = [];
+  }
+
+  const kept = getSavedAccounts(store, {
+    expectedProjectId,
+    pruneExpired: true,
+    nowMs,
+  });
+  const keptSet = new Set(kept.map((entry) => entry.uid));
+  const removedUids = beforeUids.filter((uid) => !keptSet.has(uid));
+
+  return { kept, removedUids };
 }
 
 export function upsertSavedAccount(
@@ -98,17 +331,36 @@ export function upsertSavedAccount(
   const existing = getSavedAccounts(store);
   const prevMatch = existing.find((a) => a.uid === cleanUid);
 
+  const normalizedEmail = String(account.email || prevMatch?.email || '').trim().toLowerCase();
+  const normalizedUsername =
+    account.username !== undefined
+      ? (account.username ? String(account.username).trim() : null)
+      : (prevMatch?.username ?? null);
+
+  const normalizedDisplayName = resolveBestStoredDisplayName({
+    incomingDisplayName: account.displayName,
+    prevDisplayName: prevMatch?.displayName,
+    username: normalizedUsername,
+    email: normalizedEmail,
+  });
+
   const normalized: SavedAccountEntry = {
     uid: cleanUid,
-    email: String(account.email || prevMatch?.email || '').trim().toLowerCase(),
-    displayName: String(
-      account.displayName || prevMatch?.displayName || account.username || account.email || 'Account'
-    ).trim(),
-    username: account.username ?? prevMatch?.username ?? null,
-    role: account.role ?? prevMatch?.role ?? null,
-    equippedAvatar: account.equippedAvatar ?? prevMatch?.equippedAvatar ?? null,
-    equippedFrameId: account.equippedFrameId ?? prevMatch?.equippedFrameId ?? null,
-    sessionId: account.sessionId !== undefined ? account.sessionId : (prevMatch?.sessionId ?? null),
+    email: normalizedEmail,
+    displayName: normalizedDisplayName,
+    username: normalizedUsername,
+    role: account.role !== undefined ? (account.role || null) : (prevMatch?.role ?? null),
+    projectId: String(account.projectId || prevMatch?.projectId || TARGET_PROJECT_ID).trim(),
+    photoURL: account.photoURL !== undefined ? (account.photoURL || null) : (prevMatch?.photoURL ?? null),
+    equippedAvatar:
+      account.equippedAvatar !== undefined
+        ? (account.equippedAvatar || null)
+        : (prevMatch?.equippedAvatar ?? null),
+    equippedFrameId:
+      account.equippedFrameId !== undefined
+        ? (account.equippedFrameId || null)
+        : (prevMatch?.equippedFrameId ?? null),
+    sessionId: account.sessionId !== undefined ? (account.sessionId || null) : (prevMatch?.sessionId ?? null),
     sessionExpiresAt:
       account.sessionExpiresAt !== undefined
         ? account.sessionExpiresAt
@@ -127,6 +379,39 @@ export function upsertSavedAccount(
       store.setItem(SAVED_ACCOUNTS_STORAGE_KEY, JSON.stringify(next));
     } catch {
       // Ignore quota errors
+    }
+  }
+  return next;
+}
+
+/**
+ * Clears ONLY the saved quick-sign-in session reference for an account without clobbering
+ * its displayName, email, or avatar metadata.
+ */
+export function clearSavedAccountSessionToken(
+  uid: string,
+  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null
+): SavedAccountEntry[] {
+  const cleanUid = String(uid || '').trim();
+  const store = getSafeStorage(storage);
+  const existing = getSavedAccounts(store);
+  if (!cleanUid) return existing;
+
+  const next = existing.map((entry) =>
+    entry.uid === cleanUid
+      ? {
+          ...entry,
+          sessionId: null,
+          sessionExpiresAt: null,
+        }
+      : entry
+  );
+
+  if (store) {
+    try {
+      store.setItem(SAVED_ACCOUNTS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
     }
   }
   return next;
