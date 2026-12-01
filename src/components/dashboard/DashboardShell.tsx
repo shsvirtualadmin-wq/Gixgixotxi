@@ -49,8 +49,10 @@ export function DashboardShell() {
   // Safety cleanup on dashboard mount & route change to clear any leftover scroll lock and finish tab timing
   useEffect(() => {
     safetyCleanupScrollLocks();
+    const rafId = window.requestAnimationFrame(() => safetyCleanupScrollLocks());
     perfMarkEnd('tab_switch', { path: location.pathname });
     perfMarkEnd('login_to_dashboard', { path: location.pathname });
+    return () => window.cancelAnimationFrame(rafId);
   }, [location.pathname]);
 
   const isProfileRoute =
@@ -268,9 +270,7 @@ export function DashboardShell() {
   return (
     <div
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
-      className={`${
-        hasDockedBottomNav ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh] overflow-x-clip'
-      } flex flex-col antialiased bg-[var(--bg)] text-[var(--text)]`}
+      className="min-h-[100dvh] overflow-x-clip flex flex-col antialiased bg-[var(--bg)] text-[var(--text)]"
     >
       <PageMeta
         title="Student Cockpit — Boardly"
@@ -279,11 +279,10 @@ export function DashboardShell() {
       />
 
       <div
-        data-student-scroll-container={hasDockedBottomNav ? 'true' : undefined}
         className={`${
           hasDockedBottomNav
-            ? 'student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col'
-            : 'flex-1 min-h-0 w-full flex flex-col'
+            ? 'student-scroll-viewport flex-1 w-full flex flex-col'
+            : 'flex-1 w-full flex flex-col'
         }`}
       >
         {showTopBar && <AppHeader />}

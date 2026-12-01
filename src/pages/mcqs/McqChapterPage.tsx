@@ -612,7 +612,7 @@ export const McqChapterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
+    <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
         title={`${matchedChapterTitle} MCQs — ${
           uniMeta ? `${uniMeta.name} ` : ''

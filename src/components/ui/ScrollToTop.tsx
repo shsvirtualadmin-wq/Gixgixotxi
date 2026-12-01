@@ -62,11 +62,18 @@ export function ScrollToTop() {
 
   useEffect(() => {
     safetyCleanupScrollLocks();
+    const cleanupRaf = window.requestAnimationFrame(() => safetyCleanupScrollLocks());
+    const cleanupTimer = window.setTimeout(() => safetyCleanupScrollLocks(), 360);
+
+    const clearCleanupHandles = () => {
+      window.cancelAnimationFrame(cleanupRaf);
+      window.clearTimeout(cleanupTimer);
+    };
 
     if (hash) {
       const id = decodeURIComponent(hash.replace(/^#/, ''));
       if (id === 'checkin' || id === 'milestones' || id === 'invite' || id === 'faq') {
-        return;
+        return clearCleanupHandles;
       }
       const scrollToAnchor = () => {
         const el = document.getElementById(id);
@@ -78,9 +85,12 @@ export function ScrollToTop() {
       };
       if (!scrollToAnchor()) {
         const timer = setTimeout(scrollToAnchor, 250);
-        return () => clearTimeout(timer);
+        return () => {
+          clearCleanupHandles();
+          clearTimeout(timer);
+        };
       }
-      return;
+      return clearCleanupHandles;
     }
 
     const pathKey = `${pathname}${search}`;
@@ -94,10 +104,14 @@ export function ScrollToTop() {
         restore();
         window.requestAnimationFrame(restore);
       });
-      return () => window.cancelAnimationFrame(r1);
+      return () => {
+        clearCleanupHandles();
+        window.cancelAnimationFrame(r1);
+      };
     }
 
     scrollPageToTop('auto');
+    return clearCleanupHandles;
   }, [pathname, search, hash, key, navigationType]);
 
   return null;

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { BackgroundCanvas } from '../BackgroundCanvas';
@@ -8,6 +8,7 @@ import { AppHeader } from './AppHeader';
 import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
 import { BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { useNavStore } from '@/lib/navStore';
+import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
 
 interface AppLayoutProps {
   children?: React.ReactNode;
@@ -25,6 +26,12 @@ export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
   const pathname = location.pathname;
   const { isMenuOpen } = useNavStore();
+
+  useEffect(() => {
+    safetyCleanupScrollLocks();
+    const rafId = window.requestAnimationFrame(() => safetyCleanupScrollLocks());
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pathname]);
 
   const isProfileRoute =
     pathname.startsWith('/dashboard/profile') || pathname === '/profile/edit';
@@ -96,9 +103,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     <div
       data-student-shell="true"
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
-      className={`relative ${
-        hasDockedBottomNav ? 'h-[100dvh] overflow-hidden' : 'min-h-[100dvh] overflow-x-clip'
-      } flex flex-col antialiased ${
+      className={`relative min-h-[100dvh] overflow-x-clip flex flex-col antialiased ${
         isSettingsRoute
           ? 'bg-[var(--menu-bg)] text-[var(--menu-text)]'
           : pathname === '/rewards'
@@ -108,24 +113,18 @@ export function AppLayout({ children }: AppLayoutProps) {
     >
       <BackgroundCanvas />
 
-      {hasDockedBottomNav ? (
-        <div
-          data-student-scroll-container="true"
-          className="student-scroll-viewport flex-1 min-h-0 w-full overflow-y-auto overflow-x-clip flex flex-col"
-        >
-          {showTopBar && <AppHeader />}
-          {!isGuest && <VerificationBanner />}
-          {!isGuest && <LegalUpdateNoticeBanner />}
-          {mainElement}
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 w-full flex flex-col">
-          {showTopBar && <AppHeader />}
-          {!isGuest && <VerificationBanner />}
-          {!isGuest && <LegalUpdateNoticeBanner />}
-          {mainElement}
-        </div>
-      )}
+      <div
+        className={
+          hasDockedBottomNav
+            ? 'student-scroll-viewport flex-1 w-full flex flex-col'
+            : 'flex-1 w-full flex flex-col'
+        }
+      >
+        {showTopBar && <AppHeader />}
+        {!isGuest && <VerificationBanner />}
+        {!isGuest && <LegalUpdateNoticeBanner />}
+        {mainElement}
+      </div>
 
       {!isCrewOverviewRoute && <DashboardBottomNav />}
     </div>

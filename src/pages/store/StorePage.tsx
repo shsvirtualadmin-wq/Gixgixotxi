@@ -777,11 +777,13 @@ export const StorePage: React.FC<StorePageProps> = ({
     } else {
       document.body.removeAttribute('data-fullscreen-modal-open');
       document.body.style.overflow = '';
+      if (document.documentElement) document.documentElement.style.overflow = '';
       window.dispatchEvent(new Event('boardly:modal-change'));
     }
     return () => {
       document.body.removeAttribute('data-fullscreen-modal-open');
       document.body.style.overflow = '';
+      if (document.documentElement) document.documentElement.style.overflow = '';
       window.dispatchEvent(new Event('boardly:modal-change'));
     };
   }, [detailItemId, confirmBuyItem, cartOpen, proCheckoutOpen, getKobansOpen, filterSheetOpen]);

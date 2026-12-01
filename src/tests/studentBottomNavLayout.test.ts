@@ -72,13 +72,18 @@ for (const shellPath of [
   );
   assert.match(
     source,
-    /h-\[100dvh\]\s+overflow-hidden/,
-    `${shellPath} must constrain viewport height when docked bottom nav is active`
+    /min-h-\[100dvh\]\s+overflow-x-clip/,
+    `${shellPath} must use min-h-[100dvh] overflow-x-clip so mobile document scrolling is never trapped`
+  );
+  assert.doesNotMatch(
+    source,
+    /h-\[100dvh\]\s+overflow-hidden|overflow-y-auto\s+overflow-x-clip|overflow-x-clip\s+overflow-y-auto/,
+    `${shellPath} must NOT trap the page inside h-[100dvh] overflow-hidden or combine overflow-y-auto with overflow-x-clip`
   );
   assert.match(
     source,
-    /data-student-scroll-container=/,
-    `${shellPath} must render the dedicated student scroll container`
+    /student-scroll-viewport/,
+    `${shellPath} must keep the .student-scroll-viewport wrapper for bottom nav clearance`
   );
   assert.match(
     source,

@@ -674,6 +674,8 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    min-height: 100dvh;
+    overflow-y: auto;
     overflow-x: clip;
   }
 
@@ -683,6 +685,7 @@
     color: var(--text);
     min-height: 100dvh;
     overflow-x: clip;
+    overflow-y: visible;
     line-height: 1.6;
     transition: background-color 200ms ease, color 200ms ease;
   }
@@ -7439,10 +7442,9 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding-bottom: var(--sdn-page-pb) !important;
 }
 
-/* Student scroll viewport */
+/* Student scroll viewport wrapper (uses single document scroll container) */
 .student-scroll-viewport {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
+  overflow-y: visible;
   scroll-padding-bottom: var(--sdn-page-pb);
 }
 
@@ -18725,12 +18727,14 @@ html.smooth-mode .bfx-layer,
 .msg-ov {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 9100;
   background: radial-gradient(var(--msg-dot) 1px, transparent 1.3px) 0 0 / 16px 16px var(--msg-bg);
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
   visibility: hidden;
+  pointer-events: none;
   transition: transform 0.34s cubic-bezier(0.3, 0.9, 0.3, 1), visibility 0s 0.34s;
   overflow: hidden;
 }
@@ -18738,6 +18742,7 @@ html.smooth-mode .bfx-layer,
 .msg-ov.on {
   transform: none;
   visibility: visible;
+  pointer-events: auto;
   transition: transform 0.34s cubic-bezier(0.3, 0.9, 0.3, 1), visibility 0s;
 }
 
@@ -18871,7 +18876,10 @@ html.smooth-mode .bfx-layer,
 /* Chat message scroll area */
 .msg-ovb {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   width: 100%;
   max-width: 520px;

@@ -20,6 +20,7 @@ export function clearDomScrollLocks(): void {
   const { body, documentElement: html } = document;
   if (body) {
     body.style.overflow = '';
+    body.style.overflowX = '';
     body.style.overflowY = '';
     body.style.position = '';
     body.style.top = '';
@@ -29,10 +30,13 @@ export function clearDomScrollLocks(): void {
     body.style.height = '';
     body.style.paddingRight = '';
     body.style.pointerEvents = '';
+    body.style.touchAction = '';
+    body.style.overscrollBehavior = '';
     body.classList.remove(...LOCK_CLASSES);
   }
   if (html) {
     html.style.overflow = '';
+    html.style.overflowX = '';
     html.style.overflowY = '';
     html.style.position = '';
     html.style.top = '';
@@ -40,6 +44,8 @@ export function clearDomScrollLocks(): void {
     html.style.height = '';
     html.style.paddingRight = '';
     html.style.pointerEvents = '';
+    html.style.touchAction = '';
+    html.style.overscrollBehavior = '';
     html.classList.remove(...LOCK_CLASSES);
   }
 }
@@ -59,6 +65,8 @@ export function hasVisibleOpenModalInDom(): boolean {
     if (!el || !el.isConnected) continue;
     if (
       el.classList.contains('fsm-page--closed') ||
+      el.classList.contains('is-closing') ||
+      (el.classList.contains('msg-ov') && !el.classList.contains('on')) ||
       el.classList.contains('pointer-events-none') ||
       el.classList.contains('hidden') ||
       el.classList.contains('invisible') ||
@@ -111,6 +119,11 @@ export function safetyCleanupScrollLocks(force = false): void {
     document.body.removeAttribute('data-fullscreen-modal-open');
     document.body.removeAttribute('data-pro-checkout-open');
     document.body.removeAttribute('data-hamburger-sheet-open');
+    document.body.removeAttribute('data-modal-open');
+    document.body.removeAttribute('data-drawer-open');
+    if (!document.querySelector('.msg-ov.on, .crw-cv')) {
+      document.body.removeAttribute('data-chat-open');
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('boardly:modal-change'));
     }

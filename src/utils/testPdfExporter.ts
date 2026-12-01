@@ -963,6 +963,10 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     if (typeof document !== 'undefined' && document.body) {
       document.body.style.overflow = '';
       document.body.style.pointerEvents = '';
+      if (document.documentElement) {
+        document.documentElement.style.overflow = '';
+        document.documentElement.style.pointerEvents = '';
+      }
     }
   }
 }

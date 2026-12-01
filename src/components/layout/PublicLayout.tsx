@@ -59,7 +59,7 @@ export function PublicLayout() {
   if (layoutDecision.action === 'loading_authenticated_home') {
     return (
       <div
-        className="relative min-h-screen flex flex-col"
+        className="relative min-h-[100dvh] flex flex-col"
         style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}
       >
         <BackgroundCanvas />
@@ -89,7 +89,7 @@ export function PublicLayout() {
 
   return (
     <div
-      className={`relative min-h-screen flex flex-col${
+      className={`relative min-h-[100dvh] flex flex-col${
         isStoreMainPage || isCommonsFeed ? ' antialiased overflow-x-clip' : ''
       }`}
       style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}
