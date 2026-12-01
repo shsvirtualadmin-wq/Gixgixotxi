@@ -2193,13 +2193,13 @@ export const AdminFormulasPage: React.FC = () => {
                       <div className="mt-2.5 pt-2.5 border-t border-[var(--border)] text-xs text-[var(--text-secondary)] flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-2">
                           <code className="font-mono text-[11px] break-all bg-black/5 dark:bg-white/5 p-2 rounded-xl flex-1">
-                            category,chapter_no,chapter,subtopics,formula_no,formula_latex,note
+                            subject,chapter,topic,subtopic,title,formula,note,tags,order
                           </code>
                           <button
                             type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(
-                                'category,chapter_no,chapter,subtopics,formula_no,formula_latex,note'
+                                'subject,chapter,topic,subtopic,title,formula,note,tags,order'
                               );
                               showBanner('info', 'Copied CSV header row');
                             }}
@@ -2210,9 +2210,11 @@ export const AdminFormulasPage: React.FC = () => {
                           </button>
                         </div>
                         <p className="text-[11px] text-[var(--text-muted)]">
-                          Missing chapters are created automatically inside{' '}
-                          <strong>{bulkModalCategory?.name}</strong>. Every{' '}
-                          <code>formula_latex</code> row is validated with KaTeX before import.
+                          Required: <code>subject</code>, <code>chapter</code>, <code>topic</code>,{' '}
+                          <code>title</code>, <code>formula</code> (LaTeX). Blank{' '}
+                          <code>subtopic</code> becomes <strong>General</strong>. Split{' '}
+                          <code>tags</code> with <code>|</code>. Every formula is validated with
+                          KaTeX before import.
                         </p>
                       </div>
                     )}
@@ -2275,7 +2277,7 @@ export const AdminFormulasPage: React.FC = () => {
                         rows={6}
                         value={bulkRawInput}
                         onChange={(e) => setBulkRawInput(e.target.value)}
-                        placeholder="category,chapter_no,chapter,subtopics,formula_no,formula_latex,note"
+                        placeholder="subject,chapter,topic,subtopic,title,formula,note,tags,order"
                         className="aqb-input font-mono text-xs resize-y"
                       />
                     </div>

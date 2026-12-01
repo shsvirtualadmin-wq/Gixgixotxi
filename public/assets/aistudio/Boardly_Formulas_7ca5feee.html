@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Boardly Formulas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@900&family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f2f2f0;--cd:#fff;--ink:#111;--mut:#5f5f5a;--ln:#e1e1dd;--rd:#d71921;--dot:#d6d6d0;--gr:rgba(124,58,237,.12);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121212;--cd:#1c1c1c;--ink:#f2f2f0;--mut:#a8a8a3;--ln:#363636;--dot:#2a2a2a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121212;--cd:#1c1c1c;--ink:#f2f2f0;--mut:#a8a8a3;--ln:#363636;--dot:#2a2a2a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(var(--dot) 1px,transparent 1.3px) 0 0/16px 16px var(--bg);font:15px/1.4 "Space Grotesk",system-ui,sans-serif;color:var(--ink)}
+.w{max-width:560px;margin:0 auto;padding:16px 12px 48px;display:flex;flex-direction:column;gap:14px}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.eb{display:flex;align-items:center;gap:7px;font-weight:700;font-size:11.5px;letter-spacing:2px;color:var(--mut)}
+.dt{width:8px;height:8px;border-radius:50%;background:var(--rd)}
+.d{font-family:Doto,"Courier New",monospace;font-weight:900;line-height:1.1}
+.mt{font-size:12.5px;color:var(--mut)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -12px;padding:2px 12px;scrollbar-width:none}
+.chip{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--ln);background:var(--cd);font-weight:700;font-size:14px}
+.chip[aria-pressed="true"]{background:var(--rd);border-color:var(--rd);color:#fff}
+.tabs{display:flex;gap:22px;border-bottom:2px dotted var(--ln)}
+.tab{background:none;border:0;min-height:44px;padding:0;font-weight:700;font-size:15px;color:var(--mut);border-bottom:3px solid transparent;margin-bottom:-2px}
+.tab[aria-selected="true"]{color:var(--ink);border-color:var(--rd)}
+.srch{display:flex;align-items:center;gap:10px;height:52px;padding:0 8px 0 16px;border-radius:26px;background:var(--cd);border:1px solid var(--ln)}
+.srch input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:15px}
+.card{position:relative;overflow:hidden;background:var(--cd);border:1px solid var(--ln);border-radius:24px;padding:14px 16px 14px 20px;display:flex;flex-direction:column;gap:10px}
+.card:before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:5px;border-radius:0 5px 5px 0;background:var(--ac,#7c3aed)}
+.hd{border:1px solid var(--ac,#7c3aed);border-radius:28px;padding:16px 18px;background:var(--cd);display:flex;flex-direction:column;gap:12px}
+.nm{font-weight:700;font-size:16px}
+.fx{border:1px solid var(--ac,#7c3aed);border-radius:14px;padding:12px 8px;overflow-x:auto;background:linear-gradient(var(--gr) 1px,transparent 1px) 0 0/100% 20px,linear-gradient(90deg,var(--gr) 1px,transparent 1px) 0 0/20px 100%}
+.fx math{font-size:19px;display:block;margin:0 auto;font-family:"Latin Modern Math","STIX Two Math","Cambria Math",serif}
+.tags{display:flex;gap:6px;flex-wrap:wrap}.tags span{font-size:12.5px;color:var(--mut);background:var(--bg);border-radius:14px;padding:4px 11px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border-top:2px dotted var(--ln);padding-top:10px}
+.pl,.sq{min-height:44px;border-radius:22px;border:0;background:var(--bg);font-weight:700;font-size:13.5px;display:inline-flex;align-items:center;gap:6px;padding:0 14px}
+.sq[aria-pressed="true"]{background:var(--rd);color:#fff}
+.red{min-height:48px;border-radius:24px;border:0;background:var(--rd);color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.red:disabled{opacity:.6}
+.lnk{background:none;border:0;min-height:44px;text-decoration:underline;color:var(--mut);font-size:13.5px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.ov.on{display:flex}
+.sh{width:100%;max-width:560px;max-height:90vh;overflow:auto;background:var(--bg);border-radius:32px 32px 0 0;padding:20px 16px calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.opt{display:flex;align-items:center;gap:10px;text-align:left;width:100%;min-height:56px;background:var(--cd);border:2px solid var(--ln);border-radius:20px;padding:10px 16px}
+.opt[aria-checked="true"]{border-color:var(--rd)}.opt[disabled]{opacity:.45}
+.opt .nm{font-size:15px}
+.rad{width:16px;height:16px;border-radius:50%;border:2px solid var(--mut);flex:none}
+.opt[aria-checked="true"] .rad{background:var(--rd);border-color:var(--rd)}
+textarea{width:100%;min-height:200px;border-radius:16px;border:1px solid var(--ln);background:var(--cd);padding:12px;font:12.5px/1.6 "Courier New",monospace;resize:vertical}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#111;color:#fff;padding:12px 18px;border-radius:24px;font-size:14px;max-width:90%;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+#toast.on{opacity:1}
+ul.rep{margin:0;padding-left:20px;font-size:13.5px;color:var(--mut)}
+</style></head><body>
+<main class="w">
+<div style="display:flex;align-items:flex-end;gap:8px"><div style="flex:1"><div class="eb"><span class="dt"></span>BOARDLY</div><div class="d" style="font-size:34px">Formulas</div></div></div>
+<div class="mt">Demo plan (your app supplies the real one)</div><div class="chips" id="pl" aria-label="Demo plan"></div>
+<div class="tabs" role="tablist"><button class="tab" role="tab" id="t1" aria-selected="true">Browse</button><button class="tab" role="tab" id="t2" aria-selected="false">Admin import</button></div>
+<section id="browse" style="display:flex;flex-direction:column;gap:14px">
+<label class="srch"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Search formulas, notes or tags" aria-label="Search formulas"></label>
+<div class="chips" id="c1" aria-label="Subjects"></div><div class="chips" id="c2" aria-label="Topics"></div><div class="chips" id="c3" aria-label="Subtopics"></div>
+<div id="hd"></div><div id="list" style="display:flex;flex-direction:column;gap:14px"></div>
+</section>
+<section id="admin" style="display:none;flex-direction:column;gap:12px">
+<div class="mt" style="font-size:14px">Paste a CSV or choose a file. Columns: subject, chapter, topic, subtopic, title, formula (LaTeX), note, tags (split with |), order. Subject, chapter, topic, title and formula are required. A blank subtopic becomes General. Imports stay in this browser only.</div>
+<textarea id="csv" aria-label="CSV text" spellcheck="false"></textarea>
+<input id="file" type="file" accept=".csv,text/csv" aria-label="Choose CSV file">
+<div class="row" style="border:0;padding:0"><button class="red" id="imp" style="width:auto;padding:0 22px">Import rows</button><button class="pl" id="smp">Load sample</button><button class="pl" id="tpl">Template CSV</button><button class="pl" id="exp">Export all CSV</button><button class="pl" id="rst">Reset demo data</button></div>
+<div id="rep" aria-live="polite"></div>
+</section>
+</main>
+<div class="ov" id="ov"><div class="sh" role="dialog" aria-modal="true" aria-label="Download options"><div class="d" style="font-size:26px">Download sheet</div><div class="mt" id="qs">Pick what goes into the PDF</div><div id="opts" style="display:flex;flex-direction:column;gap:10px"></div><div id="subs" style="display:none"></div><button class="opt" id="nt" role="switch" aria-checked="true"><span class="nm" style="flex:1">Include notes and tags</span><span class="rad"></span></button><button class="red" id="go"></button><button class="lnk" id="cl">Close</button></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+const $=s=>document.querySelector(s),KEY="bf_rows",SK="bf_saved",PAL=["#7c3aed","#2b6af6","#e8710a","#0f8a5f","#c2185b"];
+const h=(t,a,...k)=>{const e=document.createElement(t);for(const x in a||{}){if(x==="class")e.className=a[x];else if(x.slice(0,2)==="on")e.addEventListener(x.slice(2),a[x]);else if(a[x]!=null)e.setAttribute(x,a[x])}k.flat().forEach(c=>c!=null&&c!==false&&e.append(c));return e};
+const uniq=a=>[...new Set(a)];
+const mk=a=>({subject:a[0],chapter:a[1],topic:a[2],subtopic:a[3]||"General",title:a[4],formula:a[5],note:a[6]||"",tags:(a[7]||"").split("|").filter(Boolean),order:+a[8]||999});
+const M="Mathematics",NT="Number theory",P="Physics",K="Kinematics";
+const DEMO=[[M,NT,"HCF & LCM","","Division Algorithm","\\text{Dividend}=(\\text{Divisor}\\times\\text{Quotient})+\\text{Remainder}","The remainder is less than the divisor.","division|remainder",1],[M,NT,"HCF & LCM","","Product of Two Numbers","a\\times b=\\mathrm{HCF}(a,b)\\times\\mathrm{LCM}(a,b)","Holds for any two positive integers.","hcf|lcm",2],[M,NT,"Divisors","Counting","Number of Positive Divisors","d(N)=(a_1+1)(a_2+1)\\cdots(a_k+1)","Distinct primes only.","divisors|primes",1],[M,NT,"Divisors","Counting","Number of Odd Divisors","d_{odd}(N)=d\\!\\left(\\frac{N}{2^{a}}\\right)","Remove every factor of 2 first.","divisors",2],[M,NT,"Divisors","Sum & product","Sum of Divisors","\\sigma(N)=\\prod_{i=1}^{k}\\frac{p_i^{a_i+1}-1}{p_i-1}","","divisors|sigma",3],[M,NT,"Divisors","Sum & product","Product of Divisors","\\prod d=N^{d(N)/2}","","divisors",4],[M,NT,"Series","","Sum of First n Naturals","\\sum_{k=1}^{n}k=\\frac{n(n+1)}{2}","","series",1],[M,NT,"Series","","Sum of Squares","\\sum_{k=1}^{n}k^{2}=\\frac{n(n+1)(2n+1)}{6}","","series",2],[P,K,"Motion","","First Equation of Motion","v=u+at","SI units.","motion|suvat",1],[P,K,"Motion","","Second Equation of Motion","s=ut+\\tfrac{1}{2}at^{2}","","motion|suvat",2],[P,K,"Motion","","Third Equation of Motion","v^{2}=u^{2}+2as","","motion|suvat",3]].map(mk);
+const ld=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))||f}catch(e){return f}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const S={rows:ld(KEY,null)||DEMO,subj:"",topic:null,sub:null,q:"",tab:"b",sv:false,saved:new Set(ld(SK,[]))};
+const id=r=>[r.subject,r.chapter,r.topic,r.subtopic,r.title].join("|");
+const srt=(a,b)=>a.subject.localeCompare(b.subject)||a.chapter.localeCompare(b.chapter)||a.topic.localeCompare(b.topic)||a.subtopic.localeCompare(b.subtopic)||a.order-b.order;
+S.plan=ld("bf_plan","Free");let LOG=ld("bf_log",[]);const LIM={Free:0,Pro:1,Plus:2};
+function quota(){const n=Date.now();LOG=LOG.filter(t=>n-t<36e5);const lim=LIM[S.plan]??0,left=Math.max(0,lim-LOG.length);return{lim,left,next:left===0&&LOG.length?Math.ceil((LOG[0]+36e5-n)/6e4):0}}
+function qtxt(){const q=quota();return q.lim===0?"PDF downloads need Pro or Plus":q.left+" of "+q.lim+" PDF download"+(q.lim>1?"s":"")+" left this hour"+(q.next?" · next in "+q.next+" min":"")}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)}
+const ac=t=>PAL[[...t].reduce((a,c)=>a+c.charCodeAt(0),0)%PAL.length];
+function chips(el,items,cur,fn){el.replaceChildren(...items.map(([v,l])=>h("button",{class:"chip","aria-pressed":String(cur===v),onclick:()=>fn(v)},l)));el.style.display=items.length>1?"flex":"none"}
+function view(){const a=S.rows.filter(r=>r.subject===S.subj);const b=S.topic?a.filter(r=>r.topic===S.topic):a;return S.sub?b.filter(r=>r.subtopic===S.sub):b}
+function render(){chips($("#pl"),[["Free","Free"],["Pro","Pro"],["Plus","Plus"]],S.plan,v=>{S.plan=v;sv("bf_plan",v);render();if($("#ov").classList.contains("on"))drawSheet()});
+const subjects=uniq(S.rows.map(r=>r.subject));if(!subjects.includes(S.subj))S.subj=subjects[0]||"";
+const inS=S.rows.filter(r=>r.subject===S.subj),topics=uniq(inS.map(r=>r.topic));if(S.topic&&!topics.includes(S.topic))S.topic=S.sub=null;
+const inT=S.topic?inS.filter(r=>r.topic===S.topic):[],subs=uniq(inT.map(r=>r.subtopic));if(S.sub&&!subs.includes(S.sub))S.sub=null;
+chips($("#c1"),subjects.map(s=>[s,s]),S.subj,v=>{S.subj=v;S.topic=S.sub=null;render()});
+chips($("#c2"),[[null,"All topics"],...topics.map(t=>[t,t])],S.topic,v=>{S.topic=v;S.sub=null;render()});
+chips($("#c3"),[[null,"All subtopics"],...subs.map(t=>[t,t])],S.sub,v=>{S.sub=v;render()});
+if(!S.topic||subs.length<2)$("#c3").style.display="none";
+const cur=view().sort(srt),q=S.q.toLowerCase();
+const shown=cur.filter(r=>(!q||(r.title+" "+r.formula+" "+r.note+" "+r.tags.join(" ")+" "+r.topic).toLowerCase().includes(q))&&(!S.sv||S.saved.has(id(r))));
+const name=(S.topic||S.subj)+(S.sub?" · "+S.sub:"");
+const hd=h("section",{class:"hd",style:"--ac:"+ac(S.topic||S.subj)},h("div",null,h("div",{class:"mt"},S.topic?S.subj+" · "+inT[0].chapter:"Subject"),h("div",{class:"d",style:"font-size:26px;word-break:break-word"},name),h("div",{class:"mt",style:"margin-top:2px"},cur.length+" formulas"+(S.topic?" · "+subs.length+" subtopic"+(subs.length>1?"s":""):""))),
+h("button",{class:"red",id:"dl","aria-label":"Download "+name+" formula sheet as PDF",onclick:()=>dl(cur,name,$("#dl"))},ico(),quota().lim?"Download "+name+" PDF":"Download PDF · Pro or Plus"),h("div",{class:"mt",style:"text-align:center"},qtxt()),
+h("div",{style:"display:flex;justify-content:space-between;gap:8px"},h("button",{class:"lnk",onclick:openSheet},"More download options"),h("button",{class:"lnk","aria-pressed":String(S.sv),onclick:()=>{S.sv=!S.sv;render()}},(S.sv?"Showing saved":"Saved only")+" ("+S.saved.size+")")));
+$("#hd").replaceChildren(hd);
+$("#list").replaceChildren(...(shown.length?shown.map(card):[h("div",{class:"mt",style:"padding:20px;text-align:center"},S.rows.length?"No formulas match. Try another topic or clear the search.":"No formulas yet. Import a CSV in the Admin tab.")]));
+}
+function ico(){const s=document.createElementNS("http://www.w3.org/2000/svg","svg");s.setAttribute("width",18);s.setAttribute("height",18);s.setAttribute("viewBox","0 0 24 24");s.setAttribute("fill","none");s.setAttribute("stroke","currentColor");s.setAttribute("stroke-width",2);s.setAttribute("stroke-linecap","round");s.setAttribute("stroke-linejoin","round");s.setAttribute("aria-hidden","true");const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d","M12 4v11M7 11l5 5 5-5M5 20h14");s.append(p);return s}
+function card(r){const fx=h("div",{class:"fx"});try{fx.innerHTML=katex.renderToString(r.formula,{output:"mathml",displayMode:true,throwOnError:false})}catch(e){fx.textContent=tx(r.formula)}
+const k=id(r),sa=S.saved.has(k);
+return h("section",{class:"card",style:"--ac:"+ac(r.topic)},h("div",null,h("div",{class:"nm"},r.title),h("div",{class:"mt"},r.chapter+" · "+r.topic+" · "+r.subtopic)),fx,r.note&&h("div",{class:"mt",style:"font-size:13.5px"},r.note),r.tags.length&&h("div",{class:"tags"},r.tags.map(t=>h("span",null,"#"+t))),
+h("div",{class:"row"},h("button",{class:"pl",onclick:()=>cp(r)},"Copy LaTeX"),h("span",{style:"flex:1"}),h("button",{class:"sq","aria-pressed":String(sa),"aria-label":(sa?"Unsave ":"Save ")+r.title,onclick:()=>{sa?S.saved.delete(k):S.saved.add(k);sv(SK,[...S.saved]);render();toast(sa?"Removed from saved":"Saved")}},sa?"Saved":"Save")))}
+async function cp(r){try{await navigator.clipboard.writeText(r.formula);toast("LaTeX copied")}catch(e){const t=h("textarea",{style:"position:fixed;opacity:0"});t.value=r.formula;document.body.append(t);t.select();let ok=false;try{ok=document.execCommand("copy")}catch(x){}t.remove();toast(ok?"LaTeX copied":"Copy is blocked here: "+r.formula)}}
+/* LaTeX to plain unicode for the PDF */
+const G={alpha:"α",beta:"β",gamma:"γ",delta:"δ",theta:"θ",lambda:"λ",mu:"μ",pi:"π",sigma:"σ",phi:"φ",omega:"ω",Sigma:"Σ",Delta:"Δ",sum:"Σ",prod:"Π",cdots:"⋯",ldots:"…",times:"×",cdot:"·",pm:"±",leq:"≤",geq:"≥",le:"≤",ge:"≥",neq:"≠",infty:"∞",equiv:"≡",div:"÷",to:"→",int:"∫",approx:"≈",pmod:"mod "};
+const SUP={"0":"⁰","1":"¹","2":"²","3":"³","4":"⁴","5":"⁵","6":"⁶","7":"⁷","8":"⁸","9":"⁹","+":"⁺","-":"⁻","=":"⁼","(":"⁽",")":"⁾",n:"ⁿ",i:"ⁱ"},SUB={"0":"₀","1":"₁","2":"₂","3":"₃","4":"₄","5":"₅","6":"₆","7":"₇","8":"₈","9":"₉","+":"₊","-":"₋","=":"₌",a:"ₐ",e:"ₑ",i:"ᵢ",k:"ₖ",n:"ₙ",p:"ₚ"};
+const cv=(t,m,p)=>[...t].every(c=>m[c])?[...t].map(c=>m[c]).join(""):p+"("+t+")";
+function tx(s){s=s.replace(/\\(?:text|mathrm)\{([^{}]*)\}/g,"$1").replace(/\\[td]frac/g,"\\frac").replace(/\\(left|right|!)/g,"").replace(/\^\{([^{}]*)\}|\^(\w)/g,(m,a,b)=>cv(a??b,SUP,"^")).replace(/_\{([^{}]*)\}|_(\w)/g,(m,a,b)=>cv(a??b,SUB,"_"));let p;do{p=s;s=s.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,"($1)/($2)")}while(p!==s);return s.replace(/\\sqrt\{([^{}]*)\}/g,"√($1)").replace(/\\([a-zA-Z]+)/g,(m,n)=>G[n]??n).replace(/[{}]/g,"").replace(/\\[ ,;]/g," ")}
+/* PDF: draw pages on canvas (keeps every symbol), then wrap as A4 */
+async function pdf(list,title,notes){
+try{await document.fonts.load('700 30px "Space Grotesk"');await document.fonts.load('900 60px Doto')}catch(e){}
+const W=1588,H=2246,Mg=120,pg=[],SG='"Space Grotesk",system-ui,sans-serif';let c,g,y;
+const np=()=>{c=document.createElement("canvas");c.width=W;c.height=H;g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,W,H);pg.push(c);y=Mg};
+const wrap=(t,f,mw)=>{g.font=f;const o=[];let l="";for(const w of t.split(/(?<=[\s,])/)){if(g.measureText(l+w).width<=mw){l+=w;continue}if(l)o.push(l);l=w;while(g.measureText(l).width>mw){let i=l.length;while(i>1&&g.measureText(l.slice(0,i)).width>mw)i--;o.push(l.slice(0,i));l=l.slice(i)}}if(l)o.push(l);return o};
+np();
+g.fillStyle="#d71921";g.beginPath();g.arc(Mg+8,y+8,8,0,7);g.fill();g.fillStyle="#5f5f5a";g.font="700 24px "+SG;g.fillText("BOARDLY",Mg+28,y+16);
+y+=80;g.fillStyle="#111";g.font="900 68px Doto,monospace";const tl=wrap(title,g.font,W-2*Mg-360);tl.slice(0,2).forEach(l=>{g.fillText(l,Mg,y);y+=78});
+g.font="500 26px "+SG;g.fillStyle="#5f5f5a";g.textAlign="right";g.fillText(list.length+" formulas",W-Mg,Mg+100);g.fillText(new Date().toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}),W-Mg,Mg+140);g.textAlign="left";
+g.strokeStyle="#c9c9c3";g.lineWidth=3;g.setLineDash([2,8]);g.beginPath();g.moveTo(Mg,y);g.lineTo(W-Mg,y);g.stroke();g.setLineDash([]);y+=50;
+let last="";
+for(const r of list.slice().sort(srt)){const col=ac(r.topic),key=r.topic+"|"+r.subtopic;
+const fl=wrap(tx(r.formula),"500 40px "+SG,W-2*Mg-90),nl=notes&&r.note?wrap(r.note,"400 26px "+SG,W-2*Mg-60):[];
+const bh=70+fl.length*56+30+(nl.length?nl.length*36+14:0)+20,need=bh+(key!==last?70:0);
+if(y+need>H-Mg-40)np();
+if(key!==last){g.fillStyle=col;g.font="700 26px "+SG;g.fillText((r.topic+(r.subtopic!=="General"?" · "+r.subtopic:"")).toUpperCase(),Mg,y+20);y+=60;last=key}
+g.fillStyle="#fff";g.strokeStyle="#e1e1dd";g.lineWidth=2;g.beginPath();g.roundRect(Mg,y,W-2*Mg,bh,28);g.fill();g.stroke();
+g.fillStyle=col;g.beginPath();g.roundRect(Mg,y+26,8,bh-52,4);g.fill();
+g.fillStyle="#111";g.font="700 32px "+SG;g.fillText(r.title,Mg+36,y+48);
+const fy=y+72,fh=fl.length*56+30;g.fillStyle=col+"1f";g.strokeStyle=col;g.lineWidth=2;g.beginPath();g.roundRect(Mg+36,fy,W-2*Mg-72,fh,18);g.fill();g.stroke();
+g.fillStyle="#111";g.font="500 40px "+SG;g.textAlign="center";fl.forEach((l,i)=>g.fillText(l.trim(),W/2,fy+52+i*56));g.textAlign="left";
+let ny=fy+fh+40;g.fillStyle="#5f5f5a";g.font="400 26px "+SG;nl.forEach(l=>{g.fillText(l,Mg+36,ny);ny+=36});
+y+=bh+22}
+pg.forEach((p,i)=>{const t=p.getContext("2d");t.fillStyle="#5f5f5a";t.font="400 22px "+SG;t.fillText("Boardly · boardly.cfd/formulas",Mg,H-60);t.textAlign="right";t.fillText("Page "+(i+1)+" of "+pg.length,W-Mg,H-60)});
+const d=new jspdf.jsPDF({unit:"pt",format:"a4"});pg.forEach((p,i)=>{if(i)d.addPage();d.addImage(p.toDataURL("image/jpeg",.92),"JPEG",0,0,595.28,841.89)});return d.output("blob")}
+async function save(name,data){const d=await claude.use("downloads");if(!d){toast("Downloads aren’t available in this view.");return false}try{await d.save({filename:name,data});return true}catch(e){toast(e&&e.code==="declined"?"Download cancelled.":"Couldn’t save the file.");return false}}
+async function dl(list,title,btn,notes=true){if(!list.length){toast("Nothing to download here.");return}const q=quota();if(q.lim===0){toast("PDF downloads are for Pro and Plus plans.");return}if(q.left===0){toast("Hourly limit reached. Next download in "+q.next+" min.");return}const o=btn&&btn.lastChild?btn.lastChild.textContent:"";if(btn){btn.disabled=true;btn.lastChild.textContent="Preparing PDF…"}
+try{const b=await pdf(list,title,notes);if(await save("Boardly-"+title.replace(/[^\w]+/g,"-")+".pdf",b)){LOG.push(Date.now());sv("bf_log",LOG);toast("Downloaded. "+qtxt())}}catch(e){toast("PDF failed: "+(e.message||e))}
+if(btn){btn.disabled=false;btn.lastChild.textContent=o}render();if($("#ov").classList.contains("on"))drawSheet()}
+/* download sheet */
+const SH={scope:"topic",subs:new Set(),notes:true};
+function scopeList(){const a=S.rows.filter(r=>r.subject===S.subj),t=a.filter(r=>r.topic===S.topic);const ch=t[0]&&t[0].chapter;
+return{topic:[t.filter(r=>SH.subs.has(r.subtopic)),S.topic],chapter:[a.filter(r=>r.chapter===ch),ch],subject:[a,S.subj],all:[S.rows,"All formulas"]}[SH.scope]}
+function openSheet(){SH.scope=S.topic?"topic":"subject";SH.subs=new Set(S.rows.filter(r=>r.subject===S.subj&&r.topic===S.topic).map(r=>r.subtopic));drawSheet();$("#ov").classList.add("on")}
+function drawSheet(){$("#qs").textContent="Pick what goes into the PDF · "+qtxt();const a=S.rows.filter(r=>r.subject===S.subj),t=a.filter(r=>r.topic===S.topic),ch=t[0]&&t[0].chapter;
+const O=[["topic",(S.topic||"Pick a topic first")+" only",t.length+" formulas, grouped by subtopic",!S.topic],["chapter","Whole chapter"+(ch?" · "+ch:""),ch?a.filter(r=>r.chapter===ch).length+" formulas":"Pick a topic first",!S.topic],["subject","Whole subject · "+S.subj,a.length+" formulas",false],["all","Everything",S.rows.length+" formulas, all subjects",false]];
+$("#opts").replaceChildren(...O.map(([v,n,m,dis])=>h("button",{class:"opt",role:"radio","aria-checked":String(SH.scope===v),disabled:dis?"":null,onclick:()=>{SH.scope=v;drawSheet()}},h("span",{style:"flex:1"},h("div",{class:"nm"},n),h("div",{class:"mt"},m)),h("span",{class:"rad"}))));
+const subs=uniq(t.map(r=>r.subtopic)),sb=$("#subs");sb.style.display=SH.scope==="topic"&&subs.length>1?"block":"none";
+sb.replaceChildren(h("div",{class:"mt",style:"font-weight:700;letter-spacing:2px;margin-bottom:8px"},"SUBTOPICS"),h("div",{class:"chips",style:"flex-wrap:wrap;margin:0;padding:0"},subs.map(s=>h("button",{class:"chip","aria-pressed":String(SH.subs.has(s)),onclick:()=>{SH.subs.has(s)?SH.subs.delete(s):SH.subs.add(s);drawSheet()}},s))));
+$("#nt").setAttribute("aria-checked",String(SH.notes));
+const[l,n]=scopeList();$("#go").replaceChildren(ico(),h("span",null,"Download "+(n||"")+" PDF ("+l.length+")"))}
+$("#nt").onclick=()=>{SH.notes=!SH.notes;drawSheet()};$("#cl").onclick=()=>$("#ov").classList.remove("on");$("#ov").onclick=e=>{if(e.target.id==="ov")$("#ov").classList.remove("on")};
+$("#go").onclick=async()=>{const[l,n]=scopeList();await dl(l,n||"Formulas",$("#go"),SH.notes);if(l.length)$("#ov").classList.remove("on")};
+/* CSV */
+function parse(t){const r=[];let w=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===","){w.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;w.push(f);f="";r.push(w);w=[]}else f+=c}if(f||w.length){w.push(f);r.push(w)}return r.filter(a=>a.some(x=>x.trim()))}
+const COLS=["subject","chapter","topic","subtopic","title","formula","note","tags","order"],REQ=["subject","chapter","topic","title","formula"];
+const esc=v=>/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+const toCSV=rs=>[COLS.join(","),...rs.map(r=>COLS.map(c=>esc(c==="tags"?r.tags.join("|"):String(r[c]===999?"":r[c]))).join(","))].join("\n");
+const SAMPLE=toCSV(DEMO.slice(2,4).concat(DEMO.slice(8,9)));
+function imp(){const t=$("#csv").value.trim(),rep=$("#rep");if(!t){rep.replaceChildren(h("div",{class:"mt"},"Paste or choose a CSV first."));return}
+const rs=parse(t),hd=rs[0].map(x=>x.trim().toLowerCase()),miss=REQ.filter(c=>!hd.includes(c));if(miss.length){rep.replaceChildren(h("div",{class:"nm",style:"color:var(--rd)"},"Missing column: "+miss.join(", ")));return}
+const ix=Object.fromEntries(hd.map((c,i)=>[c,i])),bad=[],map=new Map(S.rows.map(r=>[id(r),r]));let add=0,upd=0;
+rs.slice(1).forEach((a,i)=>{const g=c=>(a[ix[c]]||"").trim(),m=REQ.filter(c=>!g(c));if(m.length){bad.push("Row "+(i+2)+": missing "+m.join(", "));return}
+const r=mk([g("subject"),g("chapter"),g("topic"),g("subtopic"),g("title"),g("formula"),g("note"),g("tags").split("|").map(x=>x.trim().replace(/^#/,"")).filter(Boolean).join("|"),g("order")]);map.has(id(r))?upd++:add++;map.set(id(r),r)});
+S.rows=[...map.values()];sv(KEY,S.rows);render();
+rep.replaceChildren(h("div",{class:"nm"},add+" added, "+upd+" updated, "+bad.length+" skipped"),bad.length?h("ul",{class:"rep"},bad.map(b=>h("li",null,b))):null);toast("Import done")}
+$("#imp").onclick=imp;$("#smp").onclick=()=>{$("#csv").value=SAMPLE};$("#csv").value=SAMPLE;
+$("#file").onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$("#csv").value=r.result;toast("File loaded. Tap Import rows.")};r.readAsText(f)};
+$("#tpl").onclick=()=>save("boardly-formulas-template.csv",COLS.join(",")+"\nMathematics,Number theory,Divisors,Counting,Example title,\"x^2+y^2=z^2\",Optional note,tag1|tag2,1\n");
+$("#exp").onclick=()=>save("boardly-formulas.csv",toCSV(S.rows));
+$("#rst").onclick=()=>{S.rows=DEMO;sv(KEY,DEMO);S.topic=S.sub=null;render();toast("Demo data restored")};
+$("#q").oninput=e=>{S.q=e.target.value;render()};
+function tab(b){$("#browse").style.display=b?"flex":"none";$("#admin").style.display=b?"none":"flex";$("#t1").setAttribute("aria-selected",String(b));$("#t2").setAttribute("aria-selected",String(!b))}
+$("#t1").onclick=()=>tab(true);$("#t2").onclick=()=>tab(false);
+render();
+</script></body></html>

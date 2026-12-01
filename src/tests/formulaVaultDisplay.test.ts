@@ -6,7 +6,17 @@ import {
   formatChapterTitleWithNumber,
   splitCompoundFormulaLatex,
   buildEnlargedFormulaPool,
+  getFormulaTopicAccent,
+  parseFormulaTags,
+  normalizeFormulaRecord,
+  computePdfQuotaStatus,
+  formatPdfQuotaText,
 } from '../utils/formulaVaultDisplay';
+import { latexToReadablePdfMath } from '../utils/formulaPdfExporter';
+import {
+  generateFormulaImportTemplateCsv,
+  parseFormulaImportInput,
+} from '../services/formulaVaultService';
 
 // 1. Duplicate chapter number prevention
 assert.equal(stripLeadingChapterNumber('Number System', 1), 'Number System');
@@ -103,5 +113,85 @@ assert.doesNotMatch(
   /\.formula-math-scroll--overflow/,
   'Right-edge fade mask must not clip formula text'
 );
+
+// 5. Hierarchy, tags, topic accents, and fallback normalization
+assert.deepEqual(parseFormulaTags('#division | remainder | #Division | '), ['division', 'remainder']);
+assert.match(getFormulaTopicAccent('Divisors'), /^#[0-9a-f]{6}$/i);
+const legacyNorm = normalizeFormulaRecord(
+  {
+    id: 'f1',
+    category_id: 'cat_math',
+    chapter_id: 'ch_1',
+    formula_no: 2,
+    title: 'Quadratic Formula',
+    formula_latex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}',
+    plain_text: '',
+    note: 'Discriminant >= 0 for real roots',
+    status: 'live',
+    sort_order: 2,
+    is_render_valid: 1,
+    render_error: '',
+    search_text: '',
+    created_at: '',
+    updated_at: '',
+  },
+  { subjectName: 'Mathematics', chapterTitle: '01 Quadratic Equations', chapterNo: 1 }
+);
+assert.equal(legacyNorm.subject, 'Mathematics');
+assert.equal(legacyNorm.chapter, 'Quadratic Equations');
+assert.equal(legacyNorm.topic, 'Quadratic Equations');
+assert.equal(legacyNorm.subtopic, 'General');
+
+// 6. Rolling-hour PDF quota math (Free=0, Pro=1, Plus=2)
+const now = 1_700_000_000_000;
+const freeQ = computePdfQuotaStatus('free', [], now);
+assert.equal(freeQ.limit, 0);
+assert.equal(freeQ.left, 0);
+assert.equal(formatPdfQuotaText(freeQ), 'PDF downloads need Pro or Plus');
+
+const proQ0 = computePdfQuotaStatus('pro', [], now);
+assert.equal(proQ0.limit, 1);
+assert.equal(proQ0.left, 1);
+assert.equal(formatPdfQuotaText(proQ0), '1 of 1 PDF download left this hour');
+
+const proQ1 = computePdfQuotaStatus('pro', [now - 10 * 60_000], now);
+assert.equal(proQ1.left, 0);
+assert.equal(proQ1.nextInMin, 50);
+assert.equal(formatPdfQuotaText(proQ1), '0 of 1 PDF download left this hour · next in 50 min');
+
+const plusQ1 = computePdfQuotaStatus('plus', [now - 20 * 60_000], now);
+assert.equal(plusQ1.limit, 2);
+assert.equal(plusQ1.left, 1);
+assert.equal(formatPdfQuotaText(plusQ1), '1 of 2 PDF downloads left this hour');
+
+// Expired download (> 60 min ago) restores quota
+const proExpired = computePdfQuotaStatus('pro', [now - 61 * 60_000], now);
+assert.equal(proExpired.left, 1);
+
+// 7. Unicode math conversion for PDF (no raw x^2 or sqrt(5))
+assert.equal(latexToReadablePdfMath('x^2 + \\sqrt{5}'), 'x² + √(5)');
+assert.equal(latexToReadablePdfMath('\\frac{n(n+1)}{2}'), '(n(n+1))/2');
+
+// 8. New 9-column CSV schema template and parser
+const tpl = generateFormulaImportTemplateCsv('Mathematics');
+assert.match(tpl, /^subject,chapter,topic,subtopic,title,formula,note,tags,order\n/);
+
+const parsed = parseFormulaImportInput(
+  [
+    'subject,chapter,topic,subtopic,title,formula,note,tags,order',
+    'Mathematics,Number theory,HCF & LCM,,Division Algorithm,"a = bq + r","Remainder < divisor","#division|remainder",1',
+    'Physics,Kinematics,Motion,Linear,First Equation,"v = u + at",SI units,motion|suvat,2',
+    'Physics,Kinematics,,Linear,Missing Topic,"s = ut",,,3',
+  ].join('\n'),
+  { lockedCategoryName: 'Mathematics' }
+);
+assert.equal(parsed.validCount, 2);
+assert.equal(parsed.invalidCount, 1);
+assert.equal(parsed.rows[0].subtopic, 'General');
+assert.equal(parsed.rows[0].tags, 'division|remainder');
+assert.equal(parsed.rows[1].subject, 'Physics');
+assert.equal(parsed.rows[1].topic, 'Motion');
+assert.equal(parsed.rows[1].subtopic, 'Linear');
+assert.match(parsed.rows[2].error || '', /topic/i);
 
 console.log('formulaVaultDisplay tests passed!');

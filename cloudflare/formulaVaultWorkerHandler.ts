@@ -360,6 +360,71 @@ async function repositionFormulaNumberD1(
 }
 
 let formulaSchemaEnsured = false;
+let formulaHierarchyColumnsEnsured = false;
+
+const PDF_HOURLY_LIMITS: Record<'free' | 'pro' | 'plus', number> = {
+  free: 0,
+  pro: 1,
+  plus: 2,
+};
+const PDF_WINDOW_MS = 60 * 60 * 1000;
+
+function cleanPipeTags(raw: unknown): string {
+  if (!raw) return '';
+  const list = Array.isArray(raw) ? raw : String(raw).split('|');
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of list) {
+    const cleaned = String(item || '').trim().replace(/^#+/, '').trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(cleaned);
+  }
+  return out.join('|');
+}
+
+async function ensureFormulaHierarchyColumns(db: any): Promise<void> {
+  if (formulaHierarchyColumnsEnsured) return;
+  try {
+    const alterStmts = [
+      `ALTER TABLE formulas ADD COLUMN topic TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE formulas ADD COLUMN subtopic TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE formulas ADD COLUMN tags TEXT NOT NULL DEFAULT ''`,
+    ];
+    for (const sql of alterStmts) {
+      try {
+        await db.prepare(sql).run();
+      } catch {
+        // Column already exists or table not yet created; safe to continue
+      }
+    }
+    await db
+      .prepare(
+        `CREATE TABLE IF NOT EXISTS formula_pdf_downloads (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          scope TEXT NOT NULL DEFAULT 'topic',
+          title TEXT NOT NULL DEFAULT '',
+          formula_count INTEGER NOT NULL DEFAULT 0,
+          created_at_ms INTEGER NOT NULL
+        )`
+      )
+      .run()
+      .catch(() => {});
+    await db
+      .prepare(
+        `CREATE INDEX IF NOT EXISTS idx_formula_pdf_downloads_user_time
+         ON formula_pdf_downloads(user_id, created_at_ms DESC)`
+      )
+      .run()
+      .catch(() => {});
+    formulaHierarchyColumnsEnsured = true;
+  } catch (err) {
+    console.warn('[FormulaVaultWorker] ensureFormulaHierarchyColumns warning:', err);
+  }
+}
 
 interface FvCacheEntry {
   value: any;
@@ -431,13 +496,16 @@ async function storeFvEdgeCache(url: URL, res: Response): Promise<void> {
 
 const FV_CATEGORY_COLS = `id, name, slug, description, sort_order, chapter_count, formula_count, status, guest_access, created_at, updated_at`;
 const FV_CHAPTER_COLS = `id, category_id, chapter_no, title, slug, subtopics, sort_order, formula_count, status, pdf_r2_key, pdf_updated_at, created_at, updated_at`;
-const FV_FORMULA_COLS = `id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, status, sort_order, is_render_valid, render_error, created_at, updated_at`;
-const FV_FORMULA_ALIAS_COLS = `f.id, f.category_id, f.chapter_id, f.formula_no, f.title, f.formula_latex, f.plain_text, f.note, f.status, f.sort_order, f.is_render_valid, f.render_error, f.created_at, f.updated_at`;
+const FV_FORMULA_COLS = `id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, topic, subtopic, tags, status, sort_order, is_render_valid, render_error, created_at, updated_at`;
+const FV_FORMULA_ALIAS_COLS = `f.id, f.category_id, f.chapter_id, f.formula_no, f.title, f.formula_latex, f.plain_text, f.note, f.topic, f.subtopic, f.tags, f.status, f.sort_order, f.is_render_valid, f.render_error, f.created_at, f.updated_at`;
 const FV_REPORT_ALIAS_COLS = `r.id, r.formula_id, r.category_id, r.chapter_id, r.user_id, r.reason, r.details, r.formula_latex_snapshot, r.status, r.resolved_by, r.created_at, r.updated_at`;
 const FV_IMPORT_LOG_ALIAS_COLS = `l.id, l.category_id, l.chapter_id, l.admin_uid, l.source_type, l.file_name, l.csv_r2_key, l.duplicate_strategy, l.total_rows, l.imported_rows, l.updated_rows, l.skipped_rows, l.failed_rows, l.status, l.created_at`;
 
 async function ensureFormulaVaultD1SchemaAndSeed(db: any): Promise<void> {
-  if (formulaSchemaEnsured) return;
+  if (formulaSchemaEnsured) {
+    await ensureFormulaHierarchyColumns(db);
+    return;
+  }
   try {
     // Fast-path existence probe: if Formula Vault tables exist and already have categories,
     // skip DDL, seeding, and full-table healing/renumbering completely.
@@ -448,6 +516,7 @@ async function ensureFormulaVaultD1SchemaAndSeed(db: any): Promise<void> {
         db.prepare('SELECT 1 AS ok FROM formulas LIMIT 1'),
       ]);
       if ((catProbe?.results?.length ?? 0) > 0 && chapProbe && formProbe) {
+        await ensureFormulaHierarchyColumns(db);
         formulaSchemaEnsured = true;
         return;
       }
@@ -747,6 +816,7 @@ async function ensureFormulaVaultD1SchemaAndSeed(db: any): Promise<void> {
     }
 
     await normalizeFormulaVaultD1Numbering(db);
+    await ensureFormulaHierarchyColumns(db);
     formulaSchemaEnsured = true;
   } catch (err) {
     console.warn('[FormulaVaultWorker] Schema/seed check warning:', err);
@@ -760,8 +830,9 @@ export async function handleFormulaVaultWorkerRequest(params: {
   cors: Record<string, string>;
   verifyFirebaseIdToken: (req: Request, env: any) => Promise<any>;
   jsonResponse: (data: unknown, status?: number, extraHeaders?: Record<string, string>) => Response;
+  resolveUserPlanTier?: (user: { uid: string; role?: string; email?: string }) => Promise<'free' | 'pro' | 'plus'>;
 }): Promise<Response> {
-  const { req, env, url, cors, verifyFirebaseIdToken, jsonResponse } = params;
+  const { req, env, url, cors, verifyFirebaseIdToken, jsonResponse, resolveUserPlanTier } = params;
   if (!env.DB) {
     return jsonResponse({ success: false, error: 'D1 binding (DB) is missing' }, 503, cors);
   }
@@ -789,7 +860,12 @@ export async function handleFormulaVaultWorkerRequest(params: {
   }
 
   // Invalidate Formula Vault read cache on admin write mutations
-  if (method !== 'GET' && sub !== '/bookmarks/toggle' && sub !== '/reports') {
+  if (
+    method !== 'GET' &&
+    sub !== '/bookmarks/toggle' &&
+    sub !== '/reports' &&
+    sub !== '/pdf-quota/consume'
+  ) {
     clearFvCache();
   }
 
@@ -1080,6 +1156,295 @@ export async function handleFormulaVaultWorkerRequest(params: {
     });
     await storeFvEdgeCache(url, searchResp);
     return searchResp;
+  }
+
+  // GET /api/formulas/items — Fast subject-scoped or full formula list for subject > chapter > topic > subtopic browsing & PDF export
+  if (sub === '/items' && method === 'GET') {
+    const categoryId = String(url.searchParams.get('category_id') || '').trim();
+    const includeDrafts = url.searchParams.get('include_drafts') === '1' && isAdmin;
+    if (!user && !includeDrafts) {
+      const edgeHit = await matchFvEdgeCache(req, url);
+      if (edgeHit) return edgeHit;
+    }
+    const cacheKey = `fv:items:${includeDrafts ? 'd' : 'l'}:${categoryId || 'all'}`;
+    if (!includeDrafts) {
+      const cached = getFvCache<Record<string, any>>(cacheKey);
+      if (cached) {
+        const resp = jsonResponse(cached, 200, {
+          ...cors,
+          'Cache-Control': !user
+            ? 'public, max-age=120, s-maxage=600, stale-while-revalidate=600'
+            : 'private, no-cache',
+        });
+        if (!user) await storeFvEdgeCache(url, resp);
+        return resp;
+      }
+    }
+
+    const whereParts: string[] = [];
+    const binds: any[] = [];
+    if (!includeDrafts) {
+      whereParts.push("f.status = 'live'");
+    }
+    if (categoryId && categoryId !== 'all') {
+      whereParts.push('f.category_id = ?');
+      binds.push(categoryId);
+    }
+    const whereClause = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+    const sql = `SELECT ${FV_FORMULA_ALIAS_COLS}, ch.title AS chapter_title, ch.chapter_no AS chapter_no, c.name AS category_name
+      FROM formulas f
+      LEFT JOIN chapters ch ON ch.id = f.chapter_id
+      LEFT JOIN categories c ON c.id = f.category_id
+      ${whereClause}
+      ORDER BY c.sort_order ASC, ch.chapter_no ASC, f.sort_order ASC, f.formula_no ASC, f.id ASC
+      LIMIT 5000`;
+    const stmt = env.DB.prepare(sql);
+    const res = binds.length > 0 ? await stmt.bind(...binds).all() : await stmt.all();
+    const payload = {
+      success: true,
+      formulas: res.results || [],
+    };
+    if (!includeDrafts) {
+      setFvCache(cacheKey, payload, 5 * 60_000);
+    }
+    const resp = jsonResponse(payload, 200, {
+      ...cors,
+      'Cache-Control':
+        !user && !includeDrafts
+          ? 'public, max-age=120, s-maxage=600, stale-while-revalidate=600'
+          : 'private, no-cache',
+    });
+    if (!user && !includeDrafts) {
+      await storeFvEdgeCache(url, resp);
+    }
+    return resp;
+  }
+
+  // GET /api/formulas/pdf-quota — Authoritative rolling-hour PDF quota for the signed-in user's real plan
+  if (sub === '/pdf-quota' && method === 'GET') {
+    if (!user?.uid || String(user.uid).startsWith('guest_')) {
+      return jsonResponse(
+        {
+          success: true,
+          planTier: 'free',
+          limit: 0,
+          used: 0,
+          left: 0,
+          nextInMin: 0,
+          timestamps: [],
+          windowMs: PDF_WINDOW_MS,
+        },
+        200,
+        { ...cors, 'Cache-Control': 'private, no-store' }
+      );
+    }
+    const planTier: 'free' | 'pro' | 'plus' = isAdmin
+      ? 'plus'
+      : resolveUserPlanTier
+      ? await resolveUserPlanTier(user).catch(() => 'free' as const)
+      : 'free';
+    const limit = PDF_HOURLY_LIMITS[planTier] ?? 0;
+    const nowMs = Date.now();
+    const cutoff = nowMs - PDF_WINDOW_MS;
+    const rowsRes = await env.DB.prepare(
+      'SELECT created_at_ms FROM formula_pdf_downloads WHERE user_id = ? AND created_at_ms > ? ORDER BY created_at_ms ASC LIMIT 20'
+    )
+      .bind(user.uid, cutoff)
+      .all()
+      .catch(() => ({ results: [] }));
+    const timestamps = (rowsRes.results || [])
+      .map((r: any) => Number(r.created_at_ms || 0))
+      .filter((t: number) => Number.isFinite(t) && t > cutoff);
+    const used = timestamps.length;
+    const left = Math.max(0, limit - used);
+    const nextInMin =
+      limit > 0 && left === 0 && timestamps.length > 0
+        ? Math.max(1, Math.ceil((timestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
+        : 0;
+    return jsonResponse(
+      {
+        success: true,
+        planTier,
+        limit,
+        used,
+        left,
+        nextInMin,
+        timestamps,
+        windowMs: PDF_WINDOW_MS,
+      },
+      200,
+      { ...cors, 'Cache-Control': 'private, no-store' }
+    );
+  }
+
+  // POST /api/formulas/pdf-quota/consume — Enforce & record a rolling-hour PDF download for Pro/Plus plans
+  if (sub === '/pdf-quota/consume' && method === 'POST') {
+    if (!user?.uid || String(user.uid).startsWith('guest_')) {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Sign in with a Pro or Plus plan to download formula PDFs.',
+          planTier: 'free',
+          limit: 0,
+          used: 0,
+          left: 0,
+          nextInMin: 0,
+          timestamps: [],
+        },
+        401,
+        cors
+      );
+    }
+    const planTier: 'free' | 'pro' | 'plus' = isAdmin
+      ? 'plus'
+      : resolveUserPlanTier
+      ? await resolveUserPlanTier(user).catch(() => 'free' as const)
+      : 'free';
+    const limit = PDF_HOURLY_LIMITS[planTier] ?? 0;
+    if (limit <= 0) {
+      return jsonResponse(
+        {
+          success: false,
+          code: 'PLAN_REQUIRED',
+          error: 'PDF downloads are available on Pro and Plus plans.',
+          planTier,
+          limit: 0,
+          used: 0,
+          left: 0,
+          nextInMin: 0,
+          timestamps: [],
+        },
+        403,
+        cors
+      );
+    }
+
+    const nowMs = Date.now();
+    const cutoff = nowMs - PDF_WINDOW_MS;
+    const rowsRes = await env.DB.prepare(
+      'SELECT created_at_ms FROM formula_pdf_downloads WHERE user_id = ? AND created_at_ms > ? ORDER BY created_at_ms ASC LIMIT 20'
+    )
+      .bind(user.uid, cutoff)
+      .all()
+      .catch(() => ({ results: [] }));
+    const timestamps = (rowsRes.results || [])
+      .map((r: any) => Number(r.created_at_ms || 0))
+      .filter((t: number) => Number.isFinite(t) && t > cutoff);
+
+    if (timestamps.length >= limit) {
+      const nextInMin = Math.max(1, Math.ceil((timestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000));
+      return jsonResponse(
+        {
+          success: false,
+          code: 'QUOTA_EXCEEDED',
+          error: `Hourly limit reached. Next download in ${nextInMin} min.`,
+          planTier,
+          limit,
+          used: timestamps.length,
+          left: 0,
+          nextInMin,
+          timestamps,
+        },
+        429,
+        cors
+      );
+    }
+
+    const body = (await req.json().catch(() => ({}))) as Record<string, any>;
+    const scope = String(body.scope || 'topic').slice(0, 32);
+    const title = String(body.title || '').slice(0, 120);
+    const formulaCount = Math.max(0, Number(body.formulaCount || 0));
+    const dlId = `fpdf_${nowMs}_${crypto.randomUUID().slice(0, 6)}`;
+    await env.DB.prepare(
+      'INSERT INTO formula_pdf_downloads (id, user_id, scope, title, formula_count, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+      .bind(dlId, user.uid, scope, title, formulaCount, nowMs)
+      .run();
+
+    const updatedTimestamps = [...timestamps, nowMs];
+    const used = updatedTimestamps.length;
+    const left = Math.max(0, limit - used);
+    const nextInMin =
+      left === 0
+        ? Math.max(1, Math.ceil((updatedTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
+        : 0;
+    return jsonResponse(
+      {
+        success: true,
+        planTier,
+        limit,
+        used,
+        left,
+        nextInMin,
+        timestamps: updatedTimestamps,
+      },
+      200,
+      { ...cors, 'Cache-Control': 'private, no-store' }
+    );
+  }
+
+  // GET /api/formulas/export-csv — Export formulas in the canonical 9-column hierarchy CSV schema
+  if (sub === '/export-csv' && method === 'GET') {
+    const chapterId = String(url.searchParams.get('chapter_id') || '').trim();
+    const categoryId = String(url.searchParams.get('category_id') || '').trim();
+    const whereParts: string[] = [];
+    const binds: any[] = [];
+    if (chapterId) {
+      whereParts.push('f.chapter_id = ?');
+      binds.push(chapterId);
+    }
+    if (categoryId) {
+      whereParts.push('f.category_id = ?');
+      binds.push(categoryId);
+    }
+    const whereSql = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+    const stmt = env.DB.prepare(
+      `SELECT ${FV_FORMULA_ALIAS_COLS}, ch.title AS chapter_title, ch.chapter_no AS chapter_no, c.name AS category_name
+       FROM formulas f
+       LEFT JOIN chapters ch ON ch.id = f.chapter_id
+       LEFT JOIN categories c ON c.id = f.category_id
+       ${whereSql}
+       ORDER BY c.sort_order ASC, ch.chapter_no ASC, f.topic ASC, f.subtopic ASC, f.sort_order ASC, f.formula_no ASC`
+    );
+    const rowsRes = binds.length > 0 ? await stmt.bind(...binds).all() : await stmt.all();
+    const escCsv = (val: unknown): string => {
+      const s = String(val ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = ['subject,chapter,topic,subtopic,title,formula,note,tags,order'];
+    for (const r of (rowsRes.results || []) as any[]) {
+      const subject = String(r.category_name || '').trim();
+      const chapter = String(r.chapter_title || '').trim();
+      const topic = String(r.topic || '').trim() || chapter;
+      const subtopic = String(r.subtopic || '').trim() || 'General';
+      const title = String(r.title || '').trim() || `Formula #${Number(r.formula_no || 1)}`;
+      const formula = String(r.formula_latex || '').trim();
+      const note = String(r.note || '').trim();
+      const tags = cleanPipeTags(r.tags);
+      const orderVal = Number(r.sort_order || r.formula_no || '');
+      lines.push(
+        [
+          escCsv(subject),
+          escCsv(chapter),
+          escCsv(topic),
+          escCsv(subtopic),
+          escCsv(title),
+          escCsv(formula),
+          escCsv(note),
+          escCsv(tags),
+          Number.isFinite(orderVal) && orderVal > 0 ? String(orderVal) : '',
+        ].join(',')
+      );
+    }
+    return new Response(lines.join('\n') + '\n', {
+      status: 200,
+      headers: {
+        ...cors,
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="boardly-formulas.csv"',
+      },
+    });
   }
 
   // GET /api/formulas/bookmarks
@@ -1791,16 +2156,19 @@ export async function handleFormulaVaultWorkerRequest(params: {
         : existingCount + 1;
     const title = String(body.title || '').trim();
     const note = String(body.note || '').trim();
+    const topic = String(body.topic || '').trim();
+    const subtopic = String(body.subtopic || '').trim() || (topic ? 'General' : '');
+    const tags = cleanPipeTags(body.tags);
     const plainText = String(body.plain_text || body.formula_plain || formulaLatex).trim();
     const status = body.status === 'draft' ? 'draft' : 'live';
     const id = `form_${chapterId}_${formulaNo}_${Date.now().toString(36)}`;
-    const searchText = buildFormulaSearchText([title, formulaLatex, plainText, note]);
+    const searchText = buildFormulaSearchText([title, topic, subtopic, tags.replace(/\|/g, ' '), formulaLatex, plainText, note]);
     await env.DB.prepare(
       `INSERT INTO formulas (
-        id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, status, sort_order, is_render_valid, render_error, search_text
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?)`
+        id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, topic, subtopic, tags, status, sort_order, is_render_valid, render_error, search_text
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, '', ?)`
     )
-      .bind(id, categoryId, chapterId, formulaNo, title, formulaLatex, plainText, note, status, formulaNo, searchText)
+      .bind(id, categoryId, chapterId, formulaNo, title, formulaLatex, plainText, note, topic, subtopic, tags, status, formulaNo, searchText)
       .run();
     await repositionFormulaNumberD1(env.DB, chapterId, id, formulaNo);
     await recalculateFormulaVaultD1Counts(env.DB, categoryId);
@@ -1840,6 +2208,13 @@ export async function handleFormulaVaultWorkerRequest(params: {
         : Number(existing.formula_no || 1);
     const title = body.title !== undefined ? String(body.title).trim() : String(existing.title || '');
     const note = body.note !== undefined ? String(body.note).trim() : String(existing.note || '');
+    const topic = body.topic !== undefined ? String(body.topic).trim() : String((existing as any).topic || '');
+    const subtopic =
+      body.subtopic !== undefined
+        ? String(body.subtopic).trim() || (topic ? 'General' : '')
+        : String((existing as any).subtopic || '');
+    const tags =
+      body.tags !== undefined ? cleanPipeTags(body.tags) : String((existing as any).tags || '');
     const plainText =
       body.plain_text !== undefined
         ? String(body.plain_text).trim()
@@ -1856,13 +2231,13 @@ export async function handleFormulaVaultWorkerRequest(params: {
       body.chapter_id !== undefined ? String(body.chapter_id).trim() : String(existing.chapter_id);
     const categoryId =
       body.category_id !== undefined ? String(body.category_id).trim() : String(existing.category_id);
-    const searchText = buildFormulaSearchText([title, formulaLatex, plainText, note]);
+    const searchText = buildFormulaSearchText([title, topic, subtopic, tags.replace(/\|/g, ' '), formulaLatex, plainText, note]);
     await env.DB.prepare(
       `UPDATE formulas
-       SET category_id = ?, chapter_id = ?, formula_no = ?, title = ?, formula_latex = ?, plain_text = ?, note = ?, status = ?, search_text = ?, updated_at = datetime('now')
+       SET category_id = ?, chapter_id = ?, formula_no = ?, title = ?, formula_latex = ?, plain_text = ?, note = ?, topic = ?, subtopic = ?, tags = ?, status = ?, search_text = ?, updated_at = datetime('now')
        WHERE id = ?`
     )
-      .bind(categoryId, chapterId, formulaNo, title, formulaLatex, plainText, note, status, searchText, itemId)
+      .bind(categoryId, chapterId, formulaNo, title, formulaLatex, plainText, note, topic, subtopic, tags, status, searchText, itemId)
       .run();
     if (body.formula_no !== undefined || chapterId !== String(existing.chapter_id)) {
       await repositionFormulaNumberD1(env.DB, chapterId, itemId, formulaNo);
@@ -1919,30 +2294,28 @@ export async function handleFormulaVaultWorkerRequest(params: {
       }).catch(() => {});
     }
 
-    // Preload all chapters and formulas for this category in 2 fast indexed SELECT queries
-    const [existingChRes, existingFormRes] = await Promise.all([
-      env.DB.prepare(
-        `SELECT ${FV_CHAPTER_COLS} FROM chapters WHERE category_id = ? ORDER BY chapter_no ASC, sort_order ASC`
-      )
-        .bind(String(cat.id))
-        .all(),
-      env.DB.prepare('SELECT id, chapter_id, formula_no, formula_latex FROM formulas WHERE category_id = ?')
-        .bind(String(cat.id))
-        .all(),
+    // Preload all categories, chapters, and formulas so multi-subject CSV rows work seamlessly
+    const [allCatsRes, existingChRes, existingFormRes] = await Promise.all([
+      env.DB.prepare(`SELECT ${FV_CATEGORY_COLS} FROM categories ORDER BY sort_order ASC`).all(),
+      env.DB.prepare(`SELECT ${FV_CHAPTER_COLS} FROM chapters ORDER BY chapter_no ASC, sort_order ASC`).all(),
+      env.DB.prepare('SELECT id, category_id, chapter_id, formula_no, title, topic, subtopic, formula_latex FROM formulas').all(),
     ]);
 
-    const catChapters: any[] = [...(existingChRes.results || [])];
-    const catFormulas: any[] = [...(existingFormRes.results || [])];
+    const allCats: any[] = [...(allCatsRes.results || [])];
+    const allChapters: any[] = [...(existingChRes.results || [])];
+    const allFormulas: any[] = [...(existingFormRes.results || [])];
+    const touchedCategoryIds = new Set<string>([String(cat.id)]);
 
     const defaultChapterObj = defaultChapterId
-      ? catChapters.find(
+      ? allChapters.find(
           (c) =>
-            String(c.id) === defaultChapterId ||
-            String(c.slug || '').toLowerCase() === defaultChapterId.toLowerCase() ||
-            normalizeWorkerChapterMatchKey(String(c.title || '')) ===
-              normalizeWorkerChapterMatchKey(defaultChapterId)
+            String(c.category_id) === String(cat.id) &&
+            (String(c.id) === defaultChapterId ||
+              String(c.slug || '').toLowerCase() === defaultChapterId.toLowerCase() ||
+              normalizeWorkerChapterMatchKey(String(c.title || '')) ===
+                normalizeWorkerChapterMatchKey(defaultChapterId))
         )
-      : catChapters[0] || null;
+      : allChapters.find((c) => String(c.category_id) === String(cat.id)) || null;
 
     let importedCount = 0;
     let updatedCount = 0;
@@ -1953,18 +2326,22 @@ export async function handleFormulaVaultWorkerRequest(params: {
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i] || {};
       const rowNum = Number(r.rowNumber ?? r.rowIndex ?? chunkOffset + i + 1);
+      const rawSubject = String(r.subject ?? r.category ?? '').trim();
       const rawLatex = String(r.formula_latex ?? r.formulaLatex ?? r.latex ?? r.formula ?? '').trim();
       const rawTitle = String(r.title ?? r.name ?? '').trim();
       const rawNote = String(r.note ?? r.notes ?? r.explanation ?? '').trim();
       const rawChapterInput = String(
         r.chapter_id ?? r.chapterId ?? r.chapter ?? r.chapter_title ?? ''
       ).trim();
+      const rawTopic = String(r.topic ?? '').trim();
+      const rawSubtopic = String(r.subtopic ?? '').trim() || 'General';
       const rawSubtopics = String(r.subtopics ?? '').trim();
+      const rawTags = cleanPipeTags(r.tags);
       const rawChapterNo = Number(r.chapter_no ?? r.chapterNo ?? 0);
-      const rawFormulaNo = Number(r.formula_no ?? r.formulaNo ?? 0);
+      const rawOrder = Number(r.order ?? r.formula_no ?? r.formulaNo ?? 0);
 
       if (!rawLatex) {
-        rowErrors.push({ rowNumber: rowNum, reason: 'Missing formula_latex' });
+        rowErrors.push({ rowNumber: rowNum, reason: 'Missing formula' });
         continue;
       }
       const mathCheck = validateMath(rawLatex);
@@ -1976,8 +2353,39 @@ export async function handleFormulaVaultWorkerRequest(params: {
         continue;
       }
 
+      // Resolve target subject category (supports multi-subject CSVs or defaults to selected category)
+      let rowCat: any = cat;
+      if (rawSubject) {
+        const subjSlug = buildFormulaSlug(rawSubject);
+        const matchedCat = allCats.find(
+          (c) =>
+            String(c.name || '').trim().toLowerCase() === rawSubject.toLowerCase() ||
+            String(c.slug || '').trim().toLowerCase() === subjSlug ||
+            String(c.id || '').trim().toLowerCase() === rawSubject.toLowerCase()
+        );
+        if (matchedCat) {
+          rowCat = matchedCat;
+        } else {
+          const newCatId = `cat_${subjSlug}`;
+          const nextSort = allCats.reduce((m, c) => Math.max(m, Number(c.sort_order || 0)), 0) + 1;
+          const catSearch = buildFormulaSearchText([rawSubject, subjSlug]);
+          writeStmts.push(
+            env.DB.prepare(
+              `INSERT OR IGNORE INTO categories (id, name, slug, description, sort_order, chapter_count, formula_count, status, guest_access, search_text)
+               VALUES (?, ?, ?, '', ?, 0, 0, 'live', 1, ?)`
+            ).bind(newCatId, rawSubject, subjSlug, nextSort, catSearch)
+          );
+          rowCat = { id: newCatId, name: rawSubject, slug: subjSlug, sort_order: nextSort };
+          allCats.push(rowCat);
+        }
+      }
+      touchedCategoryIds.add(String(rowCat.id));
+
+      const catChapters = allChapters.filter((ch) => String(ch.category_id) === String(rowCat.id));
       const extracted = extractWorkerLeadingChapterNoAndTitle(rawChapterInput, rawChapterNo);
-      const cleanChapterTitle = extracted.cleanTitle || String(defaultChapterObj?.title || '').trim();
+      const cleanChapterTitle =
+        extracted.cleanTitle ||
+        (String(rowCat.id) === String(cat.id) ? String(defaultChapterObj?.title || '').trim() : '');
       const effectiveChapterNo =
         extracted.chapterNo || (Number.isFinite(rawChapterNo) && rawChapterNo > 0 ? rawChapterNo : 0);
 
@@ -1999,8 +2407,8 @@ export async function handleFormulaVaultWorkerRequest(params: {
           const maxChapNo = catChapters.reduce((m, c) => Math.max(m, Number(c.chapter_no || 0)), 0);
           const newChNo = effectiveChapterNo > 0 ? effectiveChapterNo : maxChapNo + 1;
           const slug = buildFormulaSlug(cleanChapterTitle);
-          const newChId = `chap_${cat.slug}_${slug}_${Date.now().toString(36)}_${i}`;
-          const searchText = buildFormulaSearchText([cat.name, newChNo, cleanChapterTitle, rawSubtopics]);
+          const newChId = `chap_${rowCat.slug}_${slug}_${Date.now().toString(36)}_${i}`;
+          const searchText = buildFormulaSearchText([rowCat.name, newChNo, cleanChapterTitle, rawSubtopics || rawTopic]);
           writeStmts.push(
             env.DB.prepare(
               `INSERT INTO chapters (
@@ -2008,26 +2416,26 @@ export async function handleFormulaVaultWorkerRequest(params: {
               ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 'live', ?)`
             ).bind(
               String(newChId),
-              String(cat.id),
+              String(rowCat.id),
               Number(newChNo),
               String(slug),
               String(cleanChapterTitle),
-              String(rawSubtopics || ''),
+              String(rawSubtopics || rawTopic || ''),
               Number(newChNo),
               String(searchText || '')
             )
           );
           chapter = {
             id: newChId,
-            category_id: String(cat.id),
+            category_id: String(rowCat.id),
             title: cleanChapterTitle,
-            subtopics: rawSubtopics || '',
+            subtopics: rawSubtopics || rawTopic || '',
             chapter_no: newChNo,
             slug,
           };
-          catChapters.push(chapter);
+          allChapters.push(chapter);
         }
-      } else if (defaultChapterObj) {
+      } else if (defaultChapterObj && String(rowCat.id) === String(cat.id)) {
         chapter = defaultChapterObj;
       }
 
@@ -2039,23 +2447,37 @@ export async function handleFormulaVaultWorkerRequest(params: {
         continue;
       }
 
-      const chapFormulas = catFormulas.filter((f) => String(f.chapter_id) === String(chapter.id));
+      const resolvedTopic = rawTopic || String(chapter.title || '').trim();
+      const resolvedSubtopic = rawSubtopic || 'General';
+      const chapFormulas = allFormulas.filter((f) => String(f.chapter_id) === String(chapter.id));
       const maxFormulaNo = chapFormulas.reduce((m, f) => Math.max(m, Number(f.formula_no || 0)), 0);
-      const formulaNo = Number.isFinite(rawFormulaNo) && rawFormulaNo > 0 ? rawFormulaNo : maxFormulaNo + 1;
+      const formulaNo = Number.isFinite(rawOrder) && rawOrder > 0 && rawOrder < 999 ? rawOrder : maxFormulaNo + 1;
+      const sortOrderVal = Number.isFinite(rawOrder) && rawOrder > 0 ? rawOrder : formulaNo;
 
-      const existingDup = chapFormulas.find(
-        (f) =>
-          Number(f.formula_no) === formulaNo ||
-          String(f.formula_latex || '').trim().toLowerCase() === rawLatex.toLowerCase()
-      );
+      const existingDup = chapFormulas.find((f) => {
+        const sameHierarchyKey =
+          rawTitle &&
+          String(f.title || '').trim().toLowerCase() === rawTitle.toLowerCase() &&
+          (String(f.topic || '').trim() || String(chapter.title || '').trim()).toLowerCase() ===
+            resolvedTopic.toLowerCase() &&
+          (String(f.subtopic || '').trim() || 'General').toLowerCase() ===
+            resolvedSubtopic.toLowerCase();
+        const sameLatexInTopic =
+          String(f.formula_latex || '').trim().toLowerCase() === rawLatex.toLowerCase() &&
+          (String(f.topic || '').trim() || String(chapter.title || '').trim()).toLowerCase() ===
+            resolvedTopic.toLowerCase();
+        return Boolean(sameHierarchyKey || sameLatexInTopic);
+      });
 
       const searchText = buildFormulaSearchText([
-        cat.name,
+        rowCat.name,
         chapter.title,
-        chapter.subtopics,
+        resolvedTopic,
+        resolvedSubtopic,
         rawTitle,
         rawLatex,
         rawNote,
+        rawTags.replace(/\|/g, ' '),
       ]);
 
       if (existingDup) {
@@ -2066,21 +2488,28 @@ export async function handleFormulaVaultWorkerRequest(params: {
         writeStmts.push(
           env.DB.prepare(
             `UPDATE formulas
-             SET category_id = ?, chapter_id = ?, formula_no = ?, title = ?, formula_latex = ?, plain_text = ?, note = ?, search_text = ?, updated_at = datetime('now')
+             SET category_id = ?, chapter_id = ?, formula_no = ?, title = ?, formula_latex = ?, plain_text = ?, note = ?, topic = ?, subtopic = ?, tags = ?, sort_order = ?, search_text = ?, updated_at = datetime('now')
              WHERE id = ?`
           ).bind(
-            String(cat.id),
+            String(rowCat.id),
             String(chapter.id),
             Number(formulaNo),
             String(rawTitle || ''),
             String(rawLatex),
             String(rawLatex),
             String(rawNote || ''),
+            String(resolvedTopic),
+            String(resolvedSubtopic),
+            String(rawTags),
+            Number(sortOrderVal),
             String(searchText || ''),
             String(existingDup.id)
           )
         );
         existingDup.formula_no = formulaNo;
+        existingDup.title = rawTitle;
+        existingDup.topic = resolvedTopic;
+        existingDup.subtopic = resolvedSubtopic;
         existingDup.formula_latex = rawLatex;
         updatedCount += 1;
       } else {
@@ -2088,25 +2517,32 @@ export async function handleFormulaVaultWorkerRequest(params: {
         writeStmts.push(
           env.DB.prepare(
             `INSERT INTO formulas (
-              id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, status, sort_order, is_render_valid, render_error, search_text
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, 1, '', ?)`
+              id, category_id, chapter_id, formula_no, title, formula_latex, plain_text, note, topic, subtopic, tags, status, sort_order, is_render_valid, render_error, search_text
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'live', ?, 1, '', ?)`
           ).bind(
             String(newId),
-            String(cat.id),
+            String(rowCat.id),
             String(chapter.id),
             Number(formulaNo),
             String(rawTitle || ''),
             String(rawLatex),
             String(rawLatex),
             String(rawNote || ''),
-            Number(formulaNo),
+            String(resolvedTopic),
+            String(resolvedSubtopic),
+            String(rawTags),
+            Number(sortOrderVal),
             String(searchText || '')
           )
         );
-        catFormulas.push({
+        allFormulas.push({
           id: newId,
+          category_id: String(rowCat.id),
           chapter_id: String(chapter.id),
           formula_no: formulaNo,
+          title: rawTitle,
+          topic: resolvedTopic,
+          subtopic: resolvedSubtopic,
           formula_latex: rawLatex,
         });
         importedCount += 1;
@@ -2118,8 +2554,10 @@ export async function handleFormulaVaultWorkerRequest(params: {
       await env.DB.batch(writeStmts.slice(i, i + 50));
     }
 
-    // Refresh numbering and live chapter/category formula counts immediately
-    await normalizeFormulaVaultD1Numbering(env.DB, String(cat.id));
+    // Refresh live chapter/category formula counts for every touched subject
+    for (const cid of touchedCategoryIds) {
+      await recalculateFormulaVaultD1Counts(env.DB, cid);
+    }
 
     await env.DB.prepare(
       `INSERT INTO import_logs (

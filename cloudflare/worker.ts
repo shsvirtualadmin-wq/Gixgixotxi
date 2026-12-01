@@ -4122,6 +4122,7 @@ ${urls
         cors,
         verifyFirebaseIdToken,
         jsonResponse,
+        resolveUserPlanTier: (u) => resolveWorkerUserPlanTier(req, env, u),
       });
     }
 

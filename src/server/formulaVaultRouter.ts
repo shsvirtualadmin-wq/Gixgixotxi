@@ -15,6 +15,15 @@ import {
   D1FormulaImportLogRow,
 } from '../constants/formulaVaultSeed';
 
+export interface FormulaPdfDownloadRecord {
+  id: string;
+  user_id: string;
+  scope: string;
+  title: string;
+  formula_count: number;
+  created_at_ms: number;
+}
+
 export interface FormulaVaultStoreData {
   categories: D1FormulaCategoryRow[];
   chapters: D1FormulaChapterRow[];
@@ -22,6 +31,7 @@ export interface FormulaVaultStoreData {
   bookmarks: D1FormulaBookmarkRow[];
   formula_reports: D1FormulaReportRow[];
   import_logs: D1FormulaImportLogRow[];
+  pdf_downloads?: FormulaPdfDownloadRecord[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -184,6 +194,7 @@ export function loadFormulaVaultStore(): FormulaVaultStoreData {
           bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
           formula_reports: Array.isArray(parsed.formula_reports) ? parsed.formula_reports : [],
           import_logs: Array.isArray(parsed.import_logs) ? parsed.import_logs : [],
+          pdf_downloads: Array.isArray(parsed.pdf_downloads) ? parsed.pdf_downloads : [],
         };
         recalculateFormulaVaultCounts(cachedFormulaStore);
         const normStats = normalizeFormulaVaultStoreNumbering(cachedFormulaStore);
@@ -210,6 +221,7 @@ export function loadFormulaVaultStore(): FormulaVaultStoreData {
     bookmarks: [],
     formula_reports: [],
     import_logs: [],
+    pdf_downloads: [],
   };
   saveFormulaVaultStore(cachedFormulaStore);
   return cachedFormulaStore;
@@ -1141,7 +1153,7 @@ export function registerFormulaVaultRoutes(
         const ch = chapMap.get(f.chapter_id);
         const cat = catMap.get(f.category_id);
         const hay = normalizeSearchStr(
-          `${f.formula_no} ${f.title || ''} ${f.note || ''} ${f.plain_text || ''} ${f.formula_latex || ''} ${ch?.chapter_no || ''} ${ch?.title || ''} ${cat?.name || ''}`
+          `${f.formula_no} ${f.title || ''} ${f.topic || ''} ${f.subtopic || ''} ${f.tags || ''} ${f.note || ''} ${f.plain_text || ''} ${f.formula_latex || ''} ${ch?.chapter_no || ''} ${ch?.title || ''} ${cat?.name || ''}`
         );
         return tokens.every((t) => hay.includes(t));
       })
@@ -1162,6 +1174,206 @@ export function registerFormulaVaultRoutes(
       success: true,
       chapters: matchedChapters,
       formulas: matchedFormulas,
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 3b. GET /api/formulas/items — Full or subject-scoped formula list
+  // ---------------------------------------------------------------------------
+  app.get('/api/formulas/items', async (req: Request, res: Response) => {
+    const categoryId = String(req.query.category_id || '').trim();
+    const includeDrafts = req.query.include_drafts === '1';
+    const user = includeDrafts ? await verifyUser(req) : null;
+    const isAdmin = Boolean(includeDrafts && user && isAdminOrSuperadmin(user));
+
+    const store = loadFormulaVaultStore();
+    const catMap = new Map(store.categories.map((c) => [c.id, c]));
+    const chapMap = new Map(store.chapters.map((c) => [c.id, c]));
+
+    const formulas = store.formulas
+      .filter((f) => {
+        if (!isAdmin && f.status !== 'live') return false;
+        if (categoryId && categoryId !== 'all' && f.category_id !== categoryId) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const catA = catMap.get(a.category_id);
+        const catB = catMap.get(b.category_id);
+        const chA = chapMap.get(a.chapter_id);
+        const chB = chapMap.get(b.chapter_id);
+        return (
+          Number(catA?.sort_order || 0) - Number(catB?.sort_order || 0) ||
+          Number(chA?.chapter_no || 0) - Number(chB?.chapter_no || 0) ||
+          Number(a.sort_order || 0) - Number(b.sort_order || 0) ||
+          Number(a.formula_no || 0) - Number(b.formula_no || 0)
+        );
+      })
+      .map((f) => {
+        const ch = chapMap.get(f.chapter_id);
+        const cat = catMap.get(f.category_id);
+        return {
+          ...f,
+          topic: String(f.topic || ''),
+          subtopic: String(f.subtopic || ''),
+          tags: String(f.tags || ''),
+          chapter_title: ch?.title || '',
+          chapter_no: ch?.chapter_no || 1,
+          category_name: cat?.name || '',
+        };
+      });
+
+    if (!includeDrafts) {
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300');
+    }
+    return res.status(200).json({ success: true, formulas });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 3c. GET /api/formulas/pdf-quota & POST /api/formulas/pdf-quota/consume
+  //     Rolling-hour PDF limits: Free = 0, Pro = 1/hr, Plus/Admin = 2/hr
+  // ---------------------------------------------------------------------------
+  const LOCAL_PDF_WINDOW_MS = 60 * 60 * 1000;
+  const LOCAL_PDF_LIMITS: Record<'free' | 'pro' | 'plus', number> = {
+    free: 0,
+    pro: 1,
+    plus: 2,
+  };
+
+  const resolveLocalPlanTier = (user: any, req: Request): 'free' | 'pro' | 'plus' => {
+    if (!user || user.isGuest) return 'free';
+    if (isAdminOrSuperadmin(user)) return 'plus';
+    const rawRole = String(user.planTier || user.tier || user.plan || user.role || '')
+      .trim()
+      .toLowerCase();
+    if (rawRole === 'plus') return 'plus';
+    if (isProOrAdminUser(user, req)) return 'pro';
+    return 'free';
+  };
+
+  app.get('/api/formulas/pdf-quota', async (req: Request, res: Response) => {
+    const user = await verifyUser(req);
+    if (!user || user.isGuest) {
+      return res.status(200).json({
+        success: true,
+        planTier: 'free',
+        limit: 0,
+        used: 0,
+        left: 0,
+        nextInMin: 0,
+        timestamps: [],
+        windowMs: LOCAL_PDF_WINDOW_MS,
+      });
+    }
+    const planTier = resolveLocalPlanTier(user, req);
+    const limit = LOCAL_PDF_LIMITS[planTier] ?? 0;
+    const nowMs = Date.now();
+    const cutoff = nowMs - LOCAL_PDF_WINDOW_MS;
+    const store = loadFormulaVaultStore();
+    const list = Array.isArray(store.pdf_downloads) ? store.pdf_downloads : [];
+    const timestamps = list
+      .filter((d) => d.user_id === user.uid && Number(d.created_at_ms) > cutoff)
+      .map((d) => Number(d.created_at_ms))
+      .sort((a, b) => a - b);
+    const used = timestamps.length;
+    const left = Math.max(0, limit - used);
+    const nextInMin =
+      limit > 0 && left === 0 && timestamps.length > 0
+        ? Math.max(1, Math.ceil((timestamps[0] + LOCAL_PDF_WINDOW_MS - nowMs) / 60_000))
+        : 0;
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).json({
+      success: true,
+      planTier,
+      limit,
+      used,
+      left,
+      nextInMin,
+      timestamps,
+      windowMs: LOCAL_PDF_WINDOW_MS,
+    });
+  });
+
+  app.post('/api/formulas/pdf-quota/consume', async (req: Request, res: Response) => {
+    const user = await verifyUser(req);
+    if (!user || user.isGuest) {
+      return res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Sign in with a Pro or Plus plan to download formula PDFs.',
+        planTier: 'free',
+        limit: 0,
+        used: 0,
+        left: 0,
+        nextInMin: 0,
+        timestamps: [],
+      });
+    }
+    const planTier = resolveLocalPlanTier(user, req);
+    const limit = LOCAL_PDF_LIMITS[planTier] ?? 0;
+    if (limit <= 0) {
+      return res.status(403).json({
+        success: false,
+        code: 'PLAN_REQUIRED',
+        error: 'PDF downloads are available on Pro and Plus plans.',
+        planTier,
+        limit: 0,
+        used: 0,
+        left: 0,
+        nextInMin: 0,
+        timestamps: [],
+      });
+    }
+    const nowMs = Date.now();
+    const cutoff = nowMs - LOCAL_PDF_WINDOW_MS;
+    const store = loadFormulaVaultStore();
+    if (!Array.isArray(store.pdf_downloads)) store.pdf_downloads = [];
+    store.pdf_downloads = store.pdf_downloads.filter((d) => Number(d.created_at_ms) > nowMs - 24 * 60 * 60 * 1000);
+    const timestamps = store.pdf_downloads
+      .filter((d) => d.user_id === user.uid && Number(d.created_at_ms) > cutoff)
+      .map((d) => Number(d.created_at_ms))
+      .sort((a, b) => a - b);
+
+    if (timestamps.length >= limit) {
+      const nextInMin = Math.max(1, Math.ceil((timestamps[0] + LOCAL_PDF_WINDOW_MS - nowMs) / 60_000));
+      return res.status(429).json({
+        success: false,
+        code: 'QUOTA_EXCEEDED',
+        error: `Hourly limit reached. Next download in ${nextInMin} min.`,
+        planTier,
+        limit,
+        used: timestamps.length,
+        left: 0,
+        nextInMin,
+        timestamps,
+      });
+    }
+
+    store.pdf_downloads.push({
+      id: `fpdf_${nowMs}_${crypto.randomUUID().slice(0, 6)}`,
+      user_id: user.uid,
+      scope: String(req.body?.scope || 'topic').slice(0, 40),
+      title: String(req.body?.title || '').slice(0, 180),
+      formula_count: Math.max(0, Number(req.body?.formula_count || 0)),
+      created_at_ms: nowMs,
+    });
+    saveFormulaVaultStore(store);
+
+    const updatedTimestamps = [...timestamps, nowMs];
+    const used = updatedTimestamps.length;
+    const left = Math.max(0, limit - used);
+    const nextInMin =
+      left === 0 && updatedTimestamps.length > 0
+        ? Math.max(1, Math.ceil((updatedTimestamps[0] + LOCAL_PDF_WINDOW_MS - nowMs) / 60_000))
+        : 0;
+    return res.status(200).json({
+      success: true,
+      planTier,
+      limit,
+      used,
+      left,
+      nextInMin,
+      timestamps: updatedTimestamps,
+      windowMs: LOCAL_PDF_WINDOW_MS,
     });
   });
 
@@ -1651,20 +1863,34 @@ export function registerFormulaVaultRoutes(
           Number(a.formula_no || 0) - Number(b.formula_no || 0)
       );
 
-    const csvEsc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = ['category,chapter_no,chapter,subtopics,formula_no,formula_latex,note'];
+    const csvEsc = (v: string | number) => {
+      const s = String(v ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = ['subject,chapter,topic,subtopic,title,formula,note,tags,order'];
     for (const f of filtered) {
       const cat = catMap.get(f.category_id);
       const ch = chapMap.get(f.chapter_id);
+      const chapterClean = ch?.title || '';
+      const topicVal = String(f.topic || '').trim() || chapterClean;
+      const subtopicVal = String(f.subtopic || '').trim() || 'General';
+      const titleVal = String(f.title || '').trim() || `Formula #${f.formula_no}`;
+      const tagsVal = String(f.tags || '')
+        .split('|')
+        .map((t) => t.trim().replace(/^#+/, ''))
+        .filter(Boolean)
+        .join('|');
       rows.push(
         [
           csvEsc(cat?.name || ''),
-          ch?.chapter_no ?? 1,
-          csvEsc(ch?.title || ''),
-          csvEsc(ch?.subtopics || ''),
-          f.formula_no,
+          csvEsc(chapterClean),
+          csvEsc(topicVal),
+          csvEsc(subtopicVal),
+          csvEsc(titleVal),
           csvEsc(f.formula_latex),
-          csvEsc(f.note || f.title || ''),
+          csvEsc(f.note || ''),
+          csvEsc(tagsVal),
+          csvEsc(f.sort_order || f.formula_no || ''),
         ].join(',')
       );
     }
@@ -1715,6 +1941,14 @@ export function registerFormulaVaultRoutes(
       ? Math.max(1, Number(req.body.formula_no))
       : maxNo + 1;
     const title = String(req.body?.title || '').trim().slice(0, 160);
+    const topicVal = String(req.body?.topic || '').trim().slice(0, 140) || ch.title;
+    const subtopicVal = String(req.body?.subtopic || '').trim().slice(0, 140) || 'General';
+    const tagsVal = String(req.body?.tags || '')
+      .split('|')
+      .map((t) => t.trim().replace(/^#+/, ''))
+      .filter(Boolean)
+      .join('|')
+      .slice(0, 260);
     const note = String(req.body?.note || '').trim().slice(0, 600);
     const plainText =
       String(req.body?.plain_text || req.body?.formula_plain || '').trim() ||
@@ -1729,6 +1963,9 @@ export function registerFormulaVaultRoutes(
       chapter_id: ch.id,
       formula_no: formulaNo,
       title,
+      topic: topicVal,
+      subtopic: subtopicVal,
+      tags: tagsVal,
       formula_latex: formulaLatex,
       plain_text: plainText,
       formula_plain: plainText,
@@ -1738,7 +1975,7 @@ export function registerFormulaVaultRoutes(
       is_featured: isFeatured,
       is_render_valid: validation.valid ? 1 : 0,
       render_error: validation.error,
-      search_text: `${ch.title} ${ch.subtopics} ${title} ${plainText} ${note} ${formulaLatex}`
+      search_text: `${ch.title} ${topicVal} ${subtopicVal} ${tagsVal} ${ch.subtopics} ${title} ${plainText} ${note} ${formulaLatex}`
         .toLowerCase()
         .replace(/\s+/g, ' ')
         .trim(),
@@ -1793,6 +2030,20 @@ export function registerFormulaVaultRoutes(
     if (typeof req.body?.title === 'string') {
       formula.title = req.body.title.trim().slice(0, 160);
     }
+    if (typeof req.body?.topic === 'string') {
+      formula.topic = req.body.topic.trim().slice(0, 140);
+    }
+    if (typeof req.body?.subtopic === 'string') {
+      formula.subtopic = req.body.subtopic.trim().slice(0, 140) || 'General';
+    }
+    if (typeof req.body?.tags === 'string') {
+      formula.tags = req.body.tags
+        .split('|')
+        .map((t: string) => t.trim().replace(/^#+/, ''))
+        .filter(Boolean)
+        .join('|')
+        .slice(0, 260);
+    }
     if (typeof req.body?.note === 'string') {
       formula.note = req.body.note.trim().slice(0, 600);
     }
@@ -1820,7 +2071,7 @@ export function registerFormulaVaultRoutes(
     }
 
     const ch = store.chapters.find((c) => c.id === formula.chapter_id);
-    formula.search_text = `${ch?.title || ''} ${ch?.subtopics || ''} ${formula.title} ${formula.plain_text} ${formula.note} ${formula.formula_latex}`
+    formula.search_text = `${ch?.title || ''} ${formula.topic || ''} ${formula.subtopic || ''} ${formula.tags || ''} ${ch?.subtopics || ''} ${formula.title} ${formula.plain_text} ${formula.note} ${formula.formula_latex}`
       .toLowerCase()
       .replace(/\s+/g, ' ')
       .trim();
@@ -1984,6 +2235,41 @@ export function registerFormulaVaultRoutes(
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i] || {};
       const rowNum = Number(r.rowNumber || r.rowIndex || chunkOffset + i + 1);
+      const rawSubjectInput = String(r.subject ?? '').trim();
+      let rowCategory = category;
+      if (rawSubjectInput) {
+        const subSlug = slugifyText(rawSubjectInput);
+        const existingSubCat = store.categories.find(
+          (c) =>
+            c.name.trim().toLowerCase() === rawSubjectInput.toLowerCase() ||
+            c.slug.toLowerCase() === subSlug
+        );
+        if (existingSubCat) {
+          rowCategory = existingSubCat;
+        } else {
+          const maxCatSort = store.categories.reduce(
+            (m, c) => Math.max(m, Number(c.sort_order || 0)),
+            0
+          );
+          const createdCat: D1FormulaCategoryRow = {
+            id: `cat_${subSlug}_${crypto.randomUUID().slice(0, 5)}`,
+            name: rawSubjectInput.slice(0, 100),
+            slug: subSlug,
+            description: `${rawSubjectInput} formulas`,
+            sort_order: maxCatSort + 1,
+            chapter_count: 0,
+            formula_count: 0,
+            status: 'live',
+            guest_access: 1,
+            search_text: `${rawSubjectInput} ${subSlug}`.toLowerCase(),
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+          store.categories.push(createdCat);
+          rowCategory = createdCat;
+        }
+      }
+
       const rawChapterInput = String(
         r.chapter_id ?? r.chapterId ?? r.chapter ?? r.chapter_title ?? defaultChapterTitle ?? ''
       ).trim();
@@ -1991,8 +2277,17 @@ export function registerFormulaVaultRoutes(
       const extractedChap = extractLeadingChapterNoAndTitle(rawChapterInput, chapterNoInput);
       const chapterTitle = extractedChap.cleanTitle || defaultChapterTitle;
       const effectiveChapterNo = extractedChap.chapterNo || (chapterNoInput > 0 ? chapterNoInput : 0);
+      const topicInput = String(r.topic ?? '').trim().slice(0, 140) || chapterTitle;
+      const subtopicInput = String(r.subtopic ?? '').trim().slice(0, 140) || 'General';
       const subtopicsInput = String(r.subtopics ?? '').trim();
-      const formulaNoInput = Number(r.formula_no ?? r.formulaNo ?? 0);
+      const tagsInput = String(r.tags ?? '')
+        .split('|')
+        .map((t) => t.trim().replace(/^#+/, ''))
+        .filter(Boolean)
+        .join('|')
+        .slice(0, 260);
+      const orderInput = Number(r.order ?? r.sort_order ?? 0);
+      const formulaNoInput = Number(r.formula_no ?? r.formulaNo ?? (orderInput > 0 ? orderInput : 0));
       const formulaLatex = String(r.formula_latex ?? r.formulaLatex ?? r.latex ?? r.formula ?? '').trim();
       const note = String(r.note ?? r.notes ?? r.explanation ?? '').trim();
       const titleInput = String(r.title ?? r.name ?? '').trim();
@@ -2019,13 +2314,13 @@ export function registerFormulaVaultRoutes(
         continue;
       }
 
-      // Locate or auto-create chapter inside the locked category
+      // Locate or auto-create chapter inside rowCategory
       const targetMatchKey = normalizeChapterMatchKey(chapterTitle);
       let chapter =
         (rawChapterInput
           ? store.chapters.find(
               (ch) =>
-                ch.category_id === category.id &&
+                ch.category_id === rowCategory.id &&
                 (ch.id === rawChapterInput ||
                   ch.title.toLowerCase() === chapterTitle.toLowerCase() ||
                   normalizeChapterMatchKey(ch.title) === targetMatchKey ||
@@ -2035,10 +2330,12 @@ export function registerFormulaVaultRoutes(
                     (!targetMatchKey || normalizeChapterMatchKey(ch.title) === targetMatchKey)))
             )
           : null) ||
-        (!rawChapterInput && defaultChapterObj ? defaultChapterObj : undefined);
+        (!rawChapterInput && rowCategory.id === category.id && defaultChapterObj
+          ? defaultChapterObj
+          : undefined);
 
       if (!chapter) {
-        const catChapters = store.chapters.filter((ch) => ch.category_id === category.id);
+        const catChapters = store.chapters.filter((ch) => ch.category_id === rowCategory.id);
         const maxSort = catChapters.reduce((m, ch) => Math.max(m, Number(ch.sort_order || 0)), 0);
         const maxChapNo = catChapters.reduce((m, ch) => Math.max(m, Number(ch.chapter_no || 0)), 0);
         const resolvedChapNo =
@@ -2047,18 +2344,18 @@ export function registerFormulaVaultRoutes(
             : maxChapNo + 1;
         const chSlug = slugifyText(chapterTitle);
         chapter = {
-          id: `chap_${category.slug}_${chSlug}_${crypto.randomUUID().slice(0, 5)}`,
-          category_id: category.id,
+          id: `chap_${rowCategory.slug}_${chSlug}_${crypto.randomUUID().slice(0, 5)}`,
+          category_id: rowCategory.id,
           chapter_no: resolvedChapNo,
           title: chapterTitle,
           slug: chSlug,
-          subtopics: subtopicsInput || '',
+          subtopics: subtopicsInput || topicInput || '',
           sort_order: maxSort + 1,
           formula_count: 0,
           status: 'live',
           pdf_r2_key: '',
           pdf_updated_at: '',
-          search_text: `${resolvedChapNo} ${chapterTitle} ${subtopicsInput}`.toLowerCase(),
+          search_text: `${resolvedChapNo} ${chapterTitle} ${subtopicsInput || topicInput}`.toLowerCase(),
           created_at: nowIso,
           updated_at: nowIso,
         };
@@ -2074,10 +2371,15 @@ export function registerFormulaVaultRoutes(
       );
       const resolvedFormulaNo =
         Number.isFinite(formulaNoInput) && formulaNoInput > 0 ? formulaNoInput : maxFormulaNo + 1;
+      const resolvedSortOrder =
+        Number.isFinite(orderInput) && orderInput > 0 ? orderInput : resolvedFormulaNo;
 
       const existingDuplicate = chapFormulas.find(
         (f) =>
-          f.formula_no === resolvedFormulaNo ||
+          (titleInput &&
+            String(f.title || '').trim().toLowerCase() === titleInput.toLowerCase() &&
+            String(f.topic || chapter!.title).trim().toLowerCase() === topicInput.toLowerCase() &&
+            (String(f.subtopic || 'General').trim().toLowerCase() === subtopicInput.toLowerCase())) ||
           f.formula_latex.trim().toLowerCase() === formulaLatex.toLowerCase()
       );
 
@@ -2088,14 +2390,18 @@ export function registerFormulaVaultRoutes(
         } else {
           // Update existing formula in place
           existingDuplicate.formula_no = resolvedFormulaNo;
+          existingDuplicate.sort_order = resolvedSortOrder;
           existingDuplicate.formula_latex = formulaLatex;
           existingDuplicate.plain_text = latexToPlainText(formulaLatex);
+          existingDuplicate.topic = topicInput;
+          existingDuplicate.subtopic = subtopicInput;
+          existingDuplicate.tags = tagsInput;
           if (note) existingDuplicate.note = note;
           if (titleInput) existingDuplicate.title = titleInput;
           existingDuplicate.is_render_valid = 1;
           existingDuplicate.render_error = '';
           existingDuplicate.updated_at = nowIso;
-          existingDuplicate.search_text = `${chapter.title} ${chapter.subtopics} ${existingDuplicate.title} ${existingDuplicate.plain_text} ${existingDuplicate.note} ${formulaLatex}`
+          existingDuplicate.search_text = `${chapter.title} ${topicInput} ${subtopicInput} ${tagsInput} ${chapter.subtopics} ${existingDuplicate.title} ${existingDuplicate.plain_text} ${existingDuplicate.note} ${formulaLatex}`
             .toLowerCase()
             .replace(/\s+/g, ' ')
             .trim();
@@ -2105,22 +2411,24 @@ export function registerFormulaVaultRoutes(
         }
       }
 
-      const maxSort = chapFormulas.reduce((m, f) => Math.max(m, Number(f.sort_order || 0)), 0);
       const plainText = latexToPlainText(formulaLatex);
       const newFormula: D1FormulaRow = {
         id: `form_${chapter.id}_${resolvedFormulaNo}_${crypto.randomUUID().slice(0, 5)}`,
-        category_id: category.id,
+        category_id: rowCategory.id,
         chapter_id: chapter.id,
         formula_no: resolvedFormulaNo,
         title: titleInput,
+        topic: topicInput,
+        subtopic: subtopicInput,
+        tags: tagsInput,
         formula_latex: formulaLatex,
         plain_text: plainText,
         note,
         status: 'live',
-        sort_order: maxSort + 1,
+        sort_order: resolvedSortOrder,
         is_render_valid: 1,
         render_error: '',
-        search_text: `${chapter.title} ${chapter.subtopics} ${titleInput} ${plainText} ${note} ${formulaLatex}`
+        search_text: `${chapter.title} ${topicInput} ${subtopicInput} ${tagsInput} ${chapter.subtopics} ${titleInput} ${plainText} ${note} ${formulaLatex}`
           .toLowerCase()
           .replace(/\s+/g, ' ')
           .trim(),

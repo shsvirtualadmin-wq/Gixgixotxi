@@ -43,6 +43,9 @@ export interface D1FormulaRow {
   plain_text: string;
   formula_plain?: string;
   note: string;
+  topic?: string;
+  subtopic?: string;
+  tags?: string;
   status: 'live' | 'draft';
   sort_order: number;
   is_featured?: number;

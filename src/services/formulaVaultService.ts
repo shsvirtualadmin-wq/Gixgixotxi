@@ -86,16 +86,37 @@ export interface FormulaBankHealthData {
   }>;
 }
 
+export interface FormulaItemEnriched extends D1FormulaItemRow {
+  chapter_title?: string;
+  chapter_no?: number;
+  category_name?: string;
+}
+
+export interface FormulaPdfQuotaApiResponse {
+  planTier: 'free' | 'pro' | 'plus';
+  limit: number;
+  used: number;
+  left: number;
+  nextInMin: number;
+  timestamps: number[];
+  windowMs: number;
+}
+
 export interface ParsedFormulaImportRow {
   rowNumber: number;
+  subject: string;
   category: string;
   chapter_no: number;
   chapter: string;
+  topic: string;
+  subtopic: string;
   subtopics: string;
   formula_no: number;
+  order: number;
   title: string;
   formula_latex: string;
   note: string;
+  tags: string;
   isValid: boolean;
   isDuplicate: boolean;
   error?: string;
@@ -144,10 +165,12 @@ async function getAuthHeaders(extra?: Record<string, string>): Promise<Record<st
 let cachedOverview: FormulaVaultOverviewResponse | null = null;
 let cachedOverviewAt = 0;
 const chapterFormulaCache = new Map<string, FormulaChapterDetailResponse>();
+const itemsListCache = new Map<string, { items: FormulaItemEnriched[]; at: number }>();
 
 export function invalidateFormulaVaultCache(chapterId?: string): void {
   cachedOverview = null;
   cachedOverviewAt = 0;
+  itemsListCache.clear();
   if (chapterId) {
     chapterFormulaCache.delete(`${chapterId}:0`);
     chapterFormulaCache.delete(`${chapterId}:1`);
@@ -276,6 +299,104 @@ export async function fetchChapterFormulas(
   };
   chapterFormulaCache.set(cacheKey, fallback);
   return fallback;
+}
+
+export async function fetchFormulaItems(options?: {
+  categoryId?: string;
+  includeDrafts?: boolean;
+  forceRefresh?: boolean;
+}): Promise<FormulaItemEnriched[]> {
+  const categoryId = String(options?.categoryId || '').trim();
+  const includeDrafts = Boolean(options?.includeDrafts);
+  const cacheKey = `${includeDrafts ? 'd' : 'l'}:${categoryId || 'all'}`;
+  const now = Date.now();
+  const cached = itemsListCache.get(cacheKey);
+  if (!includeDrafts && !options?.forceRefresh && cached && now - cached.at < 45_000) {
+    return cached.items;
+  }
+
+  const headers = await getAuthHeaders();
+  const params = new URLSearchParams();
+  if (categoryId && categoryId !== 'all') params.set('category_id', categoryId);
+  if (includeDrafts) params.set('include_drafts', '1');
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(`/api/formulas/items${qs}`, { headers });
+  if (!res.ok) {
+    throw new Error(`Failed to load formulas (${res.status})`);
+  }
+  const data = await res.json();
+  if (!data || !data.success) {
+    throw new Error(data?.error || 'Failed to load formulas.');
+  }
+  const items: FormulaItemEnriched[] = Array.isArray(data.formulas) ? data.formulas : [];
+  if (!includeDrafts) {
+    itemsListCache.set(cacheKey, { items, at: now });
+  }
+  return items;
+}
+
+export async function fetchFormulaPdfQuota(): Promise<FormulaPdfQuotaApiResponse> {
+  const headers = await getAuthHeaders();
+  const res = await fetch('/api/formulas/pdf-quota', { headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    return {
+      planTier: 'free',
+      limit: 0,
+      used: 0,
+      left: 0,
+      nextInMin: 0,
+      timestamps: [],
+      windowMs: 60 * 60 * 1000,
+    };
+  }
+  return {
+    planTier: data.planTier === 'plus' || data.planTier === 'pro' ? data.planTier : 'free',
+    limit: Number(data.limit || 0),
+    used: Number(data.used || 0),
+    left: Number(data.left || 0),
+    nextInMin: Number(data.nextInMin || 0),
+    timestamps: Array.isArray(data.timestamps) ? data.timestamps.map(Number).filter(Number.isFinite) : [],
+    windowMs: Number(data.windowMs || 60 * 60 * 1000),
+  };
+}
+
+export async function consumeFormulaPdfQuota(payload: {
+  scope: string;
+  title: string;
+  formula_count: number;
+}): Promise<FormulaPdfQuotaApiResponse> {
+  const headers = await getAuthHeaders();
+  const res = await fetch('/api/formulas/pdf-quota/consume', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.success) {
+    const err: any = new Error(data?.error || 'Unable to authorize PDF download.');
+    err.code = data?.code || (res.status === 429 ? 'QUOTA_EXCEEDED' : res.status === 403 ? 'PLAN_REQUIRED' : 'ERROR');
+    err.nextInMin = Number(data?.nextInMin || 0);
+    err.quota = {
+      planTier: data?.planTier === 'plus' || data?.planTier === 'pro' ? data.planTier : 'free',
+      limit: Number(data?.limit || 0),
+      used: Number(data?.used || 0),
+      left: Number(data?.left || 0),
+      nextInMin: Number(data?.nextInMin || 0),
+      timestamps: Array.isArray(data?.timestamps) ? data.timestamps.map(Number).filter(Number.isFinite) : [],
+      windowMs: Number(data?.windowMs || 60 * 60 * 1000),
+    };
+    throw err;
+  }
+  return {
+    planTier: data.planTier === 'plus' || data.planTier === 'pro' ? data.planTier : 'free',
+    limit: Number(data.limit || 0),
+    used: Number(data.used || 0),
+    left: Number(data.left || 0),
+    nextInMin: Number(data.nextInMin || 0),
+    timestamps: Array.isArray(data.timestamps) ? data.timestamps.map(Number).filter(Number.isFinite) : [],
+    windowMs: Number(data.windowMs || 60 * 60 * 1000),
+  };
 }
 
 export async function searchFormulaVault(
@@ -591,6 +712,9 @@ export async function createFormulaItem(payload: {
   chapter_id: string;
   formula_no?: number;
   title?: string;
+  topic?: string;
+  subtopic?: string;
+  tags?: string;
   formula_latex: string;
   formula_plain?: string;
   note?: string;
@@ -616,6 +740,9 @@ export async function updateFormulaItem(
   payload: Partial<{
     formula_no: number;
     title: string;
+    topic: string;
+    subtopic: string;
+    tags: string;
     formula_latex: string;
     formula_plain: string;
     note: string;
@@ -812,38 +939,101 @@ export async function updateFormulaReportStatus(
 
 // ── Bulk Import Formulas Parser & 100-Row Chunk Importer ────────────────────
 
-function splitCsvRow(line: string, delimiter: string): string[] {
-  const result: string[] = [];
-  let cur = '';
+function parseDelimitedTable(text: string, delimiter: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        cur += '"';
-        i++;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
       } else {
-        inQuotes = !inQuotes;
+        field += ch;
       }
-    } else if (ch === delimiter && !inQuotes) {
-      result.push(cur.trim());
-      cur = '';
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field.trim());
+      field = '';
+      if (row.some((c) => c.length > 0)) rows.push(row);
+      row = [];
     } else {
-      cur += ch;
+      field += ch;
     }
   }
-  result.push(cur.trim());
-  return result;
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    if (row.some((c) => c.length > 0)) rows.push(row);
+  }
+  return rows;
 }
 
-export function generateFormulaImportTemplateCsv(categoryName = 'Basic Maths'): string {
-  const header = 'category,chapter_no,chapter,subtopics,formula_no,formula_latex,note';
+export const FORMULA_CSV_COLUMNS = [
+  'subject',
+  'chapter',
+  'topic',
+  'subtopic',
+  'title',
+  'formula',
+  'note',
+  'tags',
+  'order',
+] as const;
+
+export function generateFormulaImportTemplateCsv(categoryName = 'Mathematics'): string {
+  const subject = String(categoryName || 'Mathematics').trim();
+  const esc = (v: string | number) => {
+    const s = String(v ?? '');
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const header = FORMULA_CSV_COLUMNS.join(',');
   const rows = [
-    `"${categoryName}",14,"Percentages","Percent Change · Successive Change · Reverse Percentage",1,"\\text{Percentage} = \\frac{\\text{Part}}{\\text{Whole}} \\times 100\\%","Basic percentage definition"`,
-    `"${categoryName}",14,"Percentages","Percent Change · Successive Change · Reverse Percentage",2,"\\text{Net \\% Change} = \\left(a + b + \\frac{ab}{100}\\right)\\%","Two successive percentage changes"`,
-    `"${categoryName}",15,"Logarithms","Product Rule · Change of Base",1,"\\log_b(xy) = \\log_b(x) + \\log_b(y)","Logarithm product rule"`,
+    [
+      subject,
+      'Number theory',
+      'HCF & LCM',
+      '',
+      'Division Algorithm',
+      '\\text{Dividend} = (\\text{Divisor} \\times \\text{Quotient}) + \\text{Remainder}',
+      'The remainder is less than the divisor.',
+      'division|remainder',
+      1,
+    ],
+    [
+      subject,
+      'Number theory',
+      'Divisors',
+      'Counting',
+      'Number of Positive Divisors',
+      'd(N) = (a_1 + 1)(a_2 + 1)\\cdots(a_k + 1)',
+      'Distinct prime factors only.',
+      'divisors|primes',
+      1,
+    ],
+    [
+      subject,
+      'Number theory',
+      'Divisors',
+      'Sum & product',
+      'Product of Divisors',
+      '\\prod d = N^{d(N)/2}',
+      '',
+      'divisors',
+      2,
+    ],
   ];
-  return [header, ...rows].join('\n');
+  return [header, ...rows.map((r) => r.map(esc).join(','))].join('\n');
 }
 
 export function parseFormulaImportInput(
@@ -866,6 +1056,7 @@ export function parseFormulaImportInput(
   }
 
   const rawObjects: Array<Record<string, any>> = [];
+  let isNewHierarchySchema = false;
 
   // 1. Try JSON array
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
@@ -873,7 +1064,12 @@ export function parseFormulaImportInput(
       const parsed = JSON.parse(trimmed);
       const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed.rows) ? parsed.rows : [parsed];
       for (const item of arr) {
-        if (item && typeof item === 'object') rawObjects.push(item);
+        if (item && typeof item === 'object') {
+          rawObjects.push(item);
+          if ('subject' in item || 'topic' in item || ('formula' in item && !('formula_latex' in item))) {
+            isNewHierarchySchema = true;
+          }
+        }
       }
     } catch {
       // Fall through to CSV/block parser
@@ -882,30 +1078,32 @@ export function parseFormulaImportInput(
 
   // 2. CSV / TSV or Formula Block parser
   if (rawObjects.length === 0) {
-    const lines = trimmed
-      .replace(/\r\n/g, '\n')
-      .replace(/\r/g, '\n')
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
+    const firstLineRaw = trimmed.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')[0] || '';
+    const delimiter = firstLineRaw.includes('\t') ? '\t' : ',';
+    const table = parseDelimitedTable(trimmed, delimiter);
 
-    if (lines.length > 0) {
-      const firstLine = lines[0];
-      const delimiter = firstLine.includes('\t') ? '\t' : ',';
-      const firstCols = splitCsvRow(firstLine, delimiter).map((c) =>
-        c.toLowerCase().replace(/[^a-z0-9_]/g, '')
-      );
-
-      const looksLikeHeader =
+    if (table.length > 0) {
+      const firstCols = table[0].map((c) => c.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+      const hasLegacyHeader =
         firstCols.includes('formula_latex') ||
         firstCols.includes('formulalatex') ||
+        firstCols.includes('chapter_no') ||
+        firstCols.includes('formula_no');
+      const hasNewHeader =
+        firstCols.includes('subject') ||
+        firstCols.includes('topic') ||
+        (firstCols.includes('formula') && firstCols.includes('title'));
+      const looksLikeHeader =
+        hasLegacyHeader ||
+        hasNewHeader ||
         firstCols.includes('latex') ||
         firstCols.includes('formula') ||
         firstCols.includes('chapter');
 
       if (looksLikeHeader) {
-        for (let i = 1; i < lines.length; i++) {
-          const cols = splitCsvRow(lines[i], delimiter);
+        isNewHierarchySchema = hasNewHeader && !hasLegacyHeader;
+        for (let i = 1; i < table.length; i++) {
+          const cols = table[i];
           const obj: Record<string, any> = {};
           firstCols.forEach((colName, idx) => {
             obj[colName] = cols[idx] ?? '';
@@ -913,11 +1111,23 @@ export function parseFormulaImportInput(
           rawObjects.push(obj);
         }
       } else {
-        // Formula blocks or headerless CSV
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          const cols = splitCsvRow(line, delimiter);
-          if (cols.length >= 6) {
+        // Headerless CSV or formula blocks
+        for (let i = 0; i < table.length; i++) {
+          const cols = table[i];
+          if (cols.length >= 9) {
+            isNewHierarchySchema = true;
+            rawObjects.push({
+              subject: cols[0],
+              chapter: cols[1],
+              topic: cols[2],
+              subtopic: cols[3],
+              title: cols[4],
+              formula: cols[5],
+              note: cols[6] || '',
+              tags: cols[7] || '',
+              order: cols[8] || '',
+            });
+          } else if (cols.length >= 6) {
             rawObjects.push({
               category: cols[0],
               chapter_no: cols[1],
@@ -927,21 +1137,24 @@ export function parseFormulaImportInput(
               formula_latex: cols[5],
               note: cols[6] || '',
             });
-          } else if (line.includes('|')) {
-            const parts = line.split('|').map((p) => p.trim());
-            rawObjects.push({
-              chapter: parts[0] || options.defaultChapterTitle || '',
-              formula_no: i + 1,
-              formula_latex: parts[1] || parts[0] || '',
-              note: parts[2] || '',
-            });
           } else {
-            rawObjects.push({
-              chapter: options.defaultChapterTitle || '',
-              formula_no: i + 1,
-              formula_latex: line,
-              note: '',
-            });
+            const line = cols.join(delimiter);
+            if (line.includes('|')) {
+              const parts = line.split('|').map((p) => p.trim());
+              rawObjects.push({
+                chapter: parts[0] || options.defaultChapterTitle || '',
+                formula_no: i + 1,
+                formula_latex: parts[1] || parts[0] || '',
+                note: parts[2] || '',
+              });
+            } else {
+              rawObjects.push({
+                chapter: options.defaultChapterTitle || '',
+                formula_no: i + 1,
+                formula_latex: line,
+                note: '',
+              });
+            }
           }
         }
       }
@@ -1006,8 +1219,12 @@ export function parseFormulaImportInput(
   for (let i = 0; i < rawObjects.length; i++) {
     const r = rawObjects[i] || {};
     const rowNumber = i + 1;
+
+    const rawSubject = String(r.subject ?? r.category ?? '').trim();
+    const subject = rawSubject || (isNewHierarchySchema ? '' : String(options.lockedCategoryName || '').trim());
+
     const rawChapterInput = String(
-      r.chapter ?? r.chapter_title ?? r.chaptertitle ?? r.chapter_id ?? fallbackDefaultChapterTitle ?? ''
+      r.chapter ?? r.chapter_title ?? r.chaptertitle ?? r.chapter_id ?? (isNewHierarchySchema ? '' : fallbackDefaultChapterTitle) ?? ''
     ).trim();
     const chapterNoRaw = Number(r.chapter_no ?? r.chapterno ?? r.chapter_number ?? 0);
     const extracted = extractChapNoAndTitle(rawChapterInput, chapterNoRaw);
@@ -1025,25 +1242,54 @@ export function parseFormulaImportInput(
 
     const chapter = matchedExistingCh
       ? matchedExistingCh.title
-      : extracted.cleanTitle || fallbackDefaultChapterTitle;
+      : extracted.cleanTitle || (isNewHierarchySchema ? '' : fallbackDefaultChapterTitle);
     const chapter_no = matchedExistingCh
       ? Number(matchedExistingCh.chapter_no || 1)
       : extracted.chapterNo && extracted.chapterNo > 0
       ? extracted.chapterNo
       : 1;
+
+    const rawTopic = String(r.topic ?? '').trim();
+    const topic = rawTopic || (isNewHierarchySchema ? '' : chapter);
+    const rawSubtopic = String(r.subtopic ?? '').trim();
+    const subtopic = rawSubtopic || 'General';
     const subtopics = String(
-      r.subtopics ?? r.subtopic ?? matchedExistingCh?.subtopics ?? ''
+      r.subtopics ?? (rawTopic || rawSubtopic ? [rawTopic, rawSubtopic].filter(Boolean).join(' · ') : matchedExistingCh?.subtopics ?? '')
     ).trim();
-    const formulaNoRaw = Number(r.formula_no ?? r.formulano ?? 0);
+
+    const orderRaw = Number(r.order ?? r.sort_order ?? 0);
+    const formulaNoRaw = Number(r.formula_no ?? r.formulano ?? (Number.isFinite(orderRaw) && orderRaw > 0 ? orderRaw : 0));
     const formula_no = Number.isFinite(formulaNoRaw) && formulaNoRaw > 0 ? formulaNoRaw : rowNumber;
+    const order = Number.isFinite(orderRaw) && orderRaw > 0 ? orderRaw : formula_no;
+
     const formula_latex = String(
-      r.formula_latex ?? r.formulalatex ?? r.latex ?? r.formula ?? ''
+      r.formula ?? r.formula_latex ?? r.formulalatex ?? r.latex ?? ''
     ).trim();
     const note = String(r.note ?? r.notes ?? r.explanation ?? '').trim();
     const title = String(r.title ?? r.name ?? '').trim();
+    const tags = String(r.tags ?? '')
+      .split('|')
+      .map((t) => t.trim().replace(/^#+/, ''))
+      .filter(Boolean)
+      .join('|');
 
     let error: string | undefined;
-    if (!chapter) {
+    if (isNewHierarchySchema) {
+      const missing: string[] = [];
+      if (!subject) missing.push('subject');
+      if (!chapter) missing.push('chapter');
+      if (!topic) missing.push('topic');
+      if (!title) missing.push('title');
+      if (!formula_latex) missing.push('formula');
+      if (missing.length > 0) {
+        error = `Missing required column(s): ${missing.join(', ')}`;
+      } else {
+        const check = validateMath(formula_latex);
+        if (!check.valid) {
+          error = `Broken LaTeX: ${check.error || 'unbalanced braces or invalid syntax'}`;
+        }
+      }
+    } else if (!chapter) {
       error = 'Missing chapter (specify chapter column or choose a default chapter)';
     } else if (!formula_latex) {
       error = 'Missing formula_latex';
@@ -1056,31 +1302,40 @@ export function parseFormulaImportInput(
 
     let isDuplicate = false;
     let duplicateReason: string | undefined;
+    const normSubjKey = subject.toLowerCase();
     const normKey = normalizeChapKey(chapter) || chapter.toLowerCase();
-    const batchKeyNo = `${normKey}::no::${formula_no}`;
-    const batchKeyLatex = `${normKey}::latex::${formula_latex.toLowerCase()}`;
+    const batchKeyHierarchy = title
+      ? `${normSubjKey}::${normKey}::${topic.toLowerCase()}::${subtopic.toLowerCase()}::${title.toLowerCase()}`
+      : '';
+    const batchKeyLatex = `${normSubjKey}::${normKey}::latex::${formula_latex.toLowerCase()}`;
 
     if (!error) {
-      if (seenInBatch.has(batchKeyNo) || seenInBatch.has(batchKeyLatex)) {
+      if (
+        (batchKeyHierarchy && seenInBatch.has(batchKeyHierarchy)) ||
+        seenInBatch.has(batchKeyLatex)
+      ) {
         isDuplicate = true;
-        duplicateReason = `Duplicate formula_no #${formula_no} or identical LaTeX inside this file`;
+        duplicateReason = `Duplicate formula "${title || formula_no}" or identical LaTeX inside this file`;
       } else {
-        seenInBatch.add(batchKeyNo);
+        if (batchKeyHierarchy) seenInBatch.add(batchKeyHierarchy);
         seenInBatch.add(batchKeyLatex);
         const targetCh = matchedExistingCh || existingChaptersByKey.get(normKey);
-        if (targetCh) {
+        if (targetCh && (!rawSubject || rawSubject.toLowerCase() === String(options.lockedCategoryName || '').trim().toLowerCase())) {
           const matchExisting = existingFormulas.find(
             (ef) =>
               ef.chapter_id === targetCh.id &&
-              (ef.formula_no === formula_no ||
+              ((title &&
+                String(ef.title || '').trim().toLowerCase() === title.toLowerCase() &&
+                String(ef.topic || targetCh.title).trim().toLowerCase() === topic.toLowerCase() &&
+                String(ef.subtopic || 'General').trim().toLowerCase() === subtopic.toLowerCase()) ||
                 ef.formula_latex.trim().toLowerCase() === formula_latex.toLowerCase())
           );
           if (matchExisting) {
             isDuplicate = true;
             duplicateReason =
-              matchExisting.formula_no === formula_no
-                ? `Duplicate formula_no #${formula_no} in "${targetCh.title}"`
-                : `Formula LaTeX already exists in "${targetCh.title}"`;
+              matchExisting.formula_latex.trim().toLowerCase() === formula_latex.toLowerCase()
+                ? `Formula LaTeX already exists in "${targetCh.title}"`
+                : `Duplicate title "${title}" in "${targetCh.title}"`;
           }
         }
       }
@@ -1096,14 +1351,19 @@ export function parseFormulaImportInput(
 
     rows.push({
       rowNumber,
-      category: String(options.lockedCategoryName || ''),
+      subject: subject || String(options.lockedCategoryName || ''),
+      category: subject || String(options.lockedCategoryName || ''),
       chapter_no,
       chapter,
+      topic: topic || chapter,
+      subtopic,
       subtopics,
       formula_no,
+      order,
       title,
       formula_latex,
       note,
+      tags,
       isValid,
       isDuplicate,
       ...(error ? { error } : {}),
@@ -1142,14 +1402,19 @@ export async function runChunkedFormulaImport(params: {
     const offset = chunkIdx * CHUNK_SIZE;
     const slice = params.rows.slice(offset, offset + CHUNK_SIZE).map((r) => ({
       rowNumber: Number(r.rowNumber || 1),
-      category: String(r.category ?? ''),
+      subject: String(r.subject || r.category || ''),
+      category: String(r.category || r.subject || ''),
       chapter_no: Number(r.chapter_no || 1),
       chapter: String(r.chapter ?? ''),
+      topic: String(r.topic ?? ''),
+      subtopic: String(r.subtopic || 'General'),
       subtopics: String(r.subtopics ?? ''),
-      formula_no: Number(r.formula_no || 1),
+      formula_no: Number(r.formula_no || r.order || 1),
+      order: Number(r.order || r.formula_no || 1),
       title: String(r.title ?? ''),
       formula_latex: String(r.formula_latex ?? ''),
       note: String(r.note ?? ''),
+      tags: String(r.tags ?? ''),
       isValid: Boolean(r.isValid),
       isDuplicate: Boolean(r.isDuplicate),
     }));
