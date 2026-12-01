@@ -25,6 +25,7 @@ import {
   toggleRevokeCertificate,
   finaliseGrandLineMockResults,
   updateGrandLineCertificateTheme,
+  formatAdminSignatureError,
   type StudentCertificateRecord,
   type AdminSignatureRecord,
   type AdminMockSummary,
@@ -243,7 +244,7 @@ export const AdminCertificatesPage: React.FC = () => {
     } catch (err: any) {
       setNotice({
         type: 'error',
-        text: err?.message || 'Failed to regenerate certificate.',
+        text: formatAdminSignatureError(err, 'Failed to regenerate certificate.'),
       });
     } finally {
       setBusyId(null);
@@ -264,20 +265,30 @@ export const AdminCertificatesPage: React.FC = () => {
       const res = await regenerateAllCertificates();
       refreshActiveGrants().catch(() => {});
       const count = res.regenerated ?? res.regeneratedCount ?? 0;
-      setNotice({
-        type: 'success',
-        text:
-          res.total === 0 && count === 0
-            ? `0 certificates needed regeneration (all active certificates already use signature v${res.signatureVersion || activeSignature?.version || 1}).`
-            : `Regenerated ${count} of ${res.total} certificate(s) with signature v${res.signatureVersion || activeSignature?.version || 1}${
-                res.failed ? ` (${res.failed} failed)` : ''
-              }.`,
-      });
+      if (res.failed > 0 && count === 0) {
+        const firstErr = res.errors?.[0];
+        const stage = firstErr?.stage || 'put_failed';
+        const detail = firstErr?.error || `${res.failed} certificate(s) failed to regenerate.`;
+        setNotice({
+          type: 'error',
+          text: `[${stage}] ${detail}`,
+        });
+      } else {
+        setNotice({
+          type: 'success',
+          text:
+            res.total === 0 && count === 0
+              ? `0 certificates needed regeneration (all active certificates already use signature v${res.signatureVersion || activeSignature?.version || 1}).`
+              : `Regenerated ${count} of ${res.total} certificate(s) with signature v${res.signatureVersion || activeSignature?.version || 1}${
+                  res.failed ? ` (${res.failed} failed)` : ''
+                }.`,
+        });
+      }
       await loadData();
     } catch (err: any) {
       setNotice({
         type: 'error',
-        text: err?.message || 'Failed to regenerate all certificates.',
+        text: formatAdminSignatureError(err, 'Failed to regenerate all certificates.'),
       });
     } finally {
       setRegeneratingAll(false);

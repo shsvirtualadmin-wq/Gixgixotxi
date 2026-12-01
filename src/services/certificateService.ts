@@ -16,6 +16,38 @@ import {
   type CertificateRenderInput,
 } from '../lib/certificateRenderer';
 
+export const ADMIN_CERT_TIMEOUT_MS = 30_000;
+
+/**
+ * Formats structured `{ stage, detail }` errors returned by admin signature / certificate endpoints
+ * so admins always see the exact failure stage and detail instead of a swallowed generic error.
+ */
+export function formatAdminSignatureError(
+  err: any,
+  fallback = 'Operation failed. Please try again.'
+): string {
+  const stage =
+    typeof err?.stage === 'string' && err.stage.trim()
+      ? err.stage.trim()
+      : typeof err?.data?.stage === 'string' && err.data.stage.trim()
+      ? err.data.stage.trim()
+      : '';
+  const detail =
+    typeof err?.detail === 'string' && err.detail.trim()
+      ? err.detail.trim()
+      : typeof err?.data?.detail === 'string' && err.data.detail.trim()
+      ? err.data.detail.trim()
+      : typeof err?.rawMessage === 'string' && err.rawMessage.trim()
+      ? err.rawMessage.trim()
+      : typeof err?.message === 'string' && err.message.trim()
+      ? err.message.trim()
+      : fallback;
+  if (stage && !detail.startsWith(`[${stage}]`)) {
+    return `[${stage}] ${detail}`;
+  }
+  return detail || fallback;
+}
+
 export interface StudentCertificateRecord {
   id: string;
   serial: string;
@@ -557,8 +589,9 @@ export async function fetchAdminSignatures(): Promise<{
   try {
     const res = await apiFetch<any>(endpoint, {
       requireAuth: true,
-      timeoutMs: PREVIEW_REQUEST_TIMEOUT_MS,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
       silentErrorToast: true,
+      preserveAdminDiagnostics: true,
     });
     const history: AdminSignatureRecord[] = Array.isArray(res?.history)
       ? res.history.map(normalizeSignatureRecord)
@@ -622,13 +655,12 @@ export async function uploadAdminSignature(params: {
     const res = await apiFetch<any>(endpoint, {
       method: 'POST',
       requireAuth: true,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+      preserveAdminDiagnostics: true,
       body: JSON.stringify({
         imageBase64: params.imageBase64,
-        image: params.imageBase64,
         signatoryName: params.signatoryName,
-        signatory_name: params.signatoryName,
         signatoryTitle: params.signatoryTitle,
-        signatory_title: params.signatoryTitle,
       }),
     });
     return {
@@ -636,7 +668,7 @@ export async function uploadAdminSignature(params: {
       signature: normalizeSignatureRecord(res?.signature || {}),
     };
   } catch (err: any) {
-    console.error(`[CertificateService] Error (${err?.code || 'ADMIN_SIG_UPLOAD'}) at ${endpoint}:`, err);
+    console.error(`[CertificateService] Error (${err?.stage || err?.code || 'ADMIN_SIG_UPLOAD'}) at ${endpoint}:`, err);
     throw err;
   }
 }
@@ -653,11 +685,11 @@ export async function updateActiveSignatureMeta(params: {
     const res = await apiFetch<any>(endpoint, {
       method: 'PUT',
       requireAuth: true,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+      preserveAdminDiagnostics: true,
       body: JSON.stringify({
         signatoryName: params.signatoryName,
-        signatory_name: params.signatoryName,
         signatoryTitle: params.signatoryTitle,
-        signatory_title: params.signatoryTitle,
       }),
     });
     return {
@@ -665,7 +697,7 @@ export async function updateActiveSignatureMeta(params: {
       signature: normalizeSignatureRecord(res?.signature || {}),
     };
   } catch (err: any) {
-    console.error(`[CertificateService] Error (${err?.code || 'ADMIN_SIG_META'}) at ${endpoint}:`, err);
+    console.error(`[CertificateService] Error (${err?.stage || err?.code || 'ADMIN_SIG_META'}) at ${endpoint}:`, err);
     throw err;
   }
 }
@@ -682,13 +714,15 @@ export async function restoreAdminSignatureVersion(version: number): Promise<{
     const res = await apiFetch<any>(endpoint, {
       method: 'POST',
       requireAuth: true,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+      preserveAdminDiagnostics: true,
     });
     return {
       ok: Boolean(res?.ok),
       activeSignature: normalizeSignatureRecord(res?.activeSignature || {}),
     };
   } catch (err: any) {
-    console.error(`[CertificateService] Error (${err?.code || 'ADMIN_SIG_RESTORE'}) at ${endpoint}:`, err);
+    console.error(`[CertificateService] Error (${err?.stage || err?.code || 'ADMIN_SIG_RESTORE'}) at ${endpoint}:`, err);
     throw err;
   }
 }
@@ -705,9 +739,11 @@ export async function removeActiveAdminSignature(): Promise<{
     return await apiFetch(endpoint, {
       method: 'DELETE',
       requireAuth: true,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+      preserveAdminDiagnostics: true,
     });
   } catch (err: any) {
-    console.error(`[CertificateService] Error (${err?.code || 'ADMIN_SIG_REMOVE'}) at ${endpoint}:`, err);
+    console.error(`[CertificateService] Error (${err?.stage || err?.code || 'ADMIN_SIG_REMOVE'}) at ${endpoint}:`, err);
     throw err;
   }
 }
@@ -727,9 +763,11 @@ export async function deleteAdminSignature(id: string): Promise<{
     return await apiFetch(endpoint, {
       method: 'DELETE',
       requireAuth: true,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+      preserveAdminDiagnostics: true,
     });
   } catch (err: any) {
-    console.error(`[CertificateService] Error (${err?.code || 'ADMIN_SIG_DELETE'}) at ${endpoint}:`, err);
+    console.error(`[CertificateService] Error (${err?.stage || err?.code || 'ADMIN_SIG_DELETE'}) at ${endpoint}:`, err);
     throw err;
   }
 }
@@ -823,10 +861,12 @@ export async function regenerateCertificateById(
     return await apiFetch(endpoint, {
       method: 'POST',
       requireAuth: true,
+      timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+      preserveAdminDiagnostics: true,
       body: JSON.stringify({ themeId }),
     });
   } catch (err: any) {
-    console.error(`[CertificateService] Error (${err?.code || 'ADMIN_CERT_REGEN'}) at ${endpoint}:`, err);
+    console.error(`[CertificateService] Error (${err?.stage || err?.code || 'ADMIN_CERT_REGEN'}) at ${endpoint}:`, err);
     throw err;
   }
 }
@@ -841,7 +881,7 @@ export async function regenerateAllCertificates(grandLineId?: string): Promise<{
   regenerated: number;
   regeneratedCount: number;
   failed: number;
-  errors: Array<{ id: string; serial: string; error: string }>;
+  errors: Array<{ id: string; serial: string; error: string; stage?: string }>;
   signatureVersion: number;
 }> {
   const endpoint = '/api/admin/certificates/regenerate-all';
@@ -851,7 +891,7 @@ export async function regenerateAllCertificates(grandLineId?: string): Promise<{
     let regenerated = 0;
     let failed = 0;
     let signatureVersion = 1;
-    const errors: Array<{ id: string; serial: string; error: string }> = [];
+    const errors: Array<{ id: string; serial: string; error: string; stage?: string }> = [];
     let safetyBatches = 0;
 
     while (safetyBatches < 50) {
@@ -859,6 +899,8 @@ export async function regenerateAllCertificates(grandLineId?: string): Promise<{
       const batchRes: any = await apiFetch(endpoint, {
         method: 'POST',
         requireAuth: true,
+        timeoutMs: ADMIN_CERT_TIMEOUT_MS,
+        preserveAdminDiagnostics: true,
         body: JSON.stringify({
           ...(grandLineId ? { grandLineId } : {}),
           ...(cursor ? { cursor } : {}),

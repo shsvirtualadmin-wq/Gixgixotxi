@@ -7,6 +7,8 @@ import {
 export interface ApiError extends Error {
   status?: number;
   code?: string;
+  stage?: string;
+  detail?: string;
   attemptId?: string;
   attempt?: any;
   rawMessage?: string;
@@ -18,6 +20,7 @@ export type ToastKind = 'error' | 'success' | 'info';
 export interface ApiToastOptions {
   tag?: string;
   durationMs?: number;
+  preserveMessage?: boolean;
 }
 
 /**
@@ -101,7 +104,7 @@ export function showApiToast(
 
   const trimmed = message.trim();
   const normalizedMessage =
-    kind === 'error' && isTechnicalErrorMessage(trimmed)
+    kind === 'error' && !options?.preserveMessage && isTechnicalErrorMessage(trimmed)
       ? FRIENDLY_ERROR_MESSAGE
       : trimmed;
   if (!normalizedMessage) return;
@@ -289,6 +292,7 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body'> {
   requireAuth?: boolean;
   skipAuth?: boolean;
   timeoutMs?: number;
+  preserveAdminDiagnostics?: boolean;
 }
 
 /**
@@ -308,6 +312,7 @@ export async function apiRequest<T = any>(
     requireAuth: _requireAuth = false,
     skipAuth = false,
     timeoutMs = 15000,
+    preserveAdminDiagnostics = false,
     signal: externalSignal,
     ...rest
   } = options;
@@ -422,13 +427,22 @@ export async function apiRequest<T = any>(
       } else {
         console.error(`[API Network Error] apiRequest ${method} ${url}:`, logPayload);
       }
-      const safeMsg = FRIENDLY_ERROR_MESSAGE;
+      const diagStage = isAbort ? 'timeout' : 'put_failed';
+      const safeMsg = preserveAdminDiagnostics
+        ? `[${diagStage}] ${rawMsg}`
+        : FRIENDLY_ERROR_MESSAGE;
       const wrappedErr: ApiError = new Error(safeMsg);
       wrappedErr.code = isAbort ? 'REQUEST_TIMEOUT' : networkErr?.code || 'NETWORK_ERROR';
+      wrappedErr.stage = diagStage;
+      wrappedErr.detail = rawMsg;
       wrappedErr.rawMessage = rawMsg;
       (wrappedErr as ApiError & { url?: string }).url = url;
       if (!silentErrorToast && !isExternalAbort && !isPageUnloading) {
-        showApiToast(safeMsg, 'error', { tag: toastTag });
+        showApiToast(safeMsg, 'error', {
+          tag: toastTag,
+          preserveMessage: preserveAdminDiagnostics,
+          durationMs: preserveAdminDiagnostics ? 7500 : undefined,
+        });
       }
       throw wrappedErr;
     } finally {
@@ -501,15 +515,45 @@ export async function apiRequest<T = any>(
       serverError = 'Please verify your email to continue.';
     }
 
+    const rawStage =
+      typeof data?.stage === 'string' && data.stage.trim() ? data.stage.trim() : undefined;
+    const rawDetail =
+      typeof data?.detail === 'string' && data.detail.trim()
+        ? data.detail.trim()
+        : rawServerError;
+    const inferredStage =
+      rawStage ||
+      (preserveAdminDiagnostics
+        ? response.status === 401 || response.status === 403
+          ? 'auth'
+          : response.status === 413 || serverCode === 'FILE_TOO_LARGE'
+          ? 'too_large'
+          : response.status === 504 || serverCode === 'TIMEOUT'
+          ? 'timeout'
+          : serverCode === 'R2_NOT_CONFIGURED' || serverCode === 'DB_NOT_CONFIGURED'
+          ? 'missing_binding'
+          : serverCode === 'INVALID_SIGNATURE_FORMAT' || serverCode === 'UNSUPPORTED_SIGNATURE_FORMAT'
+          ? 'bad_type'
+          : response.status >= 500
+          ? 'put_failed'
+          : undefined
+        : undefined);
+
     const isInternalOrTechnical =
       response.status >= 500 || isTechnicalErrorMessage(serverError);
-    const safeUserMessage = isInternalOrTechnical
+    const safeUserMessage = preserveAdminDiagnostics
+      ? inferredStage
+        ? `[${inferredStage}] ${rawDetail}`
+        : rawDetail
+      : isInternalOrTechnical
       ? FRIENDLY_ERROR_MESSAGE
       : serverError;
 
     const err: ApiError = new Error(safeUserMessage);
     err.status = response.status;
     err.code = serverCode || `HTTP_${response.status}`;
+    err.stage = inferredStage;
+    err.detail = rawDetail;
     err.rawMessage = rawServerError;
     (err as ApiError & { url?: string }).url = url;
     err.attemptId = data?.attemptId;
@@ -522,7 +566,11 @@ export async function apiRequest<T = any>(
       !isGuestExpiredOrInvalid &&
       serverCode !== 'EMAIL_VERIFICATION_REQUIRED'
     ) {
-      showApiToast(safeUserMessage, 'error', { tag: toastTag });
+      showApiToast(safeUserMessage, 'error', {
+        tag: toastTag,
+        preserveMessage: preserveAdminDiagnostics,
+        durationMs: preserveAdminDiagnostics ? 7500 : undefined,
+      });
     }
     throw err;
   }

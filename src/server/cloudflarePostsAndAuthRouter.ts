@@ -9697,6 +9697,80 @@ ${postSitemaps}
     return null;
   }
 
+  function inferExpressSignatureMimeFromKey(r2Key: string): string {
+    const key = String(r2Key || '').toLowerCase();
+    if (key.endsWith('.svg')) return 'image/svg+xml';
+    if (key.endsWith('.webp')) return 'image/webp';
+    return 'image/png';
+  }
+
+  function isWebpMagicBytes(buf: Buffer): boolean {
+    return (
+      buf.byteLength >= 12 &&
+      buf[0] === 0x52 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x46 &&
+      buf[8] === 0x57 &&
+      buf[9] === 0x45 &&
+      buf[10] === 0x42 &&
+      buf[11] === 0x50
+    );
+  }
+
+  function isPngMagicBytes(buf: Buffer): boolean {
+    return (
+      buf.byteLength >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+
+  function validateSafeExpressSvg(buf: Buffer): { ok: true } | { ok: false; detail: string } {
+    const text = buf.toString('utf8').trim();
+    if (!text || !/<svg[\s>]/i.test(text)) {
+      return { ok: false, detail: 'SVG signature must contain a valid <svg> root element.' };
+    }
+    if (
+      /<script\b/i.test(text) ||
+      /<foreignObject\b/i.test(text) ||
+      /<iframe\b/i.test(text) ||
+      /<object\b/i.test(text) ||
+      /<embed\b/i.test(text) ||
+      /\bon[a-z]+\s*=/i.test(text) ||
+      /javascript\s*:/i.test(text)
+    ) {
+      return {
+        ok: false,
+        detail: 'SVG contains disallowed scripting or embedded content. Please upload a clean vector SVG.',
+      };
+    }
+    return { ok: true };
+  }
+
+  function expressSignatureStageError(
+    res: Response,
+    stage: 'missing_binding' | 'auth' | 'too_large' | 'bad_type' | 'put_failed' | 'db_failed' | 'timeout',
+    detail: string,
+    code: string,
+    status: number
+  ) {
+    console.error(`[ExpressAdminSignature] stage=${stage} status=${status} code=${code} detail=${detail}`);
+    return res.status(status).json({
+      ok: false,
+      stage,
+      detail,
+      code,
+      error: detail,
+    });
+  }
+
   function getSignatureDataUrlForVersion(store: any, version: number): {
     signatureRow: any | null;
     dataUrl: string | null;
@@ -9715,9 +9789,10 @@ ${postSitemaps}
     if (!buf) {
       return { signatureRow: sigRow, dataUrl: null };
     }
+    const mime = inferExpressSignatureMimeFromKey(sigRow.r2_key);
     return {
       signatureRow: sigRow,
-      dataUrl: `data:image/png;base64,${buf.toString('base64')}`,
+      dataUrl: `data:${mime};base64,${buf.toString('base64')}`,
     };
   }
 
@@ -10092,63 +10167,78 @@ ${postSitemaps}
   app.get('/api/admin/signatures', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
     if (!user) {
-      return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
     }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     const roleRow = resolveD1Role(store, user);
-    if (!['admin', 'superadmin'].includes(roleRow.role)) {
-      return res.status(403).json({
-        error: 'Forbidden: Only admins can read or manage certificate signatures.',
-        code: 'FORBIDDEN',
-      });
+    if (!['admin', 'superadmin', 'super_admin'].includes(roleRow.role)) {
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Forbidden: Only admins can read or manage certificate signatures.',
+        'FORBIDDEN',
+        403
+      );
     }
 
-    const history = [...store.certificateSignatures]
-      .sort((a: any, b: any) => Number(b.version || 0) - Number(a.version || 0))
-      .map((row: any) => {
-        const { dataUrl } = getSignatureDataUrlForVersion(store, Number(row.version));
-        const imageUrl = `/api/admin/signatures/${encodeURIComponent(row.id)}/image`;
-        return {
-          id: row.id,
-          version: Number(row.version),
-          signatory_name: row.signatory_name,
-          signatory_title: row.signatory_title,
-          created_at: Number(row.created_at),
-          uploaded_by: row.uploaded_by,
-          signatoryName: row.signatory_name,
-          signatoryTitle: row.signatory_title,
-          createdAt: Number(row.created_at),
-          uploadedBy: row.uploaded_by,
-          active: Boolean(row.active),
-          imageUrl,
-          previewDataUrl: dataUrl || imageUrl,
-        };
-      });
+    try {
+      const history = [...store.certificateSignatures]
+        .sort((a: any, b: any) => Number(b.version || 0) - Number(a.version || 0))
+        .map((row: any) => {
+          const { dataUrl } = getSignatureDataUrlForVersion(store, Number(row.version));
+          const imageUrl = `/api/admin/signatures/${encodeURIComponent(row.id)}/image`;
+          return {
+            id: row.id,
+            version: Number(row.version),
+            signatory_name: row.signatory_name,
+            signatory_title: row.signatory_title,
+            created_at: Number(row.created_at),
+            uploaded_by: row.uploaded_by,
+            signatoryName: row.signatory_name,
+            signatoryTitle: row.signatory_title,
+            createdAt: Number(row.created_at),
+            uploadedBy: row.uploaded_by,
+            active: Boolean(row.active),
+            imageUrl,
+            previewDataUrl: dataUrl || imageUrl,
+          };
+        });
 
-    const activeSignature = history.find((h) => h.active) || null;
-    return res.status(200).json({
-      ok: true,
-      hasActiveSignature: Boolean(activeSignature),
-      activeSignature,
-      history,
-    });
+      const activeSignature = history.find((h) => h.active) || null;
+      return res.status(200).json({
+        ok: true,
+        hasActiveSignature: Boolean(activeSignature),
+        activeSignature,
+        history,
+      });
+    } catch (err: any) {
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        `Failed to load certificate signatures: ${err?.message || 'database read error'}`,
+        'SIGNATURE_READ_FAILED',
+        500
+      );
+    }
   });
 
-  // 2. POST /api/admin/signatures — Admin only: upload or draw signature, strip white bg & trim margins, save to private R2 & D1
+  // 2. POST /api/admin/signatures — Admin only: upload or draw signature (PNG/SVG/WebP, max 2 MB), save to private R2 & D1
   app.post('/api/admin/signatures', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
     if (!user) {
-      return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
     }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     if (!hasAdminPermission(store, user, 'certificates.issue')) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required to upload or modify certificate signatures.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required to upload or modify certificate signatures.',
+        'PERMISSION_DENIED',
+        403
+      );
     }
 
     try {
@@ -10162,49 +10252,131 @@ ${postSitemaps}
         .slice(0, 140);
 
       if (!rawImage) {
-        return res.status(400).json({
-          error: 'Signature image data is required (PNG, JPG, or WebP).',
-          code: 'MISSING_SIGNATURE_IMAGE',
-        });
+        return expressSignatureStageError(
+          res,
+          'bad_type',
+          'Signature image data is required (PNG, SVG, or WebP).',
+          'MISSING_SIGNATURE_IMAGE',
+          400
+        );
       }
       if (!signatoryName) {
-        return res.status(400).json({
-          error: 'Signatory name is required.',
-          code: 'MISSING_SIGNATORY_NAME',
-        });
+        return expressSignatureStageError(
+          res,
+          'bad_type',
+          'Signatory name is required.',
+          'MISSING_SIGNATORY_NAME',
+          400
+        );
       }
       if (!signatoryTitle) {
-        return res.status(400).json({
-          error: 'Signatory title is required.',
-          code: 'MISSING_SIGNATORY_TITLE',
-        });
+        return expressSignatureStageError(
+          res,
+          'bad_type',
+          'Signatory title is required.',
+          'MISSING_SIGNATORY_TITLE',
+          400
+        );
       }
 
-      // Extract base64 payload & validate mime
+      // Extract base64 payload & validate allowed MIME types (PNG, SVG, WebP)
+      let declaredMime = '';
       let base64Data = rawImage;
-      const dataUriMatch = /^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i.exec(rawImage);
+      const dataUriMatch = /^data:(image\/(?:png|svg\+xml|webp));base64,(.+)$/i.exec(rawImage);
       if (dataUriMatch) {
+        declaredMime = dataUriMatch[1].toLowerCase();
         base64Data = dataUriMatch[2];
       } else if (rawImage.startsWith('data:')) {
-        return res.status(400).json({
-          error: 'Unsupported image format. Please upload PNG, JPG, or WebP.',
-          code: 'INVALID_SIGNATURE_FORMAT',
-        });
+        return expressSignatureStageError(
+          res,
+          'bad_type',
+          'Unsupported signature file type. Please upload PNG, SVG, or WebP.',
+          'INVALID_SIGNATURE_FORMAT',
+          400
+        );
       }
 
       const rawBuffer = Buffer.from(base64Data, 'base64');
       if (rawBuffer.byteLength === 0) {
-        return res.status(400).json({ error: 'Uploaded signature image is empty.', code: 'EMPTY_IMAGE' });
+        return expressSignatureStageError(
+          res,
+          'bad_type',
+          'Uploaded signature image is empty.',
+          'EMPTY_IMAGE',
+          400
+        );
       }
       if (rawBuffer.byteLength > MAX_SIGNATURE_BYTES) {
-        return res.status(413).json({
-          error: 'Signature image exceeds the maximum allowed size of 2 MB.',
-          code: 'FILE_TOO_LARGE',
-        });
+        return expressSignatureStageError(
+          res,
+          'too_large',
+          `Signature image (${(rawBuffer.byteLength / (1024 * 1024)).toFixed(2)} MB) exceeds the 2 MB maximum limit.`,
+          'FILE_TOO_LARGE',
+          413
+        );
       }
 
-      // Server-side white/near-white background removal & margin trimming
-      const processed = await processSignatureImageBuffer(rawBuffer);
+      // Verify content matches PNG, WebP, or safe SVG
+      let finalBuf: Buffer;
+      let ext: 'png' | 'svg' | 'webp' = 'png';
+      let mime = 'image/png';
+      let width = 0;
+      let height = 0;
+      let previewDataUrl = '';
+
+      if (declaredMime === 'image/svg+xml' || (!isPngMagicBytes(rawBuffer) && !isWebpMagicBytes(rawBuffer) && /<svg[\s>]/i.test(rawBuffer.toString('utf8', 0, Math.min(rawBuffer.byteLength, 512))))) {
+        const svgCheck = validateSafeExpressSvg(rawBuffer);
+        if (!svgCheck.ok) {
+          return expressSignatureStageError(res, 'bad_type', svgCheck.detail, 'INVALID_SVG_SIGNATURE', 400);
+        }
+        finalBuf = rawBuffer;
+        ext = 'svg';
+        mime = 'image/svg+xml';
+        previewDataUrl = `data:image/svg+xml;base64,${finalBuf.toString('base64')}`;
+      } else if (isPngMagicBytes(rawBuffer) || isWebpMagicBytes(rawBuffer)) {
+        try {
+          const processed = await processSignatureImageBuffer(rawBuffer);
+          finalBuf = processed.pngBuffer;
+          ext = 'png';
+          mime = 'image/png';
+          width = processed.width;
+          height = processed.height;
+          previewDataUrl = processed.dataUrl;
+        } catch (procErr: any) {
+          if (isWebpMagicBytes(rawBuffer)) {
+            finalBuf = rawBuffer;
+            ext = 'webp';
+            mime = 'image/webp';
+            previewDataUrl = `data:image/webp;base64,${finalBuf.toString('base64')}`;
+          } else {
+            return expressSignatureStageError(
+              res,
+              'bad_type',
+              procErr?.message || 'Could not decode uploaded PNG/WebP image.',
+              'INVALID_SIGNATURE_IMAGE',
+              400
+            );
+          }
+        }
+      } else {
+        return expressSignatureStageError(
+          res,
+          'bad_type',
+          'Unsupported signature file type. Please upload PNG, SVG, or WebP.',
+          'INVALID_SIGNATURE_FORMAT',
+          400
+        );
+      }
+
+      if (finalBuf.byteLength > MAX_SIGNATURE_BYTES) {
+        return expressSignatureStageError(
+          res,
+          'too_large',
+          'Processed signature exceeds the 2 MB maximum limit.',
+          'FILE_TOO_LARGE',
+          413
+        );
+      }
 
       const maxVersion = store.certificateSignatures.reduce(
         (max: number, row: any) => Math.max(max, Number(row.version || 0)),
@@ -10213,10 +10385,19 @@ ${postSitemaps}
       const nextVersion = maxVersion + 1;
       const now = Date.now();
       const sigId = crypto.randomUUID();
-      const r2Key = `signatures/sig-v${nextVersion}-${now}.png`;
+      const r2Key = `signatures/sig-v${nextVersion}-${now}.${ext}`;
 
-      // Store processed transparent PNG in private R2
-      writePrivateR2File(r2Key, processed.pngBuffer);
+      try {
+        writePrivateR2File(r2Key, finalBuf);
+      } catch (putErr: any) {
+        return expressSignatureStageError(
+          res,
+          'put_failed',
+          `Failed to write signature to private storage: ${putErr?.message || 'write error'}`,
+          'R2_PUT_FAILED',
+          500
+        );
+      }
 
       try {
         // Deactivate previous signatures (preserving version history for existing certificates)
@@ -10252,10 +10433,11 @@ ${postSitemaps}
             createdAt: newRecord.created_at,
             uploadedBy: newRecord.uploaded_by,
             active: true,
-            width: processed.width,
-            height: processed.height,
+            width,
+            height,
+            contentType: mime,
             imageUrl,
-            previewDataUrl: processed.dataUrl,
+            previewDataUrl,
           },
         });
       } catch (d1Err: any) {
@@ -10266,25 +10448,36 @@ ${postSitemaps}
         } catch {
           // ignore cleanup failure
         }
-        throw d1Err;
+        return expressSignatureStageError(
+          res,
+          'db_failed',
+          `Signature uploaded to storage but failed to save metadata: ${d1Err?.message || 'database error'}`,
+          'DB_WRITE_FAILED',
+          500
+        );
       }
     } catch (err: any) {
-      return res.status(400).json({
-        error: err?.message || 'Failed to process signature image.',
-        code: 'SIGNATURE_PROCESS_FAILED',
-      });
+      return expressSignatureStageError(
+        res,
+        'bad_type',
+        err?.message || 'Failed to process signature image.',
+        'SIGNATURE_PROCESS_FAILED',
+        400
+      );
     }
   });
 
-  // 2b. GET /api/admin/signatures/:id/image — Admin only: stream signature PNG from private R2
+  // 2b. GET /api/admin/signatures/:id/image — Admin only: stream signature PNG/SVG/WebP from private R2
   app.get('/api/admin/signatures/:id/image', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     const roleRow = resolveD1Role(store, user);
     if (!['admin', 'superadmin', 'super_admin'].includes(roleRow.role)) {
-      return res.status(403).json({ error: 'Forbidden', code: 'FORBIDDEN' });
+      return expressSignatureStageError(res, 'auth', 'Forbidden', 'FORBIDDEN', 403);
     }
 
     const sigId = decodeURIComponent(String(req.params.id || '')).trim();
@@ -10296,16 +10489,27 @@ ${postSitemaps}
           );
 
     if (!sigRow || !sigRow.r2_key) {
-      return res.status(404).json({ error: 'Signature not found.', code: 'NOT_FOUND' });
+      return expressSignatureStageError(res, 'db_failed', 'Signature not found.', 'NOT_FOUND', 404);
     }
 
     const buf = readPrivateR2File(sigRow.r2_key);
     if (!buf) {
-      return res.status(404).json({ error: 'Signature image not found in private R2.', code: 'NOT_FOUND' });
+      return expressSignatureStageError(
+        res,
+        'put_failed',
+        'Signature image not found in private storage.',
+        'NOT_FOUND',
+        404
+      );
     }
 
-    res.setHeader('Content-Type', 'image/png');
+    const mime = inferExpressSignatureMimeFromKey(sigRow.r2_key);
+    res.setHeader('Content-Type', mime);
     res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (mime === 'image/svg+xml') {
+      res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+    }
     res.setHeader('Content-Length', String(buf.byteLength));
     return res.status(200).send(buf);
   });
@@ -10313,68 +10517,86 @@ ${postSitemaps}
   // 3. PUT /api/admin/signatures/active — Admin only: update signatory name/title on active signature
   app.put('/api/admin/signatures/active', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     if (!hasAdminPermission(store, user, 'certificates.issue')) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required.',
+        'PERMISSION_DENIED',
+        403
+      );
     }
 
     const active = store.certificateSignatures.find((s: any) => Number(s.active) === 1);
     if (!active) {
-      return res.status(404).json({ error: 'No active signature found.', code: 'NOT_FOUND' });
+      return expressSignatureStageError(res, 'db_failed', 'No active signature found.', 'NOT_FOUND', 404);
     }
 
-    const body = req.body || {};
-    if (body.signatoryName !== undefined || body.signatory_name !== undefined) {
-      active.signatory_name =
-        String(body.signatoryName ?? body.signatory_name ?? '').trim().slice(0, 120) ||
-        active.signatory_name;
-    }
-    if (body.signatoryTitle !== undefined || body.signatory_title !== undefined) {
-      active.signatory_title = String(body.signatoryTitle ?? body.signatory_title ?? '')
-        .trim()
-        .slice(0, 140);
-    }
-    saveD1Store(store);
+    try {
+      const body = req.body || {};
+      if (body.signatoryName !== undefined || body.signatory_name !== undefined) {
+        active.signatory_name =
+          String(body.signatoryName ?? body.signatory_name ?? '').trim().slice(0, 120) ||
+          active.signatory_name;
+      }
+      if (body.signatoryTitle !== undefined || body.signatory_title !== undefined) {
+        active.signatory_title = String(body.signatoryTitle ?? body.signatory_title ?? '')
+          .trim()
+          .slice(0, 140);
+      }
+      saveD1Store(store);
 
-    const { dataUrl } = getSignatureDataUrlForVersion(store, Number(active.version));
-    const imageUrl = `/api/admin/signatures/${encodeURIComponent(active.id)}/image`;
-    return res.status(200).json({
-      ok: true,
-      signature: {
-        id: active.id,
-        version: Number(active.version),
-        signatory_name: active.signatory_name,
-        signatory_title: active.signatory_title,
-        created_at: Number(active.created_at),
-        signatoryName: active.signatory_name,
-        signatoryTitle: active.signatory_title,
-        createdAt: Number(active.created_at),
-        uploadedBy: active.uploaded_by,
-        active: true,
-        imageUrl,
-        previewDataUrl: dataUrl || imageUrl,
-      },
-    });
+      const { dataUrl } = getSignatureDataUrlForVersion(store, Number(active.version));
+      const imageUrl = `/api/admin/signatures/${encodeURIComponent(active.id)}/image`;
+      return res.status(200).json({
+        ok: true,
+        signature: {
+          id: active.id,
+          version: Number(active.version),
+          signatory_name: active.signatory_name,
+          signatory_title: active.signatory_title,
+          created_at: Number(active.created_at),
+          signatoryName: active.signatory_name,
+          signatoryTitle: active.signatory_title,
+          createdAt: Number(active.created_at),
+          uploadedBy: active.uploaded_by,
+          active: true,
+          imageUrl,
+          previewDataUrl: dataUrl || imageUrl,
+        },
+      });
+    } catch (err: any) {
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        `Failed to update active signature metadata: ${err?.message || 'database write error'}`,
+        'DB_WRITE_FAILED',
+        500
+      );
+    }
   });
 
   // 4. POST /api/admin/signatures/:version/restore — Admin only: restore a previous signature version
   app.post('/api/admin/signatures/:version/restore', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     if (!hasAdminPermission(store, user, 'certificates.issue')) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required.',
+        'PERMISSION_DENIED',
+        403
+      );
     }
 
     const targetParam = decodeURIComponent(String(req.params.version || '')).trim();
@@ -10383,133 +10605,190 @@ ${postSitemaps}
       (s: any) => Number(s.version) === targetVersion || s.id === targetParam
     );
     if (!targetRow) {
-      return res.status(404).json({ error: 'Signature version not found.', code: 'NOT_FOUND' });
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        'Signature version not found.',
+        'NOT_FOUND',
+        404
+      );
     }
 
-    for (const s of store.certificateSignatures) {
-      s.active = s.id === targetRow.id ? 1 : 0;
-    }
-    saveD1Store(store);
+    try {
+      for (const s of store.certificateSignatures) {
+        s.active = s.id === targetRow.id ? 1 : 0;
+      }
+      saveD1Store(store);
 
-    const { dataUrl } = getSignatureDataUrlForVersion(store, Number(targetRow.version));
-    const imageUrl = `/api/admin/signatures/${encodeURIComponent(targetRow.id)}/image`;
-    return res.status(200).json({
-      ok: true,
-      activeSignature: {
-        id: targetRow.id,
-        version: Number(targetRow.version),
-        signatory_name: targetRow.signatory_name,
-        signatory_title: targetRow.signatory_title,
-        created_at: Number(targetRow.created_at),
-        signatoryName: targetRow.signatory_name,
-        signatoryTitle: targetRow.signatory_title,
-        createdAt: Number(targetRow.created_at),
-        uploadedBy: targetRow.uploaded_by,
-        active: true,
-        imageUrl,
-        previewDataUrl: dataUrl || imageUrl,
-      },
-    });
+      const { dataUrl } = getSignatureDataUrlForVersion(store, Number(targetRow.version));
+      const imageUrl = `/api/admin/signatures/${encodeURIComponent(targetRow.id)}/image`;
+      return res.status(200).json({
+        ok: true,
+        activeSignature: {
+          id: targetRow.id,
+          version: Number(targetRow.version),
+          signatory_name: targetRow.signatory_name,
+          signatory_title: targetRow.signatory_title,
+          created_at: Number(targetRow.created_at),
+          signatoryName: targetRow.signatory_name,
+          signatoryTitle: targetRow.signatory_title,
+          createdAt: Number(targetRow.created_at),
+          uploadedBy: targetRow.uploaded_by,
+          active: true,
+          imageUrl,
+          previewDataUrl: dataUrl || imageUrl,
+        },
+      });
+    } catch (err: any) {
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        `Failed to restore signature version: ${err?.message || 'database write error'}`,
+        'DB_WRITE_FAILED',
+        500
+      );
+    }
   });
 
   // 5. DELETE /api/admin/signatures/active — Admin only: remove active signature (keeps version history in D1/R2)
   app.delete('/api/admin/signatures/active', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     if (!hasAdminPermission(store, user, 'certificates.issue')) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required.',
+        'PERMISSION_DENIED',
+        403
+      );
     }
 
-    for (const s of store.certificateSignatures) {
-      s.active = 0;
-    }
-    saveD1Store(store);
-    return res.status(200).json({ ok: true, hasActiveSignature: false });
-  });
-
-  // 5b. DELETE /api/admin/signatures/:id — Admin only: block deleting signature used by issued certificate; otherwise deactivate and re-activate previous version
-  app.delete('/api/admin/signatures/:id', async (req: Request, res: Response) => {
-    const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
-    const store = loadD1Store() as any;
-    ensureCertificateStoreArrays(store);
-    if (!hasAdminPermission(store, user, 'certificates.issue')) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
-    }
-
-    const targetId = decodeURIComponent(String(req.params.id || '')).trim();
-    if (targetId === 'active') {
+    try {
       for (const s of store.certificateSignatures) {
         s.active = 0;
       }
       saveD1Store(store);
       return res.status(200).json({ ok: true, hasActiveSignature: false });
+    } catch (err: any) {
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        `Failed to remove active signature: ${err?.message || 'database write error'}`,
+        'DB_WRITE_FAILED',
+        500
+      );
+    }
+  });
+
+  // 5b. DELETE /api/admin/signatures/:id — Admin only: block deleting signature used by issued certificate; otherwise deactivate and re-activate previous version
+  app.delete('/api/admin/signatures/:id', async (req: Request, res: Response) => {
+    const user = await verifyFirebaseJwtZeroFirestore(req);
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
+    const store = loadD1Store() as any;
+    ensureCertificateStoreArrays(store);
+    if (!hasAdminPermission(store, user, 'certificates.issue')) {
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required.',
+        'PERMISSION_DENIED',
+        403
+      );
+    }
+
+    const targetId = decodeURIComponent(String(req.params.id || '')).trim();
+    if (targetId === 'active') {
+      try {
+        for (const s of store.certificateSignatures) {
+          s.active = 0;
+        }
+        saveD1Store(store);
+        return res.status(200).json({ ok: true, hasActiveSignature: false });
+      } catch (err: any) {
+        return expressSignatureStageError(
+          res,
+          'db_failed',
+          `Failed to deactivate active signature: ${err?.message || 'database write error'}`,
+          'DB_WRITE_FAILED',
+          500
+        );
+      }
     }
 
     const sigRow = store.certificateSignatures.find(
       (s: any) => s.id === targetId || String(s.version) === targetId
     );
     if (!sigRow) {
-      return res.status(404).json({ error: 'Signature not found.', code: 'NOT_FOUND' });
+      return expressSignatureStageError(res, 'db_failed', 'Signature not found.', 'NOT_FOUND', 404);
     }
 
     const usedCount = store.certificates.filter(
       (c: any) => Number(c.signature_version) === Number(sigRow.version)
     ).length;
     if (usedCount > 0) {
-      return res.status(409).json({
-        error: `Cannot delete signature v${sigRow.version} because it is already used by ${usedCount} issued certificate(s).`,
-        code: 'SIGNATURE_IN_USE',
-      });
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        `Cannot delete signature v${sigRow.version} because it is already used by ${usedCount} issued certificate(s).`,
+        'SIGNATURE_IN_USE',
+        409
+      );
     }
 
-    const wasActive = Boolean(sigRow.active);
-    sigRow.active = 0;
+    try {
+      const wasActive = Boolean(sigRow.active);
+      sigRow.active = 0;
 
-    let reactivatedSignature: any = null;
-    if (wasActive) {
-      const remaining = [...store.certificateSignatures]
-        .filter((s: any) => s.id !== sigRow.id)
-        .sort((a: any, b: any) => Number(b.version || 0) - Number(a.version || 0));
-      const prevRow = remaining[0];
-      if (prevRow) {
-        prevRow.active = 1;
-        const { dataUrl } = getSignatureDataUrlForVersion(store, Number(prevRow.version));
-        const imageUrl = `/api/admin/signatures/${encodeURIComponent(prevRow.id)}/image`;
-        reactivatedSignature = {
-          id: prevRow.id,
-          version: Number(prevRow.version),
-          signatory_name: prevRow.signatory_name,
-          signatory_title: prevRow.signatory_title,
-          created_at: Number(prevRow.created_at),
-          signatoryName: prevRow.signatory_name,
-          signatoryTitle: prevRow.signatory_title,
-          createdAt: Number(prevRow.created_at),
-          active: true,
-          imageUrl,
-          previewDataUrl: dataUrl || imageUrl,
-        };
+      let reactivatedSignature: any = null;
+      if (wasActive) {
+        const remaining = [...store.certificateSignatures]
+          .filter((s: any) => s.id !== sigRow.id)
+          .sort((a: any, b: any) => Number(b.version || 0) - Number(a.version || 0));
+        const prevRow = remaining[0];
+        if (prevRow) {
+          prevRow.active = 1;
+          const { dataUrl } = getSignatureDataUrlForVersion(store, Number(prevRow.version));
+          const imageUrl = `/api/admin/signatures/${encodeURIComponent(prevRow.id)}/image`;
+          reactivatedSignature = {
+            id: prevRow.id,
+            version: Number(prevRow.version),
+            signatory_name: prevRow.signatory_name,
+            signatory_title: prevRow.signatory_title,
+            created_at: Number(prevRow.created_at),
+            signatoryName: prevRow.signatory_name,
+            signatoryTitle: prevRow.signatory_title,
+            createdAt: Number(prevRow.created_at),
+            active: true,
+            imageUrl,
+            previewDataUrl: dataUrl || imageUrl,
+          };
+        }
       }
-    }
 
-    saveD1Store(store);
-    return res.status(200).json({
-      ok: true,
-      deactivatedId: sigRow.id,
-      deactivatedVersion: Number(sigRow.version),
-      activeSignature: reactivatedSignature,
-      hasActiveSignature: Boolean(reactivatedSignature),
-    });
+      saveD1Store(store);
+      return res.status(200).json({
+        ok: true,
+        deactivatedId: sigRow.id,
+        deactivatedVersion: Number(sigRow.version),
+        activeSignature: reactivatedSignature,
+        hasActiveSignature: Boolean(reactivatedSignature),
+      });
+    } catch (err: any) {
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        `Failed to deactivate signature: ${err?.message || 'database write error'}`,
+        'DB_WRITE_FAILED',
+        500
+      );
+    }
   });
 
   // 6. POST /api/tests/:id/finalise — Finalise Grand Line mock results & issue 1st-position certificate(s)
@@ -11049,79 +11328,108 @@ ${postSitemaps}
   // 12. POST /api/admin/certificates/:id/regenerate — Admin only: regenerate single certificate with current active signature & theme
   app.post('/api/admin/certificates/:id/regenerate', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     const certId = decodeURIComponent(String(req.params.id || '')).trim();
     if (!hasAdminPermission(store, user, 'certificates.issue', { targetId: certId })) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required to regenerate certificates.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required to regenerate certificates.',
+        'PERMISSION_DENIED',
+        403
+      );
     }
 
     const { signatureRow: activeSig } = getActiveSignatureRecord(store);
     if (!activeSig) {
-      return res.status(400).json({
-        error: 'No active certificate signature found. Please upload or activate a signature first.',
-        code: 'NO_ACTIVE_SIGNATURE',
-      });
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        'No active certificate signature found. Please upload or activate a signature first.',
+        'NO_ACTIVE_SIGNATURE',
+        400
+      );
     }
 
     const cert = store.certificates.find((c: any) => c.id === certId || c.serial === certId);
-    if (!cert) return res.status(404).json({ error: 'Certificate not found.', code: 'NOT_FOUND' });
+    if (!cert) {
+      return expressSignatureStageError(res, 'db_failed', 'Certificate not found.', 'NOT_FOUND', 404);
+    }
     if (cert.status === 'revoked') {
-      return res.status(400).json({
-        error: 'Cannot regenerate a revoked certificate.',
-        code: 'CERTIFICATE_REVOKED',
-      });
+      return expressSignatureStageError(
+        res,
+        'bad_type',
+        'Cannot regenerate a revoked certificate.',
+        'CERTIFICATE_REVOKED',
+        400
+      );
     }
 
-    cert.signature_version = Number(activeSig.version);
+    try {
+      cert.signature_version = Number(activeSig.version);
 
-    const test = store.captainTests.find((t: any) => t.id === cert.grand_line_id);
-    const preferredTheme =
-      req.body?.themeId !== undefined
-        ? req.body.themeId
-        : test?.certificateThemeId ?? test?.certificate_theme_id ?? cert.theme_id;
-    const resolvedTheme = resolveCertificateTheme(cert.grand_line_id, preferredTheme);
-    cert.theme_id = preferredTheme && preferredTheme !== 'auto' ? preferredTheme : resolvedTheme.id;
+      const test = store.captainTests.find((t: any) => t.id === cert.grand_line_id);
+      const preferredTheme =
+        req.body?.themeId !== undefined
+          ? req.body.themeId
+          : test?.certificateThemeId ?? test?.certificate_theme_id ?? cert.theme_id;
+      const resolvedTheme = resolveCertificateTheme(cert.grand_line_id, preferredTheme);
+      cert.theme_id = preferredTheme && preferredTheme !== 'auto' ? preferredTheme : resolvedTheme.id;
 
-    await renderAndPersistCertificateRow(store, cert);
-    saveD1Store(store);
+      await renderAndPersistCertificateRow(store, cert);
+      saveD1Store(store);
 
-    return res.status(200).json({
-      ok: true,
-      certificate: {
-        id: cert.id,
-        serial: cert.serial,
-        signatureVersion: cert.signature_version,
-        themeId: cert.theme_id,
-      },
-    });
+      return res.status(200).json({
+        ok: true,
+        certificate: {
+          id: cert.id,
+          serial: cert.serial,
+          signatureVersion: cert.signature_version,
+          themeId: cert.theme_id,
+        },
+      });
+    } catch (err: any) {
+      return expressSignatureStageError(
+        res,
+        'put_failed',
+        `Failed to regenerate certificate ${cert.serial}: ${err?.message || 'storage error'}`,
+        'CERT_REGEN_FAILED',
+        500
+      );
+    }
   });
 
   // 13. POST /api/admin/certificates/regenerate-all — Admin only: regenerate all active certificates needing the current active signature in small batches
   app.post('/api/admin/certificates/regenerate-all', async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
-    if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
+    if (!user) {
+      return expressSignatureStageError(res, 'auth', 'Authentication required.', 'UNAUTHENTICATED', 401);
+    }
     const store = loadD1Store() as any;
     ensureCertificateStoreArrays(store);
     if (!hasAdminPermission(store, user, 'certificates.issue')) {
-      return res.status(403).json({
-        error: 'Permission denied: certificates.issue is required to regenerate certificates.',
-        code: 'PERMISSION_DENIED',
-        permission: 'certificates.issue',
-      });
+      return expressSignatureStageError(
+        res,
+        'auth',
+        'Permission denied: certificates.issue is required to regenerate certificates.',
+        'PERMISSION_DENIED',
+        403
+      );
     }
 
     const { signatureRow: activeSig } = getActiveSignatureRecord(store);
     if (!activeSig) {
-      return res.status(400).json({
-        error: 'No active certificate signature found. Please upload or activate a signature first.',
-        code: 'NO_ACTIVE_SIGNATURE',
-      });
+      return expressSignatureStageError(
+        res,
+        'db_failed',
+        'No active certificate signature found. Please upload or activate a signature first.',
+        'NO_ACTIVE_SIGNATURE',
+        400
+      );
     }
 
     const activeVersion = Number(activeSig.version);
@@ -11161,7 +11469,7 @@ ${postSitemaps}
 
     let regenerated = 0;
     let failed = 0;
-    const errors: Array<{ id: string; serial: string; error: string }> = [];
+    const errors: Array<{ id: string; serial: string; stage: string; error: string }> = [];
     let lastId: string | null = null;
 
     for (const cert of batch) {
@@ -11174,9 +11482,11 @@ ${postSitemaps}
         regenerated += 1;
       } catch (err: any) {
         failed += 1;
+        console.error(`[ExpressAdminSignature] regenerate-all failed for ${cert.serial}:`, err);
         errors.push({
           id: cert.id,
           serial: cert.serial,
+          stage: 'put_failed',
           error: err?.message || 'Failed to regenerate certificate',
         });
       }

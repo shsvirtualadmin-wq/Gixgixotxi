@@ -18,9 +18,78 @@ import {
   restoreAdminSignatureVersion,
   removeActiveAdminSignature,
   regenerateAllCertificates,
+  formatAdminSignatureError,
+  ADMIN_CERT_TIMEOUT_MS,
   type AdminSignatureRecord,
 } from '../../services/certificateService';
+import { showApiToast } from '../../lib/api';
 import { CertificateRenderer } from './CertificateRenderer';
+
+const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024; // 2 MB
+const ALLOWED_SIGNATURE_MIMES = new Set(['image/png', 'image/svg+xml', 'image/webp']);
+const ALLOWED_SIGNATURE_EXT_RE = /\.(png|svg|webp)$/i;
+
+function isAllowedSignatureFile(file: File): boolean {
+  const mime = String(file.type || '').toLowerCase().trim();
+  if (mime && ALLOWED_SIGNATURE_MIMES.has(mime)) return true;
+  return ALLOWED_SIGNATURE_EXT_RE.test(String(file.name || '').trim());
+}
+
+function isSvgFileOrDataUrl(fileOrDataUrl: File | string): boolean {
+  if (typeof fileOrDataUrl === 'string') {
+    return /^data:image\/svg\+xml/i.test(fileOrDataUrl);
+  }
+  const mime = String(fileOrDataUrl.type || '').toLowerCase().trim();
+  return mime === 'image/svg+xml' || /\.svg$/i.test(String(fileOrDataUrl.name || '').trim());
+}
+
+function validateSafeSvgText(svgText: string): { ok: true } | { ok: false; detail: string } {
+  const trimmed = String(svgText || '').trim();
+  if (!trimmed || !/<svg[\s>]/i.test(trimmed)) {
+    return { ok: false, detail: 'SVG file does not contain a valid <svg> root element.' };
+  }
+  if (
+    /<script\b/i.test(trimmed) ||
+    /<foreignObject\b/i.test(trimmed) ||
+    /<iframe\b/i.test(trimmed) ||
+    /<object\b/i.test(trimmed) ||
+    /<embed\b/i.test(trimmed) ||
+    /\bon[a-z]+\s*=/i.test(trimmed) ||
+    /javascript\s*:/i.test(trimmed)
+  ) {
+    return {
+      ok: false,
+      detail: 'SVG contains disallowed scripting or embedded content. Please upload a clean vector SVG.',
+    };
+  }
+  return { ok: true };
+}
+
+function encodeUtf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const err: any = new Error(
+        `[timeout] ${label} timed out after ${Math.round(timeoutMs / 1000)}s.`
+      );
+      err.stage = 'timeout';
+      err.detail = `${label} timed out after ${Math.round(timeoutMs / 1000)}s.`;
+      reject(err);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 
 export interface SignatureUploaderProps {
   initialActiveSignature?: AdminSignatureRecord | null;
@@ -32,42 +101,59 @@ export interface SignatureUploaderProps {
  * so the Admin gets an instant preview on both light and dark cards before saving to R2.
  */
 async function processSignatureFileClientSide(fileOrDataUrl: File | string): Promise<string> {
+  const isSvg = isSvgFileOrDataUrl(fileOrDataUrl);
+  let safeSvgFallbackDataUrl: string | null = null;
+
+  if (isSvg && typeof fileOrDataUrl !== 'string') {
+    const svgText = await fileOrDataUrl.text();
+    const check = validateSafeSvgText(svgText);
+    if (!check.ok) {
+      const err: any = new Error(`[bad_type] ${check.detail}`);
+      err.stage = 'bad_type';
+      err.detail = check.detail;
+      throw err;
+    }
+    safeSvgFallbackDataUrl = `data:image/svg+xml;base64,${encodeUtf8ToBase64(svgText)}`;
+  }
+
   const imgUrl =
-    typeof fileOrDataUrl === 'string'
+    safeSvgFallbackDataUrl ||
+    (typeof fileOrDataUrl === 'string'
       ? fileOrDataUrl
       : await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result || ''));
           reader.onerror = () => reject(new Error('Failed to read image file.'));
           reader.readAsDataURL(fileOrDataUrl);
-        });
+        }));
 
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const el = new Image();
-    el.crossOrigin = 'anonymous';
-    el.onload = () => resolve(el);
-    el.onerror = () => reject(new Error('Invalid or corrupted image file.'));
-    el.src = imgUrl;
-  });
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.crossOrigin = 'anonymous';
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Invalid or corrupted image file.'));
+      el.src = imgUrl;
+    });
 
-  const maxDim = 900;
-  let w = img.naturalWidth || img.width || 400;
-  let h = img.naturalHeight || img.height || 160;
-  if (w > maxDim || h > maxDim) {
-    const scale = Math.min(maxDim / w, maxDim / h);
-    w = Math.max(1, Math.round(w * scale));
-    h = Math.max(1, Math.round(h * scale));
-  }
+    const maxDim = 900;
+    let w = img.naturalWidth || img.width || 600;
+    let h = img.naturalHeight || img.height || 200;
+    if (w > maxDim || h > maxDim) {
+      const scale = Math.min(maxDim / w, maxDim / h);
+      w = Math.max(1, Math.round(w * scale));
+      h = Math.max(1, Math.round(h * scale));
+    }
 
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return imgUrl;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return safeSvgFallbackDataUrl || imgUrl;
 
-  ctx.drawImage(img, 0, 0, w, h);
-  const imgData = ctx.getImageData(0, 0, w, h);
-  const data = imgData.data;
+    ctx.drawImage(img, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
 
   // Detect whether image has a mostly opaque white/light background vs transparent/dark background
   let opaqueCount = 0;
@@ -159,8 +245,14 @@ async function processSignatureFileClientSide(fileOrDataUrl: File | string): Pro
   const outCtx = outCanvas.getContext('2d');
   if (!outCtx) return canvas.toDataURL('image/png');
 
-  outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-  return outCanvas.toDataURL('image/png');
+    outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+    return outCanvas.toDataURL('image/png');
+  } catch (canvasErr) {
+    if (safeSvgFallbackDataUrl) {
+      return safeSvgFallbackDataUrl;
+    }
+    throw canvasErr;
+  }
 }
 
 /**
@@ -257,7 +349,10 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
       }
       onSignatureChangedRef.current?.(res.activeSignature || null);
     } catch (err: any) {
-      const message = err?.message || 'Unable to load certificate signature settings.';
+      const message = formatAdminSignatureError(
+        err,
+        'Unable to load certificate signature settings.'
+      );
       setLoadError(message);
       setErrorMsg(message);
     } finally {
@@ -348,25 +443,38 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-    if (!allowed.includes(file.type)) {
-      setErrorMsg('Please upload a PNG, JPG, or WebP signature image.');
+    if (!isAllowedSignatureFile(file)) {
+      const msg = '[bad_type] Please upload a PNG, SVG, or WebP signature image.';
+      setErrorMsg(msg);
+      showApiToast(msg, 'error', { preserveMessage: true, durationMs: 6500 });
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMsg('Signature file exceeds the 2 MB maximum limit.');
+    if (file.size > MAX_SIGNATURE_BYTES) {
+      const mb = (file.size / (1024 * 1024)).toFixed(2);
+      const msg = `[too_large] Signature file (${mb} MB) exceeds the 2 MB maximum limit.`;
+      setErrorMsg(msg);
+      showApiToast(msg, 'error', { preserveMessage: true, durationMs: 6500 });
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
     try {
       const processedDataUrl = await processSignatureFileClientSide(file);
+      setInputMode('upload');
       setStagedDataUrl(processedDataUrl);
+      setSuccessMsg(
+        'Signature image loaded — preview it below and click Save Signature to save as a new version.'
+      );
+    } catch (err: any) {
+      const msg = formatAdminSignatureError(err, 'Could not process signature image.');
+      setErrorMsg(msg);
+      showApiToast(msg, 'error', { preserveMessage: true, durationMs: 6500 });
+    } finally {
       // Reset file input so selecting the same file again via "Replace" triggers onChange
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Could not process signature image.');
     }
   };
 
@@ -374,58 +482,89 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    if (!signatoryName.trim()) {
-      setErrorMsg('Please enter the Signatory name.');
+    const trimmedName = signatoryName.trim();
+    const trimmedTitle = signatoryTitle.trim();
+    if (!trimmedName) {
+      const msg = '[bad_type] Please enter the Signatory name.';
+      setErrorMsg(msg);
+      showApiToast(msg, 'error', { preserveMessage: true, durationMs: 5500 });
+      return;
+    }
+    if (!trimmedTitle) {
+      const msg = '[bad_type] Please enter the Signatory title.';
+      setErrorMsg(msg);
+      showApiToast(msg, 'error', { preserveMessage: true, durationMs: 5500 });
+      return;
+    }
+
+    const isNewImage =
+      Boolean(stagedDataUrl) &&
+      (!activeSignature || stagedDataUrl !== activeSignature.previewDataUrl);
+
+    if (!isNewImage && !activeSignature) {
+      const msg = '[bad_type] Please upload (PNG, SVG, WebP) or draw a signature image before saving.';
+      setErrorMsg(msg);
+      showApiToast(msg, 'error', { preserveMessage: true, durationMs: 5500 });
       return;
     }
 
     setSaving(true);
     try {
-      const isNewImage =
-        stagedDataUrl &&
-        (!activeSignature || stagedDataUrl !== activeSignature.previewDataUrl);
-
       if (isNewImage && stagedDataUrl) {
-        const res = await uploadAdminSignature({
-          imageBase64: stagedDataUrl,
-          signatoryName: signatoryName.trim(),
-          signatoryTitle: signatoryTitle.trim(),
-        });
+        const res = await withTimeout(
+          uploadAdminSignature({
+            imageBase64: stagedDataUrl,
+            signatoryName: trimmedName,
+            signatoryTitle: trimmedTitle,
+          }),
+          ADMIN_CERT_TIMEOUT_MS,
+          'Saving signature to Private R2'
+        );
         const nextSig: AdminSignatureRecord = {
           ...res.signature,
-          signatoryName: signatoryName.trim(),
-          signatoryTitle: signatoryTitle.trim(),
-          previewDataUrl: stagedDataUrl,
+          signatoryName: trimmedName,
+          signatoryTitle: trimmedTitle,
+          previewDataUrl: res.signature.previewDataUrl || stagedDataUrl,
         };
         setActiveSignature(nextSig);
+        setStagedDataUrl(nextSig.previewDataUrl || stagedDataUrl);
         onSignatureChanged?.(nextSig);
-        setSuccessMsg(
-          `Saved signature v${res.signature.version} to private R2 (white background removed & margins trimmed).`
-        );
+        const okMsg = `Saved signature v${res.signature.version} to private R2 (white background removed & margins trimmed).`;
+        setSuccessMsg(okMsg);
+        showApiToast(okMsg, 'success', { durationMs: 4500 });
       } else if (activeSignature) {
-        const res = await updateActiveSignatureMeta({
-          signatoryName: signatoryName.trim(),
-          signatoryTitle: signatoryTitle.trim(),
-        });
+        const res = await withTimeout(
+          updateActiveSignatureMeta({
+            signatoryName: trimmedName,
+            signatoryTitle: trimmedTitle,
+          }),
+          ADMIN_CERT_TIMEOUT_MS,
+          'Updating signatory details'
+        );
         const nextSig: AdminSignatureRecord = {
           ...activeSignature,
           ...res.signature,
-          signatoryName: signatoryName.trim(),
-          signatoryTitle: signatoryTitle.trim(),
+          signatoryName: trimmedName,
+          signatoryTitle: trimmedTitle,
           previewDataUrl: stagedDataUrl || activeSignature.previewDataUrl || null,
         };
         setActiveSignature(nextSig);
         onSignatureChanged?.(nextSig);
-        setSuccessMsg(`Updated signatory details on v${res.signature.version}.`);
-      } else {
-        setErrorMsg('Please upload or draw a signature image before saving.');
-        setSaving(false);
-        return;
+        const okMsg = `Updated signatory details on v${res.signature.version}.`;
+        setSuccessMsg(okMsg);
+        showApiToast(okMsg, 'success', { durationMs: 4000 });
       }
 
-      await loadSignatures();
+      // Refresh history in background without failing the already-completed save
+      loadSignatures().catch((refreshErr) => {
+        console.warn('[SignatureUploader] Post-save history refresh warning:', refreshErr);
+      });
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to save signature.');
+      const msg = formatAdminSignatureError(err, 'Failed to save signature.');
+      setErrorMsg(msg);
+      if (!err?.status) {
+        showApiToast(msg, 'error', { preserveMessage: true, durationMs: 7500 });
+      }
     } finally {
       setSaving(false);
     }
@@ -436,16 +575,27 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
     setSuccessMsg(null);
     setSaving(true);
     try {
-      await removeActiveAdminSignature();
+      await withTimeout(
+        removeActiveAdminSignature(),
+        ADMIN_CERT_TIMEOUT_MS,
+        'Removing active signature'
+      );
       setStagedDataUrl(null);
       setActiveSignature(null);
       onSignatureChanged?.(null);
-      setSuccessMsg(
-        'Active signature removed. New certificates will use a blank signature line until a signature is set or restored.'
-      );
-      await loadSignatures();
+      const okMsg =
+        'Active signature removed. New certificates will use a blank signature line until a signature is set or restored.';
+      setSuccessMsg(okMsg);
+      showApiToast(okMsg, 'success', { durationMs: 4500 });
+      loadSignatures().catch((refreshErr) => {
+        console.warn('[SignatureUploader] Post-remove history refresh warning:', refreshErr);
+      });
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to remove active signature.');
+      const msg = formatAdminSignatureError(err, 'Failed to remove active signature.');
+      setErrorMsg(msg);
+      if (!err?.status) {
+        showApiToast(msg, 'error', { preserveMessage: true, durationMs: 7500 });
+      }
     } finally {
       setSaving(false);
     }
@@ -456,11 +606,30 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
     setSuccessMsg(null);
     setSaving(true);
     try {
-      await restoreAdminSignatureVersion(version);
-      setSuccessMsg(`Restored signature v${version} as active.`);
-      await loadSignatures();
+      const res = await withTimeout(
+        restoreAdminSignatureVersion(version),
+        ADMIN_CERT_TIMEOUT_MS,
+        `Restoring signature v${version}`
+      );
+      if (res?.activeSignature) {
+        setActiveSignature(res.activeSignature);
+        setSignatoryName(res.activeSignature.signatoryName || signatoryName);
+        setSignatoryTitle(res.activeSignature.signatoryTitle || signatoryTitle);
+        setStagedDataUrl(res.activeSignature.previewDataUrl || null);
+        onSignatureChanged?.(res.activeSignature);
+      }
+      const okMsg = `Restored signature v${version} as active.`;
+      setSuccessMsg(okMsg);
+      showApiToast(okMsg, 'success', { durationMs: 4000 });
+      loadSignatures().catch((refreshErr) => {
+        console.warn('[SignatureUploader] Post-restore history refresh warning:', refreshErr);
+      });
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to restore signature version.');
+      const msg = formatAdminSignatureError(err, `Failed to restore signature v${version}.`);
+      setErrorMsg(msg);
+      if (!err?.status) {
+        showApiToast(msg, 'error', { preserveMessage: true, durationMs: 7500 });
+      }
     } finally {
       setSaving(false);
     }
@@ -471,21 +640,36 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
     setSuccessMsg(null);
     setRegeneratingAll(true);
     try {
-      const res = await regenerateAllCertificates();
+      const res = await withTimeout(
+        regenerateAllCertificates(),
+        ADMIN_CERT_TIMEOUT_MS * 2,
+        'Regenerating certificates'
+      );
       const count = res.regenerated ?? res.regeneratedCount ?? 0;
-      if (res.total === 0 && count === 0) {
-        setSuccessMsg(
-          `0 certificates needed regeneration (all active certificates already use signature v${res.signatureVersion || activeSignature?.version || 1}, or none have been issued yet).`
-        );
+      if (res.failed > 0 && count === 0) {
+        const firstErr = res.errors?.[0];
+        const stage = firstErr?.stage || 'put_failed';
+        const detail = firstErr?.error || `${res.failed} certificate(s) failed to regenerate.`;
+        const msg = `[${stage}] ${detail}`;
+        setErrorMsg(msg);
+        showApiToast(msg, 'error', { preserveMessage: true, durationMs: 7500 });
+      } else if (res.total === 0 && count === 0) {
+        const okMsg = `0 certificates needed regeneration (all active certificates already use signature v${res.signatureVersion || activeSignature?.version || 1}, or none have been issued yet).`;
+        setSuccessMsg(okMsg);
+        showApiToast(okMsg, 'info', { durationMs: 4500 });
       } else {
-        setSuccessMsg(
-          `Regenerated ${count} of ${res.total} certificate(s) with signature v${res.signatureVersion || activeSignature?.version || 1}${
-            res.failed ? ` (${res.failed} failed)` : ''
-          }.`
-        );
+        const okMsg = `Regenerated ${count} of ${res.total} certificate(s) with signature v${res.signatureVersion || activeSignature?.version || 1}${
+          res.failed ? ` (${res.failed} failed)` : ''
+        }.`;
+        setSuccessMsg(okMsg);
+        showApiToast(okMsg, res.failed ? 'info' : 'success', { durationMs: 5000 });
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Failed to regenerate certificates.');
+      const msg = formatAdminSignatureError(err, 'Failed to regenerate certificates.');
+      setErrorMsg(msg);
+      if (!err?.status) {
+        showApiToast(msg, 'error', { preserveMessage: true, durationMs: 7500 });
+      }
     } finally {
       setRegeneratingAll(false);
     }
@@ -585,15 +769,17 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
             </button>
           </div>
 
+          {/* Always-mounted hidden file input so "Replace" works in both Upload and Draw modes */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/svg+xml,image/webp"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+
           {inputMode === 'upload' ? (
             <div className="space-y-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handleFileChange}
-                className="hidden"
-              />
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -601,7 +787,7 @@ export const SignatureUploader: React.FC<SignatureUploaderProps> = ({
               >
                 <Upload size={22} className="text-[var(--accent)]" />
                 <span className="text-xs font-bold text-[var(--text)]">
-                  Tap to upload signature image (PNG, JPG, WebP · max 2 MB)
+                  Tap to upload signature image (PNG, SVG, WebP · max 2 MB)
                 </span>
                 <span className="font-mono text-[10px] text-[var(--text-muted)]">
                   AUTO WHITE-BG REMOVAL &amp; MARGIN TRIM ENABLED

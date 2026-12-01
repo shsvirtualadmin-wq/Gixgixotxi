@@ -215,6 +215,13 @@ export async function requireAdmin(params: {
 }> {
   const verification = await verifyCallerClaimsStrict(params);
   if (!verification.ok) {
+    console.error('[AdminRoleGate] Auth rejected:', {
+      url: params.request?.url,
+      stage: 'auth',
+      code: verification.code,
+      status: verification.status,
+      detail: verification.error,
+    });
     return {
       ok: false,
       caller: null,
@@ -222,6 +229,8 @@ export async function requireAdmin(params: {
         {
           ok: false,
           success: false,
+          stage: 'auth',
+          detail: verification.error,
           error: verification.error,
           message: verification.error,
           code: verification.code,
@@ -242,6 +251,14 @@ export async function requireAdmin(params: {
       ? 'Forbidden: email address is not verified (reason: email_not_verified).'
       : 'Forbidden: admin or superAdmin role required to access /api/admin/* (reason: role_not_found).';
 
+  console.error('[AdminRoleGate] Admin role denied:', {
+    url: params.request?.url,
+    stage: 'auth',
+    code: 'FORBIDDEN',
+    reason,
+    detail: errorMsg,
+  });
+
   return {
     ok: false,
     caller,
@@ -250,6 +267,8 @@ export async function requireAdmin(params: {
       {
         ok: false,
         success: false,
+        stage: 'auth',
+        detail: errorMsg,
         error: errorMsg,
         message: errorMsg,
         code: 'FORBIDDEN',

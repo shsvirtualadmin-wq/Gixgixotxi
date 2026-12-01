@@ -944,6 +944,126 @@ export default {
         );
       }
 
+      function isWebpMagicBytes(bytes) {
+        return (
+          bytes &&
+          bytes.length >= 12 &&
+          bytes[0] === 0x52 &&
+          bytes[1] === 0x49 &&
+          bytes[2] === 0x46 &&
+          bytes[3] === 0x46 &&
+          bytes[8] === 0x57 &&
+          bytes[9] === 0x45 &&
+          bytes[10] === 0x42 &&
+          bytes[11] === 0x50
+        );
+      }
+
+      function validateSafeSvgBytes(bytes) {
+        if (!bytes || bytes.length < 10) {
+          return { valid: false, reason: 'SVG payload is empty or too short.' };
+        }
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+        } catch {
+          return { valid: false, reason: 'SVG payload could not be decoded as UTF-8.' };
+        }
+        const trimmed = text.replace(/^\uFEFF/, '').trim();
+        if (!/^<(?:!doctype\s+svg|\?xml[^>]*\?>\s*)?<svg[\s>]/i.test(trimmed) && !/<svg[\s>]/i.test(trimmed.slice(0, 512))) {
+          return { valid: false, reason: 'Invalid SVG markup: missing <svg> root element.' };
+        }
+        if (
+          /<script[\s>]/i.test(trimmed) ||
+          /<foreignObject[\s>]/i.test(trimmed) ||
+          /<iframe[\s>]/i.test(trimmed) ||
+          /<object[\s>]/i.test(trimmed) ||
+          /<embed[\s>]/i.test(trimmed) ||
+          /\bon[a-z]+\s*=/i.test(trimmed) ||
+          /javascript\s*:/i.test(trimmed) ||
+          /vbscript\s*:/i.test(trimmed) ||
+          /data\s*:\s*text\/html/i.test(trimmed)
+        ) {
+          return {
+            valid: false,
+            reason: 'SVG contains disallowed executable markup (scripts, event handlers, or foreignObject).',
+          };
+        }
+        return { valid: true, reason: '' };
+      }
+
+      function detectSignatureFormat(bytes, declaredMime) {
+        if (isPngMagicBytes(bytes)) {
+          return { mime: 'image/png', ext: 'png' };
+        }
+        if (isWebpMagicBytes(bytes)) {
+          return { mime: 'image/webp', ext: 'webp' };
+        }
+        const mimeLower = String(declaredMime || '').toLowerCase();
+        const svgCheck = validateSafeSvgBytes(bytes);
+        if (svgCheck.valid) {
+          return { mime: 'image/svg+xml', ext: 'svg' };
+        }
+        if (mimeLower === 'image/svg+xml') {
+          return { error: svgCheck.reason || 'Invalid or unsafe SVG signature file.' };
+        }
+        return {
+          error:
+            'Unsupported signature file format. Only PNG, SVG, and WebP images are allowed (max 2 MB).',
+        };
+      }
+
+      function inferSignatureMimeFromKey(r2Key, fallbackMime) {
+        const lower = String(r2Key || '').toLowerCase();
+        if (lower.endsWith('.svg')) return 'image/svg+xml';
+        if (lower.endsWith('.webp')) return 'image/webp';
+        if (lower.endsWith('.png')) return 'image/png';
+        return fallbackMime || 'image/png';
+      }
+
+      function signatureStageError(stage, detail, code, status) {
+        console.error('[CloudflareWorker:AdminSignature]', {
+          path,
+          method,
+          stage,
+          code,
+          status,
+          detail,
+        });
+        return jsonResponse(
+          request,
+          env,
+          {
+            ok: false,
+            stage,
+            detail,
+            code,
+            error: detail,
+          },
+          status
+        );
+      }
+
+      async function putR2WithTimeout(r2Bucket, key, data, options, timeoutMs = 25000) {
+        let timerId = null;
+        try {
+          return await Promise.race([
+            r2Bucket.put(key, data, options),
+            new Promise((_, reject) => {
+              timerId = setTimeout(() => {
+                const err = new Error(`Private R2 write timed out after ${Math.round(timeoutMs / 1000)}s (${key}).`);
+                err.stage = 'timeout';
+                err.code = 'R2_PUT_TIMEOUT';
+                err.status = 504;
+                reject(err);
+              }, timeoutMs);
+            }),
+          ]);
+        } finally {
+          if (timerId !== null) clearTimeout(timerId);
+        }
+      }
+
       async function loadSignatureDataUrlFromR2(r2Bucket, r2Key) {
         if (!r2Bucket || !r2Key) return null;
         try {
@@ -952,7 +1072,8 @@ export default {
           const ab = await obj.arrayBuffer();
           const bytes = new Uint8Array(ab);
           if (bytes.byteLength === 0) return null;
-          return `data:image/png;base64,${uint8ArrayToBase64(bytes)}`;
+          const mime = inferSignatureMimeFromKey(r2Key, obj.httpMetadata?.contentType);
+          return `data:${mime};base64,${uint8ArrayToBase64(bytes)}`;
         } catch {
           return null;
         }
@@ -1339,8 +1460,14 @@ export default {
       }
 
       async function renderAndStoreWorkerCertificate(env, certRow, sigRow) {
-        if (!env.R2_BUCKET) {
-          throw new Error('R2_BUCKET binding is not configured on this Worker.');
+        if (!env.R2_BUCKET || typeof env.R2_BUCKET.put !== 'function') {
+          const err = new Error(
+            'Private R2 binding (env.R2_BUCKET) is missing. Declare [[r2_buckets]] binding = "R2_BUCKET" (bucket_name = "boardly-commons-r2") in root wrangler.toml.'
+          );
+          err.stage = 'missing_binding';
+          err.code = 'R2_NOT_CONFIGURED';
+          err.status = 500;
+          throw err;
         }
         const pdfBytes = buildWorkerCertificatePdfBytes(certRow, sigRow);
         const pngBytes = buildWorkerCertificatePngBytes(certRow, sigRow);
@@ -1348,18 +1475,27 @@ export default {
         const pdfKey = certRow.pdf_r2_key || `certificates/${certRow.grand_line_id}/${certRow.serial}.pdf`;
         const pngKey = certRow.png_r2_key || `certificates/${certRow.grand_line_id}/${certRow.serial}.png`;
 
-        await env.R2_BUCKET.put(pdfKey, pdfBytes, {
-          httpMetadata: {
-            contentType: 'application/pdf',
-            cacheControl: 'private, no-store',
-          },
-        });
-        await env.R2_BUCKET.put(pngKey, pngBytes, {
-          httpMetadata: {
-            contentType: 'image/png',
-            cacheControl: 'private, no-store',
-          },
-        });
+        try {
+          await putR2WithTimeout(env.R2_BUCKET, pdfKey, pdfBytes, {
+            httpMetadata: {
+              contentType: 'application/pdf',
+              cacheControl: 'private, no-store',
+            },
+          });
+          await putR2WithTimeout(env.R2_BUCKET, pngKey, pngBytes, {
+            httpMetadata: {
+              contentType: 'image/png',
+              cacheControl: 'private, no-store',
+            },
+          });
+        } catch (r2Err) {
+          if (!r2Err.stage) {
+            r2Err.stage = 'put_failed';
+            r2Err.code = r2Err.code || 'R2_PUT_FAILED';
+            r2Err.status = r2Err.status || 500;
+          }
+          throw r2Err;
+        }
         return { pdfKey, pngKey, pdfBytes, pngBytes };
       }
 
@@ -1421,18 +1557,74 @@ export default {
           );
         }
       } else if (path === '/api/admin' || path.startsWith('/api/admin/')) {
-        const user = await authenticateRequest(request, env, true);
-        if (!user || user.isGuest) {
-          return errorResponse(request, env, 'Authentication required.', 'UNAUTHENTICATED', 401);
-        }
-        if (!user.isAdminOrAbove) {
-          const reason = 'role_not_found';
+        let user;
+        try {
+          user = await authenticateRequest(request, env, true);
+        } catch (authErr) {
+          const authStatus = authErr?.status === 403 ? 403 : 401;
+          const authCode = authErr?.code || (authStatus === 403 ? 'FORBIDDEN' : 'UNAUTHENTICATED');
+          const detail = authErr?.message || 'Authentication required.';
+          console.error('[CloudflareWorker:AdminGate] Auth failed:', {
+            path,
+            stage: 'auth',
+            status: authStatus,
+            code: authCode,
+            detail,
+          });
           return jsonResponse(
             request,
             env,
             {
               ok: false,
-              error: `Forbidden: admin or superAdmin role required (reason: ${reason}).`,
+              stage: 'auth',
+              detail,
+              error: detail,
+              code: authCode,
+            },
+            authStatus
+          );
+        }
+        if (!user || user.isGuest) {
+          const detail = 'Authentication required.';
+          console.error('[CloudflareWorker:AdminGate] Guest/unauthenticated rejected:', {
+            path,
+            stage: 'auth',
+            status: 401,
+            code: 'UNAUTHENTICATED',
+            detail,
+          });
+          return jsonResponse(
+            request,
+            env,
+            {
+              ok: false,
+              stage: 'auth',
+              detail,
+              error: detail,
+              code: 'UNAUTHENTICATED',
+            },
+            401
+          );
+        }
+        if (!user.isAdminOrAbove) {
+          const reason = 'role_not_found';
+          const detail = `Forbidden: admin or superAdmin role required (reason: ${reason}).`;
+          console.error('[CloudflareWorker:AdminGate] Admin role denied:', {
+            path,
+            stage: 'auth',
+            status: 403,
+            code: 'FORBIDDEN',
+            reason,
+            detail,
+          });
+          return jsonResponse(
+            request,
+            env,
+            {
+              ok: false,
+              stage: 'auth',
+              detail,
+              error: detail,
               code: 'FORBIDDEN',
               reason,
             },
@@ -4409,21 +4601,64 @@ export default {
 
       // Admin Signatures & Admin Certificates (Superadmin / Admin Only)
       if (path.startsWith('/api/admin/signatures') || path.startsWith('/api/admin/certificates')) {
-        const user = await authenticateRequest(request, env, true);
-        requireRole(user, ['admin', 'superadmin']);
-        await ensureCertificateD1Tables(db);
+        let user;
+        try {
+          user = await authenticateRequest(request, env, true);
+          requireRole(user, ['admin', 'superadmin']);
+        } catch (authErr) {
+          const authStatus = authErr?.status === 403 ? 403 : 401;
+          const authCode = authErr?.code || (authStatus === 403 ? 'FORBIDDEN' : 'UNAUTHENTICATED');
+          return signatureStageError(
+            'auth',
+            authErr?.message || 'Admin authentication failed.',
+            authCode,
+            authStatus
+          );
+        }
+
+        if (!db || typeof db.prepare !== 'function') {
+          return signatureStageError(
+            'missing_binding',
+            'D1 database binding (env.DB) is missing.',
+            'D1_NOT_CONFIGURED',
+            500
+          );
+        }
+
+        try {
+          await ensureCertificateD1Tables(db);
+        } catch (schemaErr) {
+          return signatureStageError(
+            'db_failed',
+            `Failed to verify certificate tables in D1: ${schemaErr?.message || 'unknown error'}`,
+            'D1_SCHEMA_FAILED',
+            500
+          );
+        }
 
         // 1. POST /api/admin/signatures (super admin / admin only)
         if (path === '/api/admin/signatures' && method === 'POST') {
           const MAX_SIG_BYTES = 2 * 1024 * 1024; // 2 MB
+          const ALLOWED_MIMES = new Set(['image/png', 'image/svg+xml', 'image/webp']);
           const contentType = String(request.headers.get('content-type') || '').toLowerCase();
 
-          let pngBytes = null;
+          let fileBytes = null;
+          let declaredMime = '';
           let signatoryName = '';
           let signatoryTitle = '';
 
           if (contentType.includes('multipart/form-data')) {
-            const formData = await request.formData();
+            let formData;
+            try {
+              formData = await request.formData();
+            } catch (formErr) {
+              return signatureStageError(
+                'bad_type',
+                `Failed to parse multipart form upload: ${formErr?.message || 'malformed body'}`,
+                'INVALID_FORM_DATA',
+                400
+              );
+            }
             signatoryName = String(
               formData.get('signatory_name') || formData.get('signatoryName') || ''
             )
@@ -4437,36 +4672,59 @@ export default {
 
             const imageField = formData.get('image') || formData.get('imageBase64') || formData.get('file');
             if (!imageField) {
-              return errorResponse(
-                request,
-                env,
-                'Signature image is required.',
+              return signatureStageError(
+                'bad_type',
+                'Signature image is required (PNG, SVG, or WebP, max 2 MB).',
                 'MISSING_SIGNATURE_IMAGE',
                 400
               );
             }
             if (typeof imageField === 'string') {
-              const dataUriMatch = /^data:image\/png;base64,(.+)$/i.exec(imageField.trim());
-              const b64 = dataUriMatch ? dataUriMatch[1] : imageField.trim();
+              const dataUriMatch = /^data:([^;]+);base64,(.+)$/i.exec(imageField.trim());
+              if (dataUriMatch) {
+                declaredMime = dataUriMatch[1].toLowerCase();
+                if (!ALLOWED_MIMES.has(declaredMime)) {
+                  return signatureStageError(
+                    'bad_type',
+                    `Unsupported file type "${declaredMime}". Only PNG, SVG, and WebP images are allowed.`,
+                    'INVALID_SIGNATURE_FORMAT',
+                    400
+                  );
+                }
+              }
+              const b64 = dataUriMatch ? dataUriMatch[2] : imageField.trim();
               try {
-                pngBytes = base64ToUint8Array(b64);
+                fileBytes = base64ToUint8Array(b64);
               } catch {
-                return errorResponse(
-                  request,
-                  env,
+                return signatureStageError(
+                  'bad_type',
                   'Invalid base64 signature image data.',
                   'INVALID_SIGNATURE_FORMAT',
                   400
                 );
               }
             } else if (typeof imageField.arrayBuffer === 'function') {
+              declaredMime = String(imageField.type || '').toLowerCase();
+              if (declaredMime && !ALLOWED_MIMES.has(declaredMime)) {
+                return signatureStageError(
+                  'bad_type',
+                  `Unsupported file type "${declaredMime}". Only PNG, SVG, and WebP images are allowed.`,
+                  'INVALID_SIGNATURE_FORMAT',
+                  400
+                );
+              }
               const ab = await imageField.arrayBuffer();
-              pngBytes = new Uint8Array(ab);
+              fileBytes = new Uint8Array(ab);
             }
           } else {
             const body = await request.json().catch(() => null);
             if (!body || typeof body !== 'object') {
-              return errorResponse(request, env, 'Invalid JSON request body.', 'INVALID_JSON', 400);
+              return signatureStageError(
+                'bad_type',
+                'Invalid JSON request body.',
+                'INVALID_JSON',
+                400
+              );
             }
             const rawImage = String(body.imageBase64 || body.image || body.dataUrl || '').trim();
             signatoryName = String(body.signatoryName ?? body.signatory_name ?? '')
@@ -4477,10 +4735,9 @@ export default {
               .slice(0, 140);
 
             if (!rawImage) {
-              return errorResponse(
-                request,
-                env,
-                'Signature image is required (PNG format, max 2 MB).',
+              return signatureStageError(
+                'bad_type',
+                'Signature image is required (PNG, SVG, or WebP, max 2 MB).',
                 'MISSING_SIGNATURE_IMAGE',
                 400
               );
@@ -4490,20 +4747,18 @@ export default {
             if (rawImage.startsWith('data:')) {
               const match = /^data:([^;]+);base64,(.+)$/i.exec(rawImage);
               if (!match) {
-                return errorResponse(
-                  request,
-                  env,
+                return signatureStageError(
+                  'bad_type',
                   'Malformed data URL for signature image.',
                   'INVALID_SIGNATURE_FORMAT',
                   400
                 );
               }
-              const mime = match[1].toLowerCase();
-              if (mime !== 'image/png') {
-                return errorResponse(
-                  request,
-                  env,
-                  'Signature image must be a PNG file (image/png).',
+              declaredMime = match[1].toLowerCase();
+              if (!ALLOWED_MIMES.has(declaredMime)) {
+                return signatureStageError(
+                  'bad_type',
+                  `Unsupported file type "${declaredMime}". Only PNG, SVG, and WebP images are allowed.`,
                   'INVALID_SIGNATURE_FORMAT',
                   400
                 );
@@ -4512,11 +4767,10 @@ export default {
             }
 
             try {
-              pngBytes = base64ToUint8Array(b64);
+              fileBytes = base64ToUint8Array(b64);
             } catch {
-              return errorResponse(
-                request,
-                env,
+              return signatureStageError(
+                'bad_type',
                 'Invalid base64 encoding for signature image.',
                 'INVALID_SIGNATURE_FORMAT',
                 400
@@ -4525,80 +4779,98 @@ export default {
           }
 
           if (!signatoryName) {
-            return errorResponse(
-              request,
-              env,
+            return signatureStageError(
+              'bad_type',
               'Signatory name is required.',
               'MISSING_SIGNATORY_NAME',
               400
             );
           }
           if (!signatoryTitle) {
-            return errorResponse(
-              request,
-              env,
+            return signatureStageError(
+              'bad_type',
               'Signatory title is required.',
               'MISSING_SIGNATORY_TITLE',
               400
             );
           }
-          if (!pngBytes || pngBytes.byteLength === 0) {
-            return errorResponse(
-              request,
-              env,
+          if (!fileBytes || fileBytes.byteLength === 0) {
+            return signatureStageError(
+              'bad_type',
               'Signature image is empty.',
               'EMPTY_IMAGE',
               400
             );
           }
-          if (pngBytes.byteLength > MAX_SIG_BYTES) {
-            return errorResponse(
-              request,
-              env,
-              'Signature image exceeds the maximum size of 2 MB.',
+          if (fileBytes.byteLength > MAX_SIG_BYTES) {
+            return signatureStageError(
+              'too_large',
+              `Signature image is ${(fileBytes.byteLength / (1024 * 1024)).toFixed(2)} MB, exceeding the 2 MB maximum limit.`,
               'FILE_TOO_LARGE',
               413
             );
           }
-          if (!isPngMagicBytes(pngBytes)) {
-            return errorResponse(
-              request,
-              env,
-              'Invalid PNG file: signature image must be a valid PNG.',
+
+          const detected = detectSignatureFormat(fileBytes, declaredMime);
+          if (!detected || detected.error) {
+            return signatureStageError(
+              'bad_type',
+              detected?.error || 'Invalid signature image: only PNG, SVG, and WebP files are allowed.',
               'INVALID_SIGNATURE_FORMAT',
               400
             );
           }
 
-          const maxRow = await db
-            .prepare('SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM certificate_signatures')
-            .first();
-          const version = Number(maxRow?.next_version || 1);
-          const now = Date.now();
-          const id = crypto.randomUUID();
-          const r2Key = `signatures/sig-v${version}-${now}.png`;
-          const uploadedBy = user.uid || user.email || 'admin';
-
-          if (!env.R2_BUCKET) {
-            return errorResponse(
-              request,
-              env,
-              'Private R2 bucket binding (R2_BUCKET) is not configured on this Worker.',
+          if (!env.R2_BUCKET || typeof env.R2_BUCKET.put !== 'function') {
+            return signatureStageError(
+              'missing_binding',
+              'Private R2 binding (env.R2_BUCKET) is missing in Cloudflare Pages Functions. Declare [[r2_buckets]] binding = "R2_BUCKET" (bucket_name = "boardly-commons-r2") in root wrangler.toml.',
               'R2_NOT_CONFIGURED',
               500
             );
           }
 
-          await env.R2_BUCKET.put(r2Key, pngBytes, {
-            httpMetadata: {
-              contentType: 'image/png',
-              cacheControl: 'private, max-age=300',
-            },
-          });
+          let version = 1;
+          try {
+            const maxRow = await db
+              .prepare('SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM certificate_signatures')
+              .first();
+            version = Number(maxRow?.next_version || 1);
+          } catch (verErr) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to read next signature version from D1: ${verErr?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
+
+          const now = Date.now();
+          const id = crypto.randomUUID();
+          const r2Key = `signatures/sig-v${version}-${now}.${detected.ext}`;
+          const uploadedBy = user.uid || user.email || 'admin';
+
+          try {
+            await putR2WithTimeout(env.R2_BUCKET, r2Key, fileBytes, {
+              httpMetadata: {
+                contentType: detected.mime,
+                cacheControl: 'private, max-age=300',
+              },
+            });
+          } catch (r2Err) {
+            const stage = r2Err?.stage === 'timeout' ? 'timeout' : 'put_failed';
+            const status = stage === 'timeout' ? 504 : 500;
+            const code = stage === 'timeout' ? 'R2_PUT_TIMEOUT' : 'R2_PUT_FAILED';
+            return signatureStageError(
+              stage,
+              `Private R2 write failed for ${r2Key}: ${r2Err?.message || 'unknown R2 error'}`,
+              code,
+              status
+            );
+          }
 
           try {
             await db.batch([
-              db.prepare('SELECT COALESCE(MAX(version), 0) + 1 AS version FROM certificate_signatures'),
               db.prepare('UPDATE certificate_signatures SET active = 0 WHERE active = 1'),
               db
                 .prepare(
@@ -4610,10 +4882,15 @@ export default {
             ]);
           } catch (d1Err) {
             await env.R2_BUCKET.delete(r2Key).catch(() => {});
-            throw d1Err;
+            return signatureStageError(
+              'db_failed',
+              `Saved to R2 but failed to write signature record to D1 (rolled back R2 object): ${d1Err?.message || 'unknown D1 error'}`,
+              'D1_WRITE_FAILED',
+              500
+            );
           }
 
-          const previewDataUrl = `data:image/png;base64,${uint8ArrayToBase64(pngBytes)}`;
+          const previewDataUrl = `data:${detected.mime};base64,${uint8ArrayToBase64(fileBytes)}`;
           return jsonResponse(
             request,
             env,
@@ -4640,14 +4917,25 @@ export default {
 
         // 2. GET /api/admin/signatures (super admin / admin only)
         if (path === '/api/admin/signatures' && method === 'GET') {
-          const { results } = await db
-            .prepare(
-              `SELECT ${CERT_SIG_COLS} FROM certificate_signatures ORDER BY version DESC LIMIT 100`
-            )
-            .all();
+          let results;
+          try {
+            const queryRes = await db
+              .prepare(
+                `SELECT ${CERT_SIG_COLS} FROM certificate_signatures ORDER BY version DESC LIMIT 100`
+              )
+              .all();
+            results = queryRes?.results || [];
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to load signatures from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
 
           const history = [];
-          for (const r of results || []) {
+          for (const r of results) {
             const previewDataUrl = await loadSignatureDataUrlFromR2(env.R2_BUCKET, r.r2_key);
             const imageUrl = `/api/admin/signatures/${encodeURIComponent(r.id)}/image`;
             history.push({
@@ -4673,6 +4961,7 @@ export default {
             hasActiveSignature: Boolean(activeSignature),
             activeSignature,
             history,
+            r2Bound: Boolean(env.R2_BUCKET && typeof env.R2_BUCKET.put === 'function'),
           });
         }
 
@@ -4680,46 +4969,86 @@ export default {
         const sigImageMatch = path.match(/^\/api\/admin\/signatures\/([^/]+)\/image$/);
         if (sigImageMatch && method === 'GET') {
           const sigId = decodeURIComponent(sigImageMatch[1]).trim();
-          const sigRow =
-            sigId === 'active'
-              ? await db
-                  .prepare(
-                    'SELECT id, r2_key FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1'
-                  )
-                  .first()
-              : await db
-                  .prepare('SELECT id, r2_key FROM certificate_signatures WHERE id = ?1 OR CAST(version AS TEXT) = ?1')
-                  .bind(sigId)
-                  .first();
+          let sigRow;
+          try {
+            sigRow =
+              sigId === 'active'
+                ? await db
+                    .prepare(
+                      'SELECT id, r2_key FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1'
+                    )
+                    .first()
+                : await db
+                    .prepare('SELECT id, r2_key FROM certificate_signatures WHERE id = ?1 OR CAST(version AS TEXT) = ?1')
+                    .bind(sigId)
+                    .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to query signature image metadata from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
 
           if (!sigRow || !sigRow.r2_key) {
-            return errorResponse(request, env, 'Signature not found.', 'NOT_FOUND', 404);
+            return signatureStageError('db_failed', 'Signature record not found.', 'NOT_FOUND', 404);
           }
-          if (!env.R2_BUCKET) {
-            return errorResponse(request, env, 'R2_BUCKET binding is missing.', 'R2_NOT_CONFIGURED', 500);
+          if (!env.R2_BUCKET || typeof env.R2_BUCKET.get !== 'function') {
+            return signatureStageError(
+              'missing_binding',
+              'Private R2 binding (env.R2_BUCKET) is missing. Declare [[r2_buckets]] binding = "R2_BUCKET" (bucket_name = "boardly-commons-r2") in root wrangler.toml.',
+              'R2_NOT_CONFIGURED',
+              500
+            );
           }
           const obj = await env.R2_BUCKET.get(sigRow.r2_key);
           if (!obj) {
-            return errorResponse(request, env, 'Signature image object not found in R2.', 'NOT_FOUND', 404);
+            return signatureStageError(
+              'put_failed',
+              `Signature image object not found in private R2 (${sigRow.r2_key}).`,
+              'NOT_FOUND',
+              404
+            );
           }
+
+          const contentType = inferSignatureMimeFromKey(sigRow.r2_key, obj.httpMetadata?.contentType);
+          const extraHeaders =
+            contentType === 'image/svg+xml'
+              ? {
+                  'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'",
+                }
+              : {};
 
           return new Response(obj.body, {
             status: 200,
             headers: {
               ...getCorsHeaders(request, env),
-              'Content-Type': 'image/png',
+              'Content-Type': contentType,
+              'X-Content-Type-Options': 'nosniff',
               'Cache-Control': 'private, max-age=300',
+              ...extraHeaders,
             },
           });
         }
 
         // PUT /api/admin/signatures/active — Update signatory name/title on active signature
         if (path === '/api/admin/signatures/active' && method === 'PUT') {
-          const active = await db
-            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
-            .first();
+          let active;
+          try {
+            active = await db
+              .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
+              .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to load active signature from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (!active) {
-            return errorResponse(request, env, 'No active signature found.', 'NOT_FOUND', 404);
+            return signatureStageError('db_failed', 'No active signature found.', 'NOT_FOUND', 404);
           }
           const body = await request.json().catch(() => ({}));
           const nextName =
@@ -4731,10 +5060,19 @@ export default {
               ? String(body.signatoryTitle ?? body.signatory_title ?? '').trim().slice(0, 140)
               : active.signatory_title;
 
-          await db
-            .prepare('UPDATE certificate_signatures SET signatory_name = ?1, signatory_title = ?2 WHERE id = ?3')
-            .bind(nextName, nextTitle, active.id)
-            .run();
+          try {
+            await db
+              .prepare('UPDATE certificate_signatures SET signatory_name = ?1, signatory_title = ?2 WHERE id = ?3')
+              .bind(nextName, nextTitle, active.id)
+              .run();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to update active signature metadata in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_WRITE_FAILED',
+              500
+            );
+          }
 
           const previewDataUrl = await loadSignatureDataUrlFromR2(env.R2_BUCKET, active.r2_key);
           const imageUrl = `/api/admin/signatures/${encodeURIComponent(active.id)}/image`;
@@ -4761,18 +5099,42 @@ export default {
         const sigRestoreMatch = path.match(/^\/api\/admin\/signatures\/([^/]+)\/restore$/);
         if (sigRestoreMatch && method === 'POST') {
           const targetParam = decodeURIComponent(sigRestoreMatch[1]).trim();
-          const targetRow = await db
-            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE version = ?1 OR id = ?2 LIMIT 1`)
-            .bind(Number(targetParam), targetParam)
-            .first();
+          let targetRow;
+          try {
+            targetRow = await db
+              .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE version = ?1 OR id = ?2 LIMIT 1`)
+              .bind(Number.isFinite(Number(targetParam)) ? Number(targetParam) : -1, targetParam)
+              .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to look up signature version ${targetParam} in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (!targetRow) {
-            return errorResponse(request, env, 'Signature version not found.', 'NOT_FOUND', 404);
+            return signatureStageError(
+              'db_failed',
+              `Signature version ${targetParam} not found.`,
+              'NOT_FOUND',
+              404
+            );
           }
 
-          await db.batch([
-            db.prepare('UPDATE certificate_signatures SET active = 0 WHERE active = 1'),
-            db.prepare('UPDATE certificate_signatures SET active = 1 WHERE id = ?1').bind(targetRow.id),
-          ]);
+          try {
+            await db.batch([
+              db.prepare('UPDATE certificate_signatures SET active = 0 WHERE active = 1'),
+              db.prepare('UPDATE certificate_signatures SET active = 1 WHERE id = ?1').bind(targetRow.id),
+            ]);
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to activate signature v${targetRow.version} in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_WRITE_FAILED',
+              500
+            );
+          }
 
           const previewDataUrl = await loadSignatureDataUrlFromR2(env.R2_BUCKET, targetRow.r2_key);
           const imageUrl = `/api/admin/signatures/${encodeURIComponent(targetRow.id)}/image`;
@@ -4800,27 +5162,55 @@ export default {
         if (sigDeleteMatch && method === 'DELETE') {
           const targetId = decodeURIComponent(sigDeleteMatch[1]).trim();
           if (targetId === 'active') {
-            await db.prepare('UPDATE certificate_signatures SET active = 0 WHERE active = 1').run();
+            try {
+              await db.prepare('UPDATE certificate_signatures SET active = 0 WHERE active = 1').run();
+            } catch (d1Err) {
+              return signatureStageError(
+                'db_failed',
+                `Failed to deactivate active signature in D1: ${d1Err?.message || 'unknown error'}`,
+                'D1_WRITE_FAILED',
+                500
+              );
+            }
             return jsonResponse(request, env, { ok: true, hasActiveSignature: false });
           }
 
-          const sigRow = await db
-            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE id = ?1 OR version = ?2 LIMIT 1`)
-            .bind(targetId, Number.isFinite(Number(targetId)) ? Number(targetId) : -1)
-            .first();
+          let sigRow;
+          try {
+            sigRow = await db
+              .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE id = ?1 OR version = ?2 LIMIT 1`)
+              .bind(targetId, Number.isFinite(Number(targetId)) ? Number(targetId) : -1)
+              .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to look up signature in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (!sigRow) {
-            return errorResponse(request, env, 'Signature not found.', 'NOT_FOUND', 404);
+            return signatureStageError('db_failed', 'Signature not found.', 'NOT_FOUND', 404);
           }
 
-          const usedCheck = await db
-            .prepare('SELECT COUNT(*) AS cnt FROM certificates WHERE signature_version = ?1')
-            .bind(Number(sigRow.version))
-            .first();
-          const usedCount = Number(usedCheck?.cnt || 0);
+          let usedCount = 0;
+          try {
+            const usedCheck = await db
+              .prepare('SELECT COUNT(*) AS cnt FROM certificates WHERE signature_version = ?1')
+              .bind(Number(sigRow.version))
+              .first();
+            usedCount = Number(usedCheck?.cnt || 0);
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to check signature usage in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (usedCount > 0) {
-            return errorResponse(
-              request,
-              env,
+            return signatureStageError(
+              'db_failed',
               `Cannot delete signature v${sigRow.version} because it is already used by ${usedCount} issued certificate(s).`,
               'SIGNATURE_IN_USE',
               409
@@ -4828,36 +5218,45 @@ export default {
           }
 
           const wasActive = Boolean(sigRow.active);
-          await db
-            .prepare('UPDATE certificate_signatures SET active = 0 WHERE id = ?1')
-            .bind(sigRow.id)
-            .run();
-
           let reactivatedSignature = null;
-          if (wasActive) {
-            const prevRow = await db
-              .prepare(
-                `SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE id != ?1 ORDER BY version DESC LIMIT 1`
-              )
+          try {
+            await db
+              .prepare('UPDATE certificate_signatures SET active = 0 WHERE id = ?1')
               .bind(sigRow.id)
-              .first();
-            if (prevRow) {
-              await db
-                .prepare('UPDATE certificate_signatures SET active = 1 WHERE id = ?1')
-                .bind(prevRow.id)
-                .run();
-              reactivatedSignature = {
-                id: prevRow.id,
-                version: Number(prevRow.version),
-                signatory_name: prevRow.signatory_name,
-                signatory_title: prevRow.signatory_title,
-                created_at: Number(prevRow.created_at),
-                signatoryName: prevRow.signatory_name,
-                signatoryTitle: prevRow.signatory_title,
-                createdAt: Number(prevRow.created_at),
-                active: true,
-              };
+              .run();
+
+            if (wasActive) {
+              const prevRow = await db
+                .prepare(
+                  `SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE id != ?1 ORDER BY version DESC LIMIT 1`
+                )
+                .bind(sigRow.id)
+                .first();
+              if (prevRow) {
+                await db
+                  .prepare('UPDATE certificate_signatures SET active = 1 WHERE id = ?1')
+                  .bind(prevRow.id)
+                  .run();
+                reactivatedSignature = {
+                  id: prevRow.id,
+                  version: Number(prevRow.version),
+                  signatory_name: prevRow.signatory_name,
+                  signatory_title: prevRow.signatory_title,
+                  created_at: Number(prevRow.created_at),
+                  signatoryName: prevRow.signatory_name,
+                  signatoryTitle: prevRow.signatory_title,
+                  createdAt: Number(prevRow.created_at),
+                  active: true,
+                };
+              }
             }
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to update signature status in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_WRITE_FAILED',
+              500
+            );
           }
 
           return jsonResponse(request, env, {
@@ -5047,16 +5446,34 @@ export default {
 
         // POST /api/admin/certificates/regenerate-all (super admin / admin only)
         if (path === '/api/admin/certificates/regenerate-all' && method === 'POST') {
-          const activeSig = await db
-            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
-            .first();
+          let activeSig;
+          try {
+            activeSig = await db
+              .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
+              .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to read active signature from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (!activeSig) {
-            return errorResponse(
-              request,
-              env,
+            return signatureStageError(
+              'db_failed',
               'No active certificate signature found. Please upload or activate a signature first.',
               'NO_ACTIVE_SIGNATURE',
               400
+            );
+          }
+
+          if (!env.R2_BUCKET || typeof env.R2_BUCKET.put !== 'function') {
+            return signatureStageError(
+              'missing_binding',
+              'Private R2 binding (env.R2_BUCKET) is missing in Cloudflare Pages Functions. Declare [[r2_buckets]] binding = "R2_BUCKET" (bucket_name = "boardly-commons-r2") in root wrangler.toml.',
+              'R2_NOT_CONFIGURED',
+              500
             );
           }
 
@@ -5070,21 +5487,31 @@ export default {
           );
 
           // Count total active certificates needing regeneration (status = 'active' AND signature_version != activeVersion)
-          const countRow = grandLineId
-            ? await db
-                .prepare(
-                  `SELECT COUNT(*) AS cnt FROM certificates
-                   WHERE status = 'active' AND signature_version != ?1 AND grand_line_id = ?2`
-                )
-                .bind(activeVersion, grandLineId)
-                .first()
-            : await db
-                .prepare(
-                  `SELECT COUNT(*) AS cnt FROM certificates
-                   WHERE status = 'active' AND signature_version != ?1`
-                )
-                .bind(activeVersion)
-                .first();
+          let countRow;
+          try {
+            countRow = grandLineId
+              ? await db
+                  .prepare(
+                    `SELECT COUNT(*) AS cnt FROM certificates
+                     WHERE status = 'active' AND signature_version != ?1 AND grand_line_id = ?2`
+                  )
+                  .bind(activeVersion, grandLineId)
+                  .first()
+              : await db
+                  .prepare(
+                    `SELECT COUNT(*) AS cnt FROM certificates
+                     WHERE status = 'active' AND signature_version != ?1`
+                  )
+                  .bind(activeVersion)
+                  .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to count certificates for regeneration in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
 
           const totalPending = Number(countRow?.cnt || 0);
           if (totalPending === 0) {
@@ -5136,8 +5563,18 @@ export default {
               .bind(activeVersion, batchSize);
           }
 
-          const { results: batchCerts } = await batchQuery.all();
-          const rows = batchCerts || [];
+          let rows = [];
+          try {
+            const { results: batchCerts } = await batchQuery.all();
+            rows = batchCerts || [];
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to load certificate batch from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
 
           let regenerated = 0;
           let failed = 0;
@@ -5149,6 +5586,24 @@ export default {
             if (cert.status !== 'active') continue;
             try {
               await renderAndStoreWorkerCertificate(env, cert, activeSig);
+            } catch (r2Err) {
+              failed += 1;
+              const stage = r2Err?.stage || 'put_failed';
+              console.error('[CloudflareWorker:RegenerateAll] R2 error:', {
+                certId: cert.id,
+                serial: cert.serial,
+                stage,
+                detail: r2Err?.message,
+              });
+              errors.push({
+                id: cert.id,
+                serial: cert.serial,
+                stage,
+                error: r2Err?.message || 'Failed to write regenerated certificate to R2',
+              });
+              continue;
+            }
+            try {
               await db
                 .prepare(
                   `UPDATE certificates
@@ -5158,14 +5613,31 @@ export default {
                 .bind(activeVersion, cert.id)
                 .run();
               regenerated += 1;
-            } catch (err) {
+            } catch (d1Err) {
               failed += 1;
+              console.error('[CloudflareWorker:RegenerateAll] D1 error:', {
+                certId: cert.id,
+                serial: cert.serial,
+                stage: 'db_failed',
+                detail: d1Err?.message,
+              });
               errors.push({
                 id: cert.id,
                 serial: cert.serial,
-                error: err?.message || 'Failed to regenerate certificate',
+                stage: 'db_failed',
+                error: d1Err?.message || 'Failed to update certificate signature version in D1',
               });
             }
+          }
+
+          if (regenerated === 0 && failed > 0 && errors[0]) {
+            const firstErr = errors[0];
+            return signatureStageError(
+              firstErr.stage || 'put_failed',
+              `Certificate regeneration failed (${firstErr.serial}): ${firstErr.error}`,
+              'REGENERATE_FAILED',
+              firstErr.stage === 'timeout' ? 504 : 500
+            );
           }
 
           const remainingAfter = Math.max(0, totalPending - regenerated - failed);
@@ -5189,30 +5661,56 @@ export default {
         const regenOneMatch = path.match(/^\/api\/admin\/certificates\/([^/]+)\/regenerate$/);
         if (regenOneMatch && method === 'POST') {
           const certId = decodeURIComponent(regenOneMatch[1]).trim();
-          const activeSig = await db
-            .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
-            .first();
+          let activeSig;
+          try {
+            activeSig = await db
+              .prepare(`SELECT ${CERT_SIG_COLS} FROM certificate_signatures WHERE active = 1 ORDER BY version DESC LIMIT 1`)
+              .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to load active signature from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (!activeSig) {
-            return errorResponse(
-              request,
-              env,
+            return signatureStageError(
+              'db_failed',
               'No active certificate signature found. Please upload or activate a signature first.',
               'NO_ACTIVE_SIGNATURE',
               400
             );
           }
+          if (!env.R2_BUCKET || typeof env.R2_BUCKET.put !== 'function') {
+            return signatureStageError(
+              'missing_binding',
+              'Private R2 binding (env.R2_BUCKET) is missing in Cloudflare Pages Functions. Declare [[r2_buckets]] binding = "R2_BUCKET" (bucket_name = "boardly-commons-r2") in root wrangler.toml.',
+              'R2_NOT_CONFIGURED',
+              500
+            );
+          }
 
-          const cert = await db
-            .prepare(`SELECT ${CERT_COLS} FROM certificates WHERE id = ?1 OR serial = ?1 LIMIT 1`)
-            .bind(certId)
-            .first();
+          let cert;
+          try {
+            cert = await db
+              .prepare(`SELECT ${CERT_COLS} FROM certificates WHERE id = ?1 OR serial = ?1 LIMIT 1`)
+              .bind(certId)
+              .first();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Failed to load certificate ${certId} from D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_READ_FAILED',
+              500
+            );
+          }
           if (!cert) {
-            return errorResponse(request, env, 'Certificate not found.', 'NOT_FOUND', 404);
+            return signatureStageError('db_failed', 'Certificate not found.', 'NOT_FOUND', 404);
           }
           if (cert.status === 'revoked') {
-            return errorResponse(
-              request,
-              env,
+            return signatureStageError(
+              'bad_type',
               'Cannot regenerate a revoked certificate.',
               'CERTIFICATE_REVOKED',
               400
@@ -5232,15 +5730,35 @@ export default {
             signature_version: activeVersion,
           };
 
-          await renderAndStoreWorkerCertificate(env, updatedCertRow, activeSig);
-          await db
-            .prepare(
-              `UPDATE certificates
-               SET signature_version = ?1, theme_id = ?2
-               WHERE id = ?3 AND status = 'active'`
-            )
-            .bind(activeVersion, nextThemeId, cert.id)
-            .run();
+          try {
+            await renderAndStoreWorkerCertificate(env, updatedCertRow, activeSig);
+          } catch (r2Err) {
+            const stage = r2Err?.stage || 'put_failed';
+            return signatureStageError(
+              stage,
+              `Failed to store regenerated certificate in private R2: ${r2Err?.message || 'unknown error'}`,
+              r2Err?.code || 'R2_PUT_FAILED',
+              r2Err?.status || (stage === 'timeout' ? 504 : 500)
+            );
+          }
+
+          try {
+            await db
+              .prepare(
+                `UPDATE certificates
+                 SET signature_version = ?1, theme_id = ?2
+                 WHERE id = ?3 AND status = 'active'`
+              )
+              .bind(activeVersion, nextThemeId, cert.id)
+              .run();
+          } catch (d1Err) {
+            return signatureStageError(
+              'db_failed',
+              `Regenerated R2 files but failed to update certificate record in D1: ${d1Err?.message || 'unknown error'}`,
+              'D1_WRITE_FAILED',
+              500
+            );
+          }
 
           return jsonResponse(request, env, {
             ok: true,
