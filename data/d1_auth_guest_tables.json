@@ -4632,6 +4632,17 @@
       "last_used_at": 1796047200000,
       "expires_at": 1798639200000,
       "revoked_at": 1796047202000
+    },
+    {
+      "session_id": "sws_KhPSBGn5M7q5z-tr",
+      "user_id": "uid_admin",
+      "token_hash": "371c1f15197e9049a854f01a180700eb27307f8e6fe00a2d775f97cdcc1f0cfc",
+      "email": "admin@boardly.cfd",
+      "device_label": "Web browser on Unknown OS",
+      "created_at": 1796047200000,
+      "last_used_at": 1796047200000,
+      "expires_at": 1798639200000,
+      "revoked_at": 1796047202000
     }
   ]
 }

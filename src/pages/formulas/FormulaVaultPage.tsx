@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, useParams, Link } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
@@ -53,11 +53,26 @@ import { AdSlot } from '@/components/AdSlot';
 import { useAdsConfig } from '@/services/adsConfigService';
 
 /**
- * Renders KaTeX formulas without mid-word clipping on cards or in the enlarged dialog:
+ * Renders KaTeX formulas without clipping or visible scrollbars on cards or in the enlarged popup:
  * - Splits compound multi-clause formulas so clauses wrap cleanly across lines.
- * - Re-measures automatically after lazy KaTeX hydration, font load, and container resize.
- * - Smoothly scales down wide atomic equations to fit; if still wider at minScale, scrolls cleanly.
+ * - Measures true unscaled KaTeX width after render, font load, window resize, and popup open.
+ * - Scales down wide equations via CSS transform while keeping them centered; formulas that
+ *   already fit stay at their original size.
  */
+interface FormulaFitState {
+  scale: number;
+  contentWidth: number | null;
+  scaledHeight: number | null;
+}
+
+const DEFAULT_FORMULA_FIT: FormulaFitState = {
+  scale: 1,
+  contentWidth: null,
+  scaledHeight: null,
+};
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
 const FitFormulaMath: React.FC<{
   latex: string;
   className?: string;
@@ -65,12 +80,11 @@ const FitFormulaMath: React.FC<{
 }> = ({ latex, className, variant = 'card' }) => {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
-  const appliedScaleRef = useRef(1);
-  const [scale, setScale] = useState(1);
-  const [needsScroll, setNeedsScroll] = useState(false);
+  const isScaledRef = useRef(false);
+  const [fit, setFit] = useState<FormulaFitState>(DEFAULT_FORMULA_FIT);
 
   const segments = useMemo(() => splitCompoundFormulaLatex(latex), [latex]);
-  const minScale = variant === 'enlarged' ? 0.5 : 0.62;
+  const horizontalSafety = variant === 'enlarged' ? 12 : 8;
 
   const measureAndFit = useCallback(() => {
     const outer = outerRef.current;
@@ -81,56 +95,89 @@ const FitFormulaMath: React.FC<{
       typeof window !== 'undefined' ? window.getComputedStyle(outer) : null;
     const padX = styles
       ? (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0)
-      : 16;
-    const availableWidth = Math.max(0, outer.clientWidth - padX - 4);
+      : 0;
+    const containerInnerWidth = Math.max(0, outer.clientWidth - padX);
+    const availableWidth = Math.max(0, containerInnerWidth - horizontalSafety);
     if (!availableWidth) return;
 
-    const currentScale = appliedScaleRef.current || 1;
     const segmentNodes = inner.querySelectorAll<HTMLElement>('[data-formula-segment="true"]');
     let widestNatural = 0;
+
     if (segmentNodes.length > 0) {
       segmentNodes.forEach((node) => {
-        const w = node.scrollWidth / currentScale;
-        if (w > widestNatural) widestNatural = w;
+        let segWidth = Math.max(node.scrollWidth, node.offsetWidth);
+        const katexEls = node.querySelectorAll<HTMLElement>('.katex-html, .katex');
+        katexEls.forEach((el) => {
+          const w = Math.max(el.scrollWidth, el.offsetWidth);
+          if (w > segWidth) segWidth = w;
+        });
+        if (segWidth > widestNatural) widestNatural = segWidth;
       });
     } else {
-      widestNatural = inner.scrollWidth / currentScale;
+      widestNatural = Math.max(inner.scrollWidth, inner.offsetWidth);
+    }
+
+    if (!isScaledRef.current && inner.scrollWidth > containerInnerWidth) {
+      widestNatural = Math.max(widestNatural, inner.scrollWidth);
     }
 
     if (!widestNatural || widestNatural <= availableWidth) {
-      if (appliedScaleRef.current !== 1) {
-        appliedScaleRef.current = 1;
-        setScale(1);
-      }
-      setNeedsScroll(false);
+      isScaledRef.current = false;
+      setFit((prev) =>
+        prev.scale === 1 && prev.contentWidth === null && prev.scaledHeight === null
+          ? prev
+          : DEFAULT_FORMULA_FIT
+      );
       return;
     }
 
-    const ratio = availableWidth / widestNatural;
-    const clampedScale = Math.max(minScale, Math.min(1, Number(ratio.toFixed(3))));
-    if (Math.abs(clampedScale - appliedScaleRef.current) > 0.01) {
-      appliedScaleRef.current = clampedScale;
-      setScale(clampedScale);
-    }
-    setNeedsScroll(widestNatural * clampedScale > availableWidth + 2);
-  }, [minScale]);
+    const contentWidth = Math.ceil(widestNatural) + 8;
+    const nextScale = Math.max(
+      0.25,
+      Math.min(1, Number((availableWidth / contentWidth).toFixed(4)))
+    );
+    const naturalHeight = Math.max(inner.scrollHeight, inner.offsetHeight);
+    const nextScaledHeight =
+      naturalHeight > 0 ? Math.ceil(naturalHeight * nextScale) + 8 : null;
 
-  useEffect(() => {
-    appliedScaleRef.current = 1;
-    setScale(1);
-    setNeedsScroll(false);
+    isScaledRef.current = nextScale < 0.999 && nextScaledHeight !== null;
 
-    let active = true;
-    const scheduleMeasure = () => {
-      if (!active) return;
-      if (typeof window !== 'undefined') {
-        window.requestAnimationFrame(() => {
-          if (active) measureAndFit();
-        });
+    setFit((prev) => {
+      if (
+        Math.abs(prev.scale - nextScale) < 0.002 &&
+        prev.contentWidth === contentWidth &&
+        prev.scaledHeight === nextScaledHeight
+      ) {
+        return prev;
       }
+      return {
+        scale: nextScale,
+        contentWidth,
+        scaledHeight: nextScaledHeight,
+      };
+    });
+  }, [horizontalSafety]);
+
+  useIsomorphicLayoutEffect(() => {
+    let active = true;
+    let rafId = 0;
+
+    const scheduleMeasure = () => {
+      if (!active || typeof window === 'undefined') return;
+      if (rafId) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (active) measureAndFit();
+      });
     };
 
+    measureAndFit();
     scheduleMeasure();
+
+    // Catch modal portal transitions and late KaTeX layout settles
+    const t1 = typeof window !== 'undefined' ? window.setTimeout(scheduleMeasure, 60) : 0;
+    const t2 = typeof window !== 'undefined' ? window.setTimeout(scheduleMeasure, 220) : 0;
+
     void ensureKatexLoaded().then(() => {
       scheduleMeasure();
     });
@@ -155,26 +202,54 @@ const FitFormulaMath: React.FC<{
       mo.observe(inner, { childList: true, subtree: true, characterData: true });
     }
 
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', scheduleMeasure, { passive: true });
+      window.addEventListener('orientationchange', scheduleMeasure, { passive: true });
+    }
+
     return () => {
       active = false;
+      if (typeof window !== 'undefined') {
+        if (rafId) window.cancelAnimationFrame(rafId);
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+        window.removeEventListener('resize', scheduleMeasure);
+        window.removeEventListener('orientationchange', scheduleMeasure);
+      }
       ro?.disconnect();
       mo?.disconnect();
     };
   }, [latex, variant, measureAndFit]);
 
+  const isScaled =
+    fit.scale < 0.999 &&
+    fit.contentWidth !== null &&
+    fit.scaledHeight !== null &&
+    fit.scaledHeight > 0;
+
   return (
     <div
       ref={outerRef}
       className={`formula-math-fit formula-math-scroll relative w-full ${className || ''}`}
+      style={isScaled && fit.scaledHeight ? { height: `${fit.scaledHeight}px` } : undefined}
     >
       <div
         ref={innerRef}
-        style={{
-          fontSize: scale < 1 ? `${Math.round(scale * 100)}%` : undefined,
-          width: needsScroll ? 'max-content' : '100%',
-          minWidth: '100%',
-        }}
-        className="mx-auto shrink-0 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 transition-[font-size] duration-150"
+        style={
+          isScaled && fit.contentWidth !== null
+            ? {
+                position: 'absolute',
+                left: '50%',
+                top: '50%',
+                width: `${fit.contentWidth}px`,
+                transform: `translate(-50%, -50%) scale(${fit.scale})`,
+                transformOrigin: 'center center',
+              }
+            : {
+                width: '100%',
+              }
+        }
+        className="mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5"
       >
         {segments.map((seg, idx) => (
           <div

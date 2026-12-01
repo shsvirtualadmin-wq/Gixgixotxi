@@ -12756,8 +12756,10 @@ input[type="search"]:active,
 .fl-fx {
   border: 1px solid var(--ac, #7c3aed);
   border-radius: 14px;
-  padding: 14px 10px;
-  overflow-x: auto;
+  padding: 18px 12px;
+  overflow: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background-color: var(--fl-cd);
   background-image:
     linear-gradient(var(--gr, rgba(124, 58, 237, 0.12)) 1px, transparent 1px),
@@ -12766,6 +12768,10 @@ input[type="search"]:active,
   background-position: 0 0, 0 0;
   cursor: pointer;
   transition: transform 120ms ease;
+}
+
+.fl-fx::-webkit-scrollbar {
+  display: none;
 }
 
 .fl-fx:active {
@@ -12942,17 +12948,31 @@ input[type="search"]:active,
 }
 
 .formula-math-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
+  overflow: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.formula-math-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .formula-math-fit .katex-display-box,
 .formula-math-fit .katex-display {
   margin: 0 !important;
-  padding: 0 !important;
+  padding: 4px 2px !important;
   overflow: visible !important;
+  max-width: none !important;
+  line-height: 1.45 !important;
+  scrollbar-width: none !important;
+}
+
+.formula-math-fit .katex-display-box::-webkit-scrollbar,
+.formula-math-fit .katex-display::-webkit-scrollbar {
+  display: none !important;
+}
+
+.formula-math-fit .katex-root-inline {
   max-width: none !important;
 }
 
