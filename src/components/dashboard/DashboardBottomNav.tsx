@@ -1159,7 +1159,7 @@ function DashboardBottomNavComponent() {
       aria-hidden={shouldHideBottomNav}
       hidden={shouldHideBottomNav}
       style={shouldHideBottomNav ? { display: 'none' } : undefined}
-      className={`sdn-dock-wrap ${lowEndDevice || isSmoothMode ? 'low-fx' : ''} ${
+      className={`sdn-dock-wrap ${
         shouldHideBottomNav ? 'invisible hidden' : ''
       }`}
     >

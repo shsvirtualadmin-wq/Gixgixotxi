@@ -35,8 +35,18 @@ assert.match(
 );
 assert.match(
   indexCss,
-  /\.sdn-dock-wrap\s*\{[\s\S]*?position:\s*fixed[\s\S]*?left:\s*0[\s\S]*?right:\s*0[\s\S]*?bottom:\s*0[\s\S]*?width:\s*100%[\s\S]*?env\(safe-area-inset-bottom/,
-  'src/index.css must dock .sdn-dock-wrap full-width at bottom: 0 with safe-area-inset-bottom padding'
+  /\.sdn-dock-wrap\s*\{[\s\S]*?position:\s*fixed[\s\S]*?left:\s*50%[\s\S]*?transform:\s*translateX\(-50%\)[\s\S]*?background:\s*transparent\s*!important[\s\S]*?pointer-events:\s*none/,
+  'src/index.css must keep .sdn-dock-wrap as a centered, transparent floating wrapper'
+);
+assert.match(
+  indexCss,
+  /\.sdn-dock\s*\{[\s\S]*?padding:\s*6px[\s\S]*?border-radius:\s*999px[\s\S]*?backdrop-filter:/,
+  'src/index.css must style .sdn-dock as the frosted glass floating rounded pill'
+);
+assert.match(
+  indexCss,
+  /body\[data-chat-open="true"\]\s+\.sdn-dock-wrap[\s\S]*?display:\s*none\s*!important/,
+  'src/index.css must hide .sdn-dock-wrap inside open DM and crew chats'
 );
 assert.match(
   indexCss,

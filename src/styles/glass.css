@@ -245,8 +245,9 @@ html.ui-glass[data-theme="light"] [data-student-page="arena"] .glass-row {
    A2 — BACKDROP-FILTER ONLY ON FIXED LAYERS (TOP BAR, BOTTOM NAV, SHEETS, TOAST)
    Blur 16-20px on mobile (never 24+), never on scrolling list items
    ========================================================================== */
-/* Top header & admin floating wrappers stay transparent in glass mode; student .sdn-dock-wrap is a docked bar */
+/* Top header & floating nav wrappers stay completely transparent in glass mode */
 html.ui-glass .dashboard-topbar-wrap,
+html.ui-glass .sdn-dock-wrap,
 html.ui-glass [data-admin-bottom-nav="true"] {
   background: transparent !important;
   background-color: transparent !important;
@@ -255,18 +256,6 @@ html.ui-glass [data-admin-bottom-nav="true"] {
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-}
-
-html.ui-glass .sdn-dock-wrap {
-  background: rgba(18, 18, 18, 0.92) !important;
-  border-top: 1px solid var(--edge) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
-}
-
-html.ui-glass[data-theme="light"] .sdn-dock-wrap {
-  background: rgba(255, 255, 255, 0.92) !important;
-  border-top: 1px solid var(--border) !important;
 }
 
 html.ui-glass .dashboard-topbar-wrap::before,
@@ -284,6 +273,7 @@ html.ui-glass [data-student-page="commons"] > header,
 html.ui-glass [data-student-page="commons"] .commons-top-header,
 html.ui-glass [data-student-page="settings"] .fsm-search-pill,
 html.ui-glass [data-admin-shell="true"] > aside,
+html.ui-glass .sdn-dock,
 html.ui-glass .sdn-dock .plate,
 html.ui-glass [data-admin-bottom-nav="true"] > nav,
 html.ui-glass [role="status"].fixed > div,
@@ -306,6 +296,7 @@ html.ui-glass[data-theme="light"] [data-student-page="commons"] > header,
 html.ui-glass[data-theme="light"] [data-student-page="commons"] .commons-top-header,
 html.ui-glass[data-theme="light"] [data-student-page="settings"] .fsm-search-pill,
 html.ui-glass[data-theme="light"] [data-admin-shell="true"] > aside,
+html.ui-glass[data-theme="light"] .sdn-dock,
 html.ui-glass[data-theme="light"] .sdn-dock .plate,
 html.ui-glass[data-theme="light"] [data-admin-bottom-nav="true"] > nav,
 html.ui-glass[data-theme="light"] [role="status"].fixed > div {
