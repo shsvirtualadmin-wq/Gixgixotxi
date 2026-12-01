@@ -43,38 +43,62 @@ export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getA
 export const auth = getAuth(app);
 export const functions = getFunctions(app);
 
-// Initialize Firestore with persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-// so recent chats, messages, and profiles render immediately from local IndexedDB cache (<100ms).
-export const db = (() => {
+function isEmbeddedIframe(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
-    return initializeFirestore(
-      app,
-      {
-        experimentalForceLongPolling: true,
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
-        ignoreUndefinedProperties: true,
-      } as unknown as Parameters<typeof initializeFirestore>[1],
-      TARGET_DATABASE_ID
-    );
+    return window.self !== window.top;
   } catch {
+    // Accessing window.top throws SecurityError in cross-origin iframes
+    return true;
+  }
+}
+
+// Initialize Firestore with auto-detected transport (fast WebChannel streaming with automatic
+// buffering-proxy fallback to long-polling). Use IndexedDB multi-tab cache in top-level browser
+// windows, and memory cache in embedded/cross-origin iframes to avoid IndexedDB primary-lease
+// contention and storage-partitioning stalls on reload.
+export const db = (() => {
+  const canUsePersistentCache =
+    typeof window !== 'undefined' &&
+    typeof indexedDB !== 'undefined' &&
+    !isEmbeddedIframe();
+
+  const baseSettings = {
+    experimentalAutoDetectLongPolling: true,
+    ignoreUndefinedProperties: true,
+  };
+
+  if (canUsePersistentCache) {
     try {
       return initializeFirestore(
         app,
         {
-          experimentalForceLongPolling: true,
-          localCache: memoryLocalCache(),
-          ignoreUndefinedProperties: true,
+          ...baseSettings,
+          localCache: persistentLocalCache({
+            tabManager: persistentMultipleTabManager(),
+          }),
         } as unknown as Parameters<typeof initializeFirestore>[1],
         TARGET_DATABASE_ID
       );
-    } catch (err) {
-      console.warn('[Firebase] initializeFirestore failed, falling back to getFirestore:', err);
-      return TARGET_DATABASE_ID === '(default)'
-        ? getFirestore(app)
-        : getFirestore(app, TARGET_DATABASE_ID);
+    } catch {
+      // Fall through to memoryLocalCache below
     }
+  }
+
+  try {
+    return initializeFirestore(
+      app,
+      {
+        ...baseSettings,
+        localCache: memoryLocalCache(),
+      } as unknown as Parameters<typeof initializeFirestore>[1],
+      TARGET_DATABASE_ID
+    );
+  } catch (err) {
+    console.warn('[Firebase] initializeFirestore failed, falling back to getFirestore:', err);
+    return TARGET_DATABASE_ID === '(default)'
+      ? getFirestore(app)
+      : getFirestore(app, TARGET_DATABASE_ID);
   }
 })();
 
