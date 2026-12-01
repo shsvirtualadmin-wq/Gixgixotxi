@@ -198,6 +198,16 @@ async function fetchWithTimeout(
   }
 }
 
+export interface SecurityApiError extends Error {
+  code?: string;
+  status?: number;
+  stage?: string;
+  email?: string;
+  displayName?: string;
+  verified?: boolean;
+  fallbackToStandardLogin?: boolean;
+}
+
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) {
@@ -209,7 +219,19 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
       code: data?.code || null,
       message,
     });
-    throw new Error(message);
+    const err = new Error(message) as SecurityApiError;
+    err.status = res.status;
+    if (typeof data?.code === 'string') err.code = data.code;
+    if (typeof data?.stage === 'string') err.stage = data.stage;
+    if (typeof data?.email === 'string' && data.email.trim()) err.email = data.email.trim();
+    if (typeof data?.displayName === 'string' && data.displayName.trim()) {
+      err.displayName = data.displayName.trim();
+    }
+    if (typeof data?.verified === 'boolean') err.verified = data.verified;
+    if (typeof data?.fallbackToStandardLogin === 'boolean') {
+      err.fallbackToStandardLogin = data.fallbackToStandardLogin;
+    }
+    throw err;
   }
   return data as T;
 }
@@ -386,8 +408,10 @@ export async function deletePasskey(passkeyId: string): Promise<void> {
 
 export async function signInWithPasskey(identifier?: string): Promise<{
   uid: string;
+  email?: string;
   passkeyName: string;
   signedInWithCustomToken: boolean;
+  uidRemapped?: boolean;
 }> {
   if (!isWebAuthnSupported()) {
     throw new Error('Passkeys are not supported on this browser or device.');
@@ -460,6 +484,8 @@ export async function signInWithPasskey(identifier?: string): Promise<{
   const verifyData = await parseJsonResponse<{
     ok: true;
     uid: string;
+    uidRemapped?: boolean;
+    email?: string;
     passkeyName: string;
     customToken?: string;
   }>(verifyRes);
@@ -469,8 +495,10 @@ export async function signInWithPasskey(identifier?: string): Promise<{
       await signInWithCustomToken(auth, verifyData.customToken);
       return {
         uid: verifyData.uid,
+        email: verifyData.email,
         passkeyName: verifyData.passkeyName,
         signedInWithCustomToken: true,
+        uidRemapped: Boolean(verifyData.uidRemapped),
       };
     } catch (err: any) {
       const code = String(err?.code || '');
@@ -481,19 +509,27 @@ export async function signInWithPasskey(identifier?: string): Promise<{
       });
       if (code === 'auth/custom-token-mismatch' || code === 'auth/invalid-custom-token') {
         const friendlyErr = new Error(
-          'Passkey sign-in token could not be verified for this project. Tap Retry or sign in with email/password or Google.'
-        ) as Error & { code?: string; stage?: string };
+          'Passkey verified, but passkey sign-in could not finish right now. Please sign in with your password or Google below.'
+        ) as SecurityApiError;
         friendlyErr.code = code;
         friendlyErr.stage = 'token_exchange';
+        friendlyErr.email = verifyData.email || undefined;
+        friendlyErr.verified = true;
+        friendlyErr.fallbackToStandardLogin = true;
         throw friendlyErr;
       }
       throw err;
     }
   }
 
-  throw new Error(
-    'Passkey verified, but server-side sign-in credentials are not configured in this environment. Sign in with password or Google.'
-  );
+  const fallbackErr = new Error(
+    'Passkey verified, but passkey sign-in could not finish right now. Please sign in with your password or Google below.'
+  ) as SecurityApiError;
+  fallbackErr.code = 'MISSING_CUSTOM_TOKEN';
+  fallbackErr.email = verifyData.email || undefined;
+  fallbackErr.verified = true;
+  fallbackErr.fallbackToStandardLogin = true;
+  throw fallbackErr;
 }
 
 export async function listTrustedDevices(): Promise<TrustedDeviceItem[]> {

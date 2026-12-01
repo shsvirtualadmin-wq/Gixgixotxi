@@ -26,10 +26,13 @@ import {
   computeGuestTokenSha256Hex,
   extractGuestSessionTokenFromRequest,
   extractSessionIdFromRequest,
+  getServiceAccountProjectAlignmentHealth,
   getSharedLocalD1Database,
   inspectServiceAccountForCustomToken,
   isD1UserSessionVerified,
   isSessionRevokedInD1,
+  logServiceAccountProjectAlignmentOnce,
+  lookupFirebaseAuthAccountViaIdentityToolkit,
   parseServiceAccountFromEnv,
   purgeExpiredGuestAccounts,
   resolveCurrentUser,
@@ -37,6 +40,7 @@ import {
   resolveTargetFirestoreProjectId,
   verifyFirebaseIdToken,
   type AuthenticatedD1User,
+  type FirebaseAuthAccountLookupResult,
   type RewardsD1Database,
   type RewardsEnv,
   type ServiceAccountCredentials,
@@ -486,6 +490,7 @@ export async function ensureEmailVerificationD1Schema(db: RewardsD1Database): Pr
       db.prepare(`CREATE TABLE IF NOT EXISTS passkeys (
         id TEXT PRIMARY KEY,
         user_id TEXT NOT NULL,
+        email TEXT DEFAULT NULL,
         credential_id TEXT NOT NULL UNIQUE,
         public_key_b64 TEXT NOT NULL,
         algorithm INTEGER NOT NULL DEFAULT -7,
@@ -564,6 +569,8 @@ export async function ensureEmailVerificationD1Schema(db: RewardsD1Database): Pr
     `ALTER TABLE guest_accounts ADD COLUMN abandoned_at INTEGER DEFAULT NULL`,
     `ALTER TABLE guest_accounts ADD COLUMN purge_after INTEGER DEFAULT NULL`,
     `CREATE INDEX IF NOT EXISTS idx_guest_accounts_status_purge ON guest_accounts(status, purge_after)`,
+    `ALTER TABLE passkeys ADD COLUMN email TEXT DEFAULT NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_passkeys_email ON passkeys (email)`,
   ];
   for (const sql of migrations) {
     try {
@@ -957,6 +964,10 @@ export interface HandleAuthApiRequestOptions {
   emailSenderOverride?: EmailSenderFn;
   passwordVerifierOverride?: (email: string, password: string) => Promise<boolean>;
   customTokenMinterOverride?: (uid: string, nowMs: number) => Promise<string | null>;
+  firebaseAccountLookupOverride?: (query: {
+    uid?: string;
+    email?: string;
+  }) => Promise<FirebaseAuthAccountLookupResult>;
   nowMsOverride?: number;
 }
 
@@ -2118,6 +2129,26 @@ export async function handleAuthApiRequest(
 
   const isHttps = url.protocol === 'https:' || request.headers.get('X-Forwarded-Proto') === 'https';
   const subPath = subPathForOptions;
+
+  // Startup / isolate check: logs once without revealing secrets if the service account project_id
+  // mismatches the expected Boardly Firebase projectId.
+  logServiceAccountProjectAlignmentOnce(env, '/api/auth');
+
+  if (subPath === 'health' && request.method === 'GET') {
+    const alignment = getServiceAccountProjectAlignmentHealth(env);
+    return jsonResponse(
+      {
+        ok: alignment.ok,
+        projectMatched: alignment.projectMatched,
+        expectedProjectId: alignment.expectedProjectId,
+        serviceAccountProjectId: alignment.serviceAccountProjectId,
+        secretSource: alignment.secretSource,
+        code: alignment.code,
+        detail: alignment.detail,
+      },
+      alignment.ok ? 200 : 503
+    );
+  }
 
   const db: RewardsD1Database = opts.dbOverride || env?.DB || getSharedLocalD1Database();
   await ensureEmailVerificationD1Schema(db);
@@ -4892,14 +4923,18 @@ export async function handleAuthApiRequest(
 
     const rawId = String(body.identifier || body.email || '').trim().toLowerCase().replace(/^@+/, '');
     let targetUid: string | null = null;
+    let targetEmail: string | null = rawId.includes('@') ? rawId : null;
     if (rawId) {
       const uRow = await db
-        .prepare('SELECT uid FROM user_usernames WHERE username_lower = ?1 LIMIT 1')
+        .prepare('SELECT uid, email FROM user_usernames WHERE username_lower = ?1 LIMIT 1')
         .bind(rawId)
-        .first<{ uid: string }>()
+        .first<{ uid: string; email?: string }>()
         .catch(() => null);
       if (uRow?.uid) {
         targetUid = uRow.uid;
+        if (uRow.email && !targetEmail) {
+          targetEmail = String(uRow.email).trim().toLowerCase();
+        }
       } else {
         const allUsers = await db
           .prepare('SELECT uid, email FROM user_usernames')
@@ -4908,18 +4943,19 @@ export async function handleAuthApiRequest(
         const found = (allUsers.results || []).find(
           (r) => String(r.email || '').trim().toLowerCase() === rawId
         );
-        if (found?.uid) targetUid = found.uid;
+        if (found?.uid) {
+          targetUid = found.uid;
+          targetEmail = String(found.email || rawId).trim().toLowerCase();
+        }
       }
     }
 
     const allowCredentials: Array<{ id: string; type: 'public-key'; transports?: string[] }> = [];
-    if (targetUid) {
-      const pkRows = await db
-        .prepare('SELECT credential_id, transports FROM passkeys WHERE user_id = ?1')
-        .bind(targetUid)
-        .all<{ credential_id: string; transports: string }>()
-        .catch(() => ({ results: [] }));
-      for (const pk of pkRows.results || []) {
+    const seenCredentialIds = new Set<string>();
+    const appendPasskeyRows = (rows: Array<{ credential_id: string; transports: string }>) => {
+      for (const pk of rows) {
+        if (!pk.credential_id || seenCredentialIds.has(pk.credential_id)) continue;
+        seenCredentialIds.add(pk.credential_id);
         let transports: string[] = [];
         try {
           transports = JSON.parse(pk.transports || '[]');
@@ -4932,6 +4968,24 @@ export async function handleAuthApiRequest(
           ...(transports.length > 0 ? { transports } : {}),
         });
       }
+    };
+
+    if (targetUid) {
+      const pkRows = await db
+        .prepare('SELECT credential_id, transports FROM passkeys WHERE user_id = ?1')
+        .bind(targetUid)
+        .all<{ credential_id: string; transports: string }>()
+        .catch(() => ({ results: [] }));
+      appendPasskeyRows(pkRows.results || []);
+    }
+    if (targetEmail) {
+      // Also match passkeys linked by email (for accounts whose UID changed/migrated)
+      const emailPkRows = await db
+        .prepare('SELECT credential_id, transports FROM passkeys WHERE LOWER(COALESCE(email, \'\')) = ?1')
+        .bind(targetEmail)
+        .all<{ credential_id: string; transports: string }>()
+        .catch(() => ({ results: [] }));
+      appendPasskeyRows(emailPkRows.results || []);
     }
 
     const challenge = generateWebAuthnChallengeB64Url();
@@ -4985,11 +5039,12 @@ export async function handleAuthApiRequest(
     }
 
     const chRow = await db
-      .prepare('SELECT id, user_id, challenge, type, expires_at, used FROM webauthn_challenges WHERE id = ?1 LIMIT 1')
+      .prepare('SELECT id, user_id, email, challenge, type, expires_at, used FROM webauthn_challenges WHERE id = ?1 LIMIT 1')
       .bind(challengeId)
       .first<{
         id: string;
         user_id: string | null;
+        email: string | null;
         challenge: string;
         type: string;
         expires_at: number;
@@ -5015,21 +5070,33 @@ export async function handleAuthApiRequest(
       return jsonResponse({ ok: false, error: 'Passkey challenge mismatch.', code: 'CHALLENGE_MISMATCH' }, 401);
     }
 
-    const pkRow = await db
-      .prepare(
-        'SELECT id, user_id, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
-      )
-      .bind(credentialId)
-      .first<{
-        id: string;
-        user_id: string;
-        credential_id: string;
-        public_key_b64: string;
-        algorithm: number;
-        counter: number;
-        name: string;
-      }>()
-      .catch(() => null);
+    type PasskeyLookupRow = {
+      id: string;
+      user_id: string;
+      email?: string | null;
+      credential_id: string;
+      public_key_b64: string;
+      algorithm: number;
+      counter: number;
+      name: string;
+    };
+    let pkRow: PasskeyLookupRow | null = null;
+    try {
+      pkRow = await db
+        .prepare(
+          'SELECT id, user_id, email, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
+        )
+        .bind(credentialId)
+        .first<PasskeyLookupRow>();
+    } catch {
+      pkRow = await db
+        .prepare(
+          'SELECT id, user_id, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
+        )
+        .bind(credentialId)
+        .first<PasskeyLookupRow>()
+        .catch(() => null);
+    }
 
     if (!pkRow) {
       return jsonResponse({ ok: false, error: 'Passkey not recognized for any Boardly account.', code: 'PASSKEY_NOT_FOUND' }, 404);
@@ -5097,58 +5164,252 @@ export async function handleAuthApiRequest(
       .run()
       .catch(() => {});
 
+    // Resolve the student's known email & profile BEFORE minting so we can:
+    // (1) map a stale/old passkey UID to the real current Firebase Auth UID by email without deleting the passkey, and
+    // (2) always return the email for automatic pre-filled fallback if server custom-token minting is unavailable.
+    const initialUserRow = await db
+      .prepare('SELECT username_display, display_name, email FROM user_usernames WHERE uid = ?1 LIMIT 1')
+      .bind(pkRow.user_id)
+      .first<{ username_display?: string; display_name?: string; email?: string }>()
+      .catch(() => null);
+
+    let knownEmail = String(pkRow.email || initialUserRow?.email || '').trim().toLowerCase();
+    if (!knownEmail) {
+      const sessionEmailRow = await db
+        .prepare(
+          'SELECT email FROM device_account_sessions WHERE user_id = ?1 AND email != \'\' ORDER BY last_used_at DESC LIMIT 1'
+        )
+        .bind(pkRow.user_id)
+        .first<{ email?: string }>()
+        .catch(() => null);
+      if (sessionEmailRow?.email) {
+        knownEmail = String(sessionEmailRow.email).trim().toLowerCase();
+      }
+    }
+    if (!knownEmail && chRow.email && String(chRow.email).includes('@')) {
+      knownEmail = String(chRow.email).trim().toLowerCase();
+    }
+
+    const saInspection = opts.customTokenMinterOverride
+      ? null
+      : inspectServiceAccountForCustomToken(env);
+
+    if (saInspection && !saInspection.ok) {
+      console.error('[BoardlyAuth]', {
+        stage: 'token_mint',
+        code: saInspection.code,
+        expectedProjectId: saInspection.expectedProjectId,
+        saProjectId: saInspection.saProjectId,
+        secretSource: saInspection.secretSource,
+        detail: saInspection.detail,
+      });
+      return jsonResponse(
+        {
+          ok: false,
+          verified: true,
+          fallbackToStandardLogin: true,
+          email: knownEmail || undefined,
+          displayName: initialUserRow?.display_name || undefined,
+          stage: 'token_mint',
+          code: saInspection.code,
+          expectedProjectId: saInspection.expectedProjectId,
+          saProjectId: saInspection.saProjectId,
+          error:
+            'Passkey verified, but passkey sign-in could not finish right now. Please sign in with your password or Google below.',
+        },
+        503
+      );
+    }
+
+    // Reconcile passkey UID against active Firebase Auth accounts in this project:
+    // - Never create new/duplicate accounts by minting a custom token for a non-existent UID.
+    // - If the stored passkey points to an old/wrong UID, remap it by email to the real current UID in place.
+    let resolvedUid = pkRow.user_id;
+    let resolvedEmail = knownEmail;
+    let uidRemapped = false;
+
+    const runAccountLookup = async (query: {
+      uid?: string;
+      email?: string;
+    }): Promise<FirebaseAuthAccountLookupResult | null> => {
+      if (opts.firebaseAccountLookupOverride) {
+        return opts.firebaseAccountLookupOverride(query);
+      }
+      if (saInspection?.ok) {
+        return lookupFirebaseAuthAccountViaIdentityToolkit({
+          sa: saInspection.sa,
+          uid: query.uid,
+          email: query.email,
+        });
+      }
+      return null;
+    };
+
+    const byUidLookup = await runAccountLookup({ uid: pkRow.user_id });
+    if (byUidLookup) {
+      if (!byUidLookup.ok) {
+        console.warn('[BoardlyAuth]', {
+          stage: 'passkey_uid_reconcile',
+          code: 'LOOKUP_SKIPPED',
+          status: byUidLookup.status,
+          uid: pkRow.user_id,
+        });
+      } else if (byUidLookup.user) {
+        if (byUidLookup.user.disabled) {
+          return jsonResponse(
+            {
+              ok: false,
+              verified: true,
+              fallbackToStandardLogin: true,
+              email: byUidLookup.user.email || resolvedEmail || undefined,
+              code: 'ACCOUNT_DISABLED',
+              error: 'This account is currently disabled. Please contact support.',
+            },
+            403
+          );
+        }
+        resolvedUid = byUidLookup.user.uid;
+        if (byUidLookup.user.email) {
+          resolvedEmail = byUidLookup.user.email;
+          if (!pkRow.email) {
+            await db
+              .prepare('UPDATE passkeys SET email = ?1 WHERE id = ?2')
+              .bind(resolvedEmail, pkRow.id)
+              .run()
+              .catch(() => {});
+          }
+        }
+      } else {
+        // Stored passkey UID does not exist in this Firebase project — map by email to the current UID instead of deleting the passkey!
+        if (!resolvedEmail) {
+          return jsonResponse(
+            {
+              ok: false,
+              verified: true,
+              fallbackToStandardLogin: true,
+              code: 'PASSKEY_ACCOUNT_NOT_FOUND',
+              error:
+                'We could not match this passkey to your current account. Please sign in with your password or Google below.',
+            },
+            404
+          );
+        }
+
+        const byEmailLookup = await runAccountLookup({ email: resolvedEmail });
+        if (byEmailLookup && byEmailLookup.ok && byEmailLookup.user) {
+          if (byEmailLookup.user.disabled) {
+            return jsonResponse(
+              {
+                ok: false,
+                verified: true,
+                fallbackToStandardLogin: true,
+                email: byEmailLookup.user.email || resolvedEmail,
+                code: 'ACCOUNT_DISABLED',
+                error: 'This account is currently disabled. Please contact support.',
+              },
+              403
+            );
+          }
+          resolvedUid = byEmailLookup.user.uid;
+          resolvedEmail = byEmailLookup.user.email || resolvedEmail;
+          uidRemapped = resolvedUid !== pkRow.user_id;
+
+          // Update the stored passkey in place so future logins hit the current UID directly
+          await db
+            .prepare('UPDATE passkeys SET user_id = ?1, email = ?2 WHERE id = ?3')
+            .bind(resolvedUid, resolvedEmail, pkRow.id)
+            .run()
+            .catch(() => {});
+
+          console.warn('[BoardlyAuth]', {
+            stage: 'passkey_uid_reconcile',
+            code: 'PASSKEY_UID_REMAPPED_BY_EMAIL',
+            passkeyId: pkRow.id,
+            previousUid: pkRow.user_id,
+            resolvedUid,
+          });
+        } else {
+          // Do NOT mint a custom token for a non-existent UID (would create a duplicate blank user)
+          return jsonResponse(
+            {
+              ok: false,
+              verified: true,
+              fallbackToStandardLogin: true,
+              email: resolvedEmail,
+              displayName: initialUserRow?.display_name || undefined,
+              code: 'PASSKEY_ACCOUNT_NOT_FOUND',
+              error:
+                'We could not match this passkey to your current account. Please sign in with your password or Google below.',
+            },
+            404
+          );
+        }
+      }
+    }
+
     const devMeta = parseDeviceMetadataFromRequest(request);
     const pkIpHash = await hashIdentifier(secret, 'ip', extractClientIp(request));
     await logSecurityEvent({
       db,
-      userId: pkRow.user_id,
+      userId: resolvedUid,
       type: 'sign_in',
       title: `Signed in with passkey (${pkRow.name})`,
       detail: devMeta.deviceLabel,
       deviceLabel: devMeta.deviceLabel,
       ipHash: pkIpHash,
-      metadata: { method: 'passkey', passkeyId: pkRow.id },
+      metadata: {
+        method: 'passkey',
+        passkeyId: pkRow.id,
+        ...(uidRemapped ? { remappedFromUid: pkRow.user_id } : {}),
+      },
       nowMs,
     });
 
     // Mint Firebase Custom Token using the single project-validated RS256 signer
     const mintResult = await mintFirebaseCustomTokenResult(
       env,
-      pkRow.user_id,
+      resolvedUid,
       nowMs,
       opts.customTokenMinterOverride
     );
-    if (!mintResult.ok && mintResult.code !== 'MISSING_SERVICE_ACCOUNT') {
+    if (!mintResult.ok) {
       return jsonResponse(
         {
           ok: false,
           verified: true,
+          fallbackToStandardLogin: true,
+          email: resolvedEmail || undefined,
+          displayName: initialUserRow?.display_name || undefined,
           stage: mintResult.stage,
           code: mintResult.code,
+          expectedProjectId: mintResult.expectedProjectId,
+          saProjectId: mintResult.saProjectId,
           error:
-            mintResult.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH'
-              ? 'Passkey verified, but the server Firebase service account belongs to a different Firebase project. Please sign in with email/password or Google.'
-              : 'Passkey verified, but server sign-in token signing failed. Please sign in with email/password or Google.',
+            'Passkey verified, but passkey sign-in could not finish right now. Please sign in with your password or Google below.',
         },
         503
       );
     }
-    const customToken = mintResult.ok ? mintResult.token : null;
 
-    const userRow = await db
-      .prepare('SELECT username_display, display_name, email FROM user_usernames WHERE uid = ?1 LIMIT 1')
-      .bind(pkRow.user_id)
-      .first<{ username_display?: string; display_name?: string; email?: string }>()
-      .catch(() => null);
+    const userRow =
+      resolvedUid === pkRow.user_id
+        ? initialUserRow
+        : await db
+            .prepare('SELECT username_display, display_name, email FROM user_usernames WHERE uid = ?1 LIMIT 1')
+            .bind(resolvedUid)
+            .first<{ username_display?: string; display_name?: string; email?: string }>()
+            .catch(() => null);
 
     return jsonResponse({
       ok: true,
       verified: true,
-      uid: pkRow.user_id,
+      uid: resolvedUid,
+      uidRemapped,
+      email: resolvedEmail || userRow?.email || '',
       passkeyName: pkRow.name,
       username: userRow?.username_display || '',
-      displayName: userRow?.display_name || '',
-      ...(customToken ? { customToken } : {}),
+      displayName: userRow?.display_name || initialUserRow?.display_name || '',
+      customToken: mintResult.token,
     });
   }
 
@@ -9456,13 +9717,37 @@ export async function handleAuthApiRequest(
     const algorithm = Number(body.algorithm || -7);
     const deviceType = body.deviceType === 'cross-platform' ? 'cross-platform' : 'platform';
 
-    await db
-      .prepare(
-        `INSERT INTO passkeys (id, user_id, credential_id, public_key_b64, algorithm, counter, transports, name, device_type, created_at, last_used_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`
-      )
-      .bind(passkeyId, uid, credentialId, publicKeyB64, algorithm, 0, transportsJson, cleanName, deviceType, nowMs, null)
-      .run();
+    const normalizedPasskeyEmail = String(email || '').trim().toLowerCase() || null;
+    try {
+      await db
+        .prepare(
+          `INSERT INTO passkeys (id, user_id, email, credential_id, public_key_b64, algorithm, counter, transports, name, device_type, created_at, last_used_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
+        )
+        .bind(
+          passkeyId,
+          uid,
+          normalizedPasskeyEmail,
+          credentialId,
+          publicKeyB64,
+          algorithm,
+          0,
+          transportsJson,
+          cleanName,
+          deviceType,
+          nowMs,
+          null
+        )
+        .run();
+    } catch {
+      await db
+        .prepare(
+          `INSERT INTO passkeys (id, user_id, credential_id, public_key_b64, algorithm, counter, transports, name, device_type, created_at, last_used_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`
+        )
+        .bind(passkeyId, uid, credentialId, publicKeyB64, algorithm, 0, transportsJson, cleanName, deviceType, nowMs, null)
+        .run();
+    }
 
     await logSecurityEvent({
       db,

@@ -54,8 +54,12 @@ interface AuthCardProps {
 
 function sanitizeFriendlyAuthMessage(raw?: string | null): string {
   if (!raw) return '';
-  if (/custom-token-mismatch|invalid-custom-token|CUSTOM_TOKEN_PROJECT_MISMATCH/i.test(raw)) {
-    return 'Sign-in token could not be verified for this project. Tap Retry or sign in with email/password or Google.';
+  if (
+    /custom-token-mismatch|invalid-custom-token|CUSTOM_TOKEN_PROJECT_MISMATCH|different Firebase project|different Boardly project/i.test(
+      raw
+    )
+  ) {
+    return 'Passkey or quick sign-in could not finish right now. Please sign in with your password or Google below.';
   }
   return raw
     .replace(/\[auth\/[^\]]+\]\s*/gi, '')
@@ -122,7 +126,12 @@ export function AuthCard({
     () => pruneStaleSavedAccounts(undefined, TARGET_PROJECT_ID).kept
   );
   const [switchingSavedUid, setSwitchingSavedUid] = useState<string | null>(null);
-  const [reauthPrompt, setReauthPrompt] = useState<{ uid?: string; email: string } | null>(null);
+  const [reauthPrompt, setReauthPrompt] = useState<{
+    uid?: string;
+    email: string;
+    message?: string;
+    allowPasskeyRetry?: boolean;
+  } | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   // Form State
@@ -154,7 +163,12 @@ export function AuthCard({
   }, []);
 
   const promptFreshSignInForAccount = useCallback(
-    (target: { uid?: string; email?: string | null }) => {
+    (target: {
+      uid?: string;
+      email?: string | null;
+      message?: string;
+      allowPasskeyRetry?: boolean;
+    }) => {
       const cleanEmail = String(target.email || '').trim().toLowerCase();
       setMode('signin');
       setGeneralError('');
@@ -166,7 +180,12 @@ export function AuthCard({
         setEmail(cleanEmail);
       }
       setPassword('');
-      setReauthPrompt({ uid: target.uid, email: cleanEmail });
+      setReauthPrompt({
+        uid: target.uid,
+        email: cleanEmail,
+        message: target.message,
+        allowPasskeyRetry: target.allowPasskeyRetry,
+      });
       focusPasswordField();
     },
     [clearAuthError, clearProfileError, focusPasswordField]
@@ -244,6 +263,7 @@ export function AuthCard({
   const handlePasskeySignIn = useCallback(async () => {
     setGeneralError('');
     setRetryAction(null);
+    setReauthPrompt(null);
     clearAuthError();
     clearProfileError();
     setPasskeyLoading(true);
@@ -255,20 +275,39 @@ export function AuthCard({
       onAuthSubmitSuccess?.(nextUid);
     } catch (err: any) {
       const code = String(err?.code || '');
+      const fallbackEmail = String(err?.email || email || '').trim().toLowerCase();
+      const shouldFallbackToStandardLogin =
+        Boolean(err?.fallbackToStandardLogin) ||
+        code === 'CUSTOM_TOKEN_PROJECT_MISMATCH' ||
+        code === 'MISSING_SERVICE_ACCOUNT' ||
+        code === 'INVALID_SERVICE_ACCOUNT_JSON' ||
+        code === 'INVALID_PRIVATE_KEY_PEM' ||
+        code === 'PRIVATE_KEY_SIGN_FAILED' ||
+        code === 'MISSING_CUSTOM_TOKEN' ||
+        code === 'PASSKEY_ACCOUNT_NOT_FOUND' ||
+        code === 'auth/custom-token-mismatch' ||
+        code === 'auth/invalid-custom-token';
+
+      if (shouldFallbackToStandardLogin) {
+        promptFreshSignInForAccount({
+          email: fallbackEmail || undefined,
+          message: fallbackEmail
+            ? `Passkey sign-in couldn't finish right now. Please sign in with your password or Google to continue as ${fallbackEmail}.`
+            : "Passkey sign-in couldn't finish right now. Please sign in with your password or Google below.",
+          allowPasskeyRetry: code !== 'PASSKEY_ACCOUNT_NOT_FOUND',
+        });
+        return;
+      }
+
       const msg = sanitizeFriendlyAuthMessage(err?.message) || t('auth.errPasskeySignIn');
       setGeneralError(msg);
-      if (
-        code === 'auth/custom-token-mismatch' ||
-        code === 'auth/invalid-custom-token' ||
-        code === 'CUSTOM_TOKEN_PROJECT_MISMATCH' ||
-        /token|project|try again|retry/i.test(msg)
-      ) {
+      if (/token|project|try again|retry|expired/i.test(msg)) {
         setRetryAction({ type: 'passkey' });
       }
     } finally {
       setPasskeyLoading(false);
     }
-  }, [clearAuthError, clearProfileError, email, onAuthSubmitSuccess, t]);
+  }, [clearAuthError, clearProfileError, email, onAuthSubmitSuccess, promptFreshSignInForAccount, t]);
 
   // Segmented thumb liquid stretch state
   const [segStretching, setSegStretching] = useState(false);
@@ -1154,26 +1193,39 @@ export function AuthCard({
         </div>
       )}
 
-      {/* Friendly re-sign-in prompt when a saved quick sign-in token is expired or invalid */}
+      {/* Friendly re-sign-in prompt when a saved quick sign-in or passkey sign-in falls back to standard login */}
       {reauthPrompt && mode === 'signin' && !displayedError && (
         <div
           role="status"
           aria-live="polite"
           className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/[0.14] bg-white/[0.04] px-3.5 py-2.5 text-xs text-[var(--text)] text-start"
         >
-          <p className="leading-relaxed font-medium">
-            {reauthPrompt.email
-              ? `Please sign in again to continue as ${reauthPrompt.email}`
-              : 'Please sign in again to continue.'}
+          <p className="leading-relaxed font-medium flex-1">
+            {reauthPrompt.message ||
+              (reauthPrompt.email
+                ? `Please sign in again to continue as ${reauthPrompt.email}`
+                : 'Please sign in again to continue.')}
           </p>
-          <button
-            type="button"
-            onClick={() => setReauthPrompt(null)}
-            className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm font-bold px-1.5 py-0.5 cursor-pointer shrink-0"
-            aria-label={t('common.dismiss')}
-          >
-            &times;
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {reauthPrompt.allowPasskeyRetry && passkeySupported && (
+              <button
+                type="button"
+                disabled={passkeyLoading}
+                onClick={handlePasskeySignIn}
+                className="py-1 px-2.5 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] text-[var(--text)] font-semibold text-[11px] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {t('common.retry') || 'Retry'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setReauthPrompt(null)}
+              className="text-[var(--text-muted)] hover:text-[var(--text)] text-sm font-bold px-1.5 py-0.5 cursor-pointer shrink-0"
+              aria-label={t('common.dismiss')}
+            >
+              &times;
+            </button>
+          </div>
         </div>
       )}
 

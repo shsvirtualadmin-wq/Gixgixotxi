@@ -257,3 +257,255 @@ test('switch-session/exchange returns 503 CUSTOM_TOKEN_PROJECT_MISMATCH instead 
   });
   assert.equal(revRes.status, 200);
 });
+
+function toBase64Url(bytes: Uint8Array | string): string {
+  const buf = typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : Buffer.from(bytes);
+  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function buildMinimalAuthData(signCount = 1): string {
+  const bytes = new Uint8Array(37);
+  bytes[32] = 0x05; // UP + UV flags set
+  bytes[33] = (signCount >>> 24) & 0xff;
+  bytes[34] = (signCount >>> 16) & 0xff;
+  bytes[35] = (signCount >>> 8) & 0xff;
+  bytes[36] = signCount & 0xff;
+  return toBase64Url(bytes);
+}
+
+test('GET /api/auth/health reports service account project alignment without leaking secrets', async () => {
+  const { pem } = await generateTestRsaKeypair();
+
+  const badRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/health', { method: 'GET' }),
+    env: {
+      FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
+      FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+        project_id: 'other-firebase-project',
+        client_email: 'firebase-adminsdk@other-firebase-project.iam.gserviceaccount.com',
+        private_key: pem,
+      }),
+    },
+  });
+  assert.equal(badRes.status, 503);
+  const badText = await badRes.text();
+  assert.ok(!badText.includes('BEGIN PRIVATE KEY'), 'Health response must never leak private keys');
+  const badJson = JSON.parse(badText);
+  assert.equal(badJson.ok, false);
+  assert.equal(badJson.projectMatched, false);
+  assert.equal(badJson.code, 'CUSTOM_TOKEN_PROJECT_MISMATCH');
+  assert.equal(badJson.expectedProjectId, DEFAULT_FIREBASE_PROJECT_ID);
+  assert.equal(badJson.serviceAccountProjectId, 'other-firebase-project');
+
+  const okRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/health', { method: 'GET' }),
+    env: {
+      FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
+      FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+        project_id: DEFAULT_FIREBASE_PROJECT_ID,
+        client_email: `firebase-adminsdk@${DEFAULT_FIREBASE_PROJECT_ID}.iam.gserviceaccount.com`,
+        private_key: pem,
+      }),
+    },
+  });
+  assert.equal(okRes.status, 200);
+  const okJson = (await okRes.json()) as Record<string, any>;
+  assert.equal(okJson.ok, true);
+  assert.equal(okJson.projectMatched, true);
+  assert.equal(okJson.code, 'OK');
+});
+
+test('passkeys/login/verify returns friendly fallback + pre-filled email on project mismatch, and remaps stale passkey UID by email without deleting passkey or creating duplicate users', async () => {
+  const { pem } = await generateTestRsaKeypair();
+  const db = new InMemoryD1Database();
+  const t0 = Date.UTC(2026, 10, 30, 15, 0, 0);
+
+  // Seed a student whose passkey was registered under an OLD UID (uid_old_student),
+  // while their current active Firebase Auth account has UID uid_current_student with the same email.
+  await db
+    .prepare(
+      `INSERT OR REPLACE INTO user_usernames (username_lower, username_display, uid, email, display_name, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
+    )
+    .bind('ayesha_s', 'ayesha_s', 'uid_old_student', 'ayesha@boardly.cfd', 'Ayesha Siddiqui', t0, t0)
+    .run();
+
+  await db
+    .prepare(
+      `INSERT INTO passkeys (id, user_id, email, credential_id, public_key_b64, algorithm, counter, transports, name, device_type, created_at, last_used_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
+    )
+    .bind(
+      'pk_stale_uid_1',
+      'uid_old_student',
+      'ayesha@boardly.cfd',
+      'cred_ayesha_phone',
+      'attestation-only',
+      -7,
+      0,
+      '["internal"]',
+      'Pixel Passkey',
+      'platform',
+      t0,
+      null
+    )
+    .run();
+
+  const wrongEnv = {
+    OTP_HMAC_SECRET: 'test-hmac-secret-123456',
+    FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
+    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+      project_id: 'wrong-project-id',
+      client_email: 'firebase-adminsdk@wrong-project-id.iam.gserviceaccount.com',
+      private_key: pem,
+    }),
+  };
+
+  const validEnv = {
+    OTP_HMAC_SECRET: 'test-hmac-secret-123456',
+    FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
+    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+      project_id: DEFAULT_FIREBASE_PROJECT_ID,
+      client_email: `firebase-adminsdk@${DEFAULT_FIREBASE_PROJECT_ID}.iam.gserviceaccount.com`,
+      private_key: pem,
+    }),
+  };
+
+  // Helper to get a fresh login challenge
+  const startPasskeyLogin = async (envObj: Record<string, string>, nowMs: number) => {
+    const optRes = await handleAuthApiRequest({
+      request: new Request('https://boardly.cfd/api/auth/passkeys/login/options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
+        body: JSON.stringify({ identifier: 'ayesha@boardly.cfd' }),
+      }),
+      env: envObj,
+      dbOverride: db,
+      nowMsOverride: nowMs,
+    });
+    assert.equal(optRes.status, 200);
+    return (await optRes.json()) as {
+      ok: true;
+      challengeId: string;
+      options: { challenge: string; allowCredentials: Array<{ id: string }> };
+    };
+  };
+
+  // 1) Mismatched service account -> friendly 503 with fallbackToStandardLogin & pre-filled email
+  const opt1 = await startPasskeyLogin(wrongEnv, t0 + 1000);
+  assert.ok(opt1.options.allowCredentials.some((c) => c.id === 'cred_ayesha_phone'));
+
+  const mismatchRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/passkeys/login/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
+      body: JSON.stringify({
+        challengeId: opt1.challengeId,
+        credentialId: 'cred_ayesha_phone',
+        clientDataJSON: toBase64Url(
+          JSON.stringify({ type: 'webauthn.get', challenge: opt1.options.challenge, origin: 'https://boardly.cfd' })
+        ),
+        authenticatorData: buildMinimalAuthData(1),
+        signature: toBase64Url('sig1'),
+      }),
+    }),
+    env: wrongEnv,
+    dbOverride: db,
+    nowMsOverride: t0 + 2000,
+  });
+  assert.equal(mismatchRes.status, 503);
+  const mismatchBody = (await mismatchRes.json()) as Record<string, any>;
+  assert.equal(mismatchBody.ok, false);
+  assert.equal(mismatchBody.verified, true);
+  assert.equal(mismatchBody.fallbackToStandardLogin, true);
+  assert.equal(mismatchBody.code, 'CUSTOM_TOKEN_PROJECT_MISMATCH');
+  assert.equal(mismatchBody.email, 'ayesha@boardly.cfd');
+  assert.ok(!String(mismatchBody.error).includes('service account'));
+
+  // 2) Correct service account + stale UID -> maps by email to uid_current_student, keeps passkey, mints token for uid_current_student
+  const opt2 = await startPasskeyLogin(validEnv, t0 + 3000);
+  const remapRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/passkeys/login/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
+      body: JSON.stringify({
+        challengeId: opt2.challengeId,
+        credentialId: 'cred_ayesha_phone',
+        clientDataJSON: toBase64Url(
+          JSON.stringify({ type: 'webauthn.get', challenge: opt2.options.challenge, origin: 'https://boardly.cfd' })
+        ),
+        authenticatorData: buildMinimalAuthData(2),
+        signature: toBase64Url('sig2'),
+      }),
+    }),
+    env: validEnv,
+    dbOverride: db,
+    firebaseAccountLookupOverride: async (query) => {
+      if (query.uid === 'uid_old_student') {
+        return { ok: true, user: null };
+      }
+      if (query.email === 'ayesha@boardly.cfd') {
+        return {
+          ok: true,
+          user: {
+            uid: 'uid_current_student',
+            email: 'ayesha@boardly.cfd',
+            emailVerified: true,
+            displayName: 'Ayesha Siddiqui',
+            disabled: false,
+          },
+        };
+      }
+      return { ok: true, user: null };
+    },
+    nowMsOverride: t0 + 4000,
+  });
+  assert.equal(remapRes.status, 200);
+  const remapBody = (await remapRes.json()) as Record<string, any>;
+  assert.equal(remapBody.ok, true);
+  assert.equal(remapBody.uid, 'uid_current_student');
+  assert.equal(remapBody.uidRemapped, true);
+  assert.equal(remapBody.email, 'ayesha@boardly.cfd');
+  assert.ok(typeof remapBody.customToken === 'string' && remapBody.customToken.split('.').length === 3);
+
+  const tokenPayload = decodeBase64UrlJson(remapBody.customToken.split('.')[1]);
+  assert.equal(tokenPayload.uid, 'uid_current_student', 'Custom token must target the real current UID');
+
+  // Verify passkey was updated in place (NOT deleted)
+  const storedPk = await db
+    .prepare('SELECT id, user_id, email FROM passkeys WHERE credential_id = ?1 LIMIT 1')
+    .bind('cred_ayesha_phone')
+    .first<{ id: string; user_id: string; email: string }>();
+  assert.ok(storedPk, 'Passkey must NOT be deleted when remapped');
+  assert.equal(storedPk?.user_id, 'uid_current_student');
+  assert.equal(storedPk?.email, 'ayesha@boardly.cfd');
+
+  // 3) If neither UID nor email exists in Firebase Auth -> refuse to mint (never create duplicate blank account)
+  const opt3 = await startPasskeyLogin(validEnv, t0 + 5000);
+  const orphanRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/passkeys/login/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
+      body: JSON.stringify({
+        challengeId: opt3.challengeId,
+        credentialId: 'cred_ayesha_phone',
+        clientDataJSON: toBase64Url(
+          JSON.stringify({ type: 'webauthn.get', challenge: opt3.options.challenge, origin: 'https://boardly.cfd' })
+        ),
+        authenticatorData: buildMinimalAuthData(3),
+        signature: toBase64Url('sig3'),
+      }),
+    }),
+    env: validEnv,
+    dbOverride: db,
+    firebaseAccountLookupOverride: async () => ({ ok: true, user: null }),
+    nowMsOverride: t0 + 6000,
+  });
+  assert.equal(orphanRes.status, 404);
+  const orphanBody = (await orphanRes.json()) as Record<string, any>;
+  assert.equal(orphanBody.ok, false);
+  assert.equal(orphanBody.fallbackToStandardLogin, true);
+  assert.equal(orphanBody.code, 'PASSKEY_ACCOUNT_NOT_FOUND');
+  assert.equal(orphanBody.customToken, undefined);
+});
+

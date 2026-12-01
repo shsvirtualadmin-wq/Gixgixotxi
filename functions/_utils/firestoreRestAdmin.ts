@@ -1252,6 +1252,183 @@ export function parseServiceAccountFromEnv(env?: RewardsEnv): ServiceAccountCred
   return null;
 }
 
+export interface ServiceAccountAlignmentHealth {
+  ok: boolean;
+  projectMatched: boolean;
+  expectedProjectId: string;
+  serviceAccountProjectId: string | null;
+  secretSource:
+    | 'FIREBASE_SERVICE_ACCOUNT'
+    | 'GOOGLE_SERVICE_ACCOUNT_KEY'
+    | 'FIREBASE_CLIENT_EMAIL+FIREBASE_PRIVATE_KEY'
+    | 'none';
+  code:
+    | 'OK'
+    | 'MISSING_SERVICE_ACCOUNT'
+    | 'INVALID_SERVICE_ACCOUNT_JSON'
+    | 'INVALID_PRIVATE_KEY_PEM'
+    | 'CUSTOM_TOKEN_PROJECT_MISMATCH';
+  detail: string;
+}
+
+const loggedServiceAccountAlignmentFingerprints = new Set<string>();
+
+/**
+ * Returns non-secret health metadata showing whether the configured server
+ * Firebase service account matches the expected Boardly Firebase projectId.
+ */
+export function getServiceAccountProjectAlignmentHealth(
+  env?: RewardsEnv
+): ServiceAccountAlignmentHealth {
+  const inspected = inspectServiceAccountForCustomToken(env);
+  if (inspected.ok) {
+    return {
+      ok: true,
+      projectMatched: true,
+      expectedProjectId: inspected.expectedProjectId,
+      serviceAccountProjectId: inspected.saProjectId,
+      secretSource: inspected.secretSource,
+      code: 'OK',
+      detail: `Service account (${inspected.secretSource}) matches Firebase project "${inspected.expectedProjectId}".`,
+    };
+  }
+  return {
+    ok: false,
+    projectMatched: inspected.code !== 'CUSTOM_TOKEN_PROJECT_MISMATCH' && Boolean(inspected.saProjectId && inspected.saProjectId === inspected.expectedProjectId),
+    expectedProjectId: inspected.expectedProjectId,
+    serviceAccountProjectId: inspected.saProjectId,
+    secretSource: inspected.secretSource,
+    code: inspected.code,
+    detail: inspected.detail,
+  };
+}
+
+/**
+ * Startup / health check that logs once per isolate (without revealing secrets)
+ * whenever the service account project_id mismatches the expected Firebase projectId.
+ */
+export function logServiceAccountProjectAlignmentOnce(
+  env?: RewardsEnv,
+  contextLabel = 'worker'
+): ServiceAccountAlignmentHealth {
+  const health = getServiceAccountProjectAlignmentHealth(env);
+  if (health.ok) return health;
+
+  const fingerprint = `${contextLabel}|${health.code}|${health.expectedProjectId}|${
+    health.serviceAccountProjectId || 'none'
+  }|${health.secretSource}`;
+  if (!loggedServiceAccountAlignmentFingerprints.has(fingerprint)) {
+    loggedServiceAccountAlignmentFingerprints.add(fingerprint);
+    if (health.code === 'CUSTOM_TOKEN_PROJECT_MISMATCH') {
+      console.error('[BoardlyAuth][ProjectAlignmentCheck] MISMATCH DETECTED', {
+        context: contextLabel,
+        code: health.code,
+        expectedProjectId: health.expectedProjectId,
+        serviceAccountProjectId: health.serviceAccountProjectId,
+        secretSource: health.secretSource,
+        action:
+          'Replace FIREBASE_SERVICE_ACCOUNT in Cloudflare Pages/Workers Settings -> Variables and Secrets with a Service Account JSON key generated from Firebase Console -> Project settings -> Service accounts for the expected project.',
+      });
+    } else if (health.secretSource !== 'none') {
+      console.warn('[BoardlyAuth][ProjectAlignmentCheck] INVALID SERVICE ACCOUNT', {
+        context: contextLabel,
+        code: health.code,
+        expectedProjectId: health.expectedProjectId,
+        serviceAccountProjectId: health.serviceAccountProjectId,
+        secretSource: health.secretSource,
+      });
+    }
+  }
+  return health;
+}
+
+export interface FirebaseAuthAccountLookupUser {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName: string;
+  disabled: boolean;
+}
+
+export type FirebaseAuthAccountLookupResult =
+  | { ok: true; user: FirebaseAuthAccountLookupUser | null }
+  | { ok: false; status: number; detail: string };
+
+/**
+ * Looks up an existing Firebase Auth user by `uid` or `email` via Google Identity Toolkit
+ * Admin REST API (`accounts:lookup`). Read-only — never creates or duplicates accounts.
+ */
+export async function lookupFirebaseAuthAccountViaIdentityToolkit(params: {
+  sa: ServiceAccountCredentials;
+  uid?: string;
+  email?: string;
+}): Promise<FirebaseAuthAccountLookupResult> {
+  const cleanUid = String(params.uid || '').trim();
+  const cleanEmail = String(params.email || '').trim().toLowerCase();
+  if (!cleanUid && !cleanEmail) {
+    return { ok: true, user: null };
+  }
+
+  try {
+    const accessToken = await getServiceAccountAccessToken(params.sa);
+    const projectId = resolveTargetFirestoreProjectId(params.sa.project_id);
+    const url = `https://identitytoolkit.googleapis.com/v1/projects/${encodeURIComponent(
+      projectId
+    )}/accounts:lookup`;
+    const body = cleanUid ? { localId: [cleanUid] } : { email: [cleanEmail] };
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      return {
+        ok: false,
+        status: res.status,
+        detail: `IDENTITY_TOOLKIT_LOOKUP_FAILED_${res.status}: ${errText.slice(0, 200)}`,
+      };
+    }
+
+    const data = (await res.json().catch(() => null)) as {
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+        disabled?: boolean;
+      }>;
+    } | null;
+
+    const first = Array.isArray(data?.users) && data.users.length > 0 ? data.users[0] : null;
+    if (!first?.localId) {
+      return { ok: true, user: null };
+    }
+
+    return {
+      ok: true,
+      user: {
+        uid: String(first.localId).trim(),
+        email: String(first.email || '').trim().toLowerCase(),
+        emailVerified: Boolean(first.emailVerified),
+        displayName: String(first.displayName || '').trim(),
+        disabled: Boolean(first.disabled),
+      },
+    };
+  } catch (err: any) {
+    return {
+      ok: false,
+      status: 0,
+      detail: err?.message || 'IDENTITY_TOOLKIT_LOOKUP_NETWORK_ERROR',
+    };
+  }
+}
+
 let cachedAccessToken: { token: string; clientEmail: string; expiresAt: number } | null = null;
 
 export const FIRESTORE_OAUTH_SCOPE =
@@ -2363,6 +2540,7 @@ export interface InMemoryD1Tables {
       {
         id: string;
         user_id: string;
+        email?: string | null;
         credential_id: string;
         public_key_b64: string;
         algorithm: number;
@@ -3457,6 +3635,13 @@ export class InMemoryD1Database implements RewardsD1Database {
         const uid = String(args[0] ?? '');
         return all
           .filter((r) => r.user_id === uid)
+          .sort((a, b) => b.created_at - a.created_at)
+          .map((r) => ({ ...r }));
+      }
+      if (upper.includes('EMAIL') && upper.includes('WHERE')) {
+        const emailLower = String(args[0] ?? '').trim().toLowerCase();
+        return all
+          .filter((r) => String(r.email || '').trim().toLowerCase() === emailLower)
           .sort((a, b) => b.created_at - a.created_at)
           .map((r) => ({ ...r }));
       }
@@ -4929,20 +5114,24 @@ export class InMemoryD1Database implements RewardsD1Database {
 
     // 19. passkeys
     if (upper.includes('INTO PASSKEYS')) {
+      const hasEmailCol = upper.includes('USER_ID, EMAIL, CREDENTIAL_ID');
       const id = String(args[0]);
       const user_id = String(args[1] ?? '');
-      const credential_id = String(args[2] ?? '');
-      const public_key_b64 = String(args[3] ?? '');
-      const algorithm = Number(args[4] ?? -7);
-      const counter = Number(args[5] ?? 0);
-      const transports = String(args[6] ?? '[]');
-      const name = String(args[7] ?? 'Passkey');
-      const device_type = String(args[8] ?? 'platform');
-      const created_at = Number(args[9] ?? Date.now());
-      const last_used_at = args[10] != null ? Number(args[10]) : null;
+      const email = hasEmailCol ? (args[2] != null ? String(args[2]) : null) : null;
+      const offset = hasEmailCol ? 1 : 0;
+      const credential_id = String(args[2 + offset] ?? '');
+      const public_key_b64 = String(args[3 + offset] ?? '');
+      const algorithm = Number(args[4 + offset] ?? -7);
+      const counter = Number(args[5 + offset] ?? 0);
+      const transports = String(args[6 + offset] ?? '[]');
+      const name = String(args[7 + offset] ?? 'Passkey');
+      const device_type = String(args[8 + offset] ?? 'platform');
+      const created_at = Number(args[9 + offset] ?? Date.now());
+      const last_used_at = args[10 + offset] != null ? Number(args[10 + offset]) : null;
       this.tables.passkeys.set(id, {
         id,
         user_id,
+        email,
         credential_id,
         public_key_b64,
         algorithm,
@@ -4964,6 +5153,24 @@ export class InMemoryD1Database implements RewardsD1Database {
         const row = this.tables.passkeys.get(id);
         if (!row || row.user_id !== uid) return 0;
         row.name = name;
+        return 1;
+      }
+      if (upper.includes('SET USER_ID =') && upper.includes('EMAIL =') && upper.includes('WHERE ID =')) {
+        const nextUid = String(args[0] ?? '');
+        const nextEmail = args[1] != null ? String(args[1]) : null;
+        const id = String(args[2] ?? '');
+        const row = this.tables.passkeys.get(id);
+        if (!row) return 0;
+        row.user_id = nextUid;
+        row.email = nextEmail;
+        return 1;
+      }
+      if (upper.includes('SET EMAIL =') && upper.includes('WHERE ID =')) {
+        const nextEmail = args[0] != null ? String(args[0]) : null;
+        const id = String(args[1] ?? '');
+        const row = this.tables.passkeys.get(id);
+        if (!row) return 0;
+        row.email = nextEmail;
         return 1;
       }
       if (upper.includes('SET COUNTER =') && upper.includes('WHERE ID =')) {
