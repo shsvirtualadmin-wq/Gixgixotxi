@@ -335,28 +335,39 @@ test('GET /api/auth/health is admin-protected and reports only boolean projectMa
   assert.equal(badRes.status, 503);
   const badText = await badRes.text();
   assert.ok(!badText.includes('BEGIN PRIVATE KEY'), 'Health response must never leak private keys');
-  assert.ok(!badText.includes('other-firebase-project'), 'Health response must only return booleans');
-  assert.deepEqual(JSON.parse(badText), { ok: false, projectMatched: false });
-
-  // Verified admin with matching service account -> 200 { ok: true, projectMatched: true }
-  const okRes = await handleAuthApiRequest({
-    request: new Request('https://boardly.cfd/api/auth/health', {
-      method: 'GET',
-      headers: { Authorization: 'Bearer admin-token' },
-    }),
-    env: {
-      FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
-      FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
-        project_id: DEFAULT_FIREBASE_PROJECT_ID,
-        client_email: `firebase-adminsdk@${DEFAULT_FIREBASE_PROJECT_ID}.iam.gserviceaccount.com`,
-        private_key: pem,
-      }),
-    },
-    dbOverride: db,
-    tokenVerifierOverride: verifier,
+  assert.ok(!badText.includes('other-firebase-project'), 'Health response must not leak project names or secrets');
+  assert.deepEqual(JSON.parse(badText), {
+    ok: false,
+    projectMatched: false,
+    code: 'CUSTOM_TOKEN_PROJECT_MISMATCH',
   });
-  assert.equal(okRes.status, 200);
-  assert.deepEqual(await okRes.json(), { ok: true, projectMatched: true });
+
+  // Verified admin with matching service account (including Windows PowerShell UTF-8 BOM & double-encoded JSON) -> 200
+  const validSaRaw = JSON.stringify({
+    project_id: DEFAULT_FIREBASE_PROJECT_ID,
+    client_email: `firebase-adminsdk@${DEFAULT_FIREBASE_PROJECT_ID}.iam.gserviceaccount.com`,
+    private_key: pem,
+  });
+  for (const variant of [
+    `\uFEFF${validSaRaw}`,
+    JSON.stringify(validSaRaw),
+    Buffer.from(`\uFEFF${validSaRaw}`, 'utf8').toString('base64'),
+  ]) {
+    const okRes = await handleAuthApiRequest({
+      request: new Request('https://boardly.cfd/api/auth/health', {
+        method: 'GET',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+      env: {
+        FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
+        FIREBASE_SERVICE_ACCOUNT: variant,
+      },
+      dbOverride: db,
+      tokenVerifierOverride: verifier,
+    });
+    assert.equal(okRes.status, 200);
+    assert.deepEqual(await okRes.json(), { ok: true, projectMatched: true, code: 'OK' });
+  }
 });
 
 test('passkeys/login/verify returns friendly fallback + pre-filled email on project mismatch, and remaps stale passkey UID by email without deleting passkey or creating duplicate users', async () => {

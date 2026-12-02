@@ -1053,13 +1053,13 @@ export async function authenticateD1RewardsUser(params: {
 // ─── Service Account Parsing & OAuth2 Token Exchange ──────────────────────────
 
 function stripWrappingQuotes(value: string): string {
-  const trimmed = value.trim();
+  const trimmed = value.replace(/^\uFEFF/, '').trim();
   if (
     trimmed.length >= 2 &&
     ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
       (trimmed.startsWith("'") && trimmed.endsWith("'")))
   ) {
-    return trimmed.slice(1, -1).trim();
+    return trimmed.slice(1, -1).replace(/^\uFEFF/, '').trim();
   }
   return trimmed;
 }
@@ -1075,11 +1075,12 @@ export function normalizeServiceAccountPrivateKey(rawKey: string): string {
 }
 
 export function extractProjectIdFromServiceAccountEmail(clientEmail: string): string | null {
-  const match = String(clientEmail || '')
-    .trim()
-    .toLowerCase()
-    .match(/@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/);
-  return match ? match[1] : null;
+  const normalized = String(clientEmail || '').trim().toLowerCase();
+  const iamMatch = normalized.match(/@([a-z0-9-]+)\.iam\.gserviceaccount\.com$/);
+  if (iamMatch) return iamMatch[1];
+  const appspotMatch = normalized.match(/^([a-z0-9-]+)@appspot\.gserviceaccount\.com$/);
+  if (appspotMatch) return appspotMatch[1];
+  return null;
 }
 
 export type ServiceAccountInspectionResult =
@@ -1111,9 +1112,14 @@ export type ServiceAccountInspectionResult =
     };
 
 function decodeBase64JsonCandidate(raw: string): string {
-  const compact = raw.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  const compact = raw.replace(/^\uFEFF/, '').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
   const padded = compact + '='.repeat((4 - (compact.length % 4)) % 4);
-  return atob(padded);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8').decode(bytes).replace(/^\uFEFF/, '').trim();
 }
 
 export function inspectServiceAccountForCustomToken(
@@ -1150,10 +1156,23 @@ export function inspectServiceAccountForCustomToken(
 
   if (rawPrimary || rawAlias) {
     secretSource = rawPrimary ? 'FIREBASE_SERVICE_ACCOUNT' : 'GOOGLE_SERVICE_ACCOUNT_KEY';
-    const raw = stripWrappingQuotes(rawPrimary || rawAlias);
+    const rawOriginal = String(rawPrimary || rawAlias).replace(/^\uFEFF/, '').trim();
+    const raw = stripWrappingQuotes(rawOriginal);
     try {
-      const jsonStr = raw.startsWith('{') ? raw : decodeBase64JsonCandidate(raw);
-      parsed = JSON.parse(jsonStr) as Partial<ServiceAccountCredentials>;
+      let candidate: unknown;
+      if (rawOriginal.startsWith('"') && rawOriginal.endsWith('"')) {
+        // Handle double-JSON-encoded secret strings (e.g. from shell quoting/PowerShell)
+        const firstPass = JSON.parse(rawOriginal);
+        candidate = typeof firstPass === 'string' ? JSON.parse(firstPass.replace(/^\uFEFF/, '').trim()) : firstPass;
+      } else {
+        const jsonStr = raw.startsWith('{') ? raw : decodeBase64JsonCandidate(raw);
+        const firstPass = JSON.parse(jsonStr);
+        candidate = typeof firstPass === 'string' ? JSON.parse(firstPass.replace(/^\uFEFF/, '').trim()) : firstPass;
+      }
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+        throw new Error('NOT_AN_OBJECT');
+      }
+      parsed = candidate as Partial<ServiceAccountCredentials>;
     } catch {
       return {
         ok: false,

@@ -2157,6 +2157,7 @@ export async function handleAuthApiRequest(
       {
         ok: alignment.ok,
         projectMatched: alignment.projectMatched,
+        code: alignment.code,
       },
       alignment.ok ? 200 : 503
     );
