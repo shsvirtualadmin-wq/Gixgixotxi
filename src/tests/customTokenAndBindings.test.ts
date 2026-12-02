@@ -273,11 +273,54 @@ function buildMinimalAuthData(signCount = 1): string {
   return toBase64Url(bytes);
 }
 
-test('GET /api/auth/health reports service account project alignment without leaking secrets', async () => {
+test('GET /api/auth/health is admin-protected and reports only boolean projectMatched without leaking secrets', async () => {
   const { pem } = await generateTestRsaKeypair();
+  const db = new InMemoryD1Database();
 
-  const badRes = await handleAuthApiRequest({
+  const verifier = async (hdr: string | null | undefined) => {
+    if (hdr === 'Bearer admin-token') {
+      return {
+        uid: 'uid_admin_health',
+        email: 'admin@boardly.cfd',
+        emailVerified: true,
+        admin: true,
+      };
+    }
+    if (hdr === 'Bearer student-token') {
+      return {
+        uid: 'uid_student_health',
+        email: 'student@boardly.cfd',
+        emailVerified: true,
+      };
+    }
+    return null;
+  };
+
+  // Unauthenticated -> 401
+  const unauthRes = await handleAuthApiRequest({
     request: new Request('https://boardly.cfd/api/auth/health', { method: 'GET' }),
+    dbOverride: db,
+    tokenVerifierOverride: verifier,
+  });
+  assert.equal(unauthRes.status, 401);
+
+  // Non-admin student -> 403
+  const studentRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/health', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer student-token' },
+    }),
+    dbOverride: db,
+    tokenVerifierOverride: verifier,
+  });
+  assert.equal(studentRes.status, 403);
+
+  // Verified admin with mismatched service account -> 503 { ok: false, projectMatched: false }
+  const badRes = await handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/health', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer admin-token' },
+    }),
     env: {
       FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
       FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
@@ -286,19 +329,21 @@ test('GET /api/auth/health reports service account project alignment without lea
         private_key: pem,
       }),
     },
+    dbOverride: db,
+    tokenVerifierOverride: verifier,
   });
   assert.equal(badRes.status, 503);
   const badText = await badRes.text();
   assert.ok(!badText.includes('BEGIN PRIVATE KEY'), 'Health response must never leak private keys');
-  const badJson = JSON.parse(badText);
-  assert.equal(badJson.ok, false);
-  assert.equal(badJson.projectMatched, false);
-  assert.equal(badJson.code, 'CUSTOM_TOKEN_PROJECT_MISMATCH');
-  assert.equal(badJson.expectedProjectId, DEFAULT_FIREBASE_PROJECT_ID);
-  assert.equal(badJson.serviceAccountProjectId, 'other-firebase-project');
+  assert.ok(!badText.includes('other-firebase-project'), 'Health response must only return booleans');
+  assert.deepEqual(JSON.parse(badText), { ok: false, projectMatched: false });
 
+  // Verified admin with matching service account -> 200 { ok: true, projectMatched: true }
   const okRes = await handleAuthApiRequest({
-    request: new Request('https://boardly.cfd/api/auth/health', { method: 'GET' }),
+    request: new Request('https://boardly.cfd/api/auth/health', {
+      method: 'GET',
+      headers: { Authorization: 'Bearer admin-token' },
+    }),
     env: {
       FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
       FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
@@ -307,12 +352,11 @@ test('GET /api/auth/health reports service account project alignment without lea
         private_key: pem,
       }),
     },
+    dbOverride: db,
+    tokenVerifierOverride: verifier,
   });
   assert.equal(okRes.status, 200);
-  const okJson = (await okRes.json()) as Record<string, any>;
-  assert.equal(okJson.ok, true);
-  assert.equal(okJson.projectMatched, true);
-  assert.equal(okJson.code, 'OK');
+  assert.deepEqual(await okRes.json(), { ok: true, projectMatched: true });
 });
 
 test('passkeys/login/verify returns friendly fallback + pre-filled email on project mismatch, and remaps stale passkey UID by email without deleting passkey or creating duplicate users', async () => {

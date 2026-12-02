@@ -2134,24 +2134,33 @@ export async function handleAuthApiRequest(
   // mismatches the expected Boardly Firebase projectId.
   logServiceAccountProjectAlignmentOnce(env, '/api/auth');
 
+  const db: RewardsD1Database = opts.dbOverride || env?.DB || getSharedLocalD1Database();
+  await ensureEmailVerificationD1Schema(db);
+
   if (subPath === 'health' && request.method === 'GET') {
+    const caller = await resolveCurrentUser({
+      request,
+      env,
+      db,
+      tokenVerifierOverride: opts.tokenVerifierOverride,
+    }).catch(() => null);
+
+    if (!caller) {
+      return jsonResponse({ ok: false, error: 'Authentication required.' }, 401);
+    }
+    if (!caller.isSuperAdmin && !caller.isAdminOrAbove) {
+      return jsonResponse({ ok: false, error: 'Admin access required.' }, 403);
+    }
+
     const alignment = getServiceAccountProjectAlignmentHealth(env);
     return jsonResponse(
       {
         ok: alignment.ok,
         projectMatched: alignment.projectMatched,
-        expectedProjectId: alignment.expectedProjectId,
-        serviceAccountProjectId: alignment.serviceAccountProjectId,
-        secretSource: alignment.secretSource,
-        code: alignment.code,
-        detail: alignment.detail,
       },
       alignment.ok ? 200 : 503
     );
   }
-
-  const db: RewardsD1Database = opts.dbOverride || env?.DB || getSharedLocalD1Database();
-  await ensureEmailVerificationD1Schema(db);
 
   const secret = getHmacSecret(env);
 

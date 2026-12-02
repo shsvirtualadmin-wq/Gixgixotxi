@@ -15,21 +15,20 @@ export async function onRequest(context: {
     if (contentType.includes('application/json') && res.status === 200) {
       const data = await res.clone().json().catch(() => null);
       if (data && typeof data === 'object') {
-        const headers = new Headers(res.headers);
-        return new Response(
-          JSON.stringify({
-            ...data,
-            firebaseAuthAlignment: {
-              ok: firebaseAuthAlignment.ok,
-              projectMatched: firebaseAuthAlignment.projectMatched,
-              expectedProjectId: firebaseAuthAlignment.expectedProjectId,
-              serviceAccountProjectId: firebaseAuthAlignment.serviceAccountProjectId,
-              secretSource: firebaseAuthAlignment.secretSource,
-              code: firebaseAuthAlignment.code,
-            },
-          }),
-          { status: res.status, headers }
-        );
+        const verifiedRole = String((data as any)?.firebaseAuth?.user?.role || '').toLowerCase();
+        const isVerifiedAdmin =
+          Boolean((data as any)?.firebaseAuth?.tokenVerified) &&
+          (verifiedRole === 'admin' || verifiedRole === 'superadmin');
+        if (isVerifiedAdmin) {
+          const headers = new Headers(res.headers);
+          return new Response(
+            JSON.stringify({
+              ...data,
+              serviceAccountProjectMatched: firebaseAuthAlignment.projectMatched,
+            }),
+            { status: res.status, headers }
+          );
+        }
       }
     }
     return res;
