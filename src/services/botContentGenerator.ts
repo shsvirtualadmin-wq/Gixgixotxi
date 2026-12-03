@@ -1031,7 +1031,21 @@ export async function callGeminiJsonWithPool(params: {
           throw lastQuotaError;
         }
 
-        if (responseResult.status === 503 || responseResult.status === 404) {
+        const isModelNotFound =
+          responseResult.status === 404 ||
+          safeErrBody.toLowerCase().includes('model_not_found') ||
+          ((safeErrBody.toLowerCase().includes('model') ||
+            safeErrBody.toLowerCase().includes('models/')) &&
+            (safeErrBody.toLowerCase().includes('not found') ||
+              safeErrBody.toLowerCase().includes('no longer available')));
+
+        if (isModelNotFound) {
+          console.error(
+            `[BotGeminiPool] [model_not_found] Try ${tryIdx + 1}/${totalTries} model "${activeModel}" unavailable (HTTP ${responseResult.status}). Check GEMINI_MODEL env var: ${safeErrBody.slice(0, 200)}`
+          );
+        }
+
+        if (responseResult.status === 503 || isModelNotFound) {
           const retryDelayMs = extractGeminiRetryDelayMs(
             responseResult.retryAfterHeader,
             safeErrBody,
@@ -1046,19 +1060,21 @@ export async function callGeminiJsonWithPool(params: {
             activeModel = fallbackModel;
           }
 
-          const short503Msg = truncateBotErrorMessage(
-            formatCleanBotErrorMessage(
-              `Gemini HTTP ${responseResult.status}: ${safeErrBody}`,
-              retryDelayMs > 0 ? Date.now() + retryDelayMs : null,
-              selected.keyIndex + 1
-            ),
-            pool.keys
-          );
+          const short503Msg = isModelNotFound
+            ? 'AI model is temporarily unavailable. Check GEMINI_MODEL and try again.'
+            : truncateBotErrorMessage(
+                formatCleanBotErrorMessage(
+                  `Gemini HTTP ${responseResult.status}: ${safeErrBody}`,
+                  retryDelayMs > 0 ? Date.now() + retryDelayMs : null,
+                  selected.keyIndex + 1
+                ),
+                pool.keys
+              );
           selected.entry.lastError = short503Msg;
           lastError = new Error(short503Msg);
           if (onStateChange) await onStateChange(pool);
 
-          if (!isLastTry && (responseResult.status === 503 || responseResult.status === 404)) {
+          if (!isLastTry && (responseResult.status === 503 || isModelNotFound)) {
             await sleep(waitMs);
             continue;
           }

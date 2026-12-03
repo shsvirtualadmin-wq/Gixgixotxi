@@ -136,9 +136,9 @@ export function resolveAiDepthExecution({
     ? aiConfig.AISHA_VISUAL_CONFIG?.depths?.[safeDepthId] || null
     : null;
 
-  const envFastModel = env?.GEMINI_FAST_MODEL ? String(env.GEMINI_FAST_MODEL).trim() : '';
-  const envDefaultModel = env?.GEMINI_MODEL ? String(env.GEMINI_MODEL).trim() : '';
-  const envFallbackModel = env?.GEMINI_FALLBACK_MODEL ? String(env.GEMINI_FALLBACK_MODEL).trim() : '';
+  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+  const normalizeModel = (val) => String(val || '').trim().replace(/^models\//i, '');
+  const envDefaultModel = normalizeModel(env?.GEMINI_MODEL);
 
   let primaryModel;
   let depthFallbacks;
@@ -151,9 +151,10 @@ export function resolveAiDepthExecution({
 
   if (isAisha && aishaDepthCfg) {
     primaryModel =
-      safeDepthId <= 1
-        ? envFastModel || aishaDepthCfg.model || aiConfig.FAST_MODEL || 'gemini-2.5-flash-lite'
-        : envDefaultModel || aishaDepthCfg.model || aiConfig.DEFAULT_MODEL || 'gemini-2.5-flash';
+      envDefaultModel ||
+      normalizeModel(aishaDepthCfg.model) ||
+      normalizeModel(aiConfig.DEFAULT_MODEL) ||
+      DEFAULT_MODEL;
     depthFallbacks = Array.isArray(aishaDepthCfg.fallbackModels) ? aishaDepthCfg.fallbackModels : [];
     rawThinkingLevel = String(aishaDepthCfg.thinkingLevel || 'NONE').toUpperCase();
     maxOutputTokens = Math.max(2048, Number(aishaDepthCfg.maxOutputTokens || 2048));
@@ -165,9 +166,10 @@ export function resolveAiDepthExecution({
       : Number(depth.baseCost);
   } else {
     primaryModel =
-      safeDepthId === 0
-        ? envFastModel || depth.model || aiConfig.FAST_MODEL || 'gemini-2.5-flash-lite'
-        : envDefaultModel || depth.model || aiConfig.DEFAULT_MODEL || 'gemini-2.5-flash';
+      envDefaultModel ||
+      normalizeModel(depth.model) ||
+      normalizeModel(aiConfig.DEFAULT_MODEL) ||
+      DEFAULT_MODEL;
     depthFallbacks = Array.isArray(depth.fallbackModels) ? depth.fallbackModels : [];
     rawThinkingLevel = String(depth.thinkingLevel || 'LOW').toUpperCase();
     // Ensure enough JSON headroom so structured payloads never clip mid-object
@@ -182,13 +184,12 @@ export function resolveAiDepthExecution({
   const rawCandidates = [
     primaryModel,
     ...depthFallbacks,
-    envFallbackModel,
     aiConfig.FALLBACK_MODEL,
     ...globalFallbacks,
     aiConfig.DEFAULT_MODEL,
     aiConfig.FAST_MODEL,
   ]
-    .map((m) => String(m || '').trim())
+    .map(normalizeModel)
     .filter(Boolean);
 
   const deduped = [];

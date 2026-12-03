@@ -117,12 +117,12 @@ const REQUIRED_FOOTER_TEXT =
 const FONT_REGULAR_PATH = path.join(__dirname, 'fonts', 'DejaVuSans.ttf');
 const FONT_BOLD_PATH = path.join(__dirname, 'fonts', 'DejaVuSans-Bold.ttf');
 
-// Model fallback chain (tries user override first, then fast/reliable Gemini 3 Flash models)
+// Model configuration (single GEMINI_MODEL env var, default gemini-3.5-flash-lite)
 const MODEL_CANDIDATES = [
-  process.env.GEMINI_MODEL,
-  'gemini-3.1-flash-lite-preview',
-  'gemini-3-flash-preview',
-].filter(Boolean);
+  String(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
+    .trim()
+    .replace(/^models\//i, '') || 'gemini-3.5-flash-lite',
+];
 
 // ============================================================================
 // CLI Argument Parser & Environment Checks

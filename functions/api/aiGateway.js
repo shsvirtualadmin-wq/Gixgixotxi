@@ -35,9 +35,13 @@ export const AI_ERROR_STAGES = Object.freeze([
 ]);
 
 export const DEFAULT_CONFIGURED_AI_MODEL =
-  String(aiConfig?.DEFAULT_MODEL || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+  String(aiConfig?.DEFAULT_MODEL || 'gemini-3.5-flash-lite')
+    .trim()
+    .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
 export const DEFAULT_CONFIGURED_FAST_MODEL =
-  String(aiConfig?.FAST_MODEL || 'gemini-2.5-flash-lite').trim() || 'gemini-2.5-flash-lite';
+  String(aiConfig?.FAST_MODEL || 'gemini-3.5-flash-lite')
+    .trim()
+    .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
 
 const DEFAULT_GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -47,18 +51,17 @@ const PRIVATE_HOST_RE =
   /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?)$/i;
 
 export function resolveConfiguredAiModel(env) {
-  const fromEnv = String(env?.GEMINI_MODEL || '').trim();
+  const fromEnv = String(env?.GEMINI_MODEL || '').trim().replace(/^models\//i, '');
   return fromEnv || DEFAULT_CONFIGURED_AI_MODEL;
 }
 
 export function resolveConfiguredFallbackModels(env) {
   const primary = resolveConfiguredAiModel(env);
-  const envFallback = String(env?.GEMINI_FALLBACK_MODEL || '').trim();
   const cfgList = Array.isArray(aiConfig?.FALLBACK_MODELS) ? aiConfig.FALLBACK_MODELS : [];
   return Array.from(
     new Set(
-      [primary, envFallback, aiConfig?.FALLBACK_MODEL, DEFAULT_CONFIGURED_FAST_MODEL, ...cfgList]
-        .map((m) => String(m || '').trim())
+      [primary, aiConfig?.FALLBACK_MODEL, DEFAULT_CONFIGURED_FAST_MODEL, ...cfgList]
+        .map((m) => String(m || '').trim().replace(/^models\//i, ''))
         .filter(Boolean)
     )
   );
@@ -455,7 +458,9 @@ export function wrapTextAsGeminiResponse(text, { stream = false, usage = null } 
 }
 
 function buildGeminiTargetUrl(baseUrl, modelName, stream) {
-  const safeModel = encodeURIComponent(String(modelName || DEFAULT_CONFIGURED_AI_MODEL).trim());
+  const safeModel = encodeURIComponent(
+    String(modelName || DEFAULT_CONFIGURED_AI_MODEL).trim().replace(/^models\//i, '')
+  );
   const action = stream ? 'streamGenerateContent?alt=sse' : 'generateContent';
   return `${baseUrl}/v1beta/models/${safeModel}:${action}`;
 }
@@ -686,6 +691,11 @@ export async function callAiUpstream({
           `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
           `model=${resolvedModel} status=${res.status} locationBlocked=${locationBlocked} detail=${primaryClassified.detail}`
       );
+      if (primaryClassified.stage === 'model_not_found') {
+        logger.error(
+          `[AI Gateway] [model_not_found] Gemini model "${resolvedModel}" is unavailable or not found (HTTP ${res.status}). Update GEMINI_MODEL env var. detail=${primaryClassified.detail}`
+        );
+      }
     } catch (err) {
       timedOut = err?.name === 'AbortError';
       lastStatus = timedOut ? 504 : 502;

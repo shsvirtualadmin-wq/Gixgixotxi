@@ -81,7 +81,26 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
   try {
     const body = (await context.request.json()) as RequestBody;
     const mode = body.mode || 'generate';
-    const model = context.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const model =
+      String(
+        context.env.GEMINI_MODEL ||
+          (typeof process !== 'undefined' ? process.env.GEMINI_MODEL : '') ||
+          'gemini-3.5-flash-lite'
+      )
+        .trim()
+        .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+
+    const isModelNotFoundErr = (status: number, bodyText: string) => {
+      const lower = String(bodyText || '').toLowerCase();
+      return (
+        status === 404 ||
+        lower.includes('model_not_found') ||
+        ((lower.includes('model') || lower.includes('models/')) &&
+          (lower.includes('not found') ||
+            lower.includes('no longer available') ||
+            lower.includes('not supported')))
+      );
+    };
 
     if (mode === 'generate') {
       const count = Math.min(Math.max(Number(body.count) || 5, 1), 30);
@@ -134,6 +153,19 @@ Return a valid JSON array of objects with this EXACT structure (no markdown fenc
 
       if (!geminiRes.ok) {
         const errText = await geminiRes.text();
+        if (isModelNotFoundErr(geminiRes.status, errText)) {
+          console.error(
+            `[ai-questions] [model_not_found] Gemini model "${model}" is unavailable (HTTP ${geminiRes.status}). Check GEMINI_MODEL env var. detail=${errText.slice(0, 200)}`
+          );
+          return new Response(
+            JSON.stringify({
+              success: false,
+              code: 'MODEL_NOT_FOUND',
+              error: 'AI question generator is temporarily unavailable. Please try again later.',
+            }),
+            { status: 502, headers: corsHeaders }
+          );
+        }
         return new Response(
           JSON.stringify({ success: false, error: 'Could not generate questions with AI.', details: errText.slice(0, 200) }),
           { status: 502, headers: corsHeaders }
@@ -222,6 +254,19 @@ RULES:
 
       if (!geminiRes.ok) {
         const errText = await geminiRes.text();
+        if (isModelNotFoundErr(geminiRes.status, errText)) {
+          console.error(
+            `[ai-questions] [model_not_found] Gemini model "${model}" is unavailable (HTTP ${geminiRes.status}). Check GEMINI_MODEL env var. detail=${errText.slice(0, 200)}`
+          );
+          return new Response(
+            JSON.stringify({
+              success: false,
+              code: 'MODEL_NOT_FOUND',
+              error: 'AI question extractor is temporarily unavailable. Please try again later.',
+            }),
+            { status: 502, headers: corsHeaders }
+          );
+        }
         return new Response(
           JSON.stringify({ success: false, error: 'Could not extract questions from document.', details: errText.slice(0, 200) }),
           { status: 502, headers: corsHeaders }

@@ -12,7 +12,7 @@
 
 Boardly (`boardly.cfd`) is a high-performance, dark-glass study cockpit and MCQ test-preparation platform built specifically for Pakistani university entrance tests (FAST-NUCES, NUST NET, GIKI, MDCAT, TCAT, ECAT, LUMS, NED, PIEAS, etc.) and intermediate boards (FBISE, Punjab, Sindh, KPK).
 
-The application is engineered as a modern Single Page Application (SPA) deployed to Cloudflare Pages with Cloudflare Pages Functions (`/functions`) providing serverless compute, AI proxying (Gemini 2.5 Flash), and Firebase authentication token verification.
+The application is engineered as a modern Single Page Application (SPA) deployed to Cloudflare Pages with Cloudflare Pages Functions (`/functions`) providing serverless compute, AI proxying (Gemini via `GEMINI_MODEL`, default `gemini-3.5-flash-lite`), and Firebase authentication token verification.
 
 ---
 

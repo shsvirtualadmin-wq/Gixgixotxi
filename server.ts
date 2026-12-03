@@ -2741,8 +2741,11 @@ async function startServer() {
   app.post("/api/ai-tutor", async (req, res) => {
     try {
       const body = req.body || {};
-      const BOARDY_AI_MODEL = DEFAULT_GEMINI_MODEL;
-      const BOARDY_AI_FALLBACK_MODEL = DEFAULT_GEMINI_FALLBACK_MODEL;
+      const BOARDY_AI_MODEL =
+        String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)
+          .trim()
+          .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+      const BOARDY_AI_FALLBACK_MODEL = BOARDY_AI_MODEL;
 
       const isMcqDerivation = body.mode === "mcq_derivation" || body.questionText;
       const questionText = body.questionText || body.message || "";
@@ -2845,6 +2848,25 @@ Provide the step-by-step solution following your exact output format.`;
             return res.json({ reply: replyText, timestamp: new Date().toISOString() });
           }
         } catch (gErr: any) {
+          const errMsg = String(gErr?.reason || gErr?.message || "");
+          const lowerMsg = errMsg.toLowerCase();
+          const isModelNotFound =
+            gErr?.status === 404 ||
+            lowerMsg.includes("model_not_found") ||
+            ((lowerMsg.includes("model") || lowerMsg.includes("models/")) &&
+              (lowerMsg.includes("not found") ||
+                lowerMsg.includes("no longer available") ||
+                lowerMsg.includes("not supported")));
+          if (isModelNotFound) {
+            console.error(
+              `[server ai-tutor] [model_not_found] Gemini model "${BOARDY_AI_MODEL}" is unavailable (HTTP ${gErr?.status || 404}). Check GEMINI_MODEL env var. detail=${errMsg}`
+            );
+            return res.status(502).json({
+              error: "AI is temporarily unavailable, try again",
+              status: 502,
+              code: "MODEL_NOT_FOUND",
+            });
+          }
           console.error("[server ai-tutor] Boardly AI error:", gErr?.status, gErr?.reason || gErr?.message);
           return res.status(gErr?.status || 500).json({
             error: gErr?.reason || gErr?.message || "AI generation failed",
@@ -4638,7 +4660,11 @@ ${scopeInstruction}`;
 
           console.log(`[Gemini MCQ Request Start] Subject: "${subject}", Topic: "${targetTopicConstraint}", Class: ${activeClassNum}, Group: "${activeGroup}", Offset: ${batchOffset}, Count: ${requestedCount}, User: ${userId}`);
 
-          const modelsToTry = [DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_FALLBACK_MODEL];
+          const configuredModel =
+            String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)
+              .trim()
+              .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+          const modelsToTry = [configuredModel];
           const maxAttempts = 3;
 
           for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -4757,6 +4783,22 @@ ${scopeInstruction}${excludeInstruction}`;
               const elapsedMs = Date.now() - startMs;
               geminiApiDurationMs += elapsedMs;
               const statusCode = modelErr?.status || modelErr?.statusCode || 500;
+              const errMsg = String(modelErr?.message || modelErr || "");
+              const lowerMsg = errMsg.toLowerCase();
+              const isModelNotFound =
+                statusCode === 404 ||
+                lowerMsg.includes("model_not_found") ||
+                ((lowerMsg.includes("model") || lowerMsg.includes("models/")) &&
+                  (lowerMsg.includes("not found") ||
+                    lowerMsg.includes("no longer available") ||
+                    lowerMsg.includes("not supported")));
+              if (isModelNotFound) {
+                console.error(
+                  `[Gemini MCQ] [model_not_found] Gemini model "${modelName}" is unavailable (Status ${statusCode}). Check GEMINI_MODEL env var. Falling back to local bank. detail=${errMsg}`
+                );
+                geminiError = "AI is temporarily unavailable, try again";
+                break;
+              }
               console.error(`[Gemini Attempt ${attempt + 1}/${maxAttempts} Error in ${elapsedMs}ms on ${modelName} (Status ${statusCode})]:`, modelErr?.message || modelErr);
               geminiError = modelErr?.message || String(modelErr);
 
@@ -6486,8 +6528,12 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         }
       }
 
+      const streamModel =
+        String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)
+          .trim()
+          .replace(/^models\//i, "") || "gemini-3.5-flash-lite";
       const responseStream = await ai.models.generateContentStream({
-        model: "gemini-3.8-flash",
+        model: streamModel,
         contents,
         config: {
           systemInstruction: dynamicSystemInstruction,
@@ -6523,9 +6569,31 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         savePersistentStudyBuddyLogs();
       }
     } catch (err: any) {
-      console.error("[/api/study-buddy/stream error]:", err);
+      const errMsg = String(err?.message || err || "");
+      const lowerMsg = errMsg.toLowerCase();
+      const isModelNotFound =
+        err?.status === 404 ||
+        lowerMsg.includes("model_not_found") ||
+        ((lowerMsg.includes("model") || lowerMsg.includes("models/")) &&
+          (lowerMsg.includes("not found") ||
+            lowerMsg.includes("no longer available") ||
+            lowerMsg.includes("not supported")));
+      if (isModelNotFound) {
+        console.error(
+          `[/api/study-buddy/stream] [model_not_found] Configured Gemini model is unavailable. Check GEMINI_MODEL env var. detail=${errMsg}`
+        );
+      } else {
+        console.error("[/api/study-buddy/stream error]:", err);
+      }
       try {
-        res.write(`data: ${JSON.stringify({ error: err?.message || "Streaming failed" })}\n\n`);
+        res.write(
+          `data: ${JSON.stringify({
+            error: isModelNotFound
+              ? "AI is temporarily unavailable, try again"
+              : err?.message || "Streaming failed",
+            ...(isModelNotFound ? { code: "MODEL_NOT_FOUND" } : {}),
+          })}\n\n`
+        );
         res.write(`data: [DONE]\n\n`);
         res.end();
       } catch {}
@@ -7729,8 +7797,12 @@ Explain step-by-step in 3 clear bullet points:
 2. Step-by-Step Solution: Show why Option ${String.fromCharCode(65 + (correctOption || 0))} is factually and logically correct.
 3. Common Pitfall / Exam Tip: Explain why other options or common misconceptions are incorrect.`;
 
+        const explainModel =
+          String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)
+            .trim()
+            .replace(/^models\//i, "") || "gemini-3.5-flash-lite";
         const response = await ai.models.generateContent({
-          model: "gemini-3.6-flash",
+          model: explainModel,
           contents: explanationPrompt,
           config: {
             temperature: 0.1, // Low temperature for factual accuracy
@@ -7745,7 +7817,22 @@ Explain step-by-step in 3 clear bullet points:
         }
       }
     } catch (err: any) {
-      console.warn("Gemini AI explanation error, using structured fallback:", err?.message || err);
+      const errMsg = String(err?.message || err || "");
+      const lowerMsg = errMsg.toLowerCase();
+      const isModelNotFound =
+        err?.status === 404 ||
+        lowerMsg.includes("model_not_found") ||
+        ((lowerMsg.includes("model") || lowerMsg.includes("models/")) &&
+          (lowerMsg.includes("not found") ||
+            lowerMsg.includes("no longer available") ||
+            lowerMsg.includes("not supported")));
+      if (isModelNotFound) {
+        console.error(
+          `[Gemini AI Explanation] [model_not_found] Configured Gemini model is unavailable. Check GEMINI_MODEL env var. Using structured fallback. detail=${errMsg}`
+        );
+      } else {
+        console.warn("Gemini AI explanation error, using structured fallback:", err?.message || err);
+      }
     }
 
     return res.json({
@@ -8059,8 +8146,11 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       let lastErrStatus = 500;
 
       if (apiKey) {
-        // Modern supported Gemini model aliases
-        const modelsToTry = ["gemini-3.8-flash", "gemini-3.6-flash"];
+        const configuredModel =
+          String(process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL)
+            .trim()
+            .replace(/^models\//i, "") || "gemini-3.5-flash-lite";
+        const modelsToTry = [configuredModel];
         for (const modelName of modelsToTry) {
           if (streamSuccess) break;
           for (let attempt = 1; attempt <= 2; attempt++) {
@@ -8099,7 +8189,21 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
             } catch (modelErr: any) {
               lastErrStatus = Number(modelErr?.status || modelErr?.statusCode || modelErr?.code) || 500;
               lastErrMessage = extractCleanErrorMessage(modelErr);
-              console.warn(`[server.ts Study Buddy] Model ${modelName} attempt ${attempt} failed (Status ${lastErrStatus}):`, lastErrMessage);
+              const lowerErr = lastErrMessage.toLowerCase();
+              const isModelNotFound =
+                lastErrStatus === 404 ||
+                lowerErr.includes("model_not_found") ||
+                ((lowerErr.includes("model") || lowerErr.includes("models/")) &&
+                  (lowerErr.includes("not found") ||
+                    lowerErr.includes("no longer available") ||
+                    lowerErr.includes("not supported")));
+              if (isModelNotFound) {
+                console.error(
+                  `[server.ts Study Buddy] [model_not_found] Gemini model "${modelName}" is unavailable (Status ${lastErrStatus}). Check GEMINI_MODEL env var. detail=${lastErrMessage}`
+                );
+              } else {
+                console.warn(`[server.ts Study Buddy] Model ${modelName} attempt ${attempt} failed (Status ${lastErrStatus}):`, lastErrMessage);
+              }
 
               // ONLY retry on 503 / 504 server overload. NEVER retry on 403, 401, 404, or 429 quota exhausted
               const isTransient = (lastErrStatus === 503 || lastErrStatus === 504) && !lastErrMessage.toLowerCase().includes("denied");

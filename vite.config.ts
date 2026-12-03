@@ -545,8 +545,11 @@ function aiTutorPlugin() {
           req.on('end', async () => {
             try {
               const body = JSON.parse(rawBody || '{}');
-              const BOARDY_AI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
-              const BOARDY_AI_FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
+              const BOARDY_AI_MODEL =
+                String(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
+                  .trim()
+                  .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+              const BOARDY_AI_FALLBACK_MODEL = BOARDY_AI_MODEL;
 
               // If structured MCQ derivation request
               const isMcqDerivation = body.mode === 'mcq_derivation' || body.questionText;
@@ -657,6 +660,29 @@ Provide the step-by-step solution following your exact output format.`;
                     return;
                   }
                 } catch (gErr: any) {
+                  const errMsg = String(gErr?.reason || gErr?.message || '');
+                  const lowerMsg = errMsg.toLowerCase();
+                  const isModelNotFound =
+                    gErr?.status === 404 ||
+                    lowerMsg.includes('model_not_found') ||
+                    ((lowerMsg.includes('model') || lowerMsg.includes('models/')) &&
+                      (lowerMsg.includes('not found') ||
+                        lowerMsg.includes('no longer available') ||
+                        lowerMsg.includes('not supported')));
+                  if (isModelNotFound) {
+                    console.error(
+                      `[vite ai-tutor] [model_not_found] Gemini model "${BOARDY_AI_MODEL}" is unavailable (HTTP ${gErr?.status || 404}). Check GEMINI_MODEL env var. detail=${errMsg}`
+                    );
+                    res.writeHead(502, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        error: 'AI is temporarily unavailable, try again',
+                        status: 502,
+                        code: 'MODEL_NOT_FOUND',
+                      })
+                    );
+                    return;
+                  }
                   console.error('[vite ai-tutor] Boardly AI error:', gErr?.status, gErr?.reason || gErr?.message);
                   res.writeHead(gErr?.status || 500, { 'Content-Type': 'application/json' });
                   res.end(
@@ -748,7 +774,21 @@ Provide the step-by-step solution following your exact output format.`;
               }
 
               const mode = body.mode || 'generate';
-              const model = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+              const model =
+                String(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
+                  .trim()
+                  .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+              const isModelNotFoundErr = (status: number, text: string) => {
+                const lower = String(text || '').toLowerCase();
+                return (
+                  status === 404 ||
+                  lower.includes('model_not_found') ||
+                  ((lower.includes('model') || lower.includes('models/')) &&
+                    (lower.includes('not found') ||
+                      lower.includes('no longer available') ||
+                      lower.includes('not supported')))
+                );
+              };
 
               if (mode === 'generate') {
                 const count = Math.min(Math.max(Number(body.count) || 5, 1), 30);
@@ -801,6 +841,20 @@ Return a valid JSON array of objects with this EXACT structure (no markdown fenc
 
                 if (!geminiRes.ok) {
                   const errText = await geminiRes.text();
+                  if (isModelNotFoundErr(geminiRes.status, errText)) {
+                    console.error(
+                      `[vite ai-questions] [model_not_found] Gemini model "${model}" is unavailable (HTTP ${geminiRes.status}). Check GEMINI_MODEL env var. detail=${errText.slice(0, 200)}`
+                    );
+                    res.writeHead(502, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        success: false,
+                        code: 'MODEL_NOT_FOUND',
+                        error: 'AI question generator is temporarily unavailable. Please try again later.',
+                      })
+                    );
+                    return;
+                  }
                   res.writeHead(502, { 'Content-Type': 'application/json' });
                   res.end(JSON.stringify({ success: false, error: 'Could not generate questions with AI.', details: errText.slice(0, 200) }));
                   return;
@@ -877,6 +931,20 @@ RULES:
 
                 if (!geminiRes.ok) {
                   const errText = await geminiRes.text();
+                  if (isModelNotFoundErr(geminiRes.status, errText)) {
+                    console.error(
+                      `[vite ai-questions] [model_not_found] Gemini model "${model}" is unavailable (HTTP ${geminiRes.status}). Check GEMINI_MODEL env var. detail=${errText.slice(0, 200)}`
+                    );
+                    res.writeHead(502, { 'Content-Type': 'application/json' });
+                    res.end(
+                      JSON.stringify({
+                        success: false,
+                        code: 'MODEL_NOT_FOUND',
+                        error: 'AI question extractor is temporarily unavailable. Please try again later.',
+                      })
+                    );
+                    return;
+                  }
                   res.writeHead(502, { 'Content-Type': 'application/json' });
                   res.end(JSON.stringify({ success: false, error: 'Could not extract questions from document.', details: errText.slice(0, 200) }));
                   return;

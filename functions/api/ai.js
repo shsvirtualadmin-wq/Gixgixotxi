@@ -8,7 +8,7 @@
  *
  * Environment variables read:
  * - GEMINI_API_KEY (or fallback first key from GEMINI_API_KEYS)
- * - GEMINI_MODEL (optional, defaults to ai-config.json DEFAULT_MODEL = "gemini-2.5-flash")
+ * - GEMINI_MODEL (optional, defaults to ai-config.json DEFAULT_MODEL = "gemini-3.5-flash-lite")
  * - FIREBASE_SERVICE_ACCOUNT (JSON or base64 JSON; fallback GOOGLE_SERVICE_ACCOUNT_KEY)
  * - FIREBASE_PROJECT_ID (optional, fallback VITE_FIREBASE_PROJECT_ID)
  * - FIREBASE_DATABASE_ID (optional, fallback VITE_FIREBASE_DATABASE_ID / VITE_FIREBASE_FIRESTORE_DATABASE_ID)

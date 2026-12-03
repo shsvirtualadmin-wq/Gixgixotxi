@@ -2290,7 +2290,7 @@ async function executeD1BotRun(
     const apiKeys = parseGeminiApiKeys(env.GEMINI_API_KEYS, env.GEMINI_API_KEY);
     const { model, fallbackModel } = resolvePinnedGeminiModels(
       env.GEMINI_MODEL,
-      env.GEMINI_FALLBACK_MODEL
+      env.GEMINI_MODEL
     );
     const triggerSource = options.triggerSource || options.trigger || 'manual';
 

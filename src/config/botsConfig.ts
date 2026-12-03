@@ -280,8 +280,12 @@ export const BOT_UID_SET = new Set<string>(BOARDLY_BOT_ACCOUNTS.map((b) => b.uid
  * Single source of truth for the pinned, stable Gemini model used by Boardly bots.
  * Never uses the moving alias "gemini-flash-latest".
  */
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+const ENV_GEMINI_MODEL =
+  typeof process !== 'undefined' && process.env?.GEMINI_MODEL
+    ? String(process.env.GEMINI_MODEL).trim().replace(/^models\//i, '')
+    : '';
+export const DEFAULT_GEMINI_MODEL = ENV_GEMINI_MODEL || 'gemini-3.5-flash-lite';
+export const DEFAULT_GEMINI_FALLBACK_MODEL = DEFAULT_GEMINI_MODEL;
 export const MAX_GEMINI_TRIES = 3;
 export const MIN_SAME_KEY_DELAY_MS = 2500;
 export const DELAY_BETWEEN_BOT_RUNS_MS = 2000;
@@ -323,10 +327,10 @@ export function resolvePinnedGeminiModels(
   envModel?: string | null,
   envFallbackModel?: string | null
 ): { model: string; primaryModel: string; fallbackModel: string } {
-  const rawPrimary = String(envModel || '').trim();
+  const rawPrimary = String(envModel || '').trim().replace(/^models\//i, '');
   const primary = isDisallowedGeminiModelName(rawPrimary) ? DEFAULT_GEMINI_MODEL : rawPrimary;
 
-  const rawFallback = String(envFallbackModel || '').trim();
+  const rawFallback = String(envFallbackModel || '').trim().replace(/^models\//i, '');
   const fallback = isDisallowedGeminiModelName(rawFallback)
     ? DEFAULT_GEMINI_FALLBACK_MODEL
     : rawFallback;
