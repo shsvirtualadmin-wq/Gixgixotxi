@@ -11,6 +11,7 @@ import { TestCockpitCta } from '../components/landing/TestCockpitCta';
 import { AdSlot } from '@/components/AdSlot';
 import { RotatingBoardlyAd } from '@/components/BoardlyAd';
 import { AD_SLOTS } from '@/config/ads';
+import { HomeIntroSlot } from '@/components/intro/HomeIntroSlot';
 
 export function LandingPage() {
   const homeJsonLd = {
@@ -153,8 +154,8 @@ export function LandingPage() {
           wrapperClassName="boardly-container py-6 sm:py-8"
         />
         <TestCockpitCta />
-        {/* Google-priority AdSlot cleanly placed between Test Cockpit and Footer (never back to back) */}
-        <AdSlot slotId={AD_SLOTS.home_faq} wrapperClassName="boardly-container py-6 sm:py-8" />
+        {/* Boardly 60-second intro video in the verified home_faq slot (obeys admin per-slot toggle) */}
+        <HomeIntroSlot />
       </main>
     </>
   );

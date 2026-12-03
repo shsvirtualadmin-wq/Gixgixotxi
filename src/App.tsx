@@ -94,6 +94,7 @@ const DashboardShell = lazyWithRetry(() =>
 
 // Public Marketing, Knowledge & Community routes
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
+const IntroPage = lazyWithRetry(() => import('./pages/IntroPage'));
 const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'));
 const FeaturesPage = lazyWithRetry(() => import('./pages/FeaturesPage'));
 const HowItWorksPage = lazyWithRetry(() => import('./pages/HowItWorksPage'));
@@ -517,6 +518,9 @@ function AppInner() {
 
         {/* Onboarding — uses OnboardingShell */}
         <Route path="/onboarding" element={<OnboardingPage />} />
+
+        {/* Public standalone / embed / record intro video page */}
+        <Route path="/intro" element={<IntroPage />} />
 
         <Route path="/crews" element={<Navigate to="/crew" replace />} />
         <Route path="/join" element={<Navigate to="/crew" replace />} />
