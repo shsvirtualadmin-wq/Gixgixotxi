@@ -1081,6 +1081,12 @@ export function OverviewPage() {
           </button>
         </section>
 
+        <AdSlot
+          slotId={AD_SLOTS.mcq_hub}
+          instanceKey="dashboard-overview"
+          wrapperClassName="mt-4"
+        />
+
         {/* 7. Weak Chapters */}
         <section aria-label="Weak chapters">
           <div className="db-sh db-rv">

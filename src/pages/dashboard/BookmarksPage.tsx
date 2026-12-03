@@ -16,6 +16,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { MathText } from '@/components/ui/MathText';
+import { AdSlot } from '@/components/AdSlot';
 import {
   fetchBookmarkedFormulas,
   toggleFormulaBookmark,
@@ -646,6 +647,12 @@ export const BookmarksPage: React.FC = () => {
           )}
         </div>
       )}
+
+      <AdSlot
+        slotId="formula_feed"
+        instanceKey="bookmarks-mobile"
+        wrapperClassName="pt-2 lg:hidden"
+      />
     </div>
   );
 };

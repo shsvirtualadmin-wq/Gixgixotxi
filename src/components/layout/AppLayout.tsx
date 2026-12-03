@@ -9,6 +9,10 @@ import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
 import { BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { useNavStore } from '@/lib/navStore';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
+import { AdSlot } from '@/components/AdSlot';
+import { isAdBlockedRoute } from '@/config/ads';
+import { useShowAds } from '@/hooks/useShowAds';
+import { useAdsConfig } from '@/services/adsConfigService';
 
 interface AppLayoutProps {
   children?: React.ReactNode;
@@ -26,6 +30,8 @@ export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
   const pathname = location.pathname;
   const { isMenuOpen } = useNavStore();
+  const { showAds } = useShowAds();
+  const { config: adsConfig } = useAdsConfig();
 
   useEffect(() => {
     safetyCleanupScrollLocks();
@@ -75,6 +81,16 @@ export function AppLayout({ children }: AppLayoutProps) {
   const hasDockedBottomNav =
     !isCrewOverviewRoute && !isSettingsRoute && !isAiRoute && !isInsideChatRoute;
 
+  const isAdsDebugMode = searchParams.get('adsdebug') === '1';
+  const canShowDesktopSidebar =
+    !isSettingsRoute &&
+    !isProfileRoute &&
+    !isAiRoute &&
+    !isInsideChatRoute &&
+    !isAdBlockedRoute(pathname) &&
+    ((showAds && adsConfig.adsEnabled && Boolean(adsConfig.slots.sidebar_desktop?.enabled)) ||
+      isAdsDebugMode);
+
   const mainElement = (
     <main
       inert={isMenuOpen ? ('' as unknown as boolean) : undefined}
@@ -123,7 +139,21 @@ export function AppLayout({ children }: AppLayoutProps) {
         {showTopBar && <AppHeader />}
         {!isGuest && <VerificationBanner />}
         {!isGuest && <LegalUpdateNoticeBanner />}
-        {mainElement}
+        {canShowDesktopSidebar ? (
+          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6">
+            {mainElement}
+            <aside
+              aria-label="Sponsored sidebar"
+              className="hidden lg:block w-[290px] xl:w-[300px] shrink-0 pt-3 pr-4 xl:pr-6 pb-8"
+            >
+              <div className="sticky top-20">
+                <AdSlot slotId="sidebar_desktop" compact />
+              </div>
+            </aside>
+          </div>
+        ) : (
+          mainElement
+        )}
       </div>
 
       {!isCrewOverviewRoute && <DashboardBottomNav />}

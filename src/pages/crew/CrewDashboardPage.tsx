@@ -8,6 +8,7 @@ import { useBodyScrollLock } from '@/utils/scrollLock';
 import { useSmartBack } from '@/utils/homeUrl';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { getDisplayName } from '@/utils/displayName';
+import { AdSlot } from '@/components/AdSlot';
 import {
   createBoardlyCrew,
   deleteConfirmedHealthcheckRecords,
@@ -876,6 +877,10 @@ export function CrewDashboardPage() {
               />
             )}
           </>
+        )}
+
+        {!chatOpen && (
+          <AdSlot slotId="crew_mid" instanceKey="crew-dashboard" wrapperClassName="mt-4" />
         )}
       </div>
 

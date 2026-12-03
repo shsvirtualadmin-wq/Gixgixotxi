@@ -14,6 +14,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { useSmartBack, isUserAuthenticated } from '@/utils/homeUrl';
 import { PageMeta } from '@/components/ui/PageMeta';
+import { AdSlot } from '@/components/AdSlot';
 import {
   STREAK_MILESTONES,
   STREAK_TASKS,
@@ -872,6 +873,12 @@ export function StreaksPage() {
             </section>
           </>
         )}
+
+        <AdSlot
+          slotId="features_mid"
+          instanceKey="streaks-mobile"
+          wrapperClassName="mt-4 lg:hidden"
+        />
       </main>
 
       {toastPortal}

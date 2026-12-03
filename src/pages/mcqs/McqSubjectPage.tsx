@@ -8,6 +8,7 @@ import { SYLLABUS_MAP, TOPIC_LISTS } from '@/constants/syllabusMap';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { UNIVERSITY_META } from '@/utils/routeSeoMeta';
 import { McqsHubPage } from './McqsHubPage';
+import { AdSlot } from '@/components/AdSlot';
 
 function slugify(text: string): string {
   return text
@@ -289,6 +290,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
               );
             })}
           </div>
+          <AdSlot slotId="mcq_hub" instanceKey="mcq-university" wrapperClassName="mt-6 sm:mt-8" />
         </div>
       </div>
     );
@@ -540,6 +542,8 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             </div>
           </section>
         )}
+
+        <AdSlot slotId="mcq_hub" instanceKey="mcq-subject" wrapperClassName="my-6 sm:my-8" />
 
         {/* Cross-links to Commons & Material */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

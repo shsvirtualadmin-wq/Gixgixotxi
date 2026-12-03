@@ -47,7 +47,7 @@ import {
 } from '@/services/testLimits';
 import { DailyLimitBlockedSheet } from '@/components/test/DailyLimitBlockedSheet';
 import { DashboardErrorBoundary } from '@/components/dashboard/DashboardErrorBoundary';
-import { RotatingBoardlyAd } from '@/components/BoardlyAd';
+import { AdSlot } from '@/components/AdSlot';
 import { isQuotaExhaustedError } from '@/utils/quota';
 
 import {
@@ -968,8 +968,8 @@ export function PracticePage() {
           </Card>
         </div>
 
-        {/* Rotating Boardly Ad in bottom gap below Practice options (hidden for Pro/Plus with ad-free ON) */}
-        <RotatingBoardlyAd variant="card" slotKey="practice_bottom" wrapperClassName="pt-1" />
+        {/* Admin-configured MCQ Hub ad slot below Practice options (hidden for Pro/Plus with ad-free ON) */}
+        <AdSlot slotId="mcq_hub" instanceKey="practice-hub" wrapperClassName="pt-1" />
 
         {/* ── TARGET TRACK PICKER BOTTOM-SHEET / POPUP MODAL ── */}
         {trackPickerOpen && (

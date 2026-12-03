@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { AvatarFrame, AvatarPicture, Nameplate } from '@/components/koban/CosmeticRenderers';
 import { Award, Users, Compass, ArrowRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
+import { AdSlot } from '@/components/AdSlot';
 
 interface LeaderboardItem {
   id: string;
@@ -466,6 +467,8 @@ export function ArenaDashboardPage() {
           </div>
         </Card>
       )}
+
+      <AdSlot slotId="grandline_mid" instanceKey="arena-dashboard" wrapperClassName="pt-1" />
     </div>
   );
 }

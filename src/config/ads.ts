@@ -604,53 +604,26 @@ export function normalizeAdsConfig(raw: any): AdsConfigDoc {
 }
 
 /**
- * Central route blocklist where NO ads or Boardly offers may ever appear.
- * Enforced in AdSlot, PromoBanner, and DashboardShell/Sidebar.
+ * Central route blocklist where NO ads or Boardly offers may ever appear
+ * regardless of plan (auth, billing/checkout, settings, legal, admin, and active in-progress exams).
+ * Logged-in dashboard content routes are NOT route-blocked; visibility is decided from the user's plan.
  */
 export function isAdBlockedRoute(pathnameRaw: string): boolean {
   const path = String(pathnameRaw || '/')
     .toLowerCase()
     .replace(/\/+$/, '') || '/';
 
-  // 1. Exact ad-free routes (dashboard cockpit & private list/utility pages)
-  const blockedExact = new Set([
-    '/dashboard',
-    '/dashboard/menu',
-    '/menu',
-    '/practice',
-    '/results',
-    '/dashboard/results',
-    '/dashboard/history',
-  ]);
-  if (blockedExact.has(path)) {
-    return true;
-  }
-
-  // 2. Prefix-blocked routes (auth, billing, legal, admin, profile, settings, captains, rewards, and ad-free dashboard tabs)
+  // 1. Prefix-blocked routes (auth, billing/plans/checkout, settings, legal, admin, error pages)
   const blockedPrefixes = [
-    '/dashboard/practice',
-    '/dashboard/arena',
-    '/dashboard/streaks',
-    '/dashboard/notifications',
-    '/dashboard/messages',
-    '/dashboard/locker',
-    '/dashboard/certificates',
-    '/dashboard/ai',
-    '/dashboard/past-papers',
-    '/dashboard/merit-meter',
-    '/dashboard/study-circles',
-    '/notifications',
-    '/messages',
-    '/locker',
-    '/certificates',
     '/pricing',
     '/plan',
     '/plans',
     '/dashboard/plan',
     '/dashboard/plans',
+    '/dashboard/settings/boardly-plus',
+    '/settings/boardly-plus',
     '/wallet',
     '/checkout',
-    '/contact',
     '/login',
     '/signup',
     '/register',
@@ -658,21 +631,10 @@ export function isAdBlockedRoute(pathnameRaw: string): boolean {
     '/reset-password',
     '/onboarding',
     '/verify-email',
-    '/profile',
-    '/u',
-    '/dashboard/profile',
     '/settings',
     '/dashboard/settings',
-    '/captains',
-    '/nakama-captains',
-    '/captain',
-    '/dashboard/captain',
-    '/dashboard/ambassador',
-    '/rewards',
-    '/dashboard/rewards',
     '/privacy',
     '/terms',
-    '/faq',
     '/admin',
     '/superadmin',
     '/404',
@@ -686,7 +648,7 @@ export function isAdBlockedRoute(pathnameRaw: string): boolean {
     }
   }
 
-  // 3. Active test runners (allow /test/:id/result, /results/:id, /dashboard/results/:id where result_below belongs)
+  // 2. Active in-progress test runners (allow /test/:id/result, /results/:id, /dashboard/results/:id where result_below belongs)
   if (/^\/test\/[^/]+$/.test(path)) {
     return true;
   }

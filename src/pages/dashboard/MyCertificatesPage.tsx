@@ -10,6 +10,7 @@ import { CertificateCard } from '../../components/certificates/CertificateCard';
 import { CertificatesSectionSkeleton } from '../../components/ui/Skeleton';
 import { readSwrCache, writeSwrCache } from '../../lib/swrCache';
 import { useAuth } from '../../contexts/AuthContext';
+import { AdSlot } from '@/components/AdSlot';
 
 export interface MyCertificatesSectionProps {
   compact?: boolean;
@@ -243,6 +244,11 @@ export function MyCertificatesPage() {
   return (
     <div data-student-page="certificates" className="w-full max-w-5xl mx-auto py-4 sm:py-6 space-y-6">
       <MyCertificatesSection compact={false} />
+      <AdSlot
+        slotId="result_below"
+        instanceKey="certs-mobile"
+        wrapperClassName="pt-2 lg:hidden"
+      />
     </div>
   );
 }

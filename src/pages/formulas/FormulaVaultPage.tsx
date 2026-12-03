@@ -380,7 +380,7 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
 export const FormulaVaultPage: React.FC = () => {
   const { user, isGuest, role } = useAuth();
   const effectivePlan = useEffectivePlan();
-  const adsConfig = useAdsConfig();
+  const { config: adsConfig } = useAdsConfig();
   const navigate = useNavigate();
   const location = useLocation();
   const { formulaId: routeFormulaId } = useParams<{ formulaId?: string }>();
@@ -399,7 +399,7 @@ export const FormulaVaultPage: React.FC = () => {
     return 'free';
   }, [isSignedIn, isAdminUser, effectivePlan.isPlus, effectivePlan.isPro, effectivePlan.planTier]);
 
-  const showAds = !effectivePlan.isPro && !effectivePlan.isPlus && !isAdminUser;
+  const formulaFeedEveryN = Math.max(2, adsConfig.slots.formula_feed?.everyN || 6);
 
   // Data state
   const [loading, setLoading] = useState(true);
@@ -1091,11 +1091,6 @@ export const FormulaVaultPage: React.FC = () => {
           )}
         </header>
 
-        {/* Ad Slot Top (Free users only) */}
-        {showAds && adsConfig.enabled && (
-          <AdSlot slotId="formulas_top" placement="formulas_top" />
-        )}
-
         {/* Search Pill */}
         <label className="fl-srch">
           <Search className="w-[19px] h-[19px] text-[var(--fl-mut)] shrink-0" />
@@ -1299,17 +1294,33 @@ export const FormulaVaultPage: React.FC = () => {
             {visibleFormulas.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {visibleFormulas.map((record) => (
-                    <FormulaCardItem
-                      key={record.id}
-                      record={record}
-                      isSaved={bookmarkedIds.has(record.id)}
-                      onCopyLatex={handleCopyCardLatex}
-                      onToggleSave={handleToggleSave}
-                      onEnlarge={handleEnlargeCard}
-                    />
+                  {visibleFormulas.map((record, idx) => (
+                    <React.Fragment key={record.id}>
+                      <FormulaCardItem
+                        record={record}
+                        isSaved={bookmarkedIds.has(record.id)}
+                        onCopyLatex={handleCopyCardLatex}
+                        onToggleSave={handleToggleSave}
+                        onEnlarge={handleEnlargeCard}
+                      />
+                      {(idx + 1) % formulaFeedEveryN === 0 && (
+                        <AdSlot
+                          slotId="formula_feed"
+                          instanceKey={`formula-${idx}`}
+                          wrapperClassName="md:col-span-2 my-1"
+                        />
+                      )}
+                    </React.Fragment>
                   ))}
                 </div>
+
+                {visibleFormulas.length < formulaFeedEveryN && (
+                  <AdSlot
+                    slotId="formula_feed"
+                    instanceKey="formula-end"
+                    wrapperClassName="mt-3"
+                  />
+                )}
 
                 {displayedFormulas.length > visibleCount && (
                   <div className="flex justify-center pt-2">
@@ -1355,10 +1366,6 @@ export const FormulaVaultPage: React.FC = () => {
                   </div>
                 )}
               </div>
-            )}
-
-            {showAds && adsConfig.enabled && visibleFormulas.length >= 4 && (
-              <AdSlot slotId="formulas_mid" placement="formulas_mid" />
             )}
           </>
         )}

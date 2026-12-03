@@ -20,6 +20,10 @@ import {
   evaluateDashboardRouteAccess,
   persistPostLoginRedirect,
 } from '@/utils/routeGuards';
+import { AdSlot } from '@/components/AdSlot';
+import { isAdBlockedRoute } from '@/config/ads';
+import { useShowAds } from '@/hooks/useShowAds';
+import { useAdsConfig } from '@/services/adsConfigService';
 
 const GuestUpgradeModal = React.lazy(() =>
   import('@/components/auth/GuestUpgradeModal').then((m) => ({ default: m.GuestUpgradeModal }))
@@ -43,6 +47,8 @@ export function DashboardShell() {
   } = useAuth();
   const location = useLocation();
   const isAuthenticated = isUserAuthenticated(user, profileLoading, authStatus);
+  const { showAds } = useShowAds();
+  const { config: adsConfig } = useAdsConfig();
   const [guestNoteDismissed, setGuestNoteDismissed] = useState(false);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
 
@@ -103,6 +109,15 @@ export function DashboardShell() {
     location.pathname === '/dashboard/notifications' ||
     location.pathname === '/notifications';
   const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
+  const isAdsDebugMode = searchParams.get('adsdebug') === '1';
+  const canShowDesktopSidebar =
+    !isSettingsRoute &&
+    !isProfileRoute &&
+    !isAiRoute &&
+    !isInsideChatRoute &&
+    !isAdBlockedRoute(location.pathname) &&
+    ((showAds && adsConfig.adsEnabled && Boolean(adsConfig.slots.sidebar_desktop?.enabled)) ||
+      isAdsDebugMode);
 
   useEffect(() => {
     if (user?.uid && isSessionVerified && !isGuest) {
@@ -289,7 +304,21 @@ export function DashboardShell() {
         {!isGuest && <VerificationBanner />}
         {!isGuest && <LegalUpdateNoticeBanner />}
         {guestNoticeBanner}
-        {mainElement}
+        {canShowDesktopSidebar ? (
+          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6">
+            {mainElement}
+            <aside
+              aria-label="Sponsored sidebar"
+              className="hidden lg:block w-[290px] xl:w-[300px] shrink-0 pt-3 pr-4 xl:pr-6 pb-8"
+            >
+              <div className="sticky top-20">
+                <AdSlot slotId="sidebar_desktop" compact />
+              </div>
+            </aside>
+          </div>
+        ) : (
+          mainElement
+        )}
       </div>
 
       {/* Unified Student Pill Navigation — hidden on Settings-area pages (Settings, Account, Security, Privacy, Plans and billing) */}

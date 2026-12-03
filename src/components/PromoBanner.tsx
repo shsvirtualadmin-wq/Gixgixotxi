@@ -1,7 +1,6 @@
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
-  DEFAULT_BOARDLY_OFFERS,
   isAdBlockedRoute,
   isOfferActiveNow,
   sanitizeSafeOfferUrl,
@@ -9,15 +8,12 @@ import {
   type BoardlyOffer,
 } from '@/config/ads';
 import {
-  claimRotatingCatalogAd,
   dismissAdForSession,
   getDismissedAdIds,
   getVisualStyleForOfferId,
-  releaseRotatingCatalogClaim,
   subscribeDismissedAds,
-  type BoardlyCatalogAd,
 } from '@/config/boardlyAdsCatalog';
-import { recordBoardlyOfferEvent, useAdsConfig } from '@/services/adsConfigService';
+import { recordBoardlyOfferEvent } from '@/services/adsConfigService';
 import { useShowAds } from '@/hooks/useShowAds';
 import { BoardlyAd } from '@/components/BoardlyAd';
 
@@ -44,10 +40,6 @@ const OFFER_CHIP_MAP: Record<string, string> = {
   kobans: 'KOBANS REWARDS',
 };
 
-const DEFAULT_OFFER_TITLES = new Map(
-  DEFAULT_BOARDLY_OFFERS.map((o) => [o.id, o.title.trim()])
-);
-
 function getChipForOffer(offer: BoardlyOffer): string {
   const key = String(offer.id || '').toLowerCase();
   if (OFFER_CHIP_MAP[key]) return OFFER_CHIP_MAP[key];
@@ -61,21 +53,12 @@ function getChipForOffer(offer: BoardlyOffer): string {
   return 'BOARDLY OFFER';
 }
 
-function isAdminCustomizedOffer(offer: BoardlyOffer): boolean {
-  if (!offer?.id) return false;
-  const defaultTitle = DEFAULT_OFFER_TITLES.get(offer.id);
-  // Custom offer created in /admin/ads, or built-in offer whose title was edited by admin
-  if (!defaultTitle) return true;
-  return offer.title.trim() !== defaultTitle;
-}
-
 /**
  * Reusable Boardly Offer ad wrapper built on BoardlyAd.
- * - On live pages, seamlessly rotates through the 50-ad catalog (respecting active EARLY21 config,
- *   no consecutive repeats, no same-screen duplicates, and session-only X dismissal) unless the
- *   admin explicitly customized an offer in /admin/ads.
- * - In /admin/ads phone preview (`isPreview`), always renders the exact selected offer.
- * - Preserves all existing route-block, schedule, URL sanitization, and impression/click tracking logic.
+ * - Always renders the exact Primary or Fallback offer configured in /admin/ads.
+ * - Matches the redesigned dashboard card surface with reserved height and small "Sponsored" badge.
+ * - Preserves plan gating (useShowAds), route-block, schedule, URL sanitization, session dismiss,
+ *   and impression/click tracking.
  */
 export const PromoBanner = memo(function PromoBanner({
   offer,
@@ -86,9 +69,7 @@ export const PromoBanner = memo(function PromoBanner({
   isPreview = false,
 }: PromoBannerProps) {
   const location = useLocation();
-  const reactId = useId();
   const { showAds } = useShowAds();
-  const { config } = useAdsConfig();
   const bannerRef = useRef<HTMLDivElement | null>(null);
   const impressionSentRef = useRef<string | null>(null);
 
@@ -106,45 +87,14 @@ export const PromoBanner = memo(function PromoBanner({
     setSlotDismissed(false);
   }, [location.pathname, slotId]);
 
-  const promoExpired = Boolean(
-    promoEndDate &&
-      !Number.isNaN(Date.parse(`${promoEndDate}T23:59:59.999Z`)) &&
-      Date.now() > Date.parse(`${promoEndDate}T23:59:59.999Z`)
-  );
-  const isPromoActive = Boolean(config.promoCode?.active && !promoExpired);
-  const useCatalogRotation = !isPreview && !isAdminCustomizedOffer(offer);
-  const claimKey = `promo::${String(slotId)}::${reactId}`;
-
-  const [catalogAd, setCatalogAd] = useState<BoardlyCatalogAd | null>(() => {
-    if (!useCatalogRotation) return null;
-    return claimRotatingCatalogAd(location.pathname, claimKey, isPromoActive);
-  });
-
-  useEffect(() => {
-    if (!useCatalogRotation || slotDismissed) {
-      setCatalogAd(null);
-      releaseRotatingCatalogClaim(location.pathname, claimKey);
-      return;
-    }
-
-    const picked = claimRotatingCatalogAd(location.pathname, claimKey, isPromoActive);
-    setCatalogAd(picked);
-
-    return () => {
-      releaseRotatingCatalogClaim(location.pathname, claimKey);
-    };
-  }, [useCatalogRotation, slotDismissed, location.pathname, claimKey, isPromoActive, dismissVersion]);
-
   const isBlocked = !isPreview && isAdBlockedRoute(location.pathname);
   const isActive = isPreview || isOfferActiveNow(offer);
 
-  const isCustomDismissed = useMemo(() => {
-    if (isPreview || useCatalogRotation) return false;
-    return getDismissedAdIds().has(`custom::${offer.id}`);
+  const isOfferDismissed = useMemo(() => {
+    if (isPreview) return false;
+    return getDismissedAdIds().has(`offer::${offer.id}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPreview, useCatalogRotation, offer.id, dismissVersion]);
-
-  const activeOfferId = catalogAd ? catalogAd.id : offer.id;
+  }, [isPreview, offer.id, dismissVersion]);
 
   const isAdAllowed = isPreview || showAds;
 
@@ -155,12 +105,12 @@ export const PromoBanner = memo(function PromoBanner({
       isBlocked ||
       !isActive ||
       slotDismissed ||
-      isCustomDismissed ||
-      !activeOfferId
+      isOfferDismissed ||
+      !offer?.id
     ) {
       return;
     }
-    const key = `${slotId}::${activeOfferId}::${location.pathname}`;
+    const key = `${slotId}::${offer.id}::${location.pathname}`;
     if (impressionSentRef.current === key) return;
 
     const el = bannerRef.current;
@@ -188,9 +138,8 @@ export const PromoBanner = memo(function PromoBanner({
     isBlocked,
     isActive,
     slotDismissed,
-    isCustomDismissed,
-    activeOfferId,
-    offer.id,
+    isOfferDismissed,
+    offer?.id,
     slotId,
     location.pathname,
   ]);
@@ -201,47 +150,15 @@ export const PromoBanner = memo(function PromoBanner({
     }
   }, [isPreview, offer?.id, slotId]);
 
-  const handleDismissCatalog = useCallback(() => {
-    if (!catalogAd) return;
-    dismissAdForSession(catalogAd.id);
-    setSlotDismissed(true);
-  }, [catalogAd]);
-
-  const handleDismissCustom = useCallback(() => {
-    dismissAdForSession(`custom::${offer.id}`);
+  const handleDismissOffer = useCallback(() => {
+    dismissAdForSession(`offer::${offer.id}`);
     setSlotDismissed(true);
   }, [offer.id]);
 
-  if (!isPreview && (!isAdAllowed || isBlocked || !isActive || slotDismissed || isCustomDismissed)) {
+  if (!isPreview && (!isAdAllowed || isBlocked || !isActive || slotDismissed || isOfferDismissed)) {
     return null;
   }
 
-  if (catalogAd) {
-    const safeCatalogHref = sanitizeSafeOfferUrl(catalogAd.link);
-    return (
-      <BoardlyAd
-        variant={compact ? 'inline' : 'card'}
-        accent={catalogAd.accent}
-        illustrationId={catalogAd.illustrationId}
-        imageUrl={catalogAd.imageUrl}
-        chip={catalogAd.chip}
-        headline={catalogAd.headline}
-        description={catalogAd.description}
-        ctaLabel={catalogAd.ctaLabel}
-        href={safeCatalogHref}
-        onAction={handleClick}
-        endDate={catalogAd.requiresPromoActive ? promoEndDate : null}
-        isPreview={false}
-        slotId={String(slotId)}
-        offerId={catalogAd.id}
-        onDismiss={handleDismissCatalog}
-        containerRef={bannerRef}
-        className={className}
-      />
-    );
-  }
-
-  // Admin-customized offer or /admin/ads phone preview
   const safeHref = sanitizeSafeOfferUrl(offer.link);
   const visualStyle = getVisualStyleForOfferId(offer.id, offer.title);
   const realEndDate =
@@ -250,6 +167,7 @@ export const PromoBanner = memo(function PromoBanner({
   return (
     <BoardlyAd
       variant={compact ? 'inline' : 'card'}
+      surface="redesign"
       accent={visualStyle.accent}
       illustrationId={visualStyle.illustrationId}
       chip={getChipForOffer(offer)}
@@ -262,7 +180,7 @@ export const PromoBanner = memo(function PromoBanner({
       isPreview={isPreview}
       slotId={String(slotId)}
       offerId={offer.id}
-      onDismiss={isPreview ? undefined : handleDismissCustom}
+      onDismiss={isPreview ? undefined : handleDismissOffer}
       containerRef={bannerRef}
       className={className}
     />

@@ -23,6 +23,7 @@ import { KobanIcon } from '@/components/koban/KobanIcon';
 import { computeLevelFromStats } from '@/components/profile/ProfileView';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { getDisplayName } from '@/utils/displayName';
+import { AdSlot } from '@/components/AdSlot';
 import { getEquippedLoadout } from '@/utils/userStateSource';
 import {
   buildOwnedCosmeticItemsList,
@@ -1146,6 +1147,12 @@ export const LockerPage: React.FC = () => {
             )}
           </div>
         </div>
+
+        <AdSlot
+          slotId="store_rows"
+          instanceKey="locker-mobile"
+          wrapperClassName="mt-4 lg:hidden"
+        />
       </div>
 
       {/* Mobile Sticky Bottom Action Bar: stacked cleanly ABOVE DashboardBottomNav (never overlaps) */}

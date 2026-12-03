@@ -295,6 +295,7 @@ export const MaterialLibraryPage: React.FC = () => {
     searchQuery.trim().length > 0;
 
   const { config: adsConfig } = useAdsConfig();
+  const materialFirstAfter = Math.max(1, adsConfig.slots.material_feed?.firstAfter || 4);
   const materialFeedEveryN = Math.max(2, adsConfig.slots.material_feed?.everyN || 5);
   const filteredMaterials = useMemo(() => {
     return materials.filter((item) => {
@@ -785,7 +786,9 @@ export const MaterialLibraryPage: React.FC = () => {
                     )}
                   </div>
                   </article>
-                  {(idx === 3 || (idx > 3 && (idx - 3) % materialFeedEveryN === 0)) && (
+                  {(idx + 1 === materialFirstAfter ||
+                    (idx + 1 > materialFirstAfter &&
+                      (idx + 1 - materialFirstAfter) % materialFeedEveryN === 0)) && (
                     <AdSlot
                       slotId="material_feed"
                       instanceKey={`mat-${idx}`}
@@ -795,6 +798,13 @@ export const MaterialLibraryPage: React.FC = () => {
                 </React.Fragment>
               );
             })}
+            {filteredMaterials.length > 0 && filteredMaterials.length < materialFirstAfter && (
+              <AdSlot
+                slotId="material_feed"
+                instanceKey="mat-end"
+                wrapperClassName="md:col-span-2 mt-2"
+              />
+            )}
           </div>
         )}
       </div>

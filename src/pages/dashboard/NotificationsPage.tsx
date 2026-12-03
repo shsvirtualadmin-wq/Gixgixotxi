@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { BoardlyAvatar, resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
+import { AdSlot } from '@/components/AdSlot';
 import {
   getPublicProfiles,
   getCachedPublicProfile,
@@ -1146,6 +1147,12 @@ export function NotificationsPage() {
             )}
           </>
         )}
+
+        <AdSlot
+          slotId="commons_feed"
+          instanceKey="notifications-mobile"
+          wrapperClassName="mt-4 lg:hidden"
+        />
       </div>
     </div>
   );

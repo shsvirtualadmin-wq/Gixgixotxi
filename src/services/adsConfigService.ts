@@ -220,7 +220,8 @@ export function claimUniqueOfferForPage(
   pageKey: string,
   slotInstanceKey: string,
   preferredOfferId: string,
-  allOffers: BoardlyOffer[]
+  allOffers: BoardlyOffer[],
+  secondaryOfferId?: string
 ): BoardlyOffer | null {
   const activeOffers = allOffers.filter((o) => isOfferActiveNow(o));
   if (activeOffers.length === 0) return null;
@@ -243,7 +244,7 @@ export function claimUniqueOfferForPage(
     }
   }
 
-  // 1. If this slot already holds a valid active offer not used by others, keep it stable
+  // 1. If this slot already holds its preferred active offer not used by others, keep it stable
   const existingId = pageMap.get(slotInstanceKey);
   if (existingId && !usedByOthers.has(existingId)) {
     const existingOffer = activeOffers.find((o) => o.id === existingId);
@@ -259,16 +260,28 @@ export function claimUniqueOfferForPage(
     return preferred;
   }
 
-  // 3. Pick first active offer not already shown on this page
+  // 3. Try secondary offer (e.g., primaryOfferId when fallbackOfferId is already used) if active and unused
+  if (secondaryOfferId && secondaryOfferId !== preferredOfferId) {
+    const secondary = activeOffers.find((o) => o.id === secondaryOfferId);
+    if (secondary && !usedByOthers.has(secondary.id)) {
+      pageMap.set(slotInstanceKey, secondary.id);
+      return secondary;
+    }
+  }
+
+  // 4. Pick first active offer not already shown on this page
   const alternative = activeOffers.find((o) => !usedByOthers.has(o.id));
   if (alternative) {
     pageMap.set(slotInstanceKey, alternative.id);
     return alternative;
   }
 
-  // 4. All active offers are already displayed on this page — do not duplicate!
-  pageMap.delete(slotInstanceKey);
-  return null;
+  // 5. All active offers are already displayed on a long feed — fall back to preferred or first active offer
+  const fallbackOffer = preferred || activeOffers[0] || null;
+  if (fallbackOffer) {
+    pageMap.set(slotInstanceKey, fallbackOffer.id);
+  }
+  return fallbackOffer;
 }
 
 export function releaseOfferClaimForPage(pageKey: string, slotInstanceKey: string): void {

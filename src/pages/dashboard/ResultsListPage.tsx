@@ -13,7 +13,7 @@ import type { AttemptDoc } from '@/types/index';
 import { getMyTestAttempts, type AmbassadorTestAttempt } from '@/services/ambassadorTestService';
 import { showApiToast } from '@/lib/api';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
-import { RotatingBoardlyAd } from '@/components/BoardlyAd';
+import { AdSlot } from '@/components/AdSlot';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 function getTimestampSeconds(val: unknown): number {
@@ -529,12 +529,8 @@ export function ResultsListPage() {
         </div>
       )}
 
-      {/* Rotating Boardly Ad in bottom gap (hidden for Pro/Plus with ad-free ON) */}
-      <RotatingBoardlyAd
-        variant="card"
-        slotKey="results_list_bottom"
-        wrapperClassName="pt-2 pb-4"
-      />
+      {/* Admin-configured result_below ad slot (hidden for Pro/Plus with ad-free ON) */}
+      <AdSlot slotId="result_below" instanceKey="results-list" wrapperClassName="pt-2 pb-4" />
     </div>
   );
 }

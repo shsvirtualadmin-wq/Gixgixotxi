@@ -52,7 +52,7 @@ export interface AdSlotProps {
 
 const ADSENSE_SCRIPT_ID = 'boardly-adsense-script';
 const GOOGLE_FILL_TIMEOUT_MS = 3000;
-const GOOGLE_SCRIPT_LOAD_TIMEOUT_MS = 4500;
+const GOOGLE_SCRIPT_LOAD_TIMEOUT_MS = 3000;
 
 let adSenseScriptStatus: AdSenseScriptStatus = 'idle';
 const adSenseLoadListeners = new Set<() => void>();
@@ -251,8 +251,8 @@ function AdSpacePlaceholder({
         Advertisement
       </span>
       <div
-        className={`w-full rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--surface)]/80 flex flex-col items-center justify-center text-center transition-colors ${
-          compact ? 'min-h-[120px] p-4' : 'min-h-[92px] px-4 py-4'
+        className={`w-full rounded-[24px] border border-dashed border-[var(--border)] bg-[var(--card)] flex flex-col items-center justify-center text-center transition-colors ${
+          compact ? 'min-h-[250px] p-4' : 'min-h-[144px] px-4 py-4'
         }`}
       >
         <span
@@ -371,14 +371,30 @@ export const AdSlot = memo(function AdSlot({
     Boolean(cleanGoogleSlotId) &&
     Boolean(cleanPublisherId);
 
-  // When waiting for AdSense approval (no Google Slot ID yet, script failed, ad-blocker collapsed, or unfilled/timeout),
-  // BOTH 'auto' and 'google' modes fall back to the Boardly offer if fallbackToBoardly is ON!
+  // Remove any previously injected AdSense script if the signed-in user is Pro/Plus with ad-free enabled
+  useEffect(() => {
+    if (!isPaidAdFree || typeof document === 'undefined') return;
+    const existing =
+      document.getElementById(ADSENSE_SCRIPT_ID) ||
+      document.querySelector(
+        'script[src*="pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"]'
+      );
+    if (existing) {
+      existing.remove();
+      adSenseScriptStatus = 'idle';
+    }
+  }, [isPaidAdFree]);
+
+  // Mode semantics (matching /admin/ads exactly):
+  // - 'boardly' (and store_rows): always Primary Boardly offer, never Google.
+  // - 'auto': Google AdSense first, falling back to Fallback Boardly offer if blank or unfilled after 3s.
+  // - 'google': Google AdSense only; never falls back to Boardly offers.
   const needsBoardlyOffer =
     !shouldHideCompletely &&
     !isWaitingForPlan &&
     (effectiveMode === 'boardly' ||
-      isPreview ||
-      ((effectiveMode === 'auto' || effectiveMode === 'google') &&
+      (isPreview && effectiveMode === 'auto') ||
+      (effectiveMode === 'auto' &&
         config.fallbackToBoardly &&
         (!canAttemptGoogle || googleState === 'unfilled')));
 
@@ -389,17 +405,31 @@ export const AdSlot = memo(function AdSlot({
     effectiveMode === 'boardly'
       ? slotConfig?.primaryOfferId || 'early'
       : slotConfig?.fallbackOfferId || slotConfig?.primaryOfferId || 'early';
+  const secondaryOfferId =
+    effectiveMode === 'boardly'
+      ? slotConfig?.fallbackOfferId || undefined
+      : slotConfig?.primaryOfferId || undefined;
 
   const pickPreviewOffer = (): BoardlyOffer | null => {
     const exact = config.offers.find((o) => o.id === preferredOfferId);
     if (exact && isOfferActiveNow(exact)) return exact;
+    const secondary = secondaryOfferId
+      ? config.offers.find((o) => o.id === secondaryOfferId)
+      : undefined;
+    if (secondary && isOfferActiveNow(secondary)) return secondary;
     return config.offers.find((o) => isOfferActiveNow(o)) || exact || config.offers[0] || null;
   };
 
   const [resolvedOffer, setResolvedOffer] = useState<BoardlyOffer | null>(() => {
     if (!needsBoardlyOffer || !slotConfig) return null;
     if (isPreview) return pickPreviewOffer();
-    return claimUniqueOfferForPage(pageKey, slotClaimKey, preferredOfferId, config.offers);
+    return claimUniqueOfferForPage(
+      pageKey,
+      slotClaimKey,
+      preferredOfferId,
+      config.offers,
+      secondaryOfferId
+    );
   });
 
   // Keep page offer claim strictly synchronized with mount/unmount (React 18 StrictMode safe)
@@ -414,9 +444,14 @@ export const AdSlot = memo(function AdSlot({
 
     if (isPreview) {
       const exact = config.offers.find((o) => o.id === preferredOfferId);
+      const secondary = secondaryOfferId
+        ? config.offers.find((o) => o.id === secondaryOfferId)
+        : undefined;
       const picked =
         exact && isOfferActiveNow(exact)
           ? exact
+          : secondary && isOfferActiveNow(secondary)
+          ? secondary
           : config.offers.find((o) => isOfferActiveNow(o)) || exact || config.offers[0] || null;
       setResolvedOffer(picked);
       return;
@@ -426,14 +461,24 @@ export const AdSlot = memo(function AdSlot({
       pageKey,
       slotClaimKey,
       preferredOfferId,
-      config.offers
+      config.offers,
+      secondaryOfferId
     );
     setResolvedOffer(claimed);
 
     return () => {
       releaseOfferClaimForPage(pageKey, slotClaimKey);
     };
-  }, [needsBoardlyOffer, slotConfig, isPreview, config.offers, preferredOfferId, pageKey, slotClaimKey]);
+  }, [
+    needsBoardlyOffer,
+    slotConfig,
+    isPreview,
+    config.offers,
+    preferredOfferId,
+    secondaryOfferId,
+    pageKey,
+    slotClaimKey,
+  ]);
 
   // Register outer wrapper with mobile single-visible coordinator (outer wrapper NEVER gets display:none)
   useEffect(() => {
@@ -748,24 +793,31 @@ export const AdSlot = memo(function AdSlot({
       return (
         <div
           data-boardly-slot-preview={slotConfig.id}
-          className={`w-full min-w-0 flex flex-col gap-1.5 ${className}`}
+          className={`w-full min-w-0 flex flex-col gap-2 ${className}`}
         >
-          <span
-            className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] select-none px-1"
-            style={{ fontFamily: 'var(--font-mono)' }}
-          >
-            Advertisement
-          </span>
-          <div className="w-full min-h-[100px] rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]/70 flex flex-col items-center justify-center p-4 text-center">
-            <span className="text-xs font-semibold text-[var(--text)]">Google AdSense Unit</span>
-            <span className="mt-1 text-[11px] text-[var(--text-muted)] font-mono">
-              {cleanPublisherId || 'No publisher ID'} · Slot {cleanGoogleSlotId}
-            </span>
+          <div className="w-full rounded-[24px] border border-[var(--border)] bg-[var(--card)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span
+                className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)] leading-none select-none"
+                style={{ fontFamily: 'var(--font-mono)' }}
+              >
+                Ad
+              </span>
+              <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                {effectiveMode === 'google' ? 'Google only' : 'Auto'}
+              </span>
+            </div>
+            <div className="w-full min-h-[100px] rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-2)]/60 flex flex-col items-center justify-center p-4 text-center">
+              <span className="text-xs font-semibold text-[var(--text)]">Google AdSense Unit</span>
+              <span className="mt-1 text-[11px] text-[var(--text-muted)] font-mono">
+                {cleanPublisherId || 'No publisher ID'} · Slot {cleanGoogleSlotId}
+              </span>
+            </div>
           </div>
-          {config.fallbackToBoardly && previewOffer && (
-            <div className="pt-2">
-              <p className="text-[11px] text-[var(--text-muted)] mb-1">
-                Fallback if Google has no ad:
+          {effectiveMode === 'auto' && config.fallbackToBoardly && previewOffer && (
+            <div className="pt-1">
+              <p className="text-[11px] text-[var(--text-muted)] mb-1.5">
+                Fallback if Google is blank or unfilled after 3s:
               </p>
               <PromoBanner
                 offer={previewOffer}
@@ -780,7 +832,7 @@ export const AdSlot = memo(function AdSlot({
       );
     }
 
-    if (config.fallbackToBoardly && previewOffer) {
+    if (effectiveMode === 'auto' && config.fallbackToBoardly && previewOffer) {
       return (
         <PromoBanner
           offer={previewOffer}
@@ -815,11 +867,16 @@ export const AdSlot = memo(function AdSlot({
     );
   }
 
-  // Desktop-only slot wrapper class (unless debug mode is inspecting it)
-  const desktopOnlyClass = slotConfig.desktopOnly && !isDebugMode ? 'hidden md:block' : '';
+  // Desktop-only slot wrapper class (strictly >=1024px unless debug mode is inspecting it)
+  const desktopOnlyClass = slotConfig.desktopOnly && !isDebugMode ? 'hidden lg:block' : '';
 
   // Render Google AdSense while pending or filled
   const showGoogleUnit = canAttemptGoogle && googleState !== 'unfilled';
+
+  // Collapse cleanly when neither Google nor a Boardly offer can render (e.g., Google-only mode unfilled/blank)
+  if (!isWaitingForPlan && !showGoogleUnit && !resolvedOffer && !isDebugMode) {
+    return null;
+  }
 
   const debugStateLabel = isWaitingForPlan
     ? 'loading_plan_placeholder'
@@ -827,44 +884,55 @@ export const AdSlot = memo(function AdSlot({
     ? `google_${googleState}`
     : resolvedOffer
     ? `boardly_offer (${resolvedOffer.id})`
-    : 'ad_space_placeholder';
+    : 'collapsed_unfilled';
 
   const debugSubNote = !mobileAllowed
     ? 'hidden_on_mobile_viewport (<768px second slot)'
     : slotConfig.desktopOnly
-    ? 'desktop_only (hidden <768px)'
-    : effectiveMode !== 'boardly' && !cleanGoogleSlotId
+    ? 'desktop_only (hidden <1024px)'
+    : effectiveMode === 'google' && !cleanGoogleSlotId
+    ? 'google_only_slot_id_empty -> collapsed'
+    : effectiveMode === 'google' && googleState === 'unfilled'
+    ? 'google_only_unfilled -> collapsed'
+    : effectiveMode === 'auto' && !cleanGoogleSlotId
     ? 'google_slot_id_empty -> fallback'
     : googleState === 'unfilled'
     ? 'google_unfilled -> fallback'
     : 'visible';
 
   const activePromoEndDate = config.promoCode?.active ? config.promoCode.endDate : null;
+  const isCompactSlot = compact || Boolean(slotConfig.desktopOnly);
 
   const innerContent = isWaitingForPlan ? (
     <AdSpacePlaceholder
       slotId={slotConfig.id}
-      compact={compact || Boolean(slotConfig.desktopOnly)}
+      compact={isCompactSlot}
       loading
     />
   ) : showGoogleUnit ? (
     <aside
       aria-label="Sponsored placement"
       data-boardly-slot={slotConfig.id}
-      className="w-full min-w-0 flex flex-col gap-1.5"
+      className="w-full min-w-0 rounded-[24px] border border-[var(--border)] bg-[var(--card)] shadow-[0_1px_2px_rgba(0,0,0,0.04)] overflow-hidden p-3.5 sm:p-4"
     >
-      <span
-        className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)] select-none px-1"
-        style={{ fontFamily: 'var(--font-mono)' }}
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span
+          className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--text-muted)] leading-none select-none"
+          style={{ fontFamily: 'var(--font-mono)' }}
+        >
+          Ad
+        </span>
+      </div>
+      <div
+        className={`w-full overflow-hidden rounded-2xl bg-[var(--surface-2)]/40 transition-colors ${
+          isCompactSlot ? 'min-h-[250px]' : 'min-h-[108px]'
+        }`}
       >
-        Advertisement
-      </span>
-      <div className="w-full min-h-[90px] rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] transition-colors">
         <ins
           key={`${cleanPublisherId}:${cleanGoogleSlotId}:${format}`}
           ref={insRef}
           className="adsbygoogle"
-          style={{ display: 'block' }}
+          style={{ display: 'block', minHeight: isCompactSlot ? '250px' : '108px' }}
           data-ad-client={cleanPublisherId}
           data-ad-slot={cleanGoogleSlotId}
           data-ad-format={format}
@@ -876,13 +944,13 @@ export const AdSlot = memo(function AdSlot({
     <PromoBanner
       offer={resolvedOffer}
       slotId={slotConfig.id}
-      compact={compact || Boolean(slotConfig.desktopOnly)}
+      compact={isCompactSlot}
       promoEndDate={activePromoEndDate}
     />
   ) : (
     <AdSpacePlaceholder
       slotId={slotConfig.id}
-      compact={compact || Boolean(slotConfig.desktopOnly)}
+      compact={isCompactSlot}
     />
   );
 

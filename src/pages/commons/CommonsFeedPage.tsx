@@ -1164,7 +1164,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     handlePopPostViewStack,
   ]);
 
-  const commonsFeedEveryN = Math.max(3, adsConfig.slots.commons_feed?.everyN || 6);
+  const commonsFeedEveryN = Math.max(2, adsConfig.slots.commons_feed?.everyN || 5);
   const hasActiveFilters = subjectFilter !== 'all' || classFilter !== 'all';
 
   return (
@@ -1698,9 +1698,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                   )}
 
                   {(idx + 1) % commonsFeedEveryN === 0 && (
-                    <div style={{ marginTop: 12 }}>
-                      <AdSlot slotId="commons_feed" />
-                    </div>
+                    <AdSlot
+                      slotId="commons_feed"
+                      instanceKey={`commons-${idx}`}
+                      wrapperClassName="mt-3"
+                    />
                   )}
                 </Fragment>
               ))}
