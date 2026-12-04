@@ -110,6 +110,11 @@ export function DashboardShell() {
   const isNotificationsRoute =
     location.pathname === '/dashboard/notifications' ||
     location.pathname === '/notifications';
+  const isCaptainRoute =
+    location.pathname === '/dashboard/captain' ||
+    location.pathname.startsWith('/dashboard/captain/') ||
+    location.pathname === '/dashboard/ambassador' ||
+    location.pathname.startsWith('/dashboard/ambassador/');
   const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
@@ -117,6 +122,7 @@ export function DashboardShell() {
     !isProfileRoute &&
     !isAiRoute &&
     !isInsideChatRoute &&
+    !isCaptainRoute &&
     !isAdBlockedRoute(location.pathname) &&
     ((showAds && adsConfig.adsEnabled && Boolean(adsConfig.slots.sidebar_desktop?.enabled)) ||
       isAdsDebugMode);
@@ -313,7 +319,7 @@ export function DashboardShell() {
         {!isGuest && <LegalUpdateNoticeBanner />}
         {guestNoticeBanner}
         {canShowDesktopSidebar ? (
-          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
+          <div className="w-full max-w-[1680px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
             {mainElement}
             <aside
               aria-label="Sponsored sidebar"

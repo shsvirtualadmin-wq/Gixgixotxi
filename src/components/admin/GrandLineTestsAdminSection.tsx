@@ -88,15 +88,16 @@ export const GrandLineTestsAdminSection: React.FC = () => {
           No Grand Line tests found.
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-stretch">
           {tests.map((test) => (
-            <div
+            <article
               key={test.id}
-              className="p-3.5 sm:p-4 rounded-[16px] ag-list-row flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+              className="p-4 sm:p-5 rounded-[16px] ag-list-row w-full min-w-0 h-full flex flex-col justify-between gap-3.5"
             >
-              <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-col gap-2.5 min-w-0 w-full">
+                {/* Row 1: Badges */}
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Pill tone="accent" className="text-[10px]">
+                  <Pill tone="accent" className="text-[10px] whitespace-nowrap">
                     {test.subject}
                   </Pill>
                   <GrandLineStatusPills
@@ -107,21 +108,26 @@ export const GrandLineTestsAdminSection: React.FC = () => {
                   />
                 </div>
 
-                <h3 className="text-sm sm:text-base font-bold text-[var(--text)] break-words">
+                {/* Row 2: Full-width Title */}
+                <h3
+                  title={test.title}
+                  className="w-full min-w-0 text-base sm:text-lg font-bold leading-snug text-[var(--text)] break-words hyphens-none [word-break:normal] line-clamp-2"
+                >
                   {test.title}
                 </h3>
 
-                <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] flex-wrap">
-                  <span>By {test.captainName || 'Captain'}</span>
-                  <span>&bull;</span>
-                  <span>{pluralize(test.questionCount, 'question')}</span>
-                  <span>&bull;</span>
-                  <span>{pluralize(test.attemptsCount, 'attempt')}</span>
+                {/* Row 3: Metadata & Stats */}
+                <div className="flex items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] flex-wrap">
+                  <span className="whitespace-nowrap">By {test.captainName || 'Captain'}</span>
+                  <span aria-hidden="true">&bull;</span>
+                  <span className="whitespace-nowrap">{pluralize(test.questionCount, 'question')}</span>
+                  <span aria-hidden="true">&bull;</span>
+                  <span className="whitespace-nowrap">{pluralize(test.attemptsCount, 'attempt')}</span>
                   {test.reason && (
                     <>
-                      <span>&bull;</span>
-                      <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300/90 font-medium">
-                        <FileText size={11} />
+                      <span aria-hidden="true">&bull;</span>
+                      <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300/90 font-medium break-words">
+                        <FileText size={11} className="shrink-0" />
                         <span>Note: {test.reason}</span>
                       </span>
                     </>
@@ -129,14 +135,15 @@ export const GrandLineTestsAdminSection: React.FC = () => {
                 </div>
               </div>
 
-              <div className="shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--border)]">
+              {/* Row 4: Actions */}
+              <div className="w-full min-w-0 pt-3 border-t border-[var(--border)]">
                 <GrandLineAdminRowControls
                   test={test}
                   nowMs={nowMs}
                   onUpdated={handleRowUpdated}
                 />
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}

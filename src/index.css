@@ -7198,6 +7198,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -7237,6 +7238,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding: 4px 11px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
   background-color: rgba(225, 29, 46, 0.14);
   background-color: color-mix(in srgb, var(--cw-red) 14%, transparent);
   border: 1px solid rgba(225, 29, 46, 0.3);
@@ -7253,6 +7255,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding: 4px 11px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
   background-color: rgba(61, 220, 132, 0.14);
   background-color: color-mix(in srgb, var(--cw-green) 14%, transparent);
   border: 1px solid rgba(61, 220, 132, 0.32);
@@ -7269,6 +7272,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding: 4px 11px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
   background-color: var(--cw-card2);
   border: 1px solid var(--cw-line);
   color: var(--cw-muted);
@@ -7282,6 +7286,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   padding: 4px 11px;
   font-size: 11px;
   font-weight: 700;
+  white-space: nowrap;
   background-color: rgba(245, 197, 66, 0.14);
   background-color: color-mix(in srgb, var(--cw-gold) 15%, transparent);
   border: 1px solid rgba(245, 197, 66, 0.32);

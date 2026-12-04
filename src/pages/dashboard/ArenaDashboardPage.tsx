@@ -159,7 +159,7 @@ export function ArenaDashboardPage() {
   };
 
   return (
-    <div data-student-page="arena" className="flex flex-col gap-6 max-w-[1000px] mx-auto">
+    <div data-student-page="arena" className="w-full flex flex-col gap-6">
       {/* ── Segmented Control: "Leaderboard | Grand Line | My circle" ─────────────── */}
       <div className="w-full max-w-[420px] mx-auto h-11 p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-3 gap-1 items-center">
         <button
@@ -217,7 +217,7 @@ export function ArenaDashboardPage() {
             <LineLoader context="dashboard" variant="section" />
           ) : leaderboardError ? (
             <div className="mt-4 p-4 rounded-2xl border border-[var(--accent)]/40 bg-[var(--accent)]/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5 text-xs sm:text-sm text-[var(--text)]">
+              <div className="flex items-start gap-2.5 min-w-0 flex-1 text-xs sm:text-sm text-[var(--text)]">
                 <AlertCircle size={18} className="text-[var(--accent)] shrink-0 mt-0.5" />
                 <span>{leaderboardError}</span>
               </div>
@@ -371,7 +371,7 @@ export function ArenaDashboardPage() {
       {activeTab === 'circle' && (
         <Card className="p-6 sm:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[var(--border)]">
-            <div>
+            <div className="min-w-0 flex-1">
               <span className="badge-pill mb-1">Squad Command</span>
               <h2
                 className="text-xl sm:text-2xl font-bold text-[var(--text)] tracking-tight"

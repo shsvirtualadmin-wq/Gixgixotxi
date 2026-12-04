@@ -27,6 +27,9 @@ import {
   Clock,
   Coins,
   Calendar,
+  MoreHorizontal,
+  Square,
+  Play,
 } from 'lucide-react';
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
 import { useAuth } from '@/contexts/AuthContext';
@@ -167,10 +170,29 @@ export function AmbassadorDashboardPage() {
     return Math.max(1, Math.min(200, parsed));
   };
 
-  // Delete confirmation modal state
+  // Delete confirmation modal state & mobile card overflow menu state
   const [deleteConfirmTest, setDeleteConfirmTest] = useState<AmbassadorCustomTest | null>(null);
   const [deletingTestId, setDeletingTestId] = useState<string | null>(null);
   const [togglingPublishId, setTogglingPublishId] = useState<string | null>(null);
+  const [openOverflowTestId, setOpenOverflowTestId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openOverflowTestId) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-quiz-overflow-root]')) return;
+      setOpenOverflowTestId(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenOverflowTestId(null);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openOverflowTestId]);
 
   const captainName =
     profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Captain';
@@ -524,14 +546,14 @@ export function AmbassadorDashboardPage() {
     <div className="ncd-root w-full max-w-full min-w-0 overflow-x-hidden space-y-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))]">
       {/* ── 1. HEADER CARD (28px radius, 24px padding) & 2. STAT TILES ────────── */}
       <div className="ncd-card">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="min-w-0 space-y-1.5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-1.5">
             <div className="ncd-chip-red w-fit">
               <Award size={12} />
               <span>{NAKAMA_CAPTAIN_SINGULAR} Panel</span>
             </div>
             <h1
-              className="ncd-font-doto tracking-tight leading-none truncate pt-0.5"
+              className="ncd-font-doto tracking-tight leading-none break-words hyphens-none pt-0.5"
               style={{
                 fontSize: 'clamp(28px, 6vw, 38px)',
                 color: 'var(--cw-text)',
@@ -539,7 +561,7 @@ export function AmbassadorDashboardPage() {
             >
               {captainName}
             </h1>
-            <p className="text-xs sm:text-sm truncate" style={{ color: 'var(--cw-muted)' }}>
+            <p className="text-xs sm:text-sm break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
               {GRAND_LINE_NAME} Live Quiz Host · Earn up to{' '}
               <span className="font-bold" style={{ color: 'var(--cw-text)' }}>
                 5,000 Kobans/month
@@ -547,13 +569,13 @@ export function AmbassadorDashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Link
               to="/grand-line"
               title="Explore Grand Line"
               aria-label="Explore Grand Line"
               {...getNcdPressHandlers()}
-              className="ncd-btn ncd-glass min-h-[44px] px-4 py-2.5 text-xs sm:text-sm"
+              className="ncd-btn ncd-glass min-h-[44px] px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
               style={{ color: 'var(--cw-text)' }}
             >
               <Compass size={15} style={{ color: 'var(--cw-red-text)' }} className="shrink-0" />
@@ -564,7 +586,7 @@ export function AmbassadorDashboardPage() {
               type="button"
               onClick={openCreateModal}
               {...getNcdPressHandlers()}
-              className="ncd-btn ncd-glass-red min-h-[44px] px-5 py-2.5 text-xs sm:text-sm shrink-0"
+              className="ncd-btn ncd-glass-red min-h-[44px] px-5 py-2.5 text-xs sm:text-sm whitespace-nowrap"
             >
               <Plus size={16} />
               <span>Create Test</span>
@@ -762,28 +784,37 @@ export function AmbassadorDashboardPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3">
+            <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
               {myTests.map((t) => {
                 const isPublished = t.status === 'published';
                 const isPublic = t.visibility === 'public';
                 const qCount = Number(t.questionCount) || 0;
                 const aCount = Number(t.attemptsCount) || 0;
-                return (
-                  <div
-                    key={t.id}
-                    className="ncd-test-row flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                  >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="ncd-chip-red">{t.subject}</span>
+                const isOverflowOpen = openOverflowTestId === t.id;
+                const handleTestUpdated = (updated: AmbassadorCustomTest) => {
+                  setMyTests((prev) =>
+                    prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+                  );
+                };
 
-                        <span className={isPublic ? 'ncd-chip-green' : 'ncd-chip-muted'}>
-                          {isPublic ? <Globe size={11} /> : <Lock size={11} />}
+                return (
+                  <article
+                    key={t.id}
+                    data-captain-quiz-card="true"
+                    className="ncd-test-row w-full min-w-0 h-full flex flex-col justify-between gap-3.5"
+                  >
+                    <div className="w-full min-w-0 flex-1 flex flex-col gap-2.5">
+                      {/* Row 1: Badges in a single horizontal flex-wrap row */}
+                      <div className="flex flex-row items-center gap-2 flex-wrap min-w-0">
+                        <span className="ncd-chip-red whitespace-nowrap">{t.subject}</span>
+
+                        <span className={`${isPublic ? 'ncd-chip-green' : 'ncd-chip-muted'} whitespace-nowrap`}>
+                          {isPublic ? <Globe size={11} className="shrink-0" /> : <Lock size={11} className="shrink-0" />}
                           <span>{isPublic ? 'Public' : 'Private'}</span>
                         </span>
 
                         {!isPublished && (
-                          <span className="ncd-chip-gold">Unpublished</span>
+                          <span className="ncd-chip-gold whitespace-nowrap">Unpublished</span>
                         )}
 
                         <GrandLineStatusPills
@@ -794,105 +825,320 @@ export function AmbassadorDashboardPage() {
                         />
                       </div>
 
+                      {/* Row 2: Quiz title on its own full-width line (normal wrapping, 2 lines max, tooltip) */}
                       <h3
-                        className="text-sm sm:text-base font-bold break-words"
+                        title={t.title}
+                        className="w-full min-w-0 text-lg font-bold leading-snug tracking-normal break-words hyphens-none [word-break:normal] line-clamp-2"
                         style={{ color: 'var(--cw-text)' }}
                       >
                         {t.title}
                       </h3>
 
+                      {/* Row 3: Stats in one wrapping line, small muted text */}
                       <div
-                        className="flex items-center gap-2 text-xs flex-wrap tabular-nums"
+                        className="flex items-center gap-x-2 gap-y-1 text-xs flex-wrap tabular-nums min-w-0"
                         style={{ color: 'var(--cw-muted)' }}
                       >
-                        <span>
+                        <span className="whitespace-nowrap">
                           {qCount} {qCount === 1 ? 'question' : 'questions'}
                         </span>
-                        <span>•</span>
-                        <span>
+                        <span aria-hidden="true">·</span>
+                        <span className="whitespace-nowrap">
                           {aCount} {aCount === 1 ? 'attempt' : 'attempts'}
                         </span>
                         {typeof t.avgScore === 'number' && aCount > 0 && (
                           <>
-                            <span>•</span>
-                            <span>Avg {Math.round(t.avgScore)}%</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="whitespace-nowrap">Avg {Math.round(t.avgScore)}%</span>
                           </>
                         )}
                       </div>
                     </div>
 
-                    {/* Actions: glass pill buttons + round red-tinted Delete button; full width on mobile */}
+                    {/* Row 4: Action buttons (flex-wrap left-aligned on >=768px; primary + "..." overflow menu on <768px) */}
                     <div
-                      className="w-full sm:w-auto flex items-center gap-2 flex-wrap shrink-0 pt-3 sm:pt-0 border-t sm:border-t-0"
+                      className="w-full min-w-0 pt-3 border-t"
                       style={{ borderColor: 'var(--cw-line)' }}
                     >
                       <GrandLineAdminRowControls
                         test={t}
                         nowMs={nowMs}
                         allowOwner={true}
-                        onUpdated={(updated) => {
-                          setMyTests((prev) =>
-                            prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
-                          );
-                        }}
+                        onUpdated={handleTestUpdated}
+                        render={({
+                          status: effectiveStatus,
+                          canManageTests,
+                          canEndTests,
+                          openSchedule,
+                          openEndNow,
+                          openMakeLive,
+                        }) => (
+                          <>
+                            {/* Tablet & Desktop (>=768px): all actions in a clean flex-wrap row, left-aligned */}
+                            <div className="hidden md:flex flex-wrap items-center justify-start gap-2 w-full min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(t)}
+                                {...getNcdPressHandlers()}
+                                className="ncd-btn ncd-glass min-h-[38px] px-3.5 py-1.5 text-xs whitespace-nowrap"
+                                style={{ color: 'var(--cw-text)' }}
+                              >
+                                <Pencil size={13} className="shrink-0" />
+                                <span>Edit</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedResultTestId(t.id);
+                                  setActiveTab('results');
+                                }}
+                                {...getNcdPressHandlers()}
+                                className="ncd-btn ncd-glass min-h-[38px] px-3.5 py-1.5 text-xs whitespace-nowrap"
+                                style={{ color: 'var(--cw-text)' }}
+                              >
+                                <BarChart3 size={13} className="shrink-0" />
+                                <span>Results</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={openSchedule}
+                                className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer whitespace-nowrap min-h-[38px] px-3.5 py-1.5 text-xs ${
+                                  canManageTests
+                                    ? 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)] text-[var(--text)]'
+                                    : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
+                                }`}
+                              >
+                                {canManageTests ? (
+                                  <Calendar size={13} className="text-[#ef4444] shrink-0" />
+                                ) : (
+                                  <Lock size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                                )}
+                                <span>Schedule &amp; Status</span>
+                              </button>
+
+                              {effectiveStatus === 'live' && (
+                                <button
+                                  type="button"
+                                  data-testid={`grand-line-end-now-${t.id}`}
+                                  onClick={openEndNow}
+                                  className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer whitespace-nowrap min-h-[38px] px-3.5 py-1.5 text-xs ${
+                                    canEndTests
+                                      ? 'border-red-500/30 bg-red-500/12 hover:bg-red-500/20 text-red-600 dark:text-red-300'
+                                      : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
+                                  }`}
+                                >
+                                  {canEndTests ? (
+                                    <Square size={12} className="shrink-0" />
+                                  ) : (
+                                    <Lock size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                                  )}
+                                  <span>End now</span>
+                                </button>
+                              )}
+
+                              {effectiveStatus === 'ended' && (
+                                <button
+                                  type="button"
+                                  onClick={openMakeLive}
+                                  className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer whitespace-nowrap min-h-[38px] px-3.5 py-1.5 text-xs ${
+                                    canManageTests
+                                      ? 'border-emerald-500/30 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
+                                  }`}
+                                >
+                                  {canManageTests ? (
+                                    <Play size={12} className="shrink-0" />
+                                  ) : (
+                                    <Lock size={12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                                  )}
+                                  <span>Make Live</span>
+                                </button>
+                              )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleTogglePublish(t)}
+                                disabled={togglingPublishId === t.id}
+                                {...getNcdPressHandlers(togglingPublishId === t.id)}
+                                className="ncd-btn ncd-glass min-h-[38px] px-3.5 py-1.5 text-xs whitespace-nowrap relative overflow-hidden"
+                                style={{ color: 'var(--cw-text)' }}
+                              >
+                                {isPublished ? <EyeOff size={13} className="shrink-0" /> : <Eye size={13} className="shrink-0" />}
+                                <span>
+                                  {togglingPublishId === t.id
+                                    ? 'Saving...'
+                                    : isPublished
+                                    ? 'Unpublish'
+                                    : 'Publish'}
+                                </span>
+                                {togglingPublishId === t.id && <ButtonLineLoader />}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => setDeleteConfirmTest(t)}
+                                {...getNcdPressHandlers()}
+                                className="ncd-btn ncd-btn-delete"
+                                title="Delete Test"
+                                aria-label={`Delete test ${t.title}`}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+
+                            {/* Mobile (<768px): primary actions (Edit, Results) visible + "..." overflow menu for secondary actions */}
+                            <div className="flex md:hidden flex-wrap items-center justify-between gap-2 w-full min-w-0">
+                              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditModal(t)}
+                                  {...getNcdPressHandlers()}
+                                  className="ncd-btn ncd-glass flex-1 min-h-[40px] px-3.5 py-2 text-xs whitespace-nowrap"
+                                  style={{ color: 'var(--cw-text)' }}
+                                >
+                                  <Pencil size={13} className="shrink-0" />
+                                  <span>Edit</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedResultTestId(t.id);
+                                    setActiveTab('results');
+                                  }}
+                                  {...getNcdPressHandlers()}
+                                  className="ncd-btn ncd-glass flex-1 min-h-[40px] px-3.5 py-2 text-xs whitespace-nowrap"
+                                  style={{ color: 'var(--cw-text)' }}
+                                >
+                                  <BarChart3 size={13} className="shrink-0" />
+                                  <span>Results</span>
+                                </button>
+                              </div>
+
+                              <div className="relative" data-quiz-overflow-root="true">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOpenOverflowTestId((prev) => (prev === t.id ? null : t.id))
+                                  }
+                                  aria-haspopup="menu"
+                                  aria-expanded={isOverflowOpen}
+                                  aria-label={`More actions for ${t.title}`}
+                                  {...getNcdPressHandlers()}
+                                  className="ncd-btn ncd-glass min-h-[40px] min-w-[40px] px-2.5 py-2 text-xs"
+                                  style={{ color: 'var(--cw-text)' }}
+                                >
+                                  <MoreHorizontal size={16} />
+                                </button>
+
+                                {isOverflowOpen && (
+                                  <div
+                                    role="menu"
+                                    aria-label={`Actions for ${t.title}`}
+                                    className="absolute right-0 bottom-[calc(100%+8px)] z-30 w-52 max-w-[calc(100vw-32px)] rounded-2xl border p-1.5 shadow-xl flex flex-col gap-1"
+                                    style={{
+                                      backgroundColor: 'var(--cw-card)',
+                                      borderColor: 'var(--cw-line)',
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenOverflowTestId(null);
+                                        openSchedule();
+                                      }}
+                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-white/5 transition-colors cursor-pointer"
+                                      style={{ color: 'var(--cw-text)' }}
+                                    >
+                                      <Calendar size={14} className="text-[#ef4444] shrink-0" />
+                                      <span>Schedule &amp; Status</span>
+                                    </button>
+
+                                    {effectiveStatus === 'live' && (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setOpenOverflowTestId(null);
+                                          openEndNow();
+                                        }}
+                                        className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 text-red-600 dark:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                      >
+                                        <Square size={13} className="shrink-0" />
+                                        <span>End now</span>
+                                      </button>
+                                    )}
+
+                                    {effectiveStatus === 'ended' && (
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        onClick={() => {
+                                          setOpenOverflowTestId(null);
+                                          openMakeLive();
+                                        }}
+                                        className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                                      >
+                                        <Play size={13} className="shrink-0" />
+                                        <span>Make Live</span>
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      disabled={togglingPublishId === t.id}
+                                      onClick={() => {
+                                        setOpenOverflowTestId(null);
+                                        void handleTogglePublish(t);
+                                      }}
+                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
+                                      style={{ color: 'var(--cw-text)' }}
+                                    >
+                                      {isPublished ? (
+                                        <EyeOff size={14} className="shrink-0" />
+                                      ) : (
+                                        <Eye size={14} className="shrink-0" />
+                                      )}
+                                      <span>
+                                        {togglingPublishId === t.id
+                                          ? 'Saving...'
+                                          : isPublished
+                                          ? 'Unpublish'
+                                          : 'Publish'}
+                                      </span>
+                                    </button>
+
+                                    <div
+                                      className="my-0.5 border-t"
+                                      style={{ borderColor: 'var(--cw-line)' }}
+                                    />
+
+                                    <button
+                                      type="button"
+                                      role="menuitem"
+                                      onClick={() => {
+                                        setOpenOverflowTestId(null);
+                                        setDeleteConfirmTest(t);
+                                      }}
+                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                      style={{ color: 'var(--cw-red-text)' }}
+                                    >
+                                      <Trash2 size={14} className="shrink-0" />
+                                      <span>Delete</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </>
+                        )}
                       />
-
-                      <button
-                        type="button"
-                        onClick={() => handleTogglePublish(t)}
-                        disabled={togglingPublishId === t.id}
-                        {...getNcdPressHandlers(togglingPublishId === t.id)}
-                        className="ncd-btn ncd-glass flex-1 sm:flex-initial min-h-[40px] px-3.5 py-2 text-xs relative overflow-hidden"
-                        style={{ color: 'var(--cw-text)' }}
-                      >
-                        {isPublished ? <EyeOff size={13} /> : <Eye size={13} />}
-                        <span>
-                          {togglingPublishId === t.id
-                            ? 'Saving...'
-                            : isPublished
-                            ? 'Unpublish'
-                            : 'Publish'}
-                        </span>
-                        {togglingPublishId === t.id && <ButtonLineLoader />}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(t)}
-                        {...getNcdPressHandlers()}
-                        className="ncd-btn ncd-glass flex-1 sm:flex-initial min-h-[40px] px-3.5 py-2 text-xs"
-                        style={{ color: 'var(--cw-text)' }}
-                      >
-                        <Pencil size={13} />
-                        <span>Edit</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedResultTestId(t.id);
-                          setActiveTab('results');
-                        }}
-                        {...getNcdPressHandlers()}
-                        className="ncd-btn ncd-glass flex-1 sm:flex-initial min-h-[40px] px-3.5 py-2 text-xs"
-                        style={{ color: 'var(--cw-text)' }}
-                      >
-                        <BarChart3 size={13} />
-                        <span>Results</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setDeleteConfirmTest(t)}
-                        {...getNcdPressHandlers()}
-                        className="ncd-btn ncd-btn-delete shrink-0"
-                        title="Delete Test"
-                        aria-label={`Delete test ${t.title}`}
-                      >
-                        <Trash2 size={15} />
-                      </button>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
@@ -927,7 +1173,7 @@ export function AmbassadorDashboardPage() {
                 >
                   SELECT TEST TO VIEW STUDENT RANKINGS
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 items-stretch">
                   {myTests.map((t) => {
                     const isSelected = selectedResultTestId === t.id;
                     const aCount = Number(t.attemptsCount) || 0;
@@ -937,22 +1183,27 @@ export function AmbassadorDashboardPage() {
                         type="button"
                         onClick={() => setSelectedResultTestId(t.id)}
                         {...getNcdPressHandlers()}
-                        className={`ncd-picker-btn min-h-[64px] flex items-center justify-between gap-3 ${
+                        className={`ncd-picker-btn min-h-[64px] w-full min-w-0 flex items-center justify-between gap-3 ${
                           isSelected ? 'is-selected' : ''
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <p
-                            className="text-xs sm:text-sm font-bold truncate"
+                            title={t.title}
+                            className="text-xs sm:text-sm font-bold break-words hyphens-none [word-break:normal] line-clamp-2"
                             style={{ color: 'var(--cw-text)' }}
                           >
                             {t.title}
                           </p>
                           <p
-                            className="text-[11px] mt-0.5 tabular-nums truncate"
+                            className="text-[11px] mt-1 tabular-nums flex items-center gap-1.5 flex-wrap"
                             style={{ color: 'var(--cw-muted)' }}
                           >
-                            {t.subject} • {aCount} {aCount === 1 ? 'attempt' : 'attempts'}
+                            <span className="whitespace-nowrap">{t.subject}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="whitespace-nowrap">
+                              {aCount} {aCount === 1 ? 'attempt' : 'attempts'}
+                            </span>
                           </p>
                         </div>
                         <ChevronRight
@@ -1099,24 +1350,24 @@ export function AmbassadorDashboardPage() {
           ) : (
             <>
               <div className="ncd-card space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <div className="ncd-chip-red w-fit mb-2">
                       <Coins size={12} />
                       <span>Monthly Koban Grants</span>
                     </div>
-                    <h3 className="ncd-font-doto text-lg sm:text-xl" style={{ color: 'var(--cw-text)' }}>
+                    <h3 className="ncd-font-doto text-lg sm:text-xl break-words hyphens-none" style={{ color: 'var(--cw-text)' }}>
                       {grantSummary?.monthLabel || 'Current Month'} Allowance
                     </h3>
-                    <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
+                    <p className="text-xs mt-1 break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
                       Approved Nakama Captains can earn up to {grantsMonthlyCap.toLocaleString()} Kobans per month for hosting live quizzes on {GRAND_LINE_NAME}. Enforced server-side.
                     </p>
                   </div>
-                  <div className="text-left sm:text-right shrink-0">
-                    <div className="ncd-font-doto text-2xl tabular-nums" style={{ color: 'var(--cw-text)' }}>
+                  <div className="text-left md:text-right shrink-0">
+                    <div className="ncd-font-doto text-2xl tabular-nums whitespace-nowrap" style={{ color: 'var(--cw-text)' }}>
                       {grantsUsedThisMonth.toLocaleString()} / {grantsMonthlyCap.toLocaleString()}
                     </div>
-                    <div className="text-[11px] font-semibold" style={{ color: 'var(--cw-muted)' }}>
+                    <div className="text-[11px] font-semibold whitespace-nowrap" style={{ color: 'var(--cw-muted)' }}>
                       {grantsRemainingThisMonth.toLocaleString()} Kobans remaining this month
                     </div>
                   </div>
@@ -1182,21 +1433,25 @@ export function AmbassadorDashboardPage() {
                     {grantSummary.history.map((g) => (
                       <div
                         key={g.id}
-                        className="ncd-score-row flex items-center justify-between gap-3"
+                        className="ncd-score-row flex items-center justify-between gap-3 min-w-0"
                       >
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold truncate" style={{ color: 'var(--cw-text)' }}>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs sm:text-sm font-bold break-words hyphens-none [word-break:normal] line-clamp-2" style={{ color: 'var(--cw-text)' }}>
                             {g.reason}
                           </p>
-                          <p className="text-[11px] tabular-nums mt-0.5" style={{ color: 'var(--cw-muted)' }}>
-                            Month: {g.monthKey} · {new Date(g.createdAt).toLocaleDateString('en-PK', {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })}
+                          <p className="text-[11px] tabular-nums mt-0.5 flex flex-wrap items-center gap-1.5" style={{ color: 'var(--cw-muted)' }}>
+                            <span className="whitespace-nowrap">Month: {g.monthKey}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="whitespace-nowrap">
+                              {new Date(g.createdAt).toLocaleDateString('en-PK', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
+                            </span>
                           </p>
                         </div>
-                        <span className="ncd-font-doto text-sm sm:text-base text-emerald-400 shrink-0 tabular-nums">
+                        <span className="ncd-font-doto text-sm sm:text-base text-emerald-400 shrink-0 whitespace-nowrap tabular-nums">
                           +{g.amount.toLocaleString()}
                         </span>
                       </div>

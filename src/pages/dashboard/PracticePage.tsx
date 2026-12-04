@@ -455,11 +455,11 @@ export function PracticePage() {
 
   return (
     <DashboardErrorBoundary fallbackTitle={t('common.somethingWrong')}>
-      <div className="flex flex-col gap-6 max-w-[1000px] mx-auto pb-8">
+      <div className="w-full flex flex-col gap-6 pb-8">
         {/* ── Top Header Banner ── */}
         <Card className="p-6 sm:p-7">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="text-start">
+            <div className="min-w-0 flex-1 text-start">
               <Badge color="muted">{t('nav.practice')}</Badge>
               <h1
                 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text)] mt-2"
@@ -636,7 +636,7 @@ export function PracticePage() {
             <LineLoader context="universities" variant="section" />
           ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || (d1SubjectsTree || []).length === 0 ? (
             <div className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="text-start">
+              <div className="min-w-0 flex-1 text-start">
                 <span className="font-bold text-[var(--text)]">
                   {activeD1Uni?.name || ''} — {t('common.comingSoon')}
                 </span>

@@ -103,24 +103,24 @@ export const GrandLineStatusPills: React.FC<{
   };
 
   return (
-    <div className="inline-flex items-center gap-1.5 flex-wrap">
+    <div className="inline-flex items-center gap-1.5 flex-wrap max-w-full">
       <span
         data-testid={`grand-line-status-pill-${status}`}
-        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border tracking-wide uppercase ${pillStyles[status]}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border tracking-wide uppercase whitespace-nowrap ${pillStyles[status]}`}
       >
         <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotStyles[status]}`} />
         <span>{label}</span>
       </span>
 
       {countdownStr && (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)] tabular-nums">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)] tabular-nums whitespace-nowrap">
           <Clock size={11} className="text-[#ef4444] shrink-0" />
           <span>{countdownStr}</span>
         </span>
       )}
 
       {windowStr && (
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)]">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--surface-2)] text-[var(--text-muted)] border border-[var(--border)] whitespace-nowrap">
           <Calendar size={11} className="shrink-0 text-[var(--text-muted)]" />
           <span>{windowStr}</span>
         </span>
@@ -847,13 +847,23 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
  * - "Schedule & Status" button (opens sheet/modal)
  * - One-tap quick toggle ("End now" for a live test, "Make Live" for an ended test) with confirmation
  */
+export interface GrandLineAdminRowActionHandlers {
+  status: GrandLineEffectiveStatus;
+  canManageTests: boolean;
+  canEndTests: boolean;
+  openSchedule: () => void;
+  openEndNow: () => void;
+  openMakeLive: () => void;
+}
+
 export const GrandLineAdminRowControls: React.FC<{
   test: SchedulableGrandLineTest;
   nowMs?: number;
   onUpdated?: (updated: AmbassadorCustomTest) => void;
   compact?: boolean;
   allowOwner?: boolean;
-}> = ({ test, nowMs: propNowMs, onUpdated, compact = false, allowOwner = false }) => {
+  render?: (handlers: GrandLineAdminRowActionHandlers) => React.ReactNode;
+}> = ({ test, nowMs: propNowMs, onUpdated, compact = false, allowOwner = false, render }) => {
   const { user, isAdmin, hasPermission, refreshActiveGrants } = useAuth();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [quickAction, setQuickAction] = useState<'endNow' | 'makeLive' | null>(null);
@@ -874,98 +884,115 @@ export const GrandLineAdminRowControls: React.FC<{
   const canManageTests = isOwner || hasPermission('tests.manage', test.id);
   const canEndTests = isOwner || hasPermission('tests.end', test.id);
 
+  const openSchedule = () => {
+    if (!canManageTests) {
+      setRequestPerm({
+        permission: 'tests.manage',
+        actionLabel: `Schedule & Status for "${test.title}"`,
+      });
+      return;
+    }
+    setSheetOpen(true);
+  };
+
+  const openEndNow = () => {
+    if (!canEndTests) {
+      setRequestPerm({
+        permission: 'tests.end',
+        actionLabel: `End test now: "${test.title}"`,
+      });
+      return;
+    }
+    setQuickAction('endNow');
+  };
+
+  const openMakeLive = () => {
+    if (!canManageTests) {
+      setRequestPerm({
+        permission: 'tests.manage',
+        actionLabel: `Make test live: "${test.title}"`,
+      });
+      return;
+    }
+    setQuickAction('makeLive');
+  };
+
   return (
     <>
-      <div className="inline-flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => {
-            if (!canManageTests) {
-              setRequestPerm({
-                permission: 'tests.manage',
-                actionLabel: `Schedule & Status for "${test.title}"`,
-              });
-              return;
-            }
-            setSheetOpen(true);
-          }}
-          className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer ${
-            canManageTests
-              ? 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)] text-[var(--text)]'
-              : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
-          } ${
-            compact ? 'min-h-[34px] px-3 py-1 text-[11px]' : 'min-h-[38px] px-3.5 py-1.5 text-xs'
-          }`}
-        >
-          {canManageTests ? (
-            <Calendar size={compact ? 12 : 13} className="text-[#ef4444] shrink-0" />
-          ) : (
-            <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
-          )}
-          <span>Schedule &amp; Status</span>
-        </button>
-
-        {status === 'live' && (
+      {render ? (
+        render({
+          status,
+          canManageTests,
+          canEndTests,
+          openSchedule,
+          openEndNow,
+          openMakeLive,
+        })
+      ) : (
+        <div className="inline-flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            data-testid={`grand-line-end-now-${test.id}`}
-            onClick={() => {
-              if (!canEndTests) {
-                setRequestPerm({
-                  permission: 'tests.end',
-                  actionLabel: `End test now: "${test.title}"`,
-                });
-                return;
-              }
-              setQuickAction('endNow');
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer ${
-              canEndTests
-                ? 'border-red-500/30 bg-red-500/12 hover:bg-red-500/20 text-red-600 dark:text-red-300'
-                : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
-            } ${
-              compact ? 'min-h-[34px] px-3 py-1 text-[11px]' : 'min-h-[38px] px-3.5 py-1.5 text-xs'
-            }`}
-          >
-            {canEndTests ? (
-              <Square size={compact ? 11 : 12} className="shrink-0" />
-            ) : (
-              <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
-            )}
-            <span>End now</span>
-          </button>
-        )}
-
-        {status === 'ended' && (
-          <button
-            type="button"
-            onClick={() => {
-              if (!canManageTests) {
-                setRequestPerm({
-                  permission: 'tests.manage',
-                  actionLabel: `Make test live: "${test.title}"`,
-                });
-                return;
-              }
-              setQuickAction('makeLive');
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer ${
+            onClick={openSchedule}
+            className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer whitespace-nowrap ${
               canManageTests
-                ? 'border-emerald-500/30 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                ? 'border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--accent)] text-[var(--text)]'
                 : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
             } ${
               compact ? 'min-h-[34px] px-3 py-1 text-[11px]' : 'min-h-[38px] px-3.5 py-1.5 text-xs'
             }`}
           >
             {canManageTests ? (
-              <Play size={compact ? 11 : 12} className="shrink-0" />
+              <Calendar size={compact ? 12 : 13} className="text-[#ef4444] shrink-0" />
             ) : (
               <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
             )}
-            <span>Make Live</span>
+            <span>Schedule &amp; Status</span>
           </button>
-        )}
-      </div>
+
+          {status === 'live' && (
+            <button
+              type="button"
+              data-testid={`grand-line-end-now-${test.id}`}
+              onClick={openEndNow}
+              className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                canEndTests
+                  ? 'border-red-500/30 bg-red-500/12 hover:bg-red-500/20 text-red-600 dark:text-red-300'
+                  : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
+              } ${
+                compact ? 'min-h-[34px] px-3 py-1 text-[11px]' : 'min-h-[38px] px-3.5 py-1.5 text-xs'
+              }`}
+            >
+              {canEndTests ? (
+                <Square size={compact ? 11 : 12} className="shrink-0" />
+              ) : (
+                <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <span>End now</span>
+            </button>
+          )}
+
+          {status === 'ended' && (
+            <button
+              type="button"
+              onClick={openMakeLive}
+              className={`inline-flex items-center gap-1.5 rounded-full font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                canManageTests
+                  ? 'border-emerald-500/30 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300/80 opacity-80'
+              } ${
+                compact ? 'min-h-[34px] px-3 py-1 text-[11px]' : 'min-h-[38px] px-3.5 py-1.5 text-xs'
+              }`}
+            >
+              {canManageTests ? (
+                <Play size={compact ? 11 : 12} className="shrink-0" />
+              ) : (
+                <Lock size={compact ? 11 : 12} className="text-amber-600 dark:text-amber-400 shrink-0" />
+              )}
+              <span>Make Live</span>
+            </button>
+          )}
+        </div>
+      )}
 
       <GrandLineScheduleSheet
         test={test}

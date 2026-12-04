@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const rootDir = path.resolve(process.cwd());
+
+function readSource(relPath: string): string {
+  return fs.readFileSync(path.join(rootDir, relPath), 'utf8');
+}
+
+// 1. Shared DashboardShell fluid layout & Captain route exclusion from desktop right ad rail
+const shellSource = readSource('src/components/dashboard/DashboardShell.tsx');
+assert.match(
+  shellSource,
+  /const isCaptainRoute\s*=[\s\S]*?'\/dashboard\/captain'/,
+  'DashboardShell must identify /dashboard/captain as a Captain workspace route'
+);
+assert.match(
+  shellSource,
+  /const canShowDesktopSidebar\s*=[\s\S]*?!isCaptainRoute/,
+  'DashboardShell must exclude Captain routes from the desktop right ad sidebar so the content area is never squeezed'
+);
+assert.match(
+  shellSource,
+  /max-w-\[1400px\]/,
+  'DashboardShell main content container must use the fluid max-w-[1400px] width'
+);
+
+// 2. Captain Dashboard ("My Quizzes") vertical-stack card grid & responsive layout invariants
+const captainSource = readSource('src/pages/dashboard/AmbassadorDashboardPage.tsx');
+assert.match(
+  captainSource,
+  /grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch/,
+  'Captain My Quizzes must use a 1/2/3-column responsive grid (1 col <1024px, 2 cols >=1024px, 3 cols >=1536px)'
+);
+assert.match(
+  captainSource,
+  /data-captain-quiz-card="true"\s+className="ncd-test-row w-full min-w-0 h-full flex flex-col justify-between gap-3\.5"/,
+  'Captain quiz cards must be full-width vertical flex-col stacks'
+);
+assert.match(
+  captainSource,
+  /title=\{t\.title\}\s+className="w-full min-w-0 text-lg font-bold leading-snug tracking-normal break-words hyphens-none \[word-break:normal\] line-clamp-2"/,
+  'Captain quiz titles must sit on their own full-width line with text-lg, normal word wrapping, 2-line clamp, and title tooltip'
+);
+assert.doesNotMatch(
+  captainSource,
+  /break-all/,
+  'Captain dashboard must never use break-all on quiz titles or cards'
+);
+assert.match(
+  captainSource,
+  /hidden md:flex flex-wrap items-center justify-start gap-2 w-full min-w-0/,
+  'Captain quiz card desktop/tablet actions must wrap cleanly left-aligned without shrink-0'
+);
+assert.match(
+  captainSource,
+  /flex md:hidden flex-wrap items-center justify-between gap-2 w-full min-w-0/,
+  'Captain quiz card mobile (<768px) row must show primary actions plus an overflow menu'
+);
+assert.match(
+  captainSource,
+  /data-quiz-overflow-root="true"[\s\S]*?aria-haspopup="menu"[\s\S]*?role="menu"[\s\S]*?setDeleteConfirmTest\(t\)/,
+  'Captain mobile overflow menu must expose secondary actions and keep Delete behind the confirmation modal'
+);
+
+// 3. Shared GrandLineStatusPills & GrandLineAdminRowControls support wrapping & custom render
+const scheduleSheetSource = readSource('src/components/admin/GrandLineScheduleSheet.tsx');
+assert.match(
+  scheduleSheetSource,
+  /export interface GrandLineAdminRowActionHandlers/,
+  'GrandLineScheduleSheet must export GrandLineAdminRowActionHandlers for responsive action menus'
+);
+assert.match(
+  scheduleSheetSource,
+  /whitespace-nowrap/,
+  'GrandLineStatusPills and row controls must prevent mid-pill/mid-button line breaks'
+);
+
+// 4. Matching cramped card patterns across the app follow the same vertical-stack / flex-1 fixes
+const grandLineAdminSource = readSource('src/components/admin/GrandLineTestsAdminSection.tsx');
+assert.match(
+  grandLineAdminSource,
+  /grid grid-cols-1 xl:grid-cols-2 gap-3\.5 items-stretch/,
+  'GrandLineTestsAdminSection must use a responsive vertical-stack card grid'
+);
+assert.match(
+  grandLineAdminSource,
+  /break-words hyphens-none \[word-break:normal\] line-clamp-2/,
+  'GrandLineTestsAdminSection titles must use normal word wrapping and 2-line clamp'
+);
+assert.doesNotMatch(
+  grandLineAdminSource,
+  /className="shrink-0 pt-2 lg:pt-0/,
+  'GrandLineTestsAdminSection must not wrap action controls in a shrink-0 horizontal sibling'
+);
+
+const grandLinePageSource = readSource('src/pages/GrandLinePage.tsx');
+assert.match(
+  grandLinePageSource,
+  /grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch/,
+  'GrandLinePage test list must use the 1/2/3-column responsive card grid'
+);
+assert.match(
+  grandLinePageSource,
+  /max-w-\[1400px\] mx-auto space-y-4/,
+  'GrandLinePage must use the wide max-w-[1400px] desktop container'
+);
+assert.match(
+  grandLinePageSource,
+  /break-words hyphens-none \[word-break:normal\] line-clamp-2/,
+  'GrandLinePage test titles must use normal word wrapping on their own full-width line'
+);
+
+// 5. Dashboard pages do not re-cap shared fluid width below 1400px
+for (const pagePath of [
+  'src/pages/dashboard/ArenaDashboardPage.tsx',
+  'src/pages/dashboard/PracticePage.tsx',
+  'src/pages/dashboard/BookmarksPage.tsx',
+]) {
+  const src = readSource(pagePath);
+  assert.doesNotMatch(
+    src,
+    /max-w-\[1000px\]|max-w-5xl/,
+    `${pagePath} must not impose an inner max-w-[1000px] or max-w-5xl cap inside DashboardShell`
+  );
+}
+
+console.log('captainQuizCardLayout tests passed!');

@@ -346,12 +346,17 @@ export const MaterialDetailPage: React.FC = () => {
                   key={idx}
                   className="glass-row flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl min-w-0"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div className="w-10 h-10 rounded-xl bg-[#D71921]/15 border border-[#D71921]/30 flex items-center justify-center text-[#D71921] shrink-0">
                       <FileText size={20} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-bold text-[var(--text)] truncate">{file.name}</p>
+                      <p
+                        title={file.name}
+                        className="text-sm font-bold text-[var(--text)] break-words hyphens-none [word-break:normal] line-clamp-2"
+                      >
+                        {file.name}
+                      </p>
                       <p className="text-xs text-[var(--text-muted)]">
                         {file.type || 'Document'} ·{' '}
                         {file.size ? `${(file.size / 1024).toFixed(1)} KB` : 'Verified Resource'}
@@ -412,9 +417,9 @@ export const MaterialDetailPage: React.FC = () => {
 
         {/* Related Practice Link */}
         <div className="glass-panel p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 mb-8 w-full max-w-full min-w-0 box-border overflow-x-hidden">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <BookOpen size={20} className="text-[#D71921] shrink-0" />
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="font-dot text-lg font-bold text-[var(--text)]">
                 Practice {practiceTarget.label} MCQs
               </h2>

@@ -259,7 +259,7 @@ export function GrandLinePage() {
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 max-w-4xl mx-auto">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 max-w-[1400px] mx-auto">
           <div className="relative w-full sm:max-w-md">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
             <input
@@ -290,7 +290,7 @@ export function GrandLinePage() {
         </div>
 
         {/* ── Test List (Dedicated Captain Tests Section) ── */}
-        <div className="max-w-4xl mx-auto space-y-4">
+        <div className="max-w-[1400px] mx-auto space-y-4">
           {bannerError && (
             <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/40 text-red-300 text-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -356,7 +356,7 @@ export function GrandLinePage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3.5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
               {filteredTests.map((test) => {
                 const myAttempt = myAttemptsMap[test.id];
                 const isAttempted = Boolean(myAttempt);
@@ -364,22 +364,17 @@ export function GrandLinePage() {
                 const countdownLabel = getGrandLineCountdownLabel(test, nowMs);
 
                 return (
-                  <div
+                  <article
                     key={test.id}
-                    className="glass-card glass-card-interactive p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-[24px] min-w-0"
+                    className="glass-card glass-card-interactive p-4 sm:p-5 flex flex-col justify-between gap-3.5 rounded-[24px] w-full min-w-0 h-full"
                   >
-                    <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-col gap-2.5 min-w-0 w-full">
+                      {/* Row 1: Badges */}
                       <div className="flex items-center gap-2 flex-wrap">
-                        <Link
-                          to={routes.grandLineTest(test.id, test.title)}
-                          className="text-base font-bold text-[var(--text)] hover:text-[#D71921] transition-colors font-heading break-words"
-                        >
-                          {test.title}
-                        </Link>
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#D71921]/15 border border-[#D71921]/30 text-[#D71921]">
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#D71921]/15 border border-[#D71921]/30 text-[#D71921] whitespace-nowrap">
                           {test.subject}
                         </span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[var(--muted)]">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[var(--muted)] whitespace-nowrap">
                           {`${test.questionCount} ${test.questionCount === 1 ? 'Question' : 'Questions'}`}
                         </span>
 
@@ -392,8 +387,8 @@ export function GrandLinePage() {
                         />
 
                         {isAttempted && myAttempt && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400">
-                            <CheckCircle2 size={11} />
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 whitespace-nowrap">
+                            <CheckCircle2 size={11} className="shrink-0" />
                             <span>
                               {`Attempted · ${myAttempt.score}/${myAttempt.totalQuestions} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
                             </span>
@@ -401,7 +396,16 @@ export function GrandLinePage() {
                         )}
                       </div>
 
-                      {/* Student-facing schedule info for Scheduled or Ended tests */}
+                      {/* Row 2: Full-width Title */}
+                      <Link
+                        to={routes.grandLineTest(test.id, test.title)}
+                        title={test.title}
+                        className="block w-full min-w-0 text-lg font-bold leading-snug text-[var(--text)] hover:text-[#D71921] transition-colors font-heading break-words hyphens-none [word-break:normal] line-clamp-2"
+                      >
+                        {test.title}
+                      </Link>
+
+                      {/* Row 3: Schedule & Author Metadata */}
                       {effectiveStatus === 'scheduled' && test.startAt && (
                         <p className="text-xs text-amber-300/90 flex items-center gap-1.5 flex-wrap">
                           <Calendar size={12} className="shrink-0" />
@@ -418,8 +422,8 @@ export function GrandLinePage() {
                         </p>
                       )}
 
-                      <p className="text-xs text-[var(--muted)] flex items-center gap-2 truncate">
-                        <span>
+                      <p className="text-xs text-[var(--muted)] flex items-center gap-2 min-w-0 truncate">
+                        <span className="truncate">
                           Authored by:{' '}
                           <strong className="text-[var(--text)]">
                             {test.creatorName || test.captainName}
@@ -429,7 +433,8 @@ export function GrandLinePage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {/* Row 4: Action Buttons */}
+                    <div className="w-full min-w-0 pt-3 border-t border-[var(--border)] flex items-center gap-2 flex-wrap">
                       {isAdmin && (
                         <GrandLineAdminRowControls
                           test={test}
@@ -567,17 +572,17 @@ export function GrandLinePage() {
                         </>
                       )}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>
           )}
         </div>
 
-        <AdSlot slotId="grandline_mid" wrapperClassName="max-w-4xl mx-auto my-6 sm:my-8" />
+        <AdSlot slotId="grandline_mid" wrapperClassName="max-w-[1400px] mx-auto my-6 sm:my-8" />
 
         {/* ── Test Leaderboard Section ── */}
-        <div className="max-w-4xl mx-auto pt-8 border-t border-white/10 space-y-6">
+        <div className="max-w-[1400px] mx-auto pt-8 border-t border-white/10 space-y-6">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">

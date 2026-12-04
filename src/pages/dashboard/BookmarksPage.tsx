@@ -238,7 +238,7 @@ export const BookmarksPage: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-5xl mx-auto pb-10 space-y-6">
+    <div className="w-full pb-10 space-y-6">
       <PageMeta
         title="Bookmarks — Boardly"
         description="Access your saved Formula Vault sheets and bookmarked Boardly Commons posts in one place."
@@ -249,11 +249,11 @@ export const BookmarksPage: React.FC = () => {
       {/* Header */}
       <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-start gap-3.5">
+          <div className="flex items-start gap-3.5 min-w-0 flex-1">
             <div className="w-11 h-11 rounded-2xl bg-[#D71921]/12 border border-[#D71921]/25 text-[#D71921] flex items-center justify-center shrink-0">
               <Bookmark size={21} />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight">
                 Bookmarks
               </h1>
