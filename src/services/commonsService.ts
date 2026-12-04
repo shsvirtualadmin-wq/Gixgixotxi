@@ -13,6 +13,7 @@ import type {
   CommonsUserPreview,
 } from '@/types/commons';
 import { resolveCreatedAtMs } from '@/utils/dateFormat';
+import { serializeAuthorFieldsForContent } from '@/lib/userAvatarSerializer';
 
 export type CommonsBackendMode = 'cloudflare-d1-r2' | 'preview-demo';
 
@@ -203,10 +204,34 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
 
   const authorUid = isAnonymous
     ? null
-    : raw.authorUid ?? raw.author_uid ?? raw.authorId ?? raw.user_id ?? raw.uid ?? null;
-  const authorEquippedAvatar = isAnonymous
-    ? null
-    : raw.authorEquippedAvatar ?? raw.author_equipped_avatar ?? raw.authorAvatar ?? raw.author_avatar ?? null;
+    : raw.authorUid ?? raw.author_uid ?? raw.authorId ?? raw.user_id ?? raw.uid ?? raw.author?.uid ?? null;
+
+  const authorFields = serializeAuthorFieldsForContent({
+    isAnonymous,
+    anonymousAlias: String(raw.anonymousAlias ?? raw.anonymous_alias ?? 'Anonymous Student'),
+    uid: authorUid,
+    displayName: String(raw.authorName ?? raw.author_name ?? raw.author?.displayName ?? 'Student'),
+    username: raw.authorUsername ?? raw.author_username ?? raw.author?.username ?? null,
+    equippedAvatar:
+      raw.authorEquippedAvatar ??
+      raw.author_equipped_avatar ??
+      raw.author?.equippedAvatar ??
+      null,
+    avatar: raw.authorAvatar ?? raw.author_avatar ?? raw.author?.avatar ?? null,
+    avatarUrl:
+      raw.authorAvatarUrl ??
+      raw.avatar_url ??
+      raw.author?.avatarUrl ??
+      raw.author?.avatar_url ??
+      raw.authorPhotoURL ??
+      raw.author_photo_url ??
+      null,
+    frame: raw.authorFrame ?? raw.author_frame ?? raw.author?.frame ?? null,
+    role: raw.authorRole ?? raw.author_role ?? raw.author?.role ?? 'student',
+    customRole: raw.authorCustomRole ?? raw.author_custom_role ?? raw.author?.customRole ?? null,
+    proBadge: raw.authorProBadge ?? raw.proBadge ?? raw.author?.proBadge ?? null,
+    plusBadge: raw.authorPlusBadge ?? raw.plusBadge ?? raw.author?.plusBadge ?? null,
+  });
 
   const normalized: CommonsPost & Record<string, any> = {
     ...raw,
@@ -222,23 +247,10 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
     tags,
     files,
     isAnonymous,
-    authorUid,
-    authorName: isAnonymous
-      ? String(raw.anonymousAlias ?? raw.anonymous_alias ?? 'Anonymous Student')
-      : String(raw.authorName ?? raw.author_name ?? 'Student'),
-    authorUsername: isAnonymous ? undefined : raw.authorUsername ?? raw.author_username ?? undefined,
-    authorAvatar: isAnonymous ? null : raw.authorAvatar ?? raw.author_avatar ?? authorEquippedAvatar,
-    authorFrame: isAnonymous ? null : raw.authorFrame ?? raw.author_frame ?? null,
-    authorEquippedAvatar,
-    authorPhotoURL: null,
+    ...authorFields,
+    authorUsername: authorFields.authorUsername ?? undefined,
     authorAlias: raw.authorAlias ?? undefined,
     anonymousAlias: raw.anonymousAlias ?? raw.anonymous_alias ?? undefined,
-    authorRole: isAnonymous ? 'student' : raw.authorRole ?? raw.author_role ?? 'student',
-    authorCustomRole: isAnonymous ? null : raw.authorCustomRole ?? raw.author_custom_role ?? null,
-    authorProBadge: isAnonymous ? null : raw.authorProBadge ?? raw.proBadge ?? null,
-    proBadge: isAnonymous ? null : raw.proBadge ?? raw.authorProBadge ?? null,
-    authorPlusBadge: isAnonymous ? null : raw.authorPlusBadge ?? raw.plusBadge ?? null,
-    plusBadge: isAnonymous ? null : raw.plusBadge ?? raw.authorPlusBadge ?? null,
     upvotes: Number(raw.upvotes ?? raw.likesCount ?? 0),
     commentCount: Number(raw.commentCount ?? raw.comment_count ?? 0),
     saveCount: Number(raw.saveCount ?? raw.save_count ?? 0),
@@ -655,31 +667,47 @@ export async function deleteCommonsPost(
 
 function normalizeComment(raw: any, fallbackPostId: string): CommonsComment {
   const isAnonymous = Boolean(raw?.isAnonymous ?? raw?.is_anonymous);
-  const authorUid = isAnonymous ? null : raw?.authorUid ?? raw?.author_uid ?? raw?.uid ?? null;
-  const equippedAvatar = isAnonymous
+  const authorUid = isAnonymous
     ? null
-    : raw?.authorEquippedAvatar ?? raw?.author_equipped_avatar ?? raw?.authorAvatar ?? raw?.author_avatar ?? null;
+    : raw?.authorUid ?? raw?.author_uid ?? raw?.uid ?? raw?.author?.uid ?? null;
+
+  const authorFields = serializeAuthorFieldsForContent({
+    isAnonymous,
+    anonymousAlias: String(raw?.anonymousAlias ?? raw?.anonymous_alias ?? 'Anonymous Student'),
+    uid: authorUid,
+    displayName: String(raw?.authorName ?? raw?.author_name ?? raw?.author?.displayName ?? 'Student'),
+    username: raw?.authorUsername ?? raw?.author_username ?? raw?.author?.username ?? null,
+    equippedAvatar:
+      raw?.authorEquippedAvatar ??
+      raw?.author_equipped_avatar ??
+      raw?.author?.equippedAvatar ??
+      null,
+    avatar: raw?.authorAvatar ?? raw?.author_avatar ?? raw?.author?.avatar ?? null,
+    avatarUrl:
+      raw?.authorAvatarUrl ??
+      raw?.avatar_url ??
+      raw?.author?.avatarUrl ??
+      raw?.author?.avatar_url ??
+      raw?.authorPhotoURL ??
+      raw?.author_photo_url ??
+      null,
+    frame: raw?.authorFrame ?? raw?.author_frame ?? raw?.author?.frame ?? null,
+    role: raw?.authorRole ?? raw?.author_role ?? raw?.author?.role ?? 'student',
+    customRole: raw?.authorCustomRole ?? raw?.author_custom_role ?? raw?.author?.customRole ?? null,
+    proBadge: raw?.authorProBadge ?? raw?.proBadge ?? raw?.author?.proBadge ?? null,
+    plusBadge: raw?.authorPlusBadge ?? raw?.plusBadge ?? raw?.author?.plusBadge ?? null,
+  });
 
   return {
     id: String(raw?.id || ''),
     postId: String(raw?.postId ?? raw?.post_id ?? fallbackPostId),
-    authorUid,
     uid: authorUid,
-    authorName: isAnonymous
-      ? String(raw?.anonymousAlias ?? raw?.anonymous_alias ?? 'Anonymous Student')
-      : String(raw?.authorName ?? raw?.author_name ?? 'Student'),
-    authorUsername: isAnonymous ? undefined : raw?.authorUsername ?? raw?.author_username ?? undefined,
+    ...authorFields,
+    authorUid,
+    authorName: authorFields.authorName,
+    authorAvatar: authorFields.authorAvatar,
+    authorUsername: authorFields.authorUsername ?? undefined,
     anonymousAlias: raw?.anonymousAlias ?? raw?.anonymous_alias ?? undefined,
-    authorAvatar: isAnonymous ? null : raw?.authorAvatar ?? raw?.author_avatar ?? equippedAvatar,
-    authorFrame: isAnonymous ? null : raw?.authorFrame ?? raw?.author_frame ?? null,
-    authorEquippedAvatar: equippedAvatar,
-    authorPhotoURL: null,
-    authorRole: isAnonymous ? 'student' : raw?.authorRole ?? raw?.author_role ?? 'student',
-    authorCustomRole: isAnonymous ? null : raw?.authorCustomRole ?? raw?.author_custom_role ?? null,
-    authorProBadge: isAnonymous ? null : raw?.authorProBadge ?? raw?.proBadge ?? null,
-    proBadge: isAnonymous ? null : raw?.proBadge ?? raw?.authorProBadge ?? null,
-    authorPlusBadge: isAnonymous ? null : raw?.authorPlusBadge ?? raw?.plusBadge ?? null,
-    plusBadge: isAnonymous ? null : raw?.plusBadge ?? raw?.authorPlusBadge ?? null,
     isAnonymous,
     text: String(raw?.text ?? raw?.body ?? raw?.content ?? ''),
     createdAt: raw?.createdAt ?? raw?.created_at ?? new Date().toISOString(),

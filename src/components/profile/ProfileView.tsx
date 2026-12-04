@@ -47,6 +47,7 @@ import {
   saveProfileToD1Backend,
   broadcastPublicProfileUpdate,
 } from '@/services/publicProfileService';
+import { invalidateCommonsPostsCache } from '@/services/commonsService';
 import { DirectMessageModal } from '@/components/chat/DirectMessageModal';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
@@ -1880,6 +1881,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         prev ? { ...prev, photoURL: finalPhotoUrl, equippedAvatar: 'custom' } : prev
       );
       setEditAvatar('custom');
+      if (uid) {
+        broadcastPublicProfileUpdate(uid, {
+          avatar: finalPhotoUrl,
+          avatarUrl: finalPhotoUrl,
+          avatar_url: finalPhotoUrl,
+          photoURL: finalPhotoUrl,
+          equippedAvatar: null,
+        });
+        invalidateCommonsPostsCache();
+      }
     } catch (err: any) {
       setEditError(err?.message || 'Failed to upload image.');
     } finally {
@@ -2060,6 +2071,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         }),
       ]);
 
+      const resolvedBroadcastAvatar =
+        editAvatar === 'custom' ? profile.photoURL || null : editAvatar;
       broadcastPublicProfileUpdate(uid, {
         display_name: nextProfile.displayName,
         displayName: nextProfile.displayName,
@@ -2068,13 +2081,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         customRole: confirmedCustomRole || undefined,
         bio: nextProfile.bio,
         status: confirmedStatus,
-        avatar: editAvatar,
-        equippedAvatar: editAvatar,
+        avatar: resolvedBroadcastAvatar,
+        equippedAvatar: editAvatar === 'custom' ? null : editAvatar,
+        avatarUrl: editAvatar === 'custom' ? profile.photoURL || null : null,
+        avatar_url: editAvatar === 'custom' ? profile.photoURL || null : null,
+        photoURL: editAvatar === 'custom' ? profile.photoURL || null : null,
         frame: editFrame,
         equippedFrame: editFrame,
         banner: editBanner,
         equippedBanner: editBanner,
       });
+      invalidateCommonsPostsCache();
 
       setProfile(nextProfile);
       writeCachedProfile(uid, nextProfile);

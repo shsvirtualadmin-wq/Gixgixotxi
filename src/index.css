@@ -15875,11 +15875,19 @@ html.smooth-mode .bfx-layer,
   font-size: 23px;
 }
 
+.cm-pfp.cm-pfp-host,
+.cm-av.cm-av-host {
+  background: transparent !important;
+  padding: 0 !important;
+  overflow: visible;
+}
+
 .cm-pfp[data-g]:after {
   content: attr(data-g);
   position: absolute;
   right: -3px;
   bottom: -3px;
+  z-index: 2;
   min-width: 18px;
   height: 18px;
   border-radius: 9px;

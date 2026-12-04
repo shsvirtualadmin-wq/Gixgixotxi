@@ -35,6 +35,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { usePlusBadge } from '@/contexts/PlusBadgeContext';
 import { useProBadge } from '@/contexts/ProBadgeContext';
 import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import {
   COMMONS_AI_ERROR_MESSAGE,
   requestCommonsAiMentorAnswer,
@@ -725,14 +726,24 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
         ) : (
           <button
             type="button"
-            className="cm-pfp sm"
-            style={{ '--cm-h': nameHue(cAuthor) } as React.CSSProperties}
+            className="cm-pfp sm cm-pfp-host"
             onClick={() => {
               if (c.authorUid && onAuthorClick) onAuthorClick(c.authorUid);
             }}
             aria-label={`View ${cAuthor}'s profile`}
           >
-            {cAuthor[0]?.toUpperCase() || 'S'}
+            <UserAvatar
+              user={{
+                uid: c.authorUid,
+                displayName: cAuthor,
+                equippedAvatar: c.authorEquippedAvatar,
+                avatar: c.authorAvatar,
+                avatarUrl: c.authorAvatarUrl ?? c.avatar_url ?? c.authorPhotoURL,
+                frame: c.authorFrame,
+                isAnonymous: c.isAnonymous,
+              }}
+              size={36}
+            />
           </button>
         )}
 
@@ -894,14 +905,25 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 ) : (
                   <button
                     type="button"
-                    className="cm-pfp"
+                    className="cm-pfp cm-pfp-host"
                     data-g={theme.glyph.length < 3 ? theme.glyph : '‹›'}
-                    style={{ '--cm-h': nameHue(authorName) } as React.CSSProperties}
                     onClick={() => {
                       if (post.authorUid && onAuthorClick) onAuthorClick(post.authorUid);
                     }}
+                    aria-label={`View ${authorName}'s profile`}
                   >
-                    {authorName[0]?.toUpperCase() || 'S'}
+                    <UserAvatar
+                      user={{
+                        uid: post.authorUid,
+                        displayName: authorName,
+                        equippedAvatar: post.authorEquippedAvatar,
+                        avatar: post.authorAvatar,
+                        avatarUrl: post.authorAvatarUrl ?? post.avatar_url ?? post.authorPhotoURL,
+                        frame: post.authorFrame,
+                        isAnonymous: post.isAnonymous,
+                      }}
+                      size={42}
+                    />
                   </button>
                 )}
               </div>

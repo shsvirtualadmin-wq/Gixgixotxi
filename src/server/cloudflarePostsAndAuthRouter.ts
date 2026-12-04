@@ -44,6 +44,12 @@ import {
   resolvePlusBadgeId,
   resolveSafePlusBadgeId,
 } from '../lib/plusBadgeDesigns';
+import {
+  normalizeFrameId,
+  resolveCanonicalAvatarValue,
+  serializeAuthorFieldsForContent,
+  serializePublicUserAuthor,
+} from '../lib/userAvatarSerializer';
 import { registerFormulaVaultRoutes } from './formulaVaultRouter';
 import { setCachedUserProStatusAndBadge } from '../../functions/api/pro-badge';
 import {
@@ -917,33 +923,7 @@ export function extractIdFromSlugOrId(slugOrId: string): string {
 }
 
 export function sanitizeStoreAvatarId(...candidates: unknown[]): string | null {
-  for (const val of candidates) {
-    if (!val || typeof val !== 'string') continue;
-    const trimmed = val.trim();
-    if (!trimmed || trimmed === 'none' || trimmed === 'null' || trimmed === 'undefined') continue;
-    const lower = trimmed.toLowerCase();
-    if (
-      lower.startsWith('http://') ||
-      lower.startsWith('https://') ||
-      lower.startsWith('data:') ||
-      lower.startsWith('blob:') ||
-      lower.includes('googleusercontent.com') ||
-      lower.includes('ggpht.com')
-    ) {
-      continue;
-    }
-    const storePathMatch = trimmed.match(
-      /^\/assets\/store\/(?:avatars\/|frames\/)?([^/?#]+)/i
-    );
-    const candidate = storePathMatch ? storePathMatch[1] : trimmed;
-    if (candidate === 'eclipse-wyrm' || candidate === 'pfp_eclipse_wyrm') {
-      return 'eclipse-wyrm';
-    }
-    if (candidate.startsWith('pfp_')) {
-      return candidate;
-    }
-  }
-  return null;
+  return resolveCanonicalAvatarValue(...candidates);
 }
 
 export interface LiveAuthorResolved {
@@ -1044,7 +1024,7 @@ export function resolveLiveAuthorsBatchSync(
       liveUsername ||
       null;
     const liveAvatar = sanitizeStoreAvatarId(uRow?.avatar, gRow?.avatar);
-    const liveFrame = uRow?.frame || null;
+    const liveFrame = normalizeFrameId(uRow?.frame);
     const liveRole = SUPERADMIN_UIDS.has(uid)
       ? 'superadmin'
       : rRow?.role || uRow?.role || (gRow ? 'guest' : 'student');
@@ -1207,27 +1187,24 @@ export function rowToCommonsPost(
   const liveAuthor = !isAnon && authorUid && resolvedMap ? resolvedMap.get(authorUid) : undefined;
   const useLive = Boolean(liveAuthor && !liveAuthor.isDeleted);
 
-  const resolvedAuthorName = isAnon
-    ? row.anonymous_alias || 'Anonymous Student'
-    : (useLive && (liveAuthor?.displayName || liveAuthor?.username)) ||
+  const serializedAuthorFields = serializeAuthorFieldsForContent({
+    isAnonymous: isAnon,
+    anonymousAlias: row.anonymous_alias || 'Anonymous Student',
+    uid: authorUid,
+    displayName:
+      (useLive && (liveAuthor?.displayName || liveAuthor?.username)) ||
       row.author_name ||
-      'Student';
-  const resolvedAuthorUsername = isAnon
-    ? null
-    : (useLive && liveAuthor?.username) || null;
-  const resolvedAuthorAvatar = isAnon
-    ? null
-    : (useLive && liveAuthor?.avatar) ||
-      sanitizeStoreAvatarId(row.author_equipped_avatar, row.author_avatar);
-  const resolvedAuthorFrame = isAnon
-    ? null
-    : (useLive && liveAuthor?.frame) || row.author_frame || null;
-  const resolvedAuthorRole = isAnon
-    ? 'student'
-    : (useLive && liveAuthor?.role) || row.author_role || 'student';
-  const resolvedAuthorCustomRole = isAnon
-    ? null
-    : (useLive && liveAuthor?.customRole) || row.author_custom_role || null;
+      'Student',
+    username: (useLive && liveAuthor?.username) || null,
+    equippedAvatar: (useLive && liveAuthor?.avatar) || row.author_equipped_avatar || null,
+    avatar: (useLive && liveAuthor?.avatar) || row.author_avatar || null,
+    avatarUrl: row.author_avatar || row.author_photo_url || null,
+    frame: (useLive && liveAuthor?.frame) || row.author_frame || null,
+    role: (useLive && liveAuthor?.role) || row.author_role || 'student',
+    customRole: (useLive && liveAuthor?.customRole) || row.author_custom_role || null,
+    proBadge: !useLive ? null : liveAuthor?.proBadge ?? null,
+    plusBadge: !useLive ? null : liveAuthor?.plusBadge ?? null,
+  });
 
   return {
     id: row.id,
@@ -1255,19 +1232,7 @@ export function rowToCommonsPost(
     isAnonymous: isAnon,
     anonymous: isAnon,
     anonymousAlias: row.anonymous_alias || 'Anonymous Student',
-    authorUid,
-    authorId: authorUid,
-    authorName: resolvedAuthorName,
-    authorUsername: resolvedAuthorUsername,
-    authorAvatar: resolvedAuthorAvatar,
-    authorFrame: resolvedAuthorFrame,
-    authorEquippedAvatar: resolvedAuthorAvatar,
-    authorPhotoURL: null,
-    authorRole: resolvedAuthorRole,
-    authorCustomRole: resolvedAuthorCustomRole,
-    authorProBadge: isAnon || !useLive ? null : liveAuthor?.proBadge ?? null,
-    proBadge: isAnon || !useLive ? null : liveAuthor?.proBadge ?? null,
-    authorPlusBadge: isAnon || !useLive ? null : liveAuthor?.plusBadge ?? null,
+    ...serializedAuthorFields,
     plusBadge: isAnon || !useLive ? null : liveAuthor?.plusBadge ?? null,
     isOwner,
     status: row.status || 'published',
@@ -3199,54 +3164,38 @@ ${postSitemaps}
       const liveAuthor = !isAnon && authorUid ? liveAuthors.get(authorUid) : undefined;
       const isDeleted = Boolean(liveAuthor?.isDeleted);
 
-      const resolvedName = isAnon
-        ? 'Anonymous Student'
-        : isDeleted
-        ? c.author_name || 'Student'
-        : liveAuthor?.displayName || liveAuthor?.username || c.author_name || 'Student';
-
-      const resolvedAvatar = isAnon
-        ? null
-        : isDeleted
-        ? sanitizeStoreAvatarId(c.author_equipped_avatar, c.author_avatar)
-        : sanitizeStoreAvatarId(liveAuthor?.avatar, c.author_equipped_avatar, c.author_avatar);
-
-      const resolvedFrame = isAnon
-        ? null
-        : !isDeleted && liveAuthor?.frame !== undefined && liveAuthor.frame !== null
-        ? liveAuthor.frame
-        : c.author_frame;
-
-      const resolvedRole = isAnon
-        ? 'student'
-        : !isDeleted && liveAuthor?.role
-        ? liveAuthor.role
-        : c.author_role;
-
-      const resolvedCustomRole = isAnon
-        ? null
-        : !isDeleted && liveAuthor?.customRole !== undefined && liveAuthor.customRole !== null
-        ? liveAuthor.customRole
-        : c.author_custom_role;
+      const authorFields = serializeAuthorFieldsForContent({
+        isAnonymous: isAnon,
+        anonymousAlias: 'Anonymous Student',
+        uid: authorUid,
+        displayName: isDeleted
+          ? c.author_name || 'Student'
+          : liveAuthor?.displayName || liveAuthor?.username || c.author_name || 'Student',
+        username: isDeleted ? null : liveAuthor?.username || null,
+        equippedAvatar: isDeleted
+          ? c.author_equipped_avatar
+          : liveAuthor?.avatar || c.author_equipped_avatar,
+        avatar: isDeleted ? c.author_avatar : liveAuthor?.avatar || c.author_avatar,
+        avatarUrl: c.author_avatar || null,
+        frame:
+          !isDeleted && liveAuthor?.frame !== undefined && liveAuthor.frame !== null
+            ? liveAuthor.frame
+            : c.author_frame,
+        role: !isDeleted && liveAuthor?.role ? liveAuthor.role : c.author_role,
+        customRole:
+          !isDeleted && liveAuthor?.customRole !== undefined && liveAuthor.customRole !== null
+            ? liveAuthor.customRole
+            : c.author_custom_role,
+        proBadge: isDeleted ? null : liveAuthor?.proBadge ?? null,
+        plusBadge: isDeleted ? null : liveAuthor?.plusBadge ?? null,
+      });
 
       return {
         id: c.id,
         postId: c.post_id,
         text: c.text,
         isAnonymous: isAnon,
-        authorUid,
-        authorName: resolvedName,
-        authorUsername: isAnon || isDeleted ? null : liveAuthor?.username || null,
-        authorAvatar: resolvedAvatar,
-        authorFrame: resolvedFrame,
-        authorEquippedAvatar: resolvedAvatar,
-        authorPhotoURL: null,
-        authorRole: resolvedRole,
-        authorCustomRole: resolvedCustomRole,
-        authorProBadge: isAnon || isDeleted ? null : liveAuthor?.proBadge ?? null,
-        proBadge: isAnon || isDeleted ? null : liveAuthor?.proBadge ?? null,
-        authorPlusBadge: isAnon || isDeleted ? null : liveAuthor?.plusBadge ?? null,
-        plusBadge: isAnon || isDeleted ? null : liveAuthor?.plusBadge ?? null,
+        ...authorFields,
         createdAt: new Date(c.created_at).toISOString(),
       };
     });
@@ -4943,14 +4892,25 @@ ${postSitemaps}
     const userNotifs = filteredNotifs.map((n) => {
       const liveAuthor = n.author_id ? liveAuthorsMap.get(n.author_id) : undefined;
       const useLive = Boolean(liveAuthor && !liveAuthor.isDeleted);
+      const serialized = serializePublicUserAuthor({
+        uid: n.author_id || null,
+        displayName:
+          (useLive && (liveAuthor?.displayName || liveAuthor?.username)) ||
+          n.author_name ||
+          null,
+        username: (useLive && liveAuthor?.username) || null,
+        equippedAvatar: (useLive && liveAuthor?.avatar) || n.author_avatar || null,
+        avatar: (useLive && liveAuthor?.avatar) || n.author_avatar || null,
+        frame: (useLive && liveAuthor?.frame) || n.author_frame || null,
+        role: (useLive && liveAuthor?.role) || 'student',
+        customRole: (useLive && liveAuthor?.customRole) || null,
+        plusBadge: useLive ? liveAuthor?.plusBadge ?? null : null,
+        proBadge: useLive ? liveAuthor?.proBadge ?? null : null,
+      });
       const resolvedAuthorName =
         (useLive && (liveAuthor?.displayName || liveAuthor?.username)) ||
         n.author_name ||
         undefined;
-      const resolvedAuthorAvatar =
-        (useLive && liveAuthor?.avatar) || sanitizeStoreAvatarId(n.author_avatar);
-      const resolvedAuthorFrame =
-        (useLive && liveAuthor?.frame) || n.author_frame || null;
 
       let rawTitle = String(n.title || '').replace(
         /Congratulations\s+(?:undefined|null|\[object Object\])\s*!/gi,
@@ -4978,11 +4938,15 @@ ${postSitemaps}
         link: n.link || undefined,
         read: Boolean(n.read),
         isPinned: Boolean(n.is_pinned),
+        author: serialized,
         authorId: n.author_id || undefined,
         authorName: resolvedAuthorName,
-        authorUsername: (useLive && liveAuthor?.username) || undefined,
-        authorAvatar: resolvedAuthorAvatar,
-        authorFrame: resolvedAuthorFrame,
+        authorUsername: serialized.username || undefined,
+        authorAvatar: serialized.avatar,
+        authorAvatarUrl: serialized.avatarUrl,
+        avatar_url: serialized.avatar_url,
+        authorEquippedAvatar: serialized.equippedAvatar,
+        authorFrame: serialized.frame,
         postId: n.post_id || undefined,
         postType: n.post_type || undefined,
         createdAtMs: Number(n.created_at || Date.now()),

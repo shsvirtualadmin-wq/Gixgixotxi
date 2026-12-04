@@ -15,6 +15,7 @@ import {
 import { auth, db } from '@/lib/firebase';
 import { sanitizeStudentDisplayName } from '@/utils/privacy';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { normalizeFrameId, resolveSafeAvatarUrl } from '@/lib/userAvatarSerializer';
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME, isAdminAccount } from '@/constants/superAdmin';
 import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import { resolveUnifiedPlanStatus } from '@/config/plans';
@@ -229,6 +230,50 @@ export function broadcastPublicProfileUpdate(
     merged.equipped = {
       ...(merged.equipped || { effect: null, frame: null, nameplate: null, avatar: null, banner: null }),
       nameplate: nextNameplate,
+    };
+  }
+  if ('avatar' in partial || 'equippedAvatar' in partial || (partial.equipped && 'avatar' in partial.equipped)) {
+    const nextAvatar =
+      partial.equipped && 'avatar' in partial.equipped
+        ? partial.equipped.avatar ?? null
+        : partial.equippedAvatar !== undefined
+        ? partial.equippedAvatar
+        : partial.avatar ?? null;
+    const cosmeticAvatar = resolveCosmeticItemId(nextAvatar, 'avatar');
+    const safeUploadedUrl = resolveSafeAvatarUrl(
+      partial.avatarUrl ?? partial.avatar_url ?? nextAvatar ?? partial.photoURL
+    );
+    merged.equippedAvatar = cosmeticAvatar;
+    merged.avatar = cosmeticAvatar || safeUploadedUrl || null;
+    merged.avatarUrl = safeUploadedUrl || cosmeticAvatar || null;
+    merged.photoURL = safeUploadedUrl || null;
+    merged.equipped = {
+      ...(merged.equipped || { effect: null, frame: null, nameplate: null, avatar: null, banner: null }),
+      avatar: cosmeticAvatar,
+    };
+  } else if ('avatarUrl' in partial || 'avatar_url' in partial || 'photoURL' in partial) {
+    const safeUploadedUrl = resolveSafeAvatarUrl(
+      partial.avatarUrl ?? partial.avatar_url ?? partial.photoURL
+    );
+    merged.avatarUrl = safeUploadedUrl || merged.equippedAvatar || null;
+    merged.photoURL = safeUploadedUrl || null;
+    if (!merged.equippedAvatar) {
+      merged.avatar = safeUploadedUrl || null;
+    }
+  }
+  if ('frame' in partial || 'equippedFrame' in partial || (partial.equipped && 'frame' in partial.equipped)) {
+    const rawFrame =
+      partial.equipped && 'frame' in partial.equipped
+        ? partial.equipped.frame ?? null
+        : partial.equippedFrame !== undefined
+        ? partial.equippedFrame
+        : partial.frame ?? null;
+    const nextFrame = resolveCosmeticItemId(normalizeFrameId(rawFrame), 'frame');
+    merged.frame = nextFrame;
+    merged.equippedFrame = nextFrame;
+    merged.equipped = {
+      ...(merged.equipped || { effect: null, frame: null, nameplate: null, avatar: null, banner: null }),
+      frame: nextFrame,
     };
   }
   if ('effectId' in partial || (partial.equipped && 'effect' in partial.equipped)) {
@@ -490,9 +535,28 @@ export function normalizePublicProfileDoc(
     }
   }
 
-  // Never expose Google/external photoURLs as user avatars
-  const resolvedAvatarUrl: string | null = equippedAvatar;
-  const resolvedPhotoURL: string | null = null;
+  // Preserve safe non-Google uploaded avatar URLs (e.g. R2 /api/r2/avatars/...) while blocking Google OAuth photos
+  const uploadedAvatarCandidates = [
+    u.avatar_url,
+    p.avatar_url,
+    u.avatarUrl,
+    p.avatarUrl,
+    u.avatar,
+    p.avatar,
+    u.photoURL,
+    p.photoURL,
+  ];
+  let uploadedAvatarUrl: string | null = null;
+  for (const cand of uploadedAvatarCandidates) {
+    const safe = resolveSafeAvatarUrl(cand);
+    if (safe) {
+      uploadedAvatarUrl = safe;
+      break;
+    }
+  }
+
+  const resolvedAvatarUrl: string | null = uploadedAvatarUrl || equippedAvatar;
+  const resolvedPhotoURL: string | null = uploadedAvatarUrl;
 
   const frameCandidates = [
     u.equipped?.frame,
@@ -511,7 +575,7 @@ export function normalizePublicProfileDoc(
 
   let equippedFrame: string | null = null;
   for (const cand of frameCandidates) {
-    const cosmeticFrameId = resolveCosmeticItemId(cand, 'frame');
+    const cosmeticFrameId = resolveCosmeticItemId(normalizeFrameId(cand), 'frame');
     if (cosmeticFrameId) {
       equippedFrame = cosmeticFrameId;
       break;

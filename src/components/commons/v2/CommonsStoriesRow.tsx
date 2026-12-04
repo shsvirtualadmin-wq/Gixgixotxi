@@ -8,10 +8,17 @@ import {
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText } from './CommonsMathText';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 
 export interface CommonsStoryItem {
   id: string;
+  authorUid?: string | null;
   authorName: string;
+  authorAvatar?: string | null;
+  authorAvatarUrl?: string | null;
+  authorEquippedAvatar?: string | null;
+  authorFrame?: string | null;
+  isAnonymous?: boolean;
   subject: string;
   headline: string;
   body: string;
@@ -64,7 +71,15 @@ export function deriveStoriesFromPosts(posts: CommonsPost[]): CommonsStoryItem[]
     return {
       id: p.id,
       postId: p.id,
+      authorUid: p.isAnonymous ? null : p.authorUid ?? null,
       authorName: p.isAnonymous ? p.anonymousAlias || 'Anonymous' : p.authorName || 'Student',
+      authorAvatar: p.isAnonymous ? null : p.authorAvatar ?? null,
+      authorAvatarUrl: p.isAnonymous
+        ? null
+        : p.authorAvatarUrl ?? p.avatar_url ?? p.authorPhotoURL ?? null,
+      authorEquippedAvatar: p.isAnonymous ? null : p.authorEquippedAvatar ?? null,
+      authorFrame: p.isAnonymous ? null : p.authorFrame ?? null,
+      isAnonymous: Boolean(p.isAnonymous),
       subject: p.subject || 'General',
       headline,
       body: p.description || p.title || '',
@@ -110,7 +125,6 @@ export const CommonsStoriesRow: React.FC<CommonsStoriesRowProps> = ({
         stories.map((story, idx) => {
           const theme = resolveSubjectTheme(story.subject);
           const isSeen = seenIds.has(story.id);
-          const initial = (story.authorName || 'S')[0].toUpperCase();
           return (
             <button
               key={story.id}
@@ -120,11 +134,19 @@ export const CommonsStoriesRow: React.FC<CommonsStoriesRowProps> = ({
               onClick={() => onOpenStoryIndex(idx)}
             >
               <span className="cm-pfp-wrap">
-                <span
-                  className="cm-pfp sm"
-                  style={{ '--cm-h': nameHue(story.authorName) } as React.CSSProperties}
-                >
-                  {initial}
+                <span className="cm-pfp sm cm-pfp-host">
+                  <UserAvatar
+                    user={{
+                      uid: story.authorUid,
+                      displayName: story.authorName,
+                      equippedAvatar: story.authorEquippedAvatar,
+                      avatar: story.authorAvatar,
+                      avatarUrl: story.authorAvatarUrl,
+                      frame: story.authorFrame,
+                      isAnonymous: story.isAnonymous,
+                    }}
+                    size={36}
+                  />
                 </span>
               </span>
               <span className="cm-gl" aria-hidden="true">
@@ -212,11 +234,19 @@ export const CommonsStoryViewer: React.FC<CommonsStoryViewerProps> = ({
       </div>
 
       <div className="cm-svh">
-        <div
-          className="cm-pfp"
-          style={{ '--cm-h': nameHue(story.authorName) } as React.CSSProperties}
-        >
-          {initial}
+        <div className="cm-pfp cm-pfp-host">
+          <UserAvatar
+            user={{
+              uid: story.authorUid,
+              displayName: story.authorName,
+              equippedAvatar: story.authorEquippedAvatar,
+              avatar: story.authorAvatar,
+              avatarUrl: story.authorAvatarUrl,
+              frame: story.authorFrame,
+              isAnonymous: story.isAnonymous,
+            }}
+            size={42}
+          />
         </div>
         <div className="cm-pm">
           <b>{story.authorName}</b>

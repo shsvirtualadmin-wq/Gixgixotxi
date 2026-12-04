@@ -10,11 +10,19 @@ import React, {
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { useWallet } from '@/hooks/useWallet';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { CommonsReportModal } from '@/components/commons/CommonsReportModal';
 import { PageMeta } from '@/components/ui/PageMeta';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { getEquippedLoadout } from '@/utils/userStateSource';
+import {
+  getCachedPublicProfile,
+  subscribePublicProfile,
+  type PublicUserProfile,
+} from '@/services/publicProfileService';
 import { AdSlot } from '@/components/AdSlot';
 import { useAdsConfig } from '@/services/adsConfigService';
 import {
@@ -157,6 +165,7 @@ function matchesClassOrUniversity(post: CommonsPost, filterValue: string): boole
 
 export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: boolean }) {
   const { user, profile } = useUserProfile();
+  const { equipped: walletEquipped } = useWallet();
   const { isAdmin, isGuest } = useAuth();
   const { requireAuth } = useAuthGate();
   const { openProfile } = useProfileModal();
@@ -172,6 +181,22 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     : '/commons';
   const isGuestOrAnon = Boolean(!user || isGuest || user.uid.startsWith('guest_'));
 
+  const [liveOwnPublicProfile, setLiveOwnPublicProfile] = useState<PublicUserProfile | null>(() =>
+    user?.uid && !isGuestOrAnon ? getCachedPublicProfile(user.uid) : null
+  );
+
+  useEffect(() => {
+    if (!user?.uid || isGuestOrAnon) {
+      setLiveOwnPublicProfile(null);
+      return;
+    }
+    const cached = getCachedPublicProfile(user.uid);
+    if (cached) setLiveOwnPublicProfile(cached);
+    return subscribePublicProfile(user.uid, (updated) => {
+      setLiveOwnPublicProfile(updated);
+    });
+  }, [user?.uid, isGuestOrAnon]);
+
   // Resolve current display name & initial for composer + post views
   const currentUserDisplayName = useMemo(
     () =>
@@ -186,32 +211,53 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     [profile, user]
   );
 
-  const currentUserInitial = useMemo(() => {
-    const clean = currentUserDisplayName.trim();
-    return clean ? clean[0].toUpperCase() : 'B';
-  }, [currentUserDisplayName]);
-
   const currentUserPayload = useMemo(() => {
     if (!user || isGuestOrAnon) return null;
     const p = profile as Record<string, unknown> | null | undefined;
-    const equipped = (p?.equipped as Record<string, unknown> | undefined) || undefined;
+    const loadout = getEquippedLoadout({
+      uid: user.uid,
+      equipped: walletEquipped,
+      avatar: (p?.avatar as string | undefined) || liveOwnPublicProfile?.avatar || undefined,
+      equippedAvatar:
+        (p?.equippedAvatar as string | undefined) ||
+        liveOwnPublicProfile?.equippedAvatar ||
+        undefined,
+      equippedFrame:
+        (p?.equippedFrame as string | undefined) ||
+        (p?.frame as string | undefined) ||
+        liveOwnPublicProfile?.equippedFrame ||
+        undefined,
+      photoURL:
+        (p?.avatarUrl as string | undefined) ||
+        (p?.photoURL as string | undefined) ||
+        liveOwnPublicProfile?.avatarUrl ||
+        liveOwnPublicProfile?.photoURL ||
+        user.photoURL ||
+        undefined,
+    });
     return {
       uid: user.uid,
       email: user.email ?? null,
       displayName: currentUserDisplayName,
       equippedAvatar:
-        (equipped?.avatar as string | undefined) ||
-        (p?.equippedAvatar as string | undefined) ||
-        (p?.avatar as string | undefined) ||
+        liveOwnPublicProfile?.equipped?.avatar ??
+        liveOwnPublicProfile?.equippedAvatar ??
+        loadout.avatar ??
+        null,
+      avatarUrl:
+        liveOwnPublicProfile?.photoURL ??
+        liveOwnPublicProfile?.avatarUrl ??
+        loadout.photoURL ??
         null,
       frame:
-        (equipped?.frame as string | undefined) ||
-        (p?.frame as string | undefined) ||
+        liveOwnPublicProfile?.equipped?.frame ??
+        liveOwnPublicProfile?.equippedFrame ??
+        loadout.frame ??
         null,
       role: (p?.role as string | undefined) || null,
       customRole: (p?.customRole as string | undefined) || null,
     };
-  }, [user, isGuestOrAnon, profile, currentUserDisplayName]);
+  }, [user, isGuestOrAnon, profile, walletEquipped, liveOwnPublicProfile, currentUserDisplayName]);
 
   // URL feed tab sync
   const urlFeedTab: FeedTabKey =
@@ -1274,7 +1320,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           <div className="cm-cr">
             <button
               type="button"
-              className="cm-av cm-d"
+              className="cm-av cm-av-host"
               onClick={() =>
                 user && !isGuestOrAnon
                   ? openProfile(user.uid)
@@ -1282,7 +1328,17 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               }
               aria-label={user && !isGuestOrAnon ? 'Open your profile' : 'Create a post'}
             >
-              {currentUserInitial}
+              <UserAvatar
+                user={
+                  currentUserPayload || {
+                    displayName: currentUserDisplayName,
+                  }
+                }
+                size={42}
+                preferExplicitProps={Boolean(
+                  currentUserPayload?.equippedAvatar || currentUserPayload?.avatarUrl
+                )}
+              />
             </button>
 
             <button
@@ -1759,7 +1815,8 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             ? {
                 uid: currentUserPayload.uid,
                 displayName: currentUserPayload.displayName,
-                equippedAvatar: currentUserPayload.equippedAvatar,
+                equippedAvatar:
+                  currentUserPayload.equippedAvatar || currentUserPayload.avatarUrl || null,
                 frame: currentUserPayload.frame,
               }
             : null

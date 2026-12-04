@@ -16,6 +16,7 @@ import { getFollowingIds, getUsersByIds } from '@/services/followService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
 import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ChatIcon } from './ChatIcons';
 import { ChatRoomView } from './ChatRoomView';
 import { ChatErrorBoundary } from './ChatErrorBoundary';
@@ -560,15 +561,17 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                       }
                       onClick={() => openConversation(item)}
                     >
-                      <span
-                        className="msg-pfp"
-                        style={{ '--msg-h': getNameHue(item.rawName) } as React.CSSProperties}
-                      >
-                        {item.photoURL ? (
-                          <img src={item.photoURL} alt={item.displayName} />
-                        ) : (
-                          getNameInitial(item.displayName)
-                        )}
+                      <span className="msg-pfp" style={{ background: 'transparent', padding: 0 }}>
+                        <UserAvatar
+                          user={{
+                            uid: item.partnerUid,
+                            displayName: item.displayName,
+                            equippedAvatar: item.avatar,
+                            avatarUrl: item.photoURL,
+                            frame: item.frame,
+                          }}
+                          size={46}
+                        />
                       </span>
 
                       <div className={`msg-row-body${item.unread > 0 ? ' unread' : ''}`}>

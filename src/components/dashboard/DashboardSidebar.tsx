@@ -38,7 +38,8 @@ import {
   subscribePublicProfile,
   type PublicUserProfile,
 } from '@/services/publicProfileService';
-import { BoardlyAvatar, resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { PlanBadge } from '@/components/layout/PlanBadge';
 
 function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
@@ -325,18 +326,19 @@ function DashboardSidebarComponent() {
           aria-current={isProfileActive ? 'page' : undefined}
           className={`bds-profile-btn${isProfileActive ? ' is-active' : ''}`}
         >
-          <span className={`bds-profile-av${resolvedEquippedAvatarId ? ' is-equipped' : ''}`}>
-            {resolvedEquippedAvatarId ? (
-              <BoardlyAvatar
-                uid={uid || undefined}
-                equippedAvatar={resolvedEquippedAvatarId}
-                equippedFrameId={resolvedFrameId}
-                preferExplicitProps
-                size={36}
-              />
-            ) : (
-              <span aria-hidden="true">{avatarInitial}</span>
-            )}
+          <span className={`bds-profile-av${resolvedEquippedAvatarId || headerLoadout.photoURL ? ' is-equipped' : ''}`}>
+            <UserAvatar
+              user={{
+                uid: uid || undefined,
+                displayName,
+                equippedAvatar: resolvedEquippedAvatarId,
+                avatarUrl: headerLoadout.photoURL,
+                frame: resolvedFrameId,
+              }}
+              preferExplicitProps
+              fallbackInitials={avatarInitial}
+              size={36}
+            />
           </span>
           <span className="bds-profile-meta">
             <strong className="bds-profile-name">{displayName}</strong>

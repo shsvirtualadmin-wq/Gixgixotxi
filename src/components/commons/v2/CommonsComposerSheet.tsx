@@ -18,6 +18,7 @@ import {
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText } from './CommonsMathText';
 import type { CommonsPickerConfig } from './CommonsPickerSheet';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 
 export interface ComposerInitialState {
   isStory?: boolean;
@@ -46,6 +47,7 @@ interface CommonsComposerSheetProps {
     email?: string | null;
     displayName: string;
     equippedAvatar?: string | null;
+    avatarUrl?: string | null;
     frame?: string | null;
     role?: string | null;
     customRole?: string | null;
@@ -270,7 +272,7 @@ export const CommonsComposerSheet: React.FC<CommonsComposerSheetProps> = ({
           uid: currentUser.uid,
           email: currentUser.email,
           displayName: currentUser.displayName,
-          equippedAvatar: currentUser.equippedAvatar,
+          equippedAvatar: currentUser.equippedAvatar || currentUser.avatarUrl || null,
           frame: currentUser.frame,
           role: currentUser.role,
           customRole: currentUser.customRole,
@@ -367,11 +369,18 @@ export const CommonsComposerSheet: React.FC<CommonsComposerSheetProps> = ({
               <span>{subjectTheme.glyph}</span>
             </div>
           ) : (
-            <div
-              className="cm-pfp lg"
-              style={{ '--cm-h': nameHue(displayName) } as React.CSSProperties}
-            >
-              {displayName[0]?.toUpperCase() || 'S'}
+            <div className="cm-pfp lg cm-pfp-host">
+              <UserAvatar
+                user={
+                  currentUser || {
+                    displayName,
+                  }
+                }
+                size={52}
+                preferExplicitProps={Boolean(
+                  currentUser?.equippedAvatar || currentUser?.avatarUrl
+                )}
+              />
             </div>
           )}
           <div>

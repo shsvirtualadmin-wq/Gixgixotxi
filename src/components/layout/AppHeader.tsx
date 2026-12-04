@@ -8,7 +8,8 @@ import { useUnreadNotificationsCount } from '@/hooks/useUnreadNotificationsCount
 import { getEquippedLoadout } from '@/utils/userStateSource';
 import { sanitizeStudentDisplayName } from '@/utils/privacy';
 import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
-import { BoardlyAvatar, resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { DashboardIcon } from '@/components/dashboard/home/DashboardIcons';
 import {
   getCachedPublicProfile,
@@ -233,26 +234,25 @@ export const AppHeader: React.FC = () => {
 
         <button
           type="button"
-          className={`bah-av${resolvedEquippedAvatarId ? ' bah-av--equipped' : ''}`}
+          className={`bah-av${resolvedEquippedAvatarId || headerLoadout.photoURL ? ' bah-av--equipped' : ''}`}
           aria-label="Open profile"
           onMouseEnter={() => prefetchTabRouteAndData('profile', user?.uid)}
           onTouchStart={() => prefetchTabRouteAndData('profile', user?.uid)}
           onClick={handleOpenProfile}
         >
-          {resolvedEquippedAvatarId ? (
-            <BoardlyAvatar
-              uid={uid || undefined}
-              equippedAvatar={resolvedEquippedAvatarId}
-              equippedFrameId={resolvedFrameId}
-              preferExplicitProps
-              size={42}
-              className="bah-av-media"
-            />
-          ) : (
-            <span className="bah-av-initial" aria-hidden="true">
-              {avatarInitial}
-            </span>
-          )}
+          <UserAvatar
+            user={{
+              uid: uid || undefined,
+              displayName,
+              equippedAvatar: resolvedEquippedAvatarId,
+              avatarUrl: headerLoadout.photoURL,
+              frame: resolvedFrameId,
+            }}
+            preferExplicitProps
+            fallbackInitials={avatarInitial}
+            size={42}
+            className="bah-av-media"
+          />
         </button>
       </div>
     </header>

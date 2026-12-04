@@ -15,6 +15,7 @@ import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText } from './CommonsMathText';
 import { CommonsPostCardV2 } from './CommonsPostCardV2';
 import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import {
   buildBoardlyAiChatUrl,
   COMMONS_AI_ERROR_MESSAGE,
@@ -372,6 +373,10 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
         uid?: string;
         name: string;
         subtitle?: string;
+        avatar?: string | null;
+        avatarUrl?: string | null;
+        equippedAvatar?: string | null;
+        frame?: string | null;
         plusBadge?: number | null;
         proBadge?: string | null;
       }
@@ -381,6 +386,10 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
         uid: person.uid,
         name: person.displayName || person.username || 'Student',
         subtitle: person.targetUniversity || (person.username ? `@${person.username}` : undefined),
+        avatar: person.equippedAvatar || person.avatarUrl || null,
+        avatarUrl: person.avatarUrl || person.photoURL || null,
+        equippedAvatar: person.equippedAvatar || null,
+        frame: person.frame || null,
         plusBadge: person.plusBadge ?? null,
         proBadge: person.proBadge ?? null,
       });
@@ -396,6 +405,10 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
               uid: p.authorUid || undefined,
               name: p.authorName,
               subtitle: p.subject || undefined,
+              avatar: p.authorAvatar ?? null,
+              avatarUrl: p.authorAvatarUrl ?? p.avatar_url ?? p.authorPhotoURL ?? null,
+              equippedAvatar: p.authorEquippedAvatar ?? null,
+              frame: p.authorFrame ?? null,
               plusBadge: p.authorPlusBadge ?? p.plusBadge ?? null,
               proBadge: p.authorProBadge ?? p.proBadge ?? null,
             });
@@ -924,11 +937,18 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
                         }
                       }}
                     >
-                      <span
-                        className="cm-pfp sm"
-                        style={{ '--cm-h': nameHue(person.name) } as React.CSSProperties}
-                      >
-                        {person.name[0]?.toUpperCase() || 'S'}
+                      <span className="cm-pfp sm cm-pfp-host">
+                        <UserAvatar
+                          user={{
+                            uid: person.uid,
+                            displayName: person.name,
+                            equippedAvatar: person.equippedAvatar,
+                            avatar: person.avatar,
+                            avatarUrl: person.avatarUrl,
+                            frame: person.frame,
+                          }}
+                          size={36}
+                        />
                       </span>
                       <span className="cm-sr-t">
                         <b className="inline-flex items-center gap-1.5 flex-wrap">

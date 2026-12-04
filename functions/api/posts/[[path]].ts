@@ -20,6 +20,7 @@ import {
   getDailyPostWindow,
 } from '../../../src/config/postLimits';
 import { getPlan, type PlanTier } from '../../../src/lib/planTier';
+import { serializeAuthorFieldsForContent } from '../../../src/lib/userAvatarSerializer';
 import seedDataset from '../../../data/cloudflare_d1_posts.json';
 
 interface MemoryStore {
@@ -819,20 +820,25 @@ export async function onRequest(context: {
       const isAnon = Boolean(c.is_anonymous);
       const authorUid = isAnon ? null : c.author_uid;
       const live = !isAnon && authorUid ? liveAuthorsMap.get(authorUid) : undefined;
+      const authorFields = serializeAuthorFieldsForContent({
+        isAnonymous: isAnon,
+        anonymousAlias: c.anonymous_alias || 'Anonymous Student',
+        uid: authorUid,
+        displayName: live?.displayName || live?.username || c.author_name || 'Student',
+        username: live?.username || null,
+        equippedAvatar: live?.avatar || c.author_equipped_avatar || null,
+        avatar: live?.avatar || c.author_avatar || null,
+        avatarUrl: c.author_avatar || null,
+        frame: live?.frame || c.author_frame || null,
+        role: live?.role || c.author_role || 'student',
+        customRole: live?.customRole || c.author_custom_role || null,
+      });
       return {
         id: c.id,
         postId: c.post_id,
         text: c.text,
         isAnonymous: isAnon,
-        authorUid,
-        authorName: isAnon
-          ? c.anonymous_alias || 'Anonymous Student'
-          : live?.displayName || live?.username || c.author_name,
-        authorUsername: isAnon ? null : live?.username || null,
-        authorAvatar: isAnon
-          ? null
-          : live?.avatar || sanitizeStoreAvatarId(c.author_equipped_avatar, c.author_avatar),
-        authorPhotoURL: null,
+        ...authorFields,
         createdAt: new Date(Number(c.created_at || Date.now())).toISOString(),
       };
     });

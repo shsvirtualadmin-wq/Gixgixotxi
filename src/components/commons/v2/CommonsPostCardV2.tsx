@@ -28,6 +28,7 @@ import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
 import { CommonsMarkdown } from './CommonsMarkdown';
 import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { usePlusBadge } from '@/contexts/PlusBadgeContext';
 import { useProBadge } from '@/contexts/ProBadgeContext';
 import { subscribePublicProfile } from '@/services/publicProfileService';
@@ -374,9 +375,8 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
         ) : (
           <button
             type="button"
-            className="cm-pfp"
+            className="cm-pfp cm-pfp-host"
             data-g={theme.glyph.length < 3 ? theme.glyph : '‹›'}
-            style={{ '--cm-h': nameHue(authorName) } as React.CSSProperties}
             aria-label={`View ${authorName}'s profile`}
             onClick={(e) => {
               e.stopPropagation();
@@ -385,7 +385,18 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
               }
             }}
           >
-            {authorName[0]?.toUpperCase() || 'S'}
+            <UserAvatar
+              user={{
+                uid: post.authorUid,
+                displayName: authorName,
+                equippedAvatar: post.authorEquippedAvatar,
+                avatar: post.authorAvatar,
+                avatarUrl: post.authorAvatarUrl ?? post.avatar_url ?? post.authorPhotoURL,
+                frame: post.authorFrame,
+                isAnonymous: post.isAnonymous,
+              }}
+              size={42}
+            />
           </button>
         )}
 

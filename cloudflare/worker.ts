@@ -22,6 +22,10 @@ import {
   type DailyPostWindow,
 } from '../src/config/postLimits';
 import { getEffectiveUserPlan, getPlan, type PlanTier } from '../src/lib/planTier';
+import {
+  resolveCanonicalAvatarValue,
+  serializeAuthorFieldsForContent,
+} from '../src/lib/userAvatarSerializer';
 import { BOARDLY_BOT_ACCOUNTS } from '../src/config/botsConfig';
 import {
   BotKeyPoolState,
@@ -1227,33 +1231,7 @@ export function normalizeStoredFileEntry(f: any): Record<string, any> {
 }
 
 export function sanitizeStoreAvatarId(...candidates: unknown[]): string | null {
-  for (const val of candidates) {
-    if (!val || typeof val !== 'string') continue;
-    const trimmed = val.trim();
-    if (!trimmed || trimmed === 'none' || trimmed === 'null' || trimmed === 'undefined') continue;
-    const lower = trimmed.toLowerCase();
-    if (
-      lower.startsWith('http://') ||
-      lower.startsWith('https://') ||
-      lower.startsWith('data:') ||
-      lower.startsWith('blob:') ||
-      lower.includes('googleusercontent.com') ||
-      lower.includes('ggpht.com')
-    ) {
-      continue;
-    }
-    const storePathMatch = trimmed.match(
-      /^\/assets\/store\/(?:avatars\/|frames\/)?([^/?#]+)/i
-    );
-    const candidate = storePathMatch ? storePathMatch[1] : trimmed;
-    if (candidate === 'eclipse-wyrm' || candidate === 'pfp_eclipse_wyrm') {
-      return 'eclipse-wyrm';
-    }
-    if (candidate.startsWith('pfp_')) {
-      return candidate;
-    }
-  }
-  return null;
+  return resolveCanonicalAvatarValue(...candidates);
 }
 
 export interface WorkerLiveAuthor {
@@ -1465,22 +1443,20 @@ export function rowToCommonsPost(
     : row.author_uid || row.authorUid || row.user_id || row.author_id || row.uid || null;
   const liveAuthor = !isAnon && authorUid && liveAuthorsMap ? liveAuthorsMap.get(authorUid) : undefined;
 
-  const resolvedAuthorName = isAnon
-    ? row.anonymous_alias || 'Anonymous Student'
-    : liveAuthor?.displayName || liveAuthor?.username || row.author_name || row.authorName || 'Student';
-  const resolvedAuthorUsername = isAnon ? null : liveAuthor?.username || null;
-  const resolvedAuthorAvatar = isAnon
-    ? null
-    : liveAuthor?.avatar || sanitizeStoreAvatarId(row.author_equipped_avatar, row.author_avatar);
-  const resolvedAuthorFrame = isAnon
-    ? null
-    : liveAuthor?.frame || row.author_frame || null;
-  const resolvedAuthorRole = isAnon
-    ? 'student'
-    : liveAuthor?.role || row.author_role || 'student';
-  const resolvedAuthorCustomRole = isAnon
-    ? null
-    : liveAuthor?.customRole || row.author_custom_role || null;
+  const serializedAuthorFields = serializeAuthorFieldsForContent({
+    isAnonymous: isAnon,
+    anonymousAlias: row.anonymous_alias || 'Anonymous Student',
+    uid: authorUid,
+    displayName:
+      liveAuthor?.displayName || liveAuthor?.username || row.author_name || row.authorName || 'Student',
+    username: liveAuthor?.username || null,
+    equippedAvatar: liveAuthor?.avatar || row.author_equipped_avatar || null,
+    avatar: liveAuthor?.avatar || row.author_avatar || null,
+    avatarUrl: row.author_avatar || row.author_photo_url || null,
+    frame: liveAuthor?.frame || row.author_frame || null,
+    role: liveAuthor?.role || row.author_role || 'student',
+    customRole: liveAuthor?.customRole || row.author_custom_role || null,
+  });
 
   return {
     id: row.id,
@@ -1508,16 +1484,7 @@ export function rowToCommonsPost(
     anonymous: isAnon,
     anonymousAlias: row.anonymous_alias || 'Anonymous Student',
     // Strictly hide author UID on anonymous posts in all public responses
-    authorUid,
-    authorId: authorUid,
-    authorName: resolvedAuthorName,
-    authorUsername: resolvedAuthorUsername,
-    authorAvatar: resolvedAuthorAvatar,
-    authorFrame: resolvedAuthorFrame,
-    authorEquippedAvatar: resolvedAuthorAvatar,
-    authorPhotoURL: null,
-    authorRole: resolvedAuthorRole,
-    authorCustomRole: resolvedAuthorCustomRole,
+    ...serializedAuthorFields,
     status: row.status || 'published',
     visibility: row.visibility || 'public',
     isHidden: Boolean(row.is_hidden),

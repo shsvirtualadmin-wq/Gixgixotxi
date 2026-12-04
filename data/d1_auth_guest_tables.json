@@ -1154,7 +1154,100 @@
       "plus_until": 1799007067384,
       "plan_expires_at": 1799007067384,
       "created_at": 1796415067384,
-      "updated_at": 1796415067384
+      "updated_at": 1796415067384,
+      "profile_layout": "game-card"
+    },
+    {
+      "username_lower": "amina_1796416448515_2432",
+      "username": "amina_1796416448515_2432",
+      "username_display": "amina_1796416448515_2432",
+      "normalized_lookalike": "amina_1796416448515_2432",
+      "uid": "consistency_plus_1796416448515_2432",
+      "account_type": "registered",
+      "email": "plus_1796416448515_2432@boardly.test",
+      "display_name": "Amina Plus",
+      "role": "student",
+      "plan": "plus",
+      "plan_tier": "plus",
+      "is_plus": 1,
+      "plus_until": 1799008448515,
+      "plan_expires_at": 1799008448515,
+      "created_at": 1796416448515,
+      "updated_at": 1796416448515,
+      "profile_layout": "game-card"
+    },
+    {
+      "username_lower": "bilal_1796416448515_2432",
+      "username": "bilal_1796416448515_2432",
+      "username_display": "bilal_1796416448515_2432",
+      "normalized_lookalike": "bilal_1796416448515_2432",
+      "uid": "consistency_free_1796416448515_2432",
+      "account_type": "registered",
+      "email": "free_1796416448515_2432@boardly.test",
+      "display_name": "Bilal Free",
+      "role": "student",
+      "plan": "free",
+      "plan_tier": "free",
+      "is_plus": 0,
+      "created_at": 1796416448515,
+      "updated_at": 1796416448515,
+      "profile_layout": "game-card"
+    },
+    {
+      "username_lower": "sara_1796416448515_2432",
+      "username": "sara_1796416448515_2432",
+      "username_display": "sara_1796416448515_2432",
+      "normalized_lookalike": "sara_1796416448515_2432",
+      "uid": "consistency_expired_1796416448515_2432",
+      "account_type": "registered",
+      "email": "expired_1796416448515_2432@boardly.test",
+      "display_name": "Sara Expired",
+      "role": "student",
+      "plan": "plus",
+      "plan_tier": "plus",
+      "is_plus": 1,
+      "plus_until": 1796330048515,
+      "plan_expires_at": 1796330048515,
+      "created_at": 1796416448515,
+      "updated_at": 1796416448515,
+      "profile_layout": "game-card"
+    },
+    {
+      "username_lower": "legacy_1796416497506",
+      "username": "legacy_1796416497506",
+      "username_display": "legacy_1796416497506",
+      "normalized_lookalike": "legacy_1796416497506",
+      "uid": "legacy_plus_migration_1796416497506",
+      "account_type": "registered",
+      "email": "legacy_1796416497506@boardly.test",
+      "display_name": "Legacy Plus Student",
+      "role": "student",
+      "plan": "plus",
+      "plan_tier": "plus",
+      "is_plus": 1,
+      "plus_until": 1799008497506,
+      "plan_expires_at": 1799008497506,
+      "created_at": 1796416497506,
+      "updated_at": 1796416497506,
+      "profile_layout": "game-card"
+    },
+    {
+      "username_lower": "legacy_1796416534564",
+      "username": "legacy_1796416534564",
+      "username_display": "legacy_1796416534564",
+      "normalized_lookalike": "legacy_1796416534564",
+      "uid": "legacy_plus_migration_1796416534564",
+      "account_type": "registered",
+      "email": "legacy_1796416534564@boardly.test",
+      "display_name": "Legacy Plus Student",
+      "role": "student",
+      "plan": "plus",
+      "plan_tier": "plus",
+      "is_plus": 1,
+      "plus_until": 1799008534564,
+      "plan_expires_at": 1799008534564,
+      "created_at": 1796416534564,
+      "updated_at": 1796416534564
     }
   ],
   "username_history": [],
@@ -2930,6 +3023,78 @@
       "verified_auth_time": 0,
       "verified_at": 1796415067388,
       "updated_at": 1796415067388
+    },
+    {
+      "user_id": "consistency_plus_1796416448515_2432",
+      "email_hash": "plus_1796416448515_2432@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416448550,
+      "updated_at": 1796416448550
+    },
+    {
+      "user_id": "consistency_plus_1796416496476_9313",
+      "email_hash": "plus_1796416496476_9313@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416496521,
+      "updated_at": 1796416496521
+    },
+    {
+      "user_id": "consistency_free_1796416496476_9313",
+      "email_hash": "free_1796416496476_9313@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416497316,
+      "updated_at": 1796416497316
+    },
+    {
+      "user_id": "consistency_expired_1796416496476_9313",
+      "email_hash": "expired_1796416496476_9313@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416497441,
+      "updated_at": 1796416497441
+    },
+    {
+      "user_id": "legacy_plus_migration_1796416497506",
+      "email_hash": "legacy_1796416497506@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416497510,
+      "updated_at": 1796416497510
+    },
+    {
+      "user_id": "consistency_plus_1796416533497_9848",
+      "email_hash": "plus_1796416533497_9848@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416533546,
+      "updated_at": 1796416533546
+    },
+    {
+      "user_id": "consistency_free_1796416533497_9848",
+      "email_hash": "free_1796416533497_9848@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416534367,
+      "updated_at": 1796416534367
+    },
+    {
+      "user_id": "consistency_expired_1796416533497_9848",
+      "email_hash": "expired_1796416533497_9848@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416534487,
+      "updated_at": 1796416534487
+    },
+    {
+      "user_id": "legacy_plus_migration_1796416534564",
+      "email_hash": "legacy_1796416534564@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796416534569,
+      "updated_at": 1796416534569
     }
   ],
   "user_koban_style": [
