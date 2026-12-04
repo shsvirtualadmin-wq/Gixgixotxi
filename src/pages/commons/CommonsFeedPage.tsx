@@ -1355,12 +1355,14 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         </section>
 
         {/* 4. STORIES ROW */}
-        <CommonsStoriesRow
-          stories={stories}
-          seenIds={seenIds}
-          onCreateStory={() => openComposer({ isStory: true })}
-          onOpenStoryIndex={(idx) => setActiveStoryIndex(idx)}
-        />
+        <div className="cm-stories-slot">
+          <CommonsStoriesRow
+            stories={stories}
+            seenIds={seenIds}
+            onCreateStory={() => openComposer({ isStory: true })}
+            onOpenStoryIndex={(idx) => setActiveStoryIndex(idx)}
+          />
+        </div>
 
         {/* 5. STICKY FILTER STRIP */}
         <div
@@ -1459,7 +1461,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         </div>
 
         {/* 6. FEED */}
-        <section aria-label="Community posts">
+        <section className="cm-feed-sec" aria-label="Community posts">
           {loading && visibleDisplayedPosts.length === 0 ? (
             <div aria-busy="true" aria-label="Loading posts">
               {[0, 1, 2].map((i) => (

@@ -138,14 +138,67 @@ export const AppHeader: React.FC = () => {
     }
   }, [user, profile?.uid, authStatus, navigate]);
 
+  const desktopHeaderLabel = useMemo(() => {
+    const path = location.pathname;
+    if (path.startsWith('/dashboard/commons') || path.startsWith('/commons') || path === '/saved') {
+      return 'Boardly Commons';
+    }
+    if (path.startsWith('/dashboard/messages') || path.startsWith('/messages')) {
+      return 'Messages';
+    }
+    if (path.startsWith('/dashboard/streak')) {
+      return 'Study Streaks';
+    }
+    if (path.startsWith('/dashboard/crew') || path.startsWith('/crew')) {
+      return 'Study Crew';
+    }
+    if (path.startsWith('/dashboard/notifications') || path === '/notifications') {
+      return 'Notifications';
+    }
+    if (path.startsWith('/dashboard/ai')) {
+      return 'AI Mentors';
+    }
+    if (path.startsWith('/dashboard/formulas') || path.startsWith('/formulas')) {
+      return 'Formula Vault';
+    }
+    if (path.startsWith('/dashboard/leaderboard') || path.startsWith('/leaderboard')) {
+      return 'Leaderboard';
+    }
+    if (path.startsWith('/dashboard/practice') || path.startsWith('/practice')) {
+      return 'Practice Tests';
+    }
+    const hour = new Date().getHours();
+    const salutation =
+      hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const rawName = (
+      profile?.display_name ||
+      profile?.displayName ||
+      profile?.realName ||
+      profile?.name ||
+      user?.displayName ||
+      ''
+    ).trim();
+    const cleanName =
+      rawName && rawName.toLowerCase() !== 'student'
+        ? sanitizeStudentDisplayName(rawName, profile?.shortId || user?.uid).split(' ')[0] || ''
+        : '';
+    return cleanName ? `${salutation}, ${cleanName}` : salutation;
+  }, [location.pathname, profile, user?.displayName, user?.uid]);
+
   return (
     <header className="bah-bar" data-app-header="true">
       <div className="bah-inner">
-        <Link to="/dashboard" className="bah-brand" aria-label="Boardly Dashboard">
-          Boardly
-        </Link>
+        <div className="bah-brand-group">
+          <Link to="/dashboard" className="bah-brand" aria-label="Boardly Dashboard">
+            Boardly
+          </Link>
 
-        <PlanBadge />
+          <PlanBadge />
+        </div>
+
+        <span className="bah-desktop-greeting" aria-hidden="true">
+          {desktopHeaderLabel}
+        </span>
 
         <span className="bah-sp" aria-hidden="true" />
 

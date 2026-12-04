@@ -5,39 +5,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DashboardErrorBoundary } from '@/components/dashboard/DashboardErrorBoundary';
 import { getSmoothMode, applySmoothModeToDocument } from '@/utils/smoothMode';
 import { getBoardlyUIMode, applyBoardlyUIModeToDocument } from '@/utils/uiMode';
+import {
+  clearChunkRecoveryQueryParam,
+  clearChunkReloadGuard,
+  isChunkLoadError,
+  performCacheBustingReload,
+} from '@/utils/chunkRecovery';
 import App from './App';
 import './index.css';
 
 // Initialize Smooth Mode and Boardly UI Mode synchronously before first render
 applySmoothModeToDocument(getSmoothMode());
 applyBoardlyUIModeToDocument(getBoardlyUIMode());
-
-const CHUNK_RELOAD_KEY = 'boardly_chunk_retry_reloaded';
-
-function isChunkLoadError(errOrMsg: unknown): boolean {
-  const msg =
-    errOrMsg instanceof Error
-      ? `${errOrMsg.name} ${errOrMsg.message}`
-      : String(errOrMsg || '');
-  return /failed to fetch dynamically imported module|chunkloaderror|loading chunk [\w-]+ failed|importing a module script failed|error loading dynamically imported module/i.test(
-    msg
-  );
-}
-
-function tryOneTimeChunkReload(): boolean {
-  try {
-    const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0');
-    const now = Date.now();
-    if (!lastReload || now - lastReload > 15000) {
-      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
-      window.location.reload();
-      return true;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return false;
-}
+clearChunkRecoveryQueryParam();
 
 function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
   if (typeof document === 'undefined') return;
@@ -62,7 +42,7 @@ function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
         <p style="margin:0 0 16px;font-size:13px;line-height:1.5;opacity:0.75;">We couldn't finish loading Boardly. Please reload the page or return to the home screen.</p>
         <div style="margin:0 0 20px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);font-family:monospace;font-size:11px;opacity:0.75;word-break:break-word;text-align:left;max-height:80px;overflow-y:auto;">${safeMsg}</div>
         <div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;">
-          <button type="button" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}window.location.reload();" style="padding:10px 20px;border-radius:9999px;background:#D71921;color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer;">Reload</button>
+          <button type="button" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}var u=new URL(window.location.href);u.searchParams.set('_cb',String(Date.now()));window.location.replace(u.toString());" style="padding:10px 20px;border-radius:9999px;background:#D71921;color:#fff;border:none;font-size:13px;font-weight:600;cursor:pointer;">Reload</button>
           <a href="/" onclick="try{sessionStorage.removeItem('boardly_chunk_retry_reloaded');}catch(e){}" style="padding:10px 20px;border-radius:9999px;background:rgba(255,255,255,0.06);color:inherit;border:1px solid rgba(255,255,255,0.14);font-size:13px;font-weight:600;text-decoration:none;">Home</a>
         </div>
       </div>
@@ -74,10 +54,48 @@ if (typeof window !== 'undefined') {
   // Handle Vite module preload errors (e.g. stale hashed chunk after deploy)
   window.addEventListener('vite:preloadError', (event) => {
     console.error('[Boardly] vite:preloadError:', event);
-    if (tryOneTimeChunkReload()) {
+    if (performCacheBustingReload(false)) {
       event.preventDefault();
     } else {
       renderFatalFallbackIfRootUnmounted('A newer version of Boardly is available. Please reload.');
+    }
+  });
+
+  // Capture-phase stylesheet 404 detector (stale HTML referencing missing hashed /assets/*.css)
+  window.addEventListener(
+    'error',
+    (event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && target.tagName === 'LINK') {
+        const linkEl = target as HTMLLinkElement;
+        if (linkEl.rel === 'stylesheet' && /\/assets\/.*\.css/i.test(linkEl.href || '')) {
+          console.error('[Boardly] Stylesheet failed to load, refreshing bundle:', linkEl.href);
+          performCacheBustingReload(false);
+          return;
+        }
+      }
+      if (target && target.tagName === 'SCRIPT') {
+        const scriptEl = target as HTMLScriptElement;
+        if (/\/assets\/.*\.js/i.test(scriptEl.src || '')) {
+          console.error('[Boardly] Script chunk failed to load, refreshing bundle:', scriptEl.src);
+          performCacheBustingReload(false);
+          return;
+        }
+      }
+    },
+    true
+  );
+
+  // Verify primary stylesheet CSS custom property applied after load
+  window.addEventListener('load', () => {
+    try {
+      const bgToken = window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (!bgToken) {
+        console.error('[Boardly] Primary stylesheet token --bg missing after load; refreshing bundle.');
+        performCacheBustingReload(false);
+      }
+    } catch {
+      // ignore
     }
   });
 
@@ -86,7 +104,7 @@ if (typeof window !== 'undefined') {
     const err = event.error || event.message;
     console.error('[Boardly] Global error:', err);
     if (isChunkLoadError(err)) {
-      if (tryOneTimeChunkReload()) return;
+      if (performCacheBustingReload(false)) return;
     }
     renderFatalFallbackIfRootUnmounted(
       event.error?.message || event.message || 'Unexpected runtime error'
@@ -98,7 +116,7 @@ if (typeof window !== 'undefined') {
     console.error('[Boardly] Unhandled promise rejection:', reason);
     if (isChunkLoadError(reason)) {
       event.preventDefault();
-      if (tryOneTimeChunkReload()) return;
+      if (performCacheBustingReload(false)) return;
       renderFatalFallbackIfRootUnmounted(
         reason?.message || String(reason || 'Failed to load page module')
       );
@@ -133,11 +151,7 @@ if (rootElement) {
     );
     // Clear the chunk reload guard once the app has stayed alive for 10s
     setTimeout(() => {
-      try {
-        sessionStorage.removeItem(CHUNK_RELOAD_KEY);
-      } catch {
-        // ignore
-      }
+      clearChunkReloadGuard();
     }, 10000);
   } catch (err) {
     console.error('[Boardly] Root mount failure:', err);

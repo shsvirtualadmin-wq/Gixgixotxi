@@ -26,6 +26,7 @@ import {
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
+import { CommonsMarkdown } from './CommonsMarkdown';
 
 function isImageAttachment(file: CommonsFileAttachment): boolean {
   return (
@@ -431,9 +432,9 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       )}
 
       {bodyWithoutBox && (
-        <p className="cm-body clamp">
-          <CommonsMathText text={bodyWithoutBox} highlightTerms={highlightTerms} />
-        </p>
+        <div className="cm-body clamp">
+          <CommonsMarkdown text={bodyWithoutBox} highlightTerms={highlightTerms} />
+        </div>
       )}
 
       {/* Formula Highlight Box */}

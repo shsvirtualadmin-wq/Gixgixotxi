@@ -278,14 +278,15 @@ export async function fetchCrewLeaderboard(params?: {
   limit?: number;
   offset?: number;
 }): Promise<{ crews: any[]; total: number }> {
-  const all = await listCrewsD1(false);
+  const { fetchRankedPublicCrews } = await import('./boardlyCrewService');
+  const all = await fetchRankedPublicCrews(100);
   const q = (params?.search || '').trim().toLowerCase();
   const filtered = q
     ? all.filter(
         (c) =>
           c.name.toLowerCase().includes(q) ||
           c.code.toLowerCase().includes(q) ||
-          c.captainName.toLowerCase().includes(q)
+          c.leaderName.toLowerCase().includes(q)
       )
     : all;
   const offset = params?.offset || 0;
@@ -294,25 +295,25 @@ export async function fetchCrewLeaderboard(params?: {
     id: c.id,
     name: c.name,
     code: c.code,
-    bio: c.description || '',
-    avatarKey: 'skull-01',
-    avatarVariant: 'red-on-black',
-    rank: offset + idx + 1,
-    score: c.memberCount * 100,
-    questionsSolved: c.memberCount * 25,
-    accuracy: 85,
-    memberCount: c.memberCount || 1,
-    maxMembers: 30,
-    tier: 'paid',
-    isPaidActive: true,
-    proBadge: (c as any).proBadge || 'ember',
-    plusBadge: typeof (c as any).plusBadge === 'number' ? (c as any).plusBadge : null,
-    paid_until: null,
-    joinMode: 'direct',
-    minStreak: 0,
-    isClosed: c.status === 'suspended',
-    leaderName: c.captainName,
-    streak: 1,
+    bio: c.bio || '',
+    avatarKey: c.avatarKey,
+    avatarVariant: c.avatarVariant,
+    rank: c.pakistanRank || offset + idx + 1,
+    score: c.score,
+    questionsSolved: c.weeklyMcqs,
+    accuracy: 0,
+    memberCount: c.memberCount,
+    maxMembers: c.maxMembers,
+    tier: c.tier,
+    isPaidActive: c.tier === 'paid',
+    proBadge: null,
+    plusBadge: null,
+    paid_until: c.paid_until,
+    joinMode: c.joinMode,
+    minStreak: c.minStreak,
+    isClosed: c.isLocked,
+    leaderName: c.leaderName,
+    streak: c.streak,
   }));
   return { crews: mapped, total: filtered.length };
 }

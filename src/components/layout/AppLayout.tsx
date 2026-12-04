@@ -6,6 +6,7 @@ import { VerificationBanner } from '../auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '../auth/LegalUpdateNoticeBanner';
 import { AppHeader } from './AppHeader';
 import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
+import { DashboardSidebar } from '../dashboard/DashboardSidebar';
 import { BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { useNavStore } from '@/lib/navStore';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
@@ -115,11 +116,13 @@ export function AppLayout({ children }: AppLayoutProps) {
     </main>
   );
 
+  const showDesktopNavSidebar = !isCrewOverviewRoute && !isInsideChatRoute;
+
   return (
     <div
       data-student-shell="true"
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
-      className={`relative min-h-[100dvh] overflow-x-clip flex flex-col antialiased ${
+      className={`relative min-h-[100dvh] overflow-x-clip flex flex-col lg:flex-row antialiased ${
         isSettingsRoute
           ? 'bg-[var(--menu-bg)] text-[var(--menu-text)]'
           : pathname === '/rewards'
@@ -129,18 +132,20 @@ export function AppLayout({ children }: AppLayoutProps) {
     >
       <BackgroundCanvas />
 
+      {showDesktopNavSidebar && <DashboardSidebar />}
+
       <div
         className={
           hasDockedBottomNav
-            ? 'student-scroll-viewport flex-1 w-full flex flex-col'
-            : 'flex-1 w-full flex flex-col'
+            ? 'student-scroll-viewport flex-1 min-w-0 w-full flex flex-col'
+            : 'flex-1 min-w-0 w-full flex flex-col'
         }
       >
         {showTopBar && <AppHeader />}
         {!isGuest && <VerificationBanner />}
         {!isGuest && <LegalUpdateNoticeBanner />}
         {canShowDesktopSidebar ? (
-          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6">
+          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
             {mainElement}
             <aside
               aria-label="Sponsored sidebar"

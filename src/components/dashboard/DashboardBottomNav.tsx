@@ -35,8 +35,13 @@ import {
   type BottomNavTabId,
 } from '@/lib/navStore';
 import { perfMarkStart } from '@/lib/perfMetrics';
+import {
+  buildStudentNavItems,
+  STUDENT_NAV_ORDER,
+  type StudentNavItemId,
+} from '@/config/studentNav';
 
-type InteractiveTabId = 'commons' | 'home' | 'messages' | 'ai' | 'streaks' | 'crew';
+type InteractiveTabId = StudentNavItemId;
 
 interface InteractiveTabItem {
   id: InteractiveTabId;
@@ -47,14 +52,24 @@ interface InteractiveTabItem {
   navStoreId?: BottomNavTabId;
 }
 
-const INTERACTIVE_TAB_IDS: InteractiveTabId[] = [
-  'commons',
-  'home',
-  'messages',
-  'ai',
-  'streaks',
-  'crew',
-];
+const INTERACTIVE_TAB_IDS: InteractiveTabId[] = [...STUDENT_NAV_ORDER];
+
+function getBottomNavIcon(id: InteractiveTabId): React.ReactNode {
+  switch (id) {
+    case 'commons':
+      return <Compass size={22} strokeWidth={1.8} />;
+    case 'home':
+      return <LayoutDashboard size={22} strokeWidth={1.8} />;
+    case 'messages':
+      return <MessageCircle size={22} strokeWidth={1.8} />;
+    case 'ai':
+      return <Sparkles size={22} strokeWidth={1.8} />;
+    case 'streaks':
+      return <Flame size={22} strokeWidth={1.8} />;
+    case 'crew':
+      return <Users size={22} strokeWidth={1.8} />;
+  }
+}
 
 const SWIPE_IGNORE_SELECTOR = [
   '.sdn-dock',
@@ -336,80 +351,18 @@ function DashboardBottomNavComponent() {
     isMenuOpen ||
     isKeyboardOpen;
 
-  // Keep authenticated users inside /dashboard/* routes so DashboardShell stays mounted and KeepAlive tabs swap in 0ms
-  const crewLink = isAuthenticated ? '/dashboard/crew' : '/crew';
-  const commonsLink = isAuthenticated ? '/dashboard/commons' : '/commons';
-
-  // Exact 6 interactive tabs in Boardly's order:
-  // compass (commons), grid (dashboard), chat (messages), sparkle (AI mentors), flame (streak), people (friends)
+  // Exact 6 interactive tabs from the shared studentNav config (single source of truth with DashboardSidebar)
   const interactiveTabs: InteractiveTabItem[] = useMemo(
-    () => [
-      {
-        id: 'commons',
-        navStoreId: 'commons',
-        to: commonsLink,
-        label: t('nav.commons'),
-        icon: <Compass size={22} strokeWidth={1.8} />,
-      },
-      {
-        id: 'home',
-        navStoreId: 'home',
-        to: isAuthenticated ? '/dashboard' : homeUrl,
-        label: t('nav.dashboard'),
-        icon: <LayoutDashboard size={22} strokeWidth={1.8} />,
-      },
-      isAuthenticated
-        ? {
-            id: 'messages',
-            navStoreId: 'messages',
-            to: '/dashboard/messages',
-            label: t('nav.messages'),
-            icon: <MessageCircle size={22} strokeWidth={1.8} />,
-          }
-        : {
-            id: 'messages',
-            navStoreId: 'messages',
-            label: t('nav.messages'),
-            icon: <MessageCircle size={22} strokeWidth={1.8} />,
-            onClick: () => requireAuth(t('nav.messages')),
-          },
-      isAuthenticated
-        ? {
-            id: 'ai',
-            to: '/dashboard/ai',
-            label: t('nav.aiMentors'),
-            icon: <Sparkles size={22} strokeWidth={1.8} />,
-          }
-        : {
-            id: 'ai',
-            label: t('nav.aiMentors'),
-            icon: <Sparkles size={22} strokeWidth={1.8} />,
-            onClick: () => requireAuth('chat with Boardly AI Mentors'),
-          },
-      isAuthenticated
-        ? {
-            id: 'streaks',
-            navStoreId: 'streaks',
-            to: '/dashboard/streaks',
-            label: t('nav.streak'),
-            icon: <Flame size={22} strokeWidth={1.8} />,
-          }
-        : {
-            id: 'streaks',
-            navStoreId: 'streaks',
-            label: t('nav.streak'),
-            icon: <Flame size={22} strokeWidth={1.8} />,
-            onClick: () => requireAuth(t('nav.streaks')),
-          },
-      {
-        id: 'crew',
-        navStoreId: 'crew',
-        to: crewLink,
-        label: t('nav.friends'),
-        icon: <Users size={22} strokeWidth={1.8} />,
-      },
-    ],
-    [isAuthenticated, homeUrl, commonsLink, crewLink, requireAuth, t]
+    () =>
+      buildStudentNavItems({ isAuthenticated, homeUrl, t, requireAuth }).map((item) => ({
+        id: item.id,
+        navStoreId: item.navStoreId,
+        to: item.to,
+        label: item.label,
+        onClick: item.onClick,
+        icon: getBottomNavIcon(item.id),
+      })),
+    [isAuthenticated, homeUrl, requireAuth, t]
   );
 
   // Determine active interactive tab (never the untouchable hamburger 'menu')
@@ -970,6 +923,7 @@ function DashboardBottomNavComponent() {
   // Moves ONLY across the 6 interactive tabs — NEVER onto the hamburger!
   useEffect(() => {
     const canSwipeOrWheel = (): boolean => {
+      if (typeof window !== 'undefined' && window.innerWidth >= 1024) return false;
       if (shouldHideRef.current) return false;
       if (isProfileScreenRef.current) return false;
       if (pointerDragRef.current) return false;

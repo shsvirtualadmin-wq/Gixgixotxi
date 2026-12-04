@@ -57,6 +57,25 @@ export class PostQuotaError extends Error {
   }
 }
 
+const BOT_ACCOUNT_UIDS = new Set(
+  BOARDLY_BOT_ACCOUNTS.map((b) => String(b.uid || '').trim().toLowerCase()).filter(Boolean)
+);
+const BOT_ACCOUNT_USERNAMES = new Set(
+  BOARDLY_BOT_ACCOUNTS.map((b) => String(b.username || b.placeholderName || '').trim().toLowerCase()).filter(Boolean)
+);
+
+export function isAutomatedBotPost(post: Partial<CommonsPost> | null | undefined): boolean {
+  if (!post || post.isAnonymous) return false;
+  const role = String(post.authorRole || '').trim().toLowerCase();
+  const customRole = String(post.authorCustomRole || '').trim().toLowerCase();
+  const uid = String(post.authorUid || '').trim().toLowerCase();
+  const name = String(post.authorName || '').trim().toLowerCase();
+  if (role === 'bot' || customRole === 'bot') return true;
+  if (uid.startsWith('bot_') || BOT_ACCOUNT_UIDS.has(uid)) return true;
+  if (name && BOT_ACCOUNT_USERNAMES.has(name)) return true;
+  return false;
+}
+
 const SESSION_FEED_CACHE_PREFIX = 'boardly_commons_feed_v1_';
 const FEED_CACHE_TTL_MS = 60 * 1000;
 
@@ -442,7 +461,7 @@ export async function fetchCommonsPosts(
   }
 
   const rawPosts = data.posts;
-  const posts: CommonsPost[] = rawPosts.map((p: any) => {
+  const normalizedAll: CommonsPost[] = rawPosts.map((p: any) => {
     const normalized = normalizeCloudflarePost(p);
     syncPostIntoLikeStore(normalized, params.currentUid);
     if (normalized.id) {
@@ -450,6 +469,9 @@ export async function fetchCommonsPosts(
     }
     return normalized;
   });
+  const posts: CommonsPost[] = params.authorUid
+    ? normalizedAll
+    : normalizedAll.filter((p) => !isAutomatedBotPost(p));
 
   const hasMore = Boolean(data?.hasMore);
   const nextOffset =
@@ -1021,25 +1043,7 @@ export async function searchPeople(queryStr: string): Promise<CommonsUserPreview
 
   const resultsByUid = new Map<string, CommonsUserPreview>();
 
-  // 1. Match known study partner bot accounts locally
-  for (const bot of BOARDLY_BOT_ACCOUNTS) {
-    const hay = `${bot.displayName} ${bot.username || ''} ${bot.placeholderName} ${bot.subject}`.toLowerCase();
-    if (hay.includes(lower)) {
-      resultsByUid.set(bot.uid, {
-        uid: bot.uid,
-        displayName: bot.displayName,
-        username: bot.username || bot.placeholderName,
-        role: 'bot',
-        equippedAvatar: bot.equippedAvatar,
-        avatarUrl: bot.equippedAvatar,
-        frame: bot.frame || null,
-        bio: bot.bio,
-        targetUniversity: bot.targetUniversity,
-      });
-    }
-  }
-
-  // 2. Query D1 username resolution & Firestore publicProfiles in parallel
+  // 1. Query D1 username resolution & Firestore publicProfiles in parallel (real student accounts only)
   const [d1Res, pubSnap] = await Promise.all([
     fetch(`/api/auth/resolve-profiles?username=${encodeURIComponent(lower)}`, {
       headers: { Accept: 'application/json' },

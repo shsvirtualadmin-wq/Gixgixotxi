@@ -10,6 +10,7 @@ import {
 } from '@/services/testEngine';
 import { QuestionCard } from '@/components/test/QuestionCard';
 import { QuestionPalette } from '@/components/test/QuestionPalette';
+import { DesktopQuestionSidePanel } from '@/components/test/DesktopQuestionSidePanel';
 import { ConfirmSubmitModal } from '@/components/test/ConfirmSubmitModal';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
@@ -660,22 +661,46 @@ export function TestRunnerPage() {
           </div>
         </header>
 
-        {/* 2–4. PROGRESS + QUESTION CARD + 4 OPTIONS GRID */}
-        <QuestionCard
-          question={currentQ}
-          index={currentIndex}
-          total={questions.length}
-          selectedAnswer={userAnswers[String(currentIndex)]}
-          isFlagged={flagged.includes(currentIndex)}
-          onSelectAnswer={handleSelectAnswer}
-          onClearAnswer={handleClearAnswer}
-          onToggleFlag={handleToggleFlag}
-          userAnswersMap={userAnswers}
-          onSelectIndex={(idx) => setCurrentIndex(idx)}
-          university={attempt.university || undefined}
-          isPro={isPro || isAdmin}
-          onDownloadPdf={handleDownloadPdf}
-        />
+        {/* 2–4. PROGRESS + QUESTION CARD + 4 OPTIONS GRID (+ Desktop Side Panel >=1024px) */}
+        <div className="nt-quiz-body-grid">
+          <div className="nt-quiz-question-col">
+            <QuestionCard
+              question={currentQ}
+              index={currentIndex}
+              total={questions.length}
+              selectedAnswer={userAnswers[String(currentIndex)]}
+              isFlagged={flagged.includes(currentIndex)}
+              onSelectAnswer={handleSelectAnswer}
+              onClearAnswer={handleClearAnswer}
+              onToggleFlag={handleToggleFlag}
+              userAnswersMap={userAnswers}
+              onSelectIndex={(idx) => setCurrentIndex(idx)}
+              university={attempt.university || undefined}
+              isPro={isPro || isAdmin}
+              onDownloadPdf={handleDownloadPdf}
+            />
+          </div>
+
+          <DesktopQuestionSidePanel
+            totalQuestions={questions.length}
+            currentIndex={currentIndex}
+            answeredIndices={
+              new Set(
+                Object.keys(userAnswers)
+                  .map((k) => Number(k))
+                  .filter((n) => Number.isFinite(n))
+              )
+            }
+            flaggedIndices={new Set(flagged)}
+            onSelectIndex={(idx) => setCurrentIndex(idx)}
+            timerText={
+              attempt.timed && secondsRemaining !== null
+                ? formatTimerText(secondsRemaining)
+                : null
+            }
+            isTimerUrgent={Boolean(isTimerUrgent)}
+          />
+        </div>
       </main>
 
       {/* 5. BOTTOM DOCK: pinned, frosted-glass bar */}

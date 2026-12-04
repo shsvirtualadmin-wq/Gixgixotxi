@@ -807,199 +807,254 @@ function ensureStore(uid: string): ActiveUserStore {
   return store;
 }
 
+function formatFriendlyStreakError(err: unknown, path: string): string {
+  const code = String((err as { code?: string })?.code || '').toLowerCase();
+  console.error(`[BoardlyStreak] Firestore error at path "${path}":`, err);
+  if (code === 'permission-denied') {
+    return 'Could not sync your streak right now. Tap Retry to refresh your session.';
+  }
+  if (code === 'unavailable' || code === 'deadline-exceeded') {
+    return 'Connection timed out while loading your streak. Tap Retry to try again.';
+  }
+  return 'Could not load your streak right now. Tap Retry to try again.';
+}
+
+async function waitForStreakAuthReady(uid: string): Promise<boolean> {
+  if (auth.currentUser?.uid === uid) return true;
+  if (typeof auth.authStateReady === 'function') {
+    try {
+      await auth.authStateReady();
+    } catch {
+      // fall through to currentUser check
+    }
+  }
+  return auth.currentUser?.uid === uid;
+}
+
 function startStoreSync(store: ActiveUserStore): void {
   if (store.unsubState) return;
   const uid = store.uid;
+  let cancelled = false;
+  let innerUnsub: Unsubscribe | null = null;
 
-  // 1. Fetch last 35 streakDays docs (single limit(35) query)
-  const daysPromise = fetchLast35Days(uid)
-    .then((days) => {
-      store.confirmedDays = days;
-      // Apply any queued offline actions optimistically on top of fetched days
-      const mergedDays = { ...days };
-      const pending = loadOfflineQueue(uid);
-      let stateOverlay = store.confirmedState;
-      for (const act of pending) {
-        const baseDay = mergedDays[act.dayKey] || createEmptyDayDoc();
-        const res = applyStreakAction(stateOverlay, baseDay, act.type, act.itemId, act.dayKey, act.tz);
-        if (res.changed) {
-          mergedDays[act.dayKey] = res.nextDay;
-          stateOverlay = res.nextState;
-        }
-      }
-      store.snapshot = {
-        ...store.snapshot,
-        days: mergedDays,
-        ...(pending.length > 0 ? { state: stateOverlay } : {}),
-      };
-      emitStore(store);
-    })
-    .catch((err) => {
-      if (!isBrowserOffline()) {
-        store.snapshot = {
-          ...store.snapshot,
-          loading: false,
-          error: err instanceof Error ? err.message : 'Could not load streak history.',
-        };
-        emitStore(store);
-      }
-    });
+  store.unsubState = () => {
+    cancelled = true;
+    if (innerUnsub) {
+      innerUnsub();
+      innerUnsub = null;
+    }
+  };
 
-  // 2. Attach single onSnapshot listener to users/{uid}/streak/state
-  const stateRef = doc(db, 'users', uid, 'streak', 'state');
-  store.unsubState = onSnapshot(
-    stateRef,
-    { includeMetadataChanges: true },
-    (docSnap) => {
-      const fromCache = docSnap.metadata.fromCache;
-      const hasPendingWrites = docSnap.metadata.hasPendingWrites;
-      const raw = docSnap.exists() ? docSnap.data() : null;
+  void (async () => {
+    const authReady = await waitForStreakAuthReady(uid);
+    if (cancelled) return;
 
-      // Update server clock offset whenever we receive a server-confirmed Timestamp
-      if (!hasPendingWrites && !fromCache && raw?.updatedAt) {
-        const serverMs = extractTimestampMs(raw.updatedAt);
-        if (serverMs !== null) {
-          const prevServerMs = store.lastServerUpdatedMs;
-          // Only estimate clock offset when timestamp is recent or updated
-          const nowMs = Date.now();
-          if (prevServerMs !== null && serverMs !== prevServerMs) {
-            // Fresh write confirmed right now -> accurate server clock sample
-            store.serverOffsetMs = serverMs - nowMs;
-            // Remote tab/device changed state -> refresh last 35 days once
-            void fetchLast35Days(uid)
-              .then((days) => {
-                store.confirmedDays = days;
-                store.snapshot = {
-                  ...store.snapshot,
-                  days: { ...days },
-                };
-                emitStore(store);
-              })
-              .catch(() => {});
-          } else if (store.serverOffsetMs === null && Math.abs(serverMs - nowMs) > 36 * 3600 * 1000) {
-            // Even on first read, if server timestamp is already >36h in the future vs device clock
-            // (device clock set way in the past), use server timestamp as floor
-            if (serverMs > nowMs) {
-              store.serverOffsetMs = serverMs - nowMs;
-            }
-          }
-          store.lastServerUpdatedMs = serverMs;
-        }
-      }
-
-      const { todayKey, tz } = getEffectiveTodayForStore(store);
-      const parsed = raw ? normalizeStateDoc(raw, tz) : createEmptyState(tz);
-      const { state: reconciled, didReset } = reconcileStreakState(parsed, todayKey);
-
-      // Seed historical unlocked badges on initial load so they never re-toast on refresh
-      if (!store.hasInitialStateLoaded) {
-        store.hasInitialStateLoaded = true;
-        if (reconciled.unlocked.length > 0) {
-          markBadgeDaysToasted(uid, reconciled.unlocked);
-        }
-      } else {
-        // Cross-tab / cross-device sync: detect newly unlocked badges not yet toasted
-        const toasted = getToastedBadgeDays(uid);
-        const freshUnlocked = STREAK_MILESTONES.filter(
-          (m) => reconciled.unlocked.includes(m.days) && !toasted.has(m.days)
-        );
-        if (freshUnlocked.length > 0) {
-          markBadgeDaysToasted(
-            uid,
-            freshUnlocked.map((m) => m.days)
-          );
-          store.eventSeq += 1;
-          store.snapshot = {
-            ...store.snapshot,
-            lastEvent: {
-              id: store.eventSeq,
-              type: 'mcq',
-              itemId: 'sync',
-              streakIncreased: reconciled.current > store.confirmedState.current,
-              prevStreak: store.confirmedState.current,
-              nextStreak: reconciled.current,
-              dayJustCounted: false,
-              becamePerfectDay: false,
-              taskJustCompleted: false,
-              newlyUnlocked: freshUnlocked,
-            },
-          };
-        }
-      }
-
-      store.confirmedState = reconciled;
-
-      // Wait for initial days query before clearing loading if first load
-      void daysPromise.finally(() => {
-        store.snapshot = {
-          ...store.snapshot,
-          state: reconciled,
-          todayKey,
-          tz,
-          loading: false,
-          offline: isBrowserOffline(),
-          error: null,
-        };
-        emitStore(store);
-      });
-
-      if (didReset && docSnap.exists() && !hasPendingWrites) {
-        void persistReconciledResetIfNeeded(store, reconciled, todayKey);
-      }
-    },
-    (err) => {
-      const offline = isBrowserOffline();
+    if (!authReady) {
+      console.error(
+        `[BoardlyStreak] Skipped Firestore read at "users/${uid}/streak/state" — Firebase Auth session not ready for uid "${uid}".`
+      );
       store.snapshot = {
         ...store.snapshot,
         loading: false,
-        offline,
-        error: offline ? null : err?.message || 'Could not load your streak right now.',
+        offline: isBrowserOffline(),
+        error: 'Session is still connecting. Tap Retry to load your streak.',
       };
       emitStore(store);
+      return;
     }
-  );
 
-  // 3. Midnight timer + visibilitychange + focus + online/offline sync listeners
-  scheduleMidnightTimer(store);
+    const daysPath = `users/${uid}/streakDays`;
+    const statePath = `users/${uid}/streak/state`;
 
-  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
+    // 1. Fetch last 35 streakDays docs (single limit(35) query)
+    const daysPromise = fetchLast35Days(uid)
+      .then((days) => {
+        if (cancelled) return;
+        store.confirmedDays = days;
+        // Apply any queued offline actions optimistically on top of fetched days
+        const mergedDays = { ...days };
+        const pending = loadOfflineQueue(uid);
+        let stateOverlay = store.confirmedState;
+        for (const act of pending) {
+          const baseDay = mergedDays[act.dayKey] || createEmptyDayDoc();
+          const res = applyStreakAction(stateOverlay, baseDay, act.type, act.itemId, act.dayKey, act.tz);
+          if (res.changed) {
+            mergedDays[act.dayKey] = res.nextDay;
+            stateOverlay = res.nextState;
+          }
+        }
+        store.snapshot = {
+          ...store.snapshot,
+          days: mergedDays,
+          ...(pending.length > 0 ? { state: stateOverlay } : {}),
+        };
+        emitStore(store);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (!isBrowserOffline()) {
+          store.snapshot = {
+            ...store.snapshot,
+            loading: false,
+            error: formatFriendlyStreakError(err, daysPath),
+          };
+          emitStore(store);
+        }
+      });
+
+    // 2. Attach single onSnapshot listener to users/{uid}/streak/state
+    const stateRef = doc(db, 'users', uid, 'streak', 'state');
+    innerUnsub = onSnapshot(
+      stateRef,
+      { includeMetadataChanges: true },
+      (docSnap) => {
+        if (cancelled) return;
+        const fromCache = docSnap.metadata.fromCache;
+        const hasPendingWrites = docSnap.metadata.hasPendingWrites;
+        const raw = docSnap.exists() ? docSnap.data() : null;
+
+        // Update server clock offset whenever we receive a server-confirmed Timestamp
+        if (!hasPendingWrites && !fromCache && raw?.updatedAt) {
+          const serverMs = extractTimestampMs(raw.updatedAt);
+          if (serverMs !== null) {
+            const prevServerMs = store.lastServerUpdatedMs;
+            const nowMs = Date.now();
+            if (prevServerMs !== null && serverMs !== prevServerMs) {
+              store.serverOffsetMs = serverMs - nowMs;
+              void fetchLast35Days(uid)
+                .then((days) => {
+                  if (cancelled) return;
+                  store.confirmedDays = days;
+                  store.snapshot = {
+                    ...store.snapshot,
+                    days: { ...days },
+                  };
+                  emitStore(store);
+                })
+                .catch((refreshErr) => {
+                  console.error(`[BoardlyStreak] Refresh failed at path "${daysPath}":`, refreshErr);
+                });
+            } else if (store.serverOffsetMs === null && Math.abs(serverMs - nowMs) > 36 * 3600 * 1000) {
+              if (serverMs > nowMs) {
+                store.serverOffsetMs = serverMs - nowMs;
+              }
+            }
+            store.lastServerUpdatedMs = serverMs;
+          }
+        }
+
+        const { todayKey, tz } = getEffectiveTodayForStore(store);
+        const parsed = raw ? normalizeStateDoc(raw, tz) : createEmptyState(tz);
+        const { state: reconciled, didReset } = reconcileStreakState(parsed, todayKey);
+
+        if (!store.hasInitialStateLoaded) {
+          store.hasInitialStateLoaded = true;
+          if (reconciled.unlocked.length > 0) {
+            markBadgeDaysToasted(uid, reconciled.unlocked);
+          }
+        } else {
+          const toasted = getToastedBadgeDays(uid);
+          const freshUnlocked = STREAK_MILESTONES.filter(
+            (m) => reconciled.unlocked.includes(m.days) && !toasted.has(m.days)
+          );
+          if (freshUnlocked.length > 0) {
+            markBadgeDaysToasted(
+              uid,
+              freshUnlocked.map((m) => m.days)
+            );
+            store.eventSeq += 1;
+            store.snapshot = {
+              ...store.snapshot,
+              lastEvent: {
+                id: store.eventSeq,
+                type: 'mcq',
+                itemId: 'sync',
+                streakIncreased: reconciled.current > store.confirmedState.current,
+                prevStreak: store.confirmedState.current,
+                nextStreak: reconciled.current,
+                dayJustCounted: false,
+                becamePerfectDay: false,
+                taskJustCompleted: false,
+                newlyUnlocked: freshUnlocked,
+              },
+            };
+          }
+        }
+
+        store.confirmedState = reconciled;
+
+        void daysPromise.finally(() => {
+          if (cancelled) return;
+          store.snapshot = {
+            ...store.snapshot,
+            state: reconciled,
+            todayKey,
+            tz,
+            loading: false,
+            offline: isBrowserOffline(),
+            error: null,
+          };
+          emitStore(store);
+        });
+
+        if (didReset && docSnap.exists() && !hasPendingWrites) {
+          void persistReconciledResetIfNeeded(store, reconciled, todayKey);
+        }
+      },
+      (err) => {
+        if (cancelled) return;
+        const offline = isBrowserOffline();
+        store.snapshot = {
+          ...store.snapshot,
+          loading: false,
+          offline,
+          error: offline ? null : formatFriendlyStreakError(err, statePath),
+        };
+        emitStore(store);
+      }
+    );
+
+    // 3. Midnight timer + visibilitychange + focus + online/offline sync listeners
+    scheduleMidnightTimer(store);
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const onVisibility = () => {
+        if (document.visibilityState === 'visible') {
+          refreshDayRollover(store);
+          scheduleMidnightTimer(store);
+        }
+      };
+      const onFocus = () => {
         refreshDayRollover(store);
         scheduleMidnightTimer(store);
-      }
-    };
-    const onFocus = () => {
-      refreshDayRollover(store);
-      scheduleMidnightTimer(store);
-    };
-    const onOnline = () => {
-      store.snapshot = { ...store.snapshot, offline: false };
-      emitStore(store);
+      };
+      const onOnline = () => {
+        store.snapshot = { ...store.snapshot, offline: false };
+        emitStore(store);
+        void flushOfflineQueue(uid);
+      };
+      const onOffline = () => {
+        store.snapshot = { ...store.snapshot, offline: true };
+        emitStore(store);
+      };
+
+      document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+
+      store.cleanupEvents = () => {
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      };
+    }
+
+    if (!isBrowserOffline()) {
       void flushOfflineQueue(uid);
-    };
-    const onOffline = () => {
-      store.snapshot = { ...store.snapshot, offline: true };
-      emitStore(store);
-    };
-
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-
-    store.cleanupEvents = () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }
-
-  // Flush any offline actions stored from a previous offline session
-  if (!isBrowserOffline()) {
-    void flushOfflineQueue(uid);
-  }
+    }
+  })();
 }
 
 function stopStoreSync(store: ActiveUserStore): void {

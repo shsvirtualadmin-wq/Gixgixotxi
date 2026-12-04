@@ -22,6 +22,12 @@
   Expires: 0
   Vary: User-Agent
 
+/commons
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
 /commons/*
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache
@@ -34,7 +40,37 @@
   Expires: 0
   Vary: User-Agent
 
+/dashboard
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
 /dashboard/*
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/settings
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/settings/*
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/profile
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+  Vary: User-Agent
+
+/profile/*
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache
   Expires: 0

@@ -4,6 +4,11 @@ import { Logo } from '@/components/ui/Logo';
 import { auth } from '@/lib/firebase';
 import { isSuperAdminEmailOrRole } from '@/hooks/useEffectivePlan';
 import { getHomeUrl } from '@/utils/homeUrl';
+import {
+  clearChunkReloadGuard,
+  isChunkLoadError,
+  performCacheBustingReload,
+} from '@/utils/chunkRecovery';
 
 interface Props {
   children: ReactNode;
@@ -18,10 +23,7 @@ interface State {
 }
 
 function isChunkLoadFailure(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error || '');
-  return /failed to fetch dynamically imported module|chunkloaderror|loading chunk [\w-]+ failed|importing a module script failed|error loading dynamically imported module/i.test(
-    msg
-  );
+  return isChunkLoadError(error);
 }
 
 export class DashboardErrorBoundary extends Component<Props, State> {
@@ -40,19 +42,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
     console.error('[DashboardErrorBoundary] Error stack:', error?.stack);
     console.error('[DashboardErrorBoundary] Component stack:', errorInfo?.componentStack);
 
-    // If a dynamic chunk failed to load, reload once (guarded by sessionStorage with 15s cooldown)
+    // If a dynamic chunk failed to load, reload once with cache-busting (guarded by sessionStorage 15s cooldown)
     if (typeof window !== 'undefined' && isChunkLoadFailure(error)) {
-      try {
-        const reloadKey = 'boardly_chunk_retry_reloaded';
-        const lastReload = Number(sessionStorage.getItem(reloadKey) || '0');
-        const now = Date.now();
-        if (!lastReload || now - lastReload > 15000) {
-          sessionStorage.setItem(reloadKey, String(now));
-          window.location.reload();
-          return;
-        }
-      } catch {
-        // ignore storage error
+      if (performCacheBustingReload(false)) {
+        return;
       }
     }
 
@@ -92,9 +85,13 @@ export class DashboardErrorBoundary extends Component<Props, State> {
   handleRetry = () => {
     try {
       sessionStorage.removeItem('boardly_last_cockpit_error');
-      sessionStorage.removeItem('boardly_chunk_retry_reloaded');
     } catch {
       // ignore
+    }
+    clearChunkReloadGuard();
+    if (isChunkLoadFailure(this.state.error)) {
+      performCacheBustingReload(true);
+      return;
     }
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
@@ -148,7 +145,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
+                  onClick={() => performCacheBustingReload(true)}
                   className="px-5 py-2.5 rounded-full bg-[#D71921] hover:bg-[#b0141a] text-white text-xs font-heading font-semibold transition-colors cursor-pointer"
                 >
                   Reload
@@ -233,7 +230,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               </button>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={() => performCacheBustingReload(true)}
                 className="px-4 py-2 rounded-xl bg-[var(--card-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-heading text-[var(--text)] cursor-pointer"
               >
                 Reload

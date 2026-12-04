@@ -143,6 +143,33 @@
               try { localStorage.setItem('boardly_sw_cleanup_v2', '1'); } catch (e) {}
             }).catch(function () {});
           }
+          // Early capture-phase recovery if stale HTML references a 404 hashed CSS/JS bundle
+          window.addEventListener(
+            'error',
+            function (ev) {
+              var el = ev && ev.target;
+              if (!el || !el.tagName) return;
+              var isStaleCss =
+                el.tagName === 'LINK' &&
+                el.rel === 'stylesheet' &&
+                /\/assets\/.*\.css/i.test(el.href || '');
+              var isStaleJs =
+                el.tagName === 'SCRIPT' && /\/assets\/.*\.js/i.test(el.src || '');
+              if (!isStaleCss && !isStaleJs) return;
+              try {
+                var key = 'boardly_chunk_retry_reloaded';
+                var last = Number(sessionStorage.getItem(key) || '0');
+                var now = Date.now();
+                if (!last || now - last > 15000) {
+                  sessionStorage.setItem(key, String(now));
+                  var u = new URL(window.location.href);
+                  u.searchParams.set('_cb', String(now));
+                  window.location.replace(u.toString());
+                }
+              } catch (e) {}
+            },
+            true
+          );
         } catch (e) {}
       })();
     </script>

@@ -41,7 +41,19 @@ export async function onRequest(context: {
         return res;
       }
     }
-    return context.next();
   }
-  return context.next();
+  const res = await context.next();
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('text/html')) {
+    const nextHeaders = new Headers(res.headers);
+    nextHeaders.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    nextHeaders.set('Pragma', 'no-cache');
+    nextHeaders.set('Expires', '0');
+    return new Response(res.body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers: nextHeaders,
+    });
+  }
+  return res;
 }

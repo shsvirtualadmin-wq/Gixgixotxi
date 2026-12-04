@@ -57,6 +57,7 @@ import type { AttemptQuestion } from '@/types/index';
 import type { GradedAttemptQuestion } from '@/services/ambassadorTestService';
 import { AdSlot } from '@/components/AdSlot';
 import { AD_SLOTS } from '@/config/ads';
+import { DesktopQuestionSidePanel } from '@/components/test/DesktopQuestionSidePanel';
 import {
   UniversityLogoBox,
   preloadUniversityLogosInBatches,
@@ -1325,9 +1326,10 @@ export function OverviewPage() {
                   </div>
                 )}
 
-                {/* STAGE C: RUNNING TEST QUESTION & OPTIONS (Apple × Nothing OS) */}
+                {/* STAGE C: RUNNING TEST QUESTION & OPTIONS (Apple × Nothing OS + Desktop Side Panel) */}
                 {testStage === 'running' && currentMcq && (
-                  <>
+                  <div className="nt-quiz-body-grid">
+                    <div className="nt-quiz-question-col">
                     {/* 2. PROGRESS: large question number on left, "Answered X/Y" on right, 2-row dot strip below */}
                     <section className="nt-progress" aria-label="Test progress">
                       <div className="nt-progress-row">
@@ -1461,7 +1463,30 @@ export function OverviewPage() {
                         </div>
                       );
                     })()}
-                  </>
+                    </div>
+
+                    <DesktopQuestionSidePanel
+                      totalQuestions={testMcqs.length}
+                      currentIndex={currentIndex}
+                      answeredIndices={
+                        new Set(
+                          testMcqs
+                            .map((q, idx) => (answers[q.id] ? idx : -1))
+                            .filter((idx) => idx >= 0)
+                        )
+                      }
+                      flaggedIndices={
+                        new Set(
+                          testMcqs
+                            .map((q, idx) => (flaggedMap[q.id] ? idx : -1))
+                            .filter((idx) => idx >= 0)
+                        )
+                      }
+                      onSelectIndex={(idx) => setCurrentIndex(idx)}
+                      timerText={formatDurationClock(remainingSeconds)}
+                      isTimerUrgent={remainingSeconds > 0 && remainingSeconds < 300}
+                    />
+                  </div>
                 )}
               </div>
 
@@ -1549,7 +1574,7 @@ export function OverviewPage() {
 
               <div className="flex-1 min-h-0 flex flex-row overflow-hidden">
                 <main className="flex-1 min-w-0 overflow-y-auto px-4 py-5 sm:px-6 sm:py-7">
-                  <div className="w-full max-w-[760px] mx-auto">
+                  <div className="w-full max-w-[960px] mx-auto">
                     {/* STAGE A: OVERVIEW / SUBJECT FILTER SETUP */}
                     {testStage === 'overview' && (
                       <div className="cockpit-surface-card p-5 sm:p-7 space-y-6">

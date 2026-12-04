@@ -5,6 +5,8 @@ import { VerificationBanner } from '@/components/auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '@/components/auth/LegalUpdateNoticeBanner';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { DashboardBottomNav } from './DashboardBottomNav';
+import { DashboardSidebar } from './DashboardSidebar';
+import { DashboardRightRail } from './DashboardRightRail';
 import { DashboardErrorBoundary } from './DashboardErrorBoundary';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { BoardlyLoader, BoardlySuspenseBoundary } from '@/components/ui/BoardlyLoader';
@@ -281,11 +283,15 @@ export function DashboardShell() {
     </main>
   );
 
+  const showDesktopNavSidebar = !isInsideChatRoute;
+  const showDesktopRightRail =
+    !canShowDesktopSidebar && isOverviewRoute && isAuthenticated;
+
   // Keep signed-in shell, route content/cache, and bottom nav mounted cleanly while verification settles
   return (
     <div
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
-      className="min-h-[100dvh] overflow-x-clip flex flex-col antialiased bg-[var(--bg)] text-[var(--text)]"
+      className="min-h-[100dvh] overflow-x-clip flex flex-col lg:flex-row antialiased bg-[var(--bg)] text-[var(--text)]"
     >
       <PageMeta
         title="Student Cockpit — Boardly"
@@ -293,11 +299,13 @@ export function DashboardShell() {
         noindex={true}
       />
 
+      {showDesktopNavSidebar && <DashboardSidebar />}
+
       <div
         className={`${
           hasDockedBottomNav
-            ? 'student-scroll-viewport flex-1 w-full flex flex-col'
-            : 'flex-1 w-full flex flex-col'
+            ? 'student-scroll-viewport flex-1 min-w-0 w-full flex flex-col'
+            : 'flex-1 min-w-0 w-full flex flex-col'
         }`}
       >
         {showTopBar && <AppHeader />}
@@ -305,7 +313,7 @@ export function DashboardShell() {
         {!isGuest && <LegalUpdateNoticeBanner />}
         {guestNoticeBanner}
         {canShowDesktopSidebar ? (
-          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6">
+          <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
             {mainElement}
             <aside
               aria-label="Sponsored sidebar"
@@ -316,12 +324,17 @@ export function DashboardShell() {
               </div>
             </aside>
           </div>
+        ) : showDesktopRightRail ? (
+          <div className="w-full max-w-[1680px] mx-auto flex-1 flex items-start min-w-0">
+            {mainElement}
+            <DashboardRightRail />
+          </div>
         ) : (
           mainElement
         )}
       </div>
 
-      {/* Unified Student Pill Navigation — hidden on Settings-area pages (Settings, Account, Security, Privacy, Plans and billing) */}
+      {/* Unified Student Pill Navigation — visible on mobile/tablet (<1024px), hidden on desktop (>=1024px) and Settings */}
       {!isSettingsRoute && <DashboardBottomNav />}
 
       {upgradeModalOpen && (
