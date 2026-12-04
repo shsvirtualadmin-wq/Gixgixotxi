@@ -61,16 +61,51 @@ if (typeof window !== 'undefined') {
     }
   });
 
-  // Global window.onerror & unhandledrejection protection
-  window.addEventListener('error', (event) => {
-    const err = event.error || event.message;
-    console.error('[Boardly] Global error:', err);
-    if (isChunkLoadError(err)) {
-      if (performCacheBustingReload(false)) return;
+  // Global window.onerror (capture phase catches <link rel="stylesheet"> 404s too) & unhandledrejection protection
+  window.addEventListener(
+    'error',
+    (event) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        target.tagName === 'LINK' &&
+        (target as HTMLLinkElement).rel === 'stylesheet' &&
+        typeof (target as HTMLLinkElement).href === 'string' &&
+        (target as HTMLLinkElement).href.includes('/assets/')
+      ) {
+        console.error('[Boardly] Stylesheet failed to load:', (target as HTMLLinkElement).href);
+        performCacheBustingReload(false);
+        return;
+      }
+
+      const err = event.error || event.message;
+      if (!err) return;
+      console.error('[Boardly] Global error:', err);
+      if (isChunkLoadError(err)) {
+        if (performCacheBustingReload(false)) return;
+      }
+      renderFatalFallbackIfRootUnmounted(
+        event.error?.message || event.message || 'Unexpected runtime error'
+      );
+    },
+    true
+  );
+
+  // Verify the main compiled stylesheet actually loaded; if it 404'd from stale cached HTML, recover once
+  window.addEventListener('load', () => {
+    try {
+      const hasAssetStylesheet = Array.from(
+        document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')
+      ).some((link) => link.href.includes('/assets/'));
+      if (!hasAssetStylesheet) return;
+      const bgToken = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      if (!bgToken) {
+        console.error('[Boardly] Main stylesheet CSS tokens missing after load; reloading fresh build.');
+        performCacheBustingReload(false);
+      }
+    } catch {
+      // ignore
     }
-    renderFatalFallbackIfRootUnmounted(
-      event.error?.message || event.message || 'Unexpected runtime error'
-    );
   });
 
   window.addEventListener('unhandledrejection', (event) => {

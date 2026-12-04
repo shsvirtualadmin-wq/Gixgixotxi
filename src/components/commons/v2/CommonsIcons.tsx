@@ -48,6 +48,11 @@ export const CommonsIcon: React.FC<CommonsIconProps> = ({
       viewBox="0 0 24 24"
       width={size}
       height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
       {name === 'back' && <path d="M15 5l-7 7 7 7" />}
       {name === 'chat' && (
