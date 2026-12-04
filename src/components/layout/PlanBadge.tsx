@@ -1,18 +1,26 @@
 import React from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
+import { PlusBadge } from '@/components/ui/PlusBadge';
+import { ProBadge } from '@/components/ui/ProBadge';
+import { DEFAULT_PLUS_BADGE_ID } from '@/lib/plusBadgeDesigns';
+import { DEFAULT_PRO_BADGE_DESIGN } from '@/lib/proBadgeDesigns';
 
 export type PlanBadgeTier = 'free' | 'pro' | 'plus';
 
 export interface PlanBadgeProps {
   /**
    * Optional explicit tier override ('free' | 'pro' | 'plus').
-   * When omitted, reads the real signed-in user's effective plan automatically.
+   * When omitted, reads the real signed-in user's effective plan and chosen badge automatically.
    */
   plan?: PlanBadgeTier | string | null;
   className?: string;
   /** Play the entrance pop animation (default: true). */
   animateEntrance?: boolean;
+  /** Size variant for the shared badge component (default: 'sm' for header/sidebar alignment). */
+  size?: 'sm' | 'md' | 'lg';
 }
 
 function normalizeTier(raw?: string | null): PlanBadgeTier {
@@ -27,19 +35,20 @@ function normalizeTier(raw?: string | null): PlanBadgeTier {
 }
 
 /**
- * Single shared Boardly PlanBadge component matching Boardly_Dashboard.html:
- * - Free / Guest: renders nothing.
- * - Pro (#ff3b43) & Plus (#e6a800): 26px dot-matrix pill (dark in light mode, inverted light in dark mode),
- *   subtle accent border, 7px pulsing glowing dot, and Doto 14px weight-900 label.
- * - Zero gradients, zero star/bolt icons, zero shine animation, zero corner fold.
+ * Shared header & sidebar PlanBadge wrapper:
+ * - Delegates directly to the single shared <PlusBadge /> (for active Plus members)
+ *   or <ProBadge /> (for active Pro / Nakama Captain members) using the user's saved customization.
+ * - Free / Guest / hidden badge users render nothing.
  */
 export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge({
   plan,
   className = '',
-  animateEntrance = true,
+  size = 'sm',
 }) {
   const { isGuest } = useAuth();
   const effectivePlan = useEffectivePlan();
+  const { effectivePlusBadgeId, plusBadgeVisible } = usePlusBadge();
+  const { effectiveProBadge, settings: proSettings } = useProBadge();
 
   let tier: PlanBadgeTier = 'free';
   if (plan !== undefined) {
@@ -56,18 +65,54 @@ export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge
     return null;
   }
 
-  const isPlus = tier === 'plus';
+  if (tier === 'plus') {
+    // Explicit override (e.g. static showcase) renders canonical default badge; live user respects saved choice + visibility
+    if (plan === undefined) {
+      if (!plusBadgeVisible) return null;
+      return (
+        <PlusBadge
+          id={effectivePlusBadgeId}
+          entitled={true}
+          visible={plusBadgeVisible}
+          fallbackToDefault={true}
+          size={size}
+          priority
+          className={`shrink-0 ${className}`.trim()}
+        />
+      );
+    }
+    return (
+      <PlusBadge
+        id={DEFAULT_PLUS_BADGE_ID}
+        entitled={true}
+        visible={true}
+        fallbackToDefault={true}
+        size={size}
+        priority
+        className={`shrink-0 ${className}`.trim()}
+      />
+    );
+  }
+
+  if (plan === undefined) {
+    if (!proSettings.visible) return null;
+    return (
+      <ProBadge
+        design={effectiveProBadge || DEFAULT_PRO_BADGE_DESIGN}
+        size={size}
+        priority
+        className={`shrink-0 ${className}`.trim()}
+      />
+    );
+  }
 
   return (
-    <span
-      className={`bpb ${isPlus ? 'bpb--plus' : 'bpb--pro'}${animateEntrance ? ' bpb--pop' : ''}${
-        className ? ` ${className}` : ''
-      }`}
-      aria-label={isPlus ? 'Boardly Plus plan' : 'Boardly Pro plan'}
-    >
-      <i className="bpb-dot" aria-hidden="true" />
-      <b className="bpb-label">{isPlus ? 'PLUS' : 'PRO'}</b>
-    </span>
+    <ProBadge
+      design={DEFAULT_PRO_BADGE_DESIGN}
+      size={size}
+      priority
+      className={`shrink-0 ${className}`.trim()}
+    />
   );
 });
 

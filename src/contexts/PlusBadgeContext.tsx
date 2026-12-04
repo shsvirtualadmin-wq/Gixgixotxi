@@ -4,10 +4,14 @@ import { auth, db } from '@/lib/firebase';
 import { getStoredGuestSessionToken } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { broadcastPublicProfileUpdate } from '@/services/publicProfileService';
+import { broadcastPublicProfileUpdate, invalidatePublicProfileCache } from '@/services/publicProfileService';
+import { invalidateSwrCache } from '@/lib/swrCache';
 import {
+  DEFAULT_PLUS_BADGE_ID,
   DEFAULT_PLUS_BADGE_SETTINGS,
   isValidPlusBadgeId,
+  resolvePlusBadgeId,
+  resolveSafePlusBadgeId,
   validatePlusBadgePayload,
   type PlusBadgeSettings,
 } from '@/lib/plusBadgeDesigns';
@@ -158,23 +162,25 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
     return effectivePlan.planStatus.state === 'pending';
   }, [effectivePlan.planStatus.state]);
 
-  // Read strictly from PLUS fields (never from PRO fields)
+  // Read canonical PLUS badge ID (preferring plus_badge_id / plus_badge_design, defaulting safely to #01 when entitled)
   const plusBadgeDesign: number | null = useMemo(() => {
     if (known) {
       return settings.plus_badge_design !== null && isValidPlusBadgeId(settings.plus_badge_design)
         ? settings.plus_badge_design
+        : isActivePlus
+        ? DEFAULT_PLUS_BADGE_ID
         : null;
     }
-    if (userProfile && Object.prototype.hasOwnProperty.call(userProfile, 'plus_badge_design')) {
-      const d = (userProfile as any).plus_badge_design;
-      return d === null ? null : isValidPlusBadgeId(d) ? d : null;
-    }
     if (userProfile && Object.prototype.hasOwnProperty.call(userProfile, 'plus_badge_id')) {
-      const d = userProfile.plus_badge_id;
-      return d === null ? null : isValidPlusBadgeId(d) ? d : null;
+      const resolved = resolvePlusBadgeId(userProfile.plus_badge_id);
+      if (resolved !== null) return resolved;
     }
-    return settings.plus_badge_design;
-  }, [known, settings.plus_badge_design, userProfile]);
+    if (userProfile && Object.prototype.hasOwnProperty.call(userProfile, 'plus_badge_design')) {
+      const resolved = resolvePlusBadgeId((userProfile as any).plus_badge_design);
+      if (resolved !== null) return resolved;
+    }
+    return resolvePlusBadgeId(settings.plus_badge_design) ?? (isActivePlus ? DEFAULT_PLUS_BADGE_ID : null);
+  }, [known, settings.plus_badge_design, userProfile, isActivePlus]);
 
   const plusBadgeVisible: boolean = useMemo(() => {
     if (known) return settings.plus_badge_visible;
@@ -185,8 +191,11 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
   }, [known, settings.plus_badge_visible, userProfile]);
 
   const effectivePlusBadgeId: number | null = useMemo(() => {
-    if (!isActivePlus || !plusBadgeVisible) return null;
-    return plusBadgeDesign;
+    return resolveSafePlusBadgeId(plusBadgeDesign, {
+      entitled: isActivePlus,
+      visible: plusBadgeVisible,
+      fallbackToDefault: true,
+    });
   }, [isActivePlus, plusBadgeVisible, plusBadgeDesign]);
 
   // Load exclusively from GET /api/plus-badge (never /api/pro-badge)
@@ -230,13 +239,11 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
           if (!res.ok) return null;
           const data = await res.json();
           if (data?.ok) {
-            const rawDesign = data.plus_badge_design;
+            const rawDesign = data.plus_badge_id ?? data.plus_badge_design;
             const parsedDesign: number | null =
               rawDesign === null || rawDesign === undefined
-                ? null
-                : isValidPlusBadgeId(rawDesign)
-                ? rawDesign
-                : null;
+                ? (data.activePlus ? DEFAULT_PLUS_BADGE_ID : null)
+                : resolvePlusBadgeId(rawDesign) ?? (data.activePlus ? DEFAULT_PLUS_BADGE_ID : null);
             const candidate: PlusBadgeSettings = {
               plus_badge_design: parsedDesign,
               plus_badge_visible:
@@ -302,8 +309,10 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
   // Save exclusively via PUT /api/plus-badge (never /api/pro-badge)
   const savePlusBadge = useCallback(
     async (next: PlusBadgeSettings): Promise<{ ok: boolean; error?: string }> => {
+      const normalizedId = next.plus_badge_design ?? DEFAULT_PLUS_BADGE_ID;
       const payloadToSend = {
-        plus_badge_design: next.plus_badge_design,
+        plus_badge_id: normalizedId,
+        plus_badge_design: normalizedId,
         plus_badge_visible: next.plus_badge_visible,
       };
 
@@ -345,11 +354,8 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
         }
 
         const savedDesign: number | null =
-          data.plus_badge_design === null
-            ? null
-            : isValidPlusBadgeId(data.plus_badge_design)
-            ? data.plus_badge_design
-            : valid.plus_badge_design;
+          resolvePlusBadgeId(data.plus_badge_id ?? data.plus_badge_design ?? valid.plus_badge_design) ??
+          DEFAULT_PLUS_BADGE_ID;
         const savedVisible: boolean =
           typeof data.plus_badge_visible === 'boolean'
             ? data.plus_badge_visible
@@ -363,9 +369,19 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
         setKnown(true);
         writeSettingsToLocalStorage(savedSettings, uid);
 
-        const nextEffective: number | null = savedVisible ? savedDesign : null;
+        const nextEffective: number | null = resolveSafePlusBadgeId(savedDesign, {
+          entitled: true,
+          visible: savedVisible,
+          fallbackToDefault: true,
+        });
 
-        // Broadcast ONLY PLUS fields to rendered surfaces
+        // Invalidate stale SWR & profile caches so feed, comments, leaderboards, and profiles show the new badge immediately
+        invalidatePublicProfileCache(uid);
+        invalidateSwrCache('commons');
+        invalidateSwrCache('leaderboard');
+        invalidateSwrCache('profile');
+
+        // Broadcast canonical PLUS fields immediately to all subscribed surfaces (Profile, Commons, Chat, Leaderboards)
         broadcastPublicProfileUpdate(uid, {
           plusBadge: nextEffective,
           plus_badge_design: savedDesign,
@@ -373,7 +389,7 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
           plus_badge_id: savedDesign,
         });
 
-        // Sync ONLY PLUS fields to Firestore in background (never write proBadge/proBadgeDesign/proBadgeVisible)
+        // Sync canonical PLUS fields to Firestore in background (never touch proBadge fields)
         void Promise.all([
           setDoc(
             doc(db, 'publicProfiles', uid),

@@ -215,7 +215,22 @@ export const PlusBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
               )}
             </div>
 
-            {/* Feed / Small Inline Preview */}
+            {/* Sidebar & Header / Medium Preview */}
+            <div className="inline-flex items-center gap-1.5 rounded-2xl bg-[var(--menu-bg)] border border-[var(--menu-divider)] px-3 py-2 min-w-0">
+              <span className="text-xs font-extrabold tracking-tight text-[var(--menu-text)]">
+                Boardly
+              </span>
+              {draft.plus_badge_visible && draft.plus_badge_design !== null && (
+                <PlusBadge
+                  id={draft.plus_badge_design}
+                  size="md"
+                  animated
+                  priority
+                />
+              )}
+            </div>
+
+            {/* Feed & Chat / Small Inline Preview */}
             <div className="inline-flex items-center gap-1.5 rounded-2xl bg-[var(--menu-bg)] border border-[var(--menu-divider)] px-3 py-2 min-w-0">
               <span className="text-xs font-semibold text-[var(--menu-text)] truncate max-w-[110px]">
                 {realName}

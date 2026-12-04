@@ -60,6 +60,7 @@ import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { ProBadge } from '@/components/ui/ProBadge';
 import { PlusBadge } from '@/components/ui/PlusBadge';
+import { resolveSafePlusBadgeId } from '@/lib/plusBadgeDesigns';
 import { getPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import {
   computeUsersPagination,
@@ -461,11 +462,18 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
   const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus';
   const plusBadgeHidden = (u as any).plus_badge_visible === false;
   const rawPlusDesign =
-    (u as any).plus_badge_design ?? (u as any).plusBadge ?? (u as any).plus_badge_id ?? null;
-  const plusBadgeDesign =
-    resolvedTier === 'plus' && !plusBadgeHidden && typeof rawPlusDesign === 'number'
-      ? rawPlusDesign
-      : null;
+    (u as any).plus_badge_id ??
+    (u as any).plus_badge_design ??
+    (u as any).plusBadge ??
+    (typeof (u as any).proBadgeDesign === 'string' &&
+    String((u as any).proBadgeDesign).toLowerCase().startsWith('plus:')
+      ? (u as any).proBadgeDesign
+      : null);
+  const plusBadgeDesign = resolveSafePlusBadgeId(rawPlusDesign, {
+    entitled: resolvedTier === 'plus',
+    visible: !plusBadgeHidden,
+    fallbackToDefault: true,
+  });
   const proBadgeDesign =
     resolvedTier === 'pro'
       ? (u as any).proBadgeDesign || (u as any).proBadge || 'ember'
@@ -683,11 +691,18 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
   const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus';
   const plusBadgeHidden = (u as any).plus_badge_visible === false;
   const rawPlusDesign =
-    (u as any).plus_badge_design ?? (u as any).plusBadge ?? (u as any).plus_badge_id ?? null;
-  const plusBadgeDesign =
-    resolvedTier === 'plus' && !plusBadgeHidden && typeof rawPlusDesign === 'number'
-      ? rawPlusDesign
-      : null;
+    (u as any).plus_badge_id ??
+    (u as any).plus_badge_design ??
+    (u as any).plusBadge ??
+    (typeof (u as any).proBadgeDesign === 'string' &&
+    String((u as any).proBadgeDesign).toLowerCase().startsWith('plus:')
+      ? (u as any).proBadgeDesign
+      : null);
+  const plusBadgeDesign = resolveSafePlusBadgeId(rawPlusDesign, {
+    entitled: resolvedTier === 'plus',
+    visible: !plusBadgeHidden,
+    fallbackToDefault: true,
+  });
   const proBadgeId =
     resolvedTier === 'pro'
       ? (u as any).proBadgeDesign || (u as any).proBadge || 'ember'

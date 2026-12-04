@@ -32,7 +32,10 @@ import {
   Play,
 } from 'lucide-react';
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
 import {
   parseAmbassadorQuestionsCsv,
   createAmbassadorTest,
@@ -193,6 +196,9 @@ export function AmbassadorDashboardPage() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [openOverflowTestId]);
+
+  const { effectivePlusBadgeId: ownPlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: ownProBadge } = useProBadge();
 
   const captainName =
     profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Captain';
@@ -552,15 +558,23 @@ export function AmbassadorDashboardPage() {
               <Award size={12} />
               <span>{NAKAMA_CAPTAIN_SINGULAR} Panel</span>
             </div>
-            <h1
-              className="ncd-font-doto tracking-tight leading-none break-words hyphens-none pt-0.5"
-              style={{
-                fontSize: 'clamp(28px, 6vw, 38px)',
-                color: 'var(--cw-text)',
-              }}
-            >
-              {captainName}
-            </h1>
+            <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
+              <h1
+                className="ncd-font-doto tracking-tight leading-none break-words hyphens-none"
+                style={{
+                  fontSize: 'clamp(28px, 6vw, 38px)',
+                  color: 'var(--cw-text)',
+                }}
+              >
+                {captainName}
+              </h1>
+              <UserTierBadge
+                plusBadgeId={ownPlusBadgeId}
+                proBadgeDesign={ownPlusBadgeId === null ? ownProBadge : null}
+                size="md"
+                priority
+              />
+            </div>
             <p className="text-xs sm:text-sm break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
               {GRAND_LINE_NAME} Live Quiz Host · Earn up to{' '}
               <span className="font-bold" style={{ color: 'var(--cw-text)' }}>
@@ -1302,6 +1316,22 @@ export function AmbassadorDashboardPage() {
                                 >
                                   {displayName}
                                 </p>
+                                <UserTierBadge
+                                  plusBadgeId={
+                                    isCurrentUser
+                                      ? ownPlusBadgeId
+                                      : liveProfile?.plusBadge ?? null
+                                  }
+                                  proBadgeDesign={
+                                    isCurrentUser
+                                      ? ownPlusBadgeId === null
+                                        ? ownProBadge
+                                        : null
+                                      : liveProfile?.proBadge ?? null
+                                  }
+                                  size="sm"
+                                  listMode
+                                />
                                 {isCurrentUser && (
                                   <span className="ncd-chip-red !py-0.5 !px-2 !text-[10px]">
                                     You

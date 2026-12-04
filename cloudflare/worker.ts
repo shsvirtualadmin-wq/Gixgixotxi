@@ -3431,10 +3431,20 @@ ${urls
               rawRole === 'super_admin' ? 'superadmin' : String(rawRole || 'student');
             const customRole = r.ur_custom_role || r.uu_custom_role || live?.customRole || null;
 
+            const rawProStr =
+              typeof r.pro_badge_design === 'string' && r.pro_badge_design.trim()
+                ? r.pro_badge_design.trim()
+                : null;
+            const legacyPlusMatch = rawProStr ? /^plus:(\d{1,2})$/i.exec(rawProStr) : null;
+            const legacyPlusId =
+              legacyPlusMatch && Number(legacyPlusMatch[1]) >= 1 && Number(legacyPlusMatch[1]) <= 50
+                ? Number(legacyPlusMatch[1])
+                : null;
+
             const rawPlusDesign =
               r.plus_badge_design !== undefined && r.plus_badge_design !== null
                 ? Number(r.plus_badge_design)
-                : null;
+                : legacyPlusId;
             const validPlusDesign =
               rawPlusDesign !== null &&
               Number.isInteger(rawPlusDesign) &&
@@ -3451,10 +3461,9 @@ ${urls
               r.pro_badge_visible !== undefined && r.pro_badge_visible !== null
                 ? Number(r.pro_badge_visible) !== 0
                 : true;
-            const proDesign =
-              typeof r.pro_badge_design === 'string' && r.pro_badge_design.trim()
-                ? r.pro_badge_design.trim()
-                : null;
+            const proDesign = rawProStr && !rawProStr.toLowerCase().startsWith('plus:')
+              ? rawProStr
+              : null;
 
             const fallbackPlusBadge =
               validPlusDesign !== null && plusVisible ? validPlusDesign : null;
@@ -3481,7 +3490,8 @@ ${urls
               role,
               customRole,
               plusBadge: resolvedPlusBadge,
-              plus_badge_design: validPlusDesign,
+              plus_badge_id: resolvedPlusBadge ?? validPlusDesign,
+              plus_badge_design: resolvedPlusBadge ?? validPlusDesign,
               plus_badge_visible: plusVisible,
               proBadge: resolvedProBadge,
               proBadgeDesign: proDesign,

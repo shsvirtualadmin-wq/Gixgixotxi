@@ -23,7 +23,7 @@ import {
   isValidProBadgeDesign,
   normalizeProBadgeDesign,
 } from '@/lib/proBadgeDesigns';
-import { resolvePlusBadgeId } from '@/lib/plusBadgeDesigns';
+import { resolvePlusBadgeId, resolveSafePlusBadgeId } from '@/lib/plusBadgeDesigns';
 import { getDisplayName, getRawUsername } from '@/utils/displayName';
 import type { PublicProfile as BasePublicProfile } from '@/types';
 
@@ -574,6 +574,35 @@ export function normalizePublicProfileDoc(
     totalQuestionsSolved: Number(u.totalQuestionsSolved ?? p.stats?.mcqs ?? 0),
   };
 
+  const unifiedPlan = resolveUnifiedPlanStatus({
+    uid,
+    email: u.email || p.email || null,
+    role: resolvedRole,
+    captainStatus: u.captainStatus ?? u.captain_status ?? p.captainStatus ?? p.captain_status ?? null,
+    isGuest: Boolean(u.isGuest || p.isGuest || u.account_type === 'guest' || p.account_type === 'guest' || uid.startsWith('guest_')),
+    plan: u.plan ?? p.plan ?? null,
+    planTier: u.planTier ?? u.plan_tier ?? p.planTier ?? p.plan_tier ?? null,
+    isPremium: u.isPremium ?? u.is_premium ?? p.isPremium ?? p.is_premium ?? null,
+    isPro: u.isPro ?? u.is_pro ?? p.isPro ?? p.is_pro ?? null,
+    isPlus: u.isPlus ?? u.is_plus ?? p.isPlus ?? p.is_plus ?? null,
+    proPlanId: u.proPlanId ?? u.pro_plan_id ?? p.proPlanId ?? p.pro_plan_id ?? null,
+    plusPlanId: u.plusPlanId ?? u.plus_plan_id ?? p.plusPlanId ?? p.plus_plan_id ?? null,
+    planStartedAt: u.planStartedAt ?? u.plan_started_at ?? p.planStartedAt ?? p.plan_started_at,
+    updatedAt: u.updatedAt ?? u.updated_at ?? p.updatedAt ?? p.updated_at,
+    planExpiresAt:
+      u.planExpiresAt ??
+      u.plan_expires_at ??
+      p.planExpiresAt ??
+      p.plan_expires_at ??
+      p.verifiedBadges?.proUntil,
+    premiumExpiresAt:
+      u.premiumExpiresAt ?? u.premium_expires_at ?? p.premiumExpiresAt ?? p.premium_expires_at,
+    proUntil: u.proUntil ?? u.pro_until ?? p.proUntil ?? p.pro_until ?? p.verifiedBadges?.proUntil,
+    plusUntil:
+      u.plusUntil ?? u.plus_until ?? p.plusUntil ?? p.plus_until ?? p.verifiedBadges?.plusUntil,
+    isSuperAdmin,
+  });
+
   return {
     uid,
     displayName,
@@ -639,52 +668,8 @@ export function normalizePublicProfileDoc(
         : typeof u.followingCount === 'number'
         ? Math.max(0, u.followingCount)
         : 0,
-    plan: (() => {
-      const unified = resolveUnifiedPlanStatus({
-        uid,
-        email: u.email || p.email || null,
-        role: resolvedRole,
-        isGuest: Boolean(u.isGuest || uid.startsWith('guest_')),
-        plan: u.plan ?? p.plan ?? null,
-        planTier: u.planTier ?? p.planTier ?? null,
-        isPremium: u.isPremium ?? p.isPremium ?? null,
-        isPro: u.isPro ?? p.isPro ?? null,
-        isPlus: u.isPlus ?? p.isPlus ?? null,
-        proPlanId: u.proPlanId ?? p.proPlanId ?? null,
-        plusPlanId: u.plusPlanId ?? p.plusPlanId ?? null,
-        planStartedAt: u.planStartedAt ?? p.planStartedAt,
-        updatedAt: u.updatedAt ?? p.updatedAt,
-        planExpiresAt: u.planExpiresAt ?? p.planExpiresAt ?? p.verifiedBadges?.proUntil,
-        premiumExpiresAt: u.premiumExpiresAt ?? p.premiumExpiresAt,
-        proUntil: u.proUntil ?? p.proUntil ?? p.verifiedBadges?.proUntil,
-        plusUntil: u.plusUntil ?? p.plusUntil ?? p.verifiedBadges?.plusUntil,
-        isSuperAdmin,
-      });
-      return unified.planTier;
-    })(),
-    planTier: (() => {
-      const unified = resolveUnifiedPlanStatus({
-        uid,
-        email: u.email || p.email || null,
-        role: resolvedRole,
-        isGuest: Boolean(u.isGuest || uid.startsWith('guest_')),
-        plan: u.plan ?? p.plan ?? null,
-        planTier: u.planTier ?? p.planTier ?? null,
-        isPremium: u.isPremium ?? p.isPremium ?? null,
-        isPro: u.isPro ?? p.isPro ?? null,
-        isPlus: u.isPlus ?? p.isPlus ?? null,
-        proPlanId: u.proPlanId ?? p.proPlanId ?? null,
-        plusPlanId: u.plusPlanId ?? p.plusPlanId ?? null,
-        planStartedAt: u.planStartedAt ?? p.planStartedAt,
-        updatedAt: u.updatedAt ?? p.updatedAt,
-        planExpiresAt: u.planExpiresAt ?? p.planExpiresAt ?? p.verifiedBadges?.proUntil,
-        premiumExpiresAt: u.premiumExpiresAt ?? p.premiumExpiresAt,
-        proUntil: u.proUntil ?? p.proUntil ?? p.verifiedBadges?.proUntil,
-        plusUntil: u.plusUntil ?? p.plusUntil ?? p.verifiedBadges?.plusUntil,
-        isSuperAdmin,
-      });
-      return unified.planTier;
-    })(),
+    plan: unifiedPlan.planTier,
+    planTier: unifiedPlan.planTier,
     plus_badge_design: (() => {
       if (uid.startsWith('guest_') || botMatch) return null;
       if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_design')) {
@@ -711,46 +696,26 @@ export function normalizePublicProfileDoc(
     })(),
     plus_badge_id: (() => {
       if (uid.startsWith('guest_') || botMatch) return null;
-      if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_design')) {
-        return u.plus_badge_design === null ? null : resolvePlusBadgeId(u.plus_badge_design);
-      }
-      if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_design')) {
-        return p.plus_badge_design === null ? null : resolvePlusBadgeId(p.plus_badge_design);
-      }
       if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_id')) {
         return u.plus_badge_id === null ? null : resolvePlusBadgeId(u.plus_badge_id);
       }
+      if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_design')) {
+        return u.plus_badge_design === null ? null : resolvePlusBadgeId(u.plus_badge_design);
+      }
       if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_id')) {
         return p.plus_badge_id === null ? null : resolvePlusBadgeId(p.plus_badge_id);
+      }
+      if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_design')) {
+        return p.plus_badge_design === null ? null : resolvePlusBadgeId(p.plus_badge_design);
       }
       return null;
     })(),
     plusBadge: (() => {
       if (uid.startsWith('guest_') || botMatch) return null;
-      const unified = resolveUnifiedPlanStatus({
-        uid,
-        email: u.email || p.email || null,
-        role: resolvedRole,
-        isGuest: Boolean(u.isGuest || uid.startsWith('guest_')),
-        plan: u.plan ?? p.plan ?? null,
-        planTier: u.planTier ?? p.planTier ?? null,
-        isPremium: u.isPremium ?? p.isPremium ?? null,
-        isPro: u.isPro ?? p.isPro ?? null,
-        isPlus: u.isPlus ?? p.isPlus ?? null,
-        proPlanId: u.proPlanId ?? p.proPlanId ?? null,
-        plusPlanId: u.plusPlanId ?? p.plusPlanId ?? null,
-        planStartedAt: u.planStartedAt ?? p.planStartedAt,
-        updatedAt: u.updatedAt ?? p.updatedAt,
-        planExpiresAt: u.planExpiresAt ?? p.planExpiresAt ?? p.verifiedBadges?.proUntil,
-        premiumExpiresAt: u.premiumExpiresAt ?? p.premiumExpiresAt,
-        proUntil: u.proUntil ?? p.proUntil ?? p.verifiedBadges?.proUntil,
-        plusUntil: u.plusUntil ?? p.plusUntil ?? p.verifiedBadges?.plusUntil,
-        isSuperAdmin,
-      });
-      const isActivePlus = unified.state === 'active' && Boolean(unified.isPlus);
+      const isActivePlus = unifiedPlan.state === 'active' && Boolean(unifiedPlan.isPlus);
       if (!isActivePlus) return null;
 
-      // Read strictly from PLUS fields (never from PRO fields)
+      // Read strictly from PLUS fields (plus legacy "plus:<N>" fallback if not yet migrated)
       const isPlusVisible =
         typeof u.plus_badge_visible === 'boolean'
           ? u.plus_badge_visible
@@ -759,50 +724,36 @@ export function normalizePublicProfileDoc(
           : true;
       if (!isPlusVisible) return null;
 
-      if (Object.prototype.hasOwnProperty.call(p, 'd1PlusBadge')) {
-        return p.d1PlusBadge === null ? null : resolvePlusBadgeId(p.d1PlusBadge);
+      let candidateRaw: unknown = undefined;
+      if (Object.prototype.hasOwnProperty.call(p, 'd1PlusBadge') && p.d1PlusBadge !== undefined && p.d1PlusBadge !== null) {
+        candidateRaw = p.d1PlusBadge;
+      } else if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_id') && u.plus_badge_id !== undefined && u.plus_badge_id !== null) {
+        candidateRaw = u.plus_badge_id;
+      } else if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_design') && u.plus_badge_design !== undefined && u.plus_badge_design !== null) {
+        candidateRaw = u.plus_badge_design;
+      } else if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_id') && p.plus_badge_id !== undefined && p.plus_badge_id !== null) {
+        candidateRaw = p.plus_badge_id;
+      } else if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_design') && p.plus_badge_design !== undefined && p.plus_badge_design !== null) {
+        candidateRaw = p.plus_badge_design;
+      } else if (Object.prototype.hasOwnProperty.call(p, 'plusBadge') && p.plusBadge !== undefined && p.plusBadge !== null) {
+        candidateRaw = p.plusBadge;
+      } else if (typeof u.proBadgeDesign === 'string' && u.proBadgeDesign.trim().toLowerCase().startsWith('plus:')) {
+        candidateRaw = u.proBadgeDesign;
+      } else if (typeof p.proBadge === 'string' && p.proBadge.trim().toLowerCase().startsWith('plus:')) {
+        candidateRaw = p.proBadge;
       }
-      if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_design')) {
-        return u.plus_badge_design === null ? null : resolvePlusBadgeId(u.plus_badge_design);
-      }
-      if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_design')) {
-        return p.plus_badge_design === null ? null : resolvePlusBadgeId(p.plus_badge_design);
-      }
-      if (Object.prototype.hasOwnProperty.call(p, 'plusBadge')) {
-        return p.plusBadge === null ? null : resolvePlusBadgeId(p.plusBadge);
-      }
-      if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_id')) {
-        return u.plus_badge_id === null ? null : resolvePlusBadgeId(u.plus_badge_id);
-      }
-      if (Object.prototype.hasOwnProperty.call(p, 'plus_badge_id')) {
-        return p.plus_badge_id === null ? null : resolvePlusBadgeId(p.plus_badge_id);
-      }
-      return null;
+
+      return resolveSafePlusBadgeId(candidateRaw, {
+        entitled: isActivePlus,
+        visible: isPlusVisible,
+        fallbackToDefault: true,
+      });
     })(),
     proBadge: (() => {
       if (uid.startsWith('guest_') || botMatch) return null;
-      const unified = resolveUnifiedPlanStatus({
-        uid,
-        email: u.email || p.email || null,
-        role: resolvedRole,
-        isGuest: Boolean(u.isGuest || uid.startsWith('guest_')),
-        plan: u.plan ?? p.plan ?? null,
-        planTier: u.planTier ?? p.planTier ?? null,
-        isPremium: u.isPremium ?? p.isPremium ?? null,
-        isPro: u.isPro ?? p.isPro ?? null,
-        isPlus: u.isPlus ?? p.isPlus ?? null,
-        proPlanId: u.proPlanId ?? p.proPlanId ?? null,
-        plusPlanId: u.plusPlanId ?? p.plusPlanId ?? null,
-        planStartedAt: u.planStartedAt ?? p.planStartedAt,
-        updatedAt: u.updatedAt ?? p.updatedAt,
-        planExpiresAt: u.planExpiresAt ?? p.planExpiresAt ?? p.verifiedBadges?.proUntil,
-        premiumExpiresAt: u.premiumExpiresAt ?? p.premiumExpiresAt,
-        proUntil: u.proUntil ?? p.proUntil ?? p.verifiedBadges?.proUntil,
-        plusUntil: u.plusUntil ?? p.plusUntil ?? p.verifiedBadges?.plusUntil,
-        isSuperAdmin,
-      });
-      const isPlusMember = unified.planTier === 'plus' || Boolean(unified.isPlus);
-      const isActivePro = (unified.state === 'active' || Boolean(unified.isPro)) && !isPlusMember;
+      const isPlusMember = unifiedPlan.planTier === 'plus' || Boolean(unifiedPlan.isPlus);
+      const isActivePro =
+        (unifiedPlan.state === 'active' || Boolean(unifiedPlan.isPro)) && !isPlusMember;
       if (!isActivePro) return null;
 
       const isVisible =

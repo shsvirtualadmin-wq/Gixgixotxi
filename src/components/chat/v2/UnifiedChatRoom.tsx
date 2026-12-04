@@ -6,6 +6,7 @@ import { PhotoLightbox } from './ChatSheets';
 import { ChatMediaPicker, type PickerTab } from './ChatMediaPicker';
 import { MediaLongPressSheet, type MessageLongPressTarget } from './MediaLongPressSheet';
 import { GifRenderer } from '@/components/crew/GifRenderer';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import type { CrewGifPayload } from '@/services/boardlyCrewService';
 import {
   deleteLastGrapheme,
@@ -33,6 +34,8 @@ export interface UnifiedChatMessage {
   reaction?: string | null;
   /** Optional custom avatar element for other members (e.g. CrewPresetAvatar or DM photo/initial) */
   senderAvatarNode?: React.ReactNode;
+  senderPlusBadge?: number | null;
+  senderProBadge?: string | null;
 }
 
 export interface UnifiedChatRoomProps {
@@ -41,6 +44,7 @@ export interface UnifiedChatRoomProps {
   ariaLabel: string;
   // Flat DM-style Header
   title: string;
+  titleBadge?: React.ReactNode;
   subtitle: string;
   subtitleOnline?: boolean;
   headerAvatar: React.ReactNode;
@@ -125,6 +129,7 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
   entered = true,
   ariaLabel,
   title,
+  titleBadge,
   subtitle,
   subtitleOnline = false,
   headerAvatar,
@@ -443,7 +448,10 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
             >
               {headerAvatar}
               <div className="msg-crp-meta">
-                <b>{title}</b>
+                <b className="inline-flex items-center gap-1.5 min-w-0">
+                  <span className="truncate">{title}</span>
+                  {titleBadge}
+                </b>
                 <small className={subtitleOnline ? 'on' : ''}>{subtitle}</small>
               </div>
             </button>
@@ -560,7 +568,15 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                     >
                       {/* Crew-only sender name above first message in other member's group */}
                       {showSenderNames && !isSys && !isMe && isFirstInGroup ? (
-                        <div className="msg-sender-name">{entry.senderName}</div>
+                        <div className="msg-sender-name inline-flex items-center gap-1.5">
+                          <span>{entry.senderName}</span>
+                          <UserTierBadge
+                            plusBadgeId={entry.senderPlusBadge}
+                            proBadgeDesign={entry.senderProBadge}
+                            size="sm"
+                            listMode
+                          />
+                        </div>
                       ) : null}
 
                       {/* 28px avatar beside last bubble in other member's group */}

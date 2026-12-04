@@ -1,15 +1,29 @@
 import React, { useEffect, useRef } from 'react';
 import {
   getPlusBadgeById,
-  resolvePlusBadgeId,
+  resolveSafePlusBadgeId,
 } from '@/lib/plusBadgeDesigns';
+import { ProBadge } from '@/components/ui/ProBadge';
+import { normalizeProBadgeDesign } from '@/lib/proBadgeDesigns';
 
 export type PlusBadgeSize = 'lg' | 'md' | 'sm' | 'icon';
 
 export interface PlusBadgeProps {
-  /** Canonical 1..50 PLUS badge ID (or legacy/string value resolvable to 1..50). Renders nothing if null/invalid. */
+  /** Canonical 1..50 PLUS badge ID (or legacy/string value resolvable to 1..50). */
   id?: number | string | null;
   size?: PlusBadgeSize;
+  /**
+   * Optional entitlement gate. When explicitly `false`, renders nothing even if an `id` is passed.
+   * Defaults to `true` for callers that pass an already-entitled resolved badge ID.
+   */
+  entitled?: boolean;
+  /** Optional visibility gate (`plus_badge_visible`). When `false`, renders nothing. Defaults to `true`. */
+  visible?: boolean;
+  /**
+   * When true and `entitled && visible`, an unknown or missing `id` safely falls back to the
+   * canonical default badge (`#01 Comet Orbit`) instead of rendering nothing or a random style.
+   */
+  fallbackToDefault?: boolean;
   /** Whether animation is allowed on this badge. Defaults to true. */
   animated?: boolean;
   /**
@@ -89,6 +103,9 @@ function getSharedPlusBadgeObserver(): IntersectionObserver | null {
 export const PlusBadge: React.FC<PlusBadgeProps> = React.memo(function PlusBadge({
   id,
   size = 'md',
+  entitled = true,
+  visible = true,
+  fallbackToDefault = false,
   animated = true,
   listMode,
   priority = false,
@@ -97,7 +114,11 @@ export const PlusBadge: React.FC<PlusBadgeProps> = React.memo(function PlusBadge
   onClick,
 }) {
   const ref = useRef<HTMLSpanElement | null>(null);
-  const resolvedId = resolvePlusBadgeId(id);
+  const resolvedId = resolveSafePlusBadgeId(id, {
+    entitled,
+    visible,
+    fallbackToDefault,
+  });
   const badge = getPlusBadgeById(resolvedId);
 
   const shouldObserve =
@@ -166,9 +187,64 @@ export const PlusBadge: React.FC<PlusBadgeProps> = React.memo(function PlusBadge
       className={`plus-badge dark-surface-preserve pb ${badge.animClass} ${sizeClass} ${initialPausedClass} ${className}`.trim()}
     >
       <i aria-hidden="true">{badge.icon}</i>
-      {size === 'icon' ? '+' : 'PLUS'}
+      {size === 'icon' ? '+' : badge.label}
     </span>
   );
+});
+
+export interface UserTierBadgeProps {
+  plusBadgeId?: number | string | null;
+  proBadgeDesign?: string | null;
+  size?: PlusBadgeSize;
+  animated?: boolean;
+  listMode?: boolean;
+  priority?: boolean;
+  className?: string;
+}
+
+/**
+ * Shared inline user badge renderer: prefers active Plus badge over Pro/Captain badge,
+ * rendering nothing when the user has neither entitlement.
+ */
+export const UserTierBadge: React.FC<UserTierBadgeProps> = React.memo(function UserTierBadge({
+  plusBadgeId,
+  proBadgeDesign,
+  size = 'sm',
+  animated = true,
+  listMode = true,
+  priority = false,
+  className = '',
+}) {
+  const safePlus = resolveSafePlusBadgeId(plusBadgeId, {
+    entitled: true,
+    visible: true,
+    fallbackToDefault: false,
+  });
+  if (safePlus !== null) {
+    return (
+      <PlusBadge
+        id={safePlus}
+        size={size}
+        animated={animated}
+        listMode={listMode}
+        priority={priority}
+        className={className}
+      />
+    );
+  }
+  if (proBadgeDesign && !String(proBadgeDesign).trim().toLowerCase().startsWith('plus:')) {
+    return (
+      <ProBadge
+        design={normalizeProBadgeDesign(proBadgeDesign)}
+        size={size}
+        animated={animated}
+        listMode={listMode}
+        priority={priority}
+        className={className}
+      />
+    );
+  }
+  return null;
 });
 
 export default PlusBadge;

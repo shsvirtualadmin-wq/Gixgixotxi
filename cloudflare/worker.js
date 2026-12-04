@@ -3958,6 +3958,7 @@ export default {
 
         if (method === 'GET') {
           let row = null;
+          let legacyRow = null;
           if (env.DB) {
             try {
               row = await env.DB.prepare(
@@ -3968,20 +3969,47 @@ export default {
             } catch {
               row = null;
             }
+            if (!row || row.plus_badge_design === null || row.plus_badge_design === undefined) {
+              try {
+                legacyRow = await env.DB.prepare(
+                  'SELECT design, visible, updated_at FROM user_pro_badge WHERE user_id = ?1 LIMIT 1'
+                )
+                  .bind(authUser.uid)
+                  .first();
+              } catch {
+                legacyRow = null;
+              }
+            }
           }
-          const rawDesign = row && row.plus_badge_design !== undefined ? row.plus_badge_design : null;
+          const rawDesign =
+            row && row.plus_badge_design !== undefined && row.plus_badge_design !== null
+              ? row.plus_badge_design
+              : legacyRow && typeof legacyRow.design === 'string' && legacyRow.design.toLowerCase().startsWith('plus:')
+              ? Number(legacyRow.design.slice(5).trim())
+              : null;
           const parsedDesign = parsePlusDesign(rawDesign);
-          const plusBadgeDesign = parsedDesign.ok ? parsedDesign.value : null;
-          const plusBadgeVisible = row ? Number(row.plus_badge_visible) !== 0 : true;
-          const updatedAt = row && Number(row.updated_at) > 0 ? Number(row.updated_at) : 0;
+          const plusBadgeVisible = row
+            ? Number(row.plus_badge_visible) !== 0
+            : legacyRow && legacyRow.visible !== undefined
+            ? Number(legacyRow.visible) !== 0
+            : true;
+          const storedDesign = parsedDesign.ok ? parsedDesign.value : null;
+          const effectiveDesign = isPlus && plusBadgeVisible ? storedDesign ?? 1 : null;
+          const updatedAt =
+            row && Number(row.updated_at) > 0
+              ? Number(row.updated_at)
+              : legacyRow && Number(legacyRow.updated_at) > 0
+              ? Number(legacyRow.updated_at)
+              : 0;
 
           return jsonResponse(request, env, {
             ok: true,
             isPlus,
             activePlus: isPlus,
-            plus_badge_design: plusBadgeDesign,
+            plus_badge_id: effectiveDesign,
+            plus_badge_design: storedDesign ?? (isPlus ? 1 : null),
             plus_badge_visible: plusBadgeVisible,
-            plusBadge: isPlus && plusBadgeVisible && plusBadgeDesign !== null ? plusBadgeDesign : null,
+            plusBadge: effectiveDesign,
             updatedAt,
           });
         }
@@ -4008,7 +4036,9 @@ export default {
         }
 
         const designRaw =
-          'plus_badge_design' in body
+          'plus_badge_id' in body
+            ? body.plus_badge_id
+            : 'plus_badge_design' in body
             ? body.plus_badge_design
             : 'design' in body
             ? body.design
@@ -4063,13 +4093,15 @@ export default {
             .run();
         }
 
+        const effectiveSaved = visibleRaw ? parsedDesign.value ?? 1 : null;
         return jsonResponse(request, env, {
           ok: true,
           isPlus: true,
           activePlus: true,
+          plus_badge_id: effectiveSaved,
           plus_badge_design: parsedDesign.value,
           plus_badge_visible: visibleRaw,
-          plusBadge: visibleRaw && parsedDesign.value !== null ? parsedDesign.value : null,
+          plusBadge: effectiveSaved,
           updatedAt: nowMs,
         });
       }

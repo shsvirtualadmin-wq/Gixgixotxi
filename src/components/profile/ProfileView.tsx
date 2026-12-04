@@ -56,13 +56,14 @@ import { ProfileCardEffect, Nameplate } from '@/components/koban/CosmeticRendere
 import { ProBadge } from '@/components/ui/ProBadge';
 import { PlusBadge } from '@/components/ui/PlusBadge';
 import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { getUserPlanTier } from '@/config/postLimits';
 import { formatPlanLabel, type PlanTier } from '@/lib/planTier';
 import { getCosmeticById, type CosmeticRarity } from '@/data/cosmeticsCatalog';
 import { useWallet } from '@/hooks/useWallet';
 import { normalizeProBadgeDesign, type ProBadgeDesignId } from '@/lib/proBadgeDesigns';
-import { resolvePlusBadgeId } from '@/lib/plusBadgeDesigns';
+import { resolvePlusBadgeId, resolveSafePlusBadgeId } from '@/lib/plusBadgeDesigns';
 import {
   PROFILE_STATUS_OPTIONS,
   findRoleOption,
@@ -490,6 +491,22 @@ function buildImmediateOwnSeed(
     followingCount: toSafeCount(ownProfile?.followingCount),
     isBanned: Boolean(ownProfile?.isBanned),
     proBadge: myProBadgeVisible ? myProBadgeDesign : null,
+    plusBadge: resolvePlusBadgeId(
+      (ownProfile as any)?.plusBadge ??
+        (ownProfile as any)?.plus_badge_id ??
+        (ownProfile as any)?.plus_badge_design ??
+        null
+    ),
+    plus_badge_id: resolvePlusBadgeId(
+      (ownProfile as any)?.plus_badge_id ?? (ownProfile as any)?.plus_badge_design ?? null
+    ),
+    plus_badge_design: resolvePlusBadgeId(
+      (ownProfile as any)?.plus_badge_design ?? (ownProfile as any)?.plus_badge_id ?? null
+    ),
+    plus_badge_visible:
+      typeof (ownProfile as any)?.plus_badge_visible === 'boolean'
+        ? (ownProfile as any).plus_badge_visible
+        : true,
     stats: {
       streakDays: Number(ownProfile?.streakDays ?? ownProfile?.streak ?? 0),
       testsCompleted: Number(ownProfile?.testsCompleted ?? 0),
@@ -562,6 +579,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const wallet = useWallet();
   const liveEffectivePlan = useEffectivePlan();
   const { effectivePlusBadgeId: myEffectivePlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: liveOwnProBadge, settings: liveOwnProSettings } = useProBadge();
   const { t, isRtl, formatNumber } = useLanguage();
 
   const uid = targetUid || propData?.uid || currentUser?.uid || '';
@@ -2241,16 +2259,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const activePlusBadgeId: number | null = isTargetPlus
     ? isOwnProfile
       ? myEffectivePlusBadgeId
-      : profile.plus_badge_visible === false
-      ? null
-      : resolvePlusBadgeId(profile.plusBadge ?? profile.plus_badge_design ?? profile.plus_badge_id)
+      : resolveSafePlusBadgeId(
+          profile.plusBadge ?? profile.plus_badge_id ?? profile.plus_badge_design,
+          {
+            entitled: isTargetPlus,
+            visible: profile.plus_badge_visible !== false,
+            fallbackToDefault: true,
+          }
+        )
     : null;
 
   const activeProBadgeDesign: string | null =
     !isTargetPlus && isTargetPro
       ? isOwnProfile
-        ? myProBadgeVisible
-          ? myProBadgeDesign
+        ? liveOwnProSettings.visible
+          ? liveOwnProBadge || myProBadgeDesign
           : null
         : profile.proBadge
         ? normalizeProBadgeDesign(profile.proBadge)

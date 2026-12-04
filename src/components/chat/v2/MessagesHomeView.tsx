@@ -15,6 +15,7 @@ import { formatChatPreview } from '@/utils/chatMediaPreview';
 import { getFollowingIds, getUsersByIds } from '@/services/followService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import { ChatIcon } from './ChatIcons';
 import { ChatRoomView } from './ChatRoomView';
 import { ChatErrorBoundary } from './ChatErrorBoundary';
@@ -267,6 +268,8 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
           role: liveProf?.role || details?.role || undefined,
           avatar: liveProf?.equippedAvatar || details?.avatar || null,
           frame: liveProf?.equippedFrame || details?.frame || null,
+          plusBadge: liveProf?.plusBadge ?? null,
+          proBadge: liveProf?.proBadge ?? null,
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
@@ -569,9 +572,17 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                       </span>
 
                       <div className={`msg-row-body${item.unread > 0 ? ' unread' : ''}`}>
-                        <b>
-                          {item.displayName}
-                          {item.muted ? ' 🔇' : ''}
+                        <b className="inline-flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">
+                            {item.displayName}
+                            {item.muted ? ' 🔇' : ''}
+                          </span>
+                          <UserTierBadge
+                            plusBadgeId={item.plusBadge}
+                            proBadgeDesign={item.proBadge}
+                            size="sm"
+                            listMode
+                          />
                         </b>
                         <small>{item.preview}</small>
                       </div>
@@ -644,7 +655,15 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                               style={{ textAlign: 'left', width: '100%' }}
                               onClick={() => openRealProfile(req.fromUid)}
                             >
-                              <b>{name}</b>
+                              <b className="inline-flex items-center gap-1.5 min-w-0">
+                                <span className="truncate">{name}</span>
+                                <UserTierBadge
+                                  plusBadgeId={liveProf?.plusBadge ?? null}
+                                  proBadgeDesign={liveProf?.proBadge ?? null}
+                                  size="sm"
+                                  listMode
+                                />
+                              </b>
                               <small>
                                 {liveProf?.username
                                   ? `@${liveProf.username.replace(/^@/, '')}`
@@ -717,7 +736,15 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                               style={{ textAlign: 'left', width: '100%' }}
                               onClick={() => openRealProfile(req.toUid)}
                             >
-                              <b>{name}</b>
+                              <b className="inline-flex items-center gap-1.5 min-w-0">
+                                <span className="truncate">{name}</span>
+                                <UserTierBadge
+                                  plusBadgeId={liveProf?.plusBadge ?? null}
+                                  proBadgeDesign={liveProf?.proBadge ?? null}
+                                  size="sm"
+                                  listMode
+                                />
+                              </b>
                               <small>
                                 {req.message || 'Chat request sent'}
                               </small>

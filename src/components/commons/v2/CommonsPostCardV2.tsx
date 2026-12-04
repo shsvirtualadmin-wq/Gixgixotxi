@@ -27,6 +27,10 @@ import {
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
 import { CommonsMarkdown } from './CommonsMarkdown';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
+import { subscribePublicProfile } from '@/services/publicProfileService';
 
 function isImageAttachment(file: CommonsFileAttachment): boolean {
   return (
@@ -174,6 +178,40 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
     () => extractDisplayFormula(post.description || ''),
     [post.description]
   );
+
+  const { effectivePlusBadgeId: myEffectivePlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: myEffectiveProBadge } = useProBadge();
+  const [liveBadgeOverride, setLiveBadgeOverride] = useState<{
+    plusBadge?: number | null;
+    proBadge?: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setLiveBadgeOverride(null);
+    if (post.isAnonymous || !post.authorUid) return;
+    return subscribePublicProfile(post.authorUid, (updated) => {
+      setLiveBadgeOverride({
+        plusBadge: updated.plusBadge ?? null,
+        proBadge: updated.proBadge ?? null,
+      });
+    });
+  }, [post.isAnonymous, post.authorUid]);
+
+  const isOwnAuthor = Boolean(!post.isAnonymous && currentUserId && post.authorUid === currentUserId);
+  const resolvedPlusBadgeId = post.isAnonymous
+    ? null
+    : isOwnAuthor
+    ? myEffectivePlusBadgeId
+    : liveBadgeOverride !== null
+    ? liveBadgeOverride.plusBadge ?? null
+    : post.authorPlusBadge ?? post.plusBadge ?? null;
+  const resolvedProBadgeDesign = post.isAnonymous
+    ? null
+    : isOwnAuthor
+    ? myEffectiveProBadge
+    : liveBadgeOverride !== null
+    ? liveBadgeOverride.proBadge ?? null
+    : post.authorProBadge ?? post.proBadge ?? null;
 
   const authorName = post.isAnonymous
     ? post.anonymousAlias || 'Anonymous Student'
@@ -352,7 +390,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
         )}
 
         <div className="cm-pm">
-          <b>
+          <b className="inline-flex items-center gap-1.5 flex-wrap">
             <span
               onClick={(e) => {
                 if (!post.isAnonymous && post.authorUid && onAuthorClick) {
@@ -363,6 +401,14 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
             >
               {authorName}
             </span>
+            {!post.isAnonymous && !isBot && (
+              <UserTierBadge
+                plusBadgeId={resolvedPlusBadgeId}
+                proBadgeDesign={resolvedProBadgeDesign}
+                size="sm"
+                listMode
+              />
+            )}
             {isBot && <span className="cm-bot">Bot</span>}
             {post.isPinned && <span className="cm-bot">Pinned</span>}
           </b>

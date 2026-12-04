@@ -32,6 +32,9 @@ import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
 import { CommonsMarkdown } from './CommonsMarkdown';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import {
   COMMONS_AI_ERROR_MESSAGE,
   requestCommonsAiMentorAnswer,
@@ -228,6 +231,8 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const [resolvedImages, setResolvedImages] = useState<Array<{ url: string; name: string }>>([]);
 
   const { isAdmin, isSuperAdmin } = useAuth();
+  const { effectivePlusBadgeId: myEffectivePlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: myEffectiveProBadge } = useProBadge();
   const showAdminDetails = Boolean(isAdmin || isSuperAdmin);
 
   // AI Mentor answer per postId
@@ -738,8 +743,24 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               <span>Best answer</span>
             </div>
           )}
-          <div className="cm-nm">
+          <div className="cm-nm inline-flex items-center gap-1.5 flex-wrap">
             <b>{cAuthor}</b>
+            {!c.isAnonymous && (
+              <UserTierBadge
+                plusBadgeId={
+                  currentUser?.uid && c.authorUid === currentUser.uid
+                    ? myEffectivePlusBadgeId
+                    : c.authorPlusBadge ?? c.plusBadge ?? null
+                }
+                proBadgeDesign={
+                  currentUser?.uid && c.authorUid === currentUser.uid
+                    ? myEffectiveProBadge
+                    : c.authorProBadge ?? c.proBadge ?? null
+                }
+                size="sm"
+                listMode
+              />
+            )}
             {roleLabel && <span className="cm-rl">{roleLabel}</span>}
             <small>{formatRelativeTimePkt(c, nowMs)}</small>
           </div>
@@ -886,8 +907,24 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               </div>
 
               <div className="cm-pm">
-                <b>
+                <b className="inline-flex items-center gap-1.5 flex-wrap">
                   <span>{authorName}</span>
+                  {!post.isAnonymous && !isBot && (
+                    <UserTierBadge
+                      plusBadgeId={
+                        currentUser?.uid && post.authorUid === currentUser.uid
+                          ? myEffectivePlusBadgeId
+                          : post.authorPlusBadge ?? post.plusBadge ?? null
+                      }
+                      proBadgeDesign={
+                        currentUser?.uid && post.authorUid === currentUser.uid
+                          ? myEffectiveProBadge
+                          : post.authorProBadge ?? post.proBadge ?? null
+                      }
+                      size="sm"
+                      priority
+                    />
+                  )}
                   {isBot && <span className="cm-bot">Bot</span>}
                 </b>
                 <small>{metaLine}</small>

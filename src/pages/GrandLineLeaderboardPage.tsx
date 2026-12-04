@@ -4,8 +4,7 @@ import { Trophy, ArrowRight, Sparkles, AlertTriangle, RefreshCw } from 'lucide-r
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import { RoleBadge } from '@/components/ui/RoleBadge';
 import {
   computeScorePercentage,
@@ -17,10 +16,13 @@ import {
 import {
   getPublicProfiles,
   getCachedPublicProfile,
+  subscribePublicProfile,
   type PublicUserProfileSummary,
 } from '@/services/publicProfileService';
 import { isAdminAccount } from '@/constants/superAdmin';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
 import { buildEntitySlug } from '@/utils/privacy';
 import { getDisplayName } from '@/utils/displayName';
 import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
@@ -49,6 +51,8 @@ function getRankBadgeClass(rank: number): string {
 
 export const GrandLineLeaderboardPage: React.FC = () => {
   const { user } = useAuth();
+  const { effectivePlusBadgeId: ownPlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: ownProBadge } = useProBadge();
   const initialCache = readSwrCache<CachedLeaderboardSnapshot>(LEADERBOARD_SWR_KEY)?.data || null;
 
   const [scorers, setScorers] = useState<GlobalTopScorerEntry[]>(
@@ -140,6 +144,26 @@ export const GrandLineLeaderboardPage: React.FC = () => {
       void loadLeaderboardData(false);
     }
   }, [loadLeaderboardData]);
+
+  // Live-sync profile & badge changes saved in Settings without requiring a hard refresh
+  const trackedUidKey = scorers
+    .map((e) => (e.studentUid || '').trim())
+    .filter(Boolean)
+    .sort()
+    .join(',');
+
+  useEffect(() => {
+    if (!trackedUidKey) return;
+    const uids = Array.from(new Set(trackedUidKey.split(',').filter(Boolean)));
+    const unsubs = uids.map((uid) =>
+      subscribePublicProfile(uid, (updated) => {
+        setProfilesByUid((prev) => ({ ...prev, [uid]: updated }));
+      })
+    );
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [trackedUidKey]);
 
   return (
     <div data-student-page="arena" className="min-h-full bg-[var(--bg)] text-[var(--text)] pt-2 sm:pt-3 pb-12 px-3 sm:px-6 overflow-x-clip">
@@ -269,13 +293,18 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                   liveProfile?.role === 'superadmin' ||
                   liveProfile?.role === 'admin' ||
                   isAdminAccount(uid);
-                const proBadgeDesign = liveProfile?.proBadge || (entry as any).proBadge || null;
-                const plusBadgeId =
-                  typeof liveProfile?.plusBadge === 'number'
-                    ? liveProfile.plusBadge
-                    : typeof (entry as any).plusBadge === 'number'
-                    ? (entry as any).plusBadge
-                    : null;
+                const plusBadgeId = isCurrentUser
+                  ? ownPlusBadgeId
+                  : typeof liveProfile?.plusBadge === 'number'
+                  ? liveProfile.plusBadge
+                  : typeof (entry as any).plusBadge === 'number'
+                  ? (entry as any).plusBadge
+                  : null;
+                const proBadgeDesign = isCurrentUser
+                  ? ownPlusBadgeId === null
+                    ? ownProBadge
+                    : null
+                  : liveProfile?.proBadge || (entry as any).proBadge || null;
                 const displayPercentage = computeScorePercentage(
                   entry.score,
                   entry.totalQuestions,
@@ -316,15 +345,16 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                           <span className="text-[13px] sm:text-sm font-bold text-[var(--text)] truncate min-w-0">
                             {displayName}
                           </span>
-                          {typeof plusBadgeId === 'number' ? (
+                          {(typeof plusBadgeId === 'number' || Boolean(proBadgeDesign)) && (
                             <span className="shrink-0 scale-90 sm:scale-100 origin-left inline-flex items-center">
-                              <PlusBadge id={plusBadgeId} size="sm" listMode />
+                              <UserTierBadge
+                                plusBadgeId={plusBadgeId}
+                                proBadgeDesign={proBadgeDesign}
+                                size="sm"
+                                listMode
+                              />
                             </span>
-                          ) : proBadgeDesign ? (
-                            <span className="shrink-0 scale-90 sm:scale-100 origin-left inline-flex items-center">
-                              <ProBadge design={proBadgeDesign} size="sm" listMode />
-                            </span>
-                          ) : null}
+                          )}
                           <RoleBadge
                             role={liveProfile?.role}
                             customRole={liveProfile?.customRole}

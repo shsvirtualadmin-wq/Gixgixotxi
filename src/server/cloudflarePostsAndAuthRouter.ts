@@ -40,6 +40,10 @@ import {
   normalizeProBadgeDesign,
   type ProBadgeDesignId,
 } from '../lib/proBadgeDesigns';
+import {
+  resolvePlusBadgeId,
+  resolveSafePlusBadgeId,
+} from '../lib/plusBadgeDesigns';
 import { registerFormulaVaultRoutes } from './formulaVaultRouter';
 import { setCachedUserProStatusAndBadge } from '../../functions/api/pro-badge';
 import {
@@ -952,6 +956,7 @@ export interface LiveAuthorResolved {
   customRole: string | null;
   proBadge: string | null;
   plusBadge?: number | null;
+  plus_badge_id?: number | null;
   plus_badge_design?: number | null;
   plus_badge_visible?: boolean;
   isDeleted?: boolean;
@@ -1048,8 +1053,22 @@ export function resolveLiveAuthorsBatchSync(
     const isGuest = Boolean(gRow || uid.startsWith('guest_') || uRow?.account_type === 'guest');
     let liveProBadge: string | null = null;
     let livePlusBadge: number | null = null;
-    const savedPlusDesign = plusBadgeRow ? plusBadgeRow.plus_badge_design : null;
-    const savedPlusVisible = plusBadgeRow ? Number(plusBadgeRow.plus_badge_visible ?? 1) !== 0 : true;
+    const legacyPlusFromPro =
+      !plusBadgeRow &&
+      typeof badgeRow?.design === 'string' &&
+      badgeRow.design.trim().toLowerCase().startsWith('plus:')
+        ? resolvePlusBadgeId(badgeRow.design)
+        : null;
+    const savedPlusDesign =
+      plusBadgeRow !== undefined
+        ? resolvePlusBadgeId(plusBadgeRow.plus_badge_design)
+        : legacyPlusFromPro;
+    const savedPlusVisible =
+      plusBadgeRow !== undefined
+        ? Number(plusBadgeRow.plus_badge_visible ?? 1) !== 0
+        : legacyPlusFromPro !== null && badgeRow
+        ? Number(badgeRow.visible ?? 1) !== 0
+        : true;
     if (!isGuest) {
       const hasActiveLock =
         proLock && proLock.state === 'active' && Number(proLock.expires_at || 0) > nowMs;
@@ -1057,6 +1076,7 @@ export function resolveLiveAuthorsBatchSync(
         uid,
         email: uRow?.email || rRow?.email || null,
         role: liveRole || 'student',
+        captainStatus: (uRow as any)?.captain_status ?? (uRow as any)?.captainStatus ?? null,
         isSuperAdmin: liveRole === 'superadmin',
         isGuest: false,
         plan: hasActiveLock ? (proLock.planTier || 'pro') : (uRow as any)?.plan ?? null,
@@ -1069,18 +1089,24 @@ export function resolveLiveAuthorsBatchSync(
       const isActivePro = unified.state === 'active' || Boolean(unified.isPro);
       const isActivePlus = unified.state === 'active' && Boolean(unified.isPlus);
 
-      // PRO badge reads strictly from user_pro_badge (independent of PLUS)
+      // PRO badge reads strictly from user_pro_badge (excluding legacy plus:* entries)
       const isProVisible = badgeRow ? Number(badgeRow.visible ?? 1) !== 0 : true;
       if (isActivePro && !isActivePlus && isProVisible) {
-        liveProBadge = badgeRow
-          ? normalizeProBadgeDesign(badgeRow.design)
+        const rawProDesign =
+          badgeRow && !String(badgeRow.design || '').trim().toLowerCase().startsWith('plus:')
+            ? badgeRow.design
+            : null;
+        liveProBadge = rawProDesign
+          ? normalizeProBadgeDesign(rawProDesign)
           : DEFAULT_PRO_BADGE_DESIGN;
       }
 
-      // PLUS badge reads strictly from user_plus_badge (never from user_pro_badge)
-      if (isActivePlus && savedPlusVisible && savedPlusDesign !== null) {
-        livePlusBadge = savedPlusDesign;
-      }
+      // PLUS badge resolves safely with canonical default (#01) for entitled visible Plus users
+      livePlusBadge = resolveSafePlusBadgeId(savedPlusDesign, {
+        entitled: isActivePlus,
+        visible: savedPlusVisible,
+        fallbackToDefault: true,
+      });
     }
 
     if (
@@ -1103,7 +1129,8 @@ export function resolveLiveAuthorsBatchSync(
         customRole: liveCustomRole,
         proBadge: liveProBadge,
         plusBadge: livePlusBadge,
-        plus_badge_design: savedPlusDesign,
+        plus_badge_id: livePlusBadge ?? savedPlusDesign,
+        plus_badge_design: livePlusBadge ?? savedPlusDesign,
         plus_badge_visible: savedPlusVisible,
       });
     }
@@ -4286,11 +4313,24 @@ ${postSitemaps}
         const item = s.item;
         const badgeRow = d1BadgeTable.get(item.uid);
         const plusBadgeRow = d1PlusBadgeTable.get(item.uid);
-        const savedDesign = badgeRow
-          ? normalizeProBadgeDesign(badgeRow.design)
+        const rawProDesign =
+          badgeRow && !String(badgeRow.design || '').trim().toLowerCase().startsWith('plus:')
+            ? badgeRow.design
+            : null;
+        const savedDesign = rawProDesign
+          ? normalizeProBadgeDesign(rawProDesign)
           : DEFAULT_PRO_BADGE_DESIGN;
         const isVisible = badgeRow ? Number(badgeRow.visible ?? 1) !== 0 : true;
-        const savedPlusDesign = plusBadgeRow ? plusBadgeRow.plus_badge_design : null;
+        const legacyPlusDesign =
+          !plusBadgeRow &&
+          typeof badgeRow?.design === 'string' &&
+          badgeRow.design.trim().toLowerCase().startsWith('plus:')
+            ? resolvePlusBadgeId(badgeRow.design)
+            : null;
+        const savedPlusDesign =
+          plusBadgeRow !== undefined
+            ? resolvePlusBadgeId(plusBadgeRow.plus_badge_design)
+            : legacyPlusDesign;
         const isPlusVisible = plusBadgeRow ? Number(plusBadgeRow.plus_badge_visible ?? 1) !== 0 : true;
         const unified = resolveUnifiedPlanStatus({
           uid: item.uid,
@@ -4308,14 +4348,19 @@ ${postSitemaps}
         const isPlus = unified.state === 'active' && Boolean(unified.isPlus);
         const activePro = unified.state === 'active' && Boolean(unified.isPro) && !isPlus;
         const resolvedProBadge = activePro && isVisible ? savedDesign : null;
-        const resolvedPlusBadge = isPlus && isPlusVisible ? savedPlusDesign : null;
+        const resolvedPlusBadge = resolveSafePlusBadgeId(savedPlusDesign, {
+          entitled: isPlus,
+          visible: isPlusVisible,
+          fallbackToDefault: true,
+        });
         return {
           ...item,
           proBadge: resolvedProBadge,
-          proBadgeDesign: activePro ? savedDesign : badgeRow ? savedDesign : null,
+          proBadgeDesign: activePro ? savedDesign : rawProDesign ? savedDesign : null,
           proBadgeVisible: isVisible,
           plusBadge: resolvedPlusBadge,
-          plus_badge_design: savedPlusDesign,
+          plus_badge_id: resolvedPlusBadge ?? savedPlusDesign,
+          plus_badge_design: resolvedPlusBadge ?? savedPlusDesign,
           plus_badge_visible: isPlusVisible,
         };
       });

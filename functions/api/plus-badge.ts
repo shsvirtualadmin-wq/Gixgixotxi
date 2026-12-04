@@ -9,9 +9,11 @@ import {
   type VerifiedFirebaseToken,
 } from '../_utils/firestoreRestAdmin';
 import {
+  DEFAULT_PLUS_BADGE_ID,
   DEFAULT_PLUS_BADGE_SETTINGS,
   isValidPlusBadgeId,
   resolvePlusBadgeId,
+  resolveSafePlusBadgeId,
   validatePlusBadgePayload,
 } from '../../src/lib/plusBadgeDesigns';
 import { resolveUnifiedPlanStatus } from '../../src/config/plans';
@@ -149,7 +151,8 @@ export async function checkUserActivePlusServer(
   },
   env?: RewardsEnv,
   nowMs = Date.now(),
-  bearerToken?: string | null
+  bearerToken?: string | null,
+  db?: RewardsD1Database
 ): Promise<{
   isActivePlus: boolean;
   planTier: PlanTier;
@@ -232,37 +235,65 @@ export async function checkUserActivePlusServer(
     // Non-fatal
   }
 
+  let d1UserRow: Record<string, any> | null = null;
+  if (!fsDoc && db) {
+    try {
+      d1UserRow = await db
+        .prepare('SELECT * FROM user_usernames WHERE uid = ?1 LIMIT 1')
+        .bind(uid)
+        .first<Record<string, any>>();
+    } catch {
+      d1UserRow = null;
+    }
+  }
+
   const isSuperAdmin = Boolean(user.isSuperAdmin === true);
 
   const unified = resolveUnifiedPlanStatus({
     uid,
-    email: user.email || fsDoc?.email || null,
-    role: fsDoc?.role || user.role || (isSuperAdmin ? 'superadmin' : user.isAdminOrAbove ? 'admin' : 'student'),
+    email: user.email || fsDoc?.email || d1UserRow?.email || null,
+    role:
+      fsDoc?.role ||
+      d1UserRow?.role ||
+      user.role ||
+      (isSuperAdmin ? 'superadmin' : user.isAdminOrAbove ? 'admin' : 'student'),
     isSuperAdmin,
     isGuest: false,
-    plan: fsDoc?.plan ?? user.plan ?? null,
-    planTier: fsDoc?.planTier ?? null,
-    isPremium: fsDoc?.isPremium ?? (user.plan === 'pro' || user.plan === 'plus' ? true : null),
-    isPro: fsDoc?.isPro ?? null,
-    isPlus: fsDoc?.isPlus ?? (user.plan === 'plus' ? true : null),
-    proPlanId: fsDoc?.proPlanId ?? null,
-    plusPlanId: fsDoc?.plusPlanId ?? null,
-    planStartedAt: fsDoc?.planStartedAt,
-    updatedAt: fsDoc?.updatedAt,
-    planExpiresAt: fsDoc?.planExpiresAt,
-    premiumExpiresAt: fsDoc?.premiumExpiresAt,
-    proUntil: fsDoc?.proUntil,
-    plusUntil: fsDoc?.plusUntil,
+    plan: fsDoc?.plan ?? d1UserRow?.plan ?? user.plan ?? null,
+    planTier: fsDoc?.planTier ?? d1UserRow?.plan_tier ?? null,
+    isPremium:
+      fsDoc?.isPremium ??
+      (d1UserRow?.is_premium != null ? Boolean(d1UserRow.is_premium) : null) ??
+      (user.plan === 'pro' || user.plan === 'plus' ? true : null),
+    isPro: fsDoc?.isPro ?? (d1UserRow?.is_pro != null ? Boolean(d1UserRow.is_pro) : null),
+    isPlus:
+      fsDoc?.isPlus ??
+      (d1UserRow?.is_plus != null ? Boolean(d1UserRow.is_plus) : null) ??
+      (user.plan === 'plus' ? true : null),
+    proPlanId: fsDoc?.proPlanId ?? d1UserRow?.pro_plan_id ?? null,
+    plusPlanId: fsDoc?.plusPlanId ?? d1UserRow?.plus_plan_id ?? null,
+    planStartedAt: fsDoc?.planStartedAt ?? d1UserRow?.plan_started_at,
+    updatedAt: fsDoc?.updatedAt ?? d1UserRow?.updated_at,
+    planExpiresAt: fsDoc?.planExpiresAt ?? d1UserRow?.plan_expires_at,
+    premiumExpiresAt: fsDoc?.premiumExpiresAt ?? d1UserRow?.premium_expires_at,
+    proUntil: fsDoc?.proUntil ?? d1UserRow?.pro_until,
+    plusUntil: fsDoc?.plusUntil ?? d1UserRow?.plus_until,
     nowMs,
   });
 
   let firestoreDesign: number | null | undefined = undefined;
-  if (fsDoc && Object.prototype.hasOwnProperty.call(fsDoc, 'plus_badge_design')) {
-    firestoreDesign =
-      fsDoc.plus_badge_design === null ? null : resolvePlusBadgeId(fsDoc.plus_badge_design);
-  } else if (fsDoc && Object.prototype.hasOwnProperty.call(fsDoc, 'plus_badge_id')) {
+  if (fsDoc && Object.prototype.hasOwnProperty.call(fsDoc, 'plus_badge_id')) {
     firestoreDesign =
       fsDoc.plus_badge_id === null ? null : resolvePlusBadgeId(fsDoc.plus_badge_id);
+  } else if (fsDoc && Object.prototype.hasOwnProperty.call(fsDoc, 'plus_badge_design')) {
+    firestoreDesign =
+      fsDoc.plus_badge_design === null ? null : resolvePlusBadgeId(fsDoc.plus_badge_design);
+  } else if (
+    fsDoc &&
+    typeof fsDoc.proBadgeDesign === 'string' &&
+    fsDoc.proBadgeDesign.trim().toLowerCase().startsWith('plus:')
+  ) {
+    firestoreDesign = resolvePlusBadgeId(fsDoc.proBadgeDesign);
   }
 
   const firestoreVisible: boolean | undefined =
@@ -320,7 +351,7 @@ export async function resolvePlusBadgesBatch(
   }
 
   const placeholders = missingUids.map((_, i) => `?${i + 1}`).join(', ');
-  const [badgeRowsRes, unameRowsRes, roleRowsRes] = await Promise.all([
+  const [badgeRowsRes, legacyProBadgeRowsRes, unameRowsRes, roleRowsRes] = await Promise.all([
     targetDb
       .prepare(
         `SELECT user_id, plus_badge_design, plus_badge_visible, updated_at FROM user_plus_badge WHERE user_id IN (${placeholders})`
@@ -335,8 +366,13 @@ export async function resolvePlusBadgesBatch(
       .catch(() => ({ results: [] })),
     targetDb
       .prepare(
-        `SELECT uid, email, role, account_type FROM user_usernames WHERE uid IN (${placeholders})`
+        `SELECT user_id, design, visible FROM user_pro_badge WHERE user_id IN (${placeholders})`
       )
+      .bind(...missingUids)
+      .all<{ user_id: string; design: string | null; visible: number }>()
+      .catch(() => ({ results: [] })),
+    targetDb
+      .prepare(`SELECT * FROM user_usernames WHERE uid IN (${placeholders})`)
       .bind(...missingUids)
       .all<any>()
       .catch(() => ({ results: [] })),
@@ -353,13 +389,25 @@ export async function resolvePlusBadgesBatch(
       const parsedDesign =
         r.plus_badge_design === null || r.plus_badge_design === undefined
           ? null
-          : isValidPlusBadgeId(Number(r.plus_badge_design))
-          ? Number(r.plus_badge_design)
-          : null;
+          : resolvePlusBadgeId(r.plus_badge_design);
       badgeByUid.set(String(r.user_id), {
         design: parsedDesign,
         visible: Number(r.plus_badge_visible ?? 1) !== 0,
       });
+    }
+  }
+  // Safe fallback migration: read legacy "plus:<N>" choices stored in user_pro_badge
+  for (const lr of legacyProBadgeRowsRes.results || []) {
+    if (!lr?.user_id || badgeByUid.has(String(lr.user_id))) continue;
+    const rawDesign = String(lr.design || '').trim();
+    if (rawDesign.toLowerCase().startsWith('plus:')) {
+      const migratedId = resolvePlusBadgeId(rawDesign);
+      if (migratedId !== null) {
+        badgeByUid.set(String(lr.user_id), {
+          design: migratedId,
+          visible: Number(lr.visible ?? 1) !== 0,
+        });
+      }
     }
   }
 
@@ -373,7 +421,7 @@ export async function resolvePlusBadgesBatch(
     if (r?.uid && r?.role) roleByUid.set(String(r.uid), String(r.role));
   }
 
-  const ownerEmail = resolveConfiguredOwnerEmail(env as any);
+  const ownerEmail = resolveConfiguredOwnerEmail(_env as any);
 
   for (const uid of missingUids) {
     const uRow = unameByUid.get(uid);
@@ -389,6 +437,7 @@ export async function resolvePlusBadgesBatch(
       uid,
       email,
       role,
+      captainStatus: uRow?.captain_status ?? uRow?.captainStatus ?? null,
       isSuperAdmin,
       isGuest,
       plan: uRow?.plan ?? null,
@@ -404,14 +453,18 @@ export async function resolvePlusBadgesBatch(
 
     const activePlus = Boolean(unified.isPlus) && unified.state === 'active';
     const pref = badgeByUid.get(uid);
-    const design = pref ? pref.design : null;
+    const design = pref ? pref.design : DEFAULT_PLUS_BADGE_ID;
     const visible = pref ? pref.visible : DEFAULT_PLUS_BADGE_SETTINGS.plus_badge_visible;
-    const resolvedBadge: number | null = activePlus && visible ? design : null;
+    const resolvedBadge: number | null = resolveSafePlusBadgeId(design, {
+      entitled: activePlus,
+      visible,
+      fallbackToDefault: true,
+    });
 
     resolvedPlusBadgeCache.set(uid, {
       plusBadge: resolvedBadge,
       activePlus,
-      plus_badge_design: design,
+      plus_badge_design: resolvedBadge ?? design,
       plus_badge_visible: visible,
       expiresAt: nowMs + PLUS_BADGE_CACHE_TTL_MS,
     });
@@ -443,10 +496,10 @@ export function setCachedUserPlusBadge(
         ? null
         : isValidPlusBadgeId(opts.plus_badge_design)
         ? opts.plus_badge_design
-        : null
+        : DEFAULT_PLUS_BADGE_ID
       : d1Row !== undefined
       ? d1Row.plus_badge_design
-      : existing?.plus_badge_design ?? null;
+      : existing?.plus_badge_design ?? DEFAULT_PLUS_BADGE_ID;
 
   const visible: boolean =
     opts.plus_badge_visible !== undefined
@@ -455,7 +508,11 @@ export function setCachedUserPlusBadge(
       ? Number(d1Row.plus_badge_visible ?? 1) !== 0
       : existing?.plus_badge_visible ?? true;
 
-  const plusBadge: number | null = opts.activePlus && visible ? design : null;
+  const plusBadge: number | null = resolveSafePlusBadgeId(design, {
+    entitled: opts.activePlus,
+    visible,
+    fallbackToDefault: true,
+  });
 
   resolvedPlusBadgeCache.set(cleanUid, {
     plusBadge,
@@ -522,13 +579,14 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
           firestoreDesign: undefined as number | null | undefined,
           firestoreVisible: undefined as boolean | undefined,
         }
-      : await checkUserActivePlusServer(currentUser, env, nowMs, authHeader);
+      : await checkUserActivePlusServer(currentUser, env, nowMs, authHeader, db);
 
   if (method === 'GET') {
     if (isGuest) {
       return jsonResponse(
         {
           ok: true,
+          plus_badge_id: null,
           plus_badge_design: null,
           plus_badge_visible: true,
           activePlus: false,
@@ -557,10 +615,8 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
       if (row) {
         const design =
           row.plus_badge_design === null || row.plus_badge_design === undefined
-            ? null
-            : isValidPlusBadgeId(Number(row.plus_badge_design))
-            ? Number(row.plus_badge_design)
-            : null;
+            ? DEFAULT_PLUS_BADGE_ID
+            : resolvePlusBadgeId(row.plus_badge_design) ?? DEFAULT_PLUS_BADGE_ID;
         const visible = Number(row.plus_badge_visible ?? 1) !== 0;
         const plusBadge = setCachedUserPlusBadge(userId, {
           activePlus: plusCheck.isActivePlus,
@@ -571,6 +627,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
         return jsonResponse(
           {
             ok: true,
+            plus_badge_id: design,
             plus_badge_design: design,
             plus_badge_visible: visible,
             activePlus: plusCheck.isActivePlus,
@@ -582,13 +639,58 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
           request
         );
       }
+
+      // Check legacy user_pro_badge for a "plus:<N>" choice and preserve it without losing user's selection
+      const legacyRow = await db
+        .prepare('SELECT design, visible, updated_at FROM user_pro_badge WHERE user_id = ?1 LIMIT 1')
+        .bind(userId)
+        .first<{ design: string | null; visible: number; updated_at: number }>()
+        .catch(() => null);
+      if (legacyRow && typeof legacyRow.design === 'string' && legacyRow.design.trim().toLowerCase().startsWith('plus:')) {
+        const migratedDesign = resolvePlusBadgeId(legacyRow.design) ?? DEFAULT_PLUS_BADGE_ID;
+        const migratedVisible = Number(legacyRow.visible ?? 1) !== 0;
+        const migratedAt = Number(legacyRow.updated_at || nowMs);
+        // Persist migrated choice into canonical user_plus_badge table
+        await db
+          .prepare(
+            `INSERT INTO user_plus_badge (user_id, plus_badge_design, plus_badge_visible, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(user_id) DO NOTHING`
+          )
+          .bind(userId, migratedDesign, migratedVisible ? 1 : 0, migratedAt)
+          .run()
+          .catch(() => {});
+        const plusBadge = setCachedUserPlusBadge(userId, {
+          activePlus: plusCheck.isActivePlus,
+          plus_badge_design: migratedDesign,
+          plus_badge_visible: migratedVisible,
+          nowMs,
+        });
+        return jsonResponse(
+          {
+            ok: true,
+            plus_badge_id: migratedDesign,
+            plus_badge_design: migratedDesign,
+            plus_badge_visible: migratedVisible,
+            activePlus: plusCheck.isActivePlus,
+            planTier: plusCheck.planTier,
+            plusBadge,
+            migratedFromLegacy: true,
+            updatedAt: migratedAt,
+          },
+          200,
+          request
+        );
+      }
     } catch {
       // Table may not exist yet on D1; fall back cleanly
     }
 
     const fallbackDesign =
-      plusCheck.firestoreDesign !== undefined
+      plusCheck.firestoreDesign !== undefined && plusCheck.firestoreDesign !== null
         ? plusCheck.firestoreDesign
+        : plusCheck.isActivePlus
+        ? DEFAULT_PLUS_BADGE_ID
         : null;
     const fallbackVisible =
       plusCheck.firestoreVisible !== undefined ? plusCheck.firestoreVisible : true;
@@ -603,6 +705,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
     return jsonResponse(
       {
         ok: true,
+        plus_badge_id: fallbackDesign,
         plus_badge_design: fallbackDesign,
         plus_badge_visible: fallbackVisible,
         activePlus: plusCheck.isActivePlus,
@@ -714,15 +817,18 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
 
   const effectivePlusBadge = setCachedUserPlusBadge(userId, {
     activePlus: plusCheck.isActivePlus,
-    plus_badge_design,
+    plus_badge_design: plus_badge_design ?? DEFAULT_PLUS_BADGE_ID,
     plus_badge_visible,
     nowMs,
   });
 
+  const canonicalSavedId = plus_badge_design ?? DEFAULT_PLUS_BADGE_ID;
+
   return jsonResponse(
     {
       ok: true,
-      plus_badge_design,
+      plus_badge_id: canonicalSavedId,
+      plus_badge_design: canonicalSavedId,
       plus_badge_visible,
       activePlus: plusCheck.isActivePlus,
       planTier: plusCheck.planTier,

@@ -22,6 +22,7 @@ import {
   UnifiedChatRoom,
   type UnifiedChatMessage,
 } from '@/components/chat/v2/UnifiedChatRoom';
+import { useChatUserProfiles, type ChatUserSeed } from '@/hooks/useChatUserProfiles';
 import { CrewPresetAvatar } from './CrewAvatar';
 import { GifStudioSheet } from './GifStudioSheet';
 
@@ -208,6 +209,19 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
       .map((s) => (s.displayName || 'Member').split(' ')[0] || 'Member');
   }, [readStateList, currentUid, nowTick]);
 
+  const senderSeeds = useMemo<ChatUserSeed[]>(() => {
+    const map = new Map<string, ChatUserSeed>();
+    for (const m of rawMessages) {
+      if (!m.senderId || m.senderId === currentUid || map.has(m.senderId)) continue;
+      map.set(m.senderId, {
+        uid: m.senderId,
+        displayName: m.senderName || 'Student',
+      });
+    }
+    return Array.from(map.values());
+  }, [rawMessages, currentUid]);
+  const senderProfiles = useChatUserProfiles(senderSeeds);
+
   // Map CrewChatMessage -> UnifiedChatMessage
   const unifiedMessages: UnifiedChatMessage[] = useMemo(() => {
     return rawMessages.map((m) => {
@@ -216,6 +230,7 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
         ? m.reactions[currentUid] || Object.values(m.reactions)[0] || null
         : null;
       const reaction = localReactions[m.id] ?? reactionFromDoc;
+      const senderProf = !isMe ? senderProfiles[m.senderId] : undefined;
 
       return {
         id: m.id,
@@ -241,6 +256,8 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
             }
           : null,
         reaction,
+        senderPlusBadge: senderProf?.plusBadge ?? null,
+        senderProBadge: senderProf?.proBadge ?? null,
         senderAvatarNode: !isMe ? (
           <CrewPresetAvatar
             seed={m.senderId}
@@ -251,7 +268,7 @@ export const CrewGroupChatModal: React.FC<CrewGroupChatModalProps> = ({
         ) : undefined,
       };
     });
-  }, [rawMessages, currentUid, maxOtherReadAtMs, localReactions]);
+  }, [rawMessages, currentUid, maxOtherReadAtMs, localReactions, senderProfiles]);
 
   const handleLoadOlder = useCallback(async () => {
     if (!oldestCursor || loadingOlder || !crew?.id) return;

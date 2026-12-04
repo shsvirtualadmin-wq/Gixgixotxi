@@ -4,6 +4,8 @@ export interface PlusBadgeDesignMeta {
   /** 1-based canonical PLUS badge ID (1..50). */
   id: number;
   number: number;
+  /** Rendered pill label ("PLUS"). */
+  label: string;
   name: string;
   tagline: string;
   /** Exact inline CSS string from plus-badges.html */
@@ -450,6 +452,7 @@ export const PLUS_BADGE_DESIGNS: readonly PlusBadgeDesignMeta[] = RAW_PLUS_BADGE
     return {
       id,
       number: id,
+      label: 'PLUS',
       name,
       tagline,
       cssText,
@@ -569,6 +572,33 @@ export function resolvePlusBadgeId(raw: unknown): number | null {
   return null;
 }
 
+export interface ResolveSafePlusBadgeOptions {
+  /** Whether the user currently holds an active Plus entitlement. Defaults to true when omitted. */
+  entitled?: boolean;
+  /** Whether the user enabled badge visibility (`plus_badge_visible !== false`). Defaults to true. */
+  visible?: boolean;
+  /** When true (default), missing/unknown IDs fall back safely to `DEFAULT_PLUS_BADGE_ID` (1). */
+  fallbackToDefault?: boolean;
+}
+
+/**
+ * Resolves a stored/raw badge value into a guaranteed safe canonical ID (1..50) or `null`.
+ * - Non-entitled or hidden users ALWAYS resolve to `null` (no badge rendered).
+ * - Entitled & visible users with a valid/migrated ID get that exact ID.
+ * - Entitled & visible users with a missing or unknown ID safely fall back to `DEFAULT_PLUS_BADGE_ID` (1)
+ *   when `fallbackToDefault` is true (default).
+ */
+export function resolveSafePlusBadgeId(
+  raw: unknown,
+  options: ResolveSafePlusBadgeOptions = {}
+): number | null {
+  const { entitled = true, visible = true, fallbackToDefault = true } = options;
+  if (!entitled || visible === false) return null;
+  const resolved = resolvePlusBadgeId(raw);
+  if (resolved !== null) return resolved;
+  return fallbackToDefault ? DEFAULT_PLUS_BADGE_ID : null;
+}
+
 export interface PlusBadgeSettings {
   /** Selected PLUS badge design ID (integer 1..50, or null when unequipped) */
   plus_badge_design: number | null;
@@ -577,14 +607,14 @@ export interface PlusBadgeSettings {
 }
 
 export const DEFAULT_PLUS_BADGE_SETTINGS: PlusBadgeSettings = {
-  plus_badge_design: null,
+  plus_badge_design: DEFAULT_PLUS_BADGE_ID,
   plus_badge_visible: true,
 };
 
 /**
  * Strictly validates a PUT /api/plus-badge payload.
- * Requires:
- * - `plus_badge_design` (or `design`): integer 1..50 (or `#01`..`#50` / numeric string `"1"`..`"50"`), or `null` to unequip
+ * Accepts:
+ * - `plus_badge_id`, `plus_badge_design`, or `design`: integer 1..50 (or `#01`..`#50`, `plus:27`, legacy name), or `null`
  * - `plus_badge_visible` (or `visible`): strictly boolean (`true` or `false`)
  */
 export function validatePlusBadgePayload(raw: unknown): {
@@ -610,19 +640,19 @@ export function validatePlusBadgePayload(raw: unknown): {
 
   const hasDesignKey = Object.prototype.hasOwnProperty.call(obj, 'plus_badge_design');
   const hasAliasDesignKey = Object.prototype.hasOwnProperty.call(obj, 'design');
-  const hasLegacyIdKey = Object.prototype.hasOwnProperty.call(obj, 'plus_badge_id');
-  if (!hasDesignKey && !hasAliasDesignKey && !hasLegacyIdKey) {
+  const hasCanonicalIdKey = Object.prototype.hasOwnProperty.call(obj, 'plus_badge_id');
+  if (!hasDesignKey && !hasAliasDesignKey && !hasCanonicalIdKey) {
     return {
       valid: false,
       error: 'Field "plus_badge_design" is required (integer 1 to 50, or null).',
     };
   }
 
-  const rawDesign = hasDesignKey
+  const rawDesign = hasCanonicalIdKey
+    ? obj.plus_badge_id
+    : hasDesignKey
     ? obj.plus_badge_design
-    : hasAliasDesignKey
-    ? obj.design
-    : obj.plus_badge_id;
+    : obj.design;
 
   let parsedDesign: number | null = null;
   if (rawDesign === null) {
@@ -637,21 +667,14 @@ export function validatePlusBadgePayload(raw: unknown): {
     parsedDesign = rawDesign;
   } else if (typeof rawDesign === 'string') {
     const trimmed = rawDesign.trim();
-    const numericCandidate = trimmed.startsWith('#') ? trimmed.slice(1) : trimmed;
-    if (!/^\d{1,2}$/.test(numericCandidate)) {
+    const resolved = resolvePlusBadgeId(trimmed);
+    if (resolved === null) {
       return {
         valid: false,
         error: `Invalid PLUS badge design "${trimmed}". Must be one of the 50 PLUS designs (#01 to #50).`,
       };
     }
-    const parsed = Number.parseInt(numericCandidate, 10);
-    if (!isValidPlusBadgeId(parsed)) {
-      return {
-        valid: false,
-        error: `Invalid PLUS badge design "${trimmed}". Must be between 1 and 50 (#01 to #50).`,
-      };
-    }
-    parsedDesign = parsed;
+    parsedDesign = resolved;
   } else {
     return {
       valid: false,

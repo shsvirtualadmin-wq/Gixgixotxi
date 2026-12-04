@@ -4,7 +4,8 @@ import { auth, db } from '@/lib/firebase';
 import { getStoredGuestSessionToken } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { broadcastPublicProfileUpdate } from '@/services/publicProfileService';
+import { broadcastPublicProfileUpdate, invalidatePublicProfileCache } from '@/services/publicProfileService';
+import { invalidateSwrCache } from '@/lib/swrCache';
 import {
   DEFAULT_PRO_BADGE_DESIGN,
   DEFAULT_PRO_BADGE_SETTINGS,
@@ -308,6 +309,11 @@ export function ProBadgeProvider({ children }: { children: React.ReactNode }) {
         const nextEffective: ProBadgeDesignId | null = savedSettings.visible
           ? savedSettings.design
           : null;
+
+        invalidatePublicProfileCache(uid);
+        invalidateSwrCache('commons');
+        invalidateSwrCache('leaderboard');
+        invalidateSwrCache('profile');
 
         broadcastPublicProfileUpdate(uid, {
           proBadge: nextEffective,

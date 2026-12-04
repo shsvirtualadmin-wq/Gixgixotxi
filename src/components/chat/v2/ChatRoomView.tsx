@@ -31,6 +31,7 @@ import type { CrewGifPayload } from '@/services/boardlyCrewService';
 import { saveUserStickerRecord, type ChatMessageMedia } from '@/services/userStickersService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { ChatIcon } from './ChatIcons';
 import { ChatInfoView } from './ChatInfoView';
@@ -1211,7 +1212,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
             getNameInitial(displayName)
           )}
         </span>
-        <b>{displayName}</b>
+        <b className="inline-flex items-center justify-center gap-1.5 flex-wrap">
+          <span>{displayName}</span>
+          <UserTierBadge
+            plusBadgeId={resolvedPartner?.plusBadge ?? null}
+            proBadgeDesign={resolvedPartner?.proBadge ?? null}
+            size="sm"
+            priority
+          />
+        </b>
         <div className="msg-intro-sub">{introSubtitle}</div>
         <div className="msg-ia">
           <button type="button" onClick={openRealProfile}>
@@ -1428,6 +1437,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       entered={entered}
       ariaLabel={`Chat with ${displayName}`}
       title={`${displayName}${muted ? ' 🔇' : ''}`}
+      titleBadge={
+        <UserTierBadge
+          plusBadgeId={resolvedPartner?.plusBadge ?? null}
+          proBadgeDesign={resolvedPartner?.proBadge ?? null}
+          size="sm"
+          priority
+        />
+      }
       subtitle={headerSubtitle}
       headerAvatar={headerAvatar}
       headerActions={headerActions}

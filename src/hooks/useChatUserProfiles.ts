@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import {
   getCachedPublicProfile,
   getPublicProfiles,
+  subscribePublicProfile,
   type PublicProfile,
 } from '@/services/publicProfileService';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
@@ -128,6 +129,20 @@ export function useChatUserProfiles(seeds: ChatUserSeed[]): Record<string, Resol
       cancelled = true;
     };
   }, [uidKey, seeds]);
+
+  // Subscribe to live profile/badge broadcasts so badge changes in Settings update Messages immediately
+  useEffect(() => {
+    if (!uidKey) return;
+    const uniqueUids = uidKey.split(',').filter(Boolean);
+    const unsubs = uniqueUids.map((uid) =>
+      subscribePublicProfile(uid, (updated) => {
+        setProfilesByUid((prev) => ({ ...prev, [uid]: updated }));
+      })
+    );
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [uidKey]);
 
   return useMemo(() => {
     const resolved: Record<string, ResolvedChatUser> = {};

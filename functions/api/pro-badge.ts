@@ -248,9 +248,7 @@ export async function resolveProBadgesBatch(
       .all<{ user_id: string; design: string; visible: number; updated_at: number }>()
       .catch(() => ({ results: [] })),
     targetDb
-      .prepare(
-        `SELECT uid, email, role, account_type FROM user_usernames WHERE uid IN (${placeholders})`
-      )
+      .prepare(`SELECT * FROM user_usernames WHERE uid IN (${placeholders})`)
       .bind(...missingUids)
       .all<any>()
       .catch(() => ({ results: [] })),
@@ -264,8 +262,11 @@ export async function resolveProBadgesBatch(
   const badgeByUid = new Map<string, { design: ProBadgeDesignId; visible: boolean }>();
   for (const r of badgeRowsRes.results || []) {
     if (r?.user_id) {
+      const rawDesign = String(r.design || '').trim();
+      // Never interpret legacy "plus:<N>" entries as Pro badge designs
+      if (rawDesign.toLowerCase().startsWith('plus:')) continue;
       badgeByUid.set(String(r.user_id), {
-        design: normalizeProBadgeDesign(r.design),
+        design: normalizeProBadgeDesign(rawDesign),
         visible: Number(r.visible ?? 1) !== 0,
       });
     }
@@ -291,6 +292,7 @@ export async function resolveProBadgesBatch(
       uid,
       email,
       role,
+      captainStatus: uRow?.captain_status ?? uRow?.captainStatus ?? null,
       isGuest,
       plan: uRow?.plan ?? null,
       planTier: uRow?.plan_tier ?? uRow?.planTier ?? null,
@@ -303,7 +305,8 @@ export async function resolveProBadgesBatch(
       nowMs,
     });
 
-    const isActivePro = unified.state === 'active' || Boolean(unified.isPaid || unified.isPro);
+    const isActivePlus = Boolean(unified.isPlus) && unified.state === 'active';
+    const isActivePro = !isActivePlus && (unified.state === 'active' || Boolean(unified.isPaid || unified.isPro));
     const pref = badgeByUid.get(uid);
     const visible = pref ? pref.visible : DEFAULT_PRO_BADGE_SETTINGS.visible;
     const proDesign = pref ? pref.design : DEFAULT_PRO_BADGE_DESIGN;

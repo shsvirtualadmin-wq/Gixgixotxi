@@ -420,9 +420,9 @@ test('8. Firestore security rules: config/plans before wildcard & protected Plus
   }
 });
 
-test('9. PLUS badge: no default #01 fallback, Superadmin saves without subscription row, toggle off hides, non-Plus blocked', async () => {
-  // Default settings must NOT fall back to design #01
-  assert.equal(DEFAULT_PLUS_BADGE_SETTINGS.plus_badge_design, null);
+test('9. PLUS badge: valid default #01 for entitled Plus users, Superadmin saves without subscription row, toggle off hides, non-Plus blocked', async () => {
+  // Default settings use valid canonical default #01 (Comet Orbit) for entitled Plus users
+  assert.equal(DEFAULT_PLUS_BADGE_SETTINGS.plus_badge_design, 1);
   assert.equal(DEFAULT_PLUS_BADGE_SETTINGS.plus_badge_visible, true);
 
   const superUid = `test_superadmin_plus_${Date.now()}`;
@@ -472,7 +472,7 @@ test('9. PLUS badge: no default #01 fallback, Superadmin saves without subscript
   });
 
   try {
-    // 1. Superadmin with no saved design and no subscription row -> GET returns null (NO default #01)
+    // 1. Superadmin with no saved design and no subscription row -> GET safely falls back to valid default #01
     const getInitial = await handlePlusBadgeRequest({
       request: new Request('http://localhost/api/plus-badge', {
         method: 'GET',
@@ -488,8 +488,9 @@ test('9. PLUS badge: no default #01 fallback, Superadmin saves without subscript
     assert.equal(initialJson.ok, true);
     assert.equal(initialJson.activePlus, true);
     assert.equal(initialJson.planTier, 'plus');
-    assert.equal(initialJson.plus_badge_design, null);
-    assert.equal(initialJson.plusBadge, null);
+    assert.equal(initialJson.plus_badge_id, 1);
+    assert.equal(initialJson.plus_badge_design, 1);
+    assert.equal(initialJson.plusBadge, 1);
 
     // 2. Superadmin picks design #12 and saves -> succeeds (200) without PLUS_REQUIRED error
     const putSave = await handlePlusBadgeRequest({

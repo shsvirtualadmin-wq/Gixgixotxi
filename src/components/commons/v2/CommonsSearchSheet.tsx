@@ -14,6 +14,7 @@ import {
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText } from './CommonsMathText';
 import { CommonsPostCardV2 } from './CommonsPostCardV2';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import {
   buildBoardlyAiChatUrl,
   COMMONS_AI_ERROR_MESSAGE,
@@ -365,12 +366,23 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   // Combine people from searchPeople + authors in local posts
   const matchedPeople = useMemo(() => {
     const tokens = tokenizeQuery(submittedQuery);
-    const byName = new Map<string, { uid?: string; name: string; subtitle?: string }>();
+    const byName = new Map<
+      string,
+      {
+        uid?: string;
+        name: string;
+        subtitle?: string;
+        plusBadge?: number | null;
+        proBadge?: string | null;
+      }
+    >();
     for (const person of peopleResults) {
       byName.set(person.uid, {
         uid: person.uid,
         name: person.displayName || person.username || 'Student',
         subtitle: person.targetUniversity || (person.username ? `@${person.username}` : undefined),
+        plusBadge: person.plusBadge ?? null,
+        proBadge: person.proBadge ?? null,
       });
     }
     if (tokens.length > 0) {
@@ -384,6 +396,8 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
               uid: p.authorUid || undefined,
               name: p.authorName,
               subtitle: p.subject || undefined,
+              plusBadge: p.authorPlusBadge ?? p.plusBadge ?? null,
+              proBadge: p.authorProBadge ?? p.proBadge ?? null,
             });
           }
         }
@@ -917,8 +931,14 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
                         {person.name[0]?.toUpperCase() || 'S'}
                       </span>
                       <span className="cm-sr-t">
-                        <b>
+                        <b className="inline-flex items-center gap-1.5 flex-wrap">
                           <CommonsMathText text={person.name} highlightTerms={highlightTokens} />
+                          <UserTierBadge
+                            plusBadgeId={person.plusBadge}
+                            proBadgeDesign={person.proBadge}
+                            size="sm"
+                            listMode
+                          />
                         </b>
                         {person.subtitle && (
                           <small style={{ display: 'block', color: 'var(--cm-mut)' }}>

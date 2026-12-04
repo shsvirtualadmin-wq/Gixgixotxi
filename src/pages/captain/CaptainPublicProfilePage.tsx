@@ -4,12 +4,16 @@ import { Award, Trophy, BookOpen, ArrowRight, CheckCircle2, Eye } from 'lucide-r
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
 import { RoleBadge } from '@/components/ui/RoleBadge';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
+import { getPublicProfile } from '@/services/publicProfileService';
 import {
   getAmbassadorTestsForCreator,
   getMyTestAttempts,
@@ -24,6 +28,8 @@ export const CaptainPublicProfilePage: React.FC = () => {
   const { username = '' } = useParams<{ username: string }>();
   const navigate = useNavigate();
   const { user, profile, isAdmin } = useAuth();
+  const { effectivePlusBadgeId: ownPlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: ownProBadge } = useProBadge();
   const [captainProfile, setCaptainProfile] = useState<Record<string, any> | null>(null);
   const [tests, setTests] = useState<AmbassadorTestDoc[]>([]);
   const [myAttemptsMap, setMyAttemptsMap] = useState<Record<string, AmbassadorTestAttempt>>({});
@@ -65,8 +71,8 @@ export const CaptainPublicProfilePage: React.FC = () => {
           resolvedUid = unameSnap.data().uid;
         }
 
-        const [pubSnap, creatorTests] = await Promise.all([
-          getDoc(doc(db, 'publicProfiles', resolvedUid)).catch(() => null),
+        const [normalizedPub, creatorTests] = await Promise.all([
+          getPublicProfile(resolvedUid).catch(() => null),
           getAmbassadorTestsForCreator(resolvedUid).catch(() => []),
         ]);
 
@@ -74,8 +80,8 @@ export const CaptainPublicProfilePage: React.FC = () => {
         const publishedTests = creatorTests.filter((t) => t.isPublic && t.status !== 'unpublished');
         setTests(publishedTests);
 
-        if (pubSnap && pubSnap.exists()) {
-          setCaptainProfile({ uid: resolvedUid, ...pubSnap.data() });
+        if (normalizedPub) {
+          setCaptainProfile({ uid: resolvedUid, ...normalizedPub });
         } else if (publishedTests.length > 0) {
           setCaptainProfile({
             uid: resolvedUid,
@@ -138,6 +144,22 @@ export const CaptainPublicProfilePage: React.FC = () => {
                 <h1 className="font-dot text-2xl sm:text-3xl font-bold text-white">
                   {displayName}
                 </h1>
+                <UserTierBadge
+                  plusBadgeId={
+                    user?.uid && captainProfile?.uid === user.uid
+                      ? ownPlusBadgeId
+                      : captainProfile?.plusBadge ?? null
+                  }
+                  proBadgeDesign={
+                    user?.uid && captainProfile?.uid === user.uid
+                      ? ownPlusBadgeId === null
+                        ? ownProBadge
+                        : null
+                      : captainProfile?.proBadge ?? null
+                  }
+                  size="md"
+                  priority
+                />
                 <RoleBadge role="captain" size="sm" />
               </div>
               <p className="text-xs sm:text-sm text-white/65">

@@ -12,10 +12,11 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePlusBadge } from '@/contexts/PlusBadgeContext';
+import { useProBadge } from '@/contexts/ProBadgeContext';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
-import { normalizeProBadgeDesign } from '@/lib/proBadgeDesigns';
+import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { resolveSafePlusBadgeId } from '@/lib/plusBadgeDesigns';
 import { auth } from '@/lib/firebase';
 import { resolveCreatedAtMs, formatRelativeTimePkt } from '@/utils/dateFormat';
 import { getDisplayName, getUsernameHandle } from '@/utils/displayName';
@@ -37,6 +38,7 @@ export interface CommonsCommentItem {
   authorAvatar?: string | null;
   authorFrame?: string | null;
   authorProBadge?: string | null;
+  authorPlusBadge?: number | null;
   parentId?: string | null;
   text: string;
   likesCount?: number;
@@ -86,6 +88,10 @@ async function fetchCommonsComments(postId: string): Promise<CommonsCommentItem[
       authorAvatar: c.authorAvatar || c.author_avatar || null,
       authorFrame: c.authorFrame || c.author_frame || null,
       authorProBadge: c.authorProBadge || c.author_pro_badge || null,
+      authorPlusBadge: resolveSafePlusBadgeId(
+        c.authorPlusBadge ?? c.author_plus_badge ?? c.plusBadge ?? c.plus_badge_id ?? null,
+        { entitled: true, visible: true, fallbackToDefault: false }
+      ),
       parentId: c.parentId || c.parent_id || null,
       text: String(c.text || c.content || ''),
       likesCount: Number(c.likesCount ?? c.likes_count ?? 0),
@@ -108,6 +114,7 @@ async function createCommonsComment(
     authorAvatar?: string;
     authorFrame?: string;
     authorProBadge?: string | null;
+    authorPlusBadge?: number | null;
   }
 ): Promise<CommonsCommentItem | null> {
   try {
@@ -126,6 +133,7 @@ async function createCommonsComment(
         authorAvatar: payload.authorAvatar,
         authorFrame: payload.authorFrame,
         authorProBadge: payload.authorProBadge,
+        authorPlusBadge: payload.authorPlusBadge,
       }),
     });
     if (!res.ok) return null;
@@ -140,7 +148,11 @@ async function createCommonsComment(
       authorRole: payload.authorRole || 'student',
       authorAvatar: payload.authorAvatar || null,
       authorFrame: payload.authorFrame || null,
-      authorProBadge: payload.authorProBadge || null,
+      authorProBadge: raw?.authorProBadge ?? payload.authorProBadge ?? null,
+      authorPlusBadge: resolveSafePlusBadgeId(
+        raw?.authorPlusBadge ?? raw?.plusBadge ?? payload.authorPlusBadge ?? null,
+        { entitled: true, visible: true, fallbackToDefault: false }
+      ),
       parentId: payload.parentId || null,
       text: payload.text,
       likesCount: 0,
@@ -325,6 +337,8 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   onCountChange,
 }) => {
   const { user, profile: viewerProfile, isGuest } = useAuth();
+  const { effectivePlusBadgeId: viewerPlusBadgeId } = usePlusBadge();
+  const { effectiveProBadge: viewerProBadge } = useProBadge();
   const { t, formatNumber } = useLanguage();
   const [posts, setPosts] = useState<ProfilePostItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -743,6 +757,8 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
         authorRole: viewerProfile?.role || 'student',
         authorAvatar: viewerProfile?.equippedAvatar || viewerProfile?.avatar || undefined,
         authorFrame: viewerProfile?.equippedFrame || viewerProfile?.frame || undefined,
+        authorPlusBadge: viewerPlusBadgeId ?? null,
+        authorProBadge: viewerPlusBadgeId === null ? viewerProBadge : null,
       });
       if (created) {
         setCommentsByPost((prev) => ({
@@ -1065,29 +1081,28 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                             {t('profile.anonOnlyYouSee')}
                           </span>
                         )}
-                        {(() => {
-                          const resolvedPlusBadge =
-                            typeof post.authorPlusBadge === 'number'
-                              ? post.authorPlusBadge
-                              : authorPlan === 'plus' && typeof authorPlusBadge === 'number'
-                              ? authorPlusBadge
-                              : null;
-                          if (resolvedPlusBadge !== null) {
-                            return <PlusBadge id={resolvedPlusBadge} size="sm" listMode />;
-                          }
-                          const rawBadge =
-                            post.authorProBadge ||
-                            (authorPlan !== 'plus' && isPro ? authorProBadge : null);
-                          if (rawBadge && !String(rawBadge).toLowerCase().startsWith('plus:')) {
-                            return (
-                              <ProBadge
-                                design={normalizeProBadgeDesign(String(rawBadge))}
-                                size="sm"
-                                listMode
-                              />
-                            );
-                          }
-                          return null;
+                        {!isAnonOwnPost && (() => {
+                          const isOwnPostAuthor = Boolean(user?.uid && (post.authorId || targetUid) === user.uid);
+                          const resolvedPlusBadge = isOwnPostAuthor
+                            ? viewerPlusBadgeId
+                            : typeof post.authorPlusBadge === 'number'
+                            ? post.authorPlusBadge
+                            : authorPlan === 'plus' && typeof authorPlusBadge === 'number'
+                            ? authorPlusBadge
+                            : null;
+                          const resolvedProBadge = isOwnPostAuthor
+                            ? viewerPlusBadgeId === null
+                              ? viewerProBadge
+                              : null
+                            : post.authorProBadge || (authorPlan !== 'plus' && isPro ? authorProBadge : null);
+                          return (
+                            <UserTierBadge
+                              plusBadgeId={resolvedPlusBadge}
+                              proBadgeDesign={resolvedProBadge}
+                              size="sm"
+                              listMode
+                            />
+                          );
                         })()}
                       </div>
                       <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)]">
@@ -1234,10 +1249,26 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                               }`}
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                                   <span className="font-semibold text-[var(--text)] truncate">
                                     {cDisplay}
                                   </span>
+                                  <UserTierBadge
+                                    plusBadgeId={
+                                      user?.uid && c.authorId === user.uid
+                                        ? viewerPlusBadgeId
+                                        : c.authorPlusBadge ?? null
+                                    }
+                                    proBadgeDesign={
+                                      user?.uid && c.authorId === user.uid
+                                        ? viewerPlusBadgeId === null
+                                          ? viewerProBadge
+                                          : null
+                                        : c.authorProBadge ?? null
+                                    }
+                                    size="sm"
+                                    listMode
+                                  />
                                   {cHandle && (
                                     <span className="text-[11px] text-[var(--text-muted)] truncate ltr-nums">
                                       {cHandle}
