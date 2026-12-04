@@ -378,7 +378,6 @@ export const UniversityLogoBox = memo(function UniversityLogoBox({
   const cleanUrl = normalizeUniversityLogoUrl(logoUrl);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [isRetrying, setIsRetrying] = useState(false);
-  const [logoLoaded, setLogoLoaded] = useState(() => Boolean(cleanUrl && isUniversityLogoDecoded(cleanUrl)));
   const [permanentlyFailed, setPermanentlyFailed] = useState(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -390,7 +389,6 @@ export const UniversityLogoBox = memo(function UniversityLogoBox({
     }
     setRetryAttempt(0);
     setIsRetrying(false);
-    setLogoLoaded(Boolean(cleanUrl && isUniversityLogoDecoded(cleanUrl)));
     setPermanentlyFailed(false);
     return () => {
       if (retryTimerRef.current) {
@@ -414,10 +412,9 @@ export const UniversityLogoBox = memo(function UniversityLogoBox({
   }, [permanentlyFailed, cleanUrl]);
 
   const scheduleRetry = () => {
-    setLogoLoaded(false);
     if (!cleanUrl || retryTimerRef.current) return;
-    if (retryAttempt < 1) {
-      const delay = UNIVERSITY_LOGO_RETRY_DELAYS_MS[retryAttempt] ?? 600;
+    if (retryAttempt < UNIVERSITY_LOGO_RETRY_DELAYS_MS.length) {
+      const delay = UNIVERSITY_LOGO_RETRY_DELAYS_MS[retryAttempt];
       setIsRetrying(true);
       retryTimerRef.current = setTimeout(() => {
         retryTimerRef.current = null;
@@ -443,12 +440,12 @@ export const UniversityLogoBox = memo(function UniversityLogoBox({
   const activeSrc = cleanUrl ? appendLogoRetryQuery(cleanUrl, retryAttempt) : '';
   const initials = getUniversityInitials(name);
   const sizeSpec = SIZE_CLASSES[size] || SIZE_CLASSES.md;
-  const shouldAttemptLogo = Boolean(activeSrc && !permanentlyFailed);
+  const showLogo = Boolean(activeSrc && !permanentlyFailed);
 
   return (
     <div
       className={`relative ${sizeSpec.box} ${
-        logoLoaded ? sizeSpec.pad : `font-extrabold ${sizeSpec.text}`
+        showLogo ? sizeSpec.pad : `font-extrabold ${sizeSpec.text}`
       } flex items-center justify-center shrink-0 shadow-sm select-none overflow-hidden ${className}`}
       style={{
         backgroundColor: 'var(--accent)',
@@ -458,31 +455,22 @@ export const UniversityLogoBox = memo(function UniversityLogoBox({
       }}
       title={name}
     >
-      {!logoLoaded && (
-        <span className="tracking-tight leading-none truncate px-0.5">{initials}</span>
-      )}
-      {shouldAttemptLogo && (
+      {showLogo ? (
         <img
           ref={imgRef}
           src={activeSrc}
-          alt=""
-          aria-hidden={!logoLoaded}
+          alt={name}
           width={sizeSpec.px}
           height={sizeSpec.px}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
-          onLoad={(e) => {
-            if (e.currentTarget.naturalWidth === 0) {
-              scheduleRetry();
-              return;
-            }
+          onLoad={() => {
             if (retryTimerRef.current) {
               clearTimeout(retryTimerRef.current);
               retryTimerRef.current = null;
             }
             setIsRetrying(false);
             setPermanentlyFailed(false);
-            setLogoLoaded(true);
             loadedLogoUrlCache.add(cleanUrl);
             decodedLogoUrlCache.add(cleanUrl);
             failedLogoUrlCache.delete(cleanUrl);
@@ -490,11 +478,14 @@ export const UniversityLogoBox = memo(function UniversityLogoBox({
           onError={() => {
             scheduleRetry();
           }}
-          className={logoLoaded ? 'w-full h-full object-contain' : 'absolute opacity-0 pointer-events-none w-0 h-0'}
+          className="w-full h-full object-contain"
           style={{
             objectFit: 'contain',
+            visibility: isRetrying ? 'hidden' : 'visible',
           }}
         />
+      ) : (
+        <span className="tracking-tight leading-none truncate px-0.5">{initials}</span>
       )}
     </div>
   );

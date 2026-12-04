@@ -132,33 +132,24 @@ export function useAiCredits() {
 
   const applyServerUpdate = useCallback(
     (patch: {
-      creditsLeft?: number;
+      creditsLeft: number;
       creditsUsed?: number;
       dailyLimit?: number;
       isUnlimited?: boolean;
-      cost?: number;
       resetAt?: string;
       dateKey?: string;
     }) => {
       setStatus((prev) => {
         const nextLimit = patch.dailyLimit ?? prev.dailyLimit;
-        const nextUnlimited = patch.isUnlimited ?? prev.isUnlimited;
-        const nextLeft =
-          typeof patch.creditsLeft === 'number' && Number.isFinite(patch.creditsLeft)
-            ? Math.max(0, patch.creditsLeft)
-            : nextUnlimited
-            ? nextLimit
-            : Math.max(0, prev.creditsLeft - Math.max(1, Number(patch.cost || 1)));
+        const nextLeft = patch.creditsLeft;
         const nextUsed =
-          typeof patch.creditsUsed === 'number' && Number.isFinite(patch.creditsUsed)
-            ? Math.max(0, patch.creditsUsed)
-            : Math.max(0, nextLimit - nextLeft);
+          patch.creditsUsed ?? Math.max(0, nextLimit - nextLeft);
         const next: AiCreditsStatus = {
           ...prev,
           creditsLeft: nextLeft,
           creditsUsed: nextUsed,
           dailyLimit: nextLimit,
-          isUnlimited: nextUnlimited,
+          isUnlimited: patch.isUnlimited ?? prev.isUnlimited,
           resetAt: patch.resetAt ?? prev.resetAt,
           dateKey: patch.dateKey ?? prev.dateKey,
           syncedFromServer: true,

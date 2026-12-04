@@ -161,8 +161,8 @@ function saveLocalD1Mirror(mirror: LocalD1Mirror): void {
     mirror.universities = mirror.universities.map((u) => {
       const normalized = normalizeUniversityRow(u);
       const localCount = counts.get(u.id) || 0;
-      const serverCount = Math.max(0, Number(u.mcq_count || 0));
-      const c = serverCount > 0 ? serverCount : hasLocalMcqs ? localCount : 0;
+      const serverCount = Number(u.mcq_count || 0);
+      const c = hasLocalMcqs ? Math.max(serverCount, localCount) : serverCount;
       return {
         ...normalized,
         mcq_count: c,

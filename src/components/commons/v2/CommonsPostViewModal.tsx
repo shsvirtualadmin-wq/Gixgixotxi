@@ -30,7 +30,6 @@ import {
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
-import { CommonsMarkdown } from './CommonsMarkdown';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   COMMONS_AI_ERROR_MESSAGE,
@@ -931,9 +930,9 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
             )}
 
             {bodyWithoutBox && (
-              <div className="cm-body">
-                <CommonsMarkdown content={bodyWithoutBox} />
-              </div>
+              <p className="cm-body">
+                <CommonsMathText text={bodyWithoutBox} />
+              </p>
             )}
 
             {formulaBox && (

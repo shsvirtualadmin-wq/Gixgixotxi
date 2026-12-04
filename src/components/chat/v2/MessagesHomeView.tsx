@@ -61,7 +61,6 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
     requestsLoading,
     unreadByConversationId,
     refreshRequests,
-    retryConversations,
   } = useUnreadMessagesState();
 
   const requestsError = incomingRequestsError || outgoingRequestsError;
@@ -72,13 +71,6 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [respondingReqId, setRespondingReqId] = useState<string | null>(null);
   const [settingsVersion, setSettingsVersion] = useState(0);
-  const [clockTick, setClockTick] = useState(0);
-
-  // Keep relative last-message timestamps updating live every 30 seconds
-  useEffect(() => {
-    const id = window.setInterval(() => setClockTick((t) => t + 1), 30_000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Active opened conversation
   const [activePartner, setActivePartner] = useState<TargetChatUser | null>(
@@ -223,10 +215,9 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
 
   const resolvedProfiles = useChatUserProfiles(profileSeeds);
 
-  // Enrich conversations with live profiles, per-chat settings, and live timestamps
+  // Enrich conversations with live profiles, per-chat settings, and timestamps
   const enrichedConversations = useMemo(() => {
     void settingsVersion;
-    void clockTick;
     return conversations
       .map((conv) => {
         const partnerUid = conv.participants.find((id) => id !== currentUid) || '';
@@ -270,7 +261,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [conversations, currentUid, resolvedProfiles, settingsVersion, clockTick, unreadByConversationId]);
+  }, [conversations, currentUid, resolvedProfiles, settingsVersion, unreadByConversationId]);
 
   // Live filtered conversations
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -512,10 +503,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                   <button
                     type="button"
                     className="msg-emp-cta"
-                    onClick={() => {
-                      retryConversations();
-                      void refreshRequests();
-                    }}
+                    onClick={() => void refreshRequests()}
                   >
                     Retry
                   </button>

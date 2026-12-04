@@ -253,12 +253,6 @@ export const WallpaperBackground = React.memo(function WallpaperBackground() {
       aria-hidden="true"
       className="fixed inset-0 pointer-events-none select-none overflow-hidden"
       style={{
-        position: 'fixed',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        overflow: 'hidden',
-        pointerEvents: 'none',
         zIndex: -1,
         backgroundColor: isDark ? '#050506' : 'var(--bg)',
         contain: 'strict',

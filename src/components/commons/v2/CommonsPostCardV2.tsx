@@ -26,7 +26,6 @@ import {
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
-import { CommonsMarkdown } from './CommonsMarkdown';
 
 function isImageAttachment(file: CommonsFileAttachment): boolean {
   return (
@@ -181,8 +180,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
   const isBot =
     !post.isAnonymous &&
     (post.authorRole === 'bot' ||
-      String(post.authorCustomRole || '').toLowerCase() === 'bot' ||
-      String(post.authorUid || '').toLowerCase().startsWith('bot_'));
+      String(post.authorCustomRole || '').toLowerCase() === 'bot');
 
   const typeLabel =
     post.type === 'doubt'
@@ -290,6 +288,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       if (err instanceof Error && err.name === 'AbortError') shared = false;
     }
     if (shared) {
+      setSharesCount((c) => c + 1);
       burstParticles(btn, theme, [theme.shareGlyph, theme.shareGlyph, '↗'], 8);
     }
   };
@@ -432,9 +431,9 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       )}
 
       {bodyWithoutBox && (
-        <div className="cm-body clamp">
-          <CommonsMarkdown content={bodyWithoutBox} highlightTerms={highlightTerms} compact />
-        </div>
+        <p className="cm-body clamp">
+          <CommonsMathText text={bodyWithoutBox} highlightTerms={highlightTerms} />
+        </p>
       )}
 
       {/* Formula Highlight Box */}

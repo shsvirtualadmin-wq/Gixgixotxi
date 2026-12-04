@@ -38,13 +38,6 @@ import {
   type StoredAiMessage,
 } from '@/services/aiMentorsService';
 import {
-  formatMentorStyleStatus,
-  isDefaultMentorStyle,
-  loadCustomizePrefsFromFirestore,
-  readLocalCustomizePrefs,
-  type StudentCustomizePrefs,
-} from '@/services/customizePreferencesService';
-import {
   MENTOR_VOICE_PROFILES,
   getSpeechRecognitionCtor,
   loadVoicePrefs,
@@ -133,12 +126,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   );
   const isTemporary = !saveHistoryEnabled || temporaryToggle;
 
-  // Real Customize Mentor Style & Memory preferences (users/{uid}/settings/customize)
-  const [customizePrefs, setCustomizePrefs] = useState<StudentCustomizePrefs>(() =>
-    readLocalCustomizePrefs(uid)
-  );
-  const manualDepthOverrideRef = useRef(false);
-
   // Active mentor & depth
   const [mentorId, setMentorId] = useState<AiMentorId>(() => {
     if (isMentorLockedForPlan(initialMentor, credits.plan, credits.isUnlimited)) {
@@ -146,35 +133,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     }
     return initialMentor;
   });
-  const [depthId, setDepthId] = useState<AiDepthId>(() =>
-    readLocalCustomizePrefs(uid).mentorStyle.depth === 'short' ? 0 : 1
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    const localPrefs = readLocalCustomizePrefs(uid);
-    setCustomizePrefs(localPrefs);
-    if (!manualDepthOverrideRef.current) {
-      setDepthId(localPrefs.mentorStyle.depth === 'short' ? 0 : 1);
-    }
-    if (!uid || isGuest) return;
-    void loadCustomizePrefsFromFirestore(uid).then((remote) => {
-      if (cancelled || !remote) return;
-      setCustomizePrefs(remote);
-      if (!manualDepthOverrideRef.current) {
-        setDepthId(remote.mentorStyle.depth === 'short' ? 0 : 1);
-      }
-    });
-    const onFocus = () => {
-      const latest = readLocalCustomizePrefs(uid);
-      setCustomizePrefs(latest);
-    };
-    window.addEventListener('focus', onFocus);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('focus', onFocus);
-    };
-  }, [uid, isGuest]);
+  const [depthId, setDepthId] = useState<AiDepthId>(1);
 
   // If user's real plan finishes hydrating and unlocks initialMentor, respect it once
   const hydratedInitialMentorRef = useRef(false);
@@ -279,34 +238,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
 
   const activeMentor = getMentorConfig(mentorId);
   const activeDepth = AI_DEPTHS[depthId] || AI_DEPTHS[1];
-  const activeStyleLabel = useMemo(() => {
-    if (!isDefaultMentorStyle(customizePrefs.mentorStyle)) {
-      return formatMentorStyleStatus(customizePrefs.mentorStyle);
-    }
-    return activeDepth.label;
-  }, [customizePrefs.mentorStyle, activeDepth.label]);
-  const activeMemoryTexts = useMemo(() => {
-    if (!customizePrefs.memoryEnabled) return [];
-    const items = customizePrefs.memoryItems
-      .map((m) => m.text.trim())
-      .filter(Boolean);
-    if (customizePrefs.targetTest.primaryTest) {
-      items.push(
-        `Target test: ${customizePrefs.targetTest.primaryTest} (goal ${customizePrefs.targetTest.targetScore}/${customizePrefs.targetTest.maxScore})`
-      );
-    }
-    if (customizePrefs.regionBoard.board) {
-      items.push(`Board: ${customizePrefs.regionBoard.board}`);
-    }
-    return items.slice(0, 8);
-  }, [
-    customizePrefs.memoryEnabled,
-    customizePrefs.memoryItems,
-    customizePrefs.targetTest.primaryTest,
-    customizePrefs.targetTest.targetScore,
-    customizePrefs.targetTest.maxScore,
-    customizePrefs.regionBoard.board,
-  ]);
   const currentThread = threadsByMentor[mentorId] || createEmptyThread();
   const visibleMessages = useMemo(
     () => currentThread.messages.filter((m) => !m.isGreeting),
@@ -583,39 +514,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         depthPlan.maxHistoryMessages
       );
 
-      // Attach real Customize Mentor Style & Memory preferences to the AI request
-      const style = customizePrefs.mentorStyle;
-      const prefDirectives: string[] = [];
-      if (!isDefaultMentorStyle(style)) {
-        prefDirectives.push(`Tone: ${style.tone}`);
-        prefDirectives.push(`Explanation depth: ${style.depth}`);
-        if (style.language !== 'english') {
-          prefDirectives.push(`Language: ${style.language}`);
-        }
-        if (!style.useEmoji) prefDirectives.push('Avoid emojis');
-        if (!style.useHeadersLists) prefDirectives.push('Use plain paragraphs without markdown headers/lists');
-        if (style.customInstructions.trim()) {
-          prefDirectives.push(`Custom instruction: ${style.customInstructions.trim().slice(0, 240)}`);
-        }
-      }
-      if (activeMemoryTexts.length > 0) {
-        prefDirectives.push(`Student memory: ${activeMemoryTexts.join('; ')}`);
-      }
-
-      const enrichedContents =
-        prefDirectives.length > 0 && apiContents.length > 0
-          ? apiContents.map((msg, idx) => {
-              if (idx !== apiContents.length - 1 || msg.role !== 'user') return msg;
-              const prefix = `[Student preferences — ${prefDirectives.join(' | ')}]\n\n`;
-              const nextParts = msg.parts.map((part, pIdx) =>
-                pIdx === 0 && 'text' in part && typeof part.text === 'string'
-                  ? { ...part, text: `${prefix}${part.text}` }
-                  : part
-              );
-              return { ...msg, parts: nextParts };
-            })
-          : apiContents;
-
       setSending(true);
       const controller = new AbortController();
       abortControllerRef.current = controller;
@@ -624,12 +522,10 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         const res = await sendAiMentorMessage({
           mentor: targetMentorId,
           depth: depthId,
-          contents: enrichedContents,
+          contents: apiContents,
           signal: controller.signal,
           stream: params.stream !== false,
           visualEnabled: targetMentorId === AISHA_MENTOR_ID,
-          mentorStyle: style as unknown as Record<string, unknown>,
-          memoryItems: activeMemoryTexts,
         });
 
         applyServerUpdate({
@@ -637,7 +533,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           creditsUsed: res.creditsUsed,
           dailyLimit: res.dailyLimit,
           isUnlimited: res.isUnlimited,
-          cost: res.cost || costCheck,
           resetAt: res.resetAt,
           dateKey: res.dateKey,
         });
@@ -734,8 +629,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       credits.isUnlimited,
       credits.creditsLeft,
       depthId,
-      customizePrefs.mentorStyle,
-      activeMemoryTexts,
       openLockedMentorUpgrade,
       applyServerUpdate,
       persistThread,
@@ -1242,9 +1135,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               <h1 className="bai-d">Let’s noodle</h1>
               <span className="bai-tag">
                 {activeMentor.name} · {activeMentor.role}
-                {customizePrefs.memoryEnabled && activeMemoryTexts.length > 0
-                  ? ` · Memory (${activeMemoryTexts.length})`
-                  : ''}
               </span>
             </div>
           ) : (
@@ -1369,10 +1259,10 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               type="button"
               className="bai-chip"
               onClick={() => setMentorSheetOpen(true)}
-              aria-label="Select mentor and style"
+              aria-label="Select mentor and depth"
             >
               <span>{activeMentor.name}</span>
-              <small>{activeStyleLabel}</small>
+              <small>{activeDepth.label}</small>
               <BaiIcon name="updn" size={14} />
             </button>
 

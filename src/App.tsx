@@ -6,8 +6,6 @@ import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalC
 import { useReferralCapture } from './hooks/useReferral';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { DashboardErrorBoundary } from './components/dashboard/DashboardErrorBoundary';
-import { DashboardShell } from './components/dashboard/DashboardShell';
-import { clearChunkReloadGuard, performCacheBustingReload } from './utils/chunkRecovery';
 
 const LazyDebugPanel = lazy(() =>
   import('./components/debug/DebugPanel')
@@ -16,7 +14,7 @@ const LazyDebugPanel = lazy(() =>
 );
 
 /**
- * Robust chunk import with 2 retries and single guarded cache-busting reload
+ * Robust chunk import with 2 retries and single guarded reload
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function lazyWithRetry<T extends React.ComponentType<any>>(
@@ -31,7 +29,11 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
             if (!mod || (typeof mod === 'object' && !mod.default && Object.keys(mod).length === 0)) {
               throw new Error('Dynamically imported module resolved to empty or undefined');
             }
-            clearChunkReloadGuard();
+            try {
+              sessionStorage.removeItem('boardly_chunk_retry_reloaded');
+            } catch {
+              // ignore
+            }
             if (mod && mod.default) {
               resolve(mod as { default: T });
               return;
@@ -51,10 +53,19 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
           })
           .catch((error) => {
             if (remaining > 0) {
-              setTimeout(() => attempt(remaining - 1), 400);
+              setTimeout(() => attempt(remaining - 1), 500);
             } else {
-              if (performCacheBustingReload(false)) {
-                return;
+              try {
+                const reloadKey = 'boardly_chunk_retry_reloaded';
+                const lastReload = Number(sessionStorage.getItem(reloadKey) || '0');
+                const now = Date.now();
+                if (!lastReload || now - lastReload > 15000) {
+                  sessionStorage.setItem(reloadKey, String(now));
+                  window.location.reload();
+                  return;
+                }
+              } catch {
+                // ignore storage errors
               }
               reject(error);
             }
@@ -76,6 +87,9 @@ const AdminLayout = lazyWithRetry(() =>
 );
 const RoleGuard = lazyWithRetry(() =>
   import('./components/auth/RoleGuard').then((m) => ({ default: m.RoleGuard }))
+);
+const DashboardShell = lazyWithRetry(() =>
+  import('./components/dashboard/DashboardShell').then((m) => ({ default: m.DashboardShell }))
 );
 
 // Public Marketing, Knowledge & Community routes

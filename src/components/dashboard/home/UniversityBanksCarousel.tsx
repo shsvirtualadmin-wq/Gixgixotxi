@@ -3,7 +3,6 @@ import type { D1UniversityRow } from '@/constants/d1Universities';
 import {
   UNIVERSITY_LOGO_RETRY_DELAYS_MS,
   appendLogoRetryQuery,
-  isUniversityLogoDecoded,
   markUniversityLogoCached,
   normalizeUniversityLogoUrl,
 } from '@/components/ui/UniversityLogoBox';
@@ -144,13 +143,11 @@ const UniversityBankCard = memo(function UniversityBankCard({
     () => (cleanLogoUrl && dominantColorCache.get(cleanLogoUrl)) || fallbackColor
   );
   const [retryAttempt, setRetryAttempt] = useState(0);
-  const [logoLoaded, setLogoLoaded] = useState(() => Boolean(cleanLogoUrl && isUniversityLogoDecoded(cleanLogoUrl)));
   const [logoFailed, setLogoFailed] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setRetryAttempt(0);
-    setLogoLoaded(Boolean(cleanLogoUrl && isUniversityLogoDecoded(cleanLogoUrl)));
     setLogoFailed(false);
     setBrandColor((cleanLogoUrl && dominantColorCache.get(cleanLogoUrl)) || fallbackColor);
     if (!cleanLogoUrl) return;
@@ -166,13 +163,12 @@ const UniversityBankCard = memo(function UniversityBankCard({
   }, []);
 
   const handleLogoError = useCallback(() => {
-    setLogoLoaded(false);
     if (!cleanLogoUrl) {
       setLogoFailed(true);
       return;
     }
-    if (retryAttempt < 1) {
-      const delay = UNIVERSITY_LOGO_RETRY_DELAYS_MS[retryAttempt] ?? 600;
+    if (retryAttempt < UNIVERSITY_LOGO_RETRY_DELAYS_MS.length) {
+      const delay = UNIVERSITY_LOGO_RETRY_DELAYS_MS[retryAttempt];
       if (retryTimerRef.current !== null) {
         window.clearTimeout(retryTimerRef.current);
       }
@@ -186,7 +182,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
   }, [cleanLogoUrl, retryAttempt]);
 
   const activeSrc = cleanLogoUrl ? appendLogoRetryQuery(cleanLogoUrl, retryAttempt) : '';
-  const shouldAttemptImg = Boolean(activeSrc && !logoFailed);
+  const showImg = Boolean(activeSrc && !logoFailed);
   const mcqCount = Math.max(0, Number(uni.mcq_count || 0));
 
   return (
@@ -195,34 +191,22 @@ const UniversityBankCard = memo(function UniversityBankCard({
       style={{ '--db-c': brandColor, '--db-i': index } as React.CSSProperties}
     >
       <span className="db-lv">LIVE</span>
-      <span className="db-lg" style={{ position: 'relative' }}>
-        {!logoLoaded && (
-          <b className="db-d" aria-hidden="true">
-            {getTwoLetterInitials(uni.name)}
-          </b>
-        )}
-        {shouldAttemptImg && (
+      <span className="db-lg">
+        {showImg ? (
           <img
             src={activeSrc}
-            alt=""
-            aria-hidden={!logoLoaded}
+            alt={`${uni.name} logo`}
             loading={index < 2 ? 'eager' : 'lazy'}
             decoding="async"
-            style={
-              logoLoaded
-                ? undefined
-                : { position: 'absolute', opacity: 0, pointerEvents: 'none', width: 1, height: 1 }
-            }
-            onLoad={(e) => {
-              if (e.currentTarget.naturalWidth > 0) {
-                markUniversityLogoCached(cleanLogoUrl);
-                setLogoLoaded(true);
-              } else {
-                handleLogoError();
-              }
+            onLoad={() => {
+              markUniversityLogoCached(cleanLogoUrl);
             }}
             onError={handleLogoError}
           />
+        ) : (
+          <b className="db-d" aria-hidden="true">
+            {getTwoLetterInitials(uni.name)}
+          </b>
         )}
       </span>
 

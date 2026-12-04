@@ -143,33 +143,6 @@
               try { localStorage.setItem('boardly_sw_cleanup_v2', '1'); } catch (e) {}
             }).catch(function () {});
           }
-          // Detect stale/404 CSS bundle loads (e.g. cached HTML after a new deploy) and recover cleanly
-          window.addEventListener(
-            'error',
-            function (ev) {
-              try {
-                var target = ev && ev.target;
-                if (
-                  target &&
-                  target.tagName === 'LINK' &&
-                  target.rel === 'stylesheet' &&
-                  typeof target.href === 'string' &&
-                  target.href.indexOf('/assets/') !== -1
-                ) {
-                  var key = 'boardly_chunk_retry_reloaded';
-                  var last = Number(sessionStorage.getItem(key) || '0');
-                  var now = Date.now();
-                  if (!last || now - last > 15000) {
-                    sessionStorage.setItem(key, String(now));
-                    var u = new URL(window.location.href);
-                    u.searchParams.set('_r', String(now));
-                    window.location.replace(u.toString());
-                  }
-                }
-              } catch (e) {}
-            },
-            true
-          );
         } catch (e) {}
       })();
     </script>

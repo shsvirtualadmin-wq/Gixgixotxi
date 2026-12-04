@@ -11,8 +11,6 @@ import { CrewPresetAvatar } from './CrewAvatar';
 interface FindCrewTabProps {
   crews: RankedCrewSummary[];
   loading: boolean;
-  error?: string | null;
-  onRetry?: () => void;
   currentCrewId: string | null;
   currentUserStreak: number;
   isSystemCaptain: boolean;
@@ -28,8 +26,6 @@ interface FindCrewTabProps {
 export const FindCrewTab: React.FC<FindCrewTabProps> = ({
   crews,
   loading,
-  error = null,
-  onRetry,
   currentCrewId,
   currentUserStreak,
   isSystemCaptain,
@@ -187,8 +183,8 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
         </svg>
         <input
           type="search"
-          placeholder="Search by crew name or code"
-          aria-label="Search crews by name or code"
+          placeholder="Search crews"
+          aria-label="Search crews"
           autoComplete="off"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -210,54 +206,13 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
       </div>
 
       {/* 4. Ranked Pakistan Crew Cards */}
-      {loading && crews.length === 0 ? (
+      {loading ? (
         <div className="crw-c">
           <p className="crw-emp">Loading crews across Pakistan...</p>
         </div>
-      ) : error && crews.length === 0 ? (
-        <div className="crw-c">
-          <p className="crw-emp" style={{ paddingBottom: 10 }}>{error}</p>
-          {onRetry ? (
-            <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 6 }}>
-              <button type="button" className="crw-pb" onClick={onRetry}>
-                Retry
-              </button>
-            </div>
-          ) : null}
-        </div>
-      ) : crews.length === 0 ? (
-        <div className="crw-c">
-          <p className="crw-emp" style={{ paddingBottom: 12 }}>
-            No crews yet. Create one.
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'center', paddingBottom: 6 }}>
-            <button type="button" className="crw-pb" onClick={onOpenCreateCrew}>
-              Create a crew
-            </button>
-          </div>
-        </div>
       ) : filtered.length === 0 ? (
         <div className="crw-c">
-          <p className="crw-emp" style={{ paddingBottom: 10 }}>
-            No crews match &ldquo;{search.trim() || trackFilter}&rdquo;.
-          </p>
-          <div style={{ display: 'flex', justifyContent: 'center', gap: 8, paddingBottom: 6 }}>
-            <button
-              type="button"
-              className="crw-sb"
-              onClick={() => {
-                setSearch('');
-                setTrackFilter('All');
-              }}
-            >
-              Clear filters
-            </button>
-            {!currentCrewId ? (
-              <button type="button" className="crw-pb" onClick={onOpenCreateCrew}>
-                Create a crew
-              </button>
-            ) : null}
-          </div>
+          <p className="crw-emp">No crews match. Try another track, or create your own.</p>
         </div>
       ) : (
         <div className="crw-grid-discover" style={{ marginTop: 12 }}>
@@ -298,7 +253,6 @@ export const FindCrewTab: React.FC<FindCrewTabProps> = ({
                     </b>
                     <small>
                       {c.track} · {c.memberCount}/{Math.min(CREW_MAX_PAID_MEMBERS, c.maxMembers)} members
-                      {c.code ? ` · ${c.code}` : ''}
                       {c.joinMode === 'request' ? ' · Request' : ''}
                     </small>
                     <small>

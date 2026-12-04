@@ -1,5 +1,4 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
-import { auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   CONVERSATION_READ_EVENT,
@@ -65,8 +64,6 @@ export interface UnreadMessagesState {
   unreadByConversationId: Record<string, number>;
   /** Manually refresh incoming & outgoing chat requests (used on retry & focus). */
   refreshRequests: () => Promise<void>;
-  /** Re-attach conversations listener after transient/auth error. */
-  retryConversations: () => void;
   /** Mark a conversation and its incoming messages + notifications as read. */
   markConversationNotificationsRead: (
     partnerUid?: string | null,
@@ -98,7 +95,6 @@ interface SharedMessagingHub {
   listeners: Set<() => void>;
   cleanup: () => void;
   refreshRequests: () => Promise<void>;
-  retryConversations: () => void;
 }
 
 const activeHubs = new Map<string, SharedMessagingHub>();
@@ -142,7 +138,6 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
     snapshot,
     listeners,
     refreshRequests: async () => {},
-    retryConversations: () => {},
     cleanup: () => {},
   };
   activeHubs.set(uid, hub);
@@ -179,98 +174,56 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
     activeCrewId = '';
   };
 
-  let cancelled = false;
-  let unsubConvs: (() => void) | null = null;
-  let unsubInReqs: (() => void) | null = null;
-  let unsubOutReqs: (() => void) | null = null;
-
-  const attachConversationSub = () => {
-    if (cancelled) return;
-    if (unsubConvs) {
-      unsubConvs();
-      unsubConvs = null;
+  const unsubConvs = subscribeUserConversations(
+    uid,
+    (convs) => {
+      patchSnapshot({ conversations: convs, conversationsError: null });
+    },
+    (err) => {
+      patchSnapshot({
+        conversationsError:
+          err?.message || 'Could not load conversations. Please try again.',
+      });
     }
-    patchSnapshot({ conversationsError: null });
-    unsubConvs = subscribeUserConversations(
-      uid,
-      (convs) => {
-        if (cancelled) return;
-        patchSnapshot({ conversations: convs, conversationsError: null });
-      },
-      (err) => {
-        if (cancelled) return;
-        console.error('[MessagesHub] Firestore error at path "conversations":', err);
-        patchSnapshot({
-          conversationsError: 'Could not load conversations right now. Tap Retry to try again.',
-        });
-      }
-    );
-  };
+  );
 
-  const attachRequestSubs = () => {
-    if (cancelled) return;
-    if (unsubInReqs) {
-      unsubInReqs();
-      unsubInReqs = null;
+  const unsubInReqs = subscribeIncomingChatRequests(
+    uid,
+    (reqs) => {
+      patchSnapshot({
+        incomingRequests: reqs,
+        incomingRequestsError: null,
+        requestsLoading: false,
+      });
+    },
+    (err) => {
+      patchSnapshot({
+        incomingRequestsError:
+          err?.code === 'permission-denied'
+            ? 'Could not load chat requests (permission denied).'
+            : err?.message || 'Could not load chat requests.',
+        requestsLoading: false,
+      });
     }
-    if (unsubOutReqs) {
-      unsubOutReqs();
-      unsubOutReqs = null;
+  );
+
+  const unsubOutReqs = subscribeOutgoingChatRequests(
+    uid,
+    (reqs) => {
+      patchSnapshot({
+        outgoingRequests: reqs,
+        outgoingRequestsError: null,
+      });
+    },
+    (err) => {
+      patchSnapshot({
+        outgoingRequestsError:
+          err?.code === 'permission-denied'
+            ? 'Could not load sent requests (permission denied).'
+            : err?.message || 'Could not load sent requests.',
+      });
     }
-
-    unsubInReqs = subscribeIncomingChatRequests(
-      uid,
-      (reqs) => {
-        if (cancelled) return;
-        patchSnapshot({
-          incomingRequests: reqs,
-          incomingRequestsError: null,
-          requestsLoading: false,
-        });
-      },
-      (err) => {
-        if (cancelled) return;
-        console.error('[MessagesHub] Firestore error at path "chatRequests" (incoming):', err);
-        patchSnapshot({
-          incomingRequestsError: 'Could not load chat requests right now. Tap Retry to try again.',
-          requestsLoading: false,
-        });
-      }
-    );
-
-    unsubOutReqs = subscribeOutgoingChatRequests(
-      uid,
-      (reqs) => {
-        if (cancelled) return;
-        patchSnapshot({
-          outgoingRequests: reqs,
-          outgoingRequestsError: null,
-        });
-      },
-      (err) => {
-        if (cancelled) return;
-        console.error('[MessagesHub] Firestore error at path "chatRequests" (outgoing):', err);
-        patchSnapshot({
-          outgoingRequestsError: 'Could not load sent requests right now. Tap Retry to try again.',
-        });
-      }
-    );
-  };
-
-  const startLiveSubscriptions = async () => {
-    if (!auth.currentUser && typeof auth.authStateReady === 'function') {
-      try {
-        await auth.authStateReady();
-      } catch {
-        // ignore
-      }
-    }
-    if (cancelled || auth.currentUser?.uid !== uid) return;
-    attachConversationSub();
-    attachRequestSubs();
-  };
-
-  void startLiveSubscriptions();
+  );
 
   const unsubCrew = subscribeUserCrew(
     uid,
@@ -389,14 +342,10 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
   }
 
   hub.refreshRequests = refreshRequests;
-  hub.retryConversations = () => {
-    void startLiveSubscriptions();
-  };
   hub.cleanup = () => {
-    cancelled = true;
-    unsubConvs?.();
-    unsubInReqs?.();
-    unsubOutReqs?.();
+    unsubConvs();
+    unsubInReqs();
+    unsubOutReqs();
     unsubCrew();
     teardownCrewSubs();
     unsubSettings();
@@ -550,14 +499,6 @@ export function useUnreadMessagesState(): UnreadMessagesState {
     [uid]
   );
 
-  const retryConversations = useCallback(() => {
-    if (!uid) return;
-    const hub = activeHubs.get(uid);
-    if (hub) {
-      hub.retryConversations();
-    }
-  }, [uid]);
-
   return {
     totalBadgeCount: summary.totalUnreadMessages,
     unreadChatNotificationsCount: summary.unreadDirectMessagesCount,
@@ -574,7 +515,6 @@ export function useUnreadMessagesState(): UnreadMessagesState {
     unreadBySenderUid: summary.unreadBySenderUid,
     unreadByConversationId: summary.unreadByConversationId,
     refreshRequests,
-    retryConversations,
     markConversationNotificationsRead,
   };
 }

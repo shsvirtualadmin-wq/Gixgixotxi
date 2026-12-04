@@ -21,7 +21,6 @@ import { RoleBadge } from '@/components/ui/RoleBadge';
 import { ProBadge } from '@/components/ui/ProBadge';
 import { PlusBadge } from '@/components/ui/PlusBadge';
 import { MathText } from '@/components/ui/MathText';
-import { CommonsMarkdown } from '@/components/commons/v2/CommonsMarkdown';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { CommonsImageAttachment } from '@/components/commons/CommonsImageAttachment';
 import { CommonsImageViewerModal } from '@/components/commons/CommonsImageViewerModal';
@@ -722,8 +721,8 @@ export const PublicPostDetailPage: React.FC = () => {
 
           {/* Post Body */}
           {post.description && (
-            <div className="boardly-post-content text-sm sm:text-base text-secondary leading-relaxed mb-6 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
-              <CommonsMarkdown content={maskPublicUserText(post.description)} />
+            <div className="boardly-post-content text-sm sm:text-base text-secondary leading-relaxed whitespace-pre-wrap mb-6 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
+              <MathText text={maskPublicUserText(post.description)} block />
             </div>
           )}
 

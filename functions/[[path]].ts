@@ -6,23 +6,6 @@ import {
   isLocalDevOrTestRequest,
 } from './_utils/d1BindingGuard';
 
-async function nextWithNoStoreHtml(next: () => Promise<Response>): Promise<Response> {
-  const res = await next();
-  const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (!ct.includes('text/html')) {
-    return res;
-  }
-  const headers = new Headers(res.headers);
-  headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-  headers.set('Pragma', 'no-cache');
-  headers.set('Expires', '0');
-  return new Response(res.body, {
-    status: res.status,
-    statusText: res.statusText,
-    headers,
-  });
-}
-
 export async function onRequest(context: {
   request: Request;
   env: Env;
@@ -58,7 +41,7 @@ export async function onRequest(context: {
         return res;
       }
     }
-    return nextWithNoStoreHtml(context.next);
+    return context.next();
   }
-  return nextWithNoStoreHtml(context.next);
+  return context.next();
 }
