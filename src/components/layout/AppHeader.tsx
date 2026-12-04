@@ -243,7 +243,14 @@ export const AppHeader: React.FC = () => {
           <UserAvatar
             user={{
               uid: uid || undefined,
-              displayName,
+              displayName:
+                profile?.display_name ||
+                profile?.displayName ||
+                profile?.realName ||
+                profile?.name ||
+                user?.displayName ||
+                profile?.username ||
+                undefined,
               equippedAvatar: resolvedEquippedAvatarId,
               avatarUrl: headerLoadout.photoURL,
               frame: resolvedFrameId,

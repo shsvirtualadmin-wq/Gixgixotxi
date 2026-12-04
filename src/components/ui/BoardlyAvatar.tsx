@@ -220,6 +220,8 @@ export interface BoardlyAvatarProps {
   photoURL?: string | null;
   avatar?: string | null;
   customAvatarUrl?: string | null;
+  customPhotoURL?: string | null;
+  alt?: string;
   frame?: string | null;
   name?: string | null;
   size?: number | 'xs' | 'sm' | 'md' | 'lg' | 'xl';
@@ -271,6 +273,8 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
   photoURL,
   avatar,
   customAvatarUrl,
+  customPhotoURL,
+  alt,
   frame,
   name,
   size: rawSize = 36,
@@ -351,6 +355,7 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
         avatarUrl,
         avatar_url,
         customAvatarUrl,
+        customPhotoURL,
         photoURL,
       ]
     : [
@@ -367,6 +372,7 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
         avatarUrl,
         avatar_url,
         customAvatarUrl,
+        customPhotoURL,
         photoURL,
       ];
 
@@ -460,7 +466,7 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
     innerAvatar = (
       <img
         src={resolved.imageUrl}
-        alt={displayNameForInitial ? `${displayNameForInitial} avatar` : 'User avatar'}
+        alt={alt || (displayNameForInitial ? `${displayNameForInitial} avatar` : 'User avatar')}
         loading="lazy"
         decoding="async"
         onError={() => setImgFailed(true)}
