@@ -30,6 +30,7 @@ import {
   hashPhysicsQuestion,
 } from '../../shared/aishaSceneSchema.js';
 import {
+  looksLikeRawJsonText,
   MENTOR_META,
   MENTOR_REQUIRED_PLAN,
   validateStructuredAiReply,
@@ -1491,9 +1492,11 @@ export async function handleAiMentorsRequest(request, env) {
     latestUserText = getLatestUserTextFromContents(validatedContents);
 
     // Parallel / synchronous cache lookup for Aisha physics scenes (<0.02ms)
+    // Skip cache lookup when user explicitly clicks "Regenerate diagram" (bypassCache: true)
+    const bypassSceneCache = body?.bypassCache === true;
     if (mentorId === AISHA_MENTOR_ID && latestUserText) {
       sceneCacheHash = hashPhysicsQuestion(latestUserText, depthId);
-      cachedSceneEntry = getCachedAishaScene(sceneCacheHash);
+      cachedSceneEntry = bypassSceneCache ? null : getCachedAishaScene(sceneCacheHash);
     }
 
     requestId =
@@ -1917,7 +1920,8 @@ export async function handleAiMentorsRequest(request, env) {
     modelName,
     includeThinkingConfig,
     timeoutMs,
-    overrideThinkingLevel = null
+    overrideThinkingLevel = null,
+    includeResponseSchema = true
   ) => {
     const generationConfig = buildModelGenerationConfig(
       modelName,
@@ -1925,8 +1929,10 @@ export async function handleAiMentorsRequest(request, env) {
         maxOutputTokens: executionPlan.maxOutputTokens,
         thinkingLevel: overrideThinkingLevel || executionPlan.rawThinkingLevel,
         responseMimeType: executionPlan.responseMimeType,
+        responseSchema: executionPlan.responseSchema,
       },
-      includeThinkingConfig
+      includeThinkingConfig,
+      includeResponseSchema
     );
 
     return await callAiUpstream({
@@ -1946,16 +1952,17 @@ export async function handleAiMentorsRequest(request, env) {
     });
   };
 
-  // Single-shot helper used ONLY for Aisha visual schema repair retry (max 1 retry) or warm text fallback
+  // Single-shot helper used ONLY for structured schema repair retry (max 1 retry) or plain-text explanation fallback
   const invokeGeminiSingleShot = async ({
     modelName,
     systemText,
     contentsPayload,
     maxTokens,
     responseMimeType = null,
+    responseSchema = null,
     timeoutMs = 25_000,
   }) => {
-    const upstream = await callAiUpstream({
+    let upstream = await callAiUpstream({
       env,
       model: modelName,
       stream: false,
@@ -1967,11 +1974,41 @@ export async function handleAiMentorsRequest(request, env) {
         contents: contentsPayload,
         generationConfig: buildModelGenerationConfig(
           modelName,
-          { maxOutputTokens: maxTokens, thinkingLevel: 'LOW', responseMimeType },
-          true
+          { maxOutputTokens: maxTokens, thinkingLevel: 'LOW', responseMimeType, responseSchema },
+          true,
+          Boolean(responseSchema)
         ),
       },
     });
+    if (
+      !upstream.ok &&
+      upstream.status === 400 &&
+      upstream.stage === 'bad_request' &&
+      !upstream.locationBlocked &&
+      responseSchema
+    ) {
+      console.warn(
+        `[AI Structured] Single-shot HTTP 400 with responseSchema model=${modelName}; retrying with responseMimeType only requestId=${requestId}`
+      );
+      upstream = await callAiUpstream({
+        env,
+        model: modelName,
+        stream: false,
+        timeoutMs: Math.min(20_000, timeoutMs),
+        requestId: `${requestId}_repair_noschema`,
+        cfColo,
+        geminiPayload: {
+          systemInstruction: { parts: [{ text: systemText }] },
+          contents: contentsPayload,
+          generationConfig: buildModelGenerationConfig(
+            modelName,
+            { maxOutputTokens: maxTokens, thinkingLevel: 'LOW', responseMimeType },
+            true,
+            false
+          ),
+        },
+      });
+    }
     if (!upstream.ok || !upstream.response) return { text: '', inputTokens: 0, outputTokens: 0 };
     const data = await upstream.response.json().catch(() => ({}));
     const parts = data?.candidates?.[0]?.content?.parts || [];
@@ -2037,14 +2074,20 @@ export async function handleAiMentorsRequest(request, env) {
         attempt.status === 400 &&
         attempt.stage === 'bad_request' &&
         !attempt.locationBlocked &&
-        modelSupportsThinkingConfig(candidateModel)
+        (modelSupportsThinkingConfig(candidateModel) || Boolean(executionPlan.responseSchema))
       ) {
         const err400 = attempt.detail || attempt.errorBody || '';
         console.warn(
-          `[AI Mentor Server] HTTP 400 with thinkingConfig requestId=${requestId} model=${candidateModel} retrying without thinkingConfig: ${err400.slice(0, 160)}`
+          `[AI Mentor Server] HTTP 400 with responseSchema/thinkingConfig requestId=${requestId} model=${candidateModel} retrying without schema/thinkingConfig: ${err400.slice(0, 160)}`
         );
         lastErrorBody = attempt.errorBody || err400;
-        attempt = await invokeGeminiStream(candidateModel, false, Math.min(18_000, attemptTimeoutMs));
+        attempt = await invokeGeminiStream(
+          candidateModel,
+          false,
+          Math.min(18_000, attemptTimeoutMs),
+          null,
+          false
+        );
       }
 
       const attemptMs = Date.now() - tAttempt;
@@ -2288,6 +2331,7 @@ export async function handleAiMentorsRequest(request, env) {
   const finalizeStructuredMentorResponse = async (rawText, inputTokens, outputTokens) => {
     let totalIn = inputTokens;
     let totalOut = outputTokens;
+    let latestRawText = rawText;
     let check = validateStructuredAiReply(rawText, {
       mentorId,
       latestUserText,
@@ -2295,13 +2339,14 @@ export async function handleAiMentorsRequest(request, env) {
     });
 
     if (!check.valid) {
+      const rawSnippet = sanitizeAiErrorDetail(String(rawText || '').slice(0, 700), env, 700);
       console.warn(
-        `[AI Structured] Invalid on first pass mentor=${mentorId} (${check.error}); retrying ONCE requestId=${requestId}`
+        `[AI Structured] Invalid on first pass mentor=${mentorId} model=${usedModel} requestId=${requestId} error=${check.error} rawLen=${String(rawText || '').length} rawPreview=${rawSnippet}`
       );
       const retryModel = executionPlan.modelCandidates[0] || usedModel;
       const repairPrompt = isAisha
-        ? `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON with type "visual" (or "redirect" if out of scope), including a "diagram" object with "width": 800, "height": 600, a shared "points" dictionary (all coordinates strictly inside x: 70..730, y: 60..540), and "elements" referencing those exact point names with SHORT plain Unicode labels (NO LaTeX in diagram labels), plus "legend", "steps", "answer", and plain-text "spoken".`
-        : `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON matching your mentor schema (or type "redirect" if the request belongs to another mentor), with NO markdown fences, NO raw HTML, and a clean plain-text "spoken" field.`;
+        ? `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON using straight double quotes " (no markdown fences, no curly quotes). Use type "visual" (or "redirect" if out of scope), canonical "subject" ("Physics", "Chemistry", "Biology", "Mathematics", "Computer Science", "Geography", "Economics", or "General"), a compact "diagram" object with "width": 800, "height": 600, "pointList": [{ "name": "...", "x": ..., "y": ... }] (coordinates inside x: 70..730, y: 60..540), and "elements" referencing those exact point names with SHORT plain Unicode labels (NO LaTeX in diagram labels), plus "legend", "steps" (markdown + escaped LaTeX like "\\\\Delta U = Q - W"), "answer", and plain-text "spoken".`
+        : `Your previous output failed validation (${check.error}). Return ONLY valid raw JSON using straight double quotes " matching your mentor schema (or type "redirect" if the request belongs to another mentor), with NO markdown fences, NO raw HTML, and a clean plain-text "spoken" field.`;
 
       const retryRes = await invokeGeminiSingleShot({
         modelName: retryModel,
@@ -2310,18 +2355,32 @@ export async function handleAiMentorsRequest(request, env) {
           ...geminiContents,
           { role: 'user', parts: [{ text: repairPrompt }] },
         ],
-        maxTokens: executionPlan.maxOutputTokens,
+        maxTokens: Math.max(4096, executionPlan.maxOutputTokens),
         responseMimeType: 'application/json',
+        responseSchema: executionPlan.responseSchema,
         timeoutMs: 25_000,
       });
       totalIn += retryRes.inputTokens;
       totalOut += retryRes.outputTokens;
       if (retryRes.text) {
-        check = validateStructuredAiReply(retryRes.text, {
+        latestRawText = retryRes.text;
+        const retryCheck = validateStructuredAiReply(retryRes.text, {
           mentorId,
           latestUserText,
           depthId,
         });
+        if (retryCheck.valid || (retryCheck.svgFailed && retryCheck.payload)) {
+          check = retryCheck;
+        } else {
+          const retrySnippet = sanitizeAiErrorDetail(String(retryRes.text).slice(0, 700), env, 700);
+          console.error(
+            `[AI Structured] Repair retry also failed mentor=${mentorId} model=${retryModel} requestId=${requestId} error=${retryCheck.error} rawLen=${retryRes.text.length} rawPreview=${retrySnippet}`
+          );
+          // Keep first-pass payload if it at least had valid steps/svgFailed
+          if (!check.svgFailed || !check.payload) {
+            check = retryCheck;
+          }
+        }
       }
     }
 
@@ -2385,8 +2444,49 @@ export async function handleAiMentorsRequest(request, env) {
       };
     }
 
-    // Final safety wrap so raw broken JSON / HTML never reaches the browser
-    const fallbackPayload = wrapPlainTextAsStructured(rawText, mentorId);
+    // NEVER let raw JSON reach the user. If the failed output looks like raw JSON and
+    // we could not salvage clean steps, ask the model for a plain-text markdown + KaTeX
+    // explanation (NO JSON) before wrapping into the clean visual fallback card.
+    let fallbackPayload = wrapPlainTextAsStructured(latestRawText, mentorId);
+    if (
+      isAisha &&
+      (fallbackPayload.formatError ||
+        looksLikeRawJsonText(latestRawText) && (!Array.isArray(fallbackPayload.steps) || fallbackPayload.steps.length === 0))
+    ) {
+      const plainModel = executionPlan.modelCandidates[executionPlan.modelCandidates.length - 1] || usedModel;
+      const plainRes = await invokeGeminiSingleShot({
+        modelName: plainModel,
+        systemText:
+          'You are Aisha, a clear Boardly study tutor for Pakistani students. Respond in clean plain Markdown with LaTeX ($...$ / $$...$$) formatted as 4 to 6 numbered step-by-step points followed by a clear key takeaway. NEVER output JSON, code blocks, or HTML.',
+        contentsPayload: [
+          {
+            role: 'user',
+            parts: [{ text: latestUserText || 'Explain this topic step by step.' }],
+          },
+        ],
+        maxTokens: 1536,
+        responseMimeType: null,
+        responseSchema: null,
+        timeoutMs: 18_000,
+      });
+      totalIn += plainRes.inputTokens;
+      totalOut += plainRes.outputTokens;
+      if (plainRes.text && !looksLikeRawJsonText(plainRes.text)) {
+        fallbackPayload = wrapPlainTextAsStructured(plainRes.text, mentorId);
+      }
+    }
+
+    if (isAisha) {
+      recordAishaVisualTelemetry({
+        dateKey,
+        depthKey: executionPlan.depthKey,
+        tokens: totalTokens,
+        costUsd: estCostUsd,
+        cacheHit: false,
+        textFallback: true,
+      });
+    }
+
     const fallbackJson = JSON.stringify(fallbackPayload);
     return {
       isVisualScene: false,

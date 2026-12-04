@@ -632,11 +632,26 @@ export function validateAndCompileDiagram(rawDiagram) {
     y: useScale ? y * uniformScale + offsetY : y,
   });
 
-  // 1. Parse and validate the shared `points` dictionary
-  const rawPoints =
-    rawDiagram.points && typeof rawDiagram.points === 'object' && !Array.isArray(rawDiagram.points)
-      ? rawDiagram.points
-      : {};
+  // 1. Parse and validate the shared `points` dictionary (and schema-friendly `pointList` array)
+  const rawPoints = {};
+  if (rawDiagram.points && typeof rawDiagram.points === 'object' && !Array.isArray(rawDiagram.points)) {
+    Object.assign(rawPoints, rawDiagram.points);
+  }
+  const arraySources = [
+    Array.isArray(rawDiagram.pointList) ? rawDiagram.pointList : [],
+    Array.isArray(rawDiagram.points) ? rawDiagram.points : [],
+  ];
+  for (const list of arraySources) {
+    for (const entry of list) {
+      if (!entry || typeof entry !== 'object') continue;
+      const name = String(entry.name || entry.id || entry.key || '').trim();
+      if (!name) continue;
+      const pt = parsePointTuple(entry.coords ?? entry.pos ?? entry);
+      if (pt) {
+        rawPoints[name] = [pt.x, pt.y];
+      }
+    }
+  }
 
   const resolvedPoints = {};
   let totalPoints = 0;

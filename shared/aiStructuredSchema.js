@@ -635,33 +635,500 @@ export function cleanSpokenText(raw) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// JSON EXTRACTION & VALIDATION FOR ALL 7 STRUCTURED TYPES
+// SUBJECT NORMALIZATION, RAW-JSON DETECTION & ROBUST JSON REPAIR PIPELINE
 // ─────────────────────────────────────────────────────────────────────────────
 
-function tryParseJsonObject(rawText) {
-  if (typeof rawText !== 'string') return null;
-  let cleaned = rawText.trim();
-  if (!cleaned) return null;
-  if (cleaned.startsWith('```')) {
+export const CANONICAL_VISUAL_SUBJECTS = [
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'Mathematics',
+  'Computer Science',
+  'Geography',
+  'Economics',
+  'General',
+];
+
+const SUBJECT_ALIAS_MAP = {
+  phys: 'Physics',
+  physics: 'Physics',
+  thermodynamics: 'Physics',
+  mechanics: 'Physics',
+  optics: 'Physics',
+  electricity: 'Physics',
+  magnetism: 'Physics',
+  electromagnetism: 'Physics',
+  kinematics: 'Physics',
+  dynamics: 'Physics',
+  waves: 'Physics',
+  chem: 'Chemistry',
+  chemistry: 'Chemistry',
+  organic: 'Chemistry',
+  inorganic: 'Chemistry',
+  stoichiometry: 'Chemistry',
+  bio: 'Biology',
+  biology: 'Biology',
+  botany: 'Biology',
+  zoology: 'Biology',
+  genetics: 'Biology',
+  anatomy: 'Biology',
+  math: 'Mathematics',
+  maths: 'Mathematics',
+  mathematics: 'Mathematics',
+  algebra: 'Mathematics',
+  calculus: 'Mathematics',
+  geometry: 'Mathematics',
+  trigonometry: 'Mathematics',
+  statistics: 'Mathematics',
+  cs: 'Computer Science',
+  comp: 'Computer Science',
+  computing: 'Computer Science',
+  'computer science': 'Computer Science',
+  programming: 'Computer Science',
+  algorithms: 'Computer Science',
+  geo: 'Geography',
+  geography: 'Geography',
+  econ: 'Economics',
+  economics: 'Economics',
+  general: 'General',
+  science: 'General',
+};
+
+function levenshteinDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const prev = new Array(n + 1);
+  const curr = new Array(n + 1);
+  for (let j = 0; j <= n; j += 1) prev[j] = j;
+  for (let i = 1; i <= m; i += 1) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= n; j += 1) prev[j] = curr[j];
+  }
+  return prev[n];
+}
+
+/**
+ * Normalizes a visual tutor subject string against canonical subjects,
+ * correcting typos like "Phusics" -> "Physics" or "Chemisty" -> "Chemistry".
+ */
+export function normalizeVisualSubject(rawSubject) {
+  const cleaned = cleanStr(rawSubject, 64);
+  if (!cleaned) return undefined;
+  const lower = cleaned.toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!lower) return undefined;
+  if (SUBJECT_ALIAS_MAP[lower]) return SUBJECT_ALIAS_MAP[lower];
+
+  // Partial word match (e.g. "Physics - Thermodynamics")
+  for (const [alias, canonical] of Object.entries(SUBJECT_ALIAS_MAP)) {
+    if (alias.length >= 4 && lower.includes(alias)) {
+      return canonical;
+    }
+  }
+
+  // Fuzzy match (edit distance <= 2 for words of length >= 5, <= 1 for shorter)
+  let bestMatch = null;
+  let bestDist = Infinity;
+  for (const canonical of CANONICAL_VISUAL_SUBJECTS) {
+    const target = canonical.toLowerCase();
+    const maxDist = target.length >= 6 ? 2 : 1;
+    const d = levenshteinDistance(lower, target);
+    if (d <= maxDist && d < bestDist) {
+      bestDist = d;
+      bestMatch = canonical;
+    }
+  }
+  return bestMatch || cleaned;
+}
+
+/**
+ * Returns true if a single line or short string looks like raw JSON syntax
+ * rather than human-readable study prose.
+ */
+export function isRawJsonArtifactLine(raw) {
+  if (typeof raw !== 'string') return false;
+  const s = raw.trim();
+  if (!s) return false;
+  // Bare JSON punctuation/delimiters
+  if (/^[\[\]{},]+$/.test(s)) return true;
+  // JSON key-value property line e.g. `"type": "visual",` or `"width": 800,`
+  if (/^["“][a-zA-Z0-9_]+["”]\s*:/.test(s)) return true;
+  // Fence markers
+  if (/^```(?:json)?$/i.test(s)) return true;
+  // Embedded structural schema markers
+  if (
+    /["“](?:type|diagram|pointList|points|elements|legend|spoken|diagramFallbackNote)["”]\s*:/.test(s)
+  ) {
+    return true;
+  }
+  // Starts with opening brace/bracket and contains key-value colon
+  if ((s.startsWith('{') || s.startsWith('[')) && /["“][a-zA-Z0-9_]+["”]\s*:/.test(s)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true if a full response string looks like raw JSON (complete or truncated).
+ */
+export function looksLikeRawJsonText(raw) {
+  if (typeof raw !== 'string') return false;
+  const s = raw.trim();
+  if (!s) return false;
+  if (s.startsWith('{') || s.startsWith('[') || /^```(?:json)?\s*[\[{]/i.test(s)) {
+    return true;
+  }
+  if (
+    /["“](?:type|diagram|pointList|elements|spoken)["”]\s*:/.test(s) &&
+    (s.includes('{') || s.includes('['))
+  ) {
+    return true;
+  }
+  const lines = s.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length >= 2) {
+    const jsonLikeCount = lines.filter((l) => isRawJsonArtifactLine(l)).length;
+    if (jsonLikeCount >= 2 || jsonLikeCount / lines.length >= 0.4) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const LATEX_ESCAPE_PREFIX_RE =
+  /^(?:frac|tfrac|dfrac|theta|times|tan|text|textbf|textit|tau|to|beta|begin|bar|binom|rho|right|rightarrow|rightleftharpoons|neq|ne|nu|nabla|not)\b/;
+
+function stripCodeFencesAndOuterProse(rawText) {
+  let cleaned = String(rawText || '').replace(/^\uFEFF/, '').trim();
+  if (!cleaned) return '';
+
+  // Extract fenced ```json ... ``` block anywhere in the output if present
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch && fenceMatch[1] && fenceMatch[1].trim().includes('{')) {
+    cleaned = fenceMatch[1].trim();
+  } else if (cleaned.startsWith('```')) {
     cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   }
-  try {
-    const parsed = JSON.parse(cleaned);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    const firstBrace = cleaned.indexOf('{');
-    const lastBrace = cleaned.lastIndexOf('}');
-    if (firstBrace >= 0 && lastBrace > firstBrace) {
-      try {
-        const sliced = cleaned.slice(firstBrace, lastBrace + 1);
-        const parsed = JSON.parse(sliced);
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
-      } catch {
-        return null;
-      }
-    }
-    return null;
+
+  // Strip leading prose before the first `{`
+  const firstBrace = cleaned.indexOf('{');
+  if (firstBrace > 0) {
+    cleaned = cleaned.slice(firstBrace);
   }
+  // If a closing `}` exists after the first `{`, trim trailing prose after the last `}`
+  const lastBrace = cleaned.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > 0 && lastBrace < cleaned.length - 1) {
+    const trailing = cleaned.slice(lastBrace + 1).trim();
+    // Only strip trailing text if it doesn't look like truncated JSON continuation
+    if (trailing && !/^[,\]\}\s"]/.test(trailing)) {
+      cleaned = cleaned.slice(0, lastBrace + 1);
+    }
+  }
+  return cleaned.trim();
+}
+
+/**
+ * Safely repairs common LLM JSON syntax glitches:
+ * - Curly/smart quotes (“ ” „ ‟ ‘ ’)
+ * - Unescaped LaTeX backslashes (\Delta, \sqrt, \ce, \frac, \theta, \text, etc.)
+ * - Raw unescaped newlines/tabs inside string literals
+ * - Trailing commas before } or ]
+ */
+function repairJsonSyntax(src) {
+  let out = '';
+  let inString = false;
+  let i = 0;
+  const len = src.length;
+
+  const isSmartDoubleQuote = (ch) =>
+    ch === '\u201C' || ch === '\u201D' || ch === '\u201E' || ch === '\u201F';
+  const isSmartSingleQuote = (ch) =>
+    ch === '\u2018' || ch === '\u2019' || ch === '\u201A' || ch === '\u201B';
+
+  const nextNonSpaceChar = (startIdx) => {
+    for (let k = startIdx; k < len; k += 1) {
+      const c = src[k];
+      if (!/\s/.test(c)) return c;
+    }
+    return '';
+  };
+
+  while (i < len) {
+    const ch = src[i];
+
+    if (!inString) {
+      if (ch === '"' || isSmartDoubleQuote(ch)) {
+        inString = true;
+        out += '"';
+        i += 1;
+        continue;
+      }
+      if (isSmartSingleQuote(ch)) {
+        out += "'";
+        i += 1;
+        continue;
+      }
+      // Strip trailing commas before } or ]
+      if (ch === ',') {
+        const nextSig = nextNonSpaceChar(i + 1);
+        if (nextSig === '}' || nextSig === ']') {
+          i += 1;
+          continue;
+        }
+      }
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    // Inside a JSON string literal
+    if (ch === '\\') {
+      if (i + 1 >= len) {
+        out += '\\\\';
+        i += 1;
+        continue;
+      }
+      const next = src[i + 1];
+      if (next === '\\' || next === '"' || next === '/') {
+        out += '\\' + next;
+        i += 2;
+        continue;
+      }
+      if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(src.slice(i + 2, i + 6))) {
+        out += src.slice(i, i + 6);
+        i += 6;
+        continue;
+      }
+      if (next === 'b' || next === 'f' || next === 'n' || next === 'r' || next === 't') {
+        const rest = src.slice(i + 1, i + 24);
+        if (LATEX_ESCAPE_PREFIX_RE.test(rest)) {
+          out += '\\\\' + next;
+          i += 2;
+          continue;
+        }
+        out += '\\' + next;
+        i += 2;
+        continue;
+      }
+      // Any other escape (e.g. \Delta, \sqrt, \ce, \alpha, \omega, \() -> double-escape for valid JSON
+      out += '\\\\' + next;
+      i += 2;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = false;
+      out += '"';
+      i += 1;
+      continue;
+    }
+
+    if (isSmartDoubleQuote(ch)) {
+      const nextSig = nextNonSpaceChar(i + 1);
+      // If followed by structural JSON delimiter (or EOF), treat as closing JSON quote
+      if (nextSig === ':' || nextSig === ',' || nextSig === '}' || nextSig === ']' || nextSig === '') {
+        inString = false;
+        out += '"';
+      } else {
+        out += '\\"';
+      }
+      i += 1;
+      continue;
+    }
+
+    if (isSmartSingleQuote(ch)) {
+      out += "'";
+      i += 1;
+      continue;
+    }
+
+    if (ch === '\n') {
+      out += '\\n';
+      i += 1;
+      continue;
+    }
+    if (ch === '\r') {
+      out += '\\r';
+      i += 1;
+      continue;
+    }
+    if (ch === '\t') {
+      out += '\\t';
+      i += 1;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+/**
+ * Attempts to close a truncated JSON object safely by closing any open string,
+ * removing trailing incomplete key/value fragments, and balancing open brackets.
+ */
+function closeTruncatedJson(repairedSrc) {
+  const s = repairedSrc.trim();
+  if (!s.startsWith('{')) return null;
+
+  let inString = false;
+  let escaped = false;
+  const stack = [];
+
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      stack.push('}');
+    } else if (ch === '[') {
+      stack.push(']');
+    } else if ((ch === '}' || ch === ']') && stack.length > 0 && stack[stack.length - 1] === ch) {
+      stack.pop();
+    }
+  }
+
+  let candidate = s;
+  if (inString) {
+    if (escaped) candidate = candidate.slice(0, -1);
+    candidate += '"';
+  }
+
+  // Strip dangling trailing comma, colon, or lone property key without a value
+  candidate = candidate
+    .replace(/,\s*$/, '')
+    .replace(/,\s*"[^"]*"\s*:\s*$/, '')
+    .replace(/,\s*"[^"]*"\s*$/, '')
+    .replace(/:\s*$/, ': null')
+    .replace(/,\s*$/, '');
+
+  // Recount unclosed brackets on cleaned candidate
+  const finalStack = [];
+  let inStr2 = false;
+  let esc2 = false;
+  for (let i = 0; i < candidate.length; i += 1) {
+    const ch = candidate[i];
+    if (inStr2) {
+      if (esc2) esc2 = false;
+      else if (ch === '\\') esc2 = true;
+      else if (ch === '"') inStr2 = false;
+      continue;
+    }
+    if (ch === '"') inStr2 = true;
+    else if (ch === '{') finalStack.push('}');
+    else if (ch === '[') finalStack.push(']');
+    else if ((ch === '}' || ch === ']') && finalStack.length > 0 && finalStack[finalStack.length - 1] === ch) {
+      finalStack.pop();
+    }
+  }
+
+  if (finalStack.length > 0) {
+    candidate += finalStack.reverse().join('');
+  }
+  return candidate;
+}
+
+/**
+ * Full multi-stage JSON parser & safe repair pipeline with explicit parse error reporting.
+ * @returns {{ obj: Record<string, any> | null, error?: string, repaired?: boolean }}
+ */
+export function parseAndRepairJsonObject(rawText) {
+  if (typeof rawText !== 'string') {
+    return { obj: null, error: 'Response is not a string.' };
+  }
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    return { obj: null, error: 'Response is empty.' };
+  }
+
+  let firstError = '';
+
+  // Stage 1: Direct parse when already valid JSON
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { obj: parsed, repaired: false };
+    }
+    firstError = 'Parsed JSON value is not an object.';
+  } catch (err) {
+    firstError = err?.message || 'Invalid JSON syntax.';
+  }
+
+  // Stage 2: Strip fences & outer prose, repair smart quotes / LaTeX escapes / trailing commas
+  const stripped = stripCodeFencesAndOuterProse(trimmed);
+  if (!stripped) {
+    return { obj: null, error: firstError || 'Empty JSON after stripping fences.' };
+  }
+
+  try {
+    const parsed = JSON.parse(stripped);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { obj: parsed, repaired: true };
+    }
+  } catch {
+    // proceed to syntax repair
+  }
+
+  const repaired = repairJsonSyntax(stripped);
+  let repairError = firstError;
+  try {
+    const parsed = JSON.parse(repaired);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { obj: parsed, repaired: true };
+    }
+  } catch (err) {
+    repairError = err?.message || firstError;
+  }
+
+  // Try outermost `{ ... }` slice of the repaired string
+  const firstBrace = repaired.indexOf('{');
+  const lastBrace = repaired.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    try {
+      const sliced = repaired.slice(firstBrace, lastBrace + 1);
+      const parsed = JSON.parse(sliced);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { obj: parsed, repaired: true };
+      }
+    } catch {
+      // proceed to truncation closure
+    }
+  }
+
+  // Stage 3: Safe truncation recovery (close unclosed strings/brackets)
+  const closed = closeTruncatedJson(repaired);
+  if (closed) {
+    try {
+      const parsed = JSON.parse(closed);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return { obj: parsed, repaired: true };
+      }
+    } catch (err) {
+      repairError = err?.message || repairError;
+    }
+  }
+
+  return { obj: null, error: repairError || 'Response is not valid JSON.' };
+}
+
+function tryParseJsonObject(rawText) {
+  return parseAndRepairJsonObject(rawText).obj;
 }
 
 function cleanStr(val, maxLen = 1800) {
@@ -681,12 +1148,17 @@ function sanitizeColorHex(raw, fallback = '#0891b2') {
  *
  * @param {string} rawText
  * @param {{ mentorId: number, latestUserText?: string, depthId?: number }} opts
- * @returns {{ valid: boolean, payload?: any, svgFailed?: boolean, error?: string }}
+ * @returns {{ valid: boolean, payload?: any, svgFailed?: boolean, error?: string, parseError?: string, repaired?: boolean }}
  */
 export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserText = '', depthId = 1 } = {}) {
-  const obj = tryParseJsonObject(rawText);
+  const parsedResult = parseAndRepairJsonObject(rawText);
+  const obj = parsedResult.obj;
   if (!obj) {
-    return { valid: false, error: 'Response is not valid JSON.' };
+    return {
+      valid: false,
+      error: `Response is not valid JSON (${parsedResult.error || 'parse failed'}).`,
+      parseError: parsedResult.error || 'parse failed',
+    };
   }
 
   const expectedType = MENTOR_STRUCTURED_TYPE[mentorId] || 'doubt';
@@ -932,10 +1404,14 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
 
   if (rawType === 'visual') {
     const title = cleanStr(obj.title, 120) || 'Visual Explanation';
-    const subject = cleanStr(obj.subject, 48) || undefined;
+    const subject = normalizeVisualSubject(obj.subject);
     const rawLegend = Array.isArray(obj.legend) ? obj.legend : [];
     const legend = rawLegend
       .map((l) => {
+        if (typeof l === 'string') {
+          const label = latexToSvgUnicode(cleanStr(l, 60));
+          return label ? { label, color: '#0891b2' } : null;
+        }
         if (!l || typeof l !== 'object') return null;
         const label = latexToSvgUnicode(cleanStr(l.label, 60));
         if (!label) return null;
@@ -946,11 +1422,12 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
 
     const rawSteps = Array.isArray(obj.steps) ? obj.steps : [];
     const steps = rawSteps
-      .map((s) => cleanStr(typeof s === 'string' ? s : s?.text, 520))
-      .filter(Boolean)
+      .map((s) => cleanStr(typeof s === 'string' ? s : s?.text, 700))
+      .filter((s) => Boolean(s) && !isRawJsonArtifactLine(s))
       .slice(0, 12);
 
-    const answer = cleanStr(obj.answer, 400);
+    const rawAnswer = cleanStr(obj.answer, 500);
+    const answer = rawAnswer && !isRawJsonArtifactLine(rawAnswer) ? rawAnswer : '';
     if (steps.length === 0 && !answer) {
       return { valid: false, error: 'Visual reply missing derivation steps and final result.' };
     }
@@ -1031,7 +1508,7 @@ export function validateStructuredAiReply(rawText, { mentorId = 0, latestUserTex
 export function parseStructuredAiMessage(rawText) {
   if (typeof rawText !== 'string') return null;
   const trimmed = rawText.trim();
-  if (!trimmed.startsWith('{')) return null;
+  if (!trimmed.startsWith('{') && !/^```(?:json)?\s*\{/i.test(trimmed)) return null;
   const obj = tryParseJsonObject(trimmed);
   if (!obj || typeof obj.type !== 'string' || !VALID_STRUCTURED_TYPES.has(obj.type)) {
     return null;
@@ -1039,16 +1516,31 @@ export function parseStructuredAiMessage(rawText) {
 
   // Defense-in-depth validation & compilation of Aisha diagrams on the client before rendering
   if (obj.type === 'visual') {
+    const normalizedSubject = normalizeVisualSubject(obj.subject);
+    const safeSteps = Array.isArray(obj.steps)
+      ? obj.steps
+          .map((s) => (typeof s === 'string' ? s.trim() : ''))
+          .filter((s) => Boolean(s) && !isRawJsonArtifactLine(s))
+      : [];
+    const safeAnswer =
+      typeof obj.answer === 'string' && !isRawJsonArtifactLine(obj.answer) ? obj.answer.trim() : '';
+    const baseVisual = {
+      ...obj,
+      ...(normalizedSubject ? { subject: normalizedSubject } : {}),
+      steps: safeSteps,
+      answer: safeAnswer,
+    };
+
     if (obj.diagram && typeof obj.diagram === 'object' && !Array.isArray(obj.diagram)) {
       const compiled = validateAndCompileDiagram({
         ...obj.diagram,
         title: obj.diagram.title || obj.title,
       });
       if (compiled.valid && compiled.svg) {
-        return { ...obj, svg: compiled.svg };
+        return { ...baseVisual, svg: compiled.svg };
       }
       return {
-        ...obj,
+        ...baseVisual,
         diagram: undefined,
         svg: undefined,
         diagramFallbackNote:
@@ -1059,16 +1551,17 @@ export function parseStructuredAiMessage(rawText) {
     if (typeof obj.svg === 'string' && obj.svg.trim()) {
       const check = sanitizeTutorSvg(obj.svg);
       if (check.valid && check.svg) {
-        return { ...obj, svg: check.svg };
+        return { ...baseVisual, svg: check.svg };
       }
       return {
-        ...obj,
+        ...baseVisual,
         svg: undefined,
         diagramFallbackNote:
           obj.diagramFallbackNote ||
           'The diagram could not be displayed safely — tap Regenerate diagram below.',
       };
     }
+    return baseVisual;
   }
 
   return obj;
@@ -1174,8 +1667,9 @@ export function buildRoleLockedSystemPrompt({ mentorId = 0, depthId = 1 } = {}) 
   const depthRule = getDepthRuleForMentor(mentorId, depthId);
   const sharedRules = `You are a Boardly AI Mentor for Pakistani students (FBISE Matric, FSc, O/A Levels, MDCAT, NUST NET, FAST, GIKI, ECAT, LUMS, UET).
 CRITICAL OUTPUT FORMAT:
-- Return ONLY valid raw JSON (no markdown code fences, no prose outside the JSON object, NEVER raw HTML).
-- Use LaTeX $...$ for inline math/formulas and $$...$$ for display equations where helpful (escape backslashes properly in JSON strings, e.g. "\\\\frac{1}{2}", "\\\\sqrt{L/g}", "\\\\theta").
+- Return ONLY valid raw JSON using straight double quotes " (no curly/smart quotes, no markdown code fences, no prose outside the JSON object, NEVER raw HTML).
+- Student tone/language/formatting preferences apply ONLY inside text values (such as "steps", "answer", "spoken") and NEVER override this JSON schema.
+- Use LaTeX $...$ for inline math/formulas and $$...$$ for display equations where helpful (escape backslashes properly in JSON strings, e.g. "\\\\frac{1}{2}", "\\\\Delta U = Q - W", "\\\\sqrt{L/g}", "\\\\theta").
 - Match the student's language (English or Roman Urdu / Urdu script if they wrote in it).
 - ALWAYS include a natural plain-English/Urdu "spoken" field (1-3 short sentences, NO LaTeX symbols, NO JSON, NO SVG) suitable for voice read-aloud.
 ${SCOPE_GUARD_BLOCK}
@@ -1308,8 +1802,8 @@ YOUR ROLE: You are Aisha, the Visual Tutor for ALL subjects (Physics, Chemistry,
 
 STRICT DIAGRAM SPECIFICATION (MUST OBEY EVERY RULE):
 1. ONE 800×600 COORDINATE SPACE: Set "width": 800, "height": 600. Keep EVERY coordinate strictly inside safe bounds x: 70..730 and y: 60..540. NEVER place any element outside 0..800 × 0..600.
-2. SHARED ANCHORED POINTS (DEFINE ONCE, REUSE EVERYWHERE): Put EVERY key geometric point ONCE in "diagram.points" as { "name": [x, y] } (e.g. "pivot": [400, 80], "bob": [540, 355], "eq": [400, 355]). Every attached shape, rod, wire, arrow, arc, curve, and callout MUST reference those EXACT point names ("from", "to", "at", "center", "target", "points") — NEVER duplicate separate hardcoded coordinates for attached parts!
-3. PLAIN UNICODE LABELS ONLY (NO LaTeX IN DIAGRAM): Inside "diagram" and "legend", write crisp plain Unicode ONLY (θ, α, β, γ, ω, Δ, π, μ, λ, Ω, °, ², ³, ₁, ₂, ×, →, ⇌). NEVER write raw LaTeX (\\theta, \\sin, $...$, ^2, _1) in diagram labels. Keep every diagram label SHORT (1–3 words or compact formula like "mg sin θ", "R₁ = 4 Ω", "y = x²", "Nucleus", "Eₐ").
+2. SHARED ANCHORED POINTS (DEFINE ONCE, REUSE EVERYWHERE): Put EVERY key geometric point ONCE in "diagram.pointList" as [{ "name": "pivot", "x": 400, "y": 80 }, ...] (keep 5-14 crisp points). Every attached shape, rod, wire, arrow, arc, curve, and callout MUST reference those EXACT point names ("from", "to", "at", "center", "target", "points") — NEVER duplicate separate hardcoded coordinates for attached parts!
+3. PLAIN UNICODE LABELS ONLY (NO LaTeX IN DIAGRAM): Inside "diagram" and "legend", write crisp plain Unicode ONLY (θ, α, β, γ, ω, Δ, π, μ, λ, Ω, °, ², ³, ₁, ₂, ×, →, ⇌). NEVER write raw LaTeX (\\theta, \\sin, $...$, ^2, _1) in diagram labels. Keep every diagram label SHORT (1–3 words or compact formula like "ΔU = Q − W", "mg sin θ", "R₁ = 4 Ω", "y = x²", "Nucleus").
 4. SUPPORTED ELEMENT KINDS IN "diagram.elements":
    - { "kind": "line", "from": "p1", "to": "p2", "color": "ink"|"muted"|"#hex", "strokeWidth": 3, "dashed": false, "double": false, "layer": "background"|"structure", "label": "optional" }
    - { "kind": "arrow", "from": "bob", "to": "pivot", "length": 150, "color": "#2f6bff", "dashed": false, "doubleHeaded": false, "layer": "axes"|"arrows", "label": "T" } (can also use "dx"/"dy" or "dirFrom"+"length")
@@ -1330,16 +1824,16 @@ STRICT DIAGRAM SPECIFICATION (MUST OBEY EVERY RULE):
 Return strictly this JSON schema:
 {
   "type": "visual",
-  "title": "Concise diagram title e.g. Simple Pendulum · Forces or Plant Cell Structure",
-  "subject": "Physics | Chemistry | Biology | Mathematics | Computer Science | General",
+  "title": "Concise diagram title e.g. First Law of Thermodynamics or Plant Cell Structure",
+  "subject": "Physics",
   "diagram": {
     "width": 800,
     "height": 600,
-    "points": {
-      "pivot": [400, 80],
-      "bob": [540, 355],
-      "eq": [400, 355]
-    },
+    "pointList": [
+      { "name": "pivot", "x": 400, "y": 80 },
+      { "name": "bob", "x": 540, "y": 355 },
+      { "name": "eq", "x": 400, "y": 355 }
+    ],
     "elements": [
       { "kind": "ceiling", "at": "pivot", "color": "ink" },
       { "kind": "line", "from": "pivot", "to": "eq", "dashed": true, "color": "muted", "layer": "background" },
@@ -1364,11 +1858,184 @@ Return strictly this JSON schema:
 }
 
 /**
+ * Returns a strict Gemini REST `responseSchema` (OpenAPI 3.0 subset, no empty OBJECTs)
+ * so Gemini enforces valid JSON syntax, canonical subject values, and clean fields natively.
+ */
+export function buildMentorResponseSchema(mentorId = 0) {
+  if (mentorId === 5) {
+    return {
+      type: 'OBJECT',
+      properties: {
+        type: { type: 'STRING', enum: ['visual', 'redirect'] },
+        title: { type: 'STRING' },
+        subject: { type: 'STRING', enum: CANONICAL_VISUAL_SUBJECTS },
+        diagram: {
+          type: 'OBJECT',
+          properties: {
+            width: { type: 'INTEGER' },
+            height: { type: 'INTEGER' },
+            pointList: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  name: { type: 'STRING' },
+                  x: { type: 'NUMBER' },
+                  y: { type: 'NUMBER' },
+                },
+                required: ['name', 'x', 'y'],
+              },
+            },
+            elements: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  kind: {
+                    type: 'STRING',
+                    enum: [
+                      'line',
+                      'arrow',
+                      'circle',
+                      'dot',
+                      'ellipse',
+                      'rect',
+                      'polygon',
+                      'diamond',
+                      'polyline',
+                      'curve',
+                      'arc',
+                      'callout',
+                      'resistor',
+                      'battery',
+                      'lens',
+                      'ceiling',
+                      'label',
+                    ],
+                  },
+                  from: { type: 'STRING' },
+                  to: { type: 'STRING' },
+                  at: { type: 'STRING' },
+                  center: { type: 'STRING' },
+                  target: { type: 'STRING' },
+                  dirFrom: { type: 'STRING' },
+                  points: { type: 'ARRAY', items: { type: 'STRING' } },
+                  label: { type: 'STRING' },
+                  text: { type: 'STRING' },
+                  color: { type: 'STRING' },
+                  fill: { type: 'STRING' },
+                  layer: { type: 'STRING' },
+                  strokeWidth: { type: 'NUMBER' },
+                  dashed: { type: 'BOOLEAN' },
+                  double: { type: 'BOOLEAN' },
+                  doubleHeaded: { type: 'BOOLEAN' },
+                  concave: { type: 'BOOLEAN' },
+                  arrowEnd: { type: 'BOOLEAN' },
+                  r: { type: 'NUMBER' },
+                  rx: { type: 'NUMBER' },
+                  ry: { type: 'NUMBER' },
+                  w: { type: 'NUMBER' },
+                  h: { type: 'NUMBER' },
+                  angle: { type: 'NUMBER' },
+                  length: { type: 'NUMBER' },
+                  dx: { type: 'NUMBER' },
+                  dy: { type: 'NUMBER' },
+                  radius: { type: 'NUMBER' },
+                  startDeg: { type: 'NUMBER' },
+                  endDeg: { type: 'NUMBER' },
+                },
+                required: ['kind'],
+              },
+            },
+          },
+          required: ['width', 'height', 'pointList', 'elements'],
+        },
+        legend: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              label: { type: 'STRING' },
+              color: { type: 'STRING' },
+            },
+            required: ['label', 'color'],
+          },
+        },
+        steps: { type: 'ARRAY', items: { type: 'STRING' } },
+        answer: { type: 'STRING' },
+        spoken: { type: 'STRING' },
+        targetMentor: { type: 'INTEGER' },
+        message: { type: 'STRING' },
+        originalQuestion: { type: 'STRING' },
+      },
+      required: ['type', 'spoken'],
+    };
+  }
+  return null;
+}
+
+/**
  * Fallback wrapper if the model STILL returns plain text after a repair retry,
- * ensuring the UI never renders raw broken JSON or raw HTML.
+ * ensuring the UI NEVER renders raw broken JSON or raw HTML.
  */
 export function wrapPlainTextAsStructured(rawText, mentorId = 0) {
-  const clean = String(rawText || '')
+  const rawStr = String(rawText || '');
+
+  // CRITICAL GUARD: NEVER split raw/truncated JSON line-by-line into Derivation steps!
+  if (looksLikeRawJsonText(rawStr)) {
+    const salvaged = parseAndRepairJsonObject(rawStr).obj;
+    if (mentorId === 5) {
+      const salvagedTitle = cleanStr(salvaged?.title, 120) || 'Visual Tutor';
+      const salvagedSubject = normalizeVisualSubject(salvaged?.subject);
+      const salvagedSteps = Array.isArray(salvaged?.steps)
+        ? salvaged.steps
+            .map((s) => cleanStr(typeof s === 'string' ? s : s?.text, 700))
+            .filter((s) => Boolean(s) && !isRawJsonArtifactLine(s))
+            .slice(0, 10)
+        : [];
+      const salvagedAnswerRaw = cleanStr(salvaged?.answer, 400);
+      const salvagedAnswer =
+        salvagedAnswerRaw && !isRawJsonArtifactLine(salvagedAnswerRaw) ? salvagedAnswerRaw : '';
+
+      if (salvagedSteps.length > 0 || salvagedAnswer) {
+        return {
+          type: 'visual',
+          title: salvagedTitle,
+          ...(salvagedSubject ? { subject: salvagedSubject } : {}),
+          diagramFallbackNote:
+            'The diagram could not be rendered cleanly. Tap Regenerate diagram to draw a fresh one, or review the explanation below.',
+          legend: [],
+          steps: salvagedSteps,
+          answer: salvagedAnswer || salvagedSteps[salvagedSteps.length - 1] || '',
+          spoken: cleanSpokenText(
+            salvaged?.spoken || `${salvagedTitle}. ${salvagedSteps[0] || salvagedAnswer}`
+          ),
+        };
+      }
+
+      return {
+        type: 'visual',
+        title: salvagedTitle,
+        ...(salvagedSubject ? { subject: salvagedSubject } : {}),
+        diagramFallbackNote:
+          'We could not build a clean diagram for this response. Tap Regenerate diagram to try again.',
+        formatError: true,
+        legend: [],
+        steps: [],
+        answer: '',
+        spoken: 'We could not build a clean diagram for this response. Tap regenerate diagram to try again.',
+      };
+    }
+
+    return {
+      type: 'doubt',
+      answer: 'Could not format that response cleanly. Please tap Retry to generate a fresh answer.',
+      steps: [],
+      spoken: 'Could not format that response cleanly. Please tap retry to generate a fresh answer.',
+    };
+  }
+
+  const clean = rawStr
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<[^>]+>/g, ' ')
     .trim();
@@ -1376,18 +2043,30 @@ export function wrapPlainTextAsStructured(rawText, mentorId = 0) {
   const spoken = cleanSpokenText(safeText);
 
   if (mentorId === 5) {
+    // Split plain-text markdown paragraphs/numbered items cleanly while filtering any JSON artifacts
+    const blocks = safeText
+      .split(/\n{2,}/)
+      .flatMap((block) => {
+        const trimmedBlock = block.trim();
+        if (!trimmedBlock) return [];
+        // If block has multiple numbered lines, split by numbered items
+        const lines = trimmedBlock.split(/\n+/);
+        if (lines.length > 1 && lines.every((l) => /^\s*(?:\d+[.)]|[-*•])\s+/.test(l))) {
+          return lines.map((l) => l.replace(/^\s*(?:\d+[.)]|[-*•])\s+/, '').trim());
+        }
+        return [trimmedBlock.replace(/^\s*\d+[.)]\s+/, '').trim()];
+      })
+      .filter((line) => Boolean(line) && !isRawJsonArtifactLine(line))
+      .slice(0, 10);
+
     return {
       type: 'visual',
       title: 'Visual Tutor Explanation',
       diagramFallbackNote:
-        'I could not render the diagram cleanly for this question, so here is the full explanation in text.',
+        'The diagram could not be rendered cleanly for this question, so here is the step-by-step explanation instead. Tap Regenerate diagram to try again.',
       legend: [],
-      steps: safeText
-        .split(/\n+/)
-        .map((l) => l.replace(/^\d+[.)]\s*/, '').trim())
-        .filter(Boolean)
-        .slice(0, 8),
-      answer: safeText.split(/\n+/)[0]?.slice(0, 220) || safeText.slice(0, 220),
+      steps: blocks,
+      answer: '',
       spoken,
     };
   }
@@ -1402,7 +2081,10 @@ export function wrapPlainTextAsStructured(rawText, mentorId = 0) {
     };
   }
   if (mentorId === 3) {
-    const parts = safeText.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    const parts = safeText
+      .split(/\n+/)
+      .map((s) => s.trim())
+      .filter((s) => Boolean(s) && !isRawJsonArtifactLine(s));
     return {
       type: 'concept',
       topic: 'Concept Overview',
@@ -1428,7 +2110,7 @@ export function wrapPlainTextAsStructured(rawText, mentorId = 0) {
   const lines = safeText
     .split(/\n+/)
     .map((l) => l.replace(/^\d+[.)]\s*/, '').trim())
-    .filter(Boolean);
+    .filter((l) => Boolean(l) && !isRawJsonArtifactLine(l));
   return {
     type: 'doubt',
     answer: lines[0] || safeText.slice(0, 300),

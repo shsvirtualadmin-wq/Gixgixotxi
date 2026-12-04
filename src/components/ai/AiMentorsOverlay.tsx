@@ -234,6 +234,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   const [draft, setDraft] = useState<string>(() => (initialPrompt || '').trim());
   const [attachments, setAttachments] = useState<PreparedAttachment[]>([]);
   const [sending, setSending] = useState(false);
+  const [regeneratingMsgId, setRegeneratingMsgId] = useState<string | null>(null);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
 
   // Voice preferences & dictation state
@@ -468,7 +469,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     [showToast]
   );
 
-  // Core send handler (used by composer, retry, redirect, explain simpler, and voice call)
+  // Core send handler (used by composer, retry, regenerate diagram, redirect, explain simpler, and voice call)
   const sendMessageToMentor = useCallback(
     async (params: {
       text: string;
@@ -476,6 +477,8 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       targetMentor?: AiMentorId;
       stream?: boolean;
       retryErrorMsgId?: string;
+      replaceMsgId?: string;
+      bypassCache?: boolean;
     }): Promise<{ rawText: string; spokenText: string } | null> => {
       const targetMentorId = params.targetMentor ?? mentorId;
       const cleanText = params.text.trim();
@@ -490,6 +493,11 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       }
 
       const activeThread = threadsRef.current[targetMentorId] || createEmptyThread();
+      const replaceIdx = params.replaceMsgId
+        ? activeThread.messages.findIndex((m) => m.id === params.replaceMsgId)
+        : -1;
+      const isInPlaceReplace = replaceIdx >= 0;
+
       const photoCount = sendAttachments.filter((a) => a.kind === 'photo').length;
       const pdfCount = sendAttachments.filter((a) => a.kind === 'pdf').length;
       const costCheck = calculateMessageCreditCost({
@@ -516,32 +524,37 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       );
       const userMsgId = `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
-      const baseHistory = params.retryErrorMsgId
-        ? activeThread.messages.filter((m) => m.id !== params.retryErrorMsgId)
-        : activeThread.messages;
+      const baseHistory = isInPlaceReplace
+        ? activeThread.messages
+        : params.retryErrorMsgId
+          ? activeThread.messages.filter((m) => m.id !== params.retryErrorMsgId)
+          : activeThread.messages;
 
-      const nextMessages: StoredAiMessage[] = params.retryErrorMsgId
-        ? baseHistory
-        : [
-            ...baseHistory,
-            {
-              id: userMsgId,
-              role: 'user',
-              text: cleanText,
-              attachmentLabels: attachmentLabels.length ? attachmentLabels : undefined,
-              createdAt: Date.now(),
-            },
-          ];
+      const nextMessages: StoredAiMessage[] =
+        isInPlaceReplace || params.retryErrorMsgId
+          ? baseHistory
+          : [
+              ...baseHistory,
+              {
+                id: userMsgId,
+                role: 'user',
+                text: cleanText,
+                attachmentLabels: attachmentLabels.length ? attachmentLabels : undefined,
+                createdAt: Date.now(),
+              },
+            ];
 
       const updatedThreadBefore: MentorThreadState = {
         chatId: activeThread.chatId,
         messages: nextMessages,
       };
 
-      setThreadsByMentor((prev) => ({
-        ...prev,
-        [targetMentorId]: updatedThreadBefore,
-      }));
+      if (!isInPlaceReplace) {
+        setThreadsByMentor((prev) => ({
+          ...prev,
+          [targetMentorId]: updatedThreadBefore,
+        }));
+      }
 
       // Build API contents with depth-aware history trimming
       const depthPlan = resolveAiDepthExecution({
@@ -564,8 +577,18 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         });
       }
 
+      // When replacing a failed message in place, slice history strictly prior to that message's user prompt
+      let historyBeforePrompt = nextMessages.slice(0, -1);
+      if (isInPlaceReplace) {
+        let promptIdx = replaceIdx - 1;
+        while (promptIdx >= 0 && activeThread.messages[promptIdx]?.role !== 'user') {
+          promptIdx -= 1;
+        }
+        historyBeforePrompt = promptIdx >= 0 ? activeThread.messages.slice(0, promptIdx) : [];
+      }
+
       const messagesForApi = [
-        ...nextMessages.slice(0, -1).map((m) => ({
+        ...historyBeforePrompt.map((m) => ({
           role: m.role,
           text: m.text,
           isGreeting: m.isGreeting,
@@ -593,7 +616,9 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           prefDirectives.push(`Language: ${style.language}`);
         }
         if (!style.useEmoji) prefDirectives.push('Avoid emojis');
-        if (!style.useHeadersLists) prefDirectives.push('Use plain paragraphs without markdown headers/lists');
+        if (!style.useHeadersLists && targetMentorId !== AISHA_MENTOR_ID) {
+          prefDirectives.push('Keep text explanations concise without markdown headers');
+        }
         if (style.customInstructions.trim()) {
           prefDirectives.push(`Custom instruction: ${style.customInstructions.trim().slice(0, 240)}`);
         }
@@ -617,6 +642,9 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           : apiContents;
 
       setSending(true);
+      if (isInPlaceReplace && params.replaceMsgId) {
+        setRegeneratingMsgId(params.replaceMsgId);
+      }
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
@@ -628,6 +656,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           signal: controller.signal,
           stream: params.stream !== false,
           visualEnabled: targetMentorId === AISHA_MENTOR_ID,
+          bypassCache: params.bypassCache === true,
           mentorStyle: style as unknown as Record<string, unknown>,
           memoryItems: activeMemoryTexts,
         });
@@ -643,7 +672,9 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         });
 
         const modelMsg: StoredAiMessage = {
-          id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: isInPlaceReplace && params.replaceMsgId
+            ? params.replaceMsgId
+            : `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           role: 'model',
           text: res.text,
           isVisualScene: res.isVisualScene,
@@ -651,9 +682,14 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           createdAt: Date.now(),
         };
 
+        const latestMessages = threadsRef.current[targetMentorId]?.messages || updatedThreadBefore.messages;
+        const completedMessages = isInPlaceReplace
+          ? latestMessages.map((m) => (m.id === params.replaceMsgId ? modelMsg : m))
+          : [...updatedThreadBefore.messages, modelMsg];
+
         const completedThread: MentorThreadState = {
           chatId: updatedThreadBefore.chatId,
-          messages: [...updatedThreadBefore.messages, modelMsg],
+          messages: completedMessages,
         };
 
         setThreadsByMentor((prev) => ({
@@ -694,7 +730,9 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         }
 
         const errMsg: StoredAiMessage = {
-          id: `e_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          id: isInPlaceReplace && params.replaceMsgId
+            ? params.replaceMsgId
+            : `e_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           role: 'model',
           text: err?.message || 'AI is temporarily unavailable, try again',
           isError: true,
@@ -712,19 +750,25 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           createdAt: Date.now(),
         };
 
-        setThreadsByMentor((prev) => ({
-          ...prev,
-          [targetMentorId]: {
-            chatId: updatedThreadBefore.chatId,
-            messages: [...updatedThreadBefore.messages, errMsg],
-          },
-        }));
+        setThreadsByMentor((prev) => {
+          const cur = prev[targetMentorId] || updatedThreadBefore;
+          return {
+            ...prev,
+            [targetMentorId]: {
+              chatId: updatedThreadBefore.chatId,
+              messages: isInPlaceReplace
+                ? cur.messages.map((m) => (m.id === params.replaceMsgId ? errMsg : m))
+                : [...updatedThreadBefore.messages, errMsg],
+            },
+          };
+        });
         return null;
       } finally {
         if (abortControllerRef.current === controller) {
           abortControllerRef.current = null;
         }
         setSending(false);
+        setRegeneratingMsgId(null);
       }
     },
     [
@@ -1314,12 +1358,15 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                             mentorId={mentorId}
                             onRedirectMentor={handleRedirectMentor}
                             onExplainSimplerWithHamza={handleExplainSimplerWithHamza}
+                            isRegenerating={regeneratingMsgId === msg.id}
                             onRegenerateDiagram={
-                              prevUserText && !sending
+                              prevUserText
                                 ? () => {
+                                    if (sending) return;
                                     void sendMessageToMentor({
                                       text: prevUserText,
-                                      retryErrorMsgId: msg.id,
+                                      replaceMsgId: msg.id,
+                                      bypassCache: true,
                                       stream: true,
                                     });
                                   }
@@ -1346,7 +1393,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                 );
               })}
 
-              {sending && (
+              {sending && !regeneratingMsgId && (
                 <div className="bai-a">
                   <div className="bai-a-av bai-d">{activeMentor.name[0]}</div>
                   <div className="bai-a-body">

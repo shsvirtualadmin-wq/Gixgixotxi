@@ -381,6 +381,7 @@ export async function sendAiMentorMessage(params: {
   requestId?: string;
   stream?: boolean;
   visualEnabled?: boolean;
+  bypassCache?: boolean;
   mentorStyle?: Record<string, unknown>;
   memoryItems?: string[];
   onDelta?: (delta: string, fullText: string) => void;
@@ -462,6 +463,7 @@ export async function sendAiMentorMessage(params: {
         ...(typeof params.visualEnabled === 'boolean'
           ? { visualEnabled: params.visualEnabled }
           : {}),
+        ...(params.bypassCache ? { bypassCache: true } : {}),
         ...(params.mentorStyle ? { mentorStyle: params.mentorStyle } : {}),
         ...(params.memoryItems && params.memoryItems.length > 0
           ? { memoryItems: params.memoryItems }

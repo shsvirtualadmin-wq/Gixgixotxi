@@ -21,6 +21,16 @@ import {
   resolveAiDepthExecution,
   resolveThinkingLevelForModel,
 } from '../../shared/aiDepthRouter.js';
+import {
+  buildMentorResponseSchema,
+  isRawJsonArtifactLine,
+  looksLikeRawJsonText,
+  normalizeVisualSubject,
+  parseAndRepairJsonObject,
+  parseStructuredAiMessage,
+  validateStructuredAiReply,
+  wrapPlainTextAsStructured,
+} from '../../shared/aiStructuredSchema.js';
 
 const silentLogger = {
   info: () => {},
@@ -544,4 +554,150 @@ test('6. Timeout regressions: Gemini 4 keeps explicit LOW thinking, depth budget
   assert.ok(timeoutRes.detail.includes('gemini-4-hydrogen'), `Timeout detail should include model: ${timeoutRes.detail}`);
   assert.ok(!timeoutRes.detail.includes('The operation was aborted'));
 });
+
+test('7. Visual Tutor JSON repair, responseSchema, subject typo normalization, and zero raw-JSON fallback', () => {
+  // 7a. Curly quotes + fenced JSON + outer prose + unescaped LaTeX + "Phusics" typo + pointList diagram
+  const messyVisualOutput = [
+    'Sure, here is your thermodynamics diagram:',
+    '```json',
+    '{',
+    '  “type”: “visual”,',
+    '  “title”: “First Law of Thermodynamics: Energy Conservation”,',
+    '  “subject”: “Phusics”,',
+    '  “diagram”: {',
+    '    “viewBox”: “0 0 800 500”,',
+    '    “title”: “First Law of Thermodynamics”,',
+    '    “pointList”: [',
+    '      { “name”: “cylTL”, “x”: 220, “y”: 150 },',
+    '      { “name”: “pistonMid”, “x”: 340, “y”: 210 },',
+    '      { “name”: “heatIn”, “x”: 140, “y”: 300 },',
+    '      { “name”: “workOut”, “x”: 460, “y”: 190 }',
+    '    ],',
+    '    “elements”: [',
+    '      { “type”: “rect”, “x”: 220, “y”: 150, “w”: 240, “h”: 210, “fill”: “subtle”, “label”: “Gas System” },',
+    '      { “type”: “arrow”, “from”: “heatIn”, “to”: “cylTL”, “color”: “red”, “label”: “Heat Q” },',
+    '      { “type”: “arrow”, “from”: “pistonMid”, “to”: “workOut”, “color”: “blue”, “label”: “Work W” }',
+    '    ]',
+    '  },',
+    '  “legend”: [“Q: Heat supplied”, “W: Work done by gas”],',
+    '  “steps”: [',
+    '    “Apply energy conservation: $\\Delta U = Q - W$ where $\\Delta U$ is internal energy change.”,',
+    '    “When heat $Q$ enters at constant volume, $W = 0$ so $\\Delta U = Q$ and $\\frac{1}{2}mv^2$ increases.”,',
+    '  ],',
+    '  “answer”: “$\\Delta U = Q - W$ (First Law of Thermodynamics)”,',
+    '  “spoken”: “Energy added as heat either increases internal energy or does mechanical work.”,',
+    '}',
+    '```',
+    'Hope that helps!',
+  ].join('\n');
+
+  // Also test single-backslash unescaped LaTeX inside raw JSON strings (\Delta, \frac, \theta)
+  const singleBackslashVisual = messyVisualOutput
+    .replaceAll('\\\\Delta', '\\Delta')
+    .replaceAll('\\\\frac', '\\frac');
+
+  const repaired = parseAndRepairJsonObject(singleBackslashVisual);
+  assert.ok(!repaired.error, `Expected repair to succeed, got: ${repaired.error}`);
+  assert.ok(repaired.obj, 'Expected parsed JSON object');
+
+  const validated = validateStructuredAiReply(singleBackslashVisual, {
+    mentorId: AISHA_MENTOR_ID,
+    latestUserText: 'thermodynamics',
+    depthId: 1,
+  });
+  assert.equal(validated.valid, true, `Expected valid structured visual reply, got: ${validated.error}`);
+  assert.equal(validated.payload?.type, 'visual');
+  assert.equal(validated.payload?.subject, 'Physics');
+  assert.ok(
+    typeof validated.payload?.svg === 'string' && validated.payload.svg.includes('<svg'),
+    'Expected compiled SVG from pointList diagram'
+  );
+  assert.equal(validated.payload?.legend.length, 2);
+  assert.equal(validated.payload?.steps.length, 2);
+  assert.ok(validated.payload?.steps[0].includes('\\Delta U = Q - W'));
+
+  // 7b. Subject fuzzy normalization covers common typos
+  assert.equal(normalizeVisualSubject('Phusics'), 'Physics');
+  assert.equal(normalizeVisualSubject('Chemisty'), 'Chemistry');
+  assert.equal(normalizeVisualSubject('Maths'), 'Mathematics');
+  assert.equal(normalizeVisualSubject('Bilogy'), 'Biology');
+
+  // 7c. Truncated raw JSON must NEVER leak line-by-line into Derivation steps
+  const truncatedThermodynamicsJson = [
+    '{',
+    '  "type": "visual",',
+    '  "title": "First Law of Thermodynamics: Energy Conservation",',
+    '  "subject": "Phusics",',
+    '  "diagram": {',
+    '    "viewBox": "0 0 800 500",',
+    '    "pointList": [',
+    '      { "name": "a", "x": 120',
+  ].join('\n');
+
+  assert.equal(looksLikeRawJsonText(truncatedThermodynamicsJson), true);
+  assert.equal(isRawJsonArtifactLine('"subject": "Phusics",'), true);
+  assert.equal(isRawJsonArtifactLine('Apply $\\Delta U = Q - W$.'), false);
+
+  const wrappedTruncated = wrapPlainTextAsStructured(truncatedThermodynamicsJson, AISHA_MENTOR_ID);
+  assert.equal(wrappedTruncated.type, 'visual');
+  assert.equal(wrappedTruncated.formatError, true);
+  assert.equal(wrappedTruncated.steps.length, 0, 'Truncated JSON must never populate derivation steps');
+  assert.equal(wrappedTruncated.answer, '');
+  assert.equal(wrappedTruncated.subject, 'Physics');
+  assert.equal(wrappedTruncated.title, 'First Law of Thermodynamics: Energy Conservation');
+
+  // 7d. Previously corrupted stored Visual Tutor message with JSON lines in steps is scrubbed on parse
+  const legacyCorruptedSavedJson = JSON.stringify({
+    type: 'visual',
+    title: 'First Law of Thermodynamics: Energy Conservation',
+    subject: 'Phusics',
+    steps: [
+      '{',
+      '"type": "visual",',
+      '"title": "First Law of Thermodynamics: Energy Conservation",',
+      '"subject": "Phusics",',
+      '"diagram": {',
+    ],
+    answer: '"type": "visual",',
+    diagramFallbackNote: 'Visual diagram could not be rendered for this response.',
+  });
+  const parsedLegacy = parseStructuredAiMessage(legacyCorruptedSavedJson);
+  assert.ok(parsedLegacy && parsedLegacy.type === 'visual');
+  assert.equal(parsedLegacy.subject, 'Physics');
+  assert.equal(parsedLegacy.steps.length, 0, 'Legacy raw JSON lines in steps must be stripped');
+  assert.equal(parsedLegacy.answer, '', 'Legacy raw JSON line in answer must be stripped');
+
+  // 7e. Aisha responseSchema has no empty OBJECTs and all depths allocate >= 4096 maxOutputTokens
+  const aishaSchema = buildMentorResponseSchema(AISHA_MENTOR_ID);
+  assert.ok(aishaSchema && aishaSchema.type === 'OBJECT');
+  const assertNoEmptyObjects = (node: unknown, path = 'root'): void => {
+    if (!node || typeof node !== 'object') return;
+    const rec = node as Record<string, unknown>;
+    if (rec.type === 'OBJECT') {
+      const props = rec.properties as Record<string, unknown> | undefined;
+      assert.ok(props && Object.keys(props).length > 0, `Empty OBJECT schema at ${path}`);
+      for (const [k, v] of Object.entries(props)) {
+        assertNoEmptyObjects(v, `${path}.${k}`);
+      }
+    }
+    if (rec.type === 'ARRAY' && rec.items) {
+      assertNoEmptyObjects(rec.items, `${path}[]`);
+    }
+  };
+  assertNoEmptyObjects(aishaSchema);
+
+  for (let depthId = 0; depthId <= 3; depthId += 1) {
+    const plan = resolveAiDepthExecution({ mentorId: AISHA_MENTOR_ID, depthId, visualMode: true });
+    assert.ok(
+      plan.maxOutputTokens >= 4096,
+      `Aisha depth ${depthId} maxOutputTokens (${plan.maxOutputTokens}) must be >= 4096`
+    );
+    assert.ok(plan.responseSchema, `Aisha depth ${depthId} must attach responseSchema`);
+    assert.ok(
+      plan.generationConfig.responseSchema,
+      `Aisha depth ${depthId} generationConfig must include responseSchema`
+    );
+  }
+});
+
 

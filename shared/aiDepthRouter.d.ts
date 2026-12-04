@@ -22,11 +22,13 @@ export interface AiDepthExecutionPlan {
   maxSteps: number;
   visualMode: boolean;
   responseMimeType: string | null;
+  responseSchema: Record<string, unknown> | null;
   depthInstruction: string;
   systemInstruction: string;
   generationConfig: {
     maxOutputTokens: number;
     responseMimeType?: string;
+    responseSchema?: Record<string, unknown>;
     thinkingConfig?: {
       thinkingLevel: string;
     };
@@ -39,8 +41,14 @@ export function modelSupportsThinkingConfig(modelName: string): boolean;
 export function resolveThinkingLevelForModel(modelName: string, rawLevel: string): string;
 export function buildModelGenerationConfig(
   modelName: string,
-  depthPlan: { maxOutputTokens?: number; thinkingLevel?: string; responseMimeType?: string | null },
-  includeThinkingConfig?: boolean
+  depthPlan: {
+    maxOutputTokens?: number;
+    thinkingLevel?: string;
+    responseMimeType?: string | null;
+    responseSchema?: Record<string, unknown> | null;
+  },
+  includeThinkingConfig?: boolean,
+  includeResponseSchema?: boolean
 ): AiDepthExecutionPlan['generationConfig'];
 export function trimContentsForDepth<T extends { role?: string }>(
   contents: T[],

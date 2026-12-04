@@ -1,5 +1,8 @@
 import aiConfig from '../ai-config.json';
-import { buildRoleLockedSystemPrompt } from './aiStructuredSchema.js';
+import {
+  buildMentorResponseSchema,
+  buildRoleLockedSystemPrompt,
+} from './aiStructuredSchema.js';
 
 export const AISHA_MENTOR_ID = 5;
 
@@ -72,12 +75,20 @@ export function resolveThinkingLevelForModel(modelName, rawLevel) {
   return upper;
 }
 
-export function buildModelGenerationConfig(modelName, depthPlan, includeThinkingConfig = true) {
+export function buildModelGenerationConfig(
+  modelName,
+  depthPlan,
+  includeThinkingConfig = true,
+  includeResponseSchema = true
+) {
   const generationConfig = {
     maxOutputTokens: Number(depthPlan.maxOutputTokens || 1536),
   };
   if (depthPlan.responseMimeType) {
     generationConfig.responseMimeType = depthPlan.responseMimeType;
+  }
+  if (includeResponseSchema && depthPlan.responseSchema) {
+    generationConfig.responseSchema = depthPlan.responseSchema;
   }
   const resolvedLevel = resolveThinkingLevelForModel(modelName, depthPlan.thinkingLevel);
   if (
@@ -164,8 +175,8 @@ export function resolveAiDepthExecution({
       normalizeModel(aiConfig.DEFAULT_MODEL) ||
       DEFAULT_MODEL;
     depthFallbacks = Array.isArray(aishaDepthCfg.fallbackModels) ? aishaDepthCfg.fallbackModels : [];
-    rawThinkingLevel = String(aishaDepthCfg.thinkingLevel || 'NONE').toUpperCase();
-    maxOutputTokens = Math.max(2048, Number(aishaDepthCfg.maxOutputTokens || 2048));
+    rawThinkingLevel = String(aishaDepthCfg.thinkingLevel || 'MINIMAL').toUpperCase();
+    maxOutputTokens = Math.max(4096, Number(aishaDepthCfg.maxOutputTokens || 4096));
     maxHistoryMessages = Number(aishaDepthCfg.maxHistoryMessages || 10);
     firstAttemptTimeoutMs = Number(
       aishaDepthCfg.firstAttemptTimeoutMs ||
@@ -228,6 +239,7 @@ export function resolveAiDepthExecution({
 
   const systemInstruction = `${roleLockedPrompt}\n\n${depthInstruction}${antiRepeatLine}`;
   const responseMimeType = 'application/json';
+  const responseSchema = buildMentorResponseSchema(safeMentorId);
   const thinkingLevel = resolveThinkingLevelForModel(primaryModel, rawThinkingLevel);
 
   return {
@@ -251,12 +263,14 @@ export function resolveAiDepthExecution({
     maxSteps,
     visualMode: Boolean(isAisha && visualMode),
     responseMimeType,
+    responseSchema,
     depthInstruction,
     systemInstruction,
     generationConfig: buildModelGenerationConfig(primaryModel, {
       maxOutputTokens,
       thinkingLevel: rawThinkingLevel,
       responseMimeType,
+      responseSchema,
     }),
   };
 }

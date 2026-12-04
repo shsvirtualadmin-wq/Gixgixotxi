@@ -84,9 +84,23 @@ function renderInlineFormatting(text: string, prefix: string): React.ReactNode[]
   });
 }
 
+function expandChemMacrosForKatex(tex: string): string {
+  if (!tex.includes('\\ce{')) return tex;
+  return tex.replace(/\\ce\{([^{}]+)\}/g, (_m, inner: string) => {
+    const converted = inner
+      .replace(/<=>|<->/g, ' \\rightleftharpoons ')
+      .replace(/->/g, ' \\rightarrow ')
+      .replace(/<-/g, ' \\leftarrow ')
+      .replace(/([A-Za-z)\]])(\d+)/g, '$1_{$2}')
+      .replace(/\^([0-9]*[+-])/g, '^{$1}');
+    return `\\mathrm{${converted}}`;
+  });
+}
+
 function renderKatexSafe(tex: string, displayMode: boolean): string {
   try {
-    return katex.renderToString(tex, {
+    const safeTex = expandChemMacrosForKatex(tex);
+    return katex.renderToString(safeTex, {
       displayMode,
       throwOnError: false,
       strict: false,
@@ -100,67 +114,169 @@ function renderKatexSafe(tex: string, displayMode: boolean): string {
   }
 }
 
-export interface AiLatexTextProps {
-  text: string;
-  className?: string;
-}
-
-/**
- * Zero-flash LaTeX renderer for Boardly AI.
- * - Imports KaTeX synchronously inside the lazy-loaded Boardly AI bundle so math
- *   typesets on the very first paint with ZERO flash of raw `$...$`.
- * - Keeps a 3-second fail-safe reveal guard in case any deferred font/render is pending.
- */
-export const AiLatexText: React.FC<AiLatexTextProps> = React.memo(({ text, className = '' }) => {
-  const [revealed, setRevealed] = useState(true);
-
-  const rendered = useMemo(() => {
-    const segments = tokenizeLatex(text || '');
-    return segments.map((seg, idx) => {
-      if (seg.kind === 'text') {
-        return (
-          <React.Fragment key={`t-${idx}`}>
-            {renderInlineFormatting(seg.value, `f-${idx}`)}
-          </React.Fragment>
-        );
-      }
-      const isDisplay = seg.kind === 'display-math';
-      const html = renderKatexSafe(seg.value, isDisplay);
-      if (!html) {
-        return <React.Fragment key={`fb-${idx}`}>{seg.value}</React.Fragment>;
-      }
-      if (isDisplay) {
-        return (
-          <span
-            key={`dm-${idx}`}
-            dir="ltr"
-            className="bai-math-display"
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-        );
-      }
+function renderInlineLatexAndFormatting(raw: string, keyPrefix: string): React.ReactNode[] {
+  const segments = tokenizeLatex(raw || '');
+  return segments.map((seg, idx) => {
+    if (seg.kind === 'text') {
+      return (
+        <React.Fragment key={`${keyPrefix}-t-${idx}`}>
+          {renderInlineFormatting(seg.value, `${keyPrefix}-f-${idx}`)}
+        </React.Fragment>
+      );
+    }
+    const isDisplay = seg.kind === 'display-math';
+    const html = renderKatexSafe(seg.value, isDisplay);
+    if (!html) {
+      return <React.Fragment key={`${keyPrefix}-fb-${idx}`}>{seg.value}</React.Fragment>;
+    }
+    if (isDisplay) {
       return (
         <span
-          key={`im-${idx}`}
+          key={`${keyPrefix}-dm-${idx}`}
           dir="ltr"
-          className="bai-math-inline"
+          className="bai-math-display"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       );
-    });
-  }, [text]);
+    }
+    return (
+      <span
+        key={`${keyPrefix}-im-${idx}`}
+        dir="ltr"
+        className="bai-math-inline"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  });
+}
 
-  useEffect(() => {
-    if (revealed) return;
-    const t = window.setTimeout(() => setRevealed(true), 3000);
-    return () => window.clearTimeout(t);
-  }, [revealed]);
+function renderMarkdownBlocks(raw: string): React.ReactNode {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const blocks: React.ReactNode[] = [];
+  let listItems: string[] = [];
+  let paraLines: string[] = [];
 
-  return (
-    <span className={`bai-math-wrap ${revealed ? '' : 'pending'} ${className}`.trim()}>
-      {rendered}
-    </span>
-  );
-});
+  const flushParagraph = (idx: number) => {
+    if (paraLines.length === 0) return;
+    const textBlock = paraLines.join(' ').trim();
+    paraLines = [];
+    if (!textBlock) return;
+    blocks.push(
+      <span key={`p-${idx}`} style={{ display: 'block', marginTop: blocks.length > 0 ? 6 : 0 }}>
+        {renderInlineLatexAndFormatting(textBlock, `p-${idx}`)}
+      </span>
+    );
+  };
+
+  const flushList = (idx: number) => {
+    if (listItems.length === 0) return;
+    const items = listItems;
+    listItems = [];
+    blocks.push(
+      <ul
+        key={`ul-${idx}`}
+        style={{
+          margin: blocks.length > 0 ? '6px 0 0 0' : '0',
+          paddingLeft: 18,
+          listStyleType: 'disc',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4,
+        }}
+      >
+        {items.map((item, j) => (
+          <li key={`li-${idx}-${j}`}>
+            {renderInlineLatexAndFormatting(item, `li-${idx}-${j}`)}
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
+  lines.forEach((rawLine, idx) => {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushParagraph(idx);
+      flushList(idx);
+      return;
+    }
+
+    const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
+    if (headingMatch) {
+      flushParagraph(idx);
+      flushList(idx);
+      blocks.push(
+        <strong
+          key={`h-${idx}`}
+          style={{
+            display: 'block',
+            marginTop: blocks.length > 0 ? 8 : 0,
+            fontWeight: 700,
+          }}
+        >
+          {renderInlineLatexAndFormatting(headingMatch[1].trim(), `h-${idx}`)}
+        </strong>
+      );
+      return;
+    }
+
+    const bulletMatch = trimmed.match(/^(?:[-*•])\s+(.+)$/);
+    if (bulletMatch) {
+      flushParagraph(idx);
+      listItems.push(bulletMatch[1].trim());
+      return;
+    }
+
+    flushList(idx);
+    paraLines.push(trimmed);
+  });
+
+  flushParagraph(lines.length);
+  flushList(lines.length);
+
+  return blocks.length > 0 ? blocks : renderInlineLatexAndFormatting(raw, 'inline');
+}
+
+export interface AiLatexTextProps {
+  text: string;
+  className?: string;
+  markdown?: boolean;
+}
+
+/**
+ * Zero-flash LaTeX & Markdown renderer for Boardly AI.
+ * - Imports KaTeX synchronously inside the lazy-loaded Boardly AI bundle so math
+ *   typesets on the very first paint with ZERO flash of raw `$...$`.
+ * - Supports inline/display math, safe `\ce{...}` chemistry notation, bold/italic/code,
+ *   and structured markdown blocks (headings, bullet lists, multi-line steps).
+ */
+export const AiLatexText: React.FC<AiLatexTextProps> = React.memo(
+  ({ text, className = '', markdown = false }) => {
+    const [revealed, setRevealed] = useState(true);
+
+    const rendered = useMemo(() => {
+      const safe = text || '';
+      const hasBlockSyntax =
+        markdown &&
+        (safe.includes('\n') || /^#{1,4}\s+/m.test(safe) || /^(?:[-*•])\s+/m.test(safe));
+      if (hasBlockSyntax) {
+        return renderMarkdownBlocks(safe);
+      }
+      return renderInlineLatexAndFormatting(safe, 'in');
+    }, [text, markdown]);
+
+    useEffect(() => {
+      if (revealed) return;
+      const t = window.setTimeout(() => setRevealed(true), 3000);
+      return () => window.clearTimeout(t);
+    }, [revealed]);
+
+    return (
+      <span className={`bai-math-wrap ${revealed ? '' : 'pending'} ${className}`.trim()}>
+        {rendered}
+      </span>
+    );
+  }
+);
 
 AiLatexText.displayName = 'AiLatexText';

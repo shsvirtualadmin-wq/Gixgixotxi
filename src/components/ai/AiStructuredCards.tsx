@@ -1,6 +1,9 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   getMentorConfig,
+  isRawJsonArtifactLine,
+  looksLikeRawJsonText,
+  normalizeVisualSubject,
   parseStoredPhysicsScene,
   parseStructuredAiMessage,
   sanitizeTutorSvg,
@@ -19,6 +22,7 @@ export interface AiStructuredCardProps {
   onRedirectMentor: (targetMentor: AiMentorId, originalQuestion: string) => void;
   onExplainSimplerWithHamza: (topicOrQuestion: string) => void;
   onRegenerateDiagram?: () => void;
+  isRegenerating?: boolean;
 }
 
 /* ── 0. NOOR: DOUBT SOLVER ── */
@@ -437,10 +441,11 @@ const AdmissionsGuideCard: React.FC<{ data: any }> = ({ data }) => {
 };
 
 /* ── 5. AISHA: VISUAL TUTOR (ALL SUBJECTS) ── */
-const VisualTutorCard: React.FC<{ data: any; onRegenerateDiagram?: () => void }> = ({
-  data,
-  onRegenerateDiagram,
-}) => {
+const VisualTutorCard: React.FC<{
+  data: any;
+  onRegenerateDiagram?: () => void;
+  isRegenerating?: boolean;
+}> = ({ data, onRegenerateDiagram, isRegenerating = false }) => {
   const svgHostRef = useRef<HTMLDivElement | null>(null);
 
   const diagramRender = useMemo(() => {
@@ -566,12 +571,21 @@ const VisualTutorCard: React.FC<{ data: any; onRegenerateDiagram?: () => void }>
   const legend: Array<{ label: string; color: string }> = Array.isArray(data.legend)
     ? data.legend
     : [];
-  const steps: string[] = Array.isArray(data.steps) ? data.steps : [];
+  const steps: string[] = Array.isArray(data.steps)
+    ? data.steps
+        .map((s: unknown) => (typeof s === 'string' ? s.trim() : ''))
+        .filter((s: string) => Boolean(s) && !isRawJsonArtifactLine(s))
+    : [];
+  const safeAnswer =
+    typeof data.answer === 'string' && !isRawJsonArtifactLine(data.answer)
+      ? data.answer.trim()
+      : '';
+  const displaySubject = normalizeVisualSubject(data.subject);
 
   return (
     <div className="bai-vz">
       <span className="bai-tag">
-        {data.subject ? `${data.subject} · ` : ''}
+        {displaySubject ? `${displaySubject} · ` : ''}
         {data.title || 'Visual Tutor'}
       </span>
       {safeSvg ? (
@@ -589,8 +603,14 @@ const VisualTutorCard: React.FC<{ data: any; onRegenerateDiagram?: () => void }>
               : 'This diagram did not pass layout checks, so it was hidden instead of rendering broken.'}
           </p>
           {onRegenerateDiagram && (
-            <button type="button" className="bai-regen-btn" onClick={onRegenerateDiagram}>
-              Regenerate diagram
+            <button
+              type="button"
+              className="bai-regen-btn"
+              onClick={onRegenerateDiagram}
+              disabled={isRegenerating}
+              aria-busy={isRegenerating}
+            >
+              {isRegenerating ? 'Regenerating diagram…' : 'Regenerate diagram'}
             </button>
           )}
         </div>
@@ -609,13 +629,13 @@ const VisualTutorCard: React.FC<{ data: any; onRegenerateDiagram?: () => void }>
         <div key={i} className="bai-st" style={{ '--n': i } as React.CSSProperties}>
           <i>{i + 1}</i>
           <span>
-            <AiLatexText text={String(s)} />
+            <AiLatexText text={s} markdown />
           </span>
         </div>
       ))}
-      {data.answer && (
+      {safeAnswer && (
         <div className="bai-ans" style={{ marginTop: 10 }}>
-          <AiLatexText text={String(data.answer)} />
+          <AiLatexText text={safeAnswer} markdown />
         </div>
       )}
     </div>
@@ -656,6 +676,7 @@ export const AiStructuredCard: React.FC<AiStructuredCardProps> = React.memo(
     onRedirectMentor,
     onExplainSimplerWithHamza,
     onRegenerateDiagram,
+    isRegenerating = false,
   }) => {
     const structured = useMemo(() => parseStructuredAiMessage(rawText), [rawText]);
 
@@ -692,6 +713,7 @@ export const AiStructuredCard: React.FC<AiStructuredCardProps> = React.memo(
             <VisualTutorCard
               data={structured}
               onRegenerateDiagram={onRegenerateDiagram}
+              isRegenerating={isRegenerating}
             />
           );
         case 'redirect':
@@ -705,10 +727,29 @@ export const AiStructuredCard: React.FC<AiStructuredCardProps> = React.memo(
       return <AishaPhysicsWhiteboard scene={legacyScene} accentColor="#0891b2" />;
     }
 
-    // Legacy plain-text Firestore messages render cleanly with zero-flash KaTeX
+    // NEVER render raw/truncated JSON to the user even if loaded from older history
+    if (looksLikeRawJsonText(rawText)) {
+      return (
+        <VisualTutorCard
+          data={{
+            type: 'visual',
+            title: 'Visual Tutor',
+            diagramFallbackNote:
+              'This response could not be formatted cleanly. Tap Regenerate diagram to try again.',
+            legend: [],
+            steps: [],
+            answer: '',
+          }}
+          onRegenerateDiagram={onRegenerateDiagram}
+          isRegenerating={isRegenerating}
+        />
+      );
+    }
+
+    // Legacy plain-text Firestore messages render cleanly with zero-flash KaTeX & markdown
     return (
-      <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-        <AiLatexText text={rawText} />
+      <div style={{ overflowWrap: 'anywhere' }}>
+        <AiLatexText text={rawText} markdown />
       </div>
     );
   }
