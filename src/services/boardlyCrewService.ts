@@ -22,7 +22,13 @@ import {
 import { auth, db } from '@/lib/firebase';
 import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
 import { DEFAULT_CREW_PRICING, fetchCrewPricing } from '@/config/crewPricing';
-import { getMyCrewD1, type D1Crew, type D1CrewMember } from './crewService';
+import {
+  createCrewD1,
+  getMyCrewD1,
+  listCrewsD1,
+  type D1Crew,
+  type D1CrewMember,
+} from './crewService';
 import type { ChatMessageMedia } from './userStickersService';
 import { formatChatPreview, type MediaPreviewKind } from '@/utils/chatMediaPreview';
 
@@ -307,9 +313,15 @@ export function mapCrewSnapshot(id: string, raw: Record<string, any>): BoardlyCr
       };
     });
 
-  const memberUids: string[] = Array.isArray(raw.memberUids)
+  const rawMemberUids: string[] = Array.isArray(raw.memberUids)
     ? Array.from(new Set(raw.memberUids.map((u: unknown) => String(u)).filter(Boolean)))
     : members.map((m) => m.uid);
+  const memberUids =
+    rawMemberUids.length > 0
+      ? rawMemberUids
+      : leaderId
+      ? [leaderId]
+      : [];
 
   const tier: 'free' | 'paid' = raw.tier === 'paid' ? 'paid' : 'free';
   const paidUntilMs = extractMs(raw.paid_until);
@@ -323,6 +335,21 @@ export function mapCrewSnapshot(id: string, raw: Record<string, any>): BoardlyCr
   const weeklyMcqs = Number(raw.weeklyMcqs ?? raw.currentQuestions ?? 0);
   const streak = Math.max(0, Number(raw.streak ?? 0));
   const score = Number(raw.score ?? weeklyMcqs * 10 + streak * 25);
+  const visibility = String(raw.visibility || 'public').toLowerCase();
+  const status = String(raw.status || 'open').toLowerCase();
+  const isLocked = Boolean(
+    raw.isLocked ||
+      raw.isClosed ||
+      visibility === 'private' ||
+      status === 'suspended' ||
+      status === 'closed'
+  );
+  const memberCount = Math.max(
+    members.length,
+    memberUids.length,
+    Number(raw.memberCount || 0),
+    leaderId ? 1 : 0
+  );
 
   return {
     id,
@@ -342,13 +369,13 @@ export function mapCrewSnapshot(id: string, raw: Record<string, any>): BoardlyCr
     maxMembers,
     tier: isPaidActive ? 'paid' : 'free',
     paid_until: typeof raw.paid_until === 'string' ? raw.paid_until : null,
-    isLocked: Boolean(raw.isLocked || raw.isClosed),
+    isLocked,
     streak,
     weeklyMcqs,
     goalQuestions: Math.max(20, Number(raw.goalQuestions || 150)),
     score,
     memberUids,
-    memberCount: Math.max(members.length, memberUids.length, Number(raw.memberCount || 0)),
+    memberCount,
     members,
     lastMessageText: typeof raw.lastMessageText === 'string' ? raw.lastMessageText : undefined,
     lastMessageSenderName:
@@ -484,6 +511,11 @@ export function mapD1CrewToBoardlyCrew(
   const memberUids = Array.from(new Set(members.map((m) => m.uid).filter(Boolean)));
   const memberCount = Math.max(members.length, Number(d1Crew.memberCount || 0));
 
+  const d1Raw = d1Crew as unknown as Record<string, any>;
+  const isPaid = d1Raw.tier === 'paid';
+  const rawStatus = String(d1Crew.status || 'active').toLowerCase();
+  const rawVis = String(d1Raw.visibility || 'public').toLowerCase();
+
   return {
     id: String(d1Crew.id),
     name: String(d1Crew.name || 'Study Crew'),
@@ -497,18 +529,18 @@ export function mapD1CrewToBoardlyCrew(
     createdBy: String(d1Crew.captainUid || ''),
     captainId: String(d1Crew.captainUid || ''),
     captainEmail: d1Crew.captainEmail || undefined,
-    joinMode: 'direct',
-    minStreak: 0,
-    maxMembers: CREW_MAX_PAID_MEMBERS,
-    tier: 'paid',
-    paid_until: null,
-    isLocked: d1Crew.status === 'suspended',
-    streak: 1,
-    weeklyMcqs: 0,
-    goalQuestions: 150,
-    score: 25,
+    joinMode: d1Raw.joinMode === 'request' ? 'request' : 'direct',
+    minStreak: Math.max(0, Number(d1Raw.minStreak || 0)),
+    maxMembers: isPaid ? CREW_MAX_PAID_MEMBERS : CREW_MAX_FREE_MEMBERS,
+    tier: isPaid ? 'paid' : 'free',
+    paid_until: typeof d1Raw.paid_until === 'string' ? d1Raw.paid_until : null,
+    isLocked: rawStatus === 'suspended' || rawStatus === 'closed' || rawVis === 'private',
+    streak: Math.max(0, Number(d1Raw.streak || 0)),
+    weeklyMcqs: Math.max(0, Number(d1Raw.weeklyMcqs || 0)),
+    goalQuestions: Math.max(20, Number(d1Raw.goalQuestions || 150)),
+    score: Math.max(0, Number(d1Raw.score || 0)),
     memberUids,
-    memberCount,
+    memberCount: Math.max(memberCount, d1Crew.captainUid ? 1 : 0),
     members,
     createdAtMs: extractMs(d1Crew.createdAt),
   };
@@ -577,105 +609,136 @@ export function subscribeUserCrew(
 
   let d1LookupError: any = null;
 
+  const waitForAuthReady = async (): Promise<void> => {
+    if (auth.currentUser) return;
+    if (typeof auth.authStateReady === 'function') {
+      try {
+        await auth.authStateReady();
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const subscribeFirestoreFallback = () => {
     if (cancelled) return;
 
-    const subscribeByMembershipQuery = () => {
+    void waitForAuthReady().then(() => {
       if (cancelled) return;
-      if (fallbackUnsub) {
-        fallbackUnsub();
-        fallbackUnsub = null;
+      if (!auth.currentUser) {
+        onUpdate(null);
+        return;
       }
-      const q = query(
-        collection(db, 'crews'),
-        where('memberUids', 'array-contains', uid),
-        limit(10)
-      );
-      fallbackUnsub = onSnapshot(
-        q,
-        async (snap) => {
-          if (cancelled) return;
-          for (const d of snap.docs) {
-            const raw = d.data() as Record<string, any>;
-            if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
-            const mapped = mapCrewSnapshot(d.id, raw);
-            if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
-              onUpdate(mapped);
-              return;
-            }
-          }
 
-          // Fallback: check crews where user is leaderId/captainId or matches by email
-          try {
-            const leaderSnap = await getDocs(
-              query(collection(db, 'crews'), where('leaderId', '==', uid), limit(5))
-            );
-            for (const d of leaderSnap.docs) {
+      const subscribeByMembershipQuery = () => {
+        if (cancelled) return;
+        if (fallbackUnsub) {
+          fallbackUnsub();
+          fallbackUnsub = null;
+        }
+        const q = query(
+          collection(db, 'crews'),
+          where('memberUids', 'array-contains', uid),
+          limit(10)
+        );
+        fallbackUnsub = onSnapshot(
+          q,
+          async (snap) => {
+            if (cancelled) return;
+            for (const d of snap.docs) {
               const raw = d.data() as Record<string, any>;
               if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
               const mapped = mapCrewSnapshot(d.id, raw);
               if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
-                if (!cancelled) onUpdate(mapped);
+                onUpdate(mapped);
                 return;
               }
             }
-          } catch (leaderErr) {
-            if (!cancelled && d1LookupError) {
-              onError?.(d1LookupError);
-              return;
+
+            // Fallback: check crews where user is leaderId, ownerId, or captainId
+            try {
+              const [leaderRes, ownerRes] = await Promise.allSettled([
+                getDocs(query(collection(db, 'crews'), where('leaderId', '==', uid), limit(5))),
+                getDocs(query(collection(db, 'crews'), where('ownerId', '==', uid), limit(5))),
+              ]);
+              const docs = [
+                ...(leaderRes.status === 'fulfilled' ? leaderRes.value.docs : []),
+                ...(ownerRes.status === 'fulfilled' ? ownerRes.value.docs : []),
+              ];
+              for (const d of docs) {
+                const raw = d.data() as Record<string, any>;
+                if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
+                const mapped = mapCrewSnapshot(d.id, raw);
+                if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
+                  if (!cancelled) onUpdate(mapped);
+                  return;
+                }
+              }
+            } catch (leaderErr) {
+              console.error('[BoardlyCrew] Error querying crews by leaderId/ownerId:', leaderErr);
+              if (!cancelled) {
+                onError?.(
+                  new Error('Could not load your crew right now. Tap Retry to try again.')
+                );
+                return;
+              }
             }
+
             if (!cancelled) {
-              onError?.(leaderErr);
+              if (d1LookupError) {
+                onError?.(
+                  new Error('Could not load your crew right now. Tap Retry to try again.')
+                );
+              } else {
+                onUpdate(null);
+              }
+            }
+          },
+          (err) => {
+            console.error('[BoardlyCrew] Firestore error at path "crews" (memberUids listener):', err);
+            if (!cancelled) {
+              onError?.(
+                new Error('Could not load your crew right now. Tap Retry to try again.')
+              );
+            }
+          }
+        );
+      };
+
+      if (profileCrewId && !isHealthcheckText(profileCrewId)) {
+        activeUnsub = onSnapshot(
+          doc(db, 'crews', profileCrewId),
+          (snap) => {
+            if (cancelled) return;
+            if (!snap.exists()) {
+              subscribeByMembershipQuery();
               return;
             }
-          }
-
-          if (!cancelled) {
-            if (d1LookupError) {
-              onError?.(d1LookupError);
-            } else {
-              onUpdate(null);
+            const raw = snap.data() as Record<string, any>;
+            if (isSyntheticHealthcheckCrew(snap.id, raw)) {
+              subscribeByMembershipQuery();
+              return;
             }
-          }
-        },
-        (err) => {
-          if (!cancelled) onError?.(d1LookupError || err);
-        }
-      );
-    };
-
-    if (profileCrewId && !isHealthcheckText(profileCrewId)) {
-      activeUnsub = onSnapshot(
-        doc(db, 'crews', profileCrewId),
-        (snap) => {
-          if (cancelled) return;
-          if (!snap.exists()) {
+            const mapped = mapCrewSnapshot(snap.id, raw);
+            if (!isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
+              subscribeByMembershipQuery();
+              return;
+            }
+            if (fallbackUnsub) {
+              fallbackUnsub();
+              fallbackUnsub = null;
+            }
+            onUpdate(mapped);
+          },
+          (err) => {
+            console.error(`[BoardlyCrew] Firestore error at path "crews/${profileCrewId}":`, err);
             subscribeByMembershipQuery();
-            return;
           }
-          const raw = snap.data() as Record<string, any>;
-          if (isSyntheticHealthcheckCrew(snap.id, raw)) {
-            subscribeByMembershipQuery();
-            return;
-          }
-          const mapped = mapCrewSnapshot(snap.id, raw);
-          if (!isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
-            subscribeByMembershipQuery();
-            return;
-          }
-          if (fallbackUnsub) {
-            fallbackUnsub();
-            fallbackUnsub = null;
-          }
-          onUpdate(mapped);
-        },
-        (err) => {
-          if (!cancelled) onError?.(d1LookupError || err);
-        }
-      );
-    } else {
-      subscribeByMembershipQuery();
-    }
+        );
+      } else {
+        subscribeByMembershipQuery();
+      }
+    });
   };
 
   // Primary lookup: D1 /api/crews/mine (same source of truth as Admin Dashboard, with email fallback)
@@ -869,6 +932,8 @@ export async function createBoardlyCrew(params: {
     maxMembers: pricing.freeMemberLimit || CREW_MAX_FREE_MEMBERS,
     tier: 'free',
     paid_until: null,
+    visibility: 'public',
+    status: 'open',
     isLocked: false,
     streak: 0,
     weeklyMcqs: 0,
@@ -883,6 +948,16 @@ export async function createBoardlyCrew(params: {
   };
 
   const docRef = await addDoc(collection(db, 'crews'), payload);
+
+  // Best-effort sync to D1 so /api/crews/mine & Find Crew stay aligned across Firestore & D1
+  void createCrewD1({
+    name: cleanName,
+    university: params.track,
+    description: '',
+    captainUid: params.leaderUid,
+    captainName: params.leaderName || 'Student',
+    captainEmail: params.leaderEmail || '',
+  }).catch(() => {});
 
   await setDoc(
     doc(db, 'users', params.leaderUid),
@@ -905,22 +980,84 @@ export async function createBoardlyCrew(params: {
   return mapCrewSnapshot(docRef.id, { ...payload, createdAt: Date.now() });
 }
 
-export async function fetchRankedPublicCrews(maxCount = 60): Promise<RankedCrewSummary[]> {
-  const snap = await getDocs(query(collection(db, 'crews'), limit(maxCount)));
-  const list: BoardlyCrew[] = [];
-  snap.forEach((d) => {
-    const raw = d.data() as Record<string, any>;
-    if (isSyntheticHealthcheckCrew(d.id, raw)) return;
-    const mapped = mapCrewSnapshot(d.id, raw);
-    if (!mapped.isLocked && mapped.memberCount > 0) {
-      list.push(mapped);
+export async function fetchRankedPublicCrews(
+  maxCount = 60,
+  currentUid?: string | null
+): Promise<RankedCrewSummary[]> {
+  if (!auth.currentUser && typeof auth.authStateReady === 'function') {
+    try {
+      await auth.authStateReady();
+    } catch {
+      // ignore
     }
-  });
+  }
 
+  const activeUid = currentUid || auth.currentUser?.uid || null;
+
+  const fsPromise = auth.currentUser
+    ? getDocs(query(collection(db, 'crews'), limit(maxCount)))
+    : Promise.resolve(null);
+  const d1Promise = listCrewsD1(false);
+
+  const [fsRes, d1Res] = await Promise.allSettled([fsPromise, d1Promise]);
+
+  if (fsRes.status === 'rejected') {
+    console.error('[BoardlyCrew] Firestore error at path "crews" (Find Crew):', fsRes.reason);
+  }
+  if (d1Res.status === 'rejected') {
+    console.error('[BoardlyCrew] D1 error at "/api/crews" (Find Crew):', d1Res.reason);
+  }
+
+  const byId = new Map<string, BoardlyCrew>();
+  const seenCodes = new Set<string>();
+
+  if (fsRes.status === 'fulfilled' && fsRes.value) {
+    fsRes.value.forEach((d) => {
+      const raw = d.data() as Record<string, any>;
+      if (isSyntheticHealthcheckCrew(d.id, raw)) return;
+      const mapped = mapCrewSnapshot(d.id, raw);
+      const isMine = activeUid ? isUserStrictMemberOfCrew(mapped, activeUid) : false;
+      if ((!mapped.isLocked || isMine) && mapped.memberCount > 0) {
+        byId.set(mapped.id, mapped);
+        if (mapped.code) seenCodes.add(mapped.code.trim().toUpperCase());
+      }
+    });
+  }
+
+  if (d1Res.status === 'fulfilled' && Array.isArray(d1Res.value)) {
+    for (const d1Crew of d1Res.value) {
+      if (
+        !d1Crew ||
+        isHealthcheckText(d1Crew.id) ||
+        isHealthcheckText(d1Crew.name) ||
+        isHealthcheckText(d1Crew.captainName) ||
+        isHealthcheckText(d1Crew.captainEmail)
+      ) {
+        continue;
+      }
+      const codeKey = String(d1Crew.code || '').trim().toUpperCase();
+      if (byId.has(d1Crew.id) || (codeKey && seenCodes.has(codeKey))) {
+        continue;
+      }
+      const mapped = mapD1CrewToBoardlyCrew(d1Crew, []);
+      const isMine = activeUid ? isUserStrictMemberOfCrew(mapped, activeUid) : false;
+      if ((!mapped.isLocked || isMine) && mapped.memberCount > 0) {
+        byId.set(mapped.id, mapped);
+        if (codeKey) seenCodes.add(codeKey);
+      }
+    }
+  }
+
+  if (byId.size === 0 && fsRes.status === 'rejected' && d1Res.status === 'rejected') {
+    throw new Error('Could not load crews right now. Tap Retry to try again.');
+  }
+
+  const list = Array.from(byId.values());
   list.sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
     if (b.weeklyMcqs !== a.weeklyMcqs) return b.weeklyMcqs - a.weeklyMcqs;
-    return b.streak - a.streak;
+    if (b.streak !== a.streak) return b.streak - a.streak;
+    return b.createdAtMs - a.createdAtMs;
   });
 
   return list.map((c, idx) => ({

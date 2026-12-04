@@ -107,7 +107,8 @@ export function CrewDashboardPage() {
 
   // Find a crew state
   const [publicCrews, setPublicCrews] = useState<RankedCrewSummary[]>([]);
-  const [loadingPublicCrews, setLoadingPublicCrews] = useState(false);
+  const [loadingPublicCrews, setLoadingPublicCrews] = useState(true);
+  const [publicCrewsError, setPublicCrewsError] = useState<string | null>(null);
   const [requestedCrewIds, setRequestedCrewIds] = useState<Set<string>>(() => new Set());
 
   // Nakama Captain application state
@@ -335,24 +336,30 @@ export function CrewDashboardPage() {
     return subscribeUserCrewGifs(uid, setGifLibrary);
   }, [uid, isPlus]);
 
-  // 5. Load Pakistan-ranked public crews
+  // 5. Load Pakistan-ranked public crews (Firestore + D1 merged)
   const refreshPublicCrews = useCallback(async () => {
     setLoadingPublicCrews(true);
+    setPublicCrewsError(null);
     try {
-      const ranked = await fetchRankedPublicCrews(60);
+      const ranked = await fetchRankedPublicCrews(60, uid);
       setPublicCrews(ranked);
-    } catch {
-      // keep previous list on transient error
+    } catch (err: any) {
+      setPublicCrewsError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not load crews right now. Tap Retry to try again.'
+      );
     } finally {
       setLoadingPublicCrews(false);
     }
-  }, []);
+  }, [uid]);
 
   useEffect(() => {
+    if (!uid) return;
     if (activeTab === 'find' || !crewId) {
       void refreshPublicCrews();
     }
-  }, [activeTab, crewId, refreshPublicCrews]);
+  }, [uid, activeTab, crewId, refreshPublicCrews]);
 
   const lastMessage = recentMessages.length > 0 ? recentMessages[recentMessages.length - 1] : null;
 
@@ -864,6 +871,8 @@ export function CrewDashboardPage() {
               <FindCrewTab
                 crews={publicCrews}
                 loading={loadingPublicCrews}
+                error={publicCrewsError}
+                onRetry={() => void refreshPublicCrews()}
                 currentCrewId={crewId}
                 currentUserStreak={userStreak}
                 isSystemCaptain={isSystemCaptain}

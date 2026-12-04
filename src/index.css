@@ -16352,6 +16352,11 @@ html.smooth-mode .bfx-layer,
   line-height: 1.25;
   color: var(--cm-ink);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cm-body {
@@ -16838,6 +16843,9 @@ html.smooth-mode .bfx-layer,
 .cm-pvc .cm-pt {
   font-size: 21px;
   margin: 8px 0;
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
 }
 
 .cm-pvc .cm-body {

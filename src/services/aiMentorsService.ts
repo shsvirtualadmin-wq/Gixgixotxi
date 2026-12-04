@@ -190,6 +190,13 @@ export async function fetchAiCreditsStatus(
     plansConfig?: PlansConfigDoc | null;
   }
 ): Promise<AiCreditsStatus> {
+  if (!auth.currentUser && typeof auth.authStateReady === 'function') {
+    try {
+      await auth.authStateReady();
+    } catch {
+      // ignore
+    }
+  }
   const token = await auth.currentUser?.getIdToken().catch(() => null);
   if (!token) {
     return buildFallbackCreditsStatus(
@@ -251,9 +258,9 @@ export interface AiMessageTimings {
 
 export interface SendAiMessageResult {
   text: string;
-  creditsLeft: number;
-  creditsUsed: number;
-  dailyLimit: number;
+  creditsLeft?: number;
+  creditsUsed?: number;
+  dailyLimit?: number;
   isUnlimited: boolean;
   cost: number;
   resetAt: string;
@@ -299,6 +306,13 @@ export class AiMentorApiError extends Error {
 }
 
 async function getIdTokenWithTimeout(timeoutMs = 10_000): Promise<string | null> {
+  if (!auth.currentUser && typeof auth.authStateReady === 'function') {
+    try {
+      await auth.authStateReady();
+    } catch {
+      // ignore
+    }
+  }
   const currentUser = auth.currentUser;
   if (!currentUser) return null;
   let timer: number | null = null;
@@ -335,6 +349,8 @@ export async function sendAiMentorMessage(params: {
   requestId?: string;
   stream?: boolean;
   visualEnabled?: boolean;
+  mentorStyle?: Record<string, unknown>;
+  memoryItems?: string[];
   onDelta?: (delta: string, fullText: string) => void;
   onMeta?: (meta: {
     model?: string;
@@ -412,6 +428,10 @@ export async function sendAiMentorMessage(params: {
         requestId,
         ...(typeof params.visualEnabled === 'boolean'
           ? { visualEnabled: params.visualEnabled }
+          : {}),
+        ...(params.mentorStyle ? { mentorStyle: params.mentorStyle } : {}),
+        ...(params.memoryItems && params.memoryItems.length > 0
+          ? { memoryItems: params.memoryItems }
           : {}),
       }),
       signal: controller.signal,
@@ -622,9 +642,18 @@ export async function sendAiMentorMessage(params: {
 
       return {
         text: finalText,
-        creditsLeft: Number(donePayload?.creditsLeft ?? 0),
-        creditsUsed: Number(donePayload?.creditsUsed ?? 0),
-        dailyLimit: Number(donePayload?.dailyLimit ?? FREE_AI_CREDITS_PER_DAY),
+        creditsLeft:
+          typeof donePayload?.creditsLeft === 'number'
+            ? donePayload.creditsLeft
+            : undefined,
+        creditsUsed:
+          typeof donePayload?.creditsUsed === 'number'
+            ? donePayload.creditsUsed
+            : undefined,
+        dailyLimit:
+          typeof donePayload?.dailyLimit === 'number'
+            ? donePayload.dailyLimit
+            : undefined,
         isUnlimited: Boolean(donePayload?.isUnlimited),
         cost,
         resetAt: String(donePayload?.resetAt || getPktResetInfo().resetAtIso),
@@ -677,9 +706,12 @@ export async function sendAiMentorMessage(params: {
 
     return {
       text: answerText,
-      creditsLeft: Number(data.creditsLeft ?? 0),
-      creditsUsed: Number(data.creditsUsed ?? 0),
-      dailyLimit: Number(data.dailyLimit ?? FREE_AI_CREDITS_PER_DAY),
+      creditsLeft:
+        typeof data.creditsLeft === 'number' ? data.creditsLeft : undefined,
+      creditsUsed:
+        typeof data.creditsUsed === 'number' ? data.creditsUsed : undefined,
+      dailyLimit:
+        typeof data.dailyLimit === 'number' ? data.dailyLimit : undefined,
       isUnlimited: Boolean(data.isUnlimited),
       cost,
       resetAt: String(data.resetAt || getPktResetInfo().resetAtIso),
