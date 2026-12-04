@@ -85,6 +85,12 @@ import {
   SettingsConfirmSheet,
   SwitchAccountSheet,
 } from './SettingsSheet';
+import { CustomizeCapIcon } from './CustomizeCapIcon';
+import {
+  CustomizeHubFlow,
+  isCustomizeHubSection,
+  type CustomizeSubSectionId,
+} from './customize/CustomizeHubFlow';
 
 const LazySecurityCenterPages = lazy(() =>
   import('./SecurityCenterPages').then((m) => ({ default: m.SecurityCenterPages }))
@@ -126,7 +132,7 @@ export type SettingsSectionId =
   | 'account'
   | 'account-display-name'
   | 'account-username-role'
-  | 'customize'
+  | CustomizeSubSectionId
   | 'customize-koban'
   | 'customize-pro-badge'
   | 'customize-plus-badge'
@@ -169,6 +175,42 @@ function mapRouteParamToSection(param?: string): SettingsSectionId {
     case 'appearance':
     case 'theme':
       return 'customize';
+    case 'customize-study-tools':
+    case 'study-tools':
+      return 'customize-study-tools';
+    case 'customize-memory':
+    case 'memory':
+      return 'customize-memory';
+    case 'customize-mentor-style':
+    case 'mentor-style':
+      return 'customize-mentor-style';
+    case 'customize-study-calendar':
+    case 'study-calendar':
+      return 'customize-study-calendar';
+    case 'customize-reminders':
+    case 'reminders':
+      return 'customize-reminders';
+    case 'customize-notes-files':
+    case 'notes-files':
+      return 'customize-notes-files';
+    case 'customize-target-test':
+    case 'target-test':
+      return 'customize-target-test';
+    case 'customize-region-board':
+    case 'region-board':
+      return 'customize-region-board';
+    case 'customize-weak-topics':
+    case 'weak-topics':
+      return 'customize-weak-topics';
+    case 'customize-saved-questions':
+    case 'saved-questions':
+      return 'customize-saved-questions';
+    case 'customize-achievements':
+    case 'achievements':
+      return 'customize-achievements';
+    case 'customize-study-buddy':
+    case 'study-buddy':
+      return 'customize-study-buddy';
     case 'kobans':
     case 'koban':
     case 'koban-icon':
@@ -215,6 +257,30 @@ function mapSectionToRoutePath(
       return `${basePath}/username`;
     case 'customize':
       return `${basePath}/customize`;
+    case 'customize-study-tools':
+      return `${basePath}/customize-study-tools`;
+    case 'customize-memory':
+      return `${basePath}/customize-memory`;
+    case 'customize-mentor-style':
+      return `${basePath}/customize-mentor-style`;
+    case 'customize-study-calendar':
+      return `${basePath}/customize-study-calendar`;
+    case 'customize-reminders':
+      return `${basePath}/customize-reminders`;
+    case 'customize-notes-files':
+      return `${basePath}/customize-notes-files`;
+    case 'customize-target-test':
+      return `${basePath}/customize-target-test`;
+    case 'customize-region-board':
+      return `${basePath}/customize-region-board`;
+    case 'customize-weak-topics':
+      return `${basePath}/customize-weak-topics`;
+    case 'customize-saved-questions':
+      return `${basePath}/customize-saved-questions`;
+    case 'customize-achievements':
+      return `${basePath}/customize-achievements`;
+    case 'customize-study-buddy':
+      return `${basePath}/customize-study-buddy`;
     case 'customize-koban':
       return `${basePath}/kobans`;
     case 'customize-pro-badge':
@@ -1156,67 +1222,25 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     );
   }
 
-  if (section === 'customize') {
+  if (isCustomizeHubSection(section)) {
     return (
-      <SettingsPage
-        title={t('settings.customize')}
-        onBack={() => goBackFromSection('main')}
+      <CustomizeHubFlow
+        activeSection={section}
+        onSelectSection={(next) => setSection(next)}
+        onBackToMain={() => goBackFromSection('main')}
+        onNavigate={navigateTo}
         scrollContainer={scrollContainer}
-      >
-        <SettingsGroup>
-          <SettingsRow
-            icon={<Palette />}
-            label={t('settings.appearance')}
-            value={appearanceLabels[themeSetting]}
-            chevron="down"
-            onClick={() => setAppearanceSheetOpen(true)}
-          />
-          {isPlus && (
-            <SettingsRow
-              icon={<Crown />}
-              label="Boardly Plus"
-              subtitle={t('profile.badges')}
-              onClick={() => setSection('customize-plus-badge')}
-            />
-          )}
-          {isPro && !isPlus && (
-            <SettingsRow
-              icon={<Crown />}
-              label="Boardly Pro"
-              subtitle={t('profile.badges')}
-              onClick={() => setSection('customize-pro-badge')}
-            />
-          )}
-          <SettingsRow
-            leadingElement={<KobanIcon size={24} decorative />}
-            label="Kobans"
-            subtitle={t('settings.customize')}
-            onClick={() => setSection('customize-koban')}
-          />
-        </SettingsGroup>
-
-        <SettingsGroup helperText={t('settings.smoothModeSub')}>
-          <SettingsToggleRow
-            icon={<Sparkles />}
-            label={t('settings.smoothMode')}
-            checked={smoothMode}
-            onChange={(val) => setSmoothMode(val)}
-          />
-        </SettingsGroup>
-
-        <SettingsChoiceSheet
-          open={appearanceSheetOpen}
-          onClose={() => setAppearanceSheetOpen(false)}
-          title={t('settings.appearance')}
-          value={themeSetting}
-          options={[
-            { value: 'light', label: t('settings.themeLight') },
-            { value: 'dark', label: t('settings.themeDark') },
-            { value: 'system', label: t('settings.themeSystem') },
-          ]}
-          onSelect={(val) => setTheme(val)}
-        />
-      </SettingsPage>
+        uid={user?.uid}
+        isGuest={isGuest}
+        studentName={currentDisplayName}
+        isPro={isPro}
+        isPlus={isPlus}
+        themeSetting={themeSetting}
+        appearanceLabels={appearanceLabels}
+        onSelectTheme={setTheme}
+        smoothMode={smoothMode}
+        onToggleSmoothMode={setSmoothMode}
+      />
     );
   }
 
@@ -1690,10 +1714,42 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   );
 
   const card2Rows = [
-    matchesSearch(t('settings.customize'), 'customize boardly', 'appearance', 'theme', 'dark', 'light', 'koban icon', 'pro badge', 'reduce effects') && (
+    matchesSearch(
+      t('settings.customize'),
+      'customize boardly',
+      'study tools',
+      'formula sheet',
+      'calculator',
+      'flashcards',
+      'memory',
+      'mentor style',
+      'study calendar',
+      'reminders',
+      'notes',
+      'google drive',
+      'target test',
+      'mdcat',
+      'ecat',
+      'usat',
+      'fbise',
+      'region',
+      'board',
+      'weak topics',
+      'saved questions',
+      'mistakes notebook',
+      'achievements',
+      'study buddy',
+      'appearance',
+      'theme',
+      'dark',
+      'light',
+      'koban icon',
+      'pro badge',
+      'reduce effects'
+    ) && (
       <SettingsRow
         key="customize"
-        icon={<Palette />}
+        icon={<CustomizeCapIcon />}
         label={t('settings.customize')}
         onClick={() => setSection('customize')}
       />

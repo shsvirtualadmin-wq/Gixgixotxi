@@ -4,6 +4,8 @@ import { useLanguage } from '@/contexts/LanguageContext';
 
 export interface SettingsPageProps {
   title: string;
+  /** Optional leading icon rendered inside the centered header title pill */
+  titleIcon?: React.ReactNode;
   onBack?: () => void;
   rightAction?: {
     icon: React.ReactNode;
@@ -23,6 +25,7 @@ export interface SettingsPageProps {
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
   title,
+  titleIcon,
   onBack,
   rightAction,
   search,
@@ -84,13 +87,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           )}
 
           <h1
-            className="min-w-0 max-w-[68%] truncate text-center text-[16px] font-semibold leading-tight px-4 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur pointer-events-auto"
+            className="inline-flex items-center justify-center gap-2 min-w-0 max-w-[68%] truncate text-center text-[16px] font-semibold leading-tight px-4 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur pointer-events-auto"
             style={{
               color: 'var(--text)',
               fontFamily: 'var(--font-sans, var(--font-heading), system-ui, sans-serif)',
             }}
           >
-            {title}
+            {titleIcon && (
+              <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center [&>svg]:h-[18px] [&>svg]:w-[18px]">
+                {titleIcon}
+              </span>
+            )}
+            <span className="truncate">{title}</span>
           </h1>
 
           {rightAction ? (
