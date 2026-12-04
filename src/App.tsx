@@ -161,12 +161,6 @@ const LockerPage = lazyWithRetry(() =>
 const ResultsListPage = lazyWithRetry(() =>
   import('./pages/dashboard/ResultsListPage').then(m => ({ default: m.ResultsListPage }))
 );
-const MyCertificatesPage = lazyWithRetry(() =>
-  import('./pages/dashboard/MyCertificatesPage').then(m => ({ default: m.MyCertificatesPage }))
-);
-const VerifyCertificatePage = lazyWithRetry(() =>
-  import('./pages/VerifyCertificatePage').then(m => ({ default: m.VerifyCertificatePage }))
-);
 const PlaceholderPage = lazyWithRetry(() =>
   import('./pages/dashboard/PlaceholderPage').then(m => ({ default: m.PlaceholderPage }))
 );
@@ -250,9 +244,6 @@ const AdminCommonsPage = lazyWithRetry(() =>
 );
 const AdminPricingPage = lazyWithRetry(() =>
   import('./pages/admin/AdminPricingPage').then(m => ({ default: m.AdminPricingPage }))
-);
-const AdminCertificatesPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminCertificatesPage').then(m => ({ default: m.AdminCertificatesPage }))
 );
 const AdminAccessRequestsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminAccessRequestsPage').then(m => ({ default: m.AdminAccessRequestsPage }))
@@ -360,9 +351,6 @@ function AppInner() {
           <Route path="captains" element={<AdminCaptainsPage />} />
           <Route path="audit-logs" element={<AdminGuard requireSuperAdmin><AdminAuditLogsPage /></AdminGuard>} />
           <Route path="crews" element={<AdminGuard requireSuperAdmin><AdminCrewsPage /></AdminGuard>} />
-          <Route path="certificates" element={<AdminGuard requireSuperAdmin><AdminCertificatesPage /></AdminGuard>} />
-          <Route path="signatures" element={<AdminGuard requireSuperAdmin><AdminCertificatesPage /></AdminGuard>} />
-          <Route path="settings" element={<AdminGuard requireSuperAdmin><AdminCertificatesPage /></AdminGuard>} />
           <Route path="access-requests" element={<AdminGuard requireSuperAdmin><AdminAccessRequestsPage /></AdminGuard>} />
           <Route path="health" element={<AdminGuard requireSuperAdmin><AdminHealthPage /></AdminGuard>} />
           <Route path="*" element={<NotFoundPage />} />
@@ -389,7 +377,6 @@ function AppInner() {
           <Route path="captains" element={<AdminCaptainsPage />} />
           <Route path="audit-logs" element={<AdminAuditLogsPage />} />
           <Route path="crews" element={<AdminCrewsPage />} />
-          <Route path="certificates" element={<AdminCertificatesPage />} />
           <Route path="access-requests" element={<AdminAccessRequestsPage />} />
           <Route path="ads" element={<AdminAdsPage />} />
           <Route path="coupons" element={<AdminCouponStudioPage />} />
@@ -418,7 +405,8 @@ function AppInner() {
             <Route path="history/:attemptId" element={<TestResultPage />} />
             <Route path="results" element={<ResultsListPage />} />
             <Route path="results/:attemptId" element={<TestResultPage />} />
-            <Route path="certificates" element={<MyCertificatesPage />} />
+            <Route path="leaderboard" element={<GrandLineLeaderboardPage />} />
+            <Route path="captains/leaderboard" element={<CaptainLeaderboardPage />} />
             <Route path="store" element={<StorePage />} />
             <Route path="store/item/:item" element={<StoreItemDetailPage />} />
             <Route path="store/:item" element={<StoreItemDetailPage />} />
@@ -467,7 +455,6 @@ function AppInner() {
           {/* Dedicated Login-Only Top-Level Routes (sharing the same persistent DashboardShell) */}
           <Route path="/practice" element={<PracticePage />} />
           <Route path="/results" element={<ResultsListPage />} />
-          <Route path="/certificates" element={<MyCertificatesPage />} />
           <Route path="/commons/new" element={<CommonsFeedPage initialCompose={true} />} />
           <Route path="/messages" element={<MessagesPage />} />
           <Route path="/messages/:conversationId" element={<MessagesPage />} />
@@ -587,8 +574,6 @@ function AppInner() {
           <Route path="/grand-line/tests/:idSlug" element={<GrandLineTestInfoPage />} />
           <Route path="/tests" element={<Navigate to="/grand-line" replace />} />
           <Route path="/tests/:idSlug" element={<GrandLineTestInfoPage />} />
-          <Route path="/verify" element={<VerifyCertificatePage />} />
-          <Route path="/verify/:serial" element={<VerifyCertificatePage />} />
           <Route path="/arena" element={<ArenaPage />} />
 
           {/* Public Nakama Captains Overview, Leaderboard & Public Captain Profiles */}

@@ -70,7 +70,6 @@ import {
 } from '@/components/dashboard/home/DashboardIcons';
 import { DashboardCoPilot } from '@/components/dashboard/home/DashboardCoPilot';
 import { UniversityBanksCarousel } from '@/components/dashboard/home/UniversityBanksCarousel';
-import { DashboardCertificatesCarousel } from '@/components/dashboard/home/DashboardCertificatesCarousel';
 
 function formatAttemptDuration(seconds: number): string {
   const safe = Math.max(0, Math.round(Number(seconds || 0)));
@@ -1211,9 +1210,6 @@ export function OverviewPage() {
             </div>
           )}
         </section>
-
-        {/* 9. My Certificates (Admin-uploaded preview + Verify / PDF / PNG / Share) */}
-        <DashboardCertificatesCarousel onToast={showToast} />
       </div>
 
       {/* 10. Toast */}

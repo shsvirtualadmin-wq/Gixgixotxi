@@ -20,12 +20,6 @@ import type { AuditLog, CaptainApplication, CrewApplication, KobanRequest, Payme
 import type { CrewDoc, PublicCrewSummary } from '@/types/crew';
 import { fetchCrewLeaderboard, fetchCrewDetails } from './crewService';
 import {
-  fetchAdminCertificates,
-  type StudentCertificateRecord,
-  type AdminSignatureRecord,
-  type AdminMockSummary,
-} from './certificateService';
-import {
   getAllCaptainsAdminData,
   type CaptainAdminSummary,
 } from './referralService';
@@ -277,96 +271,6 @@ export async function fetchAdminCrewDetailSWR(
   return runFetch();
 }
 
-// ============================================================================
-// 3. ADMIN CERTIFICATES SWR CACHE
-// ============================================================================
-export interface AdminCertificatesCacheData {
-  hasActiveSignature: boolean;
-  activeSignature: AdminSignatureRecord | null;
-  certificates: StudentCertificateRecord[];
-  mocks: AdminMockSummary[];
-  updatedAt: number;
-}
-
-const certificatesCacheByKey = new Map<string, AdminCertificatesCacheData>();
-const certificatesInFlightByKey = new Map<string, Promise<AdminCertificatesCacheData>>();
-
-function buildCertificatesCacheKey(params?: {
-  search?: string;
-  status?: string;
-  grandLineId?: string;
-}): string {
-  const s = (params?.search || '').trim().toLowerCase();
-  const st = params?.status && params.status !== 'all' ? params.status : 'all';
-  const gl = params?.grandLineId || 'all';
-  return `certs:${s}:${st}:${gl}`;
-}
-
-export function getCachedAdminCertificates(params?: {
-  search?: string;
-  status?: string;
-  grandLineId?: string;
-}): AdminCertificatesCacheData | null {
-  const key = buildCertificatesCacheKey(params);
-  return certificatesCacheByKey.get(key) || certificatesCacheByKey.get('certs::all:all') || null;
-}
-
-export function invalidateAdminCertificatesCache(): void {
-  for (const [k, v] of certificatesCacheByKey.entries()) {
-    certificatesCacheByKey.set(k, { ...v, updatedAt: 0 });
-  }
-}
-
-export async function fetchAdminCertificatesSWR(params?: {
-  search?: string;
-  status?: string;
-  grandLineId?: string;
-  force?: boolean;
-  onUpdate?: (data: AdminCertificatesCacheData) => void;
-}): Promise<AdminCertificatesCacheData> {
-  const key = buildCertificatesCacheKey(params);
-  const existing = certificatesCacheByKey.get(key);
-  const now = Date.now();
-
-  if (existing && !params?.force && now - existing.updatedAt < SWR_TTL_MS) {
-    return existing;
-  }
-
-  const inflight = certificatesInFlightByKey.get(key);
-  if (inflight && !params?.force) {
-    return inflight;
-  }
-
-  const runFetch = async (): Promise<AdminCertificatesCacheData> => {
-    const res = await fetchAdminCertificates({
-      search: params?.search || undefined,
-      status: params?.status && params.status !== 'all' ? params.status : undefined,
-      grandLineId: params?.grandLineId || undefined,
-    });
-    const next: AdminCertificatesCacheData = {
-      hasActiveSignature: Boolean(res.hasActiveSignature),
-      activeSignature: res.activeSignature || null,
-      certificates: Array.isArray(res.certificates) ? res.certificates : [],
-      mocks: Array.isArray(res.mocks) ? res.mocks : [],
-      updatedAt: Date.now(),
-    };
-    certificatesCacheByKey.set(key, next);
-    params?.onUpdate?.(next);
-    return next;
-  };
-
-  const promise = runFetch().finally(() => {
-    certificatesInFlightByKey.delete(key);
-  });
-  certificatesInFlightByKey.set(key, promise);
-
-  if (existing && !params?.force) {
-    void promise.catch(() => {});
-    return existing;
-  }
-
-  return promise;
-}
 
 // ============================================================================
 // 4. ADMIN CAPTAINS SWR CACHE
@@ -1162,8 +1066,6 @@ const ADMIN_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   '/admin/announcements': () => import('@/pages/admin/AdminAnnouncementsPage'),
   '/admin/crews': () => import('@/pages/admin/AdminCrewsPage'),
   '/admin/captains': () => import('@/pages/admin/AdminCaptainsPage'),
-  '/admin/certificates': () => import('@/pages/admin/AdminCertificatesPage'),
-  '/admin/signatures': () => import('@/pages/admin/AdminCertificatesPage'),
   '/admin/questions': () => import('@/pages/admin/AdminQuestionsPage'),
   '/admin/formulas': () => import('@/pages/admin/AdminFormulasPage'),
   '/admin/commons': () => import('@/pages/admin/AdminCommonsPage'),
@@ -1201,11 +1103,6 @@ export function prefetchAdminTabData(rawPath: string, uid?: string): void {
     }
   } else if (cleanPath === '/admin/crews') {
     void fetchAdminCrewsSWR().catch(() => {});
-  } else if (
-    cleanPath === '/admin/certificates' ||
-    cleanPath === '/admin/signatures'
-  ) {
-    void fetchAdminCertificatesSWR().catch(() => {});
   } else if (cleanPath === '/admin/captains') {
     void fetchAdminCaptainsSWR().catch(() => {});
   } else if (cleanPath === '/admin/applications') {
@@ -1261,7 +1158,6 @@ export function scheduleIdleAdminPrefetchAll(uid?: string, isSuperAdmin = false)
       '/admin/questions',
       '/admin/formulas',
       '/admin/applications',
-      '/admin/certificates',
       '/admin/users',
       '/admin/payments',
       '/admin/coupons',

@@ -85,10 +85,10 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
       String(
         context.env.GEMINI_MODEL ||
           (typeof process !== 'undefined' ? process.env.GEMINI_MODEL : '') ||
-          'gemini-3.5-flash-lite'
+          'gemini-4-hydrogen'
       )
         .trim()
-        .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+        .replace(/^models\//i, '') || 'gemini-4-hydrogen';
 
     const isModelNotFoundErr = (status: number, bodyText: string) => {
       const lower = String(bodyText || '').toLowerCase();

@@ -107,7 +107,6 @@ export const ur: TranslationDictionary = {
   'nav.notifications': 'اطلاعات',
   'nav.plansBilling': 'پلانز اور بلنگ',
   'nav.formulas': 'فارمولا والٹ',
-  'nav.certificates': 'سرٹیفکیٹس',
   'nav.crew': 'کرو',
   'nav.mcqs': 'ایم سی کیوز',
   'nav.aiMentors': 'AI Mentors',

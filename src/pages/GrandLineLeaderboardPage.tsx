@@ -149,7 +149,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
         canonicalPath="/grand-line/leaderboard"
       />
 
-      <div className="max-w-4xl mx-auto">
+      <div className="max-w-5xl mx-auto">
         <Breadcrumbs
           items={[
             { label: 'Grand Line', href: '/grand-line' },

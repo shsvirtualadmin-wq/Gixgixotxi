@@ -107,7 +107,6 @@ export const urLatn: TranslationDictionary = {
   'nav.notifications': 'Alerts',
   'nav.plansBilling': 'Plans aur Billing',
   'nav.formulas': 'Formula Vault',
-  'nav.certificates': 'Certificates',
   'nav.crew': 'Crew',
   'nav.mcqs': 'MCQs',
   'nav.aiMentors': 'AI Mentors',

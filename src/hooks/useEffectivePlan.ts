@@ -11,6 +11,7 @@ import {
 } from '@/config/plans';
 import {
   getPlan,
+  isCaptainUser,
   planRank,
   resolveEffectiveCrewPlan,
   type PlanTier,
@@ -112,6 +113,8 @@ export interface PlanResolverInput {
   } | null;
   inCrew?: boolean;
   isSuperAdminClaim?: boolean;
+  isCaptain?: boolean | null;
+  captainStatus?: string | null;
 }
 
 export function isCrewPaidActive(paidUntil?: string | null, nowMs: number = Date.now()): boolean {
@@ -170,12 +173,22 @@ export function resolveEffectivePlan(input: PlanResolverInput): EffectivePlanRes
     input.isSuperAdminClaim
   );
 
-  // Personal plan tier (without superadmin override)
+  const isCaptainAccount =
+    !input.isGuest &&
+    isCaptainUser({
+      role: input.role,
+      isCaptain: input.isCaptain,
+      captainStatus: input.captainStatus,
+    });
+
+  // Personal plan tier (without superadmin override, preserving Nakama Captain Pro perks)
   const personalPlan: PlanTier = getPlan(
     {
       uid: input.uid,
       email: input.email,
-      role: 'student',
+      role: isCaptainAccount ? 'captain' : 'student',
+      isCaptain: isCaptainAccount,
+      captainStatus: input.captainStatus,
       isGuest: input.isGuest,
       isSuperAdmin: false,
       isSuperAdminClaim: false,
@@ -210,7 +223,9 @@ export function resolveEffectivePlan(input: PlanResolverInput): EffectivePlanRes
   const unifiedStatus = resolveUnifiedPlanStatus({
     uid: input.uid,
     email: input.email,
-    role: input.role,
+    role: isCaptainAccount ? 'captain' : input.role,
+    isCaptain: isCaptainAccount,
+    captainStatus: input.captainStatus,
     isGuest: input.isGuest,
     plan: input.plan,
     planTier: input.planTier,
@@ -358,7 +373,7 @@ export async function forceRefreshPaymentRequests(uid?: string | null): Promise<
  * Single source of truth hook for user's effective plan (Free < Pro < Plus) and purchase lock state.
  */
 export function useEffectivePlan(): EffectivePlanResult {
-  const { user: authUser, isGuest, isSuperAdmin: authIsSuperAdmin } = useAuth();
+  const { user: authUser, isGuest, isSuperAdmin: authIsSuperAdmin, isCaptain: authIsCaptain } = useAuth();
   const { profile, loading: profileLoading, error: profileError } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
 
@@ -594,6 +609,8 @@ export function useEffectivePlan(): EffectivePlanResult {
     inCrew,
     nowMs,
     isSuperAdminClaim: isSuper,
+    isCaptain: Boolean(authIsCaptain),
+    captainStatus: rawProfile?.captainStatus ?? null,
   });
 
   const withRefresh: EffectivePlanResult = {

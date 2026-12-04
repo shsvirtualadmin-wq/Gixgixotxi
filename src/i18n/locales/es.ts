@@ -107,7 +107,6 @@ export const es: TranslationDictionary = {
   'nav.notifications': 'Alertas',
   'nav.plansBilling': 'Planes y pagos',
   'nav.formulas': 'Fórmulas',
-  'nav.certificates': 'Certificados',
   'nav.crew': 'Equipo',
   'nav.mcqs': 'Preguntas',
   'nav.aiMentors': 'AI Mentors',

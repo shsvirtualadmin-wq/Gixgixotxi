@@ -271,23 +271,19 @@ export const PrivacyPage: React.FC = () => {
                   </tr>
                   <tr>
                     <td className="p-3 align-top">
-                      <strong className="text-[var(--text)]">Study Activity &amp; Certificates</strong>
+                      <strong className="text-[var(--text)]">Study Activity &amp; Leaderboards</strong>
                       <br />
                       Practice test attempts, selected answers, scores, solve times, daily streaks,
-                      Zenryu companion state, and Grand Line 1st Position certificates (student
-                      name, score, rank, `cert_id`).
+                      and Zenryu companion state.
                     </td>
                     <td className="p-3 align-top">
-                      Calculate scores, track streaks, rank Grand Line leaderboards, and issue
-                      verifiable achievement certificates.
+                      Calculate scores, track streaks, and rank Grand Line leaderboards.
                     </td>
                     <td className="p-3 align-top">
-                      Boardly study &amp; credential records (`attempts`, `users`, `certificates`,
-                      `test_attempts`) and certificate file storage.
+                      Boardly study records (`attempts`, `users`, `test_attempts`).
                     </td>
                     <td className="p-3 align-top">
-                      Boardly cloud storage. Leaderboard scores and certificate
-                      verification pages (`/verify/:certId`) are publicly viewable.
+                      Boardly cloud storage. Grand Line leaderboard scores are publicly viewable.
                     </td>
                   </tr>
                   <tr>
@@ -440,7 +436,7 @@ export const PrivacyPage: React.FC = () => {
               <li>
                 <strong>Cloud Hosting &amp; Object Storage Providers:</strong> Provides global web hosting,
                 serverless application storage, and file storage
-                for Commons attachments and certificates.
+                for Commons attachments.
               </li>
               <li>
                 <strong>Resend (`api.resend.com`):</strong> Sends strictly transactional emails

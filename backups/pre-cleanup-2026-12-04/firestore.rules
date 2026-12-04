@@ -1,0 +1,1522 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // CORE SECURITY HELPERS (FAIL-CLOSED, FIREBASE AUTH CUSTOM CLAIMS ONLY)
+    // =========================================================================
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSignedIn() {
+      return signedIn();
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function ownerEmail() {
+      return 'shsvirtualadmin@gmail.com';
+    }
+
+    // Verified owner email from signed Firebase Auth token (never client-writable fields).
+    // Uses .get() so custom-token / anonymous / normal users without email claims never throw.
+    function isVerifiedOwnerEmail() {
+      return signedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') is string &&
+        request.auth.token.get('email', '').lower() == ownerEmail();
+    }
+
+    // Roles come from verified Firebase Auth custom claims OR the verified owner email claim
+    // in the Firebase Auth ID token. Never from client-writable Firestore fields or unverified emails.
+    function isSuperAdmin() {
+      return signedIn() && (
+        request.auth.token.get('superAdmin', false) == true ||
+        isVerifiedOwnerEmail()
+      );
+    }
+
+    // superAdmin implies admin. Everything else without admin/superAdmin is a normal user.
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.token.get('admin', false) == true ||
+        isSuperAdmin()
+      );
+    }
+
+    // Hierarchy: superAdmin > admin > captain > student
+    function isCaptain() {
+      return signedIn() && (
+        request.auth.token.get('captain', false) == true ||
+        isAdmin()
+      );
+    }
+
+    // Nobody can grant superAdmin from the client
+    function clientDoesNotGrantSuperAdmin() {
+      return (
+        (!('superAdmin' in request.resource.data) || request.resource.data.superAdmin == false) &&
+        (!('isSuperAdmin' in request.resource.data) || request.resource.data.isSuperAdmin == false) &&
+        (!('role' in request.resource.data) || !(request.resource.data.role in ['super_admin', 'superadmin']))
+      );
+    }
+
+    // Helper functions for checking paid plan tiers (pro or plus) without throwing on missing fields
+    function isPaidPlan(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) && (
+        get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') in ['pro', 'plus'] ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') in ['pro', 'plus'] ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isPremium', false) == true ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isPro', false) == true ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true
+      );
+    }
+
+    function isPlusPlan(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) && (
+        get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') == 'plus' ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'plus' ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true
+      );
+    }
+
+    // Blocks owner updates to any protected role, admin, superAdmin, captain, claimsUpdatedAt, plan, pro, plus, aiUsage, or wallet fields
+    function ownerUpdatesOnlySafeUserFields() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'role',
+        'isAdmin',
+        'superAdmin',
+        'isSuperAdmin',
+        'isCaptain',
+        'isAmbassador',
+        'claimsUpdatedAt',
+        'claimsUpdatedAtMs',
+        'plan',
+        'planTier',
+        'planId',
+        'pro',
+        'isPro',
+        'plus',
+        'isPlus',
+        'tier',
+        'kobans',
+        'kobanBalance',
+        'proUntil',
+        'plusUntil',
+        'paid_until',
+        'planExpiresAt',
+        'premiumExpiresAt',
+        'isPremium',
+        'proPlanId',
+        'plusPlanId',
+        'premiumSource',
+        'planStartedAt',
+        'appliedCouponCode',
+        'AppliedCouponCode',
+        'aiUsage',
+        'aiCreditsUsed',
+        'isBanned',
+        'isSuspended',
+        'suspended',
+        'status',
+        'permissions'
+      ]);
+    }
+
+    // Blocks owner from creating a user doc with role, isAdmin, superAdmin, isCaptain, claimsUpdatedAt, plan, pro, plus, or aiUsage
+    function ownerCreatesOnlySafeUserFields() {
+      return (
+        (!('role' in request.resource.data) || request.resource.data.role in ['student', 'user']) &&
+        (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+        (!('superAdmin' in request.resource.data) || request.resource.data.superAdmin == false) &&
+        (!('isSuperAdmin' in request.resource.data) || request.resource.data.isSuperAdmin == false) &&
+        (!('isCaptain' in request.resource.data) || request.resource.data.isCaptain == false) &&
+        (!('isAmbassador' in request.resource.data) || request.resource.data.isAmbassador == false) &&
+        (!('claimsUpdatedAt' in request.resource.data)) &&
+        (!('claimsUpdatedAtMs' in request.resource.data)) &&
+        (!('plan' in request.resource.data) || request.resource.data.plan == 'free') &&
+        (!('planTier' in request.resource.data) || request.resource.data.planTier == 'free') &&
+        (!('planId' in request.resource.data) || request.resource.data.planId == null) &&
+        (!('pro' in request.resource.data) || request.resource.data.pro == false) &&
+        (!('isPro' in request.resource.data) || request.resource.data.isPro == false) &&
+        (!('plus' in request.resource.data) || request.resource.data.plus == false) &&
+        (!('isPlus' in request.resource.data) || request.resource.data.isPlus == false) &&
+        (!('tier' in request.resource.data) || request.resource.data.tier == 'free') &&
+        (!('kobans' in request.resource.data) || request.resource.data.kobans == 0) &&
+        (!('kobanBalance' in request.resource.data) || request.resource.data.kobanBalance == 0) &&
+        (!('proUntil' in request.resource.data) || request.resource.data.proUntil == null) &&
+        (!('plusUntil' in request.resource.data) || request.resource.data.plusUntil == null) &&
+        (!('paid_until' in request.resource.data) || request.resource.data.paid_until == null) &&
+        (!('planExpiresAt' in request.resource.data) || request.resource.data.planExpiresAt == null) &&
+        (!('premiumExpiresAt' in request.resource.data) || request.resource.data.premiumExpiresAt == null) &&
+        (!('isPremium' in request.resource.data) || request.resource.data.isPremium == false) &&
+        (!('proPlanId' in request.resource.data) || request.resource.data.proPlanId == null) &&
+        (!('plusPlanId' in request.resource.data) || request.resource.data.plusPlanId == null) &&
+        (!('planStartedAt' in request.resource.data) || request.resource.data.planStartedAt == null) &&
+        (!('appliedCouponCode' in request.resource.data) || request.resource.data.appliedCouponCode == null) &&
+        (!('AppliedCouponCode' in request.resource.data) || request.resource.data.AppliedCouponCode == null) &&
+        (!('aiUsage' in request.resource.data)) &&
+        (!('aiCreditsUsed' in request.resource.data) || request.resource.data.aiCreditsUsed == 0)
+      );
+    }
+
+    // Validates that any updated avatar / avatarId / equippedAvatar is either in the free system avatar allowlist or in the user's owned items
+    function isFreeSystemAvatar(avatarVal) {
+      return avatarVal == null || avatarVal == '' || avatarVal == 'none' || avatarVal in [
+        'skull-01', 'skull-02',
+        'robot-01', 'robot-02', 'robot-03',
+        'animal-01', 'animal-02', 'animal-03',
+        'flame-01', 'flame-02',
+        'bolt-01', 'bolt-02',
+        'star-01', 'star-02',
+        'shield-01', 'shield-02',
+        'crown-01', 'crown-02',
+        'planet-01', 'planet-02',
+        'science-01', 'science-02',
+        'glyph-01', 'glyph-02', 'glyph-03', 'glyph-04', 'glyph-05', 'glyph-06'
+      ];
+    }
+
+    function isAllowedUserAvatar(uid, avatarVal) {
+      return isFreeSystemAvatar(avatarVal) ||
+        (
+          exists(/databases/$(database)/documents/wallets/$(uid)) &&
+          'owned' in get(/databases/$(database)/documents/wallets/$(uid)).data &&
+          avatarVal in get(/databases/$(database)/documents/wallets/$(uid)).data.owned
+        ) ||
+        (
+          exists(/databases/$(database)/documents/users/$(uid)) &&
+          'ownedCosmetics' in get(/databases/$(database)/documents/users/$(uid)).data &&
+          avatarVal in get(/databases/$(database)/documents/users/$(uid)).data.ownedCosmetics
+        ) ||
+        exists(/databases/$(database)/documents/users/$(uid)/unlocked/$(avatarVal));
+    }
+
+    function validAvatarFieldsForUser(uid, data) {
+      return (!('avatar' in data) || isAllowedUserAvatar(uid, data.avatar)) &&
+        (!('avatarId' in data) || isAllowedUserAvatar(uid, data.avatarId)) &&
+        (!('equippedAvatar' in data) || isAllowedUserAvatar(uid, data.equippedAvatar)) &&
+        (!('equipped' in data) || !(data.equipped is map) || !('avatar' in data.equipped) || isAllowedUserAvatar(uid, data.equipped.avatar));
+    }
+
+    // Validates PLUS badge fields (plus_badge_design / plus_badge_id / plus_badge_visible):
+    // Only active PLUS members can equip a non-null PLUS badge (#01..#50).
+    // On create, new user docs cannot self-grant a non-null PLUS badge.
+    function validPlusBadgeCreateForUser(data) {
+      return (!('plus_badge_id' in data) || data.plus_badge_id == null) &&
+        (!('plus_badge_design' in data) || data.plus_badge_design == null) &&
+        (!('plusBadge' in data) || data.plusBadge == null) &&
+        (!('plus_badge_visible' in data) || data.plus_badge_visible is bool);
+    }
+
+    function validPlusBadgeDesignValue(uid, val) {
+      return val == null || (val is int && val >= 1 && val <= 50 && isPlusPlan(uid));
+    }
+
+    function validPlusBadgeUpdateForUser(uid, newData, oldData) {
+      return (
+        !newData.diff(oldData).affectedKeys().hasAny(['plus_badge_id']) ||
+        validPlusBadgeDesignValue(uid, newData.plus_badge_id)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['plus_badge_design']) ||
+        validPlusBadgeDesignValue(uid, newData.plus_badge_design)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['plusBadge']) ||
+        validPlusBadgeDesignValue(uid, newData.plusBadge)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['plus_badge_visible']) ||
+        newData.plus_badge_visible is bool
+      );
+    }
+
+    // =========================================================================
+    // 1. USERS & USER SUBCOLLECTIONS
+    //    Users cannot write role, isAdmin, superAdmin, plan, or pro on their own docs.
+    //    Nobody can grant superAdmin from the client.
+    // =========================================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if clientDoesNotGrantSuperAdmin() && (
+        isSuperAdmin() ||
+        (isAdmin() && !('role' in request.resource.data)) ||
+        (isOwner(userId) && ownerCreatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeCreateForUser(request.resource.data))
+      );
+      allow update: if clientDoesNotGrantSuperAdmin() && (
+        isSuperAdmin() ||
+        (isAdmin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'superAdmin', 'isSuperAdmin'])) ||
+        (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data)) ||
+        (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']))
+      );
+      allow delete: if isSuperAdmin();
+
+      // Inventory & Unlocked Cosmetics: owner or admin read, admin write only
+      match /inventory/{itemId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+
+      match /unlocked/{itemId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+
+      // User Notifications subcollection
+      match /notifications/{notifId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if signedIn();
+        allow update, delete: if isOwner(userId) || isAdmin();
+      }
+
+      // Followers / Following subcollections
+      match /followers/{followerUid} {
+        allow read: if signedIn();
+        allow create, update, delete: if isAdmin() || isOwner(followerUid) || isOwner(userId);
+      }
+
+      match /following/{targetUid} {
+        allow read: if signedIn();
+        allow create, update, delete: if isAdmin() || isOwner(userId);
+      }
+
+      // User Progress, Attempts, Bookmarks, Settings, Stats, Reward History
+      match /attempts/{attemptId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if isOwner(userId) || isAdmin();
+        allow delete: if isAdmin();
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /SavedPosts/{postId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /savedPosts/{postId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /savedCommons/{postId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /settings/{settingId} {
+        allow read, write: if isOwner(userId) || isAdmin();
+      }
+
+      match /stats/{statId} {
+        allow read: if signedIn();
+        allow write: if isOwner(userId) || isAdmin();
+      }
+
+      match /rewardHistory/{claimId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+
+      match /dailyClaims/{dateKey} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+
+      // Boardly AI Mentors — Chat History (Owner-only read/write, never stores raw attachments)
+      match /aiChats/{chatId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasAll(['mentor', 'title', 'updatedAt', 'messages'])
+          && request.resource.data.mentor is int
+          && request.resource.data.mentor >= 0
+          && request.resource.data.mentor <= 4
+          && request.resource.data.title is string
+          && request.resource.data.title.size() <= 48
+          && request.resource.data.messages is list
+          && request.resource.data.messages.size() <= 120;
+      }
+
+      // Boardly AI Mentors — Server-enforced Daily Credit Counter (Client read-only; server/function writes only)
+      match /aiUsage/{dateKey} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if false;
+      }
+
+      // Boardly Streak — Owner-only streak state and daily activity logs
+      function isValidStreakDayKey(dayStr) {
+        return dayStr is string
+          && dayStr.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && int(dayStr[5:7]) >= 1 && int(dayStr[5:7]) <= 12
+          && int(dayStr[8:10]) >= 1 && int(dayStr[8:10]) <= 31
+          && timestamp.date(int(dayStr[0:4]), int(dayStr[5:7]), int(dayStr[8:10]))
+             <= request.time + duration.value(14, 'h');
+      }
+
+      function validStreakStateShape(data) {
+        return data.keys().hasAll(['current', 'best', 'lostStreak', 'lastActiveDay', 'tz', 'unlocked', 'updatedAt'])
+          && data.keys().hasOnly(['current', 'best', 'lostStreak', 'lastActiveDay', 'tz', 'unlocked', 'updatedAt'])
+          && data.current is int && data.current >= 0
+          && data.best is int && data.best >= data.current && data.best >= 0
+          && data.lostStreak is int && data.lostStreak >= 0
+          && data.tz is string && data.tz.size() > 0 && data.tz.size() <= 64
+          && data.unlocked is list && data.unlocked.size() <= 7
+          && (data.lastActiveDay == null || isValidStreakDayKey(data.lastActiveDay));
+      }
+
+      match /streak/{docId} {
+        allow read: if (isOwner(userId) || isAdmin()) && docId == 'state';
+        allow create: if isAdmin() || (
+          isOwner(userId)
+          && docId == 'state'
+          && validStreakStateShape(request.resource.data)
+          && request.resource.data.current <= 1
+          && request.resource.data.best == request.resource.data.current
+        );
+        allow update: if isAdmin() || (
+          isOwner(userId)
+          && docId == 'state'
+          && validStreakStateShape(request.resource.data)
+          && request.resource.data.best >= resource.data.best
+          && (
+            request.resource.data.current == 0
+            || request.resource.data.current == resource.data.current
+            || (request.resource.data.current == resource.data.current + 1
+                && request.resource.data.lastActiveDay is string
+                && (resource.data.lastActiveDay == null
+                    || request.resource.data.lastActiveDay > resource.data.lastActiveDay))
+            || (request.resource.data.current == 1
+                && resource.data.lastActiveDay is string
+                && request.resource.data.lastActiveDay is string
+                && request.resource.data.lastActiveDay > resource.data.lastActiveDay)
+          )
+        );
+        allow delete: if isSuperAdmin();
+      }
+
+      match /streakDays/{dayId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if isAdmin() || (
+          isOwner(userId)
+          && isValidStreakDayKey(dayId)
+          && request.resource.data.keys().hasAll(['doubt', 'mcq', 'note', 'doneCount', 'doubtIds', 'mcqIds', 'noteIds'])
+          && request.resource.data.keys().hasOnly(['doubt', 'mcq', 'note', 'doneCount', 'doubtIds', 'mcqIds', 'noteIds'])
+          && request.resource.data.doubt is int && request.resource.data.doubt >= 0 && request.resource.data.doubt <= 1
+          && request.resource.data.note is int && request.resource.data.note >= 0 && request.resource.data.note <= 1
+          && request.resource.data.mcq is int && request.resource.data.mcq >= 0 && request.resource.data.mcq <= 5
+          && request.resource.data.doneCount is int && request.resource.data.doneCount >= 0 && request.resource.data.doneCount <= 3
+          && request.resource.data.doneCount == (
+            (request.resource.data.doubt == 1 ? 1 : 0)
+            + (request.resource.data.mcq == 5 ? 1 : 0)
+            + (request.resource.data.note == 1 ? 1 : 0)
+          )
+          && request.resource.data.doubtIds is list && request.resource.data.doubtIds.size() <= 50
+          && request.resource.data.mcqIds is list && request.resource.data.mcqIds.size() <= 50
+          && request.resource.data.noteIds is list && request.resource.data.noteIds.size() <= 50
+        );
+        allow delete: if isSuperAdmin();
+      }
+
+      // Daily study activity & usage logs used by streak engine (owner + admin read/write)
+      match /activity/{dayId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if isOwner(userId) || isAdmin();
+        allow delete: if isSuperAdmin();
+      }
+
+      match /usage/{dayId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update: if isOwner(userId) || isAdmin();
+        allow delete: if isSuperAdmin();
+      }
+
+      // Plus-only custom Crew GIF library (stores metadata and R2 storage URLs only — never raw image data)
+      match /crewGifs/{gifId} {
+        allow read, delete: if isOwner(userId) || isAdmin();
+        allow create, update: if isAdmin() || (
+          isOwner(userId) &&
+          (isPlusPlan(request.auth.uid) || isSuperAdmin()) &&
+          request.resource.data.kind in ['make', 'file', 'draw'] &&
+          (!('url' in request.resource.data) || (
+            request.resource.data.url is string &&
+            !request.resource.data.url.matches('^data:.*') &&
+            !request.resource.data.url.matches('^blob:.*')
+          )) &&
+          (!('frames' in request.resource.data) || (
+            request.resource.data.frames is list &&
+            request.resource.data.frames.size() >= 1 &&
+            request.resource.data.frames.size() <= 8
+          ))
+        );
+      }
+    }
+
+    // =========================================================================
+    // 2. ADMIN COLLECTIONS (Require admin or superAdmin custom claim)
+    // =========================================================================
+    match /payment_requests/{requestId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /paymentRequests/{requestId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn() &&
+        request.resource.data.get('status', '') == 'pending' &&
+        (
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid
+        ) &&
+        (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) &&
+        (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn() &&
+        request.resource.data.get('status', '') == 'pending' &&
+        (
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid
+        ) &&
+        (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) &&
+        (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /kobanRequests/{reqId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn() &&
+        request.resource.data.get('status', '') == 'pending' &&
+        (
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid
+        ) &&
+        (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) &&
+        (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /admin_activity_logs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /captainApplications/{appId} {
+      allow read: if isAdmin() || isOwner(appId);
+      allow create: if signedIn() && (appId == request.auth.uid || request.resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /crewApplications/{appId} {
+      allow read: if isAdmin() || isOwner(appId);
+      allow create: if signedIn() && (appId == request.auth.uid || request.resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    // Nakama Captain applications (one open application per user; admin approval changes role server-side)
+    match /nakamaApplications/{uid} {
+      allow read: if isAdmin() || isOwner(uid);
+      allow create: if isOwner(uid) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
+        request.resource.data.pitch is string &&
+        request.resource.data.pitch.size() >= 20 &&
+        request.resource.data.pitch.size() <= 240;
+      allow update: if isAdmin() || (
+        isOwner(uid) &&
+        resource.data.status in ['rejected', 'withdrawn'] &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.track in ['Matric', 'FSC', 'University', 'Entry tests'] &&
+        request.resource.data.pitch is string &&
+        request.resource.data.pitch.size() >= 20 &&
+        request.resource.data.pitch.size() <= 240
+      );
+      allow delete: if isAdmin() || (isOwner(uid) && resource.data.status == 'pending');
+    }
+
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    match /supportRequests/{reqId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 3. ROLE, SETTINGS & SYSTEM COLLECTIONS (Require superAdmin custom claim ONLY)
+    // =========================================================================
+    match /roles/{docId} {
+      allow read, write: if isSuperAdmin() && clientDoesNotGrantSuperAdmin();
+    }
+
+    match /user_roles/{docId} {
+      allow read, write: if isSuperAdmin() && clientDoesNotGrantSuperAdmin();
+    }
+
+    match /admins/{docId} {
+      allow read, write: if isSuperAdmin() && clientDoesNotGrantSuperAdmin();
+    }
+
+    match /settings/{docId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // Plan pricing & AI credit limits (public read so client & pricing pages stay synced; admin-only write)
+    match /config/plans {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Crew Pass pricing (>5 members = PKR 499/mo; public read, admin-only write)
+    match /config/crewPricing {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Ad slots, Boardly offers & promo settings (public read for client slots; admin-only write)
+    match /config/ads {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Anonymous daily Boardly offer stats (admin read only; written by server API)
+    match /adStats/{dayId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /config/{docId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    match /system/{docId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 4. COUPON REDEMPTIONS, COUPONS & STORE ITEMS
+    // =========================================================================
+    match /couponRedemptions/{redemptionId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      // Coupon redemptions are written exclusively by server endpoints using Admin credentials
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /promoRedemptions/{redemptionId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      // Promo redemptions are written exclusively by server endpoints using Admin credentials
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /planActivations/{activationId} {
+      allow read: if isAdmin() || (
+        signedIn() && resource.data.uid == request.auth.uid
+      );
+      allow write: if false;
+    }
+
+    match /planAuditLogs/{auditId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /coupons/{couponCode} {
+      // Single-code lookup for checkout Apply; full list restricted to admins
+      allow get: if signedIn();
+      allow list: if isAdmin();
+
+      // Admins create coupons with strict schema bounds
+      allow create: if isAdmin() &&
+        couponCode.matches('^[A-Z0-9_-]{3,20}$') &&
+        request.resource.data.code == couponCode &&
+        request.resource.data.type in ['pct', 'flat', 'kob'] &&
+        request.resource.data.value is number &&
+        request.resource.data.value > 0 &&
+        (request.resource.data.type != 'pct' || request.resource.data.value <= 100) &&
+        request.resource.data.appliesTo is string &&
+        request.resource.data.redeemedCount == 0 &&
+        request.resource.data.active is bool &&
+        request.resource.data.createdBy == request.auth.uid;
+
+      // Only admins (or server Admin SDK which bypasses rules) may update coupons or redeemedCount
+      allow update: if isAdmin();
+
+      // Never hard-delete coupons
+      allow delete: if false;
+
+      match /redemptions/{uid} {
+        // Users can read their own redemption record; writes are server-only via Admin SDK
+        allow get: if isAdmin() || isOwner(uid);
+        allow list: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /promoCodes/{codeId} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /storeItems/{itemId} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /store_items/{itemId} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 5. INVENTORY & WALLETS
+    // =========================================================================
+    match /inventory/{docId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          docId == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow write: if isAdmin();
+    }
+
+    match /wallets/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAdmin() || (
+        isOwner(userId) &&
+        (!('balance' in request.resource.data) || request.resource.data.balance == 0) &&
+        (!('owned' in request.resource.data) || request.resource.data.owned.size() == 0) &&
+        validAvatarFieldsForUser(userId, request.resource.data)
+      );
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['equipped', 'updatedAt']) &&
+        validAvatarFieldsForUser(userId, request.resource.data)
+      );
+      allow delete: if isSuperAdmin();
+
+      match /ledger/{entryId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isAdmin();
+      }
+    }
+
+    // =========================================================================
+    // 6. POSTS (Boardly Commons)
+    // =========================================================================
+    match /commonsPosts/{postId} {
+      allow read: if signedIn() || resource.data.get('status', '') == 'published';
+      allow create: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('authorId', '') == request.auth.uid ||
+          request.resource.data.get('authorUid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid ||
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('isAnonymous', false) == true
+        )
+      );
+      allow update: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('authorId', '') == request.auth.uid ||
+          resource.data.get('authorUid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'likesCount',
+            'likedBy',
+            'commentsCount',
+            'commentCount',
+            'upvotes',
+            'downvotes',
+            'views',
+            'savesCount',
+            'savedBy',
+            'viewsCount',
+            'downloadsCount',
+            'sharesCount',
+            'updatedAt'
+          ])
+        )
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('authorId', '') == request.auth.uid ||
+          resource.data.get('authorUid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid
+        )
+      );
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if signedIn() && (
+          request.resource.data.get('authorId', '') == request.auth.uid ||
+          request.resource.data.get('authorUid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid ||
+          request.resource.data.get('uid', '') == request.auth.uid
+        );
+        allow update, delete: if isAdmin() || (
+          signedIn() && (
+            resource.data.get('authorId', '') == request.auth.uid ||
+            resource.data.get('authorUid', '') == request.auth.uid ||
+            resource.data.get('userId', '') == request.auth.uid ||
+            resource.data.get('uid', '') == request.auth.uid
+          )
+        );
+      }
+
+      match /likes/{likeUid} {
+        allow read: if true;
+        allow create, update, delete: if isOwner(likeUid) || isAdmin();
+      }
+    }
+
+    match /posts/{postId} {
+      allow read: if signedIn() || resource.data.get('status', '') == 'published';
+      allow create: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('authorId', '') == request.auth.uid ||
+          request.resource.data.get('authorUid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid ||
+          request.resource.data.get('uid', '') == request.auth.uid
+        )
+      );
+      allow update, delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('authorId', '') == request.auth.uid ||
+          resource.data.get('authorUid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid
+        )
+      );
+    }
+
+    // =========================================================================
+    // 7. CREWS, CREW MEMBERS & CREW REQUESTS
+    // =========================================================================
+    match /crews/{crewId} {
+      function isCrewMemberDoc() {
+        let crewData = get(/databases/$(database)/documents/crews/$(crewId)).data;
+        return signedIn() && (
+          ('memberUids' in crewData && crewData.memberUids is list && request.auth.uid in crewData.memberUids) ||
+          crewData.get('leaderId', '') == request.auth.uid ||
+          crewData.get('captainId', '') == request.auth.uid ||
+          crewData.get('ownerId', '') == request.auth.uid ||
+          crewData.get('createdBy', '') == request.auth.uid
+        );
+      }
+
+      function isCrewCaptainOrAdminDoc() {
+        let crewData = get(/databases/$(database)/documents/crews/$(crewId)).data;
+        return isAdmin() || (
+          signedIn() && (
+            crewData.get('leaderId', '') == request.auth.uid ||
+            crewData.get('captainId', '') == request.auth.uid ||
+            crewData.get('createdBy', '') == request.auth.uid ||
+            crewData.get('ownerId', '') == request.auth.uid
+          )
+        );
+      }
+
+      function withinCrewMemberCap() {
+        return (
+          (!('members' in request.resource.data) || (request.resource.data.members is list && request.resource.data.members.size() <= 10)) &&
+          (!('memberUids' in request.resource.data) || (request.resource.data.memberUids is list && request.resource.data.memberUids.size() <= 10)) &&
+          (!('memberCount' in request.resource.data) || (request.resource.data.memberCount is int && request.resource.data.memberCount <= 10)) &&
+          (!('maxMembers' in request.resource.data) || (request.resource.data.maxMembers is int && request.resource.data.maxMembers <= 10))
+        );
+      }
+
+      function isShrinkingCrewMembership() {
+        return (
+          'memberUids' in resource.data &&
+          resource.data.memberUids is list &&
+          'memberUids' in request.resource.data &&
+          request.resource.data.memberUids is list &&
+          request.resource.data.memberUids.size() < resource.data.memberUids.size()
+        );
+      }
+
+      allow read: if signedIn();
+      allow create: if withinCrewMemberCap() && (
+        isAdmin() || (
+          signedIn() && (
+            request.resource.data.get('createdBy', '') == request.auth.uid ||
+            request.resource.data.get('ownerId', '') == request.auth.uid ||
+            request.resource.data.get('captainId', '') == request.auth.uid ||
+            request.resource.data.get('leaderId', '') == request.auth.uid
+          ) &&
+          (!('tier' in request.resource.data) || request.resource.data.tier == 'free') &&
+          (!('paid_until' in request.resource.data) || request.resource.data.paid_until == null)
+        )
+      );
+      allow update: if (withinCrewMemberCap() || isShrinkingCrewMembership()) && (
+        isAdmin() || (
+          signedIn() &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['tier', 'paid_until']) &&
+          (
+            resource.data.get('createdBy', '') == request.auth.uid ||
+            resource.data.get('ownerId', '') == request.auth.uid ||
+            resource.data.get('captainId', '') == request.auth.uid ||
+            resource.data.get('leaderId', '') == request.auth.uid ||
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'members',
+              'memberUids',
+              'memberCount',
+              'hasProMember',
+              'updatedAt',
+              'weeklyXp',
+              'totalXp',
+              'weeklyMcqs',
+              'currentQuestions',
+              'streak',
+              'score',
+              'lastMessageText',
+              'lastMessageAt',
+              'lastMessageSenderName'
+            ])
+          )
+        )
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('createdBy', '') == request.auth.uid ||
+          resource.data.get('ownerId', '') == request.auth.uid ||
+          resource.data.get('captainId', '') == request.auth.uid ||
+          resource.data.get('leaderId', '') == request.auth.uid
+        )
+      );
+
+      // Single crew group chat — ONLY members of this crew can read/write; sender or crew admin can delete
+      match /messages/{msgId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create: if isCrewMemberDoc() &&
+          request.resource.data.senderId == request.auth.uid &&
+          (
+            (
+              (!('gif' in request.resource.data) || request.resource.data.gif == null) &&
+              request.resource.data.text is string &&
+              request.resource.data.text.size() > 0 &&
+              request.resource.data.text.size() <= 2000
+            ) ||
+            (
+              'media' in request.resource.data &&
+              request.resource.data.media is map &&
+              request.resource.data.media.kind in ['sticker', 'gif', 'image', 'photo', 'voice', 'video', 'file'] &&
+              (!('text' in request.resource.data) || (
+                request.resource.data.text is string &&
+                request.resource.data.text.size() <= 2000
+              ))
+            ) ||
+            (
+              'gif' in request.resource.data &&
+              request.resource.data.gif is map &&
+              (isPlusPlan(request.auth.uid) || isSuperAdmin()) &&
+              request.resource.data.gif.kind in ['make', 'file', 'draw'] &&
+              (!('url' in request.resource.data.gif) || (
+                request.resource.data.gif.url is string &&
+                !request.resource.data.gif.url.matches('^data:.*') &&
+                !request.resource.data.gif.url.matches('^blob:.*')
+              )) &&
+              (!('text' in request.resource.data) || (
+                request.resource.data.text is string &&
+                request.resource.data.text.size() <= 2000
+              ))
+            )
+          );
+        allow update: if isCrewMemberDoc() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
+        allow delete: if (signedIn() && resource.data.senderId == request.auth.uid) || isCrewCaptainOrAdminDoc();
+      }
+
+      // Per-member read cursor, typing status & lightweight online presence
+      match /readState/{memberUid} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create, update: if isOwner(memberUid) && isCrewMemberDoc();
+        allow delete: if isOwner(memberUid) || isCrewCaptainOrAdminDoc();
+      }
+
+      // Daily nudges (deterministic doc ID `${dayKey}_${toUid}` enforces max 1 nudge per member per day)
+      match /nudges/{nudgeId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create: if isCrewMemberDoc() &&
+          request.resource.data.fromUid == request.auth.uid &&
+          request.resource.data.toUid is string &&
+          request.resource.data.toUid != request.auth.uid &&
+          request.resource.data.dayKey is string;
+        allow update, delete: if isAdmin();
+      }
+
+      // Real crew activity feed
+      match /activity/{actId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow create: if isCrewMemberDoc() &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 240;
+        allow update, delete: if isAdmin();
+      }
+
+      // Members-only private & shared quota details (strictly protected from non-members)
+      match /private/{docId} {
+        allow read, write: if isAdmin() || isCrewMemberDoc();
+      }
+
+      match /quota/{docId} {
+        allow read: if isAdmin() || isCrewMemberDoc();
+        allow write: if isAdmin() || isCrewCaptainOrAdminDoc();
+      }
+
+      // Join requests for `request`-mode crews
+      match /joinRequests/{reqUid} {
+        allow read: if isAdmin() || isOwner(reqUid) || isCrewCaptainOrAdminDoc();
+        allow create: if isOwner(reqUid) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.status == 'pending';
+        allow update: if isCrewCaptainOrAdminDoc();
+        allow delete: if isOwner(reqUid) || isCrewCaptainOrAdminDoc();
+      }
+    }
+
+    match /crew_members/{memberId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() || (
+        signedIn() && (
+          memberId == request.auth.uid ||
+          request.resource.data.userId == request.auth.uid ||
+          request.resource.data.uid == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && (
+          memberId == request.auth.uid ||
+          resource.data.userId == request.auth.uid ||
+          resource.data.uid == request.auth.uid
+        )
+      );
+    }
+
+    match /crew_requests/{requestId} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.userId == request.auth.uid ||
+          request.resource.data.uid == request.auth.uid ||
+          request.resource.data.fromUid == request.auth.uid
+        )
+      );
+      allow update, delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.userId == request.auth.uid ||
+          resource.data.uid == request.auth.uid ||
+          resource.data.fromUid == request.auth.uid ||
+          resource.data.toUid == request.auth.uid ||
+          resource.data.captainId == request.auth.uid
+        )
+      );
+    }
+
+    // =========================================================================
+    // 8. FOLLOWS & NOTIFICATIONS
+    // =========================================================================
+    match /follows/{followId} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('followerId', '') == request.auth.uid ||
+          request.resource.data.get('followerUid', '') == request.auth.uid ||
+          request.resource.data.get('uid', '') == request.auth.uid
+        )
+      );
+      allow update, delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('followerId', '') == request.auth.uid ||
+          resource.data.get('followerUid', '') == request.auth.uid ||
+          resource.data.get('followingId', '') == request.auth.uid ||
+          resource.data.get('followingUid', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid
+        )
+      );
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('recipientId', '') == request.auth.uid ||
+          resource.data.get('recipientUid', '') == request.auth.uid
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('userId', '') == request.auth.uid ||
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('actorId', '') == request.auth.uid ||
+          request.resource.data.get('authorId', '') == request.auth.uid ||
+          request.resource.data.get('senderId', '') == request.auth.uid
+        )
+      );
+      allow update, delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('recipientId', '') == request.auth.uid ||
+          resource.data.get('recipientUid', '') == request.auth.uid
+        )
+      );
+    }
+
+    // =========================================================================
+    // 8B. DIRECT MESSAGES: CONVERSATIONS, MESSAGES & CHAT REQUESTS
+    //     Signed-in users can ONLY read/write chats, requests, and messages
+    //     where they are an explicit participant. Admin roles remain claim-based only.
+    // =========================================================================
+    match /conversations/{conversationId} {
+      allow get: if isAdmin() || (
+        signedIn() && (
+          (resource != null && 'participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants) ||
+          (resource == null && (
+            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            conversationId.matches('^conv_.*_' + request.auth.uid + '$')
+          ))
+        )
+      );
+      allow list: if isAdmin() || (
+        signedIn() &&
+        'participants' in resource.data &&
+        resource.data.participants is list &&
+        request.auth.uid in resource.data.participants
+      );
+      allow create: if isAdmin() || (
+        signedIn() &&
+        'participants' in request.resource.data &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() == 2 &&
+        request.auth.uid in request.resource.data.participants
+      );
+      allow update: if isAdmin() || (
+        signedIn() &&
+        'participants' in resource.data &&
+        resource.data.participants is list &&
+        request.auth.uid in resource.data.participants &&
+        request.resource.data.participants == resource.data.participants
+      );
+      allow delete: if isSuperAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isAdmin() || (
+          signedIn() && (
+            (resource != null && (
+              resource.data.senderId == request.auth.uid ||
+              resource.data.recipientId == request.auth.uid
+            )) ||
+            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
+            (
+              exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+              request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+            )
+          )
+        );
+        allow create: if isAdmin() || (
+          signedIn() &&
+          request.resource.data.senderId == request.auth.uid &&
+          (
+            (
+              request.resource.data.text is string &&
+              request.resource.data.text.size() > 0 &&
+              request.resource.data.text.size() <= 2000
+            ) ||
+            (
+              'media' in request.resource.data &&
+              request.resource.data.media is map &&
+              (!('text' in request.resource.data) || (
+                request.resource.data.text is string &&
+                request.resource.data.text.size() <= 2000
+              ))
+            )
+          ) && (
+            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
+            (
+              exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+              request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+            )
+          )
+        );
+        allow update: if isAdmin() || (
+          signedIn() &&
+          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt', 'reactions'])
+        );
+        allow delete: if isSuperAdmin() || (signedIn() && resource.data.senderId == request.auth.uid);
+      }
+    }
+
+    match /chats/{chatId} {
+      allow get: if isAdmin() || (
+        signedIn() && (
+          (resource != null && 'participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants) ||
+          (resource == null && (
+            chatId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            chatId.matches('^conv_.*_' + request.auth.uid + '$')
+          ))
+        )
+      );
+      allow list: if isAdmin() || (
+        signedIn() &&
+        'participants' in resource.data &&
+        resource.data.participants is list &&
+        request.auth.uid in resource.data.participants
+      );
+      allow create: if isAdmin() || (
+        signedIn() &&
+        'participants' in request.resource.data &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() == 2 &&
+        request.auth.uid in request.resource.data.participants
+      );
+      allow update: if isAdmin() || (
+        signedIn() &&
+        'participants' in resource.data &&
+        resource.data.participants is list &&
+        request.auth.uid in resource.data.participants &&
+        request.resource.data.participants == resource.data.participants
+      );
+      allow delete: if isSuperAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isAdmin() || (
+          signedIn() && (
+            (resource != null && (
+              resource.data.senderId == request.auth.uid ||
+              resource.data.recipientId == request.auth.uid
+            )) ||
+            chatId.matches('^conv_' + request.auth.uid + '_.*$') ||
+            chatId.matches('^conv_.*_' + request.auth.uid + '$') ||
+            (
+              exists(/databases/$(database)/documents/chats/$(chatId)) &&
+              request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+            )
+          )
+        );
+        allow create: if isAdmin() || (
+          signedIn() &&
+          request.resource.data.senderId == request.auth.uid &&
+          request.resource.data.text is string &&
+          request.resource.data.text.size() > 0 &&
+          request.resource.data.text.size() <= 2000
+        );
+        allow update: if isAdmin() || (
+          signedIn() &&
+          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
+        );
+        allow delete: if isSuperAdmin();
+      }
+    }
+
+    match /chatRequests/{requestId} {
+      allow get: if isAdmin() || (
+        signedIn() && (
+          (resource != null && (
+            resource.data.get('fromUid', '') == request.auth.uid ||
+            resource.data.get('toUid', '') == request.auth.uid ||
+            resource.data.get('sender_id', '') == request.auth.uid ||
+            resource.data.get('receiver_id', '') == request.auth.uid ||
+            ('participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
+          )) ||
+          (resource == null && (
+            requestId.matches('^' + request.auth.uid + '_.*$') ||
+            requestId.matches('^.*_' + request.auth.uid + '$')
+          ))
+        )
+      );
+      allow list: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('fromUid', '') == request.auth.uid ||
+          resource.data.get('toUid', '') == request.auth.uid ||
+          resource.data.get('sender_id', '') == request.auth.uid ||
+          resource.data.get('receiver_id', '') == request.auth.uid ||
+          ('participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn() && (
+          (request.resource.data.get('fromUid', '') == request.auth.uid && request.resource.data.get('toUid', '') is string && request.resource.data.get('toUid', '') != '' && request.resource.data.get('toUid', '') != request.auth.uid) ||
+          (request.resource.data.get('sender_id', '') == request.auth.uid && request.resource.data.get('receiver_id', '') is string && request.resource.data.get('receiver_id', '') != '' && request.resource.data.get('receiver_id', '') != request.auth.uid)
+        )
+      );
+      allow update: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('fromUid', '') == request.auth.uid ||
+          resource.data.get('toUid', '') == request.auth.uid ||
+          resource.data.get('sender_id', '') == request.auth.uid ||
+          resource.data.get('receiver_id', '') == request.auth.uid
+        ) &&
+        request.resource.data.get('fromUid', '') == resource.data.get('fromUid', '') &&
+        request.resource.data.get('toUid', '') == resource.data.get('toUid', '') &&
+        request.resource.data.get('sender_id', '') == resource.data.get('sender_id', '') &&
+        request.resource.data.get('receiver_id', '') == resource.data.get('receiver_id', '')
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('fromUid', '') == request.auth.uid ||
+          resource.data.get('toUid', '') == request.auth.uid ||
+          resource.data.get('sender_id', '') == request.auth.uid ||
+          resource.data.get('receiver_id', '') == request.auth.uid
+        )
+      );
+    }
+
+    match /chat_requests/{requestId} {
+      allow get, list: if isAdmin() || (
+        signedIn() && (
+          (resource != null && (
+            resource.data.get('fromUid', '') == request.auth.uid ||
+            resource.data.get('toUid', '') == request.auth.uid ||
+            resource.data.get('sender_id', '') == request.auth.uid ||
+            resource.data.get('receiver_id', '') == request.auth.uid ||
+            ('participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
+          )) ||
+          (resource == null && (
+            requestId.matches('^' + request.auth.uid + '_.*$') ||
+            requestId.matches('^.*_' + request.auth.uid + '$')
+          ))
+        )
+      );
+      allow create: if isAdmin() || (
+        signedIn() && (
+          (request.resource.data.get('fromUid', '') == request.auth.uid && request.resource.data.get('toUid', '') is string && request.resource.data.get('toUid', '') != '' && request.resource.data.get('toUid', '') != request.auth.uid) ||
+          (request.resource.data.get('sender_id', '') == request.auth.uid && request.resource.data.get('receiver_id', '') is string && request.resource.data.get('receiver_id', '') != '' && request.resource.data.get('receiver_id', '') != request.auth.uid)
+        )
+      );
+      allow update: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('fromUid', '') == request.auth.uid ||
+          resource.data.get('toUid', '') == request.auth.uid ||
+          resource.data.get('sender_id', '') == request.auth.uid ||
+          resource.data.get('receiver_id', '') == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // =========================================================================
+    // 9. SUPPORTING APPLICATION COLLECTIONS
+    // =========================================================================
+    match /publicProfiles/{userId} {
+      allow read: if true;
+      allow create: if clientDoesNotGrantSuperAdmin() && (
+        isSuperAdmin() ||
+        (isOwner(userId) && ownerCreatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeCreateForUser(request.resource.data))
+      );
+      allow update: if clientDoesNotGrantSuperAdmin() && (
+        isSuperAdmin() ||
+        (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data)) ||
+        (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']))
+      );
+      allow delete: if isSuperAdmin();
+
+      match /followers/{followerUid} {
+        allow read: if true;
+        allow create, update, delete: if isAdmin() || isOwner(followerUid) || isOwner(userId);
+      }
+
+      match /following/{targetUid} {
+        allow read: if true;
+        allow create, update, delete: if isAdmin() || isOwner(userId);
+      }
+    }
+
+    match /usernames/{usernameLower} {
+      allow read: if true;
+      allow create, update: if isAdmin() || (
+        signedIn() && request.resource.data.uid == request.auth.uid
+      );
+      allow delete: if isAdmin() || (
+        signedIn() && resource.data.uid == request.auth.uid
+      );
+    }
+
+    match /referrals/{userId} {
+      allow read: if signedIn();
+      allow create: if isOwner(userId) || isAdmin();
+      allow update: if signedIn() || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /attempts/{attemptId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow create, update: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /testAttempts/{attemptId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow create, update: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /user_events/{eventId} {
+      allow read: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('uid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow create: if signedIn() && (
+        request.resource.data.get('uid', '') == request.auth.uid ||
+        request.resource.data.get('userId', '') == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /dailySnapshots/{snapshotId} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin() || (
+        signedIn() && (
+          request.resource.data.get('uid', '') == request.auth.uid ||
+          request.resource.data.get('userId', '') == request.auth.uid
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /questions/{questionId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /mcqs/{mcqId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /mcq_banks/{bankId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /pastPapers/{paperId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /leaderboards/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /announcements/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 9B. USER STICKERS & GIFS (owner-only access; PLUS required for custom sources)
+    // =========================================================================
+    match /user_stickers/{stickerId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
+      allow create: if signedIn() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.type in ['gif', 'sticker'] &&
+        request.resource.data.source in ['library', 'saved', 'uploaded', 'made', 'drawn'] &&
+        (
+          request.resource.data.source in ['library', 'saved'] ||
+          isPlusPlan(request.auth.uid) ||
+          isSuperAdmin()
+        );
+      allow update: if signedIn() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.user_id == resource.data.user_id;
+      allow delete: if isAdmin() || (signedIn() && resource.data.user_id == request.auth.uid);
+    }
+
+    // =========================================================================
+    // 9C. TOP-LEVEL STREAKS MIRROR (owner-only read/write, admin/superadmin full access)
+    // =========================================================================
+    match /streaks/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update: if isOwner(userId) || isAdmin();
+      allow delete: if isSuperAdmin();
+    }
+
+    // =========================================================================
+    // 10. FINAL CATCH-ALL: FAIL CLOSED
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -74,15 +74,14 @@ interface AdminNavItem {
 }
 
 /**
- * Exact 5 primary tabs for the mobile bottom nav (plus the 6th "More" slot):
- * Overview | Questions | Formulas | Applications | Certificates | More
+ * Primary tabs for the mobile bottom nav (plus the "More" slot):
+ * Overview | Questions | Formulas | Applications | More
  */
 const BOTTOM_PRIMARY_NAV: AdminNavItem[] = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/questions', label: 'Questions', icon: Database, permission: 'mcq.manage' },
   { to: '/admin/formulas', label: 'Formulas', icon: BookOpen, permission: 'mcq.manage' },
   { to: '/admin/applications', label: 'Applications', icon: FileCheck2, permission: 'users.role' },
-  { to: '/admin/certificates', label: 'Certificates', icon: Award, permission: 'certificates.issue' },
 ];
 
 /**
@@ -106,7 +105,6 @@ const SECONDARY_NAV: AdminNavItem[] = [
   { to: '/admin/plans', label: 'Plans & Pricing', icon: Sparkles, permission: 'users.plan', superAdminOnly: true },
   { to: '/admin/kobans', label: 'Kobans', icon: AdminKobanNavIcon, permission: 'coupons.grant', superAdminOnly: true },
   { to: '/admin/pricing', label: 'Store Pricing', icon: Tag, permission: 'coupons.grant', superAdminOnly: true },
-  { to: '/admin/signatures?tab=signature', label: 'Certificate Signature', icon: FileCheck2, permission: 'certificates.issue', superAdminOnly: true },
   { to: '/admin/captains', label: NAKAMA_CAPTAINS_NAME, icon: Award, permission: 'tests.manage', superAdminOnly: true },
   { to: '/admin/crews', label: 'Crews', icon: Shield, permission: 'users.view', superAdminOnly: true },
   { to: '/admin/audit-logs', label: 'Audit log', icon: Terminal, permission: 'audit.view', superAdminOnly: true },
@@ -295,7 +293,7 @@ export function AdminLayout() {
   });
   const mobileTitle = activeNavItem?.label || (isSuperAdmin ? 'Super Admin' : 'Admin');
 
-  // Active tab detection for the 6-slot bottom nav (Overview | Questions | Formulas | Applications | Certificates | More)
+  // Active tab detection for the bottom nav (Overview | Questions | Formulas | Applications | More)
   const mobileActivePrimaryIdx = BOTTOM_PRIMARY_NAV.findIndex((item) => {
     const base = item.to.split('?')[0];
     return item.end ? location.pathname === base : location.pathname.startsWith(base);

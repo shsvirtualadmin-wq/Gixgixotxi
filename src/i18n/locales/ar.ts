@@ -107,7 +107,6 @@ export const ar: TranslationDictionary = {
   'nav.notifications': 'الإشعارات',
   'nav.plansBilling': 'الباقات والفوترة',
   'nav.formulas': 'خزنة القوانين',
-  'nav.certificates': 'الشهادات',
   'nav.crew': 'الفريق',
   'nav.mcqs': 'بنك الأسئلة',
   'nav.aiMentors': 'AI Mentors',

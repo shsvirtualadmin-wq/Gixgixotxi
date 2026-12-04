@@ -1183,7 +1183,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               isVertical ? 'text-[24px]' : 'text-[26px] sm:text-[30px]'
             }`}
           >
-            Publish tests, earn a certificate.
+            Publish tests, top the leaderboard.
           </h2>
           <p className="text-[13px] text-white/65 leading-relaxed">
             Compete in Grand Line mocks or lead your campus as a Nakama Captain.
@@ -1220,7 +1220,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           >
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-mono uppercase tracking-wider text-white/55">
-                Certificate of Excellence
+                Grand Line National Rank
               </span>
               <span className="w-7 h-7 rounded-full bg-[#D71921]/20 border border-[#D71921]/50 flex items-center justify-center text-[#D71921]">
                 <Award className="w-4 h-4" aria-hidden="true" />
@@ -1230,7 +1230,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               1st Position · Grand Line
             </div>
             <div className="text-[11.5px] text-white/60">
-              Verified serial · Instant PDF &amp; PNG download
+              Live national leaderboard · Ranked by accuracy &amp; speed
             </div>
           </div>
         </div>

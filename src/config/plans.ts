@@ -24,6 +24,7 @@ import {
   getPktDateParts,
   getPlan,
   getPlanTierFromPlanId,
+  isCaptainUser,
   normalizePlansConfig,
   parsePlanExpiryMs,
   pktEndOfDayMs,
@@ -654,6 +655,8 @@ export function resolveUnifiedPlanStatus(input: {
   crewPlanTier?: PlanTier;
   crewName?: string | null;
   isSuperAdmin?: boolean;
+  isCaptain?: boolean | null;
+  captainStatus?: string | null;
   plansConfig?: Partial<PlansConfigDoc> | null;
   nowMs?: number;
 }): UnifiedPlanStatusResult {
@@ -686,6 +689,14 @@ export function resolveUnifiedPlanStatus(input: {
   const expiryMs = expCandidates.length > 0 ? Math.max(...expCandidates) : null;
   const hasFutureExpiry = expiryMs !== null && expiryMs > nowMs;
 
+  const isCaptainAccount =
+    !isGuest &&
+    isCaptainUser({
+      role: input.role,
+      isCaptain: input.isCaptain,
+      captainStatus: input.captainStatus,
+    });
+
   // Determine personal plan tier using the ONE shared getPlan helper (excluding Superadmin for personal record inspection)
   const personalPlanTier: PlanTier = isGuest
     ? 'free'
@@ -693,7 +704,9 @@ export function resolveUnifiedPlanStatus(input: {
         {
           uid: input.uid,
           email: input.email,
-          role: 'student',
+          role: isCaptainAccount ? 'captain' : 'student',
+          isCaptain: isCaptainAccount,
+          captainStatus: input.captainStatus,
           isGuest,
           isSuperAdmin: false,
           isSuperAdminClaim: false,
@@ -774,20 +787,27 @@ export function resolveUnifiedPlanStatus(input: {
       hasFutureExpiry && expiryMs !== null
         ? getPktCalendarDaysLeft(expiryMs, nowMs)
         : resolvedPlanConfig.duration_days;
+    const isCaptainProIncluded = isCaptainAccount && !isPersonalPlus && !hasFutureExpiry;
     const expiryFormatted =
       hasFutureExpiry && expiryMs !== null
         ? formatProExpiryDate(expiryMs)
-        : 'Active (No expiry date set)';
+        : isCaptainProIncluded
+          ? 'Active (Nakama Captain)'
+          : 'Active (No expiry date set)';
     const expiryDateTimeFormatted =
       hasFutureExpiry && expiryMs !== null
         ? formatProDateTime(expiryMs)
-        : 'Active (No expiry date set)';
+        : isCaptainProIncluded
+          ? 'Active (Nakama Captain)'
+          : 'Active (No expiry date set)';
     const timeLeftLabel =
       hasFutureExpiry && expiryMs !== null
         ? formatProTimeLeft(expiryMs, nowMs)
         : isPersonalPlus
           ? 'Active Plus membership'
-          : 'Active Pro membership';
+          : isCaptainProIncluded
+            ? 'Included with Nakama Captain role'
+            : 'Active Pro membership';
 
     const proToPlusCreditDays = 0;
 
@@ -804,7 +824,7 @@ export function resolveUnifiedPlanStatus(input: {
       isCrewPlus: !isPersonalPlus && isCrewPlus,
       crewPlanTier,
       planId: resolvedPlanConfig.id,
-      planName: resolvedPlanConfig.name,
+      planName: isCaptainProIncluded ? 'Boardly Pro · Nakama Captain' : resolvedPlanConfig.name,
       startMs: estimatedStartMs,
       startFormatted: estimatedStartMs ? formatProExpiryDate(estimatedStartMs) : null,
       expiryMs: hasFutureExpiry ? expiryMs : null,

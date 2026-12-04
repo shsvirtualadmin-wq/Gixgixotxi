@@ -230,7 +230,7 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
                   maxLength={500}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Explain what you need to do and why (e.g., Need to end GL#09 and issue certificates after verifying top scorer)..."
+                  placeholder="Explain what you need to do and why (e.g., Need to end GL#09 and verify leaderboard rankings)..."
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#101010] border border-[#3a3a3a] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 resize-none"
                 />
                 <div className="flex items-center justify-between text-[11px] text-zinc-500">

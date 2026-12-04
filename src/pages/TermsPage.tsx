@@ -12,7 +12,7 @@ const SECTIONS = [
   { id: 'accounts', title: '2. Accounts, Guest Mode & Sign-In' },
   { id: 'security-2fa', title: '3. Email Verification & Two-Step Security' },
   { id: 'usernames', title: '4. Usernames, Display Names & Impersonation' },
-  { id: 'features', title: '5. Practice Tests, Streaks, Certificates & AI' },
+  { id: 'features', title: '5. Practice Tests, Streaks & AI' },
   { id: 'commons-community', title: '6. Boardly Commons, Crews & Direct Chat' },
   { id: 'moderation-admin', title: '7. Moderation & Administrator Access' },
   { id: 'rewards-kobans', title: '8. Rewards, Referrals & Kobans' },
@@ -314,7 +314,7 @@ export const TermsPage: React.FC = () => {
 
           <section id="features" className="scroll-mt-28 space-y-4">
             <h2 className="font-dot text-2xl text-[var(--text)]">
-              5. Practice Tests, Streaks, Certificates &amp; AI Study Tools
+              5. Practice Tests, Streaks &amp; AI Study Tools
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
               <li>
@@ -327,13 +327,6 @@ export const TermsPage: React.FC = () => {
                 <strong>Daily Streaks &amp; Zenryu Dragon Egg Companion:</strong> Daily study
                 streaks reset at midnight Pakistan Standard Time (`Asia/Karachi`, UTC+5) and track
                 your consistent practice and in-app Zenryu companion progression.
-              </li>
-              <li>
-                <strong>Grand Line 1st Position Certificates:</strong> Students who achieve 1st
-                Position on qualifying Grand Line national mocks may receive an automatically
-                generated digital achievement certificate with a unique verification ID (`cert_id`)
-                and public verification page (`/verify/:certId`). Certificates are recognition of
-                in-app mock performance only and are not formal academic credentials.
               </li>
               <li>
                 <strong>Boardy AI Derivations &amp; Study Buddy:</strong> Boardly uses Google Gemini

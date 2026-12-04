@@ -11,7 +11,6 @@ export type PermissionKey =
   | 'coupons.grant'
   | 'tests.manage'
   | 'tests.end'
-  | 'certificates.issue'
   | 'announcements.manage'
   | 'security.reset'
   | 'audit.view';
@@ -27,7 +26,6 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   'coupons.grant',
   'tests.manage',
   'tests.end',
-  'certificates.issue',
   'announcements.manage',
   'security.reset',
   'audit.view',
@@ -44,7 +42,6 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'coupons.grant': 'Create or Grant Coupons, Promo Codes & Kobans',
   'tests.manage': 'Create, Edit or Schedule Grand Line Tests',
   'tests.end': 'End Live Tests & Finalise Results',
-  'certificates.issue': 'Issue, Revoke or Regenerate Certificates',
   'announcements.manage': 'Send Announcements, Broadcasts & Banners',
   'security.reset': 'Reset 2FA, Sessions or Passwords for Users',
   'audit.view': 'View Audit Logs, Access Requests & System Settings',

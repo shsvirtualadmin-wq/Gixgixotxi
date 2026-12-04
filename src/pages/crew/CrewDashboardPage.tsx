@@ -817,7 +817,7 @@ export function CrewDashboardPage() {
                   <p className="crw-emp">Loading your crew…</p>
                 </div>
               </div>
-            ) : crewError && !crew && activeTab === 'my' ? (
+            ) : crewError && !crew && (activeTab === 'my' || activeTab === 'chats') ? (
               <div className="crw-pan">
                 <div className="crw-c crw-in">
                   <div className="crw-sh">

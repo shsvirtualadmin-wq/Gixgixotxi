@@ -313,9 +313,17 @@ export function mapCrewSnapshot(id: string, raw: Record<string, any>): BoardlyCr
       };
     });
 
-  const rawMemberUids: string[] = Array.isArray(raw.memberUids)
-    ? Array.from(new Set(raw.memberUids.map((u: unknown) => String(u)).filter(Boolean)))
-    : members.map((m) => m.uid);
+  const rawMemberUids: string[] = Array.from(
+    new Set([
+      ...(Array.isArray(raw.memberUids)
+        ? raw.memberUids.map((u: unknown) => String(u)).filter(Boolean)
+        : []),
+      ...(Array.isArray(raw.memberIds)
+        ? raw.memberIds.map((u: unknown) => String(u)).filter(Boolean)
+        : []),
+      ...members.map((m) => m.uid),
+    ])
+  );
   const memberUids =
     rawMemberUids.length > 0
       ? rawMemberUids
@@ -626,7 +634,10 @@ export function subscribeUserCrew(
     void waitForAuthReady().then(() => {
       if (cancelled) return;
       if (!auth.currentUser) {
-        onUpdate(null);
+        console.warn('[BoardlyCrew] Firebase Auth session not ready during crew fallback lookup.');
+        onError?.(
+          new Error('Session is still connecting. Tap Retry to load your crew.')
+        );
         return;
       }
 
@@ -655,37 +666,42 @@ export function subscribeUserCrew(
               }
             }
 
-            // Fallback: check crews where user is leaderId, ownerId, or captainId
-            try {
-              const [leaderRes, ownerRes] = await Promise.allSettled([
-                getDocs(query(collection(db, 'crews'), where('leaderId', '==', uid), limit(5))),
-                getDocs(query(collection(db, 'crews'), where('ownerId', '==', uid), limit(5))),
-              ]);
-              const docs = [
-                ...(leaderRes.status === 'fulfilled' ? leaderRes.value.docs : []),
-                ...(ownerRes.status === 'fulfilled' ? ownerRes.value.docs : []),
-              ];
-              for (const d of docs) {
-                const raw = d.data() as Record<string, any>;
-                if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
-                const mapped = mapCrewSnapshot(d.id, raw);
-                if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
-                  if (!cancelled) onUpdate(mapped);
-                  return;
-                }
-              }
-            } catch (leaderErr) {
-              console.error('[BoardlyCrew] Error querying crews by leaderId/ownerId:', leaderErr);
-              if (!cancelled) {
-                onError?.(
-                  new Error('Could not load your crew right now. Tap Retry to try again.')
-                );
+            // Fallback: check crews across all legacy & current owner/member schema fields
+            const fallbackQueries = [
+              getDocs(query(collection(db, 'crews'), where('memberIds', 'array-contains', uid), limit(5))),
+              getDocs(query(collection(db, 'crews'), where('leaderId', '==', uid), limit(5))),
+              getDocs(query(collection(db, 'crews'), where('captainId', '==', uid), limit(5))),
+              getDocs(query(collection(db, 'crews'), where('ownerId', '==', uid), limit(5))),
+              getDocs(query(collection(db, 'crews'), where('createdBy', '==', uid), limit(5))),
+              ...(normalizedEmail
+                ? [getDocs(query(collection(db, 'crews'), where('captainEmail', '==', normalizedEmail), limit(5)))]
+                : []),
+            ];
+
+            const results = await Promise.allSettled(fallbackQueries);
+            const docs = results.flatMap((r) => (r.status === 'fulfilled' ? r.value.docs : []));
+            const rejectedCount = results.filter((r) => r.status === 'rejected').length;
+
+            if (rejectedCount > 0) {
+              const firstErr = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;
+              console.error(
+                `[BoardlyCrew] ${rejectedCount}/${results.length} fallback crew queries failed:`,
+                firstErr
+              );
+            }
+
+            for (const d of docs) {
+              const raw = d.data() as Record<string, any>;
+              if (isSyntheticHealthcheckCrew(d.id, raw)) continue;
+              const mapped = mapCrewSnapshot(d.id, raw);
+              if (isUserStrictMemberOfCrew(mapped, uid, normalizedEmail)) {
+                if (!cancelled) onUpdate(mapped);
                 return;
               }
             }
 
             if (!cancelled) {
-              if (d1LookupError) {
+              if (d1LookupError || rejectedCount === results.length) {
                 onError?.(
                   new Error('Could not load your crew right now. Tap Retry to try again.')
                 );

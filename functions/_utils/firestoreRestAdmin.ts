@@ -3057,6 +3057,12 @@ export class InMemoryD1Database implements RewardsD1Database {
         const row = this.tables.user_roles.get(uid);
         return row ? [{ ...row }] : [];
       }
+      if (upper.includes('LOWER(EMAIL) =')) {
+        const targetEmail = String(args[0] ?? '').trim().toLowerCase();
+        return Array.from(this.tables.user_roles.values())
+          .filter((r) => String(r.email || '').trim().toLowerCase() === targetEmail)
+          .map((r) => ({ ...r }));
+      }
       return Array.from(this.tables.user_roles.values()).map((r) => ({ ...r }));
     }
 

@@ -2,6 +2,7 @@ import tsWorker, { type Env } from '../../cloudflare/worker';
 import jsWorker from '../../cloudflare/worker.js';
 import {
   enforceAdminOrSuperAdminGate,
+  handleCaptainRoleSyncRequest,
   handleMeRolesRequest,
   handleSuperAdminAndExtraAdminRoutes,
   type TokenVerifierFn,
@@ -258,6 +259,16 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
   // 0. Server-side self-healing owner bootstrap: POST /api/me/roles
   if (path === '/api/me/roles') {
     return handleMeRolesRequest({
+      request,
+      env,
+      tokenVerifierOverride: context.tokenVerifierOverride,
+      adminSdkOverride: context.adminSdkOverride,
+    });
+  }
+
+  // 0b. Server-side Nakama Captain claim self-healing: POST /api/me/captain-sync
+  if (path === '/api/me/captain-sync') {
+    return handleCaptainRoleSyncRequest({
       request,
       env,
       tokenVerifierOverride: context.tokenVerifierOverride,

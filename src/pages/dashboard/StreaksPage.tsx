@@ -196,9 +196,9 @@ export function StreaksPage() {
     return unsub;
   }, [isSignedInRealUser, user?.uid]);
 
-  // Keep "Xh YYm left today" live every 30s + on visibility/focus
+  // Keep "Xh YYm left today" live every 30s + on visibility/focus (Asia/Karachi UTC+5 aware)
   useEffect(() => {
-    const updateClock = () => setTimeLeftLabel(formatTimeLeftToday());
+    const updateClock = () => setTimeLeftLabel(formatTimeLeftToday(new Date(), snap.tz));
     updateClock();
     const id = window.setInterval(updateClock, 30_000);
     const onVis = () => {
@@ -211,7 +211,7 @@ export function StreaksPage() {
       window.removeEventListener('focus', updateClock);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [snap.todayKey]);
+  }, [snap.todayKey, snap.tz]);
 
   // Cleanup timers/rAF on unmount
   useEffect(() => {

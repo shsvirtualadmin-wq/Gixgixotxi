@@ -29,8 +29,8 @@ function DashboardRightRailComponent() {
     };
   }, [user?.uid, isGuest]);
 
-  const currentStreak = Math.max(0, Number(streakSnap?.currentStreak ?? 0));
-  const longestStreak = Math.max(currentStreak, Number(streakSnap?.longestStreak ?? 0));
+  const currentStreak = Math.max(0, Number(streakSnap?.state?.current ?? 0));
+  const longestStreak = Math.max(currentStreak, Number(streakSnap?.state?.best ?? 0));
 
   return (
     <aside

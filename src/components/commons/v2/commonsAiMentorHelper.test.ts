@@ -29,7 +29,7 @@ test('1. Short question ("what is Newton\'s second law") calls /api/ai/commons-m
         answer:
           "Newton's second law states that net force equals mass times acceleration: $F = ma$.\nA greater net force produces proportionally greater acceleration, while a larger mass resists acceleration.",
         subject: 'Physics',
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-4-hydrogen',
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );

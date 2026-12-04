@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   documentId,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -124,16 +125,25 @@ const MAX_RETRY_ATTEMPTS = 3;
 // PURE DATE, TIMEZONE & CLOCK SANITY HELPERS
 // ============================================================================
 
+export const DEFAULT_STREAK_TIMEZONE = 'Asia/Karachi';
+
 export function getDeviceTimezone(): string {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (tz && typeof tz === 'string' && tz.length <= 64) {
+    if (
+      tz &&
+      typeof tz === 'string' &&
+      tz.length <= 64 &&
+      tz.toUpperCase() !== 'UTC' &&
+      tz.toUpperCase() !== 'ETC/UTC' &&
+      tz.toUpperCase() !== 'GMT'
+    ) {
       return tz;
     }
   } catch {
     // Fallback below
   }
-  return 'UTC';
+  return DEFAULT_STREAK_TIMEZONE;
 }
 
 export function formatDayKeyInTz(date: Date, tz: string): string {
@@ -209,19 +219,102 @@ export function resolveEffectiveDayKey(
   return deviceDay;
 }
 
-export function msUntilNextLocalMidnight(now = new Date()): number {
-  const next = new Date(now);
-  next.setHours(24, 0, 0, 250);
-  return Math.max(1000, next.getTime() - now.getTime());
+function getSecondsUntilMidnightInTz(now: Date, tz: string): number {
+  const safeTz = tz && tz.trim() ? tz.trim() : DEFAULT_STREAK_TIMEZONE;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: safeTz,
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(now);
+    const hRaw = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+    const h = Number.isFinite(hRaw) ? hRaw % 24 : 0;
+    const m = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+    const s = Number(parts.find((p) => p.type === 'second')?.value ?? '0');
+    if (Number.isFinite(m) && Number.isFinite(s)) {
+      const elapsedSec = h * 3600 + m * 60 + s;
+      return Math.max(1, 86_400 - elapsedSec);
+    }
+  } catch {
+    // Fallback to UTC+5 (Asia/Karachi) arithmetic
+  }
+  const pktMs = now.getTime() + 5 * 3600 * 1000;
+  const pktDate = new Date(pktMs);
+  const elapsedSec =
+    pktDate.getUTCHours() * 3600 + pktDate.getUTCMinutes() * 60 + pktDate.getUTCSeconds();
+  return Math.max(1, 86_400 - elapsedSec);
 }
 
-export function formatTimeLeftToday(now = new Date()): string {
-  const end = new Date(now);
-  end.setHours(24, 0, 0, 0);
-  const mins = Math.max(0, Math.round((end.getTime() - now.getTime()) / 60_000));
+export function msUntilNextLocalMidnight(
+  now = new Date(),
+  tz = DEFAULT_STREAK_TIMEZONE
+): number {
+  const remainingSec = getSecondsUntilMidnightInTz(now, tz);
+  return Math.max(1000, remainingSec * 1000 + 250);
+}
+
+export function formatTimeLeftToday(
+  now = new Date(),
+  tz = DEFAULT_STREAK_TIMEZONE
+): string {
+  const remainingSec = getSecondsUntilMidnightInTz(now, tz);
+  const mins = Math.max(0, Math.round(remainingSec / 60));
   const h = Math.floor(mins / 60);
   const m = String(mins % 60).padStart(2, '0');
   return `${h}h ${m}m left today`;
+}
+
+/**
+ * Hydrates a StreakStateDoc from legacy fields on users/{uid} when
+ * users/{uid}/streak/state does not exist yet so existing students never see "no streak".
+ */
+export function hydrateLegacyStreakState(
+  rawUserDoc: Record<string, unknown> | null | undefined,
+  tz = DEFAULT_STREAK_TIMEZONE
+): StreakStateDoc | null {
+  if (!rawUserDoc || typeof rawUserDoc !== 'object') return null;
+  const legacyCurrent = Math.max(
+    0,
+    Math.floor(Number(rawUserDoc.currentStreak ?? rawUserDoc.streak ?? 0) || 0)
+  );
+  const legacyBest = Math.max(
+    legacyCurrent,
+    Math.floor(Number(rawUserDoc.longestStreak ?? rawUserDoc.bestStreak ?? 0) || 0)
+  );
+  if (legacyCurrent === 0 && legacyBest === 0) return null;
+
+  const rawDateCandidate = rawUserDoc.lastActiveDay ?? rawUserDoc.lastStudyDate;
+  let lastActiveDay: string | null = null;
+  if (typeof rawDateCandidate === 'string') {
+    const trimmed = rawDateCandidate.trim();
+    if (DAY_KEY_RE.test(trimmed)) {
+      lastActiveDay = trimmed;
+    } else {
+      const parsedMs = Date.parse(trimmed);
+      if (!Number.isNaN(parsedMs)) {
+        lastActiveDay = formatDayKeyInTz(new Date(parsedMs), tz);
+      }
+    }
+  } else if (rawDateCandidate && typeof rawDateCandidate === 'object') {
+    const tsMs = extractTimestampMs(rawDateCandidate);
+    if (tsMs !== null) {
+      lastActiveDay = formatDayKeyInTz(new Date(tsMs), tz);
+    }
+  }
+
+  return normalizeStateDoc(
+    {
+      current: legacyCurrent,
+      best: legacyBest,
+      lostStreak: 0,
+      lastActiveDay,
+      tz,
+      unlocked: STREAK_MILESTONES.filter((m) => m.days <= legacyBest).map((m) => m.days),
+    },
+    tz
+  );
 }
 
 // ============================================================================
@@ -650,7 +743,13 @@ function getEstimatedServerNow(store: ActiveUserStore | undefined): Date | null 
 }
 
 function getEffectiveTodayForStore(store?: ActiveUserStore): { todayKey: string; tz: string } {
-  const tz = getDeviceTimezone();
+  const storedTz = store?.confirmedState?.tz;
+  const tz =
+    storedTz &&
+    storedTz.toUpperCase() !== 'UTC' &&
+    storedTz.toUpperCase() !== 'ETC/UTC'
+      ? storedTz
+      : DEFAULT_STREAK_TIMEZONE;
   const todayKey = resolveEffectiveDayKey(new Date(), tz, getEstimatedServerNow(store));
   return { todayKey, tz };
 }
@@ -766,7 +865,7 @@ function scheduleMidnightTimer(store: ActiveUserStore): void {
     store.midnightTimer = null;
     refreshDayRollover(store);
     scheduleMidnightTimer(store);
-  }, msUntilNextLocalMidnight());
+  }, msUntilNextLocalMidnight(new Date(), store.snapshot.tz));
 }
 
 function ensureStore(uid: string): ActiveUserStore {
@@ -944,61 +1043,80 @@ function startStoreSync(store: ActiveUserStore): void {
         }
 
         const { todayKey, tz } = getEffectiveTodayForStore(store);
-        const parsed = raw ? normalizeStateDoc(raw, tz) : createEmptyState(tz);
-        const { state: reconciled, didReset } = reconcileStreakState(parsed, todayKey);
+        const applyResolvedState = (parsed: StreakStateDoc) => {
+          const { state: reconciled, didReset } = reconcileStreakState(parsed, todayKey);
 
-        if (!store.hasInitialStateLoaded) {
-          store.hasInitialStateLoaded = true;
-          if (reconciled.unlocked.length > 0) {
-            markBadgeDaysToasted(uid, reconciled.unlocked);
-          }
-        } else {
-          const toasted = getToastedBadgeDays(uid);
-          const freshUnlocked = STREAK_MILESTONES.filter(
-            (m) => reconciled.unlocked.includes(m.days) && !toasted.has(m.days)
-          );
-          if (freshUnlocked.length > 0) {
-            markBadgeDaysToasted(
-              uid,
-              freshUnlocked.map((m) => m.days)
+          if (!store.hasInitialStateLoaded) {
+            store.hasInitialStateLoaded = true;
+            if (reconciled.unlocked.length > 0) {
+              markBadgeDaysToasted(uid, reconciled.unlocked);
+            }
+          } else {
+            const toasted = getToastedBadgeDays(uid);
+            const freshUnlocked = STREAK_MILESTONES.filter(
+              (m) => reconciled.unlocked.includes(m.days) && !toasted.has(m.days)
             );
-            store.eventSeq += 1;
+            if (freshUnlocked.length > 0) {
+              markBadgeDaysToasted(
+                uid,
+                freshUnlocked.map((m) => m.days)
+              );
+              store.eventSeq += 1;
+              store.snapshot = {
+                ...store.snapshot,
+                lastEvent: {
+                  id: store.eventSeq,
+                  type: 'mcq',
+                  itemId: 'sync',
+                  streakIncreased: reconciled.current > store.confirmedState.current,
+                  prevStreak: store.confirmedState.current,
+                  nextStreak: reconciled.current,
+                  dayJustCounted: false,
+                  becamePerfectDay: false,
+                  taskJustCompleted: false,
+                  newlyUnlocked: freshUnlocked,
+                },
+              };
+            }
+          }
+
+          store.confirmedState = reconciled;
+
+          void daysPromise.finally(() => {
+            if (cancelled) return;
             store.snapshot = {
               ...store.snapshot,
-              lastEvent: {
-                id: store.eventSeq,
-                type: 'mcq',
-                itemId: 'sync',
-                streakIncreased: reconciled.current > store.confirmedState.current,
-                prevStreak: store.confirmedState.current,
-                nextStreak: reconciled.current,
-                dayJustCounted: false,
-                becamePerfectDay: false,
-                taskJustCompleted: false,
-                newlyUnlocked: freshUnlocked,
-              },
+              state: reconciled,
+              todayKey,
+              tz,
+              loading: false,
+              offline: isBrowserOffline(),
+              error: null,
             };
+            emitStore(store);
+          });
+
+          if (didReset && docSnap.exists() && !hasPendingWrites) {
+            void persistReconciledResetIfNeeded(store, reconciled, todayKey);
           }
-        }
+        };
 
-        store.confirmedState = reconciled;
-
-        void daysPromise.finally(() => {
-          if (cancelled) return;
-          store.snapshot = {
-            ...store.snapshot,
-            state: reconciled,
-            todayKey,
-            tz,
-            loading: false,
-            offline: isBrowserOffline(),
-            error: null,
-          };
-          emitStore(store);
-        });
-
-        if (didReset && docSnap.exists() && !hasPendingWrites) {
-          void persistReconciledResetIfNeeded(store, reconciled, todayKey);
+        if (raw) {
+          applyResolvedState(normalizeStateDoc(raw, tz));
+        } else {
+          // One-time read-only hydration from legacy users/{uid} streak fields when streak/state doc does not exist yet
+          void getDoc(doc(db, 'users', uid))
+            .then((userSnap) => {
+              if (cancelled) return;
+              const legacy = userSnap.exists()
+                ? hydrateLegacyStreakState(userSnap.data() as Record<string, unknown>, tz)
+                : null;
+              applyResolvedState(legacy || createEmptyState(tz));
+            })
+            .catch(() => {
+              if (cancelled) return;
+              applyResolvedState(createEmptyState(tz));
+            });
         }
       },
       (err) => {

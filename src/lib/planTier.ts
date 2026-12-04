@@ -62,6 +62,8 @@ export interface PlanLikeUser {
   isGuest?: boolean | null;
   isSuperAdmin?: boolean | null;
   isSuperAdminClaim?: boolean | null;
+  isCaptain?: boolean | null;
+  captainStatus?: string | null;
   plan?: string | null;
   planTier?: string | null;
   tier?: string | null;
@@ -229,6 +231,23 @@ export function isSuperAdminUser(user: PlanLikeUser | null | undefined): boolean
 }
 
 /**
+ * Checks whether a user holds an active Nakama Captain role.
+ * Nakama Captains automatically receive Boardly Pro perks (while keeping Plus if owned).
+ */
+export function isCaptainUser(user: PlanLikeUser | null | undefined): boolean {
+  if (!user) return false;
+  if (user.isCaptain === true) return true;
+  const role = String(user.role || '')
+    .trim()
+    .toLowerCase();
+  if (role === 'captain' || role === 'nakama_captain') return true;
+  const capStatus = String(user.captainStatus || '')
+    .trim()
+    .toLowerCase();
+  return capStatus === 'approved' || capStatus === 'active';
+}
+
+/**
  * Extracts the best expiry timestamp (ms) relevant to a user's current plan.
  */
 export function getUserPlanExpiryMs(user: PlanLikeUser | null | undefined): number | null {
@@ -286,6 +305,8 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
     user.isPlus === true ||
     rawPlanId.startsWith('plus');
 
+  const captainFloorTier: PlanTier = isCaptainUser(user) ? 'pro' : 'free';
+
   // Active Plus check
   if (isMarkedPlus || (plusUntilMs !== null && plusUntilMs > nowMs)) {
     const plusEffectiveExp =
@@ -296,8 +317,8 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
           : generalExpMs;
 
     if (plusEffectiveExp !== null) {
-      // Plus expires directly to Free (NOT Pro)
-      return plusEffectiveExp > nowMs ? 'plus' : 'free';
+      // Plus expires directly to Free (or Pro floor for active Nakama Captains)
+      return plusEffectiveExp > nowMs ? 'plus' : captainFloorTier;
     }
     // Marked Plus with no expiry date set (e.g. admin override)
     return 'plus';
@@ -324,17 +345,18 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
 
   if (isMarkedPro) {
     if (proEffectiveExp !== null) {
-      return proEffectiveExp > nowMs ? 'pro' : 'free';
+      return proEffectiveExp > nowMs ? 'pro' : captainFloorTier;
     }
     return 'pro';
   }
 
   // If an already-resolved effectivePlan was passed (e.g. from server/hook)
   if (user.effectivePlan) {
-    return normalizePlanTier(user.effectivePlan);
+    const normalized = normalizePlanTier(user.effectivePlan);
+    return planRank(normalized) >= planRank(captainFloorTier) ? normalized : captainFloorTier;
   }
 
-  return 'free';
+  return captainFloorTier;
 }
 
 /**

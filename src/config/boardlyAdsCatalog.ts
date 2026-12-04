@@ -560,7 +560,7 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
     chip: 'NAKAMA CAPTAINS',
     headline: 'Become a Nakama Captain at your college or academy',
     shortHeadline: 'Lead your campus: apply to become a Nakama Captain',
-    description: 'Publish public Grand Line tests, lead study squads, and earn an official certificate.',
+    description: 'Publish public Grand Line tests, lead study squads, and climb the national Captain leaderboard.',
     ctaLabel: 'Apply as Captain',
     link: '/captains',
     accent: 'magenta-orange',
@@ -578,17 +578,6 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
     link: '/grand-line',
     accent: 'purple-pink',
     illustrationId: 'boy-trophy',
-  },
-  {
-    id: 'captain_certificates',
-    chip: 'CERTIFICATES',
-    headline: 'Earn verified Boardly certificates as you lead',
-    shortHeadline: 'Earn official Nakama Captain certificates for community impact',
-    description: 'Build your academic leadership portfolio by helping students prepare across Pakistan.',
-    ctaLabel: 'Learn More',
-    link: '/captains',
-    accent: 'indigo-blue',
-    illustrationId: 'girl-celebrating',
   },
 
   // ── KOBANS STORE & REWARDS (45–46) ──

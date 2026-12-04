@@ -376,10 +376,6 @@ async function runTests() {
       path.join(rootDir, 'src/lib/api.ts'),
       'utf8'
     );
-    const certServiceSrc = fs.readFileSync(
-      path.join(rootDir, 'src/services/certificateService.ts'),
-      'utf8'
-    );
     const workerSrc = fs.readFileSync(
       path.join(rootDir, 'cloudflare/worker.ts'),
       'utf8'
@@ -430,10 +426,6 @@ async function runTests() {
       apiSrc.includes('isPageUnloading') &&
         apiSrc.includes("rawSilentErrorToast !== undefined ? rawSilentErrorToast : method === 'GET'"),
       'api.ts must suppress generic toasts for read-only GETs by default and during page unload'
-    );
-    assert.ok(
-      certServiceSrc.includes('silentErrorToast: true'),
-      'certificateService GET calls must pass silentErrorToast: true to prevent prefetch error toasts'
     );
     assert.ok(
       !usersPageSrc.includes("isInitialLoading ? '—'"),

@@ -255,7 +255,7 @@ export function NakamaCaptainsPage() {
             </div>
           </section>
 
-          {/* ── Section E: Your Journey (Certificate & Paid Internship) ── */}
+          {/* ── Section E: Your Journey (Leadership & Paid Internship) ── */}
           <section className="max-w-3xl mx-auto">
             <div className="glass-card p-8 sm:p-10 rounded-[30px] border-amber-500/35 shadow-[0_20px_50px_rgba(245,158,11,0.15)] relative overflow-hidden text-center sm:text-left space-y-6">
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">

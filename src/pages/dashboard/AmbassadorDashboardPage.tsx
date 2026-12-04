@@ -68,8 +68,6 @@ import {
   type PublicUserProfileSummary,
 } from '@/services/publicProfileService';
 import { isAdminAccount } from '@/constants/superAdmin';
-import { ThemePicker } from '@/components/certificates/ThemePicker';
-import { finaliseGrandLineTest } from '@/services/certificateService';
 
 const SUBJECT_OPTIONS = [
   'Physics',
@@ -134,8 +132,6 @@ export function AmbassadorDashboardPage() {
   const [startAtLocalPkt, setStartAtLocalPkt] = useState<string>('');
   const [targetQuestionCount, setTargetQuestionCount] = useState<string>('20');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
-  const [certificateThemeId, setCertificateThemeId] = useState<string | null>(null);
-  const [finalisingTestId, setFinalisingTestId] = useState<string | null>(null);
   const [csvText, setCsvText] = useState('');
   const [parsedQuestions, setParsedQuestions] = useState<AmbassadorTestQuestion[]>([]);
   const [parseErrors, setParseErrors] = useState<string[]>([]);
@@ -343,7 +339,6 @@ export function AmbassadorDashboardPage() {
     setStartAtLocalPkt('');
     setTargetQuestionCount('20');
     setVisibility('public');
-    setCertificateThemeId(null);
     setCsvText('');
     setParsedQuestions([]);
     setParseErrors([]);
@@ -360,7 +355,6 @@ export function AmbassadorDashboardPage() {
     setStartAtLocalPkt(msToPktDatetimeLocal(testItem.startAt));
     setTargetQuestionCount(String(Math.max(1, Math.min(200, testItem.questionCount || 20))));
     setVisibility(testItem.visibility || 'public');
-    setCertificateThemeId(testItem.certificateThemeId || null);
     setCsvText('');
     setParseErrors([]);
     setSubmitError(null);
@@ -441,7 +435,6 @@ export function AmbassadorDashboardPage() {
           visibility,
           status: 'published',
           questions: questionsToSave,
-          certificateThemeId,
         });
         showApiToast('Quiz updated successfully.', 'success');
       } else {
@@ -455,7 +448,6 @@ export function AmbassadorDashboardPage() {
           captainUid: user.uid,
           captainName,
           crewName: 'Grand Line Live Quiz',
-          certificateThemeId,
         });
         showApiToast(
           `Published "${title.trim()}" (${questionsToSave.length} questions)!`,
@@ -993,38 +985,6 @@ export function AmbassadorDashboardPage() {
                       {testResults.length} {testResults.length === 1 ? 'submission' : 'submissions'}
                     </span>
                   </div>
-                  {selectedResultTestId && testResults.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={finalisingTestId === selectedResultTestId}
-                      {...getNcdPressHandlers(finalisingTestId === selectedResultTestId)}
-                      onClick={async () => {
-                        setFinalisingTestId(selectedResultTestId);
-                        try {
-                          const res = await finaliseGrandLineTest(selectedResultTestId);
-                          showApiToast(
-                            res.issuedCount > 0
-                              ? `Results finalised! Issued ${res.issuedCount} 1st Position Certificate(s).`
-                              : 'Results finalised (1st Position Certificate already issued).',
-                            'success'
-                          );
-                          await loadCaptainWorkspace();
-                        } catch (err: any) {
-                          showApiToast(err?.message || 'Failed to finalise mock results.', 'error');
-                        } finally {
-                          setFinalisingTestId(null);
-                        }
-                      }}
-                      className="ncd-btn ncd-glass-red min-h-[40px] px-4 py-2 text-xs"
-                    >
-                      <Award size={14} />
-                      <span>
-                        {finalisingTestId === selectedResultTestId
-                          ? 'Issuing 1st Position Certificate...'
-                          : 'Finalise & Issue 1st Position Certificate'}
-                      </span>
-                    </button>
-                  )}
                 </div>
 
                 {loadingResults ? (
@@ -1527,19 +1487,6 @@ export function AmbassadorDashboardPage() {
                       <span>Add Question</span>
                     </button>
                   </div>
-                </div>
-
-                {/* Certificate Design Theme Picker */}
-                <div
-                  className="pt-3 border-t"
-                  style={{ borderColor: 'var(--cw-line)' }}
-                >
-                  <ThemePicker
-                    grandLineId={editingTestId || title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'new_mock'}
-                    mockTitle={title.trim() || 'Grand Line Mock'}
-                    value={certificateThemeId}
-                    onChange={(nextThemeId) => setCertificateThemeId(nextThemeId)}
-                  />
                 </div>
 
                 {/* CSV Upload or Paste */}

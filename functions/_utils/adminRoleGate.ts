@@ -669,6 +669,240 @@ export async function handleMeRolesRequest(params: {
   );
 }
 
+/**
+ * Dedicated server-side Nakama Captain claim self-healing endpoint: `POST /api/me/captain-sync`
+ * - Verifies the Bearer Firebase ID token.
+ * - Checks server-authoritative D1 `user_roles` (and Firestore `users/{uid}` when SA is configured)
+ *   for `role IN ('captain', 'nakama_captain')` (matched by exact `uid`, or by `email` ONLY when `emailVerified === true`).
+ * - NEVER trusts client request body.
+ * - NEVER grants `admin` or `superAdmin` — strictly `{ captain: true }`.
+ */
+export async function handleCaptainRoleSyncRequest(params: {
+  request: Request;
+  env?: RewardsEnv & Record<string, any>;
+  tokenVerifierOverride?: TokenVerifierFn;
+  adminSdkOverride?: {
+    setCustomUserClaims: (uid: string, claims: Record<string, boolean>) => Promise<void>;
+    revokeRefreshTokens?: (uid: string) => Promise<void>;
+  };
+}): Promise<Response> {
+  const { request, env, tokenVerifierOverride, adminSdkOverride } = params;
+
+  if (request.method.toUpperCase() === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      },
+    });
+  }
+
+  if (request.method.toUpperCase() !== 'POST') {
+    return jsonGateResponse(
+      { ok: false, error: 'Method Not Allowed: POST /api/me/captain-sync required.', code: 'METHOD_NOT_ALLOWED' },
+      405
+    );
+  }
+
+  const authHeader = request.headers.get('Authorization');
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return jsonGateResponse(
+      { ok: false, error: 'Unauthorized: Missing Bearer Firebase ID token.', code: 'UNAUTHENTICATED' },
+      401
+    );
+  }
+
+  const rawToken = authHeader.slice(7).trim();
+  if (!rawToken || rawToken.startsWith('guest_')) {
+    return jsonGateResponse(
+      { ok: false, error: 'Unauthorized: Valid Firebase ID token required.', code: 'UNAUTHENTICATED' },
+      401
+    );
+  }
+
+  const projectId = resolveTargetFirestoreProjectId(
+    env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID
+  );
+
+  let decoded: VerifiedFirebaseToken | null = null;
+  try {
+    const verifyFn: TokenVerifierFn =
+      tokenVerifierOverride || ((hdr, pid) => verifyFirebaseIdToken(hdr, pid || projectId, env));
+    decoded = await verifyFn(authHeader, projectId);
+  } catch {
+    decoded = null;
+  }
+
+  if (!decoded || !decoded.uid) {
+    return jsonGateResponse(
+      { ok: false, error: 'Unauthorized: Invalid or expired Firebase ID token.', code: 'INVALID_TOKEN' },
+      401
+    );
+  }
+
+  const rawSuperAdminClaim = decoded.rawCustomClaims
+    ? decoded.rawCustomClaims.superAdmin === true
+    : decoded.superAdmin === true;
+  const rawAdminClaim = decoded.rawCustomClaims
+    ? decoded.rawCustomClaims.admin === true || rawSuperAdminClaim
+    : decoded.admin === true || rawSuperAdminClaim;
+  const rawCaptainClaim = decoded.rawCustomClaims
+    ? decoded.rawCustomClaims.captain === true || rawAdminClaim
+    : decoded.captain === true || rawAdminClaim;
+
+  const currentCustomClaims = {
+    superAdmin: rawSuperAdminClaim,
+    admin: rawAdminClaim,
+    captain: rawCaptainClaim,
+  };
+
+  if (rawCaptainClaim) {
+    return jsonGateResponse(
+      {
+        ok: true,
+        refreshed: false,
+        claimMintAttempted: false,
+        claimMintSucceeded: true,
+        effectiveSource: 'claims',
+        claims: currentCustomClaims,
+        rawCustomClaims: currentCustomClaims,
+      },
+      200
+    );
+  }
+
+  const decodedEmail = String(decoded.email || '').trim().toLowerCase();
+  const isEmailVerified = decoded.emailVerified === true;
+  let captainSource: 'd1_user_roles' | 'firestore_captain' | null = null;
+
+  // 1. Check server-side D1 `user_roles` table (exact uid match, or verified email match)
+  if (env?.DB && typeof env.DB.prepare === 'function') {
+    try {
+      let row = await env.DB.prepare(
+        'SELECT uid, email, role FROM user_roles WHERE uid = ?1 LIMIT 1'
+      )
+        .bind(decoded.uid)
+        .first<{ uid?: string | null; email?: string | null; role?: string | null }>();
+
+      if (!row || String(row.uid || '').trim() !== decoded.uid) {
+        row = null;
+      }
+
+      if (!row && isEmailVerified && decodedEmail) {
+        const byEmail = await env.DB.prepare(
+          'SELECT uid, email, role FROM user_roles WHERE LOWER(email) = ?1 LIMIT 1'
+        )
+          .bind(decodedEmail)
+          .first<{ uid?: string | null; email?: string | null; role?: string | null }>();
+        if (byEmail && String(byEmail.email || '').trim().toLowerCase() === decodedEmail) {
+          row = byEmail;
+        }
+      }
+
+      const d1Role = String(row?.role || '').trim().toLowerCase();
+      if (d1Role === 'captain' || d1Role === 'nakama_captain') {
+        captainSource = 'd1_user_roles';
+      }
+    } catch {
+      // Table may not exist in minimal test fixtures
+    }
+  }
+
+  // 2. Fallback check against server-side Firestore `users/{uid}` when admin SA is configured
+  if (!captainSource) {
+    try {
+      const sa = parseServiceAccountFromEnv(env);
+      if (sa) {
+        const databaseId = resolveTargetFirestoreDatabaseId(
+          env?.FIREBASE_DATABASE_ID ||
+            env?.VITE_FIREBASE_DATABASE_ID ||
+            DEFAULT_FIRESTORE_DATABASE_ID
+        );
+        const fsAdapter = new FirestoreRestAdapter({
+          projectId,
+          databaseId,
+          sa,
+        });
+        const userDoc = await fsAdapter.getDocument(`users/${decoded.uid}`);
+        if (userDoc) {
+          const fsRole = String(userDoc.role || '').trim().toLowerCase();
+          const fsCapStatus = String(userDoc.captainStatus || '').trim().toLowerCase();
+          if (
+            fsRole === 'captain' ||
+            fsRole === 'nakama_captain' ||
+            fsCapStatus === 'approved' ||
+            userDoc.isCaptain === true
+          ) {
+            captainSource = 'firestore_captain';
+          }
+        }
+      }
+    } catch {
+      // Fail closed if Firestore lookup fails
+    }
+  }
+
+  if (!captainSource) {
+    return jsonGateResponse(
+      {
+        ok: true,
+        refreshed: false,
+        claimMintAttempted: false,
+        claimMintSucceeded: null,
+        effectiveSource: 'none',
+        claims: currentCustomClaims,
+        rawCustomClaims: currentCustomClaims,
+      },
+      200
+    );
+  }
+
+  const captainClaims: Record<string, boolean> = {
+    superAdmin: false,
+    admin: false,
+    captain: true,
+  };
+  let mintedCaptain = false;
+  let captainMintError: string | null = null;
+  try {
+    if (adminSdkOverride) {
+      await adminSdkOverride.setCustomUserClaims(decoded.uid, { captain: true });
+      mintedCaptain = true;
+    } else {
+      const sa = parseServiceAccountFromEnv(env);
+      if (sa) {
+        await updateFirebaseAdminClaimViaIdentityToolkit({
+          sa,
+          targetUid: decoded.uid,
+          customClaims: { captain: true },
+        });
+        mintedCaptain = true;
+      } else {
+        captainMintError = 'MISSING_FIREBASE_SERVICE_ACCOUNT';
+      }
+    }
+  } catch (err: any) {
+    captainMintError = err?.message || 'CAPTAIN_CLAIM_MINT_FAILED';
+    console.error('[POST /api/me/captain-sync] Failed to mint captain claim:', err);
+  }
+
+  return jsonGateResponse(
+    {
+      ok: true,
+      refreshed: mintedCaptain,
+      claimMintAttempted: true,
+      claimMintSucceeded: mintedCaptain,
+      ...(captainMintError ? { claimMintError } : {}),
+      effectiveSource: captainSource,
+      claims: captainClaims,
+      rawCustomClaims: mintedCaptain ? captainClaims : currentCustomClaims,
+    },
+    200
+  );
+}
+
 const ensuredAdminActivityLogDbs = new WeakSet<object>();
 const adminStatsCache = new WeakMap<
   object,

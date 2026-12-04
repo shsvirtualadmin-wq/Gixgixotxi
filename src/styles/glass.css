@@ -169,7 +169,7 @@ html.ui-glass .lg-nothing-alert-red,
 html.ui-glass [data-admin-page] .glass-card,
 html.ui-glass [data-admin-page] .aqb-glass-card,
 html.ui-glass [data-admin-page] .akb-glass-card,
-html.ui-glass [data-admin-page] .rounded-2xl:not([role="tablist"]):not(.lg-segmented):not([data-certificate-renderer]):not([data-admin-sheet] *),
+html.ui-glass [data-admin-page] .rounded-2xl:not([role="tablist"]):not(.lg-segmented):not([data-admin-sheet] *),
 html.ui-glass [data-admin-page] .rounded-3xl:not([data-admin-sheet] *),
 html.ui-glass [data-admin-page] .rounded-\[24px\]:not([data-admin-sheet] *),
 html.ui-glass [data-admin-page] .rounded-\[20px\]:not([data-admin-sheet] *),
@@ -667,13 +667,12 @@ html.ui-glass [data-admin-page="kobans"] .akb-search-box input {
 }
 
 /* ==========================================================================
-   A5 — TAB BARS (Certificates, Access Requests, Payments, Kobans, Applications)
+   A5 — TAB BARS (Access Requests, Payments, Kobans, Applications)
    Single row in one glass pill, no wrapping, horizontal scroll inside if needed,
    sliding highlight with spring cubic-bezier(.34,1.5,.5,1) ~550ms,
    each tab flex:none with min-width so labels never overlap
    ========================================================================== */
 html.ui-glass .lg-segmented,
-html.ui-glass [data-admin-page="certificates"] > div:first-child > div:nth-child(2),
 html.ui-glass [data-admin-page] div:has(> [data-testid="tab-pending-requests"]),
 html.ui-glass [data-admin-page="kobans"] .akb-segmented-tabs,
 html.ui-glass [data-admin-page="applications"] div.rounded-\[16px\]:has(> button),
@@ -696,7 +695,6 @@ html.ui-glass [data-admin-page="pricing"] div.rounded-xl:has(> button) {
 }
 
 html.ui-glass .lg-segmented::-webkit-scrollbar,
-html.ui-glass [data-admin-page="certificates"] > div:first-child > div:nth-child(2)::-webkit-scrollbar,
 html.ui-glass [data-admin-page] div:has(> [data-testid="tab-pending-requests"])::-webkit-scrollbar,
 html.ui-glass [data-admin-page="kobans"] .akb-segmented-tabs::-webkit-scrollbar,
 html.ui-glass [data-admin-page="applications"] div.rounded-\[16px\]:has(> button)::-webkit-scrollbar,
@@ -740,7 +738,6 @@ html.ui-glass [data-admin-page="payments"] [role="tablist"] > div[aria-hidden="t
 
 /* Tab items inside all admin & primitive tab bars */
 html.ui-glass .lg-segmented-item,
-html.ui-glass [data-admin-page="certificates"] > div:first-child > div:nth-child(2) > button,
 html.ui-glass [data-admin-page] div:has(> [data-testid="tab-pending-requests"]) > button,
 html.ui-glass [data-admin-page="kobans"] .akb-tab-btn,
 html.ui-glass [data-admin-page="applications"] div.rounded-\[16px\]:has(> button) > button,
@@ -771,7 +768,6 @@ html.ui-glass [data-admin-page="payments"] [role="tablist"] > button[role="tab"]
 }
 
 /* Active tab pill state (#D71921 + subtle glow) */
-html.ui-glass [data-admin-page="certificates"] > div:first-child > div:nth-child(2) > button.bg-\[var\(--accent\)\],
 html.ui-glass [data-admin-page] div:has(> [data-testid="tab-pending-requests"]) > button.bg-\[\#D71921\],
 html.ui-glass [data-admin-page="kobans"] .akb-tab-btn--active,
 html.ui-glass [data-admin-page="applications"] div.rounded-\[16px\]:has(> button) > button.bg-\[var\(--text\)\],
@@ -974,27 +970,6 @@ html.ui-glass .lg-classic-uni-grid {
 
 html.ui-glass .lg-glass-uni-section {
   display: block !important;
-}
-
-/* Dashboard Certificates Horizontal Snap Carousel */
-html.ui-glass [data-student-page="dashboard"] .lg-certs-carousel {
-  display: flex !important;
-  flex-wrap: nowrap !important;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  gap: 16px;
-  padding-bottom: 6px;
-  scrollbar-width: none;
-}
-
-html.ui-glass [data-student-page="dashboard"] .lg-certs-carousel::-webkit-scrollbar {
-  display: none;
-}
-
-html.ui-glass [data-student-page="dashboard"] .lg-certs-carousel-item {
-  flex: 0 0 min(100%, 420px);
-  scroll-snap-align: start;
-  min-width: 0;
 }
 
 /* Light-Theme Contrast for Hardcoded Dark Pages */

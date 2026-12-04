@@ -107,7 +107,6 @@ export const hi: TranslationDictionary = {
   'nav.notifications': 'सूचनाएं',
   'nav.plansBilling': 'प्लान और बिलिंग',
   'nav.formulas': 'फ़ॉर्मूला वॉल्ट',
-  'nav.certificates': 'प्रमाणपत्र',
   'nav.crew': 'ग्रुप',
   'nav.mcqs': 'प्रश्न बैंक',
   'nav.aiMentors': 'AI Mentors',

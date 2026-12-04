@@ -35,13 +35,13 @@ export const AI_ERROR_STAGES = Object.freeze([
 ]);
 
 export const DEFAULT_CONFIGURED_AI_MODEL =
-  String(aiConfig?.DEFAULT_MODEL || 'gemini-3.5-flash-lite')
+  String(aiConfig?.DEFAULT_MODEL || 'gemini-4-hydrogen')
     .trim()
-    .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+    .replace(/^models\//i, '') || 'gemini-4-hydrogen';
 export const DEFAULT_CONFIGURED_FAST_MODEL =
-  String(aiConfig?.FAST_MODEL || 'gemini-3.5-flash-lite')
+  String(aiConfig?.FAST_MODEL || 'gemini-3.1-flash-lite')
     .trim()
-    .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
+    .replace(/^models\//i, '') || 'gemini-3.1-flash-lite';
 
 const DEFAULT_GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
 const DEFAULT_OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
@@ -68,7 +68,7 @@ export function resolveConfiguredFallbackModels(env) {
 }
 
 export function resolveGeminiApiKey(env) {
-  const direct = String(env?.GEMINI_API_KEY || '').trim();
+  const direct = String(env?.GEMINI_API_KEY || env?.GOOGLE_API_KEY || '').trim();
   if (direct) return direct;
   const pool = String(env?.GEMINI_API_KEYS || '').trim();
   if (pool) {
@@ -127,6 +127,7 @@ export function sanitizeAiErrorDetail(rawText, env = null, maxLen = 280) {
   if (env && typeof env === 'object') {
     for (const k of [
       'GEMINI_API_KEY',
+      'GOOGLE_API_KEY',
       'OPENROUTER_API_KEY',
       'AI_PROXY_SECRET',
       'FIREBASE_SERVICE_ACCOUNT',
@@ -353,20 +354,40 @@ async function fetchWithAbortTimeout(url, options, timeoutMs, fetchImpl = fetch)
 
 /**
  * Normalizes Gemini payload for model-specific constraints:
- * - Gemini 4 models disallow temperature, topP, topK, and candidateCount.
+ * - Gemini 4 models disallow temperature, topP, topK, candidateCount, thinkingBudget, and MINIMAL/NONE thinkingLevel.
+ * - Non-Gemini-4 models strip invalid NONE/OFF thinkingLevel.
  */
 function sanitizeGeminiPayloadForModel(geminiPayload, modelName) {
   if (!geminiPayload || typeof geminiPayload !== 'object') return geminiPayload;
-  const lower = String(modelName || '').toLowerCase();
-  if (!/^gemini-4-/i.test(lower)) return geminiPayload;
   if (!geminiPayload.generationConfig || typeof geminiPayload.generationConfig !== 'object') {
     return geminiPayload;
   }
+  const lower = String(modelName || '').toLowerCase();
+  const isGemini4 = /^gemini-4-/i.test(lower);
   const genCfg = { ...geminiPayload.generationConfig };
-  delete genCfg.temperature;
-  delete genCfg.topP;
-  delete genCfg.topK;
-  delete genCfg.candidateCount;
+
+  if (genCfg.thinkingConfig && typeof genCfg.thinkingConfig === 'object') {
+    const tc = { ...genCfg.thinkingConfig };
+    if (isGemini4) {
+      delete tc.thinkingBudget;
+    }
+    const lvl = String(tc.thinkingLevel || '').toUpperCase();
+    if (lvl === 'NONE' || lvl === 'OFF') {
+      delete genCfg.thinkingConfig;
+    } else if (isGemini4 && lvl === 'MINIMAL') {
+      tc.thinkingLevel = 'LOW';
+      genCfg.thinkingConfig = tc;
+    } else {
+      genCfg.thinkingConfig = tc;
+    }
+  }
+
+  if (isGemini4) {
+    delete genCfg.temperature;
+    delete genCfg.topP;
+    delete genCfg.topK;
+    delete genCfg.candidateCount;
+  }
   return { ...geminiPayload, generationConfig: genCfg };
 }
 
@@ -727,6 +748,7 @@ export async function callAiUpstream({
     !apiKey ||
     timedOut ||
     lastStatus === 0 ||
+    lastStatus === 404 ||
     lastStatus === 429 ||
     lastStatus >= 500;
 

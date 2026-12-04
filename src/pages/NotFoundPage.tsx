@@ -16,8 +16,8 @@ export function NotFoundPage() {
         title={`404 — ${t('notFound.title')}`}
         description={t('notFound.metaDescription')}
       />
-      <div className="pt-32 pb-24 boardly-container page-enter min-h-[60vh] flex items-center justify-center">
-        <div className="glass-panel max-w-lg w-full text-center p-8 sm:p-12 space-y-6 rounded-[32px] sm:rounded-[36px] ">
+      <div className="w-full flex-1 min-h-[calc(100dvh-160px)] flex items-center justify-center px-4 sm:px-6 py-12 page-enter">
+        <div className="glass-panel max-w-lg w-full mx-auto text-center p-8 sm:p-12 space-y-6 rounded-[32px] sm:rounded-[36px]">
           <div className="flex justify-center pb-1">
             <Link to={homeUrl} aria-label="Boardly">
               <Logo height={32} className="text-[var(--text)] hover:opacity-80 transition-opacity" />

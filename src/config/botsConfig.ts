@@ -284,8 +284,8 @@ const ENV_GEMINI_MODEL =
   typeof process !== 'undefined' && process.env?.GEMINI_MODEL
     ? String(process.env.GEMINI_MODEL).trim().replace(/^models\//i, '')
     : '';
-export const DEFAULT_GEMINI_MODEL = ENV_GEMINI_MODEL || 'gemini-3.5-flash-lite';
-export const DEFAULT_GEMINI_FALLBACK_MODEL = DEFAULT_GEMINI_MODEL;
+export const DEFAULT_GEMINI_MODEL = ENV_GEMINI_MODEL || 'gemini-4-hydrogen';
+export const DEFAULT_GEMINI_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 export const MAX_GEMINI_TRIES = 3;
 export const MIN_SAME_KEY_DELAY_MS = 2500;
 export const DELAY_BETWEEN_BOT_RUNS_MS = 2000;

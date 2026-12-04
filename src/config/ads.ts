@@ -146,7 +146,7 @@ export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   {
     id: 'captain',
     title: 'Become a Nakama Captain',
-    text: 'Publish Grand Line tests and earn a certificate.',
+    text: 'Publish Grand Line tests and lead your campus squad.',
     buttonLabel: 'Apply now',
     link: '/captain/apply',
     active: true,

@@ -288,25 +288,6 @@ export const CrewDashboardSkeleton: React.FC = React.memo(() => (
 ));
 
 /**
- * Certificates Section Skeleton — replaces "Loading your official Grand Line certificates..." text.
- */
-export const CertificatesSectionSkeleton: React.FC = React.memo(() => (
-  <div
-    role="status"
-    aria-busy="true"
-    aria-label="Loading certificates"
-    className="cockpit-surface-card p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-  >
-    <div className="space-y-2 flex-1 w-full">
-      <div className="h-4 w-48 rounded-md skeleton" />
-      <div className="h-3 w-full max-w-lg rounded-md skeleton opacity-75" />
-      <div className="h-3 w-3/4 max-w-md rounded-md skeleton opacity-70" />
-    </div>
-    <div className="h-11 w-40 rounded-xl skeleton shrink-0" />
-  </div>
-));
-
-/**
  * Admin Study Crews List Skeleton — matches <AdminCrewsPage /> single-column rows (44px square avatar + metadata + right stats).
  */
 export const AdminCrewsSkeleton: React.FC<{ count?: number }> = React.memo(({ count = 5 }) => (
@@ -330,36 +311,6 @@ export const AdminCrewsSkeleton: React.FC<{ count?: number }> = React.memo(({ co
         <div className="space-y-1.5 text-right shrink-0">
           <div className="h-3.5 w-12 rounded skeleton ml-auto" />
           <div className="h-2.5 w-16 rounded skeleton opacity-70" />
-        </div>
-      </div>
-    ))}
-  </div>
-));
-
-/**
- * Admin Certificates List Skeleton — matches <AdminCertificatesPage /> certificate rows.
- */
-export const AdminCertificatesSkeleton: React.FC<{ count?: number }> = React.memo(({ count = 4 }) => (
-  <div role="status" aria-busy="true" aria-label="Loading certificates" className="space-y-3 w-full">
-    {Array.from({ length: count }).map((_, idx) => (
-      <div
-        key={idx}
-        aria-hidden="true"
-        className="p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 min-h-[104px]"
-      >
-        <div className="space-y-2 flex-1 min-w-0 w-full">
-          <div className="flex items-center gap-2">
-            <div className="h-4 w-32 rounded skeleton" />
-            <div className="h-4 w-14 rounded skeleton opacity-75" />
-            <div className="h-4 w-20 rounded skeleton opacity-70" />
-          </div>
-          <div className="h-5 w-48 max-w-[70%] rounded-md skeleton" />
-          <div className="h-3.5 w-72 max-w-[90%] rounded skeleton opacity-70" />
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="h-10 w-16 rounded-xl skeleton" />
-          <div className="h-10 w-16 rounded-xl skeleton" />
-          <div className="h-10 w-24 rounded-xl skeleton" />
         </div>
       </div>
     ))}
@@ -480,14 +431,6 @@ export const RoutePageSkeleton: React.FC<{ pathname?: string }> = React.memo(({ 
     }
     if (clean.startsWith('/admin/crews') || clean.startsWith('/superadmin/crews')) {
       return <AdminCrewsSkeleton count={5} />;
-    }
-    if (
-      clean.startsWith('/admin/certificates') ||
-      clean.startsWith('/admin/signatures') ||
-      clean.startsWith('/admin/settings') ||
-      clean.startsWith('/superadmin/certificates')
-    ) {
-      return <AdminCertificatesSkeleton count={4} />;
     }
     if (clean.startsWith('/admin/captains') || clean.startsWith('/superadmin/captains')) {
       return <AdminCaptainsSkeleton count={4} />;

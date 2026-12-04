@@ -682,15 +682,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         (claims.email_verified === undefined && targetUser.emailVerified === true);
       const verifiedOwnerPassed = isVerifiedOwnerFromToken(claims, targetUser);
 
+      const serverVerifiedCaptain = Boolean(
+        serverRolesApiOverride?.ok &&
+          (serverRolesApiOverride.effectiveSource === 'd1_user_roles' ||
+            serverRolesApiOverride.effectiveSource === 'firestore_captain')
+      );
+
       const superAdmin = hasCustomSuperAdmin || verifiedOwnerPassed;
       const admin = hasCustomAdmin || superAdmin;
-      const captain = hasCustomCaptain || admin;
+      const captain = hasCustomCaptain || serverVerifiedCaptain || admin;
 
       const roleSource: RoleResolutionSource = hasCustomSuperAdmin
         ? 'claims'
         : verifiedOwnerPassed
         ? 'owner_email'
-        : hasCustomAdmin || hasCustomCaptain
+        : hasCustomAdmin || hasCustomCaptain || serverVerifiedCaptain
         ? 'claims'
         : 'none';
 
@@ -702,10 +708,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         evaluatedAt: Date.now(),
         checks: {
           customClaims: {
-            passed: hasCustomSuperAdmin || hasCustomAdmin || hasCustomCaptain,
+            passed: hasCustomSuperAdmin || hasCustomAdmin || hasCustomCaptain || serverVerifiedCaptain,
             superAdmin: hasCustomSuperAdmin,
             admin: hasCustomAdmin,
-            captain: hasCustomCaptain,
+            captain: hasCustomCaptain || serverVerifiedCaptain,
           },
           verifiedOwnerEmail: {
             passed: verifiedOwnerPassed,
@@ -760,7 +766,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : Promise.resolve(null),
       ]);
 
-      // 2. Call server-side self-healing owner bootstrap: POST /api/me/roles
+      // 2. Call server-side self-healing role bootstrap: POST /api/me/roles
       // If it returns { refreshed: true }, force-refresh the Firebase ID token immediately so new claims apply without re-login!
       let serverRolesCheck: RoleCheckDiagnostics['checks']['serverRolesApi'] = {
         attempted: false,
@@ -804,6 +810,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               : null;
           serverRolesCheck.error =
             rolesData?.claimMintError || rolesData?.error || null;
+
+          // If caller isn't already resolved as superAdmin/admin/captain, verify/self-heal Nakama Captain
+          // role from server-side D1 user_roles / Firestore users/{uid}.
+          const alreadyHasElevatedClaim = Boolean(
+            rolesData?.claims?.superAdmin === true ||
+              rolesData?.claims?.admin === true ||
+              rolesData?.claims?.captain === true
+          );
+          if (!alreadyHasElevatedClaim) {
+            try {
+              const capRes = await fetch('/api/me/captain-sync', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${currentToken}`,
+                },
+              });
+              if (capRes.ok) {
+                const capData = (await capRes.json().catch(() => ({}))) as {
+                  ok?: boolean;
+                  refreshed?: boolean;
+                  claimMintSucceeded?: boolean | null;
+                  effectiveSource?: string | null;
+                  claims?: Record<string, unknown>;
+                };
+                if (capData?.claims?.captain === true) {
+                  serverRolesCheck.ok = true;
+                  serverRolesCheck.refreshed =
+                    serverRolesCheck.refreshed || capData?.refreshed === true;
+                  serverRolesCheck.claimMintSucceeded =
+                    typeof capData?.claimMintSucceeded === 'boolean'
+                      ? capData.claimMintSucceeded
+                      : serverRolesCheck.claimMintSucceeded;
+                  serverRolesCheck.effectiveSource =
+                    typeof capData?.effectiveSource === 'string'
+                      ? capData.effectiveSource
+                      : 'd1_user_roles';
+                }
+              }
+            } catch {
+              // Non-fatal; fail closed if captain sync endpoint is unreachable
+            }
+          }
         } catch (err: any) {
           serverRolesCheck.error = err?.message || 'Network error calling /api/me/roles';
         }

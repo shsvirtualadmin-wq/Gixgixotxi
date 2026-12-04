@@ -136,7 +136,7 @@ export function resolveAiDepthExecution({
     ? aiConfig.AISHA_VISUAL_CONFIG?.depths?.[safeDepthId] || null
     : null;
 
-  const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+  const DEFAULT_MODEL = 'gemini-4-hydrogen';
   const normalizeModel = (val) => String(val || '').trim().replace(/^models\//i, '');
   const envDefaultModel = normalizeModel(env?.GEMINI_MODEL);
 

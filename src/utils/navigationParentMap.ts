@@ -129,7 +129,6 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   '/dashboard/streaks': '/dashboard',
   '/dashboard/history': '/dashboard',
   '/dashboard/results': '/dashboard',
-  '/dashboard/certificates': '/dashboard',
   '/dashboard/store': '/dashboard',
   '/dashboard/locker': '/dashboard',
   '/dashboard/arena': '/dashboard',
@@ -147,7 +146,6 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   // Top-level login-only & app pages
   '/practice': '/dashboard',
   '/results': '/dashboard',
-  '/certificates': '/dashboard',
   '/messages': '/dashboard',
   '/locker': '/dashboard',
   '/notifications': '/dashboard',

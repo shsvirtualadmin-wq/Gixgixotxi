@@ -107,7 +107,6 @@ export const zh: TranslationDictionary = {
   'nav.notifications': '通知',
   'nav.plansBilling': '套餐与账单',
   'nav.formulas': '公式库',
-  'nav.certificates': '证书',
   'nav.crew': '学习小组',
   'nav.mcqs': '题库',
   'nav.aiMentors': 'AI Mentors',

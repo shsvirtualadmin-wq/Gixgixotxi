@@ -54,6 +54,38 @@ export type AiErrorStage =
   | 'bad_request'
   | 'upstream_error';
 
+function formatActionableAiErrorMessage(
+  stage: AiErrorStage | undefined,
+  status: number,
+  fallback = 'AI is temporarily unavailable, try again'
+): string {
+  switch (stage) {
+    case 'timeout':
+      return 'The AI mentor took too long to respond. Tap Retry or switch to Quick depth.';
+    case 'quota':
+      return 'AI mentor is experiencing high demand right now. Wait a few seconds and tap Retry.';
+    case 'region_blocked':
+      return 'AI mentor routing hit a temporary region issue. Tap Retry to reconnect.';
+    case 'missing_key':
+    case 'auth':
+    case 'model_not_found':
+      return 'AI mentor service is currently reconnecting. Please try again in a moment.';
+    case 'bad_request':
+      return 'Could not process that message format. Try shortening your prompt or removing attachments and retry.';
+    default:
+      if (status === 408 || status === 504) {
+        return 'The AI mentor took too long to respond. Tap Retry or switch to Quick depth.';
+      }
+      if (status === 429) {
+        return 'AI mentor is experiencing high demand right now. Wait a few seconds and tap Retry.';
+      }
+      if (status === 0) {
+        return 'Could not reach Boardly AI. Check your internet connection and tap Retry.';
+      }
+      return fallback;
+  }
+}
+
 export interface StoredAiMessage {
   id: string;
   role: 'user' | 'model';
@@ -470,8 +502,8 @@ export async function sendAiMentorMessage(params: {
         (!userSafeCodes.has(String(data?.code || '')) && res.status !== 401 && res.status !== 403 && res.status !== 429);
 
       const userFacingMsg = isTechnicalOrUpstreamError
-        ? 'AI is temporarily unavailable, try again'
-        : rawError || 'AI is temporarily unavailable, try again';
+        ? formatActionableAiErrorMessage(stage, res.status)
+        : rawError || formatActionableAiErrorMessage(stage, res.status);
 
       throw new AiMentorApiError(userFacingMsg, res.status, {
         code: data?.code,
@@ -564,7 +596,7 @@ export async function sendAiMentorMessage(params: {
             `[AI Mentor Client] SSE error event requestId=${requestId} stage=${stage} code=${parsed.code || 'STREAM_ERROR'} detail=${detail}`
           );
           throw new AiMentorApiError(
-            'AI is temporarily unavailable, try again',
+            formatActionableAiErrorMessage(stage, Number(parsed.status) || 502),
             Number(parsed.status) || 502,
             {
               code: typeof parsed.code === 'string' ? parsed.code : undefined,
@@ -745,11 +777,15 @@ export async function sendAiMentorMessage(params: {
         console.error(
           `[AI Mentor Client] timeout (${timeoutReason}) requestId=${requestId} elapsed=${elapsedMs}ms`
         );
-        throw new AiMentorApiError('AI is temporarily unavailable, try again', 408, {
-          code: 'CLIENT_TIMEOUT',
-          stage: 'timeout',
-          detail: `Client ${timeoutReason} timeout after ${elapsedMs}ms waiting for /api/ai.`,
-        });
+        throw new AiMentorApiError(
+          formatActionableAiErrorMessage('timeout', 408),
+          408,
+          {
+            code: 'CLIENT_TIMEOUT',
+            stage: 'timeout',
+            detail: `Client ${timeoutReason} timeout after ${elapsedMs}ms waiting for /api/ai.`,
+          }
+        );
       }
       console.info(`[AI Mentor Client] aborted requestId=${requestId} elapsed=${elapsedMs}ms`);
       throw new AiMentorApiError('Request was cancelled.', 499, { code: 'ABORTED' });
@@ -758,11 +794,15 @@ export async function sendAiMentorMessage(params: {
       `[AI Mentor Client] network/unexpected error requestId=${requestId} elapsed=${elapsedMs}ms`,
       err
     );
-    throw new AiMentorApiError('AI is temporarily unavailable, try again', 0, {
-      code: 'NETWORK_ERROR',
-      stage: 'upstream_error',
-      detail: err instanceof Error ? err.message : String(err || 'Network request failed'),
-    });
+    throw new AiMentorApiError(
+      formatActionableAiErrorMessage('upstream_error', 0),
+      0,
+      {
+        code: 'NETWORK_ERROR',
+        stage: 'upstream_error',
+        detail: err instanceof Error ? err.message : String(err || 'Network request failed'),
+      }
+    );
   } finally {
     window.clearTimeout(timeoutId);
     clearInactivityWatchdog();
