@@ -204,9 +204,9 @@
         "maxOutputTokens": 1200,
         "model": "gemini-3.1-flash-lite",
         "fallbackModels": ["gemini-4-hydrogen"],
-        "thinkingLevel": "NONE",
+        "thinkingLevel": "MINIMAL",
         "maxHistoryMessages": 10,
-        "firstAttemptTimeoutMs": 5000
+        "firstAttemptTimeoutMs": 14000
       },
       {
         "id": 1,
@@ -218,7 +218,7 @@
         "fallbackModels": ["gemini-4-hydrogen"],
         "thinkingLevel": "MINIMAL",
         "maxHistoryMessages": 10,
-        "firstAttemptTimeoutMs": 6500
+        "firstAttemptTimeoutMs": 18000
       },
       {
         "id": 2,
@@ -230,7 +230,7 @@
         "fallbackModels": ["gemini-3.1-flash-lite"],
         "thinkingLevel": "LOW",
         "maxHistoryMessages": 10,
-        "firstAttemptTimeoutMs": 10000
+        "firstAttemptTimeoutMs": 24000
       },
       {
         "id": 3,
@@ -242,7 +242,7 @@
         "fallbackModels": ["gemini-3.1-flash-lite"],
         "thinkingLevel": "MEDIUM",
         "maxHistoryMessages": 10,
-        "firstAttemptTimeoutMs": 12000
+        "firstAttemptTimeoutMs": 30000
       }
     ]
   }

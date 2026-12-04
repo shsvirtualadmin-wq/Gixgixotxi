@@ -15,6 +15,12 @@ import {
   validateSafeProxyBaseUrl,
 } from './aiGateway.js';
 import { handleCommonsMentorQuestion } from './ai.js';
+import {
+  AISHA_MENTOR_ID,
+  buildModelGenerationConfig,
+  resolveAiDepthExecution,
+  resolveThinkingLevelForModel,
+} from '../../shared/aiDepthRouter.js';
 
 const silentLogger = {
   info: () => {},
@@ -453,3 +459,89 @@ test('5. Proxy URL validator enforces external HTTPS and blocks SSRF private/loo
   assert.equal(validateSafeProxyBaseUrl('https://169.254.169.254/latest/meta-data'), '');
   assert.equal(validateSafeProxyBaseUrl('https://localhost:3000'), '');
 });
+
+test('6. Timeout regressions: Gemini 4 keeps explicit LOW thinking, depth budgets are realistic, and timeout detail is descriptive', async () => {
+  // 6a. Gemini 4 must never strip NONE/OFF/MINIMAL into omitted thinkingConfig (which defaults to HIGH)
+  assert.equal(resolveThinkingLevelForModel('gemini-4-hydrogen', 'NONE'), 'LOW');
+  assert.equal(resolveThinkingLevelForModel('gemini-4-hydrogen', 'OFF'), 'LOW');
+  assert.equal(resolveThinkingLevelForModel('gemini-4-hydrogen', 'MINIMAL'), 'LOW');
+  assert.equal(resolveThinkingLevelForModel('gemini-3.1-flash-lite', 'NONE'), 'MINIMAL');
+
+  const g4GenCfg = buildModelGenerationConfig('gemini-4-hydrogen', {
+    maxOutputTokens: 1024,
+    thinkingLevel: 'NONE',
+  });
+  assert.deepEqual(g4GenCfg.thinkingConfig, { thinkingLevel: 'LOW' });
+
+  // Verify callAiUpstream payload sanitizer preserves LOW thinking on Gemini 4 even if caller passes NONE/MINIMAL
+  const sentPayloads: Array<Record<string, unknown>> = [];
+  const okRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456' },
+    model: 'gemini-4-hydrogen',
+    stream: false,
+    requestId: 'req_g4_low_thinking',
+    geminiPayload: {
+      contents: [{ role: 'user', parts: [{ text: '2+2?' }] }],
+      generationConfig: {
+        maxOutputTokens: 512,
+        temperature: 0.7,
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      },
+    },
+    fetchImpl: async (_input, init) => {
+      sentPayloads.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: '4' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    },
+    logger: silentLogger,
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(sentPayloads.length, 1);
+  const sentGenCfg = (sentPayloads[0].generationConfig || {}) as Record<string, unknown>;
+  assert.equal(sentGenCfg.temperature, undefined, 'Gemini 4 must not receive unsupported temperature');
+  assert.deepEqual(sentGenCfg.thinkingConfig, { thinkingLevel: 'LOW' });
+
+  // 6b. Depth timeout budgets across normal mentors and Aisha are realistic (14s/18s/24s/30s+)
+  const minTimeoutsByDepth = [14_000, 18_000, 24_000, 30_000];
+  for (let depthId = 0; depthId < minTimeoutsByDepth.length; depthId += 1) {
+    const normalPlan = resolveAiDepthExecution({ mentorId: 0, depthId });
+    assert.ok(
+      normalPlan.firstAttemptTimeoutMs >= minTimeoutsByDepth[depthId],
+      `Normal mentor depth ${depthId} timeout ${normalPlan.firstAttemptTimeoutMs}ms should be >= ${minTimeoutsByDepth[depthId]}ms`
+    );
+
+    const aishaPlan = resolveAiDepthExecution({ mentorId: AISHA_MENTOR_ID, depthId, visualMode: true });
+    assert.ok(
+      aishaPlan.firstAttemptTimeoutMs >= minTimeoutsByDepth[depthId],
+      `Aisha depth ${depthId} timeout ${aishaPlan.firstAttemptTimeoutMs}ms should be >= ${minTimeoutsByDepth[depthId]}ms`
+    );
+  }
+
+  // 6c. Upstream timeout produces descriptive diagnostic detail instead of raw "The operation was aborted"
+  const timeoutRes = await callAiUpstream({
+    env: { GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456' },
+    model: 'gemini-4-hydrogen',
+    stream: true,
+    timeoutMs: 30,
+    requestId: 'req_timeout_detail',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Explain calculus.' }] }] },
+    fetchImpl: (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('The operation was aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }),
+    logger: silentLogger,
+  });
+  assert.equal(timeoutRes.ok, false);
+  assert.equal(timeoutRes.stage, 'timeout');
+  assert.equal(timeoutRes.code, 'UPSTREAM_TIMEOUT');
+  assert.ok(timeoutRes.detail.includes('timed out after 30ms'), `Unexpected timeout detail: ${timeoutRes.detail}`);
+  assert.ok(timeoutRes.detail.includes('gemini-4-hydrogen'), `Timeout detail should include model: ${timeoutRes.detail}`);
+  assert.ok(!timeoutRes.detail.includes('The operation was aborted'));
+});
+

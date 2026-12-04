@@ -1071,7 +1071,7 @@ function resolveFirestoreIds(env, sa) {
 
 // Short in-memory circuit breaker so a hanging/503 upstream model doesn't stall every request.
 // Auto-recovers after 2 minutes.
-const MODEL_COOLDOWN_MS = 120_000;
+const MODEL_COOLDOWN_MS = 30_000;
 const unhealthyModelCooldowns = new Map();
 
 function markModelUnhealthy(modelName, reason) {
@@ -1154,16 +1154,20 @@ export async function handleCommonsMentorQuestion(request, env) {
         env,
         model,
         stream: false,
-        timeoutMs: 8_000,
+        timeoutMs: 18_000,
         requestId: reqId,
         cfColo,
         geminiPayload: {
           systemInstruction: { parts: [{ text: systemPrompt }] },
           contents: [{ role: 'user', parts: [{ text: question }] }],
-          generationConfig: {
-            temperature: 0.25,
-            maxOutputTokens: 320,
-          },
+          generationConfig: buildModelGenerationConfig(
+            model,
+            {
+              maxOutputTokens: 320,
+              thinkingLevel: 'LOW',
+            },
+            true
+          ),
         },
       });
 
@@ -1909,12 +1913,17 @@ export async function handleAiMentorsRequest(request, env) {
       `candidates=${modelCandidates.join(',')}`
   );
 
-  const invokeGeminiStream = async (modelName, includeThinkingConfig, timeoutMs) => {
+  const invokeGeminiStream = async (
+    modelName,
+    includeThinkingConfig,
+    timeoutMs,
+    overrideThinkingLevel = null
+  ) => {
     const generationConfig = buildModelGenerationConfig(
       modelName,
       {
         maxOutputTokens: executionPlan.maxOutputTokens,
-        thinkingLevel: executionPlan.rawThinkingLevel,
+        thinkingLevel: overrideThinkingLevel || executionPlan.rawThinkingLevel,
         responseMimeType: executionPlan.responseMimeType,
       },
       includeThinkingConfig
@@ -1944,7 +1953,7 @@ export async function handleAiMentorsRequest(request, env) {
     contentsPayload,
     maxTokens,
     responseMimeType = null,
-    timeoutMs = 14_000,
+    timeoutMs = 25_000,
   }) => {
     const upstream = await callAiUpstream({
       env,
@@ -1958,8 +1967,8 @@ export async function handleAiMentorsRequest(request, env) {
         contents: contentsPayload,
         generationConfig: buildModelGenerationConfig(
           modelName,
-          { maxOutputTokens: maxTokens, thinkingLevel: 'NONE', responseMimeType },
-          false
+          { maxOutputTokens: maxTokens, thinkingLevel: 'LOW', responseMimeType },
+          true
         ),
       },
     });
@@ -1980,7 +1989,7 @@ export async function handleAiMentorsRequest(request, env) {
   };
 
   const tGeminiStart = Date.now();
-  const MAX_UPSTREAM_SELECT_BUDGET_MS = 32_000;
+  const MAX_UPSTREAM_SELECT_BUDGET_MS = 52_000;
   let usedModel = modelCandidates[0] || executionPlan.model;
   let geminiRes = null;
   let lastErrorBody = '';
@@ -1996,7 +2005,7 @@ export async function handleAiMentorsRequest(request, env) {
     const candidateModel = modelCandidates[idx];
     const elapsedSelectMs = Date.now() - tGeminiStart;
     const remainingBudgetMs = MAX_UPSTREAM_SELECT_BUDGET_MS - elapsedSelectMs;
-    if (idx > 0 && remainingBudgetMs < 4_000) {
+    if (idx > 0 && remainingBudgetMs < 6_000) {
       console.warn(
         `[AI Mentor Server] failover budget exhausted requestId=${requestId} elapsed=${elapsedSelectMs}ms`
       );
@@ -2004,17 +2013,24 @@ export async function handleAiMentorsRequest(request, env) {
     }
 
     const hasMoreFallbacks = idx < modelCandidates.length - 1;
-    // Fast header timeout on first candidate when fallbacks exist so a hung upstream fails over quickly
+    // Allow generous time for Gemini thinking + structured JSON headers before failing over
     const attemptTimeoutMs = Math.min(
       remainingBudgetMs,
-      hasMoreFallbacks && idx === 0 ? executionPlan.firstAttemptTimeoutMs : 15_000
+      hasMoreFallbacks && idx === 0 ? executionPlan.firstAttemptTimeoutMs : 24_000
     );
+    // If primary candidate timed out, downgrade fallback candidate to lowest-latency thinking
+    const fallbackThinkingOverride = idx > 0 && lastErrorWasTimeout ? 'MINIMAL' : null;
 
     const tAttempt = Date.now();
     usedModel = candidateModel;
 
     try {
-      let attempt = await invokeGeminiStream(candidateModel, true, attemptTimeoutMs);
+      let attempt = await invokeGeminiStream(
+        candidateModel,
+        true,
+        attemptTimeoutMs,
+        fallbackThinkingOverride
+      );
 
       if (
         !attempt.ok &&
@@ -2028,7 +2044,7 @@ export async function handleAiMentorsRequest(request, env) {
           `[AI Mentor Server] HTTP 400 with thinkingConfig requestId=${requestId} model=${candidateModel} retrying without thinkingConfig: ${err400.slice(0, 160)}`
         );
         lastErrorBody = attempt.errorBody || err400;
-        attempt = await invokeGeminiStream(candidateModel, false, Math.min(10_000, attemptTimeoutMs));
+        attempt = await invokeGeminiStream(candidateModel, false, Math.min(18_000, attemptTimeoutMs));
       }
 
       const attemptMs = Date.now() - tAttempt;
@@ -2164,10 +2180,13 @@ export async function handleAiMentorsRequest(request, env) {
     );
   }
 
+  const streamTotalBudgetMs =
+    depthId === 0 ? 45_000 : depthId === 1 ? 60_000 : depthId === 2 ? 75_000 : 90_000;
+
   // Helper to iterate non-thought text deltas from Gemini SSE stream with strict inactivity + total deadlines
   async function* readGeminiSseDeltas(
     bodyStream,
-    { chunkTimeoutMs = 20_000, totalStreamTimeoutMs = 45_000 } = {}
+    { chunkTimeoutMs = 35_000, totalStreamTimeoutMs = streamTotalBudgetMs } = {}
   ) {
     const reader = bodyStream.getReader();
     const decoder = new TextDecoder();
@@ -2293,7 +2312,7 @@ export async function handleAiMentorsRequest(request, env) {
         ],
         maxTokens: executionPlan.maxOutputTokens,
         responseMimeType: 'application/json',
-        timeoutMs: 18_000,
+        timeoutMs: 25_000,
       });
       totalIn += retryRes.inputTokens;
       totalOut += retryRes.outputTokens;
@@ -2486,16 +2505,33 @@ export async function handleAiMentorsRequest(request, env) {
   // 5B. SSE mode — keeps connection alive while validating & sanitising structured JSON
   //     before delivering the clean structured payload (zero flash of raw JSON or unsafe SVG).
   const encoder = new TextEncoder();
+  let keepaliveTimer = null;
+  const clearKeepalive = () => {
+    if (keepaliveTimer !== null) {
+      clearInterval(keepaliveTimer);
+      keepaliveTimer = null;
+    }
+  };
   const sseStream = new ReadableStream({
     async start(controller) {
       let closed = false;
       const safeClose = () => {
+        clearKeepalive();
         if (closed) return;
         closed = true;
         try {
           controller.close();
         } catch {
           // ignore already-closed controller
+        }
+      };
+      const sendKeepalive = () => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(': keepalive\n\n'));
+        } catch {
+          closed = true;
+          clearKeepalive();
         }
       };
       const sendEvent = (eventName, payload) => {
@@ -2506,6 +2542,7 @@ export async function handleAiMentorsRequest(request, env) {
           );
         } catch {
           closed = true;
+          clearKeepalive();
         }
       };
 
@@ -2522,6 +2559,10 @@ export async function handleAiMentorsRequest(request, env) {
           cacheHit: false,
           ttfbMs: tTtfb - tStart,
         });
+
+        // Emit periodic SSE keepalive comments so Cloudflare, proxies, and the browser
+        // inactivity watchdog stay alive while Gemini reasons and validates structured JSON.
+        keepaliveTimer = setInterval(sendKeepalive, 4_000);
 
         for await (const item of readGeminiSseDeltas(geminiRes.body)) {
           if (item.usageMeta) lastUsageMeta = item.usageMeta;
@@ -2630,11 +2671,13 @@ export async function handleAiMentorsRequest(request, env) {
           })
         );
       } finally {
+        clearKeepalive();
         releaseReservation();
         safeClose();
       }
     },
     cancel() {
+      clearKeepalive();
       console.log(`[AI Mentor Server] SSE cancelled by client requestId=${requestId}`);
       releaseReservation();
     },

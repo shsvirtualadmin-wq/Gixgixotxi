@@ -372,11 +372,20 @@ function sanitizeGeminiPayloadForModel(geminiPayload, modelName) {
       delete tc.thinkingBudget;
     }
     const lvl = String(tc.thinkingLevel || '').toUpperCase();
-    if (lvl === 'NONE' || lvl === 'OFF') {
-      delete genCfg.thinkingConfig;
-    } else if (isGemini4 && lvl === 'MINIMAL') {
-      tc.thinkingLevel = 'LOW';
+    if (isGemini4) {
+      // Gemini 4 defaults to HIGH thinking when thinkingConfig is deleted;
+      // coerce NONE/OFF/MINIMAL to LOW so latency stays fast instead of jumping to HIGH.
+      if (lvl === 'NONE' || lvl === 'OFF' || lvl === 'MINIMAL') {
+        tc.thinkingLevel = 'LOW';
+      }
       genCfg.thinkingConfig = tc;
+    } else if (lvl === 'NONE' || lvl === 'OFF') {
+      if (lower.includes('flash-lite')) {
+        tc.thinkingLevel = 'MINIMAL';
+        genCfg.thinkingConfig = tc;
+      } else {
+        delete genCfg.thinkingConfig;
+      }
     } else {
       genCfg.thinkingConfig = tc;
     }
@@ -618,7 +627,7 @@ export async function callAiUpstream({
   model,
   geminiPayload,
   stream = false,
-  timeoutMs = 15_000,
+  timeoutMs = 25_000,
   requestId = '',
   cfColo = '',
   fetchImpl = fetch,
@@ -718,9 +727,11 @@ export async function callAiUpstream({
         );
       }
     } catch (err) {
-      timedOut = err?.name === 'AbortError';
+      timedOut = err?.name === 'AbortError' || /aborted/i.test(String(err?.message || ''));
       lastStatus = timedOut ? 504 : 502;
-      lastErrorBody = err?.message || String(err);
+      lastErrorBody = timedOut
+        ? `Upstream AI request timed out after ${timeoutMs}ms (model=${resolvedModel}, route=${primaryRoute}).`
+        : err?.message || String(err);
       primaryClassified = classifyAiError({
         status: lastStatus,
         errorBody: lastErrorBody,
@@ -732,7 +743,7 @@ export async function callAiUpstream({
       logger.error(
         `[AI Gateway] primary exception stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
           `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
-          `model=${resolvedModel} timeout=${timedOut} detail=${primaryClassified.detail}`
+          `model=${resolvedModel} timeout=${timedOut} timeoutMs=${timeoutMs} detail=${primaryClassified.detail}`
       );
     }
   } else {
@@ -769,7 +780,7 @@ export async function callAiUpstream({
             headers: buildGeminiHeaders(apiKey, proxySecret, true),
             body: JSON.stringify(normalizedPayload),
           },
-          Math.min(timeoutMs, 15_000),
+          Math.min(timeoutMs, 25_000),
           fetchImpl
         );
 
@@ -823,7 +834,7 @@ export async function callAiUpstream({
         env,
         geminiPayload: normalizedPayload,
         stream,
-        timeoutMs: Math.min(timeoutMs, 15_000),
+        timeoutMs: Math.min(timeoutMs, 25_000),
         fetchImpl,
         requestId,
         logger,

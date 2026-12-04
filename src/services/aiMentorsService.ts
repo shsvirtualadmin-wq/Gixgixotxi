@@ -398,8 +398,9 @@ export async function sendAiMentorMessage(params: {
     throw new AiMentorApiError('Please sign in with a registered Boardly account to chat.', 401);
   }
 
-  const TOTAL_TIMEOUT_MS = 45_000;
-  const STREAM_INACTIVITY_TIMEOUT_MS = 25_000;
+  const TOTAL_TIMEOUT_MS =
+    params.depth === 0 ? 50_000 : params.depth === 1 ? 65_000 : params.depth === 2 ? 85_000 : 100_000;
+  const STREAM_INACTIVITY_TIMEOUT_MS = 35_000;
 
   const controller = new AbortController();
   let timedOut = false;

@@ -55,12 +55,20 @@ export function modelSupportsThinkingConfig(modelName) {
 
 export function resolveThinkingLevelForModel(modelName, rawLevel) {
   const upper = String(rawLevel || 'LOW').toUpperCase();
-  if (upper === 'NONE' || upper === 'OFF') return 'NONE';
   const lower = String(modelName || '').toLowerCase();
   const isGemini4 = /^gemini-4-/i.test(lower);
-  if (isGemini4 && upper === 'MINIMAL') return 'LOW';
-  const supportsXhigh = lower === 'gemini-4-hydrogen' || lower === 'gemini-4-neon';
-  if (upper === 'XHIGH' && !supportsXhigh) return 'HIGH';
+  // Gemini 4 defaults to HIGH thinking when thinkingConfig is omitted, so NEVER strip
+  // NONE/OFF/MINIMAL on Gemini 4 — explicitly request LOW to minimize latency.
+  if (isGemini4) {
+    if (upper === 'NONE' || upper === 'OFF' || upper === 'MINIMAL') return 'LOW';
+    const supportsXhigh = lower === 'gemini-4-hydrogen' || lower === 'gemini-4-neon';
+    if (upper === 'XHIGH' && !supportsXhigh) return 'HIGH';
+    return upper;
+  }
+  if (upper === 'NONE' || upper === 'OFF') {
+    return lower.includes('flash-lite') ? 'MINIMAL' : 'NONE';
+  }
+  if (upper === 'XHIGH') return 'HIGH';
   return upper;
 }
 
@@ -159,7 +167,10 @@ export function resolveAiDepthExecution({
     rawThinkingLevel = String(aishaDepthCfg.thinkingLevel || 'NONE').toUpperCase();
     maxOutputTokens = Math.max(2048, Number(aishaDepthCfg.maxOutputTokens || 2048));
     maxHistoryMessages = Number(aishaDepthCfg.maxHistoryMessages || 10);
-    firstAttemptTimeoutMs = Number(aishaDepthCfg.firstAttemptTimeoutMs || 6500);
+    firstAttemptTimeoutMs = Number(
+      aishaDepthCfg.firstAttemptTimeoutMs ||
+        (safeDepthId === 0 ? 14_000 : safeDepthId === 1 ? 18_000 : safeDepthId === 2 ? 24_000 : 30_000)
+    );
     maxSteps = Number(aishaDepthCfg.maxSteps || 5);
     baseCost = visualMode
       ? Number(aishaDepthCfg.baseCost)
@@ -176,7 +187,8 @@ export function resolveAiDepthExecution({
     const minJsonTokens = safeDepthId === 0 ? 1024 : safeDepthId === 1 ? 2048 : safeDepthId === 2 ? 3584 : 6144;
     maxOutputTokens = Math.max(minJsonTokens, Number(depth.maxOutputTokens || minJsonTokens));
     maxHistoryMessages = Number(depth.maxHistoryMessages || aiConfig.COST_RULES.maxMessagesClient || 10);
-    firstAttemptTimeoutMs = safeDepthId === 0 ? 5500 : safeDepthId === 1 ? 7500 : 12000;
+    firstAttemptTimeoutMs =
+      safeDepthId === 0 ? 14_000 : safeDepthId === 1 ? 18_000 : safeDepthId === 2 ? 24_000 : 30_000;
     baseCost = Number(depth.baseCost);
   }
 

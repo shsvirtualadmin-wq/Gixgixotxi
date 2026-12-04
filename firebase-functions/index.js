@@ -683,7 +683,7 @@ exports.geminiRegionProxy = functions
     )}:${action}${isSse ? '?alt=sse' : ''}`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 45_000);
+    const timer = setTimeout(() => controller.abort(), 55_000);
     try {
       const upstreamRes = await fetch(targetUrl, {
         method: 'POST',
@@ -701,6 +701,10 @@ exports.geminiRegionProxy = functions
 
       if (isSse && upstreamRes.ok && upstreamRes.body) {
         res.set('Cache-Control', 'no-cache, no-transform');
+        res.set('X-Accel-Buffering', 'no');
+        if (typeof res.flushHeaders === 'function') {
+          res.flushHeaders();
+        }
         const reader = upstreamRes.body.getReader();
         while (true) {
           const { done, value } = await reader.read();
