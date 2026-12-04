@@ -4,6 +4,11 @@ import { Logo } from '@/components/ui/Logo';
 import { auth } from '@/lib/firebase';
 import { isSuperAdminEmailOrRole } from '@/hooks/useEffectivePlan';
 import { getHomeUrl } from '@/utils/homeUrl';
+import {
+  clearChunkReloadGuard,
+  isChunkLoadError,
+  performCacheBustingReload,
+} from '@/utils/chunkRecovery';
 
 interface Props {
   children: ReactNode;
@@ -15,13 +20,6 @@ interface State {
   error: Error | null;
   errorInfo: ErrorInfo | null;
   isAdminClaim: boolean;
-}
-
-function isChunkLoadFailure(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : String(error || '');
-  return /failed to fetch dynamically imported module|chunkloaderror|loading chunk [\w-]+ failed|importing a module script failed|error loading dynamically imported module/i.test(
-    msg
-  );
 }
 
 export class DashboardErrorBoundary extends Component<Props, State> {
@@ -40,19 +38,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
     console.error('[DashboardErrorBoundary] Error stack:', error?.stack);
     console.error('[DashboardErrorBoundary] Component stack:', errorInfo?.componentStack);
 
-    // If a dynamic chunk failed to load, reload once (guarded by sessionStorage with 15s cooldown)
-    if (typeof window !== 'undefined' && isChunkLoadFailure(error)) {
-      try {
-        const reloadKey = 'boardly_chunk_retry_reloaded';
-        const lastReload = Number(sessionStorage.getItem(reloadKey) || '0');
-        const now = Date.now();
-        if (!lastReload || now - lastReload > 15000) {
-          sessionStorage.setItem(reloadKey, String(now));
-          window.location.reload();
-          return;
-        }
-      } catch {
-        // ignore storage error
+    // If a dynamic chunk failed to load, perform a guarded cache-busting reload once
+    if (typeof window !== 'undefined' && isChunkLoadError(error)) {
+      if (performCacheBustingReload(false)) {
+        return;
       }
     }
 
@@ -89,12 +78,26 @@ export class DashboardErrorBoundary extends Component<Props, State> {
     }
   }
 
+  handleReload = () => {
+    try {
+      sessionStorage.removeItem('boardly_last_cockpit_error');
+    } catch {
+      // ignore
+    }
+    performCacheBustingReload(true);
+  };
+
   handleRetry = () => {
     try {
       sessionStorage.removeItem('boardly_last_cockpit_error');
-      sessionStorage.removeItem('boardly_chunk_retry_reloaded');
     } catch {
       // ignore
+    }
+    clearChunkReloadGuard();
+    // React.lazy permanently caches rejected promises, so chunk errors must do a fresh cache-busting reload
+    if (isChunkLoadError(this.state.error)) {
+      performCacheBustingReload(true);
+      return;
     }
     this.setState({ hasError: false, error: null, errorInfo: null });
   };
@@ -102,10 +105,10 @@ export class DashboardErrorBoundary extends Component<Props, State> {
   handleGoHome = () => {
     try {
       sessionStorage.removeItem('boardly_last_cockpit_error');
-      sessionStorage.removeItem('boardly_chunk_retry_reloaded');
     } catch {
       // ignore
     }
+    clearChunkReloadGuard();
     const homeUrl = getHomeUrl();
     window.location.href = homeUrl || '/';
   };
@@ -143,12 +146,14 @@ export class DashboardErrorBoundary extends Component<Props, State> {
                 {this.props.fallbackTitle || 'Something went wrong'}
               </h2>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Something went wrong. Please try again.
+                {isChunkLoadError(this.state.error)
+                  ? 'A newer version of Boardly is available. Tap Reload to load the latest update.'
+                  : 'Something went wrong. Please try again.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
+                  onClick={this.handleReload}
                   className="px-5 py-2.5 rounded-full bg-[#D71921] hover:bg-[#b0141a] text-white text-xs font-heading font-semibold transition-colors cursor-pointer"
                 >
                   Reload
@@ -233,7 +238,7 @@ export class DashboardErrorBoundary extends Component<Props, State> {
               </button>
               <button
                 type="button"
-                onClick={() => window.location.reload()}
+                onClick={this.handleReload}
                 className="px-4 py-2 rounded-xl bg-[var(--card-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-heading text-[var(--text)] cursor-pointer"
               >
                 Reload
