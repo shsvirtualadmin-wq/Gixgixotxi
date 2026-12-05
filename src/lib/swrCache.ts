@@ -273,6 +273,68 @@ export function clearOptimisticUserSnapshot(uid?: string | null): void {
   }
 }
 
+export interface UserBadgePlanCache {
+  uid: string;
+  plan?: 'free' | 'pro' | 'plus';
+  equippedPlusBadge?: number | null;
+  plusVisible?: boolean;
+  equippedProBadge?: string | null;
+  proVisible?: boolean;
+  updatedAt: number;
+}
+
+const getUserBadgeCacheKey = (uid: string) => `boardly_user_badge_cache_v1_${uid}`;
+
+export function readUserBadgeCache(uid?: string | null): UserBadgePlanCache | null {
+  if (typeof window === 'undefined' || !uid) return null;
+  try {
+    const raw = window.localStorage.getItem(getUserBadgeCacheKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserBadgePlanCache;
+    if (!parsed || parsed.uid !== uid) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function writeUserBadgeCache(
+  uid: string | null | undefined,
+  patch: Partial<Omit<UserBadgePlanCache, 'uid' | 'updatedAt'>>
+): void {
+  if (typeof window === 'undefined' || !uid) return;
+  try {
+    const existing = readUserBadgeCache(uid);
+    const next: UserBadgePlanCache = {
+      ...(existing || {}),
+      ...patch,
+      uid,
+      updatedAt: Date.now(),
+    };
+    window.localStorage.setItem(getUserBadgeCacheKey(uid), JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearUserBadgeCache(uid?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (uid) {
+      window.localStorage.removeItem(getUserBadgeCacheKey(uid));
+      return;
+    }
+    for (let i = window.localStorage.length - 1; i >= 0; i--) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith('boardly_user_badge_cache_v1_')) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 /**
  * Invalidates all plan/profile/badge caches across localStorage, sessionStorage, and in-memory SWR
  * for a specific user (on plan change) or globally (on logout).
@@ -281,6 +343,7 @@ export function clearAllUserPlanCaches(uid?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
     clearOptimisticUserSnapshot(uid);
+    clearUserBadgeCache(uid);
     const lsKeys: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);
@@ -293,6 +356,7 @@ export function clearAllUserPlanCaches(uid?: string | null): void {
           k === `boardly_plus_badge_v1_${uid}` ||
           k === `boardly_plus_badge_v2_${uid}` ||
           k === `boardly_pro_badge_v1_${uid}` ||
+          k === `boardly_user_badge_cache_v1_${uid}` ||
           k === 'boardly_plus_badge_v1' ||
           k === 'boardly_plus_badge_v2' ||
           k === 'boardly_pro_badge_v1'
@@ -305,6 +369,7 @@ export function clearAllUserPlanCaches(uid?: string | null): void {
         k.startsWith('boardly_plan_cache_') ||
         k.startsWith('boardly_plus_badge_') ||
         k.startsWith('boardly_pro_badge_') ||
+        k.startsWith('boardly_user_badge_cache_') ||
         k.startsWith('boardly_last_known_user_') ||
         k.startsWith('boardly_last_known_wallet_') ||
         k === LAST_KNOWN_UID_KEY

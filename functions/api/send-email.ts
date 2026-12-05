@@ -869,20 +869,23 @@ export async function handleSendEmailRequest(
   const data = (body.data && typeof body.data === 'object' ? body.data : {}) as Record<string, any>;
   const forceResend = Boolean(body.forceResend && callerIsAdmin);
 
-  // Resolve student's verified email strictly from their token (or server lookup when admin acts on a student)
+  // Resolve student's verified email strictly for the actual recipient UID (never fall back to logged-in admin!)
+  const explicitRecipientUid = String(data.studentUid || data.userId || '').trim();
   const targetStudentUid = callerIsAdmin
-    ? String(data.studentUid || data.userId || verifiedUser?.uid || '')
+    ? explicitRecipientUid
     : String(verifiedUser?.uid || '');
 
   const serverStudentProfile = targetStudentUid
     ? await fetchServerUserInfo(env, targetStudentUid)
     : null;
 
+  const explicitStudentEmail =
+    typeof data.studentEmail === 'string' && data.studentEmail.includes('@')
+      ? data.studentEmail.trim().toLowerCase()
+      : null;
+
   const verifiedStudentEmail = callerIsAdmin
-    ? serverStudentProfile?.email ||
-      (typeof data.studentEmail === 'string' && data.studentEmail.includes('@')
-        ? data.studentEmail.trim().toLowerCase()
-        : verifiedUser?.email || null)
+    ? serverStudentProfile?.email || explicitStudentEmail || null
     : verifiedUser?.email || serverStudentProfile?.email || null;
 
   const studentDisplayName =
@@ -1212,14 +1215,14 @@ export async function handleSendEmailRequest(
       results.push({ role: 'student', ...rStudent });
     }
 
-    // 3B. To Admins ONLY for store_purchase, admin_grant, captain_allotment, or |delta| >= KOBAN_ALERT_THRESHOLD
-    // NEVER email admins for daily check-in claims
+    // 3B. To Admins ONLY for store_purchase, admin_grant, or |delta| >= KOBAN_ALERT_THRESHOLD
+    // NEVER email admins for daily check-in claims or captain_allotment (receipt goes strictly to the captain who received the Kobans)
     const shouldAlertAdmin =
       subType !== 'daily_claim' &&
       subType !== 'daily_checkin' &&
+      subType !== 'captain_allotment' &&
       (subType === 'store_purchase' ||
         subType === 'admin_grant' ||
-        subType === 'captain_allotment' ||
         Math.abs(sanity.delta) >= kobanAlertThreshold);
 
     if (shouldAlertAdmin) {

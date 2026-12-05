@@ -111,7 +111,7 @@ export const PlusBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
                 </span>
                 <div className="min-w-0">
                   <div className="stg-row-label font-semibold">
-                    PLUS Badge Collection (50 Designs)
+                    PLUS Badge Collection ({PLUS_BADGE_DESIGNS.length} Designs)
                   </div>
                   <div className="text-xs text-[var(--menu-subtext)]">
                     Active Boardly Plus members only
@@ -148,7 +148,7 @@ export const PlusBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
             )}
           </div>
           <p className="stg-footnote">
-            Active Boardly Plus members can choose from 50 unique animated PLUS badge designs and show them next to their name across Commons, leaderboards, chat, crews, and profiles.
+            Active Boardly Plus members can choose from {PLUS_BADGE_DESIGNS.length} unique animated PLUS badge designs and show them next to their name across Commons, leaderboards, chat, crews, and profiles.
           </p>
         </div>
 
@@ -250,7 +250,7 @@ export const PlusBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
           <p className="text-xs text-[var(--menu-subtext)] leading-snug m-0">
             {selectedMeta
               ? selectedMeta.tagline
-              : 'Pick any of the 50 PLUS badge designs below and tap Save.'}
+              : `Pick any of the ${PLUS_BADGE_DESIGNS.length} PLUS badge designs below and tap Save.`}
           </p>
         </div>
       </div>
@@ -302,9 +302,9 @@ export const PlusBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
         </p>
       </div>
 
-      {/* All 50 Designs List */}
+      {/* All PLUS Designs List */}
       <div className="stg-group">
-        <div className="stg-group-label">50 Badge Designs</div>
+        <div className="stg-group-label">{PLUS_BADGE_DESIGNS.length} Badge Designs</div>
         <div className="stg-card">
           {PLUS_BADGE_DESIGNS.map((item) => {
             const isSelected = draft.plus_badge_design === item.id;

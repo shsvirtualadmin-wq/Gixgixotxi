@@ -135,7 +135,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
             <div className="text-[15px] font-semibold text-[var(--text)] truncate">
               {displayName || (isGuest ? t('common.guest') : user ? t('settings.account') : t('common.guest'))}
             </div>
-            {!isGuest && <PlanBadge size="sm" showFree />}
+            {!isGuest && <PlanBadge size="sm" />}
           </div>
         )}
         {handle && (

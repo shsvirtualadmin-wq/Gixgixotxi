@@ -1285,7 +1285,27 @@
       "plus_until": 1799050636774,
       "plan_expires_at": 1799050636774,
       "created_at": 1796458636774,
-      "updated_at": 1796458636774
+      "updated_at": 1796458636774,
+      "profile_layout": "game-card"
+    },
+    {
+      "username_lower": "legacy_1796466744421",
+      "username": "legacy_1796466744421",
+      "username_display": "legacy_1796466744421",
+      "normalized_lookalike": "legacy_1796466744421",
+      "uid": "legacy_plus_migration_1796466744421",
+      "account_type": "registered",
+      "email": "legacy_1796466744421@boardly.test",
+      "display_name": "Legacy Plus Student",
+      "role": "student",
+      "plan": "plus",
+      "plan_tier": "plus",
+      "is_plus": 1,
+      "plus_until": 1799058744421,
+      "plan_expires_at": 1799058744421,
+      "created_at": 1796466744421,
+      "updated_at": 1796466744421,
+      "profile_layout": "game-card"
     }
   ],
   "username_history": [],
@@ -3197,6 +3217,38 @@
       "verified_auth_time": 0,
       "verified_at": 1796458636779,
       "updated_at": 1796458636779
+    },
+    {
+      "user_id": "consistency_plus_1796466743016_742",
+      "email_hash": "plus_1796466743016_742@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796466743089,
+      "updated_at": 1796466743089
+    },
+    {
+      "user_id": "consistency_free_1796466743016_742",
+      "email_hash": "free_1796466743016_742@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796466744122,
+      "updated_at": 1796466744122
+    },
+    {
+      "user_id": "consistency_expired_1796466743016_742",
+      "email_hash": "expired_1796466743016_742@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796466744318,
+      "updated_at": 1796466744318
+    },
+    {
+      "user_id": "legacy_plus_migration_1796466744421",
+      "email_hash": "legacy_1796466744421@boardly.test",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796466744431,
+      "updated_at": 1796466744431
     }
   ],
   "user_koban_style": [

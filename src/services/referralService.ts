@@ -310,13 +310,32 @@ export async function getAllCaptainsAdminData(): Promise<CaptainAdminSummary[]> 
     ]);
     const captainMap = new Map<string, CaptainAdminSummary>();
 
+    const ADMIN_ROLES = new Set(['admin', 'superadmin', 'super_admin']);
+    const ADMIN_EMAILS = new Set(['shsvirtualadmin@gmail.com', 'support@boardly.cfd']);
+    const CAPTAIN_ROLES = new Set(['captain', 'nakama_captain', 'ambassador']);
+
     usersSnap.docs.forEach((d) => {
-      const data = d.data() as UserProfile & { isCaptain?: boolean; isAmbassador?: boolean; ambassadorBonusWeeks?: number };
-      const isCap =
-        data.role === 'captain' ||
-        data.role === 'ambassador' ||
-        Boolean(data.isCaptain) ||
-        Boolean(data.isAmbassador);
+      const data = d.data() as UserProfile & {
+        isCaptain?: boolean;
+        isAmbassador?: boolean;
+        isAdmin?: boolean;
+        isSuperAdmin?: boolean;
+        superAdmin?: boolean;
+        ambassadorBonusWeeks?: number;
+      };
+      const normalizedRole = String(data.role || '').trim().toLowerCase();
+      const normalizedEmail = String(data.email || '').trim().toLowerCase();
+      const isAdminAccount =
+        ADMIN_ROLES.has(normalizedRole) ||
+        Boolean(data.isAdmin) ||
+        Boolean(data.isSuperAdmin) ||
+        Boolean(data.superAdmin) ||
+        ADMIN_EMAILS.has(normalizedEmail);
+
+      // Never treat an admin/superadmin account as a Nakama Captain recipient
+      if (isAdminAccount) return;
+
+      const isCap = CAPTAIN_ROLES.has(normalizedRole);
 
       if (isCap) {
         const uid = d.id;

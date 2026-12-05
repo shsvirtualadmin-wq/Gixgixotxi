@@ -1181,6 +1181,38 @@ export async function getCaptainAllotmentStatus(captainUid: string): Promise<{
  * Enforces the 5,000 Kobans/month cap strictly SERVER-SIDE via /api/admin/captain-grants
  * before crediting the Firestore wallet. Supports full (5,000) or partial grants up to the cap.
  */
+const CAPTAIN_ELIGIBLE_ROLES = new Set(['captain', 'nakama_captain', 'ambassador']);
+const ADMIN_EXCLUDED_ROLES = new Set(['admin', 'superadmin', 'super_admin']);
+const ADMIN_EXCLUDED_EMAILS = new Set(['shsvirtualadmin@gmail.com', 'support@boardly.cfd']);
+
+async function logAndNotifyMissingOrInvalidCaptain(params: {
+  superadminEmail: string;
+  captainUid: string;
+  reason: string;
+}): Promise<void> {
+  console.error('[kobanService] Captain allotment skipped — invalid recipient:', params);
+  try {
+    const adminUid = auth.currentUser?.uid;
+    if (adminUid) {
+      await setDoc(
+        doc(db, 'notifications', `captain_grant_error_${Date.now()}`),
+        {
+          userId: adminUid,
+          type: 'system',
+          title: 'Captain Allotment Skipped',
+          message: `Skipped Nakama Captain allotment for "${params.captainUid || 'missing UID'}": ${params.reason}`,
+          link: '/admin/captains',
+          read: false,
+          createdAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+  } catch (err) {
+    console.warn('[kobanService] Could not record admin error notification:', err);
+  }
+}
+
 export async function grantCaptainMonthlyAllotment(
   superadminEmail: string,
   captainUid: string,
@@ -1189,16 +1221,66 @@ export async function grantCaptainMonthlyAllotment(
   amount: number = CAPTAIN_MONTHLY_GRANT_CAP,
   reason?: string
 ): Promise<{ success: boolean; newBalance: number; usedThisMonth: number; remainingThisMonth: number }> {
+  const safeCaptainUid = String(captainUid || '').trim();
   const safeAmount = Math.floor(Number(amount));
   if (!Number.isFinite(safeAmount) || safeAmount < 1 || safeAmount > CAPTAIN_MONTHLY_GRANT_CAP) {
     throw new Error(`Grant amount must be between 1 and ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} Kobans.`);
   }
 
+  // 0. Strict pre-grant verification: never fall back to logged-in user, admin, or non-captain
+  if (!safeCaptainUid) {
+    const msg = 'No Nakama Captain user ID was provided. Grant skipped.';
+    await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: '', reason: msg });
+    throw new Error(msg);
+  }
+  if (auth.currentUser?.uid && safeCaptainUid === auth.currentUser.uid) {
+    const msg = 'Cannot credit a Nakama Captain allotment to the logged-in admin account.';
+    await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
+    throw new Error(msg);
+  }
+
+  const preCheckSnap = await getDoc(doc(db, 'users', safeCaptainUid));
+  if (!preCheckSnap.exists()) {
+    const msg = `Assigned Nakama Captain account (${safeCaptainUid}) was not found.`;
+    await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
+    throw new Error(msg);
+  }
+  const preUserData = preCheckSnap.data() as Record<string, unknown>;
+  const preRole = String(preUserData.role || '').trim().toLowerCase();
+  const preEmail = String(preUserData.email || '').trim().toLowerCase();
+  const isTargetAdmin =
+    ADMIN_EXCLUDED_ROLES.has(preRole) ||
+    preUserData.isAdmin === true ||
+    preUserData.isSuperAdmin === true ||
+    preUserData.superAdmin === true ||
+    ADMIN_EXCLUDED_EMAILS.has(preEmail);
+
+  if (isTargetAdmin) {
+    const msg = `Blocked misdirected captain grant: target account (${preEmail || safeCaptainUid}) is an admin account.`;
+    await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
+    throw new Error(msg);
+  }
+  if (!CAPTAIN_ELIGIBLE_ROLES.has(preRole)) {
+    const msg = `Recipient (${preEmail || safeCaptainUid}) does not hold the Nakama Captain role (current role: "${preRole || 'student'}").`;
+    await logAndNotifyMissingOrInvalidCaptain({ superadminEmail, captainUid: safeCaptainUid, reason: msg });
+    throw new Error(msg);
+  }
+
+  // Resolve verified captain name & email strictly from the recipient's live user doc (never admin email)
+  const verifiedCaptainEmail =
+    preEmail && !ADMIN_EXCLUDED_EMAILS.has(preEmail)
+      ? preEmail
+      : captainEmail && !ADMIN_EXCLUDED_EMAILS.has(captainEmail.trim().toLowerCase())
+      ? captainEmail.trim().toLowerCase()
+      : '';
+  const verifiedCaptainName =
+    String(preUserData.displayName || preUserData.name || captainName || 'Nakama Captain').trim();
+
   const { key: monthKey, label: monthLabel } = getCurrentPktMonth();
   const resolvedReason =
     (reason && reason.trim()) || `Nakama Captain Live Quiz Grant (${monthLabel})`;
 
-  // 1. SERVER-SIDE ENFORCEMENT of the 5,000 Kobans/month cap
+  // 1. SERVER-SIDE ENFORCEMENT of the 5,000 Kobans/month cap & captain role guard
   let serverGrantId = '';
   let serverUsed = safeAmount;
   let serverRemaining = Math.max(0, CAPTAIN_MONTHLY_GRANT_CAP - safeAmount);
@@ -1214,9 +1296,9 @@ export async function grantCaptainMonthlyAllotment(
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({
-      captainUid,
-      captainName,
-      captainEmail: captainEmail || '',
+      captainUid: safeCaptainUid,
+      captainName: verifiedCaptainName,
+      captainEmail: verifiedCaptainEmail,
       amount: safeAmount,
       monthKey,
       reason: resolvedReason,
@@ -1237,11 +1319,11 @@ export async function grantCaptainMonthlyAllotment(
 
   const isFullMonthly = safeAmount === CAPTAIN_MONTHLY_GRANT_CAP && serverUsed === CAPTAIN_MONTHLY_GRANT_CAP;
   const docId = isFullMonthly
-    ? `captain_allotment_${captainUid}_${monthKey}`
-    : serverGrantId || `captain_grant_${captainUid}_${monthKey}_${Date.now()}`;
-  const ledgerDocRef = doc(db, 'wallets', captainUid, 'ledger', docId);
-  const walletRef = doc(db, 'wallets', captainUid);
-  const userRef = doc(db, 'users', captainUid);
+    ? `captain_allotment_${safeCaptainUid}_${monthKey}`
+    : serverGrantId || `captain_grant_${safeCaptainUid}_${monthKey}_${Date.now()}`;
+  const ledgerDocRef = doc(db, 'wallets', safeCaptainUid, 'ledger', docId);
+  const walletRef = doc(db, 'wallets', safeCaptainUid);
+  const userRef = doc(db, 'users', safeCaptainUid);
 
   const txResult = await runTransaction(db, async (tx) => {
     // 2. Idempotency check on ledger doc
@@ -1250,21 +1332,36 @@ export async function grantCaptainMonthlyAllotment(
       throw new Error(`Captain grant for ${monthLabel} has already been recorded.`);
     }
 
-    // 3. Fetch current wallet & user
+    // 3. Fetch current wallet & user and re-confirm captain role atomically before crediting
     const [walletSnap, userSnap] = await Promise.all([
       tx.get(walletRef),
       tx.get(userRef),
     ]);
 
+    if (!userSnap.exists()) {
+      throw new Error('Captain profile no longer exists; grant aborted.');
+    }
+    const txUserData = userSnap.data() as Record<string, unknown>;
+    const txRole = String(txUserData.role || '').trim().toLowerCase();
+    const txEmail = String(txUserData.email || '').trim().toLowerCase();
+    if (
+      ADMIN_EXCLUDED_ROLES.has(txRole) ||
+      txUserData.isAdmin === true ||
+      txUserData.isSuperAdmin === true ||
+      txUserData.superAdmin === true ||
+      ADMIN_EXCLUDED_EMAILS.has(txEmail) ||
+      !CAPTAIN_ELIGIBLE_ROLES.has(txRole)
+    ) {
+      throw new Error('Recipient failed atomic Nakama Captain role verification; grant aborted.');
+    }
+
     const walletBalance = walletSnap.exists()
       ? Math.max(0, Math.floor(Number(walletSnap.data().balance) || 0))
       : null;
-    const userDocBalance = userSnap.exists()
-      ? Math.max(
-          0,
-          Math.floor(Number(userSnap.data().kobans ?? userSnap.data().kobanBalance) || 0)
-        )
-      : 0;
+    const userDocBalance = Math.max(
+      0,
+      Math.floor(Number(txUserData.kobans ?? txUserData.kobanBalance) || 0)
+    );
 
     const balanceBefore =
       walletBalance !== null && walletBalance > 0
@@ -1336,7 +1433,7 @@ export async function grantCaptainMonthlyAllotment(
     await setDoc(
       doc(db, 'notifications', `captain_grant_${docId}`),
       {
-        userId: captainUid,
+        userId: safeCaptainUid,
         type: 'reward',
         title: 'Nakama Captain Koban Grant!',
         message: `You received +${txResult.delta.toLocaleString()} Kobans for ${monthLabel} (${serverUsed.toLocaleString()} / ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} monthly cap used). Thank you for hosting live quizzes on Grand Line!`,
@@ -1354,8 +1451,8 @@ export async function grantCaptainMonthlyAllotment(
     superadminEmail,
     'grant_captain_monthly_allotment',
     {
-      captainUid,
-      captainName,
+      captainUid: safeCaptainUid,
+      captainName: verifiedCaptainName,
       monthKey,
       amount: txResult.delta,
       usedThisMonth: serverUsed,
@@ -1363,8 +1460,8 @@ export async function grantCaptainMonthlyAllotment(
       balanceBefore: txResult.balanceBefore,
       balanceAfter: txResult.balanceAfter,
     },
-    captainUid,
-    captainEmail
+    safeCaptainUid,
+    verifiedCaptainEmail
   );
 
   if (txResult.balanceAfter !== txResult.balanceBefore + txResult.delta) {
@@ -1372,12 +1469,13 @@ export async function grantCaptainMonthlyAllotment(
       '[kobanService] grantCaptainMonthlyAllotment balance sanity check failed; skipping email:',
       txResult
     );
-  } else {
+  } else if (verifiedCaptainEmail) {
+    // Send the Koban receipt strictly to the Nakama Captain who actually received the Kobans
     notifyKobanReceipt({
       recordId: docId,
-      studentUid: captainUid,
-      studentName: captainName,
-      studentEmail: captainEmail,
+      studentUid: safeCaptainUid,
+      studentName: verifiedCaptainName,
+      studentEmail: verifiedCaptainEmail,
       deltaAmount: txResult.delta,
       balanceBefore: txResult.balanceBefore,
       newBalance: txResult.balanceAfter,

@@ -455,14 +455,32 @@ export async function signInWithPasskey(identifier?: string): Promise<{
   try {
     assertion = await navigator.credentials.get({ publicKey: publicKeyOptions });
   } catch (err: any) {
-    if (err?.name === 'NotAllowedError') {
-      throw new Error('Passkey sign-in was cancelled.');
+    console.error('[Boardly Passkey] navigator.credentials.get failed:', {
+      name: err?.name || null,
+      message: err?.message || String(err),
+      rpId: optData.options.rpId,
+      origin: typeof window !== 'undefined' ? window.location.origin : null,
+      error: err,
+    });
+    if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
+      const cancelErr = new Error('Passkey sign-in was cancelled.') as SecurityApiError;
+      cancelErr.code = 'USER_CANCELLED';
+      throw cancelErr;
     }
-    throw new Error(err?.message || 'Passkey verification failed.');
+    if (err?.name === 'SecurityError') {
+      const originErr = new Error(
+        'Passkey origin mismatch. Passkey sign-in must be used on https://boardly.cfd.'
+      ) as SecurityApiError;
+      originErr.code = 'ORIGIN_MISMATCH';
+      throw originErr;
+    }
+    throw new Error(err?.message || 'Passkey verification failed on this device.');
   }
 
   if (!assertion || assertion.type !== 'public-key') {
-    throw new Error('No passkey selected.');
+    const emptyErr = new Error('No passkey credential was selected.') as SecurityApiError;
+    emptyErr.code = 'USER_CANCELLED';
+    throw emptyErr;
   }
 
   const pubCred = assertion as PublicKeyCredential;
@@ -478,6 +496,7 @@ export async function signInWithPasskey(identifier?: string): Promise<{
       clientDataJSON: bufferToBase64Url(response.clientDataJSON),
       authenticatorData: bufferToBase64Url(response.authenticatorData),
       signature: bufferToBase64Url(response.signature),
+      ...(response.userHandle ? { userHandle: bufferToBase64Url(response.userHandle) } : {}),
     }),
   });
 
@@ -502,14 +521,15 @@ export async function signInWithPasskey(identifier?: string): Promise<{
       };
     } catch (err: any) {
       const code = String(err?.code || '');
-      console.error('[Boardly Auth] Passkey custom token exchange failed', {
+      console.error('[Boardly Passkey] Custom token exchange failed:', {
         stage: 'token_exchange',
         code: code || null,
         uid: verifyData.uid,
+        error: err,
       });
       if (code === 'auth/custom-token-mismatch' || code === 'auth/invalid-custom-token') {
         const friendlyErr = new Error(
-          'Passkey verified, but passkey sign-in could not finish right now. Please sign in with your password or Google below.'
+          `Passkey verified, but Firebase rejected the session token (${code}). Please sign in with your password or Google below.`
         ) as SecurityApiError;
         friendlyErr.code = code;
         friendlyErr.stage = 'token_exchange';
@@ -522,8 +542,12 @@ export async function signInWithPasskey(identifier?: string): Promise<{
     }
   }
 
+  console.error('[Boardly Passkey] Server verify response missing customToken:', {
+    uid: verifyData.uid,
+    email: verifyData.email || null,
+  });
   const fallbackErr = new Error(
-    'Passkey verified, but passkey sign-in could not finish right now. Please sign in with your password or Google below.'
+    'Passkey verified, but the server did not return a sign-in session token (MISSING_CUSTOM_TOKEN). Please sign in with your password or Google below.'
   ) as SecurityApiError;
   fallbackErr.code = 'MISSING_CUSTOM_TOKEN';
   fallbackErr.email = verifyData.email || undefined;

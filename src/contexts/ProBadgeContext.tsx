@@ -3,17 +3,24 @@ import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { getStoredGuestSessionToken } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { useEffectivePlan, warnIfPlanSourcesDisagree } from '@/hooks/useEffectivePlan';
 import { broadcastPublicProfileUpdate, invalidatePublicProfileCache } from '@/services/publicProfileService';
-import { invalidateSwrCache } from '@/lib/swrCache';
+import {
+  clearUserBadgeCache,
+  invalidateSwrCache,
+  writeUserBadgeCache,
+} from '@/lib/swrCache';
 import {
   DEFAULT_PRO_BADGE_DESIGN,
   DEFAULT_PRO_BADGE_SETTINGS,
+  isValidProBadgeDesign,
   normalizeProBadgeDesign,
   validateProBadgePayload,
   type ProBadgeDesignId,
   type ProBadgeSettings,
 } from '@/lib/proBadgeDesigns';
+
+const loggedProBadgeMismatches = new Set<string>();
 
 const LS_KEY_GLOBAL = 'boardly_pro_badge_v1';
 const getLsKeyForUser = (uid?: string | null) =>
@@ -126,7 +133,7 @@ let inFlightProBadgePromise: Promise<{
 let inFlightProBadgeUid: string | null = null;
 
 export function ProBadgeProvider({ children }: { children: React.ReactNode }) {
-  const { user, isGuest } = useAuth();
+  const { user, profile: userProfile, isGuest } = useAuth();
   const effectivePlan = useEffectivePlan();
   const [settings, setSettings] = useState<ProBadgeSettings>(() =>
     readSettingsFromLocalStorage(user?.uid || null).settings
@@ -139,28 +146,55 @@ export function ProBadgeProvider({ children }: { children: React.ReactNode }) {
   const [saving, setSaving] = useState<boolean>(false);
   const loadedUidRef = useRef<string | null>(null);
 
+  // Plan comes from ONE source: live profile record via useEffectivePlan()
   const isActivePro = useMemo(() => {
     if (!user?.uid || isGuest || user.uid.startsWith('guest_')) return false;
-    if (effectivePlan.isPro) return true;
-    if (serverActivePro === true && effectivePlan.planStatus.state === 'active') return true;
-    return false;
-  }, [
-    user?.uid,
-    isGuest,
-    effectivePlan.isPro,
-    effectivePlan.planStatus.state,
-    serverActivePro,
-  ]);
+    return Boolean(effectivePlan.planLoaded && effectivePlan.isPro);
+  }, [user?.uid, isGuest, effectivePlan.planLoaded, effectivePlan.isPro]);
 
   const isPendingVerification = useMemo(() => {
     return effectivePlan.planStatus.state === 'pending';
   }, [effectivePlan.planStatus.state]);
 
-  // Active PRO users (non-Plus) display their chosen PRO badge when visible
+  // Warn if /api/pro-badge entitlement disagrees with live profile plan
+  useEffect(() => {
+    if (!user?.uid || isGuest || !effectivePlan.planLoaded || serverActivePro === null) return;
+    if (serverActivePro !== effectivePlan.isPro) {
+      warnIfPlanSourcesDisagree({
+        uid: user.uid,
+        livePlan: effectivePlan.plan,
+        sourceName: 'GET /api/pro-badge',
+        otherPlan: serverActivePro ? 'pro' : 'free',
+      });
+    }
+  }, [user?.uid, isGuest, effectivePlan.planLoaded, effectivePlan.plan, effectivePlan.isPro, serverActivePro]);
+
+  // Warn if Firestore userProfile equipped PRO badge disagrees with /api/pro-badge
+  useEffect(() => {
+    if (!user?.uid || isGuest || !known || !userProfile) return;
+    const rawProfileDesign = (userProfile as any).proBadgeDesign;
+    if (typeof rawProfileDesign === 'string' && isValidProBadgeDesign(rawProfileDesign)) {
+      const normalizedProfile = normalizeProBadgeDesign(rawProfileDesign);
+      const normalizedCtx = normalizeProBadgeDesign(settings.design);
+      if (normalizedProfile !== normalizedCtx) {
+        const key = `${user.uid}|pro|${normalizedProfile}|${normalizedCtx}`;
+        if (!loggedProBadgeMismatches.has(key)) {
+          loggedProBadgeMismatches.add(key);
+          console.warn(
+            `[Boardly Badge] Equipped PRO badge mismatch for uid=${user.uid}: userProfile says "${normalizedProfile}", while /api/pro-badge says "${normalizedCtx}".`
+          );
+        }
+      }
+    }
+  }, [user?.uid, isGuest, known, userProfile, settings.design]);
+
+  // Active PRO users (strictly plan === 'pro') display their chosen PRO badge once known and visible
   const effectiveProBadge: ProBadgeDesignId | null = useMemo(() => {
-    if (!isActivePro || effectivePlan.isPlus || !settings.visible) return null;
+    if (!known || !effectivePlan.planLoaded || effectivePlan.plan !== 'pro' || !settings.visible) {
+      return null;
+    }
     return normalizeProBadgeDesign(settings.design);
-  }, [isActivePro, effectivePlan.isPlus, settings.visible, settings.design]);
+  }, [known, effectivePlan.planLoaded, effectivePlan.plan, settings.visible, settings.design]);
 
   useEffect(() => {
     const uid = user?.uid || null;
@@ -207,6 +241,10 @@ export function ProBadgeProvider({ children }: { children: React.ReactNode }) {
               visible: typeof data.visible === 'boolean' ? data.visible : true,
             };
             writeSettingsToLocalStorage(candidate, uid);
+            writeUserBadgeCache(uid, {
+              equippedProBadge: candidate.design,
+              proVisible: candidate.visible,
+            });
             return {
               settings: candidate,
               serverActivePro: typeof data.activePro === 'boolean' ? data.activePro : undefined,
@@ -304,7 +342,14 @@ export function ProBadgeProvider({ children }: { children: React.ReactNode }) {
         };
         setSettings(savedSettings);
         setKnown(true);
+        clearProBadgeCacheForUid(uid);
         writeSettingsToLocalStorage(savedSettings, uid);
+        clearUserBadgeCache(uid);
+        writeUserBadgeCache(uid, {
+          plan: effectivePlan.plan,
+          equippedProBadge: savedSettings.design,
+          proVisible: savedSettings.visible,
+        });
 
         const nextEffective: ProBadgeDesignId | null = savedSettings.visible
           ? savedSettings.design
@@ -351,7 +396,7 @@ export function ProBadgeProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [user?.uid, isGuest, isActivePro]
+    [user?.uid, isGuest, isActivePro, effectivePlan.plan]
   );
 
   const contextValue = useMemo<ProBadgeContextValue>(

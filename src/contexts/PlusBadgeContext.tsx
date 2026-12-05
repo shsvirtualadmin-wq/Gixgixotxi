@@ -3,9 +3,13 @@ import { doc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { getStoredGuestSessionToken } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { useEffectivePlan, warnIfPlanSourcesDisagree } from '@/hooks/useEffectivePlan';
 import { broadcastPublicProfileUpdate, invalidatePublicProfileCache } from '@/services/publicProfileService';
-import { invalidateSwrCache } from '@/lib/swrCache';
+import {
+  clearUserBadgeCache,
+  invalidateSwrCache,
+  writeUserBadgeCache,
+} from '@/lib/swrCache';
 import {
   DEFAULT_PLUS_BADGE_ID,
   DEFAULT_PLUS_BADGE_SETTINGS,
@@ -15,6 +19,8 @@ import {
   validatePlusBadgePayload,
   type PlusBadgeSettings,
 } from '@/lib/plusBadgeDesigns';
+
+const loggedPlusBadgeMismatches = new Set<string>();
 
 const LS_KEY_GLOBAL_LEGACY = 'boardly_plus_badge_v1';
 const LS_KEY_GLOBAL = 'boardly_plus_badge_v2';
@@ -151,36 +157,57 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
   const [saving, setSaving] = useState<boolean>(false);
   const loadedUidRef = useRef<string | null>(null);
 
+  // Plan comes from ONE source: the user's live profile record via useEffectivePlan().
   const isActivePlus = useMemo(() => {
     if (!user?.uid || isGuest || user.uid.startsWith('guest_')) return false;
-    if (effectivePlan.isPlus) return true;
-    if (serverActivePlus === true && effectivePlan.planStatus.state === 'active') return true;
-    return false;
-  }, [user?.uid, isGuest, effectivePlan.isPlus, effectivePlan.planStatus.state, serverActivePlus]);
+    return Boolean(effectivePlan.planLoaded && effectivePlan.plan === 'plus');
+  }, [user?.uid, isGuest, effectivePlan.planLoaded, effectivePlan.plan]);
 
   const isPendingVerification = useMemo(() => {
     return effectivePlan.planStatus.state === 'pending';
   }, [effectivePlan.planStatus.state]);
 
-  // Read canonical PLUS badge ID (preferring plus_badge_id / plus_badge_design, defaulting safely to #01 when entitled)
+  // Warn if /api/plus-badge entitlement disagrees with the live profile plan
+  useEffect(() => {
+    if (!user?.uid || isGuest || !effectivePlan.planLoaded || serverActivePlus === null) return;
+    const liveIsPlus = effectivePlan.plan === 'plus';
+    if (serverActivePlus !== liveIsPlus) {
+      warnIfPlanSourcesDisagree({
+        uid: user.uid,
+        livePlan: effectivePlan.plan,
+        sourceName: 'GET /api/plus-badge',
+        otherPlan: serverActivePlus ? 'plus' : 'free',
+      });
+    }
+  }, [user?.uid, isGuest, effectivePlan.planLoaded, effectivePlan.plan, serverActivePlus]);
+
+  // Read canonical PLUS badge ID (never fall back to #01 while loading)
   const plusBadgeDesign: number | null = useMemo(() => {
-    if (known) {
-      return settings.plus_badge_design !== null && isValidPlusBadgeId(settings.plus_badge_design)
-        ? settings.plus_badge_design
-        : isActivePlus
-        ? DEFAULT_PLUS_BADGE_ID
-        : null;
+    if (!known) return null;
+    return settings.plus_badge_design !== null && isValidPlusBadgeId(settings.plus_badge_design)
+      ? settings.plus_badge_design
+      : isActivePlus
+      ? DEFAULT_PLUS_BADGE_ID
+      : null;
+  }, [known, settings.plus_badge_design, isActivePlus]);
+
+  // Warn if Firestore userProfile equipped PLUS badge disagrees with /api/plus-badge
+  useEffect(() => {
+    if (!user?.uid || isGuest || !known || !userProfile) return;
+    const rawProfileBadge =
+      (userProfile as any).plus_badge_id ?? (userProfile as any).plus_badge_design;
+    const profileResolved = resolvePlusBadgeId(rawProfileBadge);
+    const ctxResolved = resolvePlusBadgeId(settings.plus_badge_design);
+    if (profileResolved !== null && ctxResolved !== null && profileResolved !== ctxResolved) {
+      const key = `${user.uid}|plus|${profileResolved}|${ctxResolved}`;
+      if (!loggedPlusBadgeMismatches.has(key)) {
+        loggedPlusBadgeMismatches.add(key);
+        console.warn(
+          `[Boardly Badge] Equipped PLUS badge mismatch for uid=${user.uid}: userProfile says #${profileResolved}, while /api/plus-badge says #${ctxResolved}.`
+        );
+      }
     }
-    if (userProfile && Object.prototype.hasOwnProperty.call(userProfile, 'plus_badge_id')) {
-      const resolved = resolvePlusBadgeId(userProfile.plus_badge_id);
-      if (resolved !== null) return resolved;
-    }
-    if (userProfile && Object.prototype.hasOwnProperty.call(userProfile, 'plus_badge_design')) {
-      const resolved = resolvePlusBadgeId((userProfile as any).plus_badge_design);
-      if (resolved !== null) return resolved;
-    }
-    return resolvePlusBadgeId(settings.plus_badge_design) ?? (isActivePlus ? DEFAULT_PLUS_BADGE_ID : null);
-  }, [known, settings.plus_badge_design, userProfile, isActivePlus]);
+  }, [user?.uid, isGuest, known, userProfile, settings.plus_badge_design]);
 
   const plusBadgeVisible: boolean = useMemo(() => {
     if (known) return settings.plus_badge_visible;
@@ -190,13 +217,15 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
     return settings.plus_badge_visible;
   }, [known, settings.plus_badge_visible, userProfile]);
 
+  // Never render a fallback design while loading (!known)
   const effectivePlusBadgeId: number | null = useMemo(() => {
+    if (!known || !isActivePlus || !plusBadgeVisible) return null;
     return resolveSafePlusBadgeId(plusBadgeDesign, {
-      entitled: isActivePlus,
-      visible: plusBadgeVisible,
+      entitled: true,
+      visible: true,
       fallbackToDefault: true,
     });
-  }, [isActivePlus, plusBadgeVisible, plusBadgeDesign]);
+  }, [known, isActivePlus, plusBadgeVisible, plusBadgeDesign]);
 
   // Load exclusively from GET /api/plus-badge (never /api/pro-badge)
   useEffect(() => {
@@ -250,6 +279,10 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
                 typeof data.plus_badge_visible === 'boolean' ? data.plus_badge_visible : true,
             };
             writeSettingsToLocalStorage(candidate, uid);
+            writeUserBadgeCache(uid, {
+              equippedPlusBadge: candidate.plus_badge_design,
+              plusVisible: candidate.plus_badge_visible,
+            });
             return {
               settings: candidate,
               serverActivePlus:
@@ -367,7 +400,14 @@ export function PlusBadgeProvider({ children }: { children: React.ReactNode }) {
         };
         setSettings(savedSettings);
         setKnown(true);
+        clearPlusBadgeCacheForUid(uid);
         writeSettingsToLocalStorage(savedSettings, uid);
+        clearUserBadgeCache(uid);
+        writeUserBadgeCache(uid, {
+          plan: 'plus',
+          equippedPlusBadge: savedDesign,
+          plusVisible: savedVisible,
+        });
 
         const nextEffective: number | null = resolveSafePlusBadgeId(savedDesign, {
           entitled: true,

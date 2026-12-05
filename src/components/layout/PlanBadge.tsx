@@ -1,8 +1,20 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan, warnIfPlanSourcesDisagree } from '@/hooks/useEffectivePlan';
 import { usePlusBadge } from '@/contexts/PlusBadgeContext';
 import { useProBadge } from '@/contexts/ProBadgeContext';
+import { PlusBadge } from '@/components/ui/PlusBadge';
+import { ProBadge } from '@/components/ui/ProBadge';
+import {
+  DEFAULT_PLUS_BADGE_ID,
+  resolveSafePlusBadgeId,
+} from '@/lib/plusBadgeDesigns';
+import {
+  DEFAULT_PRO_BADGE_DESIGN,
+  normalizeProBadgeDesign,
+  type ProBadgeDesignId,
+} from '@/lib/proBadgeDesigns';
+import { readUserBadgeCache, writeUserBadgeCache } from '@/lib/swrCache';
 
 export type PlanBadgeTier = 'free' | 'pro' | 'plus';
 
@@ -12,7 +24,11 @@ export interface PlanBadgeProps {
    * When omitted, reads strictly from the signed-in user's live profile record via useEffectivePlan().
    */
   plan?: PlanBadgeTier | string | null;
-  /** When true, renders the canonical Free pill for free users; otherwise returns null for free tier in compact headers. */
+  /** Optional explicit PLUS badge design ID when rendering for another user. */
+  plusBadgeId?: number | string | null;
+  /** Optional explicit PRO badge design ID when rendering for another user. */
+  proBadgeDesign?: string | null;
+  /** Deprecated: free users never receive a badge anywhere. Kept optional for backward compatibility. */
   showFree?: boolean;
   className?: string;
   /** Size variant for the shared badge component (default: 'sm' for header/sidebar alignment). */
@@ -30,72 +46,72 @@ function normalizeTier(raw?: string | null): PlanBadgeTier {
   return 'free';
 }
 
-const SIZE_DIMENSIONS: Record<'sm' | 'md' | 'lg', { height: number; minWidth: number; fontSize: number; iconSize: number; px: number; gap: number }> = {
-  sm: { height: 22, minWidth: 58, fontSize: 10.5, iconSize: 11, px: 8, gap: 4 },
-  md: { height: 26, minWidth: 66, fontSize: 11.5, iconSize: 12, px: 10, gap: 5 },
-  lg: { height: 30, minWidth: 76, fontSize: 12.5, iconSize: 14, px: 12, gap: 6 },
+const PLACEHOLDER_DIMENSIONS: Record<'sm' | 'md' | 'lg', { height: number; width: number }> = {
+  sm: { height: 20, width: 52 },
+  md: { height: 24, width: 62 },
+  lg: { height: 28, width: 72 },
 };
 
-function StarIcon({ size }: { size: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path d="M8 1.2l2.06 4.18 4.61.67-3.34 3.25.79 4.59L8 11.72 3.88 13.89l.79-4.59L1.33 6.05l4.61-.67L8 1.2z" />
-    </svg>
-  );
-}
+const loggedBadgeCacheMismatches = new Set<string>();
 
-function CrownIcon({ size }: { size: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="currentColor"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <path d="M1.8 12.2h12.4l.9-7-3.7 2.5L8 3.2 4.6 7.7.9 5.2l.9 7zm.7 1.3h11v1.2h-11v-1.2z" />
-    </svg>
-  );
-}
+type ResolvedBadgeVisual =
+  | { kind: 'none' }
+  | { kind: 'plus'; id: number }
+  | { kind: 'pro'; design: ProBadgeDesignId };
 
 /**
- * Single canonical PlanBadge used everywhere (AppHeader, DashboardSidebar, Profile menu, Commons, Settings).
+ * Single canonical PlanBadge used next to the Boardly logo (AppHeader, DashboardSidebar)
+ * and in the profile menu (HamburgerMenuSheet).
  *
  * Rules:
- * 1. Single source of truth: reads the current subscription plan strictly from useEffectivePlan()
- *    (backed by the user's live Firestore users/{uid} profile record).
- * 2. Neutral placeholder of identical size while the live plan is still loading — never renders a fallback like "Pro".
- * 3. One consistent design per plan (Free, Plus, Pro) everywhere — Plus keeps the pink/red gradient pill with the star.
- *    Never swaps styles between loading, pull-to-refresh, or page reload.
- * 4. Logs a console warning if badge contexts disagree with the live profile plan.
+ * 1. Renders the user's actual equipped <PlusBadge /> or <ProBadge /> design for their CURRENT plan
+ *    — the exact same component used in Settings Live Preview and next to their name across the app.
+ * 2. Free users receive NO badge anywhere.
+ * 3. Respects the "Show my badge" toggle for the current plan's picker — hides everywhere when off.
+ * 4. Plan comes strictly from one source: useEffectivePlan() (live profile record).
+ * 5. Never renders any badge design (like #01 Comet Orbit or "Pro") as a fallback while loading;
+ *    uses a user-keyed localStorage cache for instant reload (unless it conflicts with fresh live data),
+ *    otherwise renders a neutral same-size loading placeholder.
+ * 6. Preserves the last rendered badge for the same uid across pull-to-refresh so the header never flickers.
  */
 export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge({
   plan,
-  showFree = false,
+  plusBadgeId,
+  proBadgeDesign,
   className = '',
   size = 'sm',
 }) {
   const { user, authStatus, isGuest } = useAuth();
   const effectivePlan = useEffectivePlan();
-  const { isActivePlus: plusCtxActive, known: plusCtxKnown } = usePlusBadge();
-  const { isActivePro: proCtxActive, known: proCtxKnown } = useProBadge();
+  const {
+    plusBadgeDesign,
+    plusBadgeVisible,
+    effectivePlusBadgeId,
+    isActivePlus: plusCtxActive,
+    known: plusCtxKnown,
+  } = usePlusBadge();
+  const {
+    settings: proSettings,
+    effectiveProBadge,
+    isActivePro: proCtxActive,
+    known: proCtxKnown,
+  } = useProBadge();
 
-  const dims = SIZE_DIMENSIONS[size];
+  const uid = user?.uid || null;
+  const isSignedInRealUser = Boolean(uid && !isGuest && !uid.startsWith('guest_'));
 
-  // Log console warning if badge contexts disagree with the live profile plan
+  // Retain the last known resolved visual for the same uid so pull-to-refresh never flashes a skeleton
+  const lastStableRef = useRef<{ uid: string; visual: ResolvedBadgeVisual } | null>(null);
+  if (lastStableRef.current && lastStableRef.current.uid !== uid) {
+    lastStableRef.current = null;
+  }
+
+  // Warn if badge contexts disagree with the live profile plan
   useEffect(() => {
-    if (plan !== undefined || !user?.uid || isGuest || !effectivePlan.planLoaded) return;
+    if (plan !== undefined || !isSignedInRealUser || !uid || !effectivePlan.planLoaded) return;
     if (plusCtxKnown && plusCtxActive && effectivePlan.plan !== 'plus') {
       warnIfPlanSourcesDisagree({
-        uid: user.uid,
+        uid,
         livePlan: effectivePlan.plan,
         sourceName: 'PlusBadgeContext',
         otherPlan: 'plus',
@@ -103,7 +119,7 @@ export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge
     }
     if (proCtxKnown && proCtxActive && effectivePlan.plan === 'free') {
       warnIfPlanSourcesDisagree({
-        uid: user.uid,
+        uid,
         livePlan: effectivePlan.plan,
         sourceName: 'ProBadgeContext',
         otherPlan: 'pro',
@@ -111,8 +127,8 @@ export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge
     }
   }, [
     plan,
-    user?.uid,
-    isGuest,
+    isSignedInRealUser,
+    uid,
     effectivePlan.planLoaded,
     effectivePlan.plan,
     plusCtxKnown,
@@ -121,115 +137,244 @@ export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge
     proCtxActive,
   ]);
 
-  const isLoadingLivePlan =
-    plan === undefined &&
-    !isGuest &&
-    (authStatus === 'loading' || effectivePlan.loading || !effectivePlan.planLoaded) &&
-    Boolean(user?.uid || authStatus === 'loading');
+  // Overwrite user-keyed localStorage cache whenever fresh live plan & badge data arrive,
+  // and log a console.warn if cached plan or equipped design disagreed with fresh live data.
+  useEffect(() => {
+    if (plan !== undefined || !isSignedInRealUser || !uid || !effectivePlan.planLoaded) return;
+    const liveTier = effectivePlan.plan;
+    const cached = readUserBadgeCache(uid);
 
-  // Neutral placeholder of the exact same size while live plan loads — never show a fallback plan
-  if (isLoadingLivePlan) {
-    return (
-      <span
-        aria-hidden="true"
-        data-plan-badge="loading"
-        data-plan-badge-size={size}
-        style={{
-          height: dims.height,
-          minWidth: dims.minWidth,
-          width: dims.minWidth,
-        }}
-        className={`inline-flex items-center justify-center rounded-full shrink-0 bg-black/10 dark:bg-white/10 animate-pulse select-none ${className}`.trim()}
-      />
-    );
-  }
+    if (cached?.plan && cached.plan !== liveTier) {
+      warnIfPlanSourcesDisagree({
+        uid,
+        livePlan: liveTier,
+        sourceName: 'localStorage badge cache',
+        otherPlan: cached.plan,
+      });
+    }
 
-  let tier: PlanBadgeTier = 'free';
+    if (liveTier === 'free') {
+      writeUserBadgeCache(uid, { plan: 'free' });
+      return;
+    }
+
+    if (liveTier === 'plus' && plusCtxKnown) {
+      const liveDesign = plusBadgeDesign ?? DEFAULT_PLUS_BADGE_ID;
+      if (
+        cached?.equippedPlusBadge !== undefined &&
+        cached.equippedPlusBadge !== null &&
+        cached.equippedPlusBadge !== liveDesign
+      ) {
+        const key = `${uid}|cache-plus|${cached.equippedPlusBadge}|${liveDesign}`;
+        if (!loggedBadgeCacheMismatches.has(key)) {
+          loggedBadgeCacheMismatches.add(key);
+          console.warn(
+            `[Boardly Badge] Cached PLUS badge (#${cached.equippedPlusBadge}) disagreed with live equipped badge (#${liveDesign}) for uid=${uid}. Updating cache.`
+          );
+        }
+      }
+      writeUserBadgeCache(uid, {
+        plan: 'plus',
+        equippedPlusBadge: liveDesign,
+        plusVisible: plusBadgeVisible,
+      });
+      return;
+    }
+
+    if (liveTier === 'pro' && proCtxKnown) {
+      const liveDesign = normalizeProBadgeDesign(proSettings.design);
+      if (
+        cached?.equippedProBadge &&
+        cached.equippedProBadge !== liveDesign
+      ) {
+        const key = `${uid}|cache-pro|${cached.equippedProBadge}|${liveDesign}`;
+        if (!loggedBadgeCacheMismatches.has(key)) {
+          loggedBadgeCacheMismatches.add(key);
+          console.warn(
+            `[Boardly Badge] Cached PRO badge ("${cached.equippedProBadge}") disagreed with live equipped badge ("${liveDesign}") for uid=${uid}. Updating cache.`
+          );
+        }
+      }
+      writeUserBadgeCache(uid, {
+        plan: 'pro',
+        equippedProBadge: liveDesign,
+        proVisible: proSettings.visible,
+      });
+    }
+  }, [
+    plan,
+    isSignedInRealUser,
+    uid,
+    effectivePlan.planLoaded,
+    effectivePlan.plan,
+    plusCtxKnown,
+    plusBadgeDesign,
+    plusBadgeVisible,
+    proCtxKnown,
+    proSettings.design,
+    proSettings.visible,
+  ]);
+
+  // Explicit override mode (e.g. static previews or other users)
   if (plan !== undefined) {
-    tier = normalizeTier(plan);
-  } else if (!isGuest && user?.uid) {
-    tier = effectivePlan.plan;
-  }
-
-  if (tier === 'plus') {
-    return (
-      <span
-        role="img"
-        aria-label="Boardly Plus plan"
-        title="Boardly Plus"
-        data-plan-badge="plus"
-        data-plan-badge-size={size}
-        style={{
-          height: dims.height,
-          minWidth: dims.minWidth,
-          paddingInline: dims.px,
-          gap: dims.gap,
-          fontSize: dims.fontSize,
-          background: 'linear-gradient(135deg, #ff3377 0%, #d71921 100%)',
-          color: '#ffffff',
-          border: '1px solid rgba(255, 255, 255, 0.28)',
-          boxShadow: '0 2px 8px rgba(215, 25, 33, 0.28)',
-        }}
-        className={`inline-flex items-center justify-center rounded-full shrink-0 font-bold tracking-[0.06em] uppercase leading-none whitespace-nowrap select-none dark-surface-preserve ${className}`.trim()}
-      >
-        <StarIcon size={dims.iconSize} />
-        <span>PLUS</span>
-      </span>
-    );
-  }
-
-  if (tier === 'pro') {
-    return (
-      <span
-        role="img"
-        aria-label="Boardly Pro plan"
-        title="Boardly Pro"
-        data-plan-badge="pro"
-        data-plan-badge-size={size}
-        style={{
-          height: dims.height,
-          minWidth: dims.minWidth,
-          paddingInline: dims.px,
-          gap: dims.gap,
-          fontSize: dims.fontSize,
-          background: '#141416',
-          color: '#ffffff',
-          border: '1px solid rgba(215, 25, 33, 0.65)',
-          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.2)',
-        }}
-        className={`inline-flex items-center justify-center rounded-full shrink-0 font-bold tracking-[0.06em] uppercase leading-none whitespace-nowrap select-none dark-surface-preserve ${className}`.trim()}
-      >
-        <span style={{ color: '#ff3b43', display: 'inline-flex' }}>
-          <CrownIcon size={dims.iconSize} />
-        </span>
-        <span>PRO</span>
-      </span>
-    );
-  }
-
-  if (!showFree) {
+    const explicitTier = normalizeTier(plan);
+    if (explicitTier === 'plus') {
+      const safeId = resolveSafePlusBadgeId(plusBadgeId ?? DEFAULT_PLUS_BADGE_ID, {
+        entitled: true,
+        visible: true,
+        fallbackToDefault: true,
+      });
+      if (safeId === null) return null;
+      return <PlusBadge id={safeId} size={size} priority className={className} />;
+    }
+    if (explicitTier === 'pro') {
+      const safeDesign = normalizeProBadgeDesign(proBadgeDesign ?? DEFAULT_PRO_BADGE_DESIGN);
+      return <ProBadge design={safeDesign} size={size} priority className={className} />;
+    }
     return null;
   }
 
-  return (
+  // Guests and signed-out visitors never receive a paid plan badge
+  if (isGuest || (authStatus === 'unauthenticated' && !uid)) {
+    return null;
+  }
+
+  const dims = PLACEHOLDER_DIMENSIONS[size];
+  const renderPlaceholder = () => (
     <span
-      role="img"
-      aria-label="Boardly Free plan"
-      title="Free plan"
-      data-plan-badge="free"
+      aria-hidden="true"
+      data-plan-badge="loading"
       data-plan-badge-size={size}
       style={{
         height: dims.height,
-        minWidth: dims.minWidth,
-        paddingInline: dims.px,
-        gap: dims.gap,
-        fontSize: dims.fontSize,
+        minWidth: dims.width,
+        width: dims.width,
       }}
-      className={`inline-flex items-center justify-center rounded-full shrink-0 font-semibold tracking-[0.05em] uppercase leading-none whitespace-nowrap select-none bg-black/[0.06] dark:bg-white/[0.09] text-neutral-700 dark:text-neutral-200 border border-black/10 dark:border-white/15 ${className}`.trim()}
-    >
-      <span>FREE</span>
-    </span>
+      className={`inline-flex items-center justify-center rounded-full shrink-0 bg-black/10 dark:bg-white/10 animate-pulse select-none ${className}`.trim()}
+    />
   );
+
+  const renderVisual = (visual: ResolvedBadgeVisual) => {
+    if (visual.kind === 'plus') {
+      return <PlusBadge id={visual.id} size={size} priority className={className} />;
+    }
+    if (visual.kind === 'pro') {
+      return <ProBadge design={visual.design} size={size} priority className={className} />;
+    }
+    return null;
+  };
+
+  // Case 1: Live plan has arrived from Firestore profile
+  if (effectivePlan.planLoaded && !effectivePlan.loading) {
+    const liveTier = effectivePlan.plan;
+
+    if (liveTier === 'free') {
+      if (uid) lastStableRef.current = { uid, visual: { kind: 'none' } };
+      return null;
+    }
+
+    if (liveTier === 'plus') {
+      if (plusCtxKnown) {
+        const visual: ResolvedBadgeVisual =
+          effectivePlusBadgeId !== null
+            ? { kind: 'plus', id: effectivePlusBadgeId }
+            : { kind: 'none' };
+        if (uid) lastStableRef.current = { uid, visual };
+        return renderVisual(visual);
+      }
+
+      // Live plan is known to be PLUS, waiting on equipped PLUS badge from /api/plus-badge:
+      // Check user-keyed cache ONLY if it agrees with live plan (never show conflicting cached plan)
+      const cached = readUserBadgeCache(uid);
+      if (cached && cached.plan === 'plus' && cached.equippedPlusBadge !== undefined) {
+        if (cached.plusVisible === false) return null;
+        const safeCachedId = resolveSafePlusBadgeId(cached.equippedPlusBadge, {
+          entitled: true,
+          visible: true,
+          fallbackToDefault: true,
+        });
+        if (safeCachedId !== null) {
+          return <PlusBadge id={safeCachedId} size={size} priority className={className} />;
+        }
+      }
+      if (lastStableRef.current?.uid === uid && lastStableRef.current.visual.kind !== 'pro') {
+        return renderVisual(lastStableRef.current.visual);
+      }
+      return renderPlaceholder();
+    }
+
+    if (liveTier === 'pro') {
+      if (proCtxKnown) {
+        const visual: ResolvedBadgeVisual =
+          effectiveProBadge !== null
+            ? { kind: 'pro', design: effectiveProBadge }
+            : { kind: 'none' };
+        if (uid) lastStableRef.current = { uid, visual };
+        return renderVisual(visual);
+      }
+
+      // Live plan is known to be PRO, waiting on equipped PRO badge from /api/pro-badge:
+      const cached = readUserBadgeCache(uid);
+      if (cached && cached.plan === 'pro' && cached.equippedProBadge !== undefined) {
+        if (cached.proVisible === false) return null;
+        return (
+          <ProBadge
+            design={normalizeProBadgeDesign(cached.equippedProBadge)}
+            size={size}
+            priority
+            className={className}
+          />
+        );
+      }
+      if (lastStableRef.current?.uid === uid && lastStableRef.current.visual.kind !== 'plus') {
+        return renderVisual(lastStableRef.current.visual);
+      }
+      return renderPlaceholder();
+    }
+  }
+
+  // Case 2: Live plan is still loading (cold reload or pull-to-refresh)
+  // During pull-to-refresh for the same signed-in user, keep last stable badge mounted
+  if (uid && lastStableRef.current?.uid === uid) {
+    return renderVisual(lastStableRef.current.visual);
+  }
+
+  // On cold reload, use the user-keyed localStorage cache if available for this exact uid
+  if (uid) {
+    const cached = readUserBadgeCache(uid);
+    if (cached?.plan === 'free') {
+      return null;
+    }
+    if (cached?.plan === 'plus' && cached.equippedPlusBadge !== undefined) {
+      if (cached.plusVisible === false) return null;
+      const safeCachedId = resolveSafePlusBadgeId(cached.equippedPlusBadge, {
+        entitled: true,
+        visible: true,
+        fallbackToDefault: true,
+      });
+      if (safeCachedId !== null) {
+        return <PlusBadge id={safeCachedId} size={size} priority className={className} />;
+      }
+    }
+    if (cached?.plan === 'pro' && cached.equippedProBadge !== undefined) {
+      if (cached.proVisible === false) return null;
+      return (
+        <ProBadge
+          design={normalizeProBadgeDesign(cached.equippedProBadge)}
+          size={size}
+          priority
+          className={className}
+        />
+      );
+    }
+  }
+
+  // Never render any badge design (like #01 Comet Orbit or "Pro") while loading — show neutral placeholder
+  if (authStatus === 'loading' || uid) {
+    return renderPlaceholder();
+  }
+
+  return null;
 });
 
 export default PlanBadge;

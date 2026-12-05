@@ -276,6 +276,26 @@ export function AuthCard({
     } catch (err: any) {
       const code = String(err?.code || '');
       const fallbackEmail = String(err?.email || email || '').trim().toLowerCase();
+      console.error('[Boardly Passkey] Sign-in failed:', {
+        code: code || null,
+        stage: err?.stage || null,
+        status: err?.status || null,
+        message: err?.message || String(err),
+        error: err,
+      });
+
+      const specificByCode: Record<string, string> = {
+        PASSKEY_NOT_FOUND: 'Passkey credential not found for any Boardly account.',
+        PASSKEY_ACCOUNT_NOT_FOUND: 'Passkey credential not found for any active Boardly account.',
+        CHALLENGE_MISMATCH: 'Passkey challenge mismatch. Please try signing in again.',
+        CHALLENGE_EXPIRED: 'Passkey challenge expired. Please try signing in again.',
+        ORIGIN_MISMATCH: 'Passkey origin mismatch. Please sign in at https://boardly.cfd.',
+        RP_ID_MISMATCH: 'Passkey domain mismatch (expected boardly.cfd).',
+        USER_CANCELLED: 'Passkey sign-in was cancelled.',
+        REPLAY_DETECTED: 'Passkey signature counter mismatch detected.',
+        INVALID_SIGNATURE: 'Passkey signature verification failed.',
+      };
+
       const shouldFallbackToStandardLogin =
         Boolean(err?.fallbackToStandardLogin) ||
         code === 'CUSTOM_TOKEN_PROJECT_MISMATCH' ||
@@ -289,19 +309,27 @@ export function AuthCard({
         code === 'auth/invalid-custom-token';
 
       if (shouldFallbackToStandardLogin) {
+        const specificReason =
+          specificByCode[code] ||
+          (err?.message && !/couldn't finish right now/i.test(String(err.message))
+            ? String(err.message)
+            : `Passkey session sign-in failed (${code || 'SERVER_TOKEN_ERROR'}).`);
         promptFreshSignInForAccount({
           email: fallbackEmail || undefined,
           message: fallbackEmail
-            ? `Passkey sign-in couldn't finish right now. Please sign in with your password or Google to continue as ${fallbackEmail}.`
-            : "Passkey sign-in couldn't finish right now. Please sign in with your password or Google below.",
+            ? `${specificReason} Please sign in with your password or Google to continue as ${fallbackEmail}.`
+            : `${specificReason} Please sign in with your password or Google below.`,
           allowPasskeyRetry: code !== 'PASSKEY_ACCOUNT_NOT_FOUND',
         });
         return;
       }
 
-      const msg = sanitizeFriendlyAuthMessage(err?.message) || t('auth.errPasskeySignIn');
+      const msg =
+        specificByCode[code] ||
+        sanitizeFriendlyAuthMessage(err?.message) ||
+        t('auth.errPasskeySignIn');
       setGeneralError(msg);
-      if (/token|project|try again|retry|expired/i.test(msg)) {
+      if (/challenge|token|project|try again|retry|expired/i.test(msg)) {
         setRetryAction({ type: 'passkey' });
       }
     } finally {

@@ -103,7 +103,7 @@ export const ProBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
                 </span>
                 <div className="min-w-0">
                   <div className="stg-row-label font-semibold">
-                    Pro Badge Collection (31 Designs)
+                    Pro Badge Collection ({PRO_BADGE_DESIGNS.length} Designs)
                   </div>
                   <div className="text-xs text-[var(--menu-subtext)]">
                     Active Boardly Pro members only
@@ -140,7 +140,7 @@ export const ProBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
             )}
           </div>
           <p className="stg-footnote">
-            Active Boardly Pro members can pick any of the 31 Pro badge designs and show them next to their name across Commons, leaderboards, chat, crews, and profiles.
+            Active Boardly Pro members can pick any of the {PRO_BADGE_DESIGNS.length} Pro badge designs and show them next to their name across Commons, leaderboards, chat, crews, and profiles.
           </p>
         </div>
 
@@ -195,6 +195,16 @@ export const ProBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
                 <ProBadge design={draft.design} size="lg" animated priority />
               ) : (
                 <span className="text-xs italic text-[var(--menu-subtext)]">(Hidden)</span>
+              )}
+            </div>
+
+            {/* Sidebar & Header / Medium Preview */}
+            <div className="inline-flex items-center gap-1.5 rounded-2xl bg-[var(--menu-bg)] border border-[var(--menu-divider)] px-3 py-2 min-w-0">
+              <span className="text-xs font-extrabold tracking-tight text-[var(--menu-text)]">
+                Boardly
+              </span>
+              {draft.visible && (
+                <ProBadge design={draft.design} size="md" animated priority />
               )}
             </div>
 
@@ -263,9 +273,9 @@ export const ProBadgeCustomizer: React.FC<{ userDisplayName?: string }> = ({
         </p>
       </div>
 
-      {/* All 31 Designs List */}
+      {/* All Pro Designs List */}
       <div className="stg-group">
-        <div className="stg-group-label">31 Badge Designs</div>
+        <div className="stg-group-label">{PRO_BADGE_DESIGNS.length} Badge Designs</div>
         <div className="stg-card">
           {PRO_BADGE_DESIGNS.map((item) => {
             const isSelected = draft.design === item.id;

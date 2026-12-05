@@ -32,6 +32,7 @@ import {
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import { GrandLineTestsAdminSection } from '@/components/admin/GrandLineTestsAdminSection';
+import { CaptainGrantRepairPanel } from '@/components/admin/CaptainGrantRepairPanel';
 import { AdminOverlay } from '@/components/admin/AdminGlassPrimitives';
 
 const CAPTAINS_PAGE_SIZE = 20;
@@ -58,6 +59,7 @@ export function AdminCaptainsPage() {
   const [grantAllModalOpen, setGrantAllModalOpen] = useState(false);
   const [grantingAll, setGrantingAll] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
 
   const isMountedRef = useRef(true);
   useEffect(() => {
@@ -109,6 +111,7 @@ export function AdminCaptainsPage() {
 
   const handleGrantSingle = async (c: CaptainAdminSummary) => {
     setGrantingId(c.captainUid);
+    setErrorNotice(null);
     try {
       await grantCaptainMonthlyAllotment(
         superadminEmail,
@@ -122,7 +125,7 @@ export function AdminCaptainsPage() {
       setBannerNotice(`Granted 5,000 Kobans to ${c.captainName} for ${currentMonthLabel}.`);
       setTimeout(() => setBannerNotice(null), 3500);
     } catch (err: unknown) {
-      alert((err as Error).message || 'Failed to grant allotment');
+      setErrorNotice((err as Error).message || 'Failed to grant allotment');
     } finally {
       setGrantingId(null);
     }
@@ -130,6 +133,7 @@ export function AdminCaptainsPage() {
 
   const handleGrantAll = async () => {
     setGrantingAll(true);
+    setErrorNotice(null);
     try {
       const candidates = captains.map((c) => ({
         captainUid: c.captainUid,
@@ -144,7 +148,7 @@ export function AdminCaptainsPage() {
       setTimeout(() => setBannerNotice(null), 4000);
       await loadData();
     } catch (err: unknown) {
-      alert((err as Error).message || 'Failed to grant all allotments');
+      setErrorNotice((err as Error).message || 'Failed to grant all allotments');
     } finally {
       setGrantingAll(false);
     }
@@ -214,12 +218,28 @@ export function AdminCaptainsPage() {
         </div>
       </div>
 
+      {errorNotice && (
+        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/35 text-red-400 text-xs font-sans flex items-center justify-between gap-2 animate-fadeIn">
+          <span>{errorNotice}</span>
+          <button
+            type="button"
+            onClick={() => setErrorNotice(null)}
+            className="p-1 rounded-lg hover:bg-red-500/15 cursor-pointer"
+            aria-label="Dismiss error"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {bannerNotice && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-500/40 dark:text-emerald-300 text-xs font-sans flex items-center gap-2 animate-fadeIn">
           <CheckCircle2 size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
           <span>{bannerNotice}</span>
         </div>
       )}
+
+      <CaptainGrantRepairPanel onApplied={() => void loadData(true)} />
 
       {/* Summary Metrics (Compact row of tiles) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

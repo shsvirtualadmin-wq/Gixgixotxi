@@ -102,6 +102,10 @@ export const PRO_BADGE_DESIGNS: readonly ProBadgeDesignMeta[] = [
   { id: 'glitch', number: 31, name: 'Cyber Glitch', tagline: 'Chromatic RGB split shadow with periodic jitter', animated: true, font: 'doto' },
 ] as const;
 
+export const PRO_BADGE_COUNT = PRO_BADGE_DESIGNS.length;
+
+const loggedMissingProBadgeDesigns = new Set<string>();
+
 export function isValidProBadgeDesign(val: unknown): val is ProBadgeDesignId {
   return typeof val === 'string' && VALID_BADGE_SET.has(val.trim().toLowerCase());
 }
@@ -111,6 +115,14 @@ export function normalizeProBadgeDesign(val: unknown): ProBadgeDesignId {
     const clean = val.trim().toLowerCase();
     if (VALID_BADGE_SET.has(clean)) {
       return clean as ProBadgeDesignId;
+    }
+    if (clean && clean !== 'null' && clean !== 'none' && !clean.startsWith('plus:')) {
+      if (!loggedMissingProBadgeDesigns.has(clean)) {
+        loggedMissingProBadgeDesigns.add(clean);
+        console.warn(
+          `[Boardly Badge] Saved PRO badge design "${val}" does not exist in the current catalog (${PRO_BADGE_DESIGNS.length} designs). Falling back to default design "${DEFAULT_PRO_BADGE_DESIGN}".`
+        );
+      }
     }
   }
   return DEFAULT_PRO_BADGE_DESIGN;

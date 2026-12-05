@@ -442,7 +442,7 @@ const RAW_PLUS_BADGES: readonly RawBadgeTuple[] = [
 ];
 
 export const PLUS_BADGE_MIN_ID = 1;
-export const PLUS_BADGE_MAX_ID = 50;
+export const PLUS_BADGE_MAX_ID = RAW_PLUS_BADGES.length;
 export const DEFAULT_PLUS_BADGE_ID = 1;
 
 export const PLUS_BADGE_DESIGNS: readonly PlusBadgeDesignMeta[] = RAW_PLUS_BADGES.map(
@@ -581,12 +581,28 @@ export interface ResolveSafePlusBadgeOptions {
   fallbackToDefault?: boolean;
 }
 
+const loggedMissingPlusBadgeIds = new Set<string>();
+
+function warnInvalidPlusBadgeId(raw: unknown): void {
+  if (raw === null || raw === undefined) return;
+  const text = String(raw).trim();
+  if (!text) return;
+  const lower = text.toLowerCase();
+  if (lower === 'null' || lower === 'none' || lower === 'plus') return;
+  if (Object.prototype.hasOwnProperty.call(LEGACY_PRO_BADGE_TO_PLUS_ID, lower)) return;
+  if (loggedMissingPlusBadgeIds.has(lower)) return;
+  loggedMissingPlusBadgeIds.add(lower);
+  console.warn(
+    `[Boardly Badge] Saved PLUS badge design "${text}" does not exist in the current catalog (${PLUS_BADGE_DESIGNS.length} designs). Falling back to default design #${String(DEFAULT_PLUS_BADGE_ID).padStart(2, '0')}.`
+  );
+}
+
 /**
- * Resolves a stored/raw badge value into a guaranteed safe canonical ID (1..50) or `null`.
+ * Resolves a stored/raw badge value into a guaranteed safe canonical ID or `null`.
  * - Non-entitled or hidden users ALWAYS resolve to `null` (no badge rendered).
  * - Entitled & visible users with a valid/migrated ID get that exact ID.
  * - Entitled & visible users with a missing or unknown ID safely fall back to `DEFAULT_PLUS_BADGE_ID` (1)
- *   when `fallbackToDefault` is true (default).
+ *   when `fallbackToDefault` is true (default), logging a warning if the saved ID no longer exists.
  */
 export function resolveSafePlusBadgeId(
   raw: unknown,
@@ -596,6 +612,7 @@ export function resolveSafePlusBadgeId(
   if (!entitled || visible === false) return null;
   const resolved = resolvePlusBadgeId(raw);
   if (resolved !== null) return resolved;
+  warnInvalidPlusBadgeId(raw);
   return fallbackToDefault ? DEFAULT_PLUS_BADGE_ID : null;
 }
 
@@ -644,7 +661,7 @@ export function validatePlusBadgePayload(raw: unknown): {
   if (!hasDesignKey && !hasAliasDesignKey && !hasCanonicalIdKey) {
     return {
       valid: false,
-      error: 'Field "plus_badge_design" is required (integer 1 to 50, or null).',
+      error: `Field "plus_badge_design" is required (integer ${PLUS_BADGE_MIN_ID} to ${PLUS_BADGE_MAX_ID}, or null).`,
     };
   }
 
@@ -661,7 +678,7 @@ export function validatePlusBadgePayload(raw: unknown): {
     if (!isValidPlusBadgeId(rawDesign)) {
       return {
         valid: false,
-        error: `Invalid PLUS badge design "${String(rawDesign)}". Must be an integer from 1 to 50 (#01 to #50) or null.`,
+        error: `Invalid PLUS badge design "${String(rawDesign)}". Must be an integer from ${PLUS_BADGE_MIN_ID} to ${PLUS_BADGE_MAX_ID} or null.`,
       };
     }
     parsedDesign = rawDesign;
@@ -671,14 +688,14 @@ export function validatePlusBadgePayload(raw: unknown): {
     if (resolved === null) {
       return {
         valid: false,
-        error: `Invalid PLUS badge design "${trimmed}". Must be one of the 50 PLUS designs (#01 to #50).`,
+        error: `Invalid PLUS badge design "${trimmed}". Must be one of the ${PLUS_BADGE_DESIGNS.length} PLUS designs.`,
       };
     }
     parsedDesign = resolved;
   } else {
     return {
       valid: false,
-      error: 'Field "plus_badge_design" must be an integer from 1 to 50 (or null).',
+      error: `Field "plus_badge_design" must be an integer from ${PLUS_BADGE_MIN_ID} to ${PLUS_BADGE_MAX_ID} (or null).`,
     };
   }
 

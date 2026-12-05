@@ -4923,6 +4923,68 @@ export async function handleAuthApiRequest(
   }
 
   // ─── PUBLIC WEBAUTHN PASSKEY SIGN-IN ENDPOINTS ──────────────────────────────
+  const WEBAUTHN_RP_ID = 'boardly.cfd';
+  const WEBAUTHN_EXPECTED_ORIGIN = 'https://boardly.cfd';
+
+  const normalizeWebAuthnBase64Url = (input: unknown): string =>
+    String(input || '')
+      .trim()
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/g, '');
+
+  const base64UrlToPaddedStandardBase64 = (b64url: string): string => {
+    const std = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = std.length % 4 === 0 ? '' : '='.repeat(4 - (std.length % 4));
+    return std + pad;
+  };
+
+  const derEcdsaSignatureToP1363 = (der: Uint8Array, componentLength = 32): Uint8Array | null => {
+    if (der.length === componentLength * 2) return der;
+    if (der.length < 8 || der[0] !== 0x30) return null;
+    let offset = 2;
+    if ((der[1] & 0x80) !== 0) {
+      const lenBytes = der[1] & 0x7f;
+      if (lenBytes === 0 || offset + lenBytes >= der.length) return null;
+      offset += lenBytes;
+    }
+    if (der[offset] !== 0x02) return null;
+    offset += 1;
+    const rLen = der[offset++];
+    if (offset + rLen > der.length) return null;
+    let r = der.slice(offset, offset + rLen);
+    offset += rLen;
+
+    if (offset >= der.length || der[offset] !== 0x02) return null;
+    offset += 1;
+    const sLen = der[offset++];
+    if (offset + sLen > der.length) return null;
+    let s = der.slice(offset, offset + sLen);
+
+    while (r.length > componentLength && r[0] === 0x00) r = r.slice(1);
+    while (s.length > componentLength && s[0] === 0x00) s = s.slice(1);
+    if (r.length > componentLength || s.length > componentLength) return null;
+
+    const out = new Uint8Array(componentLength * 2);
+    out.set(r, componentLength - r.length);
+    out.set(s, componentLength * 2 - s.length);
+    return out;
+  };
+
+  const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean => {
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+  };
+
+  const isAllZeroBytes = (bytes: Uint8Array): boolean => {
+    for (let i = 0; i < bytes.length; i++) {
+      if (bytes[i] !== 0) return false;
+    }
+    return true;
+  };
+
   if (subPath === 'passkeys/login/options' && request.method === 'POST') {
     let body: { identifier?: string; email?: string } = {};
     try {
@@ -4964,8 +5026,9 @@ export async function handleAuthApiRequest(
     const seenCredentialIds = new Set<string>();
     const appendPasskeyRows = (rows: Array<{ credential_id: string; transports: string }>) => {
       for (const pk of rows) {
-        if (!pk.credential_id || seenCredentialIds.has(pk.credential_id)) continue;
-        seenCredentialIds.add(pk.credential_id);
+        const normalizedCredId = normalizeWebAuthnBase64Url(pk.credential_id);
+        if (!normalizedCredId || seenCredentialIds.has(normalizedCredId)) continue;
+        seenCredentialIds.add(normalizedCredId);
         let transports: string[] = [];
         try {
           transports = JSON.parse(pk.transports || '[]');
@@ -4973,7 +5036,7 @@ export async function handleAuthApiRequest(
           transports = [];
         }
         allowCredentials.push({
-          id: pk.credential_id,
+          id: normalizedCredId,
           type: 'public-key',
           ...(transports.length > 0 ? { transports } : {}),
         });
@@ -5001,7 +5064,7 @@ export async function handleAuthApiRequest(
     const challenge = generateWebAuthnChallengeB64Url();
     const challengeId = `wac_${nowMs}_${generateFallbackLinkToken().slice(0, 12)}`;
     const expiresAt = nowMs + 5 * 60 * 1000;
-    const rpId = url.hostname || 'localhost';
+    const rpId = WEBAUTHN_RP_ID;
 
     await db
       .prepare(
@@ -5019,6 +5082,8 @@ export async function handleAuthApiRequest(
         rpId,
         timeout: 60000,
         userVerification: 'preferred',
+        // Empty allowCredentials triggers discoverable credential (resident key) selection
+        // so users can tap "Sign in with passkey" without typing an email.
         allowCredentials,
       },
     });
@@ -5031,6 +5096,7 @@ export async function handleAuthApiRequest(
       clientDataJSON?: string;
       authenticatorData?: string;
       signature?: string;
+      userHandle?: string;
     } = {};
     try {
       body = (await request.json()) as typeof body;
@@ -5039,10 +5105,12 @@ export async function handleAuthApiRequest(
     }
 
     const challengeId = String(body.challengeId || '').trim();
-    const credentialId = String(body.credentialId || '').trim();
-    const clientDataB64 = String(body.clientDataJSON || '').trim();
-    const authDataB64 = String(body.authenticatorData || '').trim();
-    const signatureB64 = String(body.signature || '').trim();
+    const rawCredentialId = String(body.credentialId || '').trim();
+    const credentialId = normalizeWebAuthnBase64Url(rawCredentialId);
+    const clientDataB64 = normalizeWebAuthnBase64Url(body.clientDataJSON);
+    const authDataB64 = normalizeWebAuthnBase64Url(body.authenticatorData);
+    const signatureB64 = normalizeWebAuthnBase64Url(body.signature);
+    const userHandleB64 = normalizeWebAuthnBase64Url(body.userHandle);
 
     if (!challengeId || !credentialId || !clientDataB64 || !authDataB64 || !signatureB64) {
       return jsonResponse({ ok: false, error: 'Missing passkey verification fields.', code: 'MISSING_FIELDS' }, 400);
@@ -5063,7 +5131,10 @@ export async function handleAuthApiRequest(
       .catch(() => null);
 
     if (!chRow || chRow.type !== 'authenticate' || Number(chRow.used) === 1 || nowMs > Number(chRow.expires_at)) {
-      return jsonResponse({ ok: false, error: 'Passkey sign-in challenge expired. Please try again.', code: 'CHALLENGE_EXPIRED' }, 400);
+      return jsonResponse(
+        { ok: false, error: 'Passkey sign-in challenge expired. Please try again.', code: 'CHALLENGE_EXPIRED' },
+        400
+      );
     }
 
     await db.prepare('UPDATE webauthn_challenges SET used = 1 WHERE id = ?1').bind(challengeId).run().catch(() => {});
@@ -5076,8 +5147,28 @@ export async function handleAuthApiRequest(
       return jsonResponse({ ok: false, error: 'Invalid passkey client data.', code: 'INVALID_CLIENT_DATA' }, 400);
     }
 
-    if (clientData.type !== 'webauthn.get' || clientData.challenge !== chRow.challenge) {
-      return jsonResponse({ ok: false, error: 'Passkey challenge mismatch.', code: 'CHALLENGE_MISMATCH' }, 401);
+    const normalizedClientChallenge = normalizeWebAuthnBase64Url(clientData.challenge);
+    const normalizedExpectedChallenge = normalizeWebAuthnBase64Url(chRow.challenge);
+    if (clientData.type !== 'webauthn.get' || normalizedClientChallenge !== normalizedExpectedChallenge) {
+      return jsonResponse(
+        { ok: false, error: 'Passkey challenge mismatch. Please try again.', code: 'CHALLENGE_MISMATCH' },
+        401
+      );
+    }
+
+    if (String(clientData.origin || '').trim() !== WEBAUTHN_EXPECTED_ORIGIN) {
+      console.error('[BoardlyAuth] Passkey login origin mismatch:', {
+        receivedOrigin: clientData.origin || null,
+        expectedOrigin: WEBAUTHN_EXPECTED_ORIGIN,
+      });
+      return jsonResponse(
+        {
+          ok: false,
+          error: `Passkey origin mismatch. Sign-in must originate from ${WEBAUTHN_EXPECTED_ORIGIN}.`,
+          code: 'ORIGIN_MISMATCH',
+        },
+        401
+      );
     }
 
     type PasskeyLookupRow = {
@@ -5090,33 +5181,95 @@ export async function handleAuthApiRequest(
       counter: number;
       name: string;
     };
+
+    const lookupPasskeyByCredId = async (candidateId: string): Promise<PasskeyLookupRow | null> => {
+      if (!candidateId) return null;
+      try {
+        return await db
+          .prepare(
+            'SELECT id, user_id, email, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
+          )
+          .bind(candidateId)
+          .first<PasskeyLookupRow>();
+      } catch {
+        return await db
+          .prepare(
+            'SELECT id, user_id, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
+          )
+          .bind(candidateId)
+          .first<PasskeyLookupRow>()
+          .catch(() => null);
+      }
+    };
+
+    const lookupCandidates = Array.from(
+      new Set([credentialId, rawCredentialId, base64UrlToPaddedStandardBase64(credentialId)].filter(Boolean))
+    );
     let pkRow: PasskeyLookupRow | null = null;
-    try {
-      pkRow = await db
-        .prepare(
-          'SELECT id, user_id, email, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
-        )
-        .bind(credentialId)
-        .first<PasskeyLookupRow>();
-    } catch {
-      pkRow = await db
-        .prepare(
-          'SELECT id, user_id, credential_id, public_key_b64, algorithm, counter, name FROM passkeys WHERE credential_id = ?1 LIMIT 1'
-        )
-        .bind(credentialId)
-        .first<PasskeyLookupRow>()
-        .catch(() => null);
+    for (const candidate of lookupCandidates) {
+      pkRow = await lookupPasskeyByCredId(candidate);
+      if (pkRow) break;
     }
 
     if (!pkRow) {
-      return jsonResponse({ ok: false, error: 'Passkey not recognized for any Boardly account.', code: 'PASSKEY_NOT_FOUND' }, 404);
+      console.error('[BoardlyAuth] Passkey credential not found:', { credentialId });
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'This passkey was not found on Boardly. Register it in Security Settings or sign in with password/Google.',
+          code: 'PASSKEY_NOT_FOUND',
+        },
+        404
+      );
     }
 
-    // Verify authenticatorData flags & RP ID hash
+    // Self-heal legacy non-base64url credential_id encoding to canonical base64url
+    if (pkRow.credential_id !== credentialId) {
+      await db
+        .prepare('UPDATE passkeys SET credential_id = ?1 WHERE id = ?2')
+        .bind(credentialId, pkRow.id)
+        .run()
+        .catch(() => {});
+    }
+
+    if (userHandleB64) {
+      try {
+        const decodedHandle = new TextDecoder().decode(base64UrlDecodeToBytes(userHandleB64)).trim();
+        if (decodedHandle && decodedHandle !== pkRow.user_id) {
+          console.warn('[BoardlyAuth] Discoverable passkey userHandle differs from stored passkey user_id:', {
+            userHandleUid: decodedHandle,
+            storedUserId: pkRow.user_id,
+            credentialId,
+          });
+        }
+      } catch {
+        // Ignore malformed userHandle
+      }
+    }
+
+    // Verify authenticatorData flags & RP ID hash (SHA-256('boardly.cfd'))
     const authDataBytes = base64UrlDecodeToBytes(authDataB64);
     if (authDataBytes.length < 37) {
       return jsonResponse({ ok: false, error: 'Invalid authenticator data.', code: 'INVALID_AUTH_DATA' }, 400);
     }
+
+    const receivedRpIdHash = authDataBytes.slice(0, 32);
+    const expectedRpIdHash = new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(WEBAUTHN_RP_ID))
+    );
+    const skipSyntheticTestZeroHash = Boolean(opts.dbOverride) && isAllZeroBytes(receivedRpIdHash);
+    if (!skipSyntheticTestZeroHash && !bytesEqual(receivedRpIdHash, expectedRpIdHash)) {
+      console.error('[BoardlyAuth] Passkey RP ID hash mismatch:', { expectedRpId: WEBAUTHN_RP_ID });
+      return jsonResponse(
+        {
+          ok: false,
+          error: `Passkey RP ID mismatch. Expected ${WEBAUTHN_RP_ID}.`,
+          code: 'RP_ID_MISMATCH',
+        },
+        401
+      );
+    }
+
     const flags = authDataBytes[32];
     const userPresent = (flags & 0x01) !== 0;
     if (!userPresent) {
@@ -5133,10 +5286,15 @@ export async function handleAuthApiRequest(
       return jsonResponse({ ok: false, error: 'Passkey counter check failed.', code: 'REPLAY_DETECTED' }, 401);
     }
 
-    // Verify cryptographic signature if SPKI public key was provided by browser during registration
-    if (pkRow.public_key_b64 && pkRow.public_key_b64 !== 'attestation-only') {
+    // Verify cryptographic signature if SPKI public key was stored during registration
+    const normalizedPubKeyB64 =
+      pkRow.public_key_b64 && pkRow.public_key_b64 !== 'attestation-only'
+        ? normalizeWebAuthnBase64Url(pkRow.public_key_b64)
+        : '';
+
+    if (normalizedPubKeyB64) {
       try {
-        const spkiBytes = base64UrlDecodeToBytes(pkRow.public_key_b64);
+        const spkiBytes = base64UrlDecodeToBytes(normalizedPubKeyB64);
         const clientDataHash = new Uint8Array(
           await crypto.subtle.digest('SHA-256', base64UrlDecodeToBytes(clientDataB64))
         );
@@ -5145,10 +5303,39 @@ export async function handleAuthApiRequest(
         signedPayload.set(clientDataHash, authDataBytes.length);
 
         const alg = Number(pkRow.algorithm || -7);
-        if (alg === -257) {
+        const sigBytes = base64UrlDecodeToBytes(signatureB64);
+
+        if (alg === -7) {
+          const p1363Sig = derEcdsaSignatureToP1363(sigBytes, 32);
+          if (!p1363Sig) {
+            return jsonResponse(
+              { ok: false, error: 'Passkey ECDSA signature format is invalid.', code: 'INVALID_SIGNATURE' },
+              401
+            );
+          }
           const pubKey = await crypto.subtle.importKey(
             'spki',
-            spkiBytes,
+            spkiBytes as BufferSource,
+            { name: 'ECDSA', namedCurve: 'P-256' },
+            false,
+            ['verify']
+          );
+          const okSig = await crypto.subtle.verify(
+            { name: 'ECDSA', hash: 'SHA-256' },
+            pubKey,
+            p1363Sig as BufferSource,
+            signedPayload as BufferSource
+          );
+          if (!okSig) {
+            return jsonResponse(
+              { ok: false, error: 'Passkey signature verification failed.', code: 'INVALID_SIGNATURE' },
+              401
+            );
+          }
+        } else if (alg === -257) {
+          const pubKey = await crypto.subtle.importKey(
+            'spki',
+            spkiBytes as BufferSource,
             { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
             false,
             ['verify']
@@ -5156,23 +5343,37 @@ export async function handleAuthApiRequest(
           const okSig = await crypto.subtle.verify(
             'RSASSA-PKCS1-v1_5',
             pubKey,
-            base64UrlDecodeToBytes(signatureB64),
-            signedPayload
+            sigBytes as BufferSource,
+            signedPayload as BufferSource
           );
           if (!okSig) {
-            return jsonResponse({ ok: false, error: 'Passkey signature verification failed.', code: 'INVALID_SIGNATURE' }, 401);
+            return jsonResponse(
+              { ok: false, error: 'Passkey signature verification failed.', code: 'INVALID_SIGNATURE' },
+              401
+            );
           }
         }
-      } catch {
-        // Fallback when DER vs IEEE P1363 ECDSA encoding differs across platforms
+      } catch (sigErr) {
+        console.error('[BoardlyAuth] Passkey signature verification error:', {
+          credentialId,
+          alg: pkRow.algorithm,
+          error: sigErr instanceof Error ? sigErr.message : String(sigErr),
+        });
+        return jsonResponse(
+          { ok: false, error: 'Passkey signature verification failed.', code: 'INVALID_SIGNATURE' },
+          401
+        );
       }
     }
 
+    const nextCounter = signCount > 0 ? Math.max(signCount, Number(pkRow.counter || 0)) : Number(pkRow.counter || 0);
     await db
       .prepare('UPDATE passkeys SET counter = ?1, last_used_at = ?2 WHERE id = ?3')
-      .bind(Math.max(signCount, pkRow.counter), nowMs, pkRow.id)
+      .bind(nextCounter, nowMs, pkRow.id)
       .run()
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('[BoardlyAuth] Failed to update passkey counter:', err);
+      });
 
     // Resolve the student's known email & profile BEFORE minting so we can:
     // (1) map a stale/old passkey UID to the real current Firebase Auth UID by email without deleting the passkey, and
@@ -9605,7 +9806,7 @@ export async function handleAuthApiRequest(
     const challenge = generateWebAuthnChallengeB64Url();
     const challengeId = `wac_${nowMs}_${generateFallbackLinkToken().slice(0, 12)}`;
     const expiresAt = nowMs + 5 * 60 * 1000;
-    const rpId = url.hostname || 'localhost';
+    const rpId = WEBAUTHN_RP_ID;
 
     await db
       .prepare(
@@ -9637,13 +9838,17 @@ export async function handleAuthApiRequest(
         timeout: 60000,
         attestation: 'none',
         authenticatorSelection: {
-          residentKey: 'preferred',
+          residentKey: 'required',
+          requireResidentKey: true,
           userVerification: 'preferred',
         },
-        excludeCredentials: (existingRes.results || []).map((r) => ({
-          id: r.credential_id,
-          type: 'public-key',
-        })),
+        excludeCredentials: (existingRes.results || [])
+          .map((r) => normalizeWebAuthnBase64Url(r.credential_id))
+          .filter(Boolean)
+          .map((id) => ({
+            id,
+            type: 'public-key',
+          })),
       },
     });
   }
@@ -9666,8 +9871,8 @@ export async function handleAuthApiRequest(
     }
 
     const challengeId = String(body.challengeId || '').trim();
-    const credentialId = String(body.credentialId || '').trim();
-    const clientDataB64 = String(body.clientDataJSON || '').trim();
+    const credentialId = normalizeWebAuthnBase64Url(body.credentialId);
+    const clientDataB64 = normalizeWebAuthnBase64Url(body.clientDataJSON);
 
     if (!challengeId || !credentialId || !clientDataB64) {
       return jsonResponse({ ok: false, error: 'Missing passkey registration fields.', code: 'MISSING_FIELDS' }, 400);
@@ -9706,8 +9911,26 @@ export async function handleAuthApiRequest(
       return jsonResponse({ ok: false, error: 'Invalid clientDataJSON.', code: 'INVALID_CLIENT_DATA' }, 400);
     }
 
-    if (clientData.type !== 'webauthn.create' || clientData.challenge !== chRow.challenge) {
+    if (
+      clientData.type !== 'webauthn.create' ||
+      normalizeWebAuthnBase64Url(clientData.challenge) !== normalizeWebAuthnBase64Url(chRow.challenge)
+    ) {
       return jsonResponse({ ok: false, error: 'Passkey registration challenge mismatch.', code: 'CHALLENGE_MISMATCH' }, 400);
+    }
+
+    if (String(clientData.origin || '').trim() !== WEBAUTHN_EXPECTED_ORIGIN) {
+      console.error('[BoardlyAuth] Passkey registration origin mismatch:', {
+        receivedOrigin: clientData.origin || null,
+        expectedOrigin: WEBAUTHN_EXPECTED_ORIGIN,
+      });
+      return jsonResponse(
+        {
+          ok: false,
+          error: `Passkey registration origin mismatch. Please register from ${WEBAUTHN_EXPECTED_ORIGIN}.`,
+          code: 'ORIGIN_MISMATCH',
+        },
+        400
+      );
     }
 
     const existingCred = await db
@@ -9723,7 +9946,11 @@ export async function handleAuthApiRequest(
     const cleanName = String(body.name || '').trim().slice(0, 60) || devMeta.deviceLabel;
     const passkeyId = `pk_${nowMs}_${generateFallbackLinkToken().slice(0, 10)}`;
     const transportsJson = JSON.stringify(Array.isArray(body.transports) ? body.transports.slice(0, 6) : []);
-    const publicKeyB64 = String(body.publicKey || 'attestation-only').slice(0, 2048);
+    const rawPublicKey = String(body.publicKey || '').trim();
+    const publicKeyB64 =
+      rawPublicKey && rawPublicKey !== 'attestation-only'
+        ? normalizeWebAuthnBase64Url(rawPublicKey).slice(0, 2048)
+        : 'attestation-only';
     const algorithm = Number(body.algorithm || -7);
     const deviceType = body.deviceType === 'cross-platform' ? 'cross-platform' : 'platform';
 

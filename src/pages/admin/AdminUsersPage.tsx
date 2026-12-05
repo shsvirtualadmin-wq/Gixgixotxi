@@ -1003,9 +1003,10 @@ export function AdminUsersPage() {
   const [menuState, setMenuState] = useState<ActionMenuState | null>(null);
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
 
-  // Compact UI controls: mobile filter drawer & header maintenance tools popover
+  // Compact UI controls: filters bottom sheet, tools dropdown, destructive cleanup confirm modal
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [cleanupConfirmOpen, setCleanupConfirmOpen] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -1025,6 +1026,23 @@ export function AdminUsersPage() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [toolsMenuOpen]);
+
+  useEffect(() => {
+    if (!mobileFiltersOpen && !cleanupConfirmOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileFiltersOpen(false);
+        setCleanupConfirmOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileFiltersOpen, cleanupConfirmOpen]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1877,20 +1895,20 @@ export function AdminUsersPage() {
   }
 
   return (
-    <div data-admin-page="users" className="flex flex-col gap-5 w-full max-w-full min-w-0 pb-24 md:pb-6">
+    <div data-admin-page="users" className="flex flex-col gap-3.5 w-full max-w-full min-w-0 pb-24 md:pb-6">
       {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between flex-wrap gap-4">
+      <div className="flex items-start justify-between flex-wrap gap-3">
         <div className="min-w-0">
           <DotHeading as="h1" size="page">
             All Users
           </DotHeading>
-          <p className="font-heading text-[13px] text-[var(--muted)] mt-1">
-            Manage student registrations, roles, subscription plans, and account status.
+          <p className="font-heading text-[13px] text-[var(--muted)] mt-0.5">
+            Manage registrations, roles, plans, and status.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Maintenance Tools Popover */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
+          {/* Maintenance Tools Dropdown */}
           <div className="relative" ref={toolsMenuRef}>
             <button
               type="button"
@@ -1899,10 +1917,10 @@ export function AdminUsersPage() {
               aria-haspopup="menu"
               aria-expanded={toolsMenuOpen}
               onClick={() => setToolsMenuOpen((v) => !v)}
-              className="press-scale relative flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-xl bg-transparent hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] transition-colors cursor-pointer whitespace-nowrap"
+              className="press-scale relative flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-transparent hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] transition-colors cursor-pointer whitespace-nowrap"
               title="Directory maintenance tools"
             >
-              <Wrench size={13} className="text-[var(--muted)]" />
+              <Wrench size={14} className="text-[var(--muted)]" />
               <span>Tools</span>
               {(cleaningOrphans || backfillingProfiles || backfilling) && (
                 <span
@@ -1921,7 +1939,7 @@ export function AdminUsersPage() {
             {toolsMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-1.5 w-60 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-xl p-1.5 z-40"
+                className="absolute right-0 mt-1.5 w-64 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-1.5 z-50"
               >
                 <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-[0.1em] text-[var(--muted)]">
                   Directory Maintenance
@@ -1935,7 +1953,7 @@ export function AdminUsersPage() {
                     setToolsMenuOpen(false);
                     void handleBackfillNames();
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl text-left text-[12px] font-heading text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   <UserCheck size={14} className="text-[var(--muted)] shrink-0" />
                   <div className="min-w-0 flex-1">
@@ -1956,7 +1974,7 @@ export function AdminUsersPage() {
                     setToolsMenuOpen(false);
                     void handleBackfillPublicProfiles();
                   }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl text-left text-[12px] font-heading text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
+                  className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
                 >
                   <Shield size={14} className="text-[var(--muted)] shrink-0" />
                   <div className="min-w-0 flex-1">
@@ -1975,19 +1993,20 @@ export function AdminUsersPage() {
                     <button
                       type="button"
                       role="menuitem"
+                      data-testid="admin-users-cleanup-orphans-item"
                       disabled={cleaningOrphans}
                       onClick={() => {
                         setToolsMenuOpen(false);
-                        void handleCleanupOrphans();
+                        setCleanupConfirmOpen(true);
                       }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl text-left text-[12px] font-heading text-[#D71921] hover:bg-[#D71921]/10 disabled:opacity-50 transition-colors cursor-pointer"
+                      className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[#D71921] hover:bg-[#D71921]/10 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Trash2 size={14} className="shrink-0" />
                       <div className="min-w-0 flex-1">
                         <div className="font-semibold leading-tight">
                           {cleaningOrphans ? 'Cleaning orphans…' : 'Clean Up Orphans'}
                         </div>
-                        <div className="text-[11px] text-[var(--muted)] truncate">
+                        <div className="text-[11px] text-[#D71921]/75 truncate">
                           Remove profiles without auth
                         </div>
                       </div>
@@ -2003,12 +2022,11 @@ export function AdminUsersPage() {
             data-pressable
             onClick={handleExportCsv}
             disabled={filteredUsers.length === 0}
-            className="press-scale flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-xl bg-transparent hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="press-scale flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-transparent hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
             title="Export filtered users including joined date, plan & expiry to CSV"
           >
-            <Download size={13} className="text-[var(--muted)]" />
-            <span className="hidden sm:inline">Export CSV</span>
-            <span className="sm:hidden">CSV</span>
+            <Download size={14} className="text-[var(--muted)]" />
+            <span>Export CSV</span>
           </button>
 
           <button
@@ -2016,9 +2034,9 @@ export function AdminUsersPage() {
             data-pressable
             onClick={() => loadUsers({ force: true })}
             disabled={loading}
-            className="press-scale relative overflow-hidden flex items-center gap-1.5 h-10 sm:h-9 px-3.5 rounded-xl bg-[var(--card)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-semibold text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="press-scale relative overflow-hidden flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-[var(--card)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-semibold text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin text-[#D71921]' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin text-[#D71921]' : ''} />
             <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
             {loading && <ButtonLineLoader />}
           </button>
@@ -2041,7 +2059,7 @@ export function AdminUsersPage() {
           <button
             type="button"
             onClick={() => setBackfillProfilesMessage(null)}
-            className="text-[var(--muted)] hover:text-[var(--text)] text-[12px] cursor-pointer shrink-0"
+            className="text-[var(--muted)] hover:text-[var(--text)] text-[12px] cursor-pointer shrink-0 min-h-[36px] px-2"
           >
             Dismiss
           </button>
@@ -2054,7 +2072,7 @@ export function AdminUsersPage() {
           <button
             type="button"
             onClick={() => setBackfillMessage(null)}
-            className="text-[var(--muted)] hover:text-[var(--text)] text-[12px] cursor-pointer shrink-0"
+            className="text-[var(--muted)] hover:text-[var(--text)] text-[12px] cursor-pointer shrink-0 min-h-[36px] px-2"
           >
             Dismiss
           </button>
@@ -2062,14 +2080,14 @@ export function AdminUsersPage() {
       )}
 
       {/* ─── TAB NAVIGATION (All Users vs Name Requests) ────────────────────── */}
-      <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2.5">
+      <div className="flex items-center gap-2 border-b border-[var(--border)] pb-2.5 overflow-x-auto no-scrollbar">
         <button
           type="button"
           data-pressable
           onClick={() => setAdminTab('users')}
-          className={`press-scale flex items-center gap-2 px-4 py-2 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer ${
+          className={`press-scale flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             adminTab === 'users'
-              ? 'bg-[#E8353B] text-white shadow-[0_4px_14px_rgba(232,53,59,0.3)]'
+              ? 'bg-[#D71921] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
               : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-white/5'
           }`}
         >
@@ -2090,9 +2108,9 @@ export function AdminUsersPage() {
           type="button"
           data-pressable
           onClick={() => setAdminTab('nameRequests')}
-          className={`press-scale flex items-center gap-2 px-4 py-2 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer ${
+          className={`press-scale flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             adminTab === 'nameRequests'
-              ? 'bg-[#E8353B] text-white shadow-[0_4px_14px_rgba(232,53,59,0.3)]'
+              ? 'bg-[#D71921] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
               : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-white/5'
           }`}
         >
@@ -2113,19 +2131,22 @@ export function AdminUsersPage() {
         />
       ) : (
         <>
-          {/* ─── SEARCH, SORT & STRUCTURED FILTER BAR ───────────────────────── */}
-          <GlassCard variant="glass" padding="md" className="flex flex-col gap-3">
-            {/* Row 1: Search + Sort + Mobile Filters Toggle */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          {/* ─── PINNED SEARCH & COMPACT FILTER REGION (UNBOXED, MOBILE-FIRST) ─── */}
+          <div
+            data-users-sticky-search-bar
+            className="sticky top-0 z-20 -mx-1 px-1 py-2 bg-[var(--bg)]/95 backdrop-blur-md space-y-2"
+          >
+            {/* Primary row: Full-width Search + Filters trigger button with active count badge */}
+            <div className="flex items-center gap-2">
               <div
                 data-users-search-wrap
-                className="flex-1 flex items-center gap-2 px-3.5 h-11 sm:h-10 rounded-xl bg-[var(--card-2)]/75 border border-[var(--border)] focus-within:border-[#D71921]/60 transition-colors min-w-0"
+                className="flex-1 flex items-center gap-2 px-3.5 min-h-[44px] rounded-xl bg-[var(--card)] border border-[var(--border)] focus-within:border-[#D71921]/70 transition-colors min-w-0"
               >
                 <Search size={15} className="text-[var(--muted)] shrink-0" />
                 <input
                   type="text"
                   aria-label="Search users"
-                  placeholder="Search name, email, @handle, #ID, or track..."
+                  placeholder="Search name, email, @handle, #ID..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   onKeyDown={(e) => {
@@ -2140,9 +2161,9 @@ export function AdminUsersPage() {
                     type="button"
                     aria-label="Clear search"
                     onClick={() => setSearch('')}
-                    className="p-1 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
+                    className="inline-flex items-center justify-center w-8 h-8 -mr-1 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer shrink-0"
                   >
-                    <X size={13} />
+                    <X size={14} />
                   </button>
                 )}
                 {hasMore && search.trim().length >= 2 && (
@@ -2150,365 +2171,231 @@ export function AdminUsersPage() {
                     type="button"
                     onClick={() => void handleServerSearch()}
                     disabled={searchingServer}
-                    className="press-scale text-[11px] font-mono font-semibold px-2.5 py-1 rounded-lg bg-[#D71921]/15 text-[#D71921] border border-[#D71921]/35 hover:bg-[#D71921]/25 whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
+                    className="press-scale text-[11px] font-mono font-semibold px-2.5 py-1.5 rounded-lg bg-[#D71921]/15 text-[#D71921] border border-[#D71921]/35 hover:bg-[#D71921]/25 whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
                   >
                     {searchingServer ? 'Searching…' : 'Search all'}
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                {/* Sort dropdown */}
-                <div
-                  data-users-sort-wrap
-                  className="relative flex-1 sm:flex-initial flex items-center gap-2 h-11 sm:h-10 pl-3 pr-8 rounded-xl bg-[var(--card-2)]/75 border border-[var(--border)] hover:border-[var(--text)]/25 transition-colors shrink-0"
-                >
-                  <ArrowUpDown size={13} className="text-[#D71921] shrink-0" />
-                  <label
-                    htmlFor="admin-users-sort"
-                    className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted)] whitespace-nowrap"
-                  >
-                    Sort
-                  </label>
-                  <select
-                    id="admin-users-sort"
-                    data-testid="admin-users-sort-select"
-                    value={sortBy}
-                    onChange={(e) => handleSortChange(e.target.value as AdminUserSortKey)}
-                    className="appearance-none bg-transparent text-[12px] font-heading font-semibold text-[var(--text)] focus:outline-none cursor-pointer w-full sm:w-auto"
-                  >
-                    {SORT_OPTIONS.map((opt) => (
-                      <option
-                        key={opt.value}
-                        value={opt.value}
-                        className="bg-[var(--card)] text-[var(--text)]"
-                      >
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 text-[var(--muted)]"
-                  />
-                </div>
-
-                {/* Mobile Filters drawer toggle (< md) */}
-                <button
-                  type="button"
-                  data-pressable
-                  data-testid="users-mobile-filters-toggle"
-                  aria-expanded={mobileFiltersOpen}
-                  onClick={() => setMobileFiltersOpen((v) => !v)}
-                  className={`md:hidden press-scale inline-flex items-center justify-center gap-1.5 h-11 px-3.5 rounded-xl border text-[12px] font-heading font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    mobileFiltersOpen || activeFilterCount > 0
-                      ? 'border-[#D71921]/60 bg-[#D71921]/10 text-[var(--text)]'
-                      : 'border-[var(--border)] bg-[var(--card-2)]/75 text-[var(--text)]'
-                  }`}
-                >
-                  <SlidersHorizontal size={13} className={activeFilterCount > 0 ? 'text-[#D71921]' : 'text-[var(--muted)]'} />
-                  <span>Filters</span>
-                  {activeFilterCount > 0 && (
-                    <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#D71921] text-white font-mono text-[10px] font-bold tabular-nums">
-                      {activeFilterCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Row 2: Clean 5-Column Filter Selectors (collapsible on mobile, always visible on md+) */}
-            <div
-              data-users-filter-panel
-              className={`${
-                mobileFiltersOpen ? 'grid' : 'hidden md:grid'
-              } grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-0.5`}
-            >
-              {/* Role */}
-              <div data-users-filter-select-wrap="role" className="flex flex-col gap-1 min-w-0">
-                <label
-                  htmlFor="admin-users-filter-role"
-                  className="text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] px-0.5"
-                >
-                  Role
-                </label>
-                <div
-                  className={`relative flex items-center h-10 md:h-9 rounded-xl border transition-colors ${
-                    roleFilter !== 'all'
-                      ? 'border-[#D71921]/60 bg-[#D71921]/[0.07]'
-                      : 'border-[var(--border)] bg-[var(--card-2)]/55 hover:border-[var(--text)]/25'
-                  }`}
-                >
-                  <select
-                    id="admin-users-filter-role"
-                    data-testid="admin-users-filter-role"
-                    value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value)}
-                    className="appearance-none w-full h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="all" className="bg-[var(--card)] text-[var(--text)]">
-                      All roles
-                    </option>
-                    <option value="student" className="bg-[var(--card)] text-[var(--text)]">
-                      Students
-                    </option>
-                    <option value="admin" className="bg-[var(--card)] text-[var(--text)]">
-                      Admins
-                    </option>
-                    <option value="captain" className="bg-[var(--card)] text-[var(--text)]">
-                      Captains
-                    </option>
-                    <option value="crew" className="bg-[var(--card)] text-[var(--text)]">
-                      Crew
-                    </option>
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 text-[var(--muted)]"
-                  />
-                </div>
-              </div>
-
-              {/* Account Type */}
-              <div data-users-filter-select-wrap="account" className="flex flex-col gap-1 min-w-0">
-                <label
-                  htmlFor="admin-users-filter-account"
-                  className="text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] px-0.5"
-                >
-                  Account
-                </label>
-                <div
-                  className={`relative flex items-center h-10 md:h-9 rounded-xl border transition-colors ${
-                    accountTypeFilter !== 'all'
-                      ? 'border-[#D71921]/60 bg-[#D71921]/[0.07]'
-                      : 'border-[var(--border)] bg-[var(--card-2)]/55 hover:border-[var(--text)]/25'
-                  }`}
-                >
-                  <select
-                    id="admin-users-filter-account"
-                    data-testid="admin-users-filter-account"
-                    value={accountTypeFilter}
-                    onChange={(e) =>
-                      setAccountTypeFilter(
-                        e.target.value as 'all' | 'guest' | 'registered' | 'pro' | 'plus'
-                      )
-                    }
-                    className="appearance-none w-full h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="all" className="bg-[var(--card)] text-[var(--text)]">
-                      All accounts
-                    </option>
-                    <option value="registered" className="bg-[var(--card)] text-[var(--text)]">
-                      Registered
-                    </option>
-                    <option value="guest" className="bg-[var(--card)] text-[var(--text)]">
-                      Guest
-                    </option>
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 text-[var(--muted)]"
-                  />
-                </div>
-              </div>
-
-              {/* Plan */}
-              <div data-users-filter-select-wrap="plan" className="flex flex-col gap-1 min-w-0">
-                <label
-                  htmlFor="admin-users-filter-plan"
-                  className="text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] px-0.5"
-                >
-                  Plan
-                </label>
-                <div
-                  className={`relative flex items-center h-10 md:h-9 rounded-xl border transition-colors ${
-                    planFilter !== 'all'
-                      ? 'border-[#D71921]/60 bg-[#D71921]/[0.07]'
-                      : 'border-[var(--border)] bg-[var(--card-2)]/55 hover:border-[var(--text)]/25'
-                  }`}
-                >
-                  <select
-                    id="admin-users-filter-plan"
-                    data-testid="admin-users-filter-plan"
-                    value={planFilter}
-                    onChange={(e) => setPlanFilter(e.target.value)}
-                    className="appearance-none w-full h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="all" className="bg-[var(--card)] text-[var(--text)]">
-                      All plans
-                    </option>
-                    <option value="free" className="bg-[var(--card)] text-[var(--text)]">
-                      Free
-                    </option>
-                    <option value="pro" className="bg-[var(--card)] text-[var(--text)]">
-                      Pro
-                    </option>
-                    <option value="plus" className="bg-[var(--card)] text-[var(--text)]">
-                      Plus
-                    </option>
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 text-[var(--muted)]"
-                  />
-                </div>
-              </div>
-
-              {/* Status */}
-              <div data-users-filter-select-wrap="status" className="flex flex-col gap-1 min-w-0">
-                <label
-                  htmlFor="admin-users-filter-status"
-                  className="text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] px-0.5"
-                >
-                  Status
-                </label>
-                <div
-                  className={`relative flex items-center h-10 md:h-9 rounded-xl border transition-colors ${
-                    statusFilter !== 'all'
-                      ? 'border-[#D71921]/60 bg-[#D71921]/[0.07]'
-                      : 'border-[var(--border)] bg-[var(--card-2)]/55 hover:border-[var(--text)]/25'
-                  }`}
-                >
-                  <select
-                    id="admin-users-filter-status"
-                    data-testid="admin-users-filter-status"
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="appearance-none w-full h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="all" className="bg-[var(--card)] text-[var(--text)]">
-                      All statuses
-                    </option>
-                    <option value="active" className="bg-[var(--card)] text-[var(--text)]">
-                      Active
-                    </option>
-                    <option value="suspended" className="bg-[var(--card)] text-[var(--text)]">
-                      Suspended
-                    </option>
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 text-[var(--muted)]"
-                  />
-                </div>
-              </div>
-
-              {/* 2FA */}
-              <div
-                data-users-filter-select-wrap="2fa"
-                className="flex flex-col gap-1 min-w-0 col-span-2 sm:col-span-1"
-              >
-                <label
-                  htmlFor="admin-users-filter-2fa"
-                  className="text-[10px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] px-0.5"
-                >
-                  2FA Security
-                </label>
-                <div
-                  className={`relative flex items-center h-10 md:h-9 rounded-xl border transition-colors ${
-                    twoFactorFilter !== 'all'
-                      ? 'border-[#D71921]/60 bg-[#D71921]/[0.07]'
-                      : 'border-[var(--border)] bg-[var(--card-2)]/55 hover:border-[var(--text)]/25'
-                  }`}
-                >
-                  <select
-                    id="admin-users-filter-2fa"
-                    data-testid="admin-users-filter-2fa"
-                    value={twoFactorFilter}
-                    onChange={(e) => setTwoFactorFilter(e.target.value as TwoFactorFilterValue)}
-                    className="appearance-none w-full h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer truncate"
-                  >
-                    <option value="all" className="bg-[var(--card)] text-[var(--text)]">
-                      All 2FA
-                    </option>
-                    <option value="Off" className="bg-[var(--card)] text-[var(--text)]">
-                      Off
-                    </option>
-                    <option value="Authenticator" className="bg-[var(--card)] text-[var(--text)]">
-                      Authenticator
-                    </option>
-                    <option value="Email code" className="bg-[var(--card)] text-[var(--text)]">
-                      Email code
-                    </option>
-                    <option value="Both" className="bg-[var(--card)] text-[var(--text)]">
-                      Both
-                    </option>
-                    <option
-                      value="Recovery pending"
-                      className="bg-[var(--card)] text-[var(--text)]"
-                    >
-                      Recovery pending
-                    </option>
-                  </select>
-                  <ChevronDown
-                    size={13}
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 text-[var(--muted)]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Row 3: Live Count, Active Removable Filter Chips & Reset */}
-            <div className="flex items-center justify-between flex-wrap gap-2.5 pt-2.5 border-t border-[var(--border)]/70">
-              <div className="flex items-center gap-2 flex-wrap min-w-0">
-                <span
-                  data-testid="users-result-count"
-                  className="font-mono text-[12px] text-[var(--text)] font-medium tabular-nums"
-                >
-                  {resultSummaryText}
-                </span>
-                {loading && !isInitialLoading && (
-                  <span className="text-[11px] font-mono text-[#D71921] animate-pulse">
-                    Updating…
-                  </span>
-                )}
-
-                {activeFilterChips.length > 0 && (
-                  <div className="flex items-center gap-1.5 flex-wrap pl-1">
-                    {activeFilterChips.map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        onClick={chip.onClear}
-                        className="inline-flex items-center gap-1.5 h-6 px-2 rounded-lg bg-[#D71921]/12 border border-[#D71921]/30 text-[11px] font-heading text-[var(--text)] hover:bg-[#D71921]/20 transition-colors cursor-pointer whitespace-nowrap"
-                        title={`Clear ${chip.label} filter`}
-                      >
-                        <span className="text-[var(--muted)]">{chip.label}:</span>
-                        <span className="font-semibold">{chip.value}</span>
-                        <X size={11} className="text-[#D71921]" />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <button
                 type="button"
                 data-pressable
-                data-testid="users-reset-filters-btn"
-                disabled={!hasAnyModifier}
-                onClick={handleResetFilters}
-                className={
-                  glassEnabled
-                    ? 'ag-ios-btn ag-ios-btn--pill !min-h-[36px] !px-3 text-[12px]'
-                    : `press-scale inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-xl text-[12px] font-heading font-medium border transition-all whitespace-nowrap shrink-0 ${
-                        hasAnyModifier
-                          ? 'border-[#D71921]/45 bg-[#D71921]/10 text-[var(--text)] hover:bg-[#D71921]/20 cursor-pointer'
-                          : 'border-[var(--border)] text-[var(--text-faint)] opacity-50 cursor-not-allowed'
-                      }`
-                }
+                data-testid="users-mobile-filters-toggle"
+                aria-expanded={mobileFiltersOpen}
+                aria-haspopup="dialog"
+                onClick={() => setMobileFiltersOpen(true)}
+                className={`press-scale inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border text-[12px] font-heading font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  activeFilterCount > 0 || sortBy !== 'newest'
+                    ? 'border-[#D71921]/65 bg-[#D71921]/10 text-[var(--text)]'
+                    : 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                }`}
               >
-                <RotateCcw size={12} />
-                <span>Reset</span>
+                <SlidersHorizontal
+                  size={14}
+                  className={
+                    activeFilterCount > 0 || sortBy !== 'newest'
+                      ? 'text-[#D71921]'
+                      : 'text-[var(--muted)]'
+                  }
+                />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <span
+                    data-testid="users-active-filter-count"
+                    className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#D71921] text-white font-mono text-[10px] font-bold tabular-nums"
+                  >
+                    {activeFilterCount}
+                  </span>
+                )}
               </button>
             </div>
-          </GlassCard>
+
+            {/* Desktop inline compact filters (visible on md+, hidden on mobile so mobile stays ultra-clean) */}
+            <div
+              data-users-filter-panel
+              className="hidden md:flex items-center flex-wrap gap-2"
+            >
+              {/* Role */}
+              <div className="relative inline-flex items-center h-9 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors">
+                <select
+                  id="admin-users-filter-role"
+                  aria-label="Filter by role"
+                  data-testid="admin-users-filter-role"
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  className="appearance-none h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer"
+                >
+                  <option value="all" className="bg-[var(--card)] text-[var(--text)]">Role: All</option>
+                  <option value="student" className="bg-[var(--card)] text-[var(--text)]">Role: Students</option>
+                  <option value="admin" className="bg-[var(--card)] text-[var(--text)]">Role: Admins</option>
+                  <option value="captain" className="bg-[var(--card)] text-[var(--text)]">Role: Captains</option>
+                  <option value="crew" className="bg-[var(--card)] text-[var(--text)]">Role: Crew</option>
+                </select>
+                <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
+              </div>
+
+              {/* Account */}
+              <div className="relative inline-flex items-center h-9 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors">
+                <select
+                  id="admin-users-filter-account"
+                  aria-label="Filter by account type"
+                  data-testid="admin-users-filter-account"
+                  value={accountTypeFilter}
+                  onChange={(e) =>
+                    setAccountTypeFilter(
+                      e.target.value as 'all' | 'guest' | 'registered' | 'pro' | 'plus'
+                    )
+                  }
+                  className="appearance-none h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer"
+                >
+                  <option value="all" className="bg-[var(--card)] text-[var(--text)]">Account: All</option>
+                  <option value="registered" className="bg-[var(--card)] text-[var(--text)]">Account: Registered</option>
+                  <option value="guest" className="bg-[var(--card)] text-[var(--text)]">Account: Guest</option>
+                </select>
+                <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
+              </div>
+
+              {/* Plan */}
+              <div className="relative inline-flex items-center h-9 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors">
+                <select
+                  id="admin-users-filter-plan"
+                  aria-label="Filter by plan"
+                  data-testid="admin-users-filter-plan"
+                  value={planFilter}
+                  onChange={(e) => setPlanFilter(e.target.value)}
+                  className="appearance-none h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer"
+                >
+                  <option value="all" className="bg-[var(--card)] text-[var(--text)]">Plan: All</option>
+                  <option value="free" className="bg-[var(--card)] text-[var(--text)]">Plan: Free</option>
+                  <option value="pro" className="bg-[var(--card)] text-[var(--text)]">Plan: Pro</option>
+                  <option value="plus" className="bg-[var(--card)] text-[var(--text)]">Plan: Plus</option>
+                </select>
+                <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
+              </div>
+
+              {/* Status */}
+              <div className="relative inline-flex items-center h-9 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors">
+                <select
+                  id="admin-users-filter-status"
+                  aria-label="Filter by status"
+                  data-testid="admin-users-filter-status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="appearance-none h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer"
+                >
+                  <option value="all" className="bg-[var(--card)] text-[var(--text)]">Status: All</option>
+                  <option value="active" className="bg-[var(--card)] text-[var(--text)]">Status: Active</option>
+                  <option value="suspended" className="bg-[var(--card)] text-[var(--text)]">Status: Suspended</option>
+                </select>
+                <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
+              </div>
+
+              {/* 2FA */}
+              <div className="relative inline-flex items-center h-9 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors">
+                <select
+                  id="admin-users-filter-2fa"
+                  aria-label="Filter by 2FA"
+                  data-testid="admin-users-filter-2fa"
+                  value={twoFactorFilter}
+                  onChange={(e) => setTwoFactorFilter(e.target.value as TwoFactorFilterValue)}
+                  className="appearance-none h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer"
+                >
+                  <option value="all" className="bg-[var(--card)] text-[var(--text)]">2FA: All</option>
+                  <option value="Off" className="bg-[var(--card)] text-[var(--text)]">2FA: Off</option>
+                  <option value="Authenticator" className="bg-[var(--card)] text-[var(--text)]">2FA: Authenticator</option>
+                  <option value="Email code" className="bg-[var(--card)] text-[var(--text)]">2FA: Email code</option>
+                  <option value="Both" className="bg-[var(--card)] text-[var(--text)]">2FA: Both</option>
+                  <option value="Recovery pending" className="bg-[var(--card)] text-[var(--text)]">2FA: Recovery pending</option>
+                </select>
+                <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
+              </div>
+
+              {/* Sort */}
+              <div
+                data-users-sort-wrap
+                className="relative inline-flex items-center gap-1.5 h-9 pl-2.5 pr-7 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--text)]/25 transition-colors"
+              >
+                <ArrowUpDown size={12} className="text-[#D71921] shrink-0" />
+                <select
+                  id="admin-users-sort"
+                  aria-label="Sort users"
+                  data-testid="admin-users-sort-select"
+                  value={sortBy}
+                  onChange={(e) => handleSortChange(e.target.value as AdminUserSortKey)}
+                  className="appearance-none h-full bg-transparent text-[12px] font-heading font-semibold text-[var(--text)] focus:outline-none cursor-pointer"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <option
+                      key={opt.value}
+                      value={opt.value}
+                      className="bg-[var(--card)] text-[var(--text)]"
+                    >
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
+              </div>
+            </div>
+
+            {/* Active Filter Chips Row: single horizontally scrollable row, hidden when no filters active */}
+            {(activeFilterChips.length > 0 || sortBy !== 'newest') && (
+              <div
+                data-testid="users-active-filter-chips"
+                className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
+              >
+                {activeFilterChips.map((chip) => (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={chip.onClear}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[#D71921]/12 border border-[#D71921]/35 text-[12px] font-heading font-semibold text-[var(--text)] hover:bg-[#D71921]/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    title={`Remove ${chip.value} filter`}
+                  >
+                    <span>{chip.key === '2fa' ? `2FA: ${chip.value}` : chip.value}</span>
+                    <X size={12} className="text-[#D71921] shrink-0" />
+                  </button>
+                ))}
+                {sortBy !== 'newest' && (
+                  <button
+                    type="button"
+                    onClick={() => handleSortChange('newest')}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-full bg-[var(--card)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    title="Reset sort order"
+                  >
+                    <span>
+                      {SORT_OPTIONS.find((o) => o.value === sortBy)?.label || sortBy}
+                    </span>
+                    <X size={12} className="text-[var(--muted)] shrink-0" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="users-reset-filters-btn"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center min-h-[36px] px-2.5 text-[12px] font-heading font-semibold text-[#D71921] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  Clear all
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* ─── SMALL UNBOXED RESULT-COUNT LINE ──────────────────────────────── */}
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span
+              data-testid="users-result-count"
+              className="font-mono text-[12px] text-[var(--muted)] font-medium tabular-nums"
+            >
+              {resultSummaryText}
+            </span>
+            {loading && !isInitialLoading && (
+              <span className="text-[11px] font-mono text-[#D71921] animate-pulse">
+                Updating…
+              </span>
+            )}
+          </div>
 
           {/* ─── BULK ACTIONS BAR (appears when checkboxes selected) ────────── */}
           {selectedUids.size > 0 && isSuperAdmin && (
@@ -2898,6 +2785,319 @@ export function AdminUsersPage() {
           )}
         </>
       )}
+
+      {/* ─── FILTERS & SORT BOTTOM SHEET (MOBILE-FIRST, CHIP-BASED) ─────────── */}
+      {mobileFiltersOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filter and sort users"
+            data-testid="users-filters-bottom-sheet"
+            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-black/60 backdrop-blur-[2px]"
+            onClick={() => setMobileFiltersOpen(false)}
+          >
+            <div
+              className="w-full max-w-lg max-h-[85dvh] flex flex-col rounded-t-[24px] md:rounded-[24px] bg-[var(--card)] border-t md:border border-[var(--border)] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Drag handle + Header */}
+              <div className="shrink-0 px-5 pt-3 pb-3 border-b border-[var(--border)]">
+                <div className="w-10 h-1 rounded-full bg-[var(--border)] mx-auto mb-3 md:hidden" />
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-heading text-[16px] font-bold text-[var(--text)]">
+                      Filters &amp; Sort
+                    </h2>
+                    <p className="font-mono text-[11px] text-[var(--muted)] mt-0.5 tabular-nums">
+                      {filteredUsers.length.toLocaleString()} matching {pluralize(filteredUsers.length, 'user')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close filters"
+                    onClick={() => setMobileFiltersOpen(false)}
+                    className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 rounded-full text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] cursor-pointer transition-colors"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable chip sections: Role, Account, Plan, Status, 2FA, Sort */}
+              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+                {/* 1. Role */}
+                <section className="space-y-2">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                    Role
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { value: 'all', label: 'All' },
+                      { value: 'student', label: 'Students' },
+                      { value: 'admin', label: 'Admins' },
+                      { value: 'captain', label: 'Captains' },
+                      { value: 'crew', label: 'Crew' },
+                    ].map((opt) => {
+                      const active = roleFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setRoleFilter(opt.value)}
+                          className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 2. Account */}
+                <section className="space-y-2">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                    Account
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { value: 'all', label: 'All' },
+                      { value: 'registered', label: 'Registered' },
+                      { value: 'guest', label: 'Guest' },
+                    ].map((opt) => {
+                      const active = accountTypeFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() =>
+                            setAccountTypeFilter(opt.value as 'all' | 'guest' | 'registered')
+                          }
+                          className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 3. Plan */}
+                <section className="space-y-2">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                    Plan
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { value: 'all', label: 'All' },
+                      { value: 'free', label: 'Free' },
+                      { value: 'pro', label: 'Pro' },
+                      { value: 'plus', label: 'Plus' },
+                    ].map((opt) => {
+                      const active = planFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setPlanFilter(opt.value)}
+                          className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 4. Status */}
+                <section className="space-y-2">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                    Status
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      { value: 'all', label: 'All' },
+                      { value: 'active', label: 'Active' },
+                      { value: 'suspended', label: 'Suspended' },
+                    ].map((opt) => {
+                      const active = statusFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setStatusFilter(opt.value)}
+                          className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 5. 2FA */}
+                <section className="space-y-2">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                    2FA
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        { value: 'all', label: 'All' },
+                        { value: 'Off', label: 'Off' },
+                        { value: 'Authenticator', label: 'Authenticator' },
+                        { value: 'Email code', label: 'Email code' },
+                        { value: 'Both', label: 'Both' },
+                        { value: 'Recovery pending', label: 'Recovery pending' },
+                      ] as Array<{ value: TwoFactorFilterValue; label: string }>
+                    ).map((opt) => {
+                      const active = twoFactorFilter === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setTwoFactorFilter(opt.value)}
+                          className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 6. Sort */}
+                <section className="space-y-2 pb-1">
+                  <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--muted)] font-semibold">
+                    Sort
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {SORT_OPTIONS.map((opt) => {
+                      const active = sortBy === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => handleSortChange(opt.value)}
+                          className={`min-h-[40px] px-3.5 rounded-full text-[12px] font-heading font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#D71921] border-[#D71921] text-white'
+                              : 'bg-[var(--card-2)]/70 border-[var(--border)] text-[var(--text)] hover:border-[var(--text)]/30'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+
+              {/* Sticky Footer: Reset + Show results (N) */}
+              <div className="shrink-0 px-5 py-3.5 border-t border-[var(--border)] bg-[var(--card)] flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={!hasAnyModifier}
+                  onClick={handleResetFilters}
+                  className="press-scale inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-[13px] font-heading font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer transition-colors"
+                >
+                  <RotateCcw size={13} />
+                  <span>Reset</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="users-sheet-show-results-btn"
+                  onClick={() => setMobileFiltersOpen(false)}
+                  className="press-scale flex-1 min-h-[44px] px-4 rounded-xl bg-[#D71921] hover:bg-[#b8141b] text-white text-[13px] font-heading font-bold shadow-lg shadow-[#D71921]/25 cursor-pointer transition-colors"
+                >
+                  Show results ({filteredUsers.length.toLocaleString()})
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* ─── DESTRUCTIVE CONFIRMATION MODAL FOR CLEAN UP ORPHANS ────────────── */}
+      {cleanupConfirmOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="cleanup-orphans-title"
+            data-testid="cleanup-orphans-confirm-dialog"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px]"
+            onClick={() => !cleaningOrphans && setCleanupConfirmOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-[var(--card)] border border-[#D71921]/40 shadow-2xl p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#D71921]/12 border border-[#D71921]/30 flex items-center justify-center text-[#D71921] shrink-0">
+                  <Trash2 size={18} />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="cleanup-orphans-title"
+                    className="font-heading text-[15px] font-bold text-[var(--text)]"
+                  >
+                    Clean Up Orphan Profiles?
+                  </h3>
+                  <p className="font-heading text-[13px] text-[var(--muted)] mt-1 leading-relaxed">
+                    This will scan user directory records and permanently remove orphan profiles that no longer have an active auth account. This action cannot be undone.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={cleaningOrphans}
+                  onClick={() => setCleanupConfirmOpen(false)}
+                  className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-[13px] font-heading font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  data-testid="confirm-cleanup-orphans-btn"
+                  disabled={cleaningOrphans}
+                  onClick={() => {
+                    setCleanupConfirmOpen(false);
+                    void handleCleanupOrphans();
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#D71921] hover:bg-[#b8141b] text-white text-[13px] font-heading font-bold shadow-lg shadow-[#D71921]/25 disabled:opacity-50 cursor-pointer"
+                >
+                  {cleaningOrphans ? 'Cleaning…' : 'Clean Up Orphans'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* ─── PORTALED ACTIONS DROPDOWN MENU (⋯) ─────────────────────────────── */}
       <UserActionsMenu

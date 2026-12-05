@@ -144,8 +144,16 @@ export async function handleCaptainGrantsRequest(
     }
 
     const url = new URL(request.url);
-    const requestedUid = (url.searchParams.get('captainUid') || currentUser.uid).trim();
+    const explicitUid = (url.searchParams.get('captainUid') || '').trim();
     const isAdmin = Boolean(currentUser.admin || currentUser.superAdmin);
+    if (isAdmin && !explicitUid) {
+      return jsonResponse(
+        { ok: false, error: 'captainUid query parameter is required for admin lookups.' },
+        400,
+        request
+      );
+    }
+    const requestedUid = explicitUid || currentUser.uid;
     if (requestedUid !== currentUser.uid && !isAdmin) {
       return jsonResponse(
         { ok: false, error: 'You can only view your own Nakama Captain grant history.' },
@@ -241,9 +249,60 @@ export async function handleCaptainGrantsRequest(
       .trim()
       .slice(0, 200);
 
+    const ADMIN_EMAIL_SET = new Set(['shsvirtualadmin@gmail.com', 'support@boardly.cfd']);
+    const ADMIN_ROLE_SET = new Set(['admin', 'superadmin', 'super_admin']);
+    const CAPTAIN_ROLE_SET = new Set(['captain', 'nakama_captain', 'ambassador']);
+
     if (!captainUid) {
       return jsonResponse({ ok: false, error: 'captainUid is required.' }, 400, request);
     }
+    // Never allow crediting a captain allotment to the logged-in admin or an admin email
+    if (
+      captainUid === caller.uid ||
+      (captainEmail && ADMIN_EMAIL_SET.has(captainEmail)) ||
+      (caller.email && captainEmail && captainEmail === caller.email.toLowerCase())
+    ) {
+      console.error('[captain-grants] Blocked misdirected captain grant targeting admin:', {
+        callerUid: caller.uid,
+        captainUid,
+        captainEmail,
+      });
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'ADMIN_CANNOT_RECEIVE_CAPTAIN_GRANT',
+          error: 'Captain allotments cannot be credited to an admin account.',
+        },
+        403,
+        request
+      );
+    }
+
+    // If a role row exists in D1 for this user, confirm they hold the captain role and are not an admin
+    const roleRow = await db
+      .prepare('SELECT role FROM user_roles WHERE uid = ?1 LIMIT 1')
+      .bind(captainUid)
+      .first<{ role?: string }>()
+      .catch(() => null);
+    if (roleRow?.role) {
+      const normalizedDbRole = String(roleRow.role).trim().toLowerCase();
+      if (ADMIN_ROLE_SET.has(normalizedDbRole) || !CAPTAIN_ROLE_SET.has(normalizedDbRole)) {
+        console.error('[captain-grants] Blocked captain grant for non-captain role:', {
+          captainUid,
+          role: normalizedDbRole,
+        });
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'RECIPIENT_NOT_CAPTAIN',
+            error: `Recipient does not hold the Nakama Captain role (found role: "${normalizedDbRole}").`,
+          },
+          403,
+          request
+        );
+      }
+    }
+
     if (amount <= 0 || amount > CAPTAIN_MONTHLY_KOBAN_CAP) {
       return jsonResponse(
         {
