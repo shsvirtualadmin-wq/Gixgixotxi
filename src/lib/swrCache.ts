@@ -22,8 +22,11 @@ export interface SwrEntry<T> {
 const MEMORY_CACHE = new Map<string, SwrEntry<any>>();
 const IN_FLIGHT = new Map<string, Promise<any>>();
 const LS_PREFIX = 'boardly_swr_v2:';
-const LAST_KNOWN_USER_KEY = 'boardly_last_known_user_v1';
-const LAST_KNOWN_WALLET_KEY = 'boardly_last_known_wallet_v1';
+const LAST_KNOWN_USER_KEY_LEGACY = 'boardly_last_known_user_v1';
+const LAST_KNOWN_WALLET_KEY_LEGACY = 'boardly_last_known_wallet_v1';
+const LAST_KNOWN_UID_KEY = 'boardly_last_known_uid_v2';
+const getUserSnapshotKey = (uid: string) => `boardly_last_known_user_v2_${uid}`;
+const getWalletSnapshotKey = (uid: string) => `boardly_last_known_wallet_v2_${uid}`;
 
 export interface OptimisticUserSnapshot {
   uid: string;
@@ -33,7 +36,7 @@ export interface OptimisticUserSnapshot {
   shortId?: string;
   role: 'student' | 'teacher' | 'admin' | 'superadmin' | 'crew' | 'captain' | 'ambassador';
   customRole?: string | null;
-  plan: 'free' | 'pro' | 'premium';
+  plan: 'free' | 'pro' | 'plus' | 'premium';
   isGuest?: boolean;
   avatar?: string | null;
   frame?: string | null;
@@ -147,21 +150,32 @@ export function dedupeInFlight<T>(key: string, factory: () => Promise<T>): Promi
 }
 
 /**
- * Optimistic user snapshot helpers so the shell & header render immediately on cold start
- * without blocking on Firebase Auth initialization.
+ * Optimistic user snapshot helpers keyed strictly by user ID so accounts never leak
+ * stale plan or identity metadata across logins or plan changes.
  */
-export function readOptimisticUserSnapshot(): OptimisticUserSnapshot | null {
+export function readOptimisticUserSnapshot(expectedUid?: string | null): OptimisticUserSnapshot | null {
   if (typeof window === 'undefined') return null;
   try {
     const isAuthFlag = window.localStorage.getItem('boardly_user_authenticated') === 'true';
     const hasGuestToken = Boolean(window.localStorage.getItem('boardly_guest_session_token'));
-    const raw = window.localStorage.getItem(LAST_KNOWN_USER_KEY);
+    if (!isAuthFlag && !hasGuestToken) return null;
+
+    // Remove legacy unkeyed snapshot so it can never serve stale pre-upgrade plans
+    try {
+      window.localStorage.removeItem(LAST_KNOWN_USER_KEY_LEGACY);
+    } catch {
+      // Ignore
+    }
+
+    const targetUid = expectedUid || window.localStorage.getItem(LAST_KNOWN_UID_KEY);
+    if (!targetUid) return null;
+    const raw = window.localStorage.getItem(getUserSnapshotKey(targetUid));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as OptimisticUserSnapshot;
-    if (!parsed || !parsed.uid) return null;
-    if (!isAuthFlag && !hasGuestToken) return null;
+    if (!parsed || !parsed.uid || parsed.uid !== targetUid) return null;
     // Expire optimistic snapshot after 14 days of inactivity
     if (Date.now() - (parsed.updatedAt || 0) > 14 * 24 * 60 * 60 * 1000) {
+      window.localStorage.removeItem(getUserSnapshotKey(targetUid));
       return null;
     }
     // SECURITY: Never restore admin or superadmin from localStorage. Roles come ONLY from verified ID token claims.
@@ -178,10 +192,15 @@ export function readOptimisticUserSnapshot(): OptimisticUserSnapshot | null {
       parsed.displayName.trim() !== 'Student'
         ? parsed.displayName.trim()
         : null;
+    const safePlan: OptimisticUserSnapshot['plan'] =
+      parsed.plan === 'plus' || parsed.plan === 'pro' || parsed.plan === 'free'
+        ? parsed.plan
+        : 'free';
     return {
       ...parsed,
       displayName: cleanDisplay,
       role: safeRole,
+      plan: safePlan,
     };
   } catch {
     return null;
@@ -204,41 +223,137 @@ export function writeOptimisticUserSnapshot(snapshot: Omit<OptimisticUserSnapsho
       snapshot.displayName.trim() !== 'Student'
         ? snapshot.displayName.trim()
         : null;
+    const safePlan: OptimisticUserSnapshot['plan'] =
+      snapshot.plan === 'plus' || snapshot.plan === 'pro' || snapshot.plan === 'free'
+        ? snapshot.plan
+        : snapshot.plan === 'premium'
+        ? 'pro'
+        : 'free';
     const record: OptimisticUserSnapshot = {
       ...snapshot,
       displayName: cleanDisplay,
       role: safeRole,
+      plan: safePlan,
       updatedAt: Date.now(),
     };
-    window.localStorage.setItem(LAST_KNOWN_USER_KEY, JSON.stringify(record));
+    window.localStorage.removeItem(LAST_KNOWN_USER_KEY_LEGACY);
+    window.localStorage.setItem(LAST_KNOWN_UID_KEY, snapshot.uid);
+    window.localStorage.setItem(getUserSnapshotKey(snapshot.uid), JSON.stringify(record));
     window.localStorage.setItem('boardly_user_authenticated', 'true');
   } catch {
     // Ignore storage errors
   }
 }
 
-export function clearOptimisticUserSnapshot(): void {
+export function clearOptimisticUserSnapshot(uid?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(LAST_KNOWN_USER_KEY);
-    window.localStorage.removeItem(LAST_KNOWN_WALLET_KEY);
+    window.localStorage.removeItem(LAST_KNOWN_USER_KEY_LEGACY);
+    window.localStorage.removeItem(LAST_KNOWN_WALLET_KEY_LEGACY);
+    const activeUid = uid || window.localStorage.getItem(LAST_KNOWN_UID_KEY);
+    if (activeUid) {
+      window.localStorage.removeItem(getUserSnapshotKey(activeUid));
+      window.localStorage.removeItem(getWalletSnapshotKey(activeUid));
+    }
+    if (!uid) {
+      window.localStorage.removeItem(LAST_KNOWN_UID_KEY);
+      for (let i = window.localStorage.length - 1; i >= 0; i--) {
+        const k = window.localStorage.key(i);
+        if (
+          k &&
+          (k.startsWith('boardly_last_known_user_v2_') ||
+            k.startsWith('boardly_last_known_wallet_v2_'))
+        ) {
+          window.localStorage.removeItem(k);
+        }
+      }
+    }
   } catch {
     // Ignore
   }
 }
 
 /**
- * Optimistic Wallet / Koban Balance helpers so the top-bar balance chip never displays
- * "•••" or shifts width on startup.
+ * Invalidates all plan/profile/badge caches across localStorage, sessionStorage, and in-memory SWR
+ * for a specific user (on plan change) or globally (on logout).
+ */
+export function clearAllUserPlanCaches(uid?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    clearOptimisticUserSnapshot(uid);
+    const lsKeys: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (!k) continue;
+      if (uid) {
+        if (
+          k === `cached_profile_${uid}` ||
+          k === `boardly_user_profile_${uid}` ||
+          k === `boardly_plan_cache_${uid}` ||
+          k === `boardly_plus_badge_v1_${uid}` ||
+          k === `boardly_plus_badge_v2_${uid}` ||
+          k === `boardly_pro_badge_v1_${uid}` ||
+          k === 'boardly_plus_badge_v1' ||
+          k === 'boardly_plus_badge_v2' ||
+          k === 'boardly_pro_badge_v1'
+        ) {
+          lsKeys.push(k);
+        }
+      } else if (
+        k.startsWith('cached_profile_') ||
+        k.startsWith('boardly_user_profile_') ||
+        k.startsWith('boardly_plan_cache_') ||
+        k.startsWith('boardly_plus_badge_') ||
+        k.startsWith('boardly_pro_badge_') ||
+        k.startsWith('boardly_last_known_user_') ||
+        k.startsWith('boardly_last_known_wallet_') ||
+        k === LAST_KNOWN_UID_KEY
+      ) {
+        lsKeys.push(k);
+      }
+    }
+    lsKeys.forEach((k) => window.localStorage.removeItem(k));
+
+    const ssKeys: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const sk = window.sessionStorage.key(i);
+      if (!sk) continue;
+      if (
+        sk.includes('plan') ||
+        sk.includes('badge') ||
+        sk.startsWith('cached_profile_') ||
+        sk.startsWith('boardly_user_profile_')
+      ) {
+        if (!uid || sk.includes(uid) || !sk.includes('_')) {
+          ssKeys.push(sk);
+        }
+      }
+    }
+    ssKeys.forEach((sk) => window.sessionStorage.removeItem(sk));
+  } catch {
+    // Ignore storage cleanup errors
+  }
+
+  invalidateSwrCache('profile');
+  invalidateSwrCache('commons');
+}
+
+/**
+ * Optimistic Wallet / Koban Balance helpers keyed by user ID so the top-bar balance chip
+ * never leaks across accounts or shifts width on startup.
  */
 export function readOptimisticWalletSnapshot(uid?: string | null): OptimisticWalletSnapshot | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(LAST_KNOWN_WALLET_KEY);
+    const targetUid = uid || window.localStorage.getItem(LAST_KNOWN_UID_KEY);
+    if (!targetUid) return null;
+    const raw =
+      window.localStorage.getItem(getWalletSnapshotKey(targetUid)) ||
+      window.localStorage.getItem(LAST_KNOWN_WALLET_KEY_LEGACY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as OptimisticWalletSnapshot;
     if (!parsed || typeof parsed.balance !== 'number') return null;
-    if (uid && parsed.uid && parsed.uid !== uid) return null;
+    if (parsed.uid && parsed.uid !== targetUid) return null;
     return parsed;
   } catch {
     return null;
@@ -252,7 +367,8 @@ export function writeOptimisticWalletSnapshot(snapshot: Omit<OptimisticWalletSna
       ...snapshot,
       updatedAt: Date.now(),
     };
-    window.localStorage.setItem(LAST_KNOWN_WALLET_KEY, JSON.stringify(record));
+    window.localStorage.removeItem(LAST_KNOWN_WALLET_KEY_LEGACY);
+    window.localStorage.setItem(getWalletSnapshotKey(snapshot.uid), JSON.stringify(record));
   } catch {
     // Ignore
   }

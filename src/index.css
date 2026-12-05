@@ -23998,8 +23998,10 @@ html.smooth-mode .bfx-layer,
 .bah-inner {
   width: 100%;
   max-width: 560px;
+  height: 58px;
+  min-height: 58px;
   margin: 0 auto;
-  padding: 8px 12px;
+  padding: 0 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -24105,7 +24107,7 @@ html.smooth-mode .bfx-layer,
 }
 
 .bah-av.bah-av--equipped {
-  background: var(--bah-card);
+  background: transparent;
 }
 
 .bah-av:active {
@@ -25625,7 +25627,9 @@ html.smooth-mode .bfx-layer,
 @media (min-width: 768px) {
   .bah-inner {
     max-width: 1400px;
-    padding: 10px 24px;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 24px;
   }
 
   /* Dashboard home */

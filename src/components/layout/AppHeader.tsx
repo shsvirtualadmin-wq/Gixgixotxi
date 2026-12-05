@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -22,14 +22,10 @@ import { PlanBadge } from './PlanBadge';
  * Single shared sticky AppHeader for all main Boardly screens
  * (Dashboard, Commons, Messages, Streak, Crew, etc.).
  *
- * Matches Boardly_Dashboard.html exactly:
- * - Single row, no border, no container pill, no subtitle.
- * - Left: "Boardly" wordmark in Doto 900 (30px, var(--ink)) linking to /dashboard + PlanBadge.
- * - Right: 42px notification bell (with red unread dot), 42px theme toggle, 42px profile avatar
- *   (real equipped avatar image, falling back to red gradient circle with user initial).
- * - Sticky at the top on scroll with the page dotted background so content never overlaps.
+ * Fixed height, never unmounts during pull-to-refresh, and stabilizes avatar
+ * and plan badge rendering without dark flashes or layout shift.
  */
-export const AppHeader: React.FC = () => {
+export const AppHeader: React.FC = React.memo(function AppHeader() {
   const navigate = useNavigate();
   const location = useLocation();
   const { authStatus } = useAuth();
@@ -79,8 +75,15 @@ export const AppHeader: React.FC = () => {
   );
 
   // Resolve real equipped avatar ID (store cosmetic or chosen dot-matrix preset).
-  // If the user has not equipped any avatar, returns null so we show the red gradient initial circle.
-  const resolvedEquippedAvatarId = useMemo(() => {
+  // Retain the last resolved avatar for the same uid across transient refreshes to prevent dark flicker.
+  const lastAvatarRef = useRef<{
+    uid: string;
+    avatarId: string | null;
+    photoURL: string | null;
+    frameId: string | null;
+  }>({ uid: '', avatarId: null, photoURL: null, frameId: null });
+
+  const rawEquippedAvatarId = useMemo(() => {
     const candidates: Array<string | null | undefined> = [
       livePublicProfile?.equipped?.avatar,
       livePublicProfile?.equippedAvatar,
@@ -97,7 +100,7 @@ export const AppHeader: React.FC = () => {
     return null;
   }, [headerLoadout.avatar, livePublicProfile, profile]);
 
-  const resolvedFrameId = useMemo(() => {
+  const rawFrameId = useMemo(() => {
     const frameCand =
       livePublicProfile?.equipped?.frame ??
       livePublicProfile?.equippedFrame ??
@@ -105,6 +108,28 @@ export const AppHeader: React.FC = () => {
       null;
     return resolveCosmeticItemId(frameCand, 'frame');
   }, [headerLoadout.frame, livePublicProfile]);
+
+  if (uid && lastAvatarRef.current.uid !== uid) {
+    lastAvatarRef.current = {
+      uid,
+      avatarId: rawEquippedAvatarId,
+      photoURL: headerLoadout.photoURL || null,
+      frameId: rawFrameId,
+    };
+  } else if (uid) {
+    if (rawEquippedAvatarId) lastAvatarRef.current.avatarId = rawEquippedAvatarId;
+    if (headerLoadout.photoURL) lastAvatarRef.current.photoURL = headerLoadout.photoURL;
+    if (rawFrameId !== null) lastAvatarRef.current.frameId = rawFrameId;
+  } else if (!uid && authStatus === 'unauthenticated') {
+    lastAvatarRef.current = { uid: '', avatarId: null, photoURL: null, frameId: null };
+  }
+
+  const resolvedEquippedAvatarId =
+    rawEquippedAvatarId ?? (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.avatarId : null);
+  const resolvedPhotoURL =
+    headerLoadout.photoURL ?? (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.photoURL : null);
+  const resolvedFrameId =
+    rawFrameId ?? (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.frameId : null);
 
   const avatarInitial = useMemo(() => {
     const rawDisplayName = (
@@ -234,7 +259,7 @@ export const AppHeader: React.FC = () => {
 
         <button
           type="button"
-          className={`bah-av${resolvedEquippedAvatarId || headerLoadout.photoURL ? ' bah-av--equipped' : ''}`}
+          className={`bah-av${resolvedEquippedAvatarId || resolvedPhotoURL ? ' bah-av--equipped' : ''}`}
           aria-label="Open profile"
           onMouseEnter={() => prefetchTabRouteAndData('profile', user?.uid)}
           onTouchStart={() => prefetchTabRouteAndData('profile', user?.uid)}
@@ -252,10 +277,11 @@ export const AppHeader: React.FC = () => {
                 profile?.username ||
                 undefined,
               equippedAvatar: resolvedEquippedAvatarId,
-              avatarUrl: headerLoadout.photoURL,
+              avatarUrl: resolvedPhotoURL,
               frame: resolvedFrameId,
             }}
             preferExplicitProps
+            priority={10}
             fallbackInitials={avatarInitial}
             size={42}
             className="bah-av-media"
@@ -264,6 +290,6 @@ export const AppHeader: React.FC = () => {
       </div>
     </header>
   );
-};
+});
 
 export default AppHeader;

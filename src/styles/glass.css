@@ -787,7 +787,8 @@ html.ui-glass [data-admin-page="pricing"] div.rounded-xl:has(> button) > button.
    ========================================================================== */
 html.ui-glass [data-admin-page="users"] [data-users-search-wrap] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
 html.ui-glass [data-admin-page="users"] [data-users-search-wrap] input,
-html.ui-glass [data-admin-page="users"] [data-users-sort-wrap] select {
+html.ui-glass [data-admin-page="users"] [data-users-sort-wrap] select,
+html.ui-glass [data-admin-page="users"] [data-users-filter-select-wrap] select {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -795,7 +796,8 @@ html.ui-glass [data-admin-page="users"] [data-users-sort-wrap] select {
   border-color: transparent !important;
   box-shadow: none !important;
   border-radius: 0 !important;
-  padding: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
   min-height: 0 !important;
   height: 100% !important;
   backdrop-filter: none !important;
@@ -804,7 +806,8 @@ html.ui-glass [data-admin-page="users"] [data-users-sort-wrap] select {
 
 html.ui-glass [data-admin-page="users"] [data-users-search-wrap] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
 html.ui-glass [data-admin-page="users"] [data-users-search-wrap] input:focus,
-html.ui-glass [data-admin-page="users"] [data-users-sort-wrap] select:focus {
+html.ui-glass [data-admin-page="users"] [data-users-sort-wrap] select:focus,
+html.ui-glass [data-admin-page="users"] [data-users-filter-select-wrap] select:focus {
   border-color: transparent !important;
   outline: none !important;
   box-shadow: none !important;

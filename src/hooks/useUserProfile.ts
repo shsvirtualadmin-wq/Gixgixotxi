@@ -42,6 +42,8 @@ export interface UserProfileHookResult {
   user: ReturnType<typeof useAuth>['user'];
   profile: UserProfile | null;
   loading: boolean;
+  /** True only after the live Firestore users/{uid} record (or guest session) has arrived — never true from stale localStorage alone. */
+  hasLiveSnapshot: boolean;
   fetchStatus: 'idle' | 'loading' | 'success' | 'error';
   fetchDurationMs: number | null;
   docExists: boolean | null;
@@ -85,6 +87,7 @@ interface SharedUserProfileState {
   fetchDurationMs: number | null;
   error: { code?: string; message: string; path?: string } | null;
   hasReceivedSnapshot: boolean;
+  hasLiveSnapshot: boolean;
 }
 
 let activeUid: string | null = null;
@@ -100,6 +103,7 @@ let sharedState: SharedUserProfileState = {
   fetchDurationMs: null,
   error: null,
   hasReceivedSnapshot: false,
+  hasLiveSnapshot: false,
 };
 
 const subscriberCallbacks = new Set<() => void>();
@@ -127,22 +131,30 @@ export function forceRefreshUserProfile(uid?: string | null): Promise<void> {
     .then((snap) => {
       if (activeUid !== targetUid) return;
       if (snap.exists()) {
-        const data = snap.data() as UserProfile;
+        const data = snap.data() as UserProfile & Record<string, any>;
         const fullProfile: UserProfile = {
           ...(sharedState.profile || {}),
           ...data,
           uid: targetUid,
           photoURL: null,
           role: data.role || 'student',
+          // Always overwrite ALL subscription/plan fields strictly from the live profile record
           plan: data.plan || 'free',
+          planTier: data.planTier ?? undefined,
+          isPro: data.isPro ?? undefined,
+          isPlus: data.isPlus ?? undefined,
           isPremium: Boolean(data.isPremium),
+          proUntil: data.proUntil ?? undefined,
+          plusUntil: data.plusUntil ?? undefined,
           planExpiresAt: data.planExpiresAt ?? undefined,
           premiumExpiresAt: data.premiumExpiresAt ?? undefined,
           proPlanId: data.proPlanId ?? undefined,
+          plusPlanId: data.plusPlanId ?? undefined,
         };
         sharedState.docExists = true;
         sharedState.fetchStatus = 'success';
         sharedState.hasReceivedSnapshot = true;
+        sharedState.hasLiveSnapshot = true;
         sharedState.error = null;
         sharedState.profile = fullProfile;
         setLocalCachedProfile(targetUid, fullProfile);
@@ -195,6 +207,7 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
       fetchDurationMs: 0,
       error: null,
       hasReceivedSnapshot: true,
+      hasLiveSnapshot: true,
     };
     setLocalCachedProfile(uid, guestProfile);
     broadcastState();
@@ -226,6 +239,8 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
     fetchDurationMs: null,
     error: null,
     hasReceivedSnapshot: Boolean(cached),
+    // Live snapshot has NOT arrived yet — cached data must not be treated as live plan truth
+    hasLiveSnapshot: false,
   };
   broadcastState();
 
@@ -260,21 +275,29 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
       const duration = Date.now() - startTime;
       sharedState.fetchDurationMs = duration;
       sharedState.hasReceivedSnapshot = true;
+      sharedState.hasLiveSnapshot = true;
       sharedState.error = null;
 
       if (snap.exists()) {
-        const data = snap.data() as UserProfile;
+        const data = snap.data() as UserProfile & Record<string, any>;
         const fullProfile: UserProfile = {
           ...(sharedState.profile || {}),
           ...data,
           uid,
           photoURL: null,
           role: data.role || authProfileFallback?.role || 'student',
+          // Overwrite ALL plan fields cleanly from the live profile record so downgrades/upgrades reflect immediately
           plan: data.plan || 'free',
+          planTier: data.planTier ?? undefined,
+          isPro: data.isPro ?? undefined,
+          isPlus: data.isPlus ?? undefined,
           isPremium: Boolean(data.isPremium),
+          proUntil: data.proUntil ?? undefined,
+          plusUntil: data.plusUntil ?? undefined,
           planExpiresAt: data.planExpiresAt ?? undefined,
           premiumExpiresAt: data.premiumExpiresAt ?? undefined,
           proPlanId: data.proPlanId ?? undefined,
+          plusPlanId: data.plusPlanId ?? undefined,
           customRole: data.customRole ?? authProfileFallback?.customRole,
         };
         sharedState.docExists = true;
@@ -410,6 +433,7 @@ export function teardownSharedUserProfile(): void {
     fetchDurationMs: null,
     error: null,
     hasReceivedSnapshot: false,
+    hasLiveSnapshot: false,
   };
   broadcastState();
 }
@@ -417,7 +441,7 @@ export function teardownSharedUserProfile(): void {
 export function seedSharedUserProfileCache(
   uid: string,
   profile: UserProfile,
-  options?: { silent?: boolean }
+  options?: { silent?: boolean; isLive?: boolean }
 ): void {
   if (!uid || !profile) return;
   const clean: UserProfile = {
@@ -430,6 +454,9 @@ export function seedSharedUserProfileCache(
   sharedState.docExists = true;
   sharedState.fetchStatus = 'success';
   sharedState.hasReceivedSnapshot = true;
+  if (options?.isLive) {
+    sharedState.hasLiveSnapshot = true;
+  }
   sharedState.error = null;
   setLocalCachedProfile(uid, clean);
   if (!options?.silent) {
@@ -556,6 +583,7 @@ export function useUserProfile(): UserProfileHookResult {
     authProfile ||
     (user?.uid ? getLocalCachedProfile(user.uid) : null);
   const hasReceivedSnapshot = isGuest ? true : sharedState.hasReceivedSnapshot;
+  const hasLiveSnapshot = isGuest ? true : Boolean(sharedState.hasLiveSnapshot && sharedState.profile?.uid === user?.uid);
   const docExists = isGuest ? true : sharedState.docExists;
   const fetchStatus = isGuest ? 'success' : sharedState.fetchStatus;
   const fetchDurationMs = sharedState.fetchDurationMs;
@@ -798,6 +826,7 @@ export function useUserProfile(): UserProfileHookResult {
     user,
     profile,
     loading,
+    hasLiveSnapshot,
     fetchStatus,
     fetchDurationMs,
     docExists,

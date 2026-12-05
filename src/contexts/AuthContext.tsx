@@ -62,7 +62,12 @@ import {
   syncProfileToD1Backend,
   syncPublicProfile,
 } from '@/services/publicProfileService';
-import { teardownEffectivePlanListeners } from '@/hooks/useEffectivePlan';
+import {
+  clearPlanCache,
+  teardownEffectivePlanListeners,
+  warnIfPlanSourcesDisagree,
+} from '@/hooks/useEffectivePlan';
+import { normalizePlanTier } from '@/lib/planTier';
 import {
   clearSavedAccountSessionToken,
   getSavedAccounts,
@@ -77,6 +82,7 @@ import {
   readOptimisticUserSnapshot,
   writeOptimisticUserSnapshot,
   clearOptimisticUserSnapshot,
+  clearAllUserPlanCaches,
   readOptimisticWalletSnapshot,
   writeOptimisticWalletSnapshot,
   invalidateSwrCache,
@@ -1220,7 +1226,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             username: loadedProfile!.username || prevSameUid?.username,
             customRole: loadedProfile!.customRole || prevSameUid?.customRole,
           };
-          seedSharedUserProfileCache(firebaseUser.uid, merged);
+          seedSharedUserProfileCache(firebaseUser.uid, merged, { isLive: true });
           writeOptimisticUserSnapshot({
             uid: firebaseUser.uid,
             email: merged.email || emailLower,
@@ -2158,9 +2164,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
             const serverPlan = meData.user.plan;
             const existingPlan = String((base as any).plan || '').toLowerCase();
+            if (
+              serverPlan &&
+              existingPlan &&
+              normalizePlanTier(serverPlan) !== normalizePlanTier(existingPlan)
+            ) {
+              warnIfPlanSourcesDisagree({
+                uid: firebaseUser.uid,
+                livePlan: normalizePlanTier(existingPlan),
+                sourceName: '/api/auth/me',
+                otherPlan: serverPlan,
+              });
+            }
+            // Live Firestore profile record is the single source of truth for subscription plan.
+            // Only adopt /api/auth/me plan when the base profile had no plan field at all.
             const shouldAdoptServerPlan =
-              (serverPlan === 'plus' || serverPlan === 'pro' || serverPlan === 'free') &&
-              !(existingPlan === 'plus' && serverPlan !== 'plus');
+              !existingPlan &&
+              (serverPlan === 'plus' || serverPlan === 'pro' || serverPlan === 'free');
 
             const updated: UserProfile = {
               ...base,
@@ -3519,6 +3539,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // 2. Clear all cached user/guest state (localStorage, sessionStorage, SWR/query cache, in-memory state)
+      clearPlanCache();
+      clearAllUserPlanCaches();
       clearOptimisticUserSnapshot();
       clearSecurityStatusCache(currentUid || null);
       invalidateSwrCache();
@@ -3537,8 +3559,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               key === 'boardly_guest_session_backup_v1' ||
               key === 'boardly_last_known_user_v1' ||
               key === 'boardly_last_known_wallet_v1' ||
+              key === 'boardly_last_known_uid_v2' ||
+              key.startsWith('boardly_last_known_user_v2_') ||
+              key.startsWith('boardly_last_known_wallet_v2_') ||
               key.startsWith('cached_profile_') ||
               key.startsWith('boardly_user_profile_') ||
+              key.startsWith('boardly_plus_badge_') ||
+              key.startsWith('boardly_pro_badge_') ||
               key.startsWith('boardly_swr_v2:') ||
               key.startsWith('boardly_read_notifs_v2_') ||
               key.startsWith('boardly_security_status_') ||

@@ -473,11 +473,13 @@ test('3. Legacy user_pro_badge "plus:<N>" choice migrates cleanly without losing
   }
 });
 
-test('4. Shared UI surfaces use canonical <PlusBadge /> / <UserTierBadge /> instead of hardcoded pills', () => {
-  // PlanBadge (used in AppHeader & DashboardSidebar) must delegate to shared PlusBadge / ProBadge, NOT hardcoded .bpb pill
+test('4. Shared UI surfaces use canonical <PlanBadge /> / <PlusBadge /> / <UserTierBadge /> instead of hardcoded pills', () => {
+  // PlanBadge (used in AppHeader, DashboardSidebar, Profile menu) must read live plan from useEffectivePlan,
+  // render a neutral loading placeholder until loaded, and check badge contexts for disagreement (no legacy .bpb pill).
   const planBadgeSrc = readSrc('components/layout/PlanBadge.tsx');
-  assert.match(planBadgeSrc, /import\s+\{\s*PlusBadge\s*\}\s+from\s+'@\/components\/ui\/PlusBadge'/);
+  assert.match(planBadgeSrc, /useEffectivePlan/);
   assert.match(planBadgeSrc, /usePlusBadge/);
+  assert.match(planBadgeSrc, /data-plan-badge="loading"/);
   assert.doesNotMatch(planBadgeSrc, /className="bpb/);
 
   // Every major user-rendering surface must use PlusBadge or UserTierBadge

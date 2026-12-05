@@ -1,4 +1,4 @@
-import { lazy, useEffect } from 'react';
+import { useEffect } from 'react';
 import { Outlet, useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { getSessionStatus, isUserAuthenticated } from '@/utils/homeUrl';
@@ -11,13 +11,10 @@ import { BackgroundCanvas } from '../BackgroundCanvas';
 import { Navbar } from './Navbar';
 import { PublicPageHeader } from './PublicPageHeader';
 import { AppHeader } from './AppHeader';
+import { AppLayout } from './AppLayout';
 import { Footer } from './Footer';
 import { BoardlyLoader, BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { RotatingBoardlyAd } from '@/components/BoardlyAd';
-
-const LazyAppLayout = lazy(() =>
-  import('./AppLayout').then((m) => ({ default: m.AppLayout }))
-);
 
 /**
  * PublicLayout:
@@ -69,11 +66,7 @@ export function PublicLayout() {
   }
 
   if (layoutDecision.action === 'render_app_layout') {
-    return (
-      <BoardlySuspenseBoundary variant="page">
-        <LazyAppLayout />
-      </BoardlySuspenseBoundary>
-    );
+    return <AppLayout />;
   }
 
   // Signed-out session (or cold unauthenticated session still resolving) -> PublicLayout

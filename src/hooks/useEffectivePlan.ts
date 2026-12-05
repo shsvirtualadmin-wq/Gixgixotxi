@@ -1,9 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { collection, doc, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile, forceRefreshUserProfile } from './useUserProfile';
 import { usePlansConfig } from './usePlansConfig';
+import { clearAllUserPlanCaches, readOptimisticUserSnapshot } from '@/lib/swrCache';
+import { invalidatePublicProfileCache } from '@/services/publicProfileService';
 import {
   resolveUnifiedPlanStatus,
   parseExpiryMillis,
@@ -12,6 +14,7 @@ import {
 import {
   getPlan,
   isCaptainUser,
+  normalizePlanTier,
   planRank,
   resolveEffectiveCrewPlan,
   type PlanTier,
@@ -35,6 +38,8 @@ export interface EffectivePlanResult {
   crewPlanTier: PlanTier;
   crewName?: string;
   loading: boolean;
+  /** True only once the user's live profile record has loaded — never true from stale local cache alone. */
+  planLoaded: boolean;
   status: 'loading' | 'ready' | 'error';
   error?: string | null;
   planStatus: UnifiedPlanStatusResult;
@@ -58,15 +63,39 @@ export function isSuperAdminEmailOrRole(
   return isSuperAdminClaim === true;
 }
 
-// ── In-Memory Plan Cache to Eliminate Flickers ─────────────────────────────
+// ── In-Memory Plan Cache & Source Disagreement Logger ──────────────────────
 const planMemoryCache = new Map<string, EffectivePlanResult>();
+const loggedPlanDisagreements = new Set<string>();
 
 export function clearPlanCache(uid?: string) {
   if (uid) {
     planMemoryCache.delete(uid);
   } else {
     planMemoryCache.clear();
+    loggedPlanDisagreements.clear();
   }
+}
+
+/**
+ * Logs a single deduplicated console warning whenever a secondary source disagrees
+ * with the user's live profile subscription plan.
+ */
+export function warnIfPlanSourcesDisagree(params: {
+  uid?: string | null;
+  livePlan: PlanTier;
+  sourceName: string;
+  otherPlan: string | null | undefined;
+}): void {
+  const { uid, livePlan, sourceName, otherPlan } = params;
+  if (!uid || !otherPlan) return;
+  const normalizedOther = normalizePlanTier(otherPlan);
+  if (normalizedOther === livePlan) return;
+  const dedupeKey = `${uid}|${sourceName}|${livePlan}|${normalizedOther}`;
+  if (loggedPlanDisagreements.has(dedupeKey)) return;
+  loggedPlanDisagreements.add(dedupeKey);
+  console.warn(
+    `[Boardly Plan] Plan mismatch detected for uid=${uid}: live profile says "${livePlan}", while ${sourceName} says "${normalizedOther}". Using live profile as single source of truth.`
+  );
 }
 
 // ── Pure Plan Resolver (used by hook and by /admin/health & unit tests) ──
@@ -154,6 +183,7 @@ function makeResult(
     crewPlanTier,
     crewName,
     loading: false,
+    planLoaded: true,
     status: 'ready',
     error: null,
     planStatus,
@@ -373,8 +403,15 @@ export async function forceRefreshPaymentRequests(uid?: string | null): Promise<
  * Single source of truth hook for user's effective plan (Free < Pro < Plus) and purchase lock state.
  */
 export function useEffectivePlan(): EffectivePlanResult {
-  const { user: authUser, isGuest, isSuperAdmin: authIsSuperAdmin, isCaptain: authIsCaptain } = useAuth();
-  const { profile, loading: profileLoading, error: profileError } = useUserProfile();
+  const {
+    user: authUser,
+    profile: authProfile,
+    authStatus,
+    isGuest,
+    isSuperAdmin: authIsSuperAdmin,
+    isCaptain: authIsCaptain,
+  } = useAuth();
+  const { profile, loading: profileLoading, hasLiveSnapshot, error: profileError } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
 
   const currentEmail = authUser?.email || auth.currentUser?.email || profile?.email;
@@ -384,6 +421,7 @@ export function useEffectivePlan(): EffectivePlanResult {
   const isSuper = Boolean(authIsSuperAdmin);
   const crewId = profile?.crewId;
   const inCrew = Boolean(profile?.isCrewMember || crewId);
+  const prevLivePlanRef = useRef<{ uid: string; plan: PlanTier } | null>(null);
 
   const [crewState, setCrewState] = useState<{
     data: PlanResolverInput['crew'];
@@ -619,14 +657,53 @@ export function useEffectivePlan(): EffectivePlanResult {
     refreshPlanStatus,
   };
 
-  if (isSuper) {
-    if (currentUid) planMemoryCache.set(currentUid, withRefresh);
-    return withRefresh;
-  }
+  const isSignedInRealUser = Boolean(
+    currentUid && !isGuest && !currentUid.startsWith('guest_')
+  );
 
-  const isLoading = profileLoading || (inCrew && crewLoading && !crewData);
+  // Live plan is ready ONLY once auth has settled AND the live Firestore profile record has arrived
+  // (or immediately for guests / signed-out visitors).
+  const isWaitingForLiveProfile =
+    authStatus === 'loading' ||
+    (isSignedInRealUser && (!hasLiveSnapshot || profileLoading)) ||
+    (isSignedInRealUser && !isSuper && inCrew && crewLoading && !crewData);
 
-  if (isLoading) {
+  // Detect real-time plan changes & source disagreements once live profile has loaded
+  useEffect(() => {
+    if (!currentUid || isWaitingForLiveProfile) return;
+
+    // 1. Warn if secondary cached/auth sources disagree with the live profile record
+    if (isSignedInRealUser) {
+      if (authProfile?.uid === currentUid && authProfile?.plan) {
+        warnIfPlanSourcesDisagree({
+          uid: currentUid,
+          livePlan: resolved.plan,
+          sourceName: 'AuthContext profile',
+          otherPlan: authProfile.plan,
+        });
+      }
+      const optSnap = readOptimisticUserSnapshot(currentUid);
+      if (optSnap?.plan) {
+        warnIfPlanSourcesDisagree({
+          uid: currentUid,
+          livePlan: resolved.plan,
+          sourceName: 'localStorage optimistic snapshot',
+          otherPlan: optSnap.plan,
+        });
+      }
+    }
+
+    // 2. If the user's live plan changed in real time, invalidate stale caches immediately
+    const prev = prevLivePlanRef.current;
+    if (prev && prev.uid === currentUid && prev.plan !== resolved.plan) {
+      clearPlanCache(currentUid);
+      clearAllUserPlanCaches(currentUid);
+      invalidatePublicProfileCache(currentUid);
+    }
+    prevLivePlanRef.current = { uid: currentUid, plan: resolved.plan };
+  }, [currentUid, isSignedInRealUser, isWaitingForLiveProfile, resolved.plan, authProfile?.uid, authProfile?.plan]);
+
+  if (isWaitingForLiveProfile) {
     return {
       ...withRefresh,
       isPro: false,
@@ -641,16 +718,23 @@ export function useEffectivePlan(): EffectivePlanResult {
       planLabel: 'Free',
       crewPlanTier: 'free',
       loading: true,
+      planLoaded: false,
       status: 'loading',
       error: null,
       hasAtLeast: (req: PlanTier) => req === 'free',
     };
   }
 
+  if (isSuper) {
+    if (currentUid) planMemoryCache.set(currentUid, withRefresh);
+    return withRefresh;
+  }
+
   if (profileError || crewError) {
     return {
       ...withRefresh,
       loading: false,
+      planLoaded: true,
       status: 'error',
       error: profileError?.message || crewError || 'Failed to resolve plan',
     };

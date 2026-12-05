@@ -1908,15 +1908,23 @@ RULES:
         })
       );
 
-      for (const prefix of ['/api/crew/gifs', '/api/crew/media', '/api/admin/nakama-applications/review']) {
+      for (const prefix of ['/api/crew/gifs', '/api/crew/media']) {
         server.middlewares.use(
           prefix,
           forwardToWebHandler(prefix, async (webReq, envObj) => {
             const mod = await import('./functions/api/crew-ops.ts');
-            return mod.handleCrewOpsRequest({ request: webReq, env: envObj });
+            return mod.handleCrewGifsRequest({ request: webReq, env: envObj });
           })
         );
       }
+
+      server.middlewares.use(
+        '/api/admin/nakama-applications/review',
+        forwardToWebHandler('/api/admin/nakama-applications/review', async (webReq, envObj) => {
+          const mod = await import('./functions/api/crew-ops.ts');
+          return mod.handleNakamaApplicationReview({ request: webReq, env: envObj });
+        })
+      );
 
       for (const prefix of ['/api/admin/captain-grants', '/api/captain/grants']) {
         server.middlewares.use(

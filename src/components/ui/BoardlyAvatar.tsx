@@ -432,19 +432,18 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
 
   const skeletonPlaceholder = (
     <div
-      className="w-full h-full rounded-full animate-pulse select-none"
+      className="w-full h-full rounded-full animate-pulse select-none bg-black/10 dark:bg-white/10"
       style={{
         width: size,
         height: size,
         borderRadius: '50%',
-        backgroundColor: 'var(--rs-card2, rgba(154, 154, 163, 0.18))',
-        boxShadow: 'inset 0 0 0 1px var(--rs-line, rgba(255, 255, 255, 0.09))',
       }}
       aria-hidden="true"
     />
   );
 
   let innerAvatar: React.ReactNode;
+  const isPriorityAvatar = Boolean((typeof priority === 'number' && priority >= 5) || preferExplicitProps);
 
   if (loading && !resolved.hasExplicitAvatar) {
     innerAvatar = skeletonPlaceholder;
@@ -467,8 +466,8 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
       <img
         src={resolved.imageUrl}
         alt={alt || (displayNameForInitial ? `${displayNameForInitial} avatar` : 'User avatar')}
-        loading="lazy"
-        decoding="async"
+        loading={isPriorityAvatar ? 'eager' : 'lazy'}
+        decoding={isPriorityAvatar ? 'sync' : 'async'}
         onError={() => setImgFailed(true)}
         className="w-full h-full object-cover rounded-full select-none"
         data-avatar-source="uploaded-url"

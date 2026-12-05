@@ -19,9 +19,11 @@ import { clearCachedRewardsState } from '@/services/rewardsService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useTheme } from '@/hooks/useTheme';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { clearPlanCache, useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useWallet } from '@/hooks/useWallet';
 import { KobanIcon } from '@/components/koban/KobanIcon';
+import { PlanBadge } from '@/components/layout/PlanBadge';
+import { clearAllUserPlanCaches } from '@/lib/swrCache';
 import { getDisplayName, getUsernameHandle } from '@/utils/displayName';
 import {
   clearCachedEquippedLoadout,
@@ -44,6 +46,8 @@ export interface DashboardMenuContentProps {
 export const APP_VERSION = 'v1.0.0';
 
 export function clearCachedAuthAndAdminStorage() {
+  clearPlanCache();
+  clearAllUserPlanCaches();
   clearSecurityStatusCache();
   clearCachedRewardsState();
   clearCachedEquippedLoadout();
@@ -127,8 +131,11 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
         {isIdentityLoading ? (
           <div className="h-4 w-28 animate-pulse rounded-full bg-[var(--border)]" />
         ) : (
-          <div className="text-[15px] font-semibold text-[var(--text)] truncate">
-            {displayName || (isGuest ? t('common.guest') : user ? t('settings.account') : t('common.guest'))}
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="text-[15px] font-semibold text-[var(--text)] truncate">
+              {displayName || (isGuest ? t('common.guest') : user ? t('settings.account') : t('common.guest'))}
+            </div>
+            {!isGuest && <PlanBadge size="sm" showFree />}
           </div>
         )}
         {handle && (
