@@ -360,11 +360,10 @@ export type RoleGuardDecision =
   | { action: 'allow' }
   | { action: 'redirect_login' }
   | { action: 'redirect_verify_email' }
-  | { action: 'show_crew_apply' }
   | { action: 'redirect_dashboard' };
 
 export interface RoleGuardAccessInput {
-  requiredRole: 'crew' | 'captain';
+  requiredRole: 'examiner' | 'captain' | 'crew';
   authStatus: AuthStatus;
   profileLoading: boolean;
   hasUser: boolean;
@@ -378,7 +377,6 @@ export interface RoleGuardAccessInput {
 
 export function evaluateRoleGuardAccess(input: RoleGuardAccessInput): RoleGuardDecision {
   const {
-    requiredRole,
     authStatus,
     profileLoading,
     hasUser,
@@ -414,10 +412,6 @@ export function evaluateRoleGuardAccess(input: RoleGuardAccessInput): RoleGuardD
 
   if (hasCaptainOrAbove) {
     return { action: 'allow' };
-  }
-
-  if (requiredRole === 'crew') {
-    return { action: 'show_crew_apply' };
   }
 
   return { action: 'redirect_dashboard' };

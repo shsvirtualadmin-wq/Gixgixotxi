@@ -66,7 +66,7 @@ export const ROLE_GROUPS: RoleGroupDef[] = [
     subtitle: 'Set by admins',
     isStaff: true,
     options: [
-      { value: 'Captain', label: 'Captain', displayTag: 'Captain', canonicalRole: 'captain', groupId: 'staff', isStaff: true },
+      { value: 'Examiner', label: 'Boardly Examiner', displayTag: 'Examiner', canonicalRole: 'captain', groupId: 'staff', isStaff: true },
       { value: 'Admin', label: 'Admin', displayTag: 'Admin', canonicalRole: 'admin', groupId: 'staff', isStaff: true },
       { value: 'Superadmin', label: 'Superadmin', displayTag: 'Super Admin', canonicalRole: 'superadmin', groupId: 'staff', isStaff: true },
     ],
@@ -123,7 +123,9 @@ for (const opt of ALL_ROLE_OPTIONS) {
 OPTION_BY_LOWER.set('super_admin', OPTION_BY_LOWER.get('superadmin')!);
 OPTION_BY_LOWER.set('super-admin', OPTION_BY_LOWER.get('superadmin')!);
 OPTION_BY_LOWER.set('super admin', OPTION_BY_LOWER.get('superadmin')!);
-OPTION_BY_LOWER.set('nakama captain', OPTION_BY_LOWER.get('captain')!);
+OPTION_BY_LOWER.set('captain', OPTION_BY_LOWER.get('examiner')!);
+OPTION_BY_LOWER.set('nakama captain', OPTION_BY_LOWER.get('examiner')!);
+OPTION_BY_LOWER.set('boardly examiner', OPTION_BY_LOWER.get('examiner')!);
 
 export function findRoleOption(raw?: string | null): RoleOptionDef | null {
   if (!raw || typeof raw !== 'string') return null;
@@ -140,7 +142,7 @@ export function normalizeStaffRank(role?: string | null): StaffRank {
   if (lower === 'admin' || lower === 'administrator') {
     return 'admin';
   }
-  if (lower === 'captain' || lower === 'nakama captain') {
+  if (lower === 'captain' || lower === 'nakama captain' || lower === 'examiner' || lower === 'boardly examiner' || lower === 'boardly_examiner') {
     return 'captain';
   }
   return 'none';
@@ -185,7 +187,7 @@ export function resolveProfileRoleSelection(
   const staffRank = normalizeStaffRank(role);
   if (staffRank === 'superadmin') return 'Superadmin';
   if (staffRank === 'admin') return 'Admin';
-  if (staffRank === 'captain') return 'Captain';
+  if (staffRank === 'captain') return 'Examiner';
 
   const roleLower = String(role || '').trim().toLowerCase();
   if (roleLower === 'teacher') return 'Teacher';
@@ -226,8 +228,8 @@ export function resolveRoleBadgeDisplay(params: {
   if (lowerRole === 'admin' || lowerRole === 'administrator') {
     return { label: 'Admin', kind: 'admin' };
   }
-  if (lowerRole === 'captain' || lowerRole === 'nakama captain') {
-    return { label: 'Captain', kind: 'captain' };
+  if (lowerRole === 'captain' || lowerRole === 'nakama captain' || lowerRole === 'examiner' || lowerRole === 'boardly examiner' || lowerRole === 'boardly_examiner') {
+    return { label: 'Examiner', kind: 'captain' };
   }
   if (lowerRole === 'teacher') {
     return { label: 'Teacher', kind: 'teacher' };

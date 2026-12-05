@@ -1,13 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { getCosmeticById } from '@/data/cosmeticsCatalog';
-import { AvatarFrame, AvatarPicture } from '@/components/koban/CosmeticRenderers';
 import { MatrixAvatar } from '@/lib/matrixAvatars';
 import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
-import {
-  isBlockedAvatarUrl,
-  normalizeFrameId,
-  resolveSafeAvatarUrl,
-} from '@/lib/userAvatarSerializer';
+import { isBlockedAvatarUrl, resolveSafeAvatarUrl } from '@/lib/userAvatarSerializer';
 import {
   getCachedPublicProfile,
   getPublicProfile,
@@ -42,17 +36,15 @@ function extractAvatarInitial(name?: string | null, fallbackInitials?: string | 
 }
 
 /**
- * Resolves a cosmetic or free system avatar ID from a raw value.
- * Handles direct catalog IDs (`pfp_pixel_pop_arcade`, `eclipse-wyrm`, `frame-topper-burst`),
- * legacy ID aliases (`pfp_eclipse_wyrm`), store asset paths (`/assets/store/pfp_.../poster.webp`),
- * whitespace-typo frame IDs (`frame- emerald`), and free system dot-matrix avatar keys (`skull-01`, `robot-01`, etc.)
- * when expectedSlot is 'avatar' or omitted.
- * Rejects Google/external photo URLs and unknown strings.
+ * Resolves only free system dot-matrix avatar keys.
+ * All store/locker cosmetic IDs (avatars, frames, rings) return null so users fall back cleanly
+ * to their uploaded avatar or default Boardly avatar with no broken images or empty frames.
  */
 export function resolveCosmeticItemId(
   val?: string | null,
   expectedSlot?: 'avatar' | 'frame'
 ): string | null {
+  if (expectedSlot === 'frame') return null;
   if (!val || typeof val !== 'string') return null;
   const trimmed = val.trim();
   if (!trimmed || trimmed === 'none' || trimmed === 'null' || trimmed === 'undefined') {
@@ -61,33 +53,15 @@ export function resolveCosmeticItemId(
   if (isExternalOrDataUrl(trimmed)) {
     return null;
   }
-
-  // Normalize accidental whitespace in frame IDs (e.g. "frame- emerald" -> "frame-emerald")
-  const normalizedRaw = expectedSlot === 'frame' ? normalizeFrameId(trimmed) || trimmed : trimmed;
-
-  // Extract cosmetic ID if a store asset path was saved instead of the ID
-  const storePathMatch = normalizedRaw.match(
-    /^\/assets\/store\/(?:avatars\/|frames\/)?([^/?#]+)/i
-  );
-  const candidate = storePathMatch ? storePathMatch[1] : normalizedRaw;
-
-  const catalogItem = getCosmeticById(candidate);
-  if (catalogItem) {
-    if (!expectedSlot || catalogItem.type === expectedSlot) {
-      return catalogItem.id;
-    }
+  if (isValidAvatar(trimmed)) {
+    return trimmed;
   }
-
-  if ((!expectedSlot || expectedSlot === 'avatar') && isValidAvatar(candidate)) {
-    return candidate;
-  }
-
   return null;
 }
 
 export interface ResolvedUserAvatar {
-  type: 'store' | 'matrix' | 'image' | 'initial';
-  storeAvatarId: string | null;
+  type: 'matrix' | 'image' | 'initial';
+  storeAvatarId: null;
   imageUrl: string | null;
   uid: string;
   matrixKey: string;
@@ -102,37 +76,7 @@ function resolveAvatarFromCandidates(
 ): ResolvedUserAvatar {
   const matrix = getDefaultAvatar(cleanUid);
 
-  // 1. Equipped Locker store cosmetic avatar OR explicitly chosen free dot-matrix avatar key
-  for (const cand of orderedCandidates) {
-    const resolvedId = resolveCosmeticItemId(cand, 'avatar');
-    if (resolvedId) {
-      const catalogItem = getCosmeticById(resolvedId);
-      if (catalogItem && catalogItem.type === 'avatar') {
-        return {
-          type: 'store',
-          storeAvatarId: catalogItem.id,
-          imageUrl: null,
-          uid: cleanUid,
-          matrixKey: matrix.key,
-          matrixVariant: matrix.variant,
-          hasExplicitAvatar: true,
-        };
-      }
-      if (isValidAvatar(resolvedId)) {
-        return {
-          type: 'matrix',
-          storeAvatarId: null,
-          imageUrl: null,
-          uid: cleanUid,
-          matrixKey: resolvedId,
-          matrixVariant: matrix.variant,
-          hasExplicitAvatar: true,
-        };
-      }
-    }
-  }
-
-  // 2. Uploaded avatar_url (safe R2 / non-Google image URL)
+  // 1. Uploaded avatar_url (safe R2 / non-Google image URL)
   for (const cand of orderedCandidates) {
     const safeUrl = resolveSafeAvatarUrl(cand);
     if (safeUrl) {
@@ -148,7 +92,23 @@ function resolveAvatarFromCandidates(
     }
   }
 
-  // 3. Fallback: initial letter (for UserAvatar / Commons / Sidebar) or deterministic matrix
+  // 2. Free dot-matrix avatar key (if explicitly chosen)
+  for (const cand of orderedCandidates) {
+    const resolvedKey = resolveCosmeticItemId(cand, 'avatar');
+    if (resolvedKey && isValidAvatar(resolvedKey)) {
+      return {
+        type: 'matrix',
+        storeAvatarId: null,
+        imageUrl: null,
+        uid: cleanUid,
+        matrixKey: resolvedKey,
+        matrixVariant: matrix.variant,
+        hasExplicitAvatar: true,
+      };
+    }
+  }
+
+  // 3. Default Boardly fallback (initial letter or deterministic dot-matrix avatar)
   return {
     type: fallbackMode === 'initial' ? 'initial' : 'matrix',
     storeAvatarId: null,
@@ -160,14 +120,6 @@ function resolveAvatarFromCandidates(
   };
 }
 
-/**
- * Single shared avatar resolver for the entire app.
- * Resolution order:
- *  1. Equipped Locker avatar (store cosmetic or explicit free system dot-matrix avatar)
- *  2. Uploaded `avatar_url` (non-Google safe URL)
- *  3. Fallback (`initial` letter or deterministic `matrix` avatar)
- * Never exposes Google/Gmail OAuth photo URLs.
- */
 export function resolveUserAvatar(
   uid?: string | null,
   ...avatarCandidates: Array<string | null | undefined>
@@ -176,8 +128,6 @@ export function resolveUserAvatar(
   const cached = cleanUid && cleanUid !== 'anonymous' ? getCachedPublicProfile(cleanUid) : null;
 
   const orderedCandidates: Array<string | null | undefined> = [
-    cached?.equipped?.avatar,
-    cached?.equippedAvatar,
     ...avatarCandidates,
     cached?.avatar,
     cached?.avatarUrl,
@@ -201,8 +151,6 @@ export function resolveUserAvatarWithMode(
 
   const cached = cleanUid && cleanUid !== 'anonymous' ? getCachedPublicProfile(cleanUid) : null;
   const orderedCandidates: Array<string | null | undefined> = [
-    cached?.equipped?.avatar,
-    cached?.equippedAvatar,
     ...avatarCandidates,
     cached?.avatar,
     cached?.avatarUrl,
@@ -233,15 +181,12 @@ export interface BoardlyAvatarProps {
   isAnonymous?: boolean;
   priority?: number;
   loading?: boolean;
-  // Backward-compatible prop aliases
   avatarId?: string | null;
   equippedAvatarId?: string | null;
   frameId?: string | null;
   equippedFrameId?: string | null;
   fallbackInitials?: string | null;
-  /** When true (e.g. Locker item tiles, sidebar/header with local loadout), explicit props override liveProfile */
   preferExplicitProps?: boolean;
-  /** Fallback when user has neither equipped Locker avatar nor valid uploaded URL */
   fallbackMode?: 'matrix' | 'initial';
 }
 
@@ -258,16 +203,12 @@ function normalizeAvatarSize(size?: number | 'xs' | 'sm' | 'md' | 'lg' | 'xl'): 
 }
 
 /**
- * SHARED USER AVATAR COMPONENT (<BoardlyAvatar /> / <UserAvatar />)
- * Resolution order:
- *  1. Equipped Locker avatar (store cosmetic or explicit free matrix avatar)
- *  2. Uploaded `avatar_url` (with graceful image onError fallback)
- *  3. Initial-letter fallback (when `fallbackMode="initial"`) or deterministic matrix avatar
- * Wraps with equipped <AvatarFrame /> whenever present.
+ * Shared Boardly avatar component.
+ * Store items, rings, and frames have been removed — users who had store cosmetics equipped
+ * automatically fall back to their uploaded photo (if valid) or default Boardly avatar.
  */
 export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
   uid,
-  equippedAvatar,
   avatarUrl,
   avatar_url,
   photoURL,
@@ -275,20 +216,14 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
   customAvatarUrl,
   customPhotoURL,
   alt,
-  frame,
   name,
   size: rawSize = 36,
   className = '',
   avatarKey,
   avatarVariant,
-  forceStatic = false,
   isAnonymous = false,
   priority,
   loading = false,
-  avatarId,
-  equippedAvatarId,
-  frameId,
-  equippedFrameId,
   fallbackInitials,
   preferExplicitProps = false,
   fallbackMode = 'matrix',
@@ -324,56 +259,21 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
 
   const size = normalizeAvatarSize(rawSize);
 
-  const hasExplicitLiveFrame = Boolean(
-    !isAnonymous &&
-      !preferExplicitProps &&
-      liveProfile?.equipped &&
-      Object.prototype.hasOwnProperty.call(liveProfile.equipped, 'frame')
-  );
-  const effectiveFrame = isAnonymous
-    ? null
-    : preferExplicitProps
-    ? equippedFrameId ?? frameId ?? frame ?? null
-    : hasExplicitLiveFrame
-    ? liveProfile!.equipped!.frame ?? null
-    : liveProfile?.equippedFrame ||
-      liveProfile?.frame ||
-      frame ||
-      frameId ||
-      equippedFrameId ||
-      null;
-
   const candidates: Array<string | null | undefined> = isAnonymous
     ? []
     : preferExplicitProps
-    ? [
-        equippedAvatar,
-        equippedAvatarId,
-        avatarId,
-        avatar,
-        avatarKey,
-        avatarUrl,
-        avatar_url,
-        customAvatarUrl,
-        customPhotoURL,
-        photoURL,
-      ]
+    ? [avatarUrl, avatar_url, customAvatarUrl, customPhotoURL, photoURL, avatar, avatarKey]
     : [
-        liveProfile?.equipped?.avatar,
-        liveProfile?.equippedAvatar,
-        equippedAvatar,
-        equippedAvatarId,
-        liveProfile?.avatar,
         liveProfile?.avatarUrl,
         liveProfile?.photoURL,
-        avatarId,
-        avatar,
-        avatarKey,
+        liveProfile?.avatar,
         avatarUrl,
         avatar_url,
         customAvatarUrl,
         customPhotoURL,
         photoURL,
+        avatar,
+        avatarKey,
       ];
 
   const resolved = isAnonymous
@@ -391,7 +291,6 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
         fallbackMode,
       });
 
-  // Reset image error state whenever the target uploaded URL changes
   useEffect(() => {
     setImgFailed(false);
   }, [resolved.imageUrl]);
@@ -449,18 +348,6 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
     innerAvatar = skeletonPlaceholder;
   } else if (isAnonymous) {
     innerAvatar = renderInitialFallback();
-  } else if (resolved.type === 'store' && resolved.storeAvatarId) {
-    innerAvatar = (
-      <AvatarPicture
-        avatarId={resolved.storeAvatarId}
-        uid={resolved.uid}
-        seed={resolved.uid}
-        size={size}
-        forceStatic={forceStatic}
-        priority={priority ?? (size >= 56 ? 10 : 1)}
-        className="w-full h-full object-cover rounded-full"
-      />
-    );
   } else if (resolved.type === 'image' && resolved.imageUrl && !imgFailed) {
     innerAvatar = (
       <img
@@ -486,31 +373,6 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(({
     );
   } else {
     innerAvatar = renderInitialFallback();
-  }
-
-  const resolvedFrame = isAnonymous
-    ? null
-    : preferExplicitProps || hasExplicitLiveFrame
-    ? resolveCosmeticItemId(effectiveFrame, 'frame')
-    : resolveCosmeticItemId(effectiveFrame, 'frame') ||
-      resolveCosmeticItemId(frame, 'frame') ||
-      resolveCosmeticItemId(frameId, 'frame') ||
-      null;
-
-  if (resolvedFrame) {
-    return (
-      <div
-        className={`inline-flex items-center justify-center shrink-0 overflow-hidden ${className}`}
-        style={{ width: size, height: size }}
-        data-avatar-frame={resolvedFrame}
-      >
-        <AvatarFrame itemId={resolvedFrame} size={size} forceStatic={forceStatic}>
-          <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
-            {innerAvatar}
-          </div>
-        </AvatarFrame>
-      </div>
-    );
   }
 
   return (

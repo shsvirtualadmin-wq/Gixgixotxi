@@ -16,17 +16,7 @@ import {
   type Conversation,
 } from '@/services/chatService';
 import {
-  CREW_CHAT_READ_EVENT,
-  subscribeCrewMessages,
-  subscribeCrewReadStates,
-  subscribeUserCrew,
-  type BoardlyCrew,
-  type CrewChatMessage,
-  type CrewReadState,
-} from '@/services/boardlyCrewService';
-import {
   getChatSettings,
-  isChatMuted,
   subscribeChatSettingsChange,
 } from '@/components/chat/v2/chatSettingsStore';
 import {
@@ -35,39 +25,22 @@ import {
 } from '@/utils/unreadMessages';
 
 export interface UnreadMessagesState {
-  /** Red badge count for bottom nav: UNREAD messages ONLY (DM + crew), excluding own, blocked, and muted. */
   totalBadgeCount: number;
-  /** Unread direct messages count (separate from total conversation count). */
   unreadChatNotificationsCount: number;
-  /** Unread crew messages count. */
   unreadCrewMessagesCount: number;
-  /** Number of distinct unread DM conversations. */
   unreadConversationsCount: number;
-  /** Pending incoming chat requests count (from the exact same query as `incomingRequests`). */
   incomingRequestsCount: number;
-  /** Shared live conversations list. */
   conversations: Conversation[];
-  /** Shared live pending incoming chat requests list. */
   incomingRequests: ChatRequest[];
-  /** Shared live outgoing (sent) chat requests list (pending + declined). */
   outgoingRequests: ChatRequest[];
-  /** Non-null when loading incoming requests failed (never silently show 0). */
   incomingRequestsError: string | null;
-  /** Non-null when loading outgoing requests failed. */
   outgoingRequestsError: string | null;
-  /** Non-null when loading conversations failed. */
   conversationsError: string | null;
-  /** True during the initial requests load before first snapshot/fetch settles. */
   requestsLoading: boolean;
-  /** Per-partner unread message count (0 for own/read/blocked/muted). */
   unreadBySenderUid: Record<string, number>;
-  /** Per-conversation unread message count (0 for own/read/blocked/muted). */
   unreadByConversationId: Record<string, number>;
-  /** Manually refresh incoming & outgoing chat requests (used on retry & focus). */
   refreshRequests: () => Promise<void>;
-  /** Re-attach conversations listener after transient/auth error. */
   retryConversations: () => void;
-  /** Mark a conversation and its incoming messages + notifications as read. */
   markConversationNotificationsRead: (
     partnerUid?: string | null,
     conversationId?: string | null
@@ -82,17 +55,12 @@ interface SharedMessagingStoreSnapshot {
   outgoingRequestsError: string | null;
   conversationsError: string | null;
   requestsLoading: boolean;
-  crew: BoardlyCrew | null;
-  crewMessages: CrewChatMessage[];
-  crewReadStates: Record<string, CrewReadState>;
   optimisticConvReadMs: Record<string, number>;
-  optimisticCrewReadMs: Record<string, number>;
   settingsVersion: number;
 }
 
 interface SharedMessagingHub {
   uid: string;
-  email: string;
   refCount: number;
   snapshot: SharedMessagingStoreSnapshot;
   listeners: Set<() => void>;
@@ -114,16 +82,12 @@ function createInitialSnapshot(uid: string): SharedMessagingStoreSnapshot {
     outgoingRequestsError: null,
     conversationsError: null,
     requestsLoading: cachedReqs.length === 0,
-    crew: null,
-    crewMessages: [],
-    crewReadStates: {},
     optimisticConvReadMs: {},
-    optimisticCrewReadMs: {},
     settingsVersion: 0,
   };
 }
 
-function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub {
+function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
   const existing = activeHubs.get(uid);
   if (existing) {
     existing.refCount += 1;
@@ -133,11 +97,8 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
   let snapshot = createInitialSnapshot(uid);
   const listeners = new Set<() => void>();
 
-  // Initialize hub BEFORE any subscribe* call, because SWR-backed subscriptions
-  // invoke their callbacks synchronously during setup.
   const hub: SharedMessagingHub = {
     uid,
-    email,
     refCount: 1,
     snapshot,
     listeners,
@@ -161,22 +122,6 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
     snapshot = { ...snapshot, ...patch };
     hub.snapshot = snapshot;
     emit();
-  };
-
-  let unsubCrewMsgs: (() => void) | null = null;
-  let unsubCrewRead: (() => void) | null = null;
-  let activeCrewId = '';
-
-  const teardownCrewSubs = () => {
-    if (unsubCrewMsgs) {
-      unsubCrewMsgs();
-      unsubCrewMsgs = null;
-    }
-    if (unsubCrewRead) {
-      unsubCrewRead();
-      unsubCrewRead = null;
-    }
-    activeCrewId = '';
   };
 
   let cancelled = false;
@@ -272,31 +217,6 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
 
   void startLiveSubscriptions();
 
-  const unsubCrew = subscribeUserCrew(
-    uid,
-    null,
-    (crew) => {
-      const nextCrewId = crew?.id || '';
-      if (nextCrewId !== activeCrewId) {
-        teardownCrewSubs();
-        activeCrewId = nextCrewId;
-        if (nextCrewId) {
-          unsubCrewMsgs = subscribeCrewMessages(nextCrewId, 30, (msgs) => {
-            patchSnapshot({ crewMessages: msgs });
-          });
-          unsubCrewRead = subscribeCrewReadStates(nextCrewId, (states) => {
-            patchSnapshot({ crewReadStates: states });
-          });
-        } else {
-          patchSnapshot({ crewMessages: [], crewReadStates: {} });
-        }
-      }
-      patchSnapshot({ crew });
-    },
-    undefined,
-    email
-  );
-
   const unsubSettings = subscribeChatSettingsChange(() => {
     patchSnapshot({ settingsVersion: snapshot.settingsVersion + 1 });
   });
@@ -310,19 +230,6 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
       optimisticConvReadMs: {
         ...snapshot.optimisticConvReadMs,
         [convId]: Math.max(snapshot.optimisticConvReadMs[convId] || 0, readAtMs),
-      },
-    });
-  };
-
-  const handleCrewReadEvent = (ev: Event) => {
-    const detail = (ev as CustomEvent)?.detail;
-    if (!detail || detail.uid !== uid || !detail.crewId) return;
-    const crewId = String(detail.crewId);
-    const lastReadAtMs = Number(detail.lastReadAtMs || Date.now());
-    patchSnapshot({
-      optimisticCrewReadMs: {
-        ...snapshot.optimisticCrewReadMs,
-        [crewId]: Math.max(snapshot.optimisticCrewReadMs[crewId] || 0, lastReadAtMs),
       },
     });
   };
@@ -383,7 +290,6 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
 
   if (typeof window !== 'undefined') {
     window.addEventListener(CONVERSATION_READ_EVENT, handleConvReadEvent);
-    window.addEventListener(CREW_CHAT_READ_EVENT, handleCrewReadEvent);
     window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('visibilitychange', handleVisibilityChange);
   }
@@ -397,12 +303,9 @@ function getOrCreateMessagingHub(uid: string, email: string): SharedMessagingHub
     unsubConvs?.();
     unsubInReqs?.();
     unsubOutReqs?.();
-    unsubCrew();
-    teardownCrewSubs();
     unsubSettings();
     if (typeof window !== 'undefined') {
       window.removeEventListener(CONVERSATION_READ_EVENT, handleConvReadEvent);
-      window.removeEventListener(CREW_CHAT_READ_EVENT, handleCrewReadEvent);
       window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     }
@@ -426,7 +329,6 @@ let activeTitleSyncCount = 0;
 export function useUnreadMessagesState(): UnreadMessagesState {
   const { user, isGuest } = useAuth();
   const uid = user?.uid && !isGuest && !user.uid.startsWith('guest_') ? user.uid : null;
-  const email = user?.email || '';
 
   const [snap, setSnap] = useState<SharedMessagingStoreSnapshot>(() =>
     uid
@@ -440,7 +342,7 @@ export function useUnreadMessagesState(): UnreadMessagesState {
       return;
     }
 
-    const hub = getOrCreateMessagingHub(uid, email);
+    const hub = getOrCreateMessagingHub(uid);
     setSnap(hub.snapshot);
 
     const onUpdate = () => {
@@ -452,7 +354,7 @@ export function useUnreadMessagesState(): UnreadMessagesState {
       hub.listeners.delete(onUpdate);
       releaseMessagingHub(uid);
     };
-  }, [uid, email]);
+  }, [uid]);
 
   const effectiveConversations = useMemo(() => {
     if (!uid) return [];
@@ -477,39 +379,15 @@ export function useUnreadMessagesState(): UnreadMessagesState {
 
   const summary = useMemo(() => {
     void snap.settingsVersion;
-    const crewId = snap.crew?.id || null;
-    const crewLastReadAtMs = crewId && uid
-      ? Math.max(
-          Number(snap.crewReadStates[uid]?.lastReadAtMs || 0),
-          Number(snap.optimisticCrewReadMs[crewId] || 0)
-        )
-      : 0;
-    const crewMuted =
-      crewId && uid ? isChatMuted(getChatSettings(uid, `crew_${crewId}`)) : false;
-
     return computeUnifiedUnreadSummary({
       currentUid: uid,
       conversations: effectiveConversations,
       incomingRequests: snap.incomingRequests,
-      crewId,
-      crewMuted,
-      crewMessages: snap.crewMessages,
-      crewLastReadAtMs,
       getConversationSettings: (convId) =>
         uid ? getChatSettings(uid, convId) : null,
     });
-  }, [
-    uid,
-    effectiveConversations,
-    snap.incomingRequests,
-    snap.crew?.id,
-    snap.crewMessages,
-    snap.crewReadStates,
-    snap.optimisticCrewReadMs,
-    snap.settingsVersion,
-  ]);
+  }, [uid, effectiveConversations, snap.incomingRequests, snap.settingsVersion]);
 
-  // Keep browser document.title in sync with the exact same unified unread count
   useEffect(() => {
     if (typeof document === 'undefined') return;
     activeTitleSyncCount += 1;
@@ -561,7 +439,7 @@ export function useUnreadMessagesState(): UnreadMessagesState {
   return {
     totalBadgeCount: summary.totalUnreadMessages,
     unreadChatNotificationsCount: summary.unreadDirectMessagesCount,
-    unreadCrewMessagesCount: summary.unreadCrewMessagesCount,
+    unreadCrewMessagesCount: 0,
     unreadConversationsCount: summary.unreadConversationsCount,
     incomingRequestsCount: summary.pendingRequestsCount,
     conversations: effectiveConversations,

@@ -19,11 +19,11 @@ import {
 } from '@/services/commonsUploadService';
 import { formatRelativeTimePkt, parseTimestampMs, useSharedNow } from '@/utils/dateFormat';
 import { buildEntitySlug } from '@/utils/privacy';
+import { useBodyScrollLock } from '@/utils/scrollLock';
 import {
   burstParticles,
   formatFileSize,
   getSavedPostReactionIndex,
-  nameHue,
   resolveSubjectTheme,
   setSavedPostReactionIndex,
   triggerCardFlash,
@@ -40,6 +40,8 @@ import {
   COMMONS_AI_ERROR_MESSAGE,
   requestCommonsAiMentorAnswer,
 } from './commonsAiMentorHelper';
+
+const COMMENTS_PAGE_SIZE = 15;
 
 interface ThreadedComment {
   comment: CommonsComment;
@@ -74,7 +76,6 @@ function groupThreadedComments(
   sortMode: 'top' | 'new',
   localUpvotes: Record<string, boolean>
 ): ThreadedComment[] {
-  // Build parent -> replies grouping when a comment starts with `@AuthorName ` matching an earlier parent
   const chronological = [...rawComments].sort((a, b) => {
     const am = parseTimestampMs(a.createdAt).ms ?? 0;
     const bm = parseTimestampMs(b.createdAt).ms ?? 0;
@@ -108,7 +109,6 @@ function groupThreadedComments(
     }
   }
 
-  // Pick a best answer for doubts: prefer Teacher/Admin/Captain role or highest-upvoted comment (> 0)
   let bestId: string | null = null;
   if (postType === 'doubt' && roots.length > 0) {
     const teacherRoot = roots.find((r) => {
@@ -197,31 +197,28 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
 }) => {
   const nowMs = useSharedNow();
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const segWrapRef = useRef<HTMLDivElement | null>(null);
-  const segCommentsRef = useRef<HTMLButtonElement | null>(null);
-  const segRelRef = useRef<HTMLButtonElement | null>(null);
-  const indRef = useRef<HTMLSpanElement | null>(null);
+  const commentsSectionRef = useRef<HTMLElement | null>(null);
   const postCardRef = useRef<HTMLElement | null>(null);
   const avatarRef = useRef<HTMLDivElement | null>(null);
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sendBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const [scrolled, setScrolled] = useState(false);
-  const [showTitleInBar, setShowTitleInBar] = useState(false);
   const [activeSeg, setActiveSeg] = useState<'c' | 'r'>('c');
   const [sortMode, setSortMode] = useState<'top' | 'new'>('top');
   const [comments, setComments] = useState<CommonsComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [commentsRetryTick, setCommentsRetryTick] = useState(0);
+  const [visibleCommentsCount, setVisibleCommentsCount] = useState(COMMENTS_PAGE_SIZE);
   const [newCommentIds, setNewCommentIds] = useState<Set<string>>(new Set());
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(new Set());
   const [localCommentVotes, setLocalCommentVotes] = useState<Record<string, boolean>>({});
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
   const [draftComment, setDraftComment] = useState('');
-  const [isTyping, setIsTyping] = useState(false);
   const [commentAnon, setCommentAnon] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [kbInset, setKbInset] = useState(0);
 
   const [likesCount, setLikesCount] = useState(0);
   const [hasVoted, setHasVoted] = useState(false);
@@ -236,6 +233,30 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const { effectiveProBadge: myEffectiveProBadge } = useProBadge();
   const showAdminDetails = Boolean(isAdmin || isSuperAdmin);
 
+  // Lock background feed scrolling while full-screen post view is open
+  useBodyScrollLock(Boolean(post), 'commons-post-view');
+
+  // Track mobile virtual keyboard height so the sticky comment composer never hides behind it
+  useEffect(() => {
+    if (!post || typeof window === 'undefined' || !window.visualViewport) {
+      setKbInset(0);
+      return;
+    }
+    const vv = window.visualViewport;
+    const updateKb = () => {
+      const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setKbInset(inset > 40 ? inset : 0);
+    };
+    updateKb();
+    vv.addEventListener('resize', updateKb);
+    vv.addEventListener('scroll', updateKb);
+    return () => {
+      vv.removeEventListener('resize', updateKb);
+      vv.removeEventListener('scroll', updateKb);
+      setKbInset(0);
+    };
+  }, [post]);
+
   // AI Mentor answer per postId
   const [aiStateByPost, setAiStateByPost] = useState<
     Record<string, { status: 'loading' | 'done' | 'error'; text?: string; stage?: string; detail?: string }>
@@ -243,16 +264,36 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
 
   const theme = useMemo(() => resolveSubjectTheme(post?.subject), [post?.subject]);
 
-  // Reset scroll, load comments & user statuses when post changes
+  // Immediately reset scroll to top before paint whenever a different post opens
+  useLayoutEffect(() => {
+    if (!post?.id) return;
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0;
+    }
+    setScrolled(false);
+    setVisibleCommentsCount(COMMENTS_PAGE_SIZE);
+  }, [post?.id]);
+
+  // Auto-grow comment textarea up to ~5 lines
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const maxHeight = 140;
+    const nextHeight = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = `${Math.max(44, nextHeight)}px`;
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [draftComment, post?.id]);
+
+  // Load comments, user statuses, and focus scroll container for keyboard scrolling
   useEffect(() => {
     if (!post) return;
     setActiveSeg('c');
     setSortMode('top');
     setReplyingTo(null);
     setDraftComment('');
-    setIsTyping(false);
     setScrolled(false);
-    setShowTitleInBar(false);
+    setVisibleCommentsCount(COMMENTS_PAGE_SIZE);
     setSharesCount(post.sharesCount || 0);
 
     const snap = getPostLikeSnapshot(post.id, post.upvotes || 0, currentUser?.uid);
@@ -263,6 +304,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
 
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
+      scrollRef.current.focus({ preventScroll: true });
     }
 
     let active = true;
@@ -309,7 +351,6 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       setIsFollowingAuthor(false);
     }
 
-    // Entrance burst & jump to comments if requested
     const entranceTimer = window.setTimeout(() => {
       if (!active) return;
       if (avatarRef.current) {
@@ -318,13 +359,13 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       if (theme.flash) {
         triggerCardFlash(postCardRef.current);
       }
-      if (jumpToComments && scrollRef.current && segWrapRef.current) {
+      if (jumpToComments && scrollRef.current && commentsSectionRef.current) {
         scrollRef.current.scrollTo({
-          top: Math.max(0, segWrapRef.current.offsetTop - 8),
+          top: Math.max(0, commentsSectionRef.current.offsetTop - 16),
           behavior: 'smooth',
         });
       }
-    }, 340);
+    }, 280);
 
     return () => {
       active = false;
@@ -394,25 +435,6 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       .slice(0, 8);
   }, [post, allPosts]);
 
-  // Sliding indicator positioning
-  const updateSegIndicator = useCallback(() => {
-    const activeBtn = activeSeg === 'c' ? segCommentsRef.current : segRelRef.current;
-    const ind = indRef.current;
-    if (activeBtn && ind) {
-      ind.style.transform = `translateX(${activeBtn.offsetLeft + activeBtn.offsetWidth / 2 - 4}px)`;
-    }
-  }, [activeSeg]);
-
-  useLayoutEffect(() => {
-    updateSegIndicator();
-  }, [updateSegIndicator, post?.id, comments.length, relevantPosts.length]);
-
-  useEffect(() => {
-    if (!post) return;
-    window.addEventListener('resize', updateSegIndicator);
-    return () => window.removeEventListener('resize', updateSegIndicator);
-  }, [post, updateSegIndicator]);
-
   const threadedComments = useMemo(
     () =>
       groupThreadedComments(
@@ -424,10 +446,27 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     [comments, post?.type, sortMode, localCommentVotes]
   );
 
+  const visibleThreadedComments = useMemo(
+    () => threadedComments.slice(0, visibleCommentsCount),
+    [threadedComments, visibleCommentsCount]
+  );
+
+  const remainingCommentsCount = Math.max(0, threadedComments.length - visibleCommentsCount);
+
   const hasBestAnswer = useMemo(
     () => threadedComments.some((t) => t.isBest),
     [threadedComments]
   );
+
+  const scrollToComments = useCallback(() => {
+    setActiveSeg('c');
+    if (scrollRef.current && commentsSectionRef.current) {
+      scrollRef.current.scrollTo({
+        top: Math.max(0, commentsSectionRef.current.offsetTop - 16),
+        behavior: 'smooth',
+      });
+    }
+  }, []);
 
   if (!post || typeof document === 'undefined') return null;
 
@@ -465,8 +504,21 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     return low !== 'commons-story' && low !== 'subject-pfp';
   });
 
-  const activeReaction = hasVoted && reactionIdx >= 0 ? theme.reactions[reactionIdx] : null;
   const aiEntry = aiStateByPost[post.id];
+
+  // Compute exact per-reaction count derived from real backend upvotes + current user's selected reaction
+  const getReactionCount = (idx: number): number => {
+    if (hasVoted) {
+      const activeIdx = reactionIdx >= 0 ? reactionIdx : 0;
+      if (activeIdx === 0) {
+        return idx === 0 ? likesCount : 0;
+      }
+      if (idx === activeIdx) return 1;
+      if (idx === 0) return Math.max(0, likesCount - 1);
+      return 0;
+    }
+    return idx === 0 ? likesCount : 0;
+  };
 
   const handleReact = async (idx: number, triggerEl: HTMLElement | null) => {
     if (!currentUser?.uid) {
@@ -479,7 +531,6 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     const isSwitching = hasVoted && reactionIdx !== idx;
 
     if (isSwitching) {
-      // User already upvoted; just switch chosen reaction badge and burst!
       setReactionIdx(idx);
       setSavedPostReactionIndex(post.id, idx);
       burstParticles(triggerEl, theme, [rx.emoji, rx.emoji, ...theme.symbols], 12);
@@ -677,9 +728,8 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       }
       setDraftComment('');
       setReplyingTo(null);
-      setIsTyping(false);
       setActiveSeg('c');
-      inputRef.current?.blur();
+      textareaRef.current?.blur();
       burstParticles(sendBtnRef.current, theme, null, 8);
     } catch (err: unknown) {
       onToast(err instanceof Error ? err.message : 'Could not post comment');
@@ -706,7 +756,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     replies: CommonsComment[] = []
   ) => {
     const cAuthor = c.isAnonymous
-      ? c.anonymousAlias || 'Anonymous Student'
+      ? c.anonymousAlias || 'Anonymous'
       : c.authorName || 'Student';
     const isVoted = Boolean(localCommentVotes[c.id]);
     const voteCount = (c.likesCount || 0) + (isVoted ? 1 : 0);
@@ -716,7 +766,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     return (
       <div
         key={c.id}
-        className={`cm-cm ${isBest ? 'bst' : ''} ${isNew ? 'nw' : ''} ${isReply ? 'st' : ''}`}
+        className={`cm-cm ${isBest ? 'bst' : ''} ${isNew ? 'nw' : ''} ${isReply ? 'st cm-cm-reply' : 'cm-cm-card'}`}
         style={{ '--cm-i': Math.min(idx, 8) } as React.CSSProperties}
       >
         {c.isAnonymous ? (
@@ -742,7 +792,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 frame: c.authorFrame,
                 isAnonymous: c.isAnonymous,
               }}
-              size={36}
+              size={isReply ? 32 : 38}
             />
           </button>
         )}
@@ -782,11 +832,11 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
             {!isReply && (
               <button
                 type="button"
+                className="cm-ca-btn"
                 onClick={() => {
                   setReplyingTo({ id: c.id, authorName: cAuthor });
                   setDraftComment(`@${cAuthor} `);
-                  setIsTyping(true);
-                  window.setTimeout(() => inputRef.current?.focus(), 40);
+                  window.setTimeout(() => textareaRef.current?.focus(), 40);
                 }}
               >
                 Reply
@@ -795,7 +845,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
             <span className="cm-flex-sp" />
             <button
               type="button"
-              className={`cm-vt ${isVoted ? 'on' : ''}`}
+              className={`cm-ca-btn cm-vt ${isVoted ? 'on' : ''}`}
               aria-pressed={isVoted}
               aria-label={theme.likeLabel}
               onClick={(e) => {
@@ -807,7 +857,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               }}
             >
               <span className="cm-g">{isVoted ? theme.reactions[0].emoji : theme.glyph}</span>
-              <span>{voteCount || ''}</span>
+              <span className="cm-n">{voteCount || ''}</span>
             </button>
           </div>
 
@@ -859,39 +909,53 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       className="cm-portal cm-pv cm-t on"
       role="dialog"
       aria-modal="true"
-      aria-label="Post details"
-      style={{ '--cm-ac': theme.color } as React.CSSProperties}
+      aria-label={post.title || 'Post details'}
+      data-fullscreen-modal="true"
+      style={
+        {
+          '--cm-ac': theme.color,
+          '--cm-kb-inset': `${kbInset}px`,
+        } as React.CSSProperties
+      }
     >
-      {/* Top Bar */}
-      <div className={`cm-top ${scrolled ? 'sc' : ''}`}>
-        <button type="button" className="cm-rb" aria-label="Back" onClick={handleBack}>
-          <CommonsIcon name="back" size={22} />
-        </button>
-        <div className={`cm-tt ${showTitleInBar ? '' : 'cm-d'}`}>
-          {showTitleInBar ? post.title || 'Post' : 'Post'}
+      {/* Pinned Top Header */}
+      <header className={`cm-top-bar ${scrolled ? 'sc' : ''}`}>
+        <div className="cm-top">
+          <button
+            type="button"
+            className="cm-rb"
+            aria-label="Back"
+            onClick={handleBack}
+          >
+            <CommonsIcon name="back" size={22} />
+          </button>
+          <div className="cm-tt" title={post.title || 'Post'}>
+            {post.title || 'Post'}
+          </div>
+          <button
+            type="button"
+            className="cm-rb"
+            aria-label="Share"
+            onClick={(e) => void handleShare(e.currentTarget)}
+          >
+            <CommonsIcon name="send" size={20} />
+          </button>
         </div>
-        <button
-          type="button"
-          className="cm-rb"
-          aria-label="Share"
-          onClick={(e) => void handleShare(e.currentTarget)}
-        >
-          <CommonsIcon name="send" size={20} />
-        </button>
-      </div>
+      </header>
 
-      {/* Scrollable Body */}
+      {/* Single Scroll Container: Post Content + Reactions + Comments scroll together */}
       <div
         ref={scrollRef}
+        tabIndex={-1}
         className="cm-pvs"
         onScroll={(e) => {
           const s = e.currentTarget.scrollTop;
           setScrolled(s > 8);
-          setShowTitleInBar(s > 150);
         }}
       >
         <div className="cm-pvw">
           <article ref={postCardRef} className="cm-c cm-pvc">
+            {/* Author Row */}
             <div className="cm-ph">
               <div ref={avatarRef}>
                 {post.isAnonymous ? (
@@ -922,7 +986,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                         frame: post.authorFrame,
                         isAnonymous: post.isAnonymous,
                       }}
-                      size={42}
+                      size={44}
                     />
                   </button>
                 )}
@@ -966,29 +1030,31 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+            {/* Category + Secondary Utilities */}
+            <div className="cm-pv-meta-row">
               <span className={`cm-tag ${theme.name === 'News' ? 'live' : ''}`}>
                 {typeLabel}
               </span>
               {onReportPost && (
                 <button
                   type="button"
-                  className="cm-tgc"
-                  style={{ marginLeft: 'auto' }}
+                  className="cm-tgc cm-pv-report"
                   onClick={() => onReportPost(post)}
                 >
                   <CommonsIcon name="flag" size={13} />
-                  <span style={{ marginLeft: 5 }}>Report</span>
+                  <span>Report</span>
                 </button>
               )}
             </div>
 
+            {/* Post Title */}
             {post.title && (
               <h1 className="cm-pt">
                 <CommonsMathText text={post.title} />
               </h1>
             )}
 
+            {/* Full Post Body */}
             {bodyWithoutBox && (
               <div className="cm-body">
                 <CommonsMarkdown text={bodyWithoutBox} />
@@ -1050,15 +1116,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               <button
                 type="button"
                 className="cm-stt"
-                onClick={() => {
-                  setActiveSeg('c');
-                  if (scrollRef.current && segWrapRef.current) {
-                    scrollRef.current.scrollTo({
-                      top: Math.max(0, segWrapRef.current.offsetTop - 8),
-                      behavior: 'smooth',
-                    });
-                  }
-                }}
+                onClick={scrollToComments}
               >
                 <CommonsIcon name={hasBestAnswer ? 'check' : 'help'} size={18} />
                 <span>
@@ -1087,53 +1145,61 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               </div>
             )}
 
-            {/* Stats Row */}
-            <div className="cm-stats">
-              <span className="cm-bub" aria-hidden="true">
-                {theme.reactions.slice(0, 3).map((r) => (
-                  <span key={r.key}>{r.emoji}</span>
-                ))}
-              </span>
-              <span className="cm-n b">
-                {hasVoted
-                  ? likesCount > 1
-                    ? `You and ${likesCount - 1}`
-                    : 'You reacted'
-                  : likesCount}
-              </span>
-              <span className="cm-flex-sp" />
-              <span>
-                {totalComments} {totalComments === 1 ? 'comment' : 'comments'}
-                {sharesCount > 0 ? ` · ${sharesCount} shares` : ''}
-              </span>
+            {/* Reactions Row directly under Post Content (>= 44px touch targets + counts) */}
+            <div className="cm-pv-rx-section" aria-label="Post reactions">
+              <div className="cm-pv-rx-header">
+                <span className="cm-pv-rx-summary">
+                  {hasVoted
+                    ? likesCount > 1
+                      ? `You and ${likesCount - 1} others reacted`
+                      : 'You reacted'
+                    : likesCount > 0
+                    ? `${likesCount} ${likesCount === 1 ? 'reaction' : 'reactions'}`
+                    : 'React to this post'}
+                </span>
+                <span className="cm-pv-rx-meta">
+                  {totalComments} {totalComments === 1 ? 'comment' : 'comments'}
+                  {sharesCount > 0 ? ` · ${sharesCount} shares` : ''}
+                </span>
+              </div>
+
+              <div className="cm-pv-rx-row" role="group" aria-label="Reactions">
+                {theme.reactions.map((rx, idx) => {
+                  const isOn = hasVoted && (reactionIdx >= 0 ? reactionIdx === idx : idx === 0);
+                  const count = getReactionCount(idx);
+                  return (
+                    <button
+                      key={rx.key}
+                      type="button"
+                      className={`cm-pv-rx-btn ${isOn ? 'on' : ''}`}
+                      aria-pressed={isOn}
+                      aria-label={`${rx.label}${count > 0 ? `, ${count}` : ''}`}
+                      onClick={(e) => void handleReact(idx, e.currentTarget)}
+                    >
+                      <span className="cm-pv-rx-emoji" aria-hidden="true">
+                        {rx.emoji}
+                      </span>
+                      <span className="cm-pv-rx-label">{rx.label}</span>
+                      <span className="cm-pv-rx-count cm-n">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Action Buttons */}
-            <div className="cm-acts">
-              <button
-                type="button"
-                className={`cm-ab ${hasVoted ? 'on' : ''}`}
-                aria-pressed={hasVoted}
-                onClick={(e) =>
-                  void handleReact(reactionIdx >= 0 ? reactionIdx : 0, e.currentTarget)
-                }
-              >
-                <span className="cm-g">
-                  {activeReaction ? activeReaction.emoji : theme.glyph}
-                </span>
-                <span>{activeReaction ? activeReaction.label : theme.likeLabel}</span>
-              </button>
-
+            {/* Post Quick Actions (Jump to Comments, Share, Bookmark) */}
+            <div className="cm-acts cm-pv-acts">
               <button
                 type="button"
                 className="cm-ab"
                 onClick={() => {
-                  setActiveSeg('c');
-                  inputRef.current?.focus();
+                  scrollToComments();
+                  window.setTimeout(() => textareaRef.current?.focus(), 120);
                 }}
               >
                 <CommonsIcon name="chat" size={19} />
-                <span>{totalComments || ''}</span>
+                <span>Comment</span>
+                {totalComments > 0 && <span className="cm-n">{totalComments}</span>}
               </button>
 
               <button
@@ -1142,14 +1208,15 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 onClick={(e) => void handleShare(e.currentTarget)}
               >
                 <CommonsIcon name="send" size={19} />
-                <span>{sharesCount || ''}</span>
+                <span>Share</span>
+                {sharesCount > 0 && <span className="cm-n">{sharesCount}</span>}
               </button>
 
               <button
                 type="button"
                 className={`cm-ab bk ${isSaved ? 'on' : ''}`}
                 aria-pressed={isSaved}
-                aria-label="Bookmark"
+                aria-label={isSaved ? 'Remove bookmark' : 'Bookmark'}
                 onClick={() => void handleBookmark()}
               >
                 <CommonsIcon name="mark" size={19} />
@@ -1157,50 +1224,52 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
             </div>
           </article>
 
-          {/* Sticky Comments / Relevant Tabs */}
-          <div ref={segWrapRef} className="cm-sg2">
-            <div className="cm-tbs">
-              <button
-                ref={segCommentsRef}
-                type="button"
-                className={`cm-tb ${activeSeg === 'c' ? 'on' : ''}`}
-                onClick={() => setActiveSeg('c')}
-              >
-                <span>Comments</span>
-                <i>{totalComments}</i>
-              </button>
-              <button
-                ref={segRelRef}
-                type="button"
-                className={`cm-tb ${activeSeg === 'r' ? 'on' : ''}`}
-                onClick={() => setActiveSeg('r')}
-              >
-                <span>Relevant posts</span>
-                <i>{relevantPosts.length}</i>
-              </button>
-              <span ref={indRef} className="cm-ind" />
-            </div>
-          </div>
+          {/* Comments & Related Posts Section */}
+          <section
+            ref={commentsSectionRef}
+            className="cm-pv-comments"
+            aria-label={`Comments (${totalComments})`}
+          >
+            <div className="cm-pv-sec-head">
+              <div className="cm-pv-tabs" role="tablist" aria-label="Post discussion sections">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSeg === 'c'}
+                  className={`cm-pv-tab ${activeSeg === 'c' ? 'on' : ''}`}
+                  onClick={() => setActiveSeg('c')}
+                >
+                  <span>Comments ({totalComments})</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeSeg === 'r'}
+                  className={`cm-pv-tab ${activeSeg === 'r' ? 'on' : ''}`}
+                  onClick={() => setActiveSeg('r')}
+                >
+                  <span>Relevant ({relevantPosts.length})</span>
+                </button>
+              </div>
 
-          {/* Pane Content */}
-          <section key={`${post.id}-${activeSeg}`} className="cm-pane">
-            {activeSeg === 'c' ? (
-              <>
-                <div className="cm-bar">
-                  <button
-                    type="button"
-                    className={`cm-ch ${sortMode === 'top' ? 'on' : ''}`}
-                    onClick={() => setSortMode('top')}
-                  >
-                    Top
-                  </button>
-                  <button
-                    type="button"
-                    className={`cm-ch ${sortMode === 'new' ? 'on' : ''}`}
-                    onClick={() => setSortMode('new')}
-                  >
-                    Newest
-                  </button>
+              {activeSeg === 'c' && (
+                <div className="cm-pv-controls">
+                  <div className="cm-pv-sort" role="group" aria-label="Sort comments">
+                    <button
+                      type="button"
+                      className={`cm-ch ${sortMode === 'top' ? 'on' : ''}`}
+                      onClick={() => setSortMode('top')}
+                    >
+                      Top
+                    </button>
+                    <button
+                      type="button"
+                      className={`cm-ch ${sortMode === 'new' ? 'on' : ''}`}
+                      onClick={() => setSortMode('new')}
+                    >
+                      Newest
+                    </button>
+                  </div>
                   <button
                     type="button"
                     className="cm-ch ai"
@@ -1210,163 +1279,163 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                     <span>Ask AI Mentor</span>
                   </button>
                 </div>
+              )}
+            </div>
 
-                {/* AI Mentor Card */}
-                {aiEntry && (
-                  <section className="cm-mc" aria-label="AI Mentor explanation">
-                    <div className="cm-ph">
-                      <div
-                        className="cm-sb"
-                        style={{ background: 'var(--cm-ac)', color: '#ffffff' }}
-                      >
-                        <CommonsIcon name="ai" size={18} />
-                      </div>
-                      <div className="cm-pm">
-                        <b>AI Mentor</b>
-                        <small>{post.subject || 'General'} · can be wrong, check your textbook</small>
-                      </div>
-                    </div>
-                    {aiEntry.status === 'loading' ? (
-                      <>
-                        <div className="cm-sk" />
-                        <div className="cm-sk" />
-                        <div className="cm-sk" />
-                      </>
-                    ) : (
-                      <div className="cm-mc-body">
-                        <CommonsMarkdown text={aiEntry.text || ''} />
-                        {aiEntry.status === 'error' && showAdminDetails && (aiEntry.stage || aiEntry.detail) && (
-                          <div
-                            style={{
-                              marginTop: 6,
-                              fontSize: 11,
-                              lineHeight: 1.4,
-                              opacity: 0.72,
-                              fontFamily:
-                                'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                              wordBreak: 'break-word',
-                            }}
-                          >
-                            Details: {aiEntry.stage ? `[${aiEntry.stage}] ` : ''}
-                            {aiEntry.detail || 'No upstream detail'}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </section>
-                )}
-
-                {commentsLoading ? (
-                  <div className="cm-empty">Loading comments…</div>
-                ) : commentsError ? (
-                  <div className="cm-empty">
-                    <b>Could not load comments</b>
-                    <p style={{ margin: '6px 0 12px' }}>{commentsError}</p>
-                    <button
-                      type="button"
-                      className="cm-ch k"
-                      onClick={() => setCommentsRetryTick((n) => n + 1)}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                ) : threadedComments.length === 0 ? (
-                  <div className="cm-empty">
-                    No comments yet.
-                    <br />
-                    Be the first to help.
-                  </div>
-                ) : (
-                  threadedComments.map((item, idx) =>
-                    renderCommentItem(
-                      item.comment,
-                      false,
-                      idx,
-                      item.isBest,
-                      item.roleLabel,
-                      item.replies
-                    )
-                  )
-                )}
-              </>
-            ) : (
-              <>
-                <p className="cm-note">
-                  Shown because they share tags or a subject with this post.
-                </p>
-                {relevantPosts.length === 0 ? (
-                  <div className="cm-empty">Nothing related yet.</div>
-                ) : (
-                  relevantPosts.map(({ post: rp, sharedTags }, idx) => {
-                    const rt = resolveSubjectTheme(rp.subject);
-                    return (
-                      <button
-                        key={rp.id}
-                        type="button"
-                        className="cm-rc cm-t"
-                        style={
-                          {
-                            '--cm-ac': rt.color,
-                            '--cm-i': idx,
-                          } as React.CSSProperties
-                        }
-                        onClick={() => onSelectPost(rp, true)}
-                      >
-                        <div className={`cm-th cm-i-${rt.idleAnim}`}>
-                          <span>{rt.glyph}</span>
+            <div key={`${post.id}-${activeSeg}`} className="cm-pane">
+              {activeSeg === 'c' ? (
+                <>
+                  {/* AI Mentor Card */}
+                  {aiEntry && (
+                    <section className="cm-mc" aria-label="AI Mentor explanation">
+                      <div className="cm-ph">
+                        <div
+                          className="cm-sb"
+                          style={{ background: 'var(--cm-ac)', color: '#ffffff' }}
+                        >
+                          <CommonsIcon name="ai" size={18} />
                         </div>
-                        <div className="cm-rm">
-                          <span className="cm-rr">
-                            {sharedTags.length > 0
-                              ? `Also tagged #${sharedTags[0]}`
-                              : 'Same subject'}
-                          </span>
-                          <b>
-                            <CommonsMathText text={rp.title || rp.description} />
-                          </b>
+                        <div className="cm-pm">
+                          <b>AI Mentor</b>
                           <small>
-                            {rp.subject || rt.name} · {formatRelativeTimePkt(rp, nowMs)}
+                            {post.subject || 'General'} · can be wrong, check your textbook
                           </small>
                         </div>
+                      </div>
+                      {aiEntry.status === 'loading' ? (
+                        <>
+                          <div className="cm-sk" />
+                          <div className="cm-sk" />
+                          <div className="cm-sk" />
+                        </>
+                      ) : (
+                        <div className="cm-mc-body">
+                          <CommonsMarkdown text={aiEntry.text || ''} />
+                          {aiEntry.status === 'error' &&
+                            showAdminDetails &&
+                            (aiEntry.stage || aiEntry.detail) && (
+                              <div className="cm-mc-debug">
+                                Details: {aiEntry.stage ? `[${aiEntry.stage}] ` : ''}
+                                {aiEntry.detail || 'No upstream detail'}
+                              </div>
+                            )}
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {commentsLoading ? (
+                    <div className="cm-pv-empty">
+                      <div className="cm-sk" />
+                      <div className="cm-sk" />
+                      <p>Loading comments…</p>
+                    </div>
+                  ) : commentsError ? (
+                    <div className="cm-pv-empty">
+                      <b>Could not load comments</b>
+                      <p>{commentsError}</p>
+                      <button
+                        type="button"
+                        className="cm-ch k"
+                        onClick={() => setCommentsRetryTick((n) => n + 1)}
+                      >
+                        Retry
                       </button>
-                    );
-                  })
-                )}
-              </>
-            )}
+                    </div>
+                  ) : threadedComments.length === 0 ? (
+                    <div className="cm-pv-empty">
+                      <div className="cm-pv-empty-ic" aria-hidden="true">
+                        <CommonsIcon name="chat" size={24} />
+                      </div>
+                      <p className="cm-pv-empty-title">No comments yet. Start the conversation.</p>
+                    </div>
+                  ) : (
+                    <div className="cm-pv-cm-list">
+                      {visibleThreadedComments.map((item, idx) =>
+                        renderCommentItem(
+                          item.comment,
+                          false,
+                          idx,
+                          item.isBest,
+                          item.roleLabel,
+                          item.replies
+                        )
+                      )}
+
+                      {remainingCommentsCount > 0 && (
+                        <div className="cm-pv-load-more-wrap">
+                          <button
+                            type="button"
+                            className="cm-pv-load-more"
+                            onClick={() =>
+                              setVisibleCommentsCount((prev) => prev + COMMENTS_PAGE_SIZE)
+                            }
+                          >
+                            Load more comments ({remainingCommentsCount} remaining)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="cm-note">
+                    Shown because they share tags or a subject with this post.
+                  </p>
+                  {relevantPosts.length === 0 ? (
+                    <div className="cm-pv-empty">
+                      <p className="cm-pv-empty-title">Nothing related yet.</p>
+                    </div>
+                  ) : (
+                    relevantPosts.map(({ post: rp, sharedTags }, idx) => {
+                      const rt = resolveSubjectTheme(rp.subject);
+                      return (
+                        <button
+                          key={rp.id}
+                          type="button"
+                          className="cm-rc cm-t"
+                          style={
+                            {
+                              '--cm-ac': rt.color,
+                              '--cm-i': idx,
+                            } as React.CSSProperties
+                          }
+                          onClick={() => onSelectPost(rp, true)}
+                        >
+                          <div className={`cm-th cm-i-${rt.idleAnim}`}>
+                            <span>{rt.glyph}</span>
+                          </div>
+                          <div className="cm-rm">
+                            <span className="cm-rr">
+                              {sharedTags.length > 0
+                                ? `Also tagged #${sharedTags[0]}`
+                                : 'Same subject'}
+                            </span>
+                            <b>
+                              <CommonsMathText text={rp.title || rp.description} />
+                            </b>
+                            <small>
+                              {rp.subject || rt.name} · {formatRelativeTimePkt(rp, nowMs)}
+                            </small>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </>
+              )}
+            </div>
           </section>
         </div>
       </div>
 
-      {/* Bottom Dock */}
+      {/* Sticky Full-Column Comment Composer Bar */}
       <div
-        className={`cm-dock ${isTyping ? 'typing' : ''}`}
+        className="cm-dock"
         style={{ '--cm-ac': theme.color } as React.CSSProperties}
       >
         <div className="cm-dk">
-          <div className="cm-rxw">
-            <div>
-              <div className="cm-rx">
-                {theme.reactions.map((rx, idx) => {
-                  const isOn = hasVoted && reactionIdx === idx;
-                  return (
-                    <button
-                      key={rx.key}
-                      type="button"
-                      className={isOn ? 'on' : ''}
-                      aria-pressed={isOn}
-                      aria-label={rx.label}
-                      onClick={(e) => void handleReact(idx, e.currentTarget)}
-                    >
-                      <b>{rx.emoji}</b>
-                      <span>{rx.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
           {replyingTo && (
             <div className="cm-rep">
               <span>
@@ -1374,8 +1443,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               </span>
               <button
                 type="button"
-                className="cm-rb"
-                style={{ width: 32, height: 32 }}
+                className="cm-rb cm-rep-close"
                 aria-label="Cancel reply"
                 onClick={() => {
                   setReplyingTo(null);
@@ -1390,9 +1458,10 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
           <div className="cm-ci">
             <button
               type="button"
-              className={`cm-rb ${commentAnon ? 'on' : ''}`}
-              aria-label="Comment anonymously"
+              className={`cm-anon-toggle ${commentAnon ? 'on' : ''}`}
+              aria-label={commentAnon ? 'Anonymous commenting enabled' : 'Comment anonymously'}
               aria-pressed={commentAnon}
+              title={commentAnon ? 'Commenting anonymously' : 'Toggle anonymous comment'}
               onClick={() => {
                 const next = !commentAnon;
                 setCommentAnon(next);
@@ -1404,29 +1473,31 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               }}
             >
               <CommonsIcon name="anon" size={20} />
+              <span className="cm-anon-label">{commentAnon ? 'Anon' : 'Public'}</span>
             </button>
 
-            <input
-              ref={inputRef}
-              type="text"
+            <textarea
+              ref={textareaRef}
+              rows={1}
               enterKeyHint="send"
               autoComplete="off"
               aria-label="Write a comment"
+              className="cm-ci-ta"
               value={draftComment}
               placeholder={
                 commentAnon
-                  ? 'Comment anonymously'
+                  ? 'Write an anonymous comment…'
                   : currentUser
-                  ? `Comment as ${currentUser.displayName}`
-                  : 'Sign in to comment…'
+                  ? `Comment as ${currentUser.displayName}…`
+                  : 'Sign in to join the conversation…'
               }
               onChange={(e) => setDraftComment(e.target.value)}
-              onFocus={() => setIsTyping(true)}
-              onBlur={() => {
-                if (!draftComment.trim()) setIsTyping(false);
-              }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
+                if (
+                  e.key === 'Enter' &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
                   e.preventDefault();
                   void handleSendComment();
                 }

@@ -48,7 +48,7 @@ import {
 import type { UserProfile } from '@/types';
 import { debugTracker } from '@/utils/debugTracker';
 import { deriveFallbackShortId, ensureUserShortId } from '@/utils/shortId';
-import { getStarterAvatarForUser } from '@/lib/inventorySource';
+import { getDefaultAvatar } from '@/lib/matrixAvatarsData';
 import { processAmbassadorReferralOnSignup } from '@/services/referralService';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
 import {
@@ -294,6 +294,8 @@ interface AuthContextValue {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   isLimitedAdmin: boolean;
+  isExaminer: boolean;
+  /** Legacy alias for isExaminer (strictly isolated from admin/superAdmin/plan). */
   isCaptain: boolean;
   tokenClaims: {
     superAdmin: boolean;
@@ -582,12 +584,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (tokenClaims.admin === true || isSuperAdmin)
   );
 
-  const isCaptain = Boolean(
+  // Boardly Examiner status comes ONLY from this user's own Examiner/Captain role record —
+  // NEVER from site-wide admin/superAdmin flags or plan tier. Fail-closed (false).
+  const isExaminer = Boolean(
     !isGuest &&
       user &&
       tokenClaims.verified &&
-      (tokenClaims.captain === true || isAdmin || isSuperAdmin)
+      tokenClaims.captain === true
   );
+  const isCaptain = isExaminer;
 
   const hasPermission = useCallback(
     (permission: PermissionKey, targetId?: string | null): boolean => {
@@ -631,10 +636,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isGuest) return '/dashboard';
       if (isSuperAdmin) return '/superadmin';
       if (isAdmin) return '/admin';
-      if (isCaptain) return '/dashboard/captain';
+      if (isExaminer) return '/dashboard/examiner';
       return '/dashboard';
     },
-    [isGuest, isSuperAdmin, isAdmin, isCaptain]
+    [isGuest, isSuperAdmin, isAdmin, isExaminer]
   );
 
   // ── Create referral document after first signup ──────────────────────────
@@ -678,7 +683,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } => {
       const hasCustomSuperAdmin = claims.superAdmin === true;
       const hasCustomAdmin = claims.admin === true;
-      const hasCustomCaptain = claims.captain === true;
+      const hasCustomCaptain = claims.captain === true || claims.examiner === true;
 
       const tokenEmail = normalizeEmail(
         typeof claims.email === 'string' ? claims.email : targetUser.email
@@ -696,7 +701,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const superAdmin = hasCustomSuperAdmin || verifiedOwnerPassed;
       const admin = hasCustomAdmin || superAdmin;
-      const captain = hasCustomCaptain || serverVerifiedCaptain || admin;
+      // Strictly isolated: NEVER derive Examiner/Captain status from admin or superAdmin.
+      const captain = hasCustomCaptain || serverVerifiedCaptain;
 
       const roleSource: RoleResolutionSource = hasCustomSuperAdmin
         ? 'claims'
@@ -1083,7 +1089,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else if (snap && typeof snap.exists === 'function' && !snap.exists()) {
             // Truly new user: initialize clean defaults including deterministic starter avatar (never copy Google photoURL or write protected fields from client)
             const seedDisplay = fallbackName || undefined;
-            const starterAvatarKey = getStarterAvatarForUser(firebaseUser.uid).key;
+            const starterAvatarKey = getDefaultAvatar(firebaseUser.uid).key;
             const starterEquipped = {
               avatar: starterAvatarKey,
               frame: null,
@@ -4707,6 +4713,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin,
       isSuperAdmin,
       isLimitedAdmin,
+      isExaminer,
       isCaptain,
       tokenClaims,
       refreshTokenClaims,
@@ -4754,6 +4761,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin,
       isSuperAdmin,
       isLimitedAdmin,
+      isExaminer,
       isCaptain,
       tokenClaims,
       refreshTokenClaims,

@@ -32,7 +32,6 @@ import {
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import { GrandLineTestsAdminSection } from '@/components/admin/GrandLineTestsAdminSection';
-import { CaptainGrantRepairPanel } from '@/components/admin/CaptainGrantRepairPanel';
 import { AdminOverlay } from '@/components/admin/AdminGlassPrimitives';
 
 const CAPTAINS_PAGE_SIZE = 20;
@@ -238,8 +237,6 @@ export function AdminCaptainsPage() {
           <span>{bannerNotice}</span>
         </div>
       )}
-
-      <CaptainGrantRepairPanel onApplied={() => void loadData(true)} />
 
       {/* Summary Metrics (Compact row of tiles) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

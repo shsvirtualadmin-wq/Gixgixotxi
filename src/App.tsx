@@ -19,9 +19,6 @@ const LazyDebugPanel = lazy(() =>
     .catch(() => ({ default: () => null }))
 );
 
-/**
- * Robust chunk import with 2 retries and single guarded reload
- */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function lazyWithRetry<T extends React.ComponentType<any>>(
   factory: () => Promise<any>,
@@ -89,8 +86,6 @@ const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'));
 const FeaturesPage = lazyWithRetry(() => import('./pages/FeaturesPage'));
 const HowItWorksPage = lazyWithRetry(() => import('./pages/HowItWorksPage'));
 const FaqPage = lazyWithRetry(() => import('./pages/FaqPage'));
-const CrewPage = lazyWithRetry(() => import('./pages/crew/CrewPage'));
-const CrewPublicDetailPage = lazyWithRetry(() => import('./pages/crew/CrewPublicDetailPage'));
 const ArenaPage = lazyWithRetry(() => import('./pages/ArenaPage'));
 const PricingPage = lazyWithRetry(() => import('./pages/PricingPage'));
 const NakamaCaptainsPage = lazyWithRetry(() => import('./pages/NakamaCaptainsPage'));
@@ -103,8 +98,6 @@ const GrandLineTestRunnerPage = lazyWithRetry(() => import('./pages/GrandLineTes
 const PrivacyPage = lazyWithRetry(() => import('./pages/PrivacyPage'));
 const TermsPage = lazyWithRetry(() => import('./pages/TermsPage'));
 const ContactPage = lazyWithRetry(() => import('./pages/ContactPage'));
-const StorePage = lazyWithRetry(() => import('./pages/store/StorePage'));
-const StoreItemDetailPage = lazyWithRetry(() => import('./pages/store/StoreItemDetailPage'));
 const KobansPage = lazyWithRetry(() => import('./pages/KobansPage'));
 const RewardsPage = lazyWithRetry(() => import('./pages/RewardsPage'));
 const McqsHubPage = lazyWithRetry(() => import('./pages/mcqs/McqsHubPage'));
@@ -120,166 +113,143 @@ const SearchPage = lazyWithRetry(() => import('./pages/SearchPage'));
 const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage'));
 const GonePage = lazyWithRetry(() => import('./pages/GonePage'));
 
-// Auth pages (lazy with retry) — use AuthLayout ONLY, NO public Navbar or Footer
+// Auth pages
 const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
 const SignupPage = lazyWithRetry(() => import('./pages/SignupPage'));
 const ForgotPasswordPage = lazyWithRetry(() => import('./pages/ForgotPasswordPage'));
 const VerifyEmailPage = lazyWithRetry(() => import('./pages/VerifyEmailPage'));
 const OnboardingPage = lazyWithRetry(() => import('./pages/OnboardingPage'));
 
-// Dashboard (Student Portal) — route-level code-split so public & non-overview routes don't pull OverviewPage / Three.js
+// Dashboard (Student Portal)
 const OverviewPage = lazyWithRetry(() =>
   import('./pages/dashboard/OverviewPage').then((m) => ({ default: m.OverviewPage }))
 );
 const PracticePage = lazyWithRetry(() =>
-  import('./pages/dashboard/PracticePage').then(m => ({ default: m.PracticePage }))
+  import('./pages/dashboard/PracticePage').then((m) => ({ default: m.PracticePage }))
 );
 const PlansBillingPage = lazyWithRetry(() =>
-  import('./pages/dashboard/PlansBillingPage').then(m => ({ default: m.PlansBillingPage }))
+  import('./pages/dashboard/PlansBillingPage').then((m) => ({ default: m.PlansBillingPage }))
 );
 const ArenaDashboardPage = lazyWithRetry(() =>
-  import('./pages/dashboard/ArenaDashboardPage').then(m => ({ default: m.ArenaDashboardPage }))
+  import('./pages/dashboard/ArenaDashboardPage').then((m) => ({ default: m.ArenaDashboardPage }))
 );
 const NotificationsPage = lazyWithRetry(() =>
-  import('./pages/dashboard/NotificationsPage').then(m => ({ default: m.NotificationsPage }))
+  import('./pages/dashboard/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
 const MessagesPage = lazyWithRetry(() =>
-  import('./pages/dashboard/MessagesPage').then(m => ({ default: m.MessagesPage }))
+  import('./pages/dashboard/MessagesPage').then((m) => ({ default: m.MessagesPage }))
 );
 const StreaksPage = lazyWithRetry(() =>
-  import('./pages/dashboard/StreaksPage').then(m => ({ default: m.StreaksPage }))
+  import('./pages/dashboard/StreaksPage').then((m) => ({ default: m.StreaksPage }))
 );
 const SettingsPage = lazyWithRetry(() =>
-  import('./pages/dashboard/SettingsPage').then(m => ({ default: m.SettingsPage }))
+  import('./pages/dashboard/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
 const ProfilePage = lazyWithRetry(() =>
-  import('./pages/dashboard/ProfilePage').then(m => ({ default: m.ProfilePage }))
-);
-const LockerPage = lazyWithRetry(() =>
-  import('./pages/LockerPage').then(m => ({ default: m.LockerPage }))
+  import('./pages/dashboard/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
 const ResultsListPage = lazyWithRetry(() =>
-  import('./pages/dashboard/ResultsListPage').then(m => ({ default: m.ResultsListPage }))
+  import('./pages/dashboard/ResultsListPage').then((m) => ({ default: m.ResultsListPage }))
 );
 const PlaceholderPage = lazyWithRetry(() =>
-  import('./pages/dashboard/PlaceholderPage').then(m => ({ default: m.PlaceholderPage }))
+  import('./pages/dashboard/PlaceholderPage').then((m) => ({ default: m.PlaceholderPage }))
 );
 
-// Test engine — full-screen distraction-free, NO Navbar or Footer
+// Test engine
 const TestRunnerPage = lazyWithRetry(() =>
-  import('./pages/test/TestRunnerPage').then(m => ({ default: m.TestRunnerPage }))
+  import('./pages/test/TestRunnerPage').then((m) => ({ default: m.TestRunnerPage }))
 );
 const TestResultPage = lazyWithRetry(() =>
-  import('./pages/test/TestResultPage').then(m => ({ default: m.TestResultPage }))
+  import('./pages/test/TestResultPage').then((m) => ({ default: m.TestResultPage }))
 );
 
-// Crew & Captain
-const CrewDashboardPage = lazyWithRetry(() =>
-  import('./pages/crew/CrewDashboardPage').then(m => ({ default: m.CrewDashboardPage }))
-);
-const JoinCrewPage = lazyWithRetry(() =>
-  import('./pages/crew/JoinCrewPage').then(m => ({ default: m.JoinCrewPage }))
-);
-const CrewApplyPage = lazyWithRetry(() =>
-  import('./pages/crew/CrewApplyPage').then(m => ({ default: m.CrewApplyPage }))
-);
+// Boardly Examiner
 const AmbassadorDashboardPage = lazyWithRetry(() =>
-  import('./pages/dashboard/AmbassadorDashboardPage').then(m => ({ default: m.AmbassadorDashboardPage }))
+  import('./pages/dashboard/AmbassadorDashboardPage').then((m) => ({ default: m.AmbassadorDashboardPage }))
 );
 const CaptainApplyPage = lazyWithRetry(() =>
-  import('./pages/captain/CaptainApplyPage').then(m => ({ default: m.CaptainApplyPage }))
+  import('./pages/captain/CaptainApplyPage').then((m) => ({ default: m.CaptainApplyPage }))
 );
 const CaptainLeaderboardPage = lazyWithRetry(() =>
-  import('./pages/captain/CaptainLeaderboardPage').then(m => ({ default: m.CaptainLeaderboardPage }))
+  import('./pages/captain/CaptainLeaderboardPage').then((m) => ({ default: m.CaptainLeaderboardPage }))
 );
 
-// Super-Admin Portal — strictly guarded with AdminGuard + AdminLayout
+// Super-Admin Portal
 const AdminOverviewPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminOverviewPage').then(m => ({ default: m.AdminOverviewPage }))
+  import('./pages/admin/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage }))
 );
 const AdminUsersPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminUsersPage').then(m => ({ default: m.AdminUsersPage }))
+  import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage }))
 );
 const AdminPlansPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminPlansPage').then(m => ({ default: m.AdminPlansPage }))
+  import('./pages/admin/AdminPlansPage').then((m) => ({ default: m.AdminPlansPage }))
 );
 const AdminQuestionsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminQuestionsPage').then(m => ({ default: m.AdminQuestionsPage }))
+  import('./pages/admin/AdminQuestionsPage').then((m) => ({ default: m.AdminQuestionsPage }))
 );
 const AdminFormulasPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminFormulasPage').then(m => ({ default: m.AdminFormulasPage }))
+  import('./pages/admin/AdminFormulasPage').then((m) => ({ default: m.AdminFormulasPage }))
 );
 const FormulaVaultPage = lazyWithRetry(() =>
-  import('./pages/formulas/FormulaVaultPage').then(m => ({ default: m.FormulaVaultPage }))
+  import('./pages/formulas/FormulaVaultPage').then((m) => ({ default: m.FormulaVaultPage }))
 );
 const AdminApplicationsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminApplicationsPage').then(m => ({ default: m.AdminApplicationsPage }))
+  import('./pages/admin/AdminApplicationsPage').then((m) => ({ default: m.AdminApplicationsPage }))
 );
 const AdminPaymentsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminPaymentsPage').then(m => ({ default: m.AdminPaymentsPage }))
+  import('./pages/admin/AdminPaymentsPage').then((m) => ({ default: m.AdminPaymentsPage }))
 );
 const AdminCouponStudioPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminCouponStudioPage').then(m => ({ default: m.AdminCouponStudioPage }))
+  import('./pages/admin/AdminCouponStudioPage').then((m) => ({ default: m.AdminCouponStudioPage }))
 );
 const AdminCaptainsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminCaptainsPage').then(m => ({ default: m.AdminCaptainsPage }))
+  import('./pages/admin/AdminCaptainsPage').then((m) => ({ default: m.AdminCaptainsPage }))
 );
 const AdminAuditLogsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminAuditLogsPage').then(m => ({ default: m.AdminAuditLogsPage }))
+  import('./pages/admin/AdminAuditLogsPage').then((m) => ({ default: m.AdminAuditLogsPage }))
 );
 const AdminHealthPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminHealthPage').then(m => ({ default: m.AdminHealthPage }))
-);
-const AdminCrewsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminCrewsPage').then(m => ({ default: m.AdminCrewsPage }))
+  import('./pages/admin/AdminHealthPage').then((m) => ({ default: m.AdminHealthPage }))
 );
 const AdminKobansPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminKobansPage').then(m => ({ default: m.AdminKobansPage }))
+  import('./pages/admin/AdminKobansPage').then((m) => ({ default: m.AdminKobansPage }))
 );
 const AdminAnnouncementsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminAnnouncementsPage').then(m => ({ default: m.AdminAnnouncementsPage }))
+  import('./pages/admin/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }))
 );
 const AdminCommonsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminCommonsPage').then(m => ({ default: m.AdminCommonsPage }))
-);
-const AdminPricingPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminPricingPage').then(m => ({ default: m.AdminPricingPage }))
+  import('./pages/admin/AdminCommonsPage').then((m) => ({ default: m.AdminCommonsPage }))
 );
 const AdminAccessRequestsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminAccessRequestsPage').then(m => ({ default: m.AdminAccessRequestsPage }))
+  import('./pages/admin/AdminAccessRequestsPage').then((m) => ({ default: m.AdminAccessRequestsPage }))
 );
 const AdminAdsPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminAdsPage').then(m => ({ default: m.AdminAdsPage }))
+  import('./pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage }))
 );
 const AiMentorsPage = lazyWithRetry(() =>
-  import('./pages/dashboard/AiMentorsPage').then(m => ({ default: m.AiMentorsPage }))
+  import('./pages/dashboard/AiMentorsPage').then((m) => ({ default: m.AiMentorsPage }))
 );
 const BookmarksPage = lazyWithRetry(() =>
-  import('./pages/dashboard/BookmarksPage').then(m => ({ default: m.BookmarksPage }))
+  import('./pages/dashboard/BookmarksPage').then((m) => ({ default: m.BookmarksPage }))
 );
 
 // Boardly Commons
 const CommonsFeedPage = lazyWithRetry(() =>
-  import('./pages/commons/CommonsFeedPage').then(m => ({ default: m.CommonsFeedPage }))
+  import('./pages/commons/CommonsFeedPage').then((m) => ({ default: m.CommonsFeedPage }))
 );
 const CommunityGuidelinesPage = lazyWithRetry(() =>
-  import('./pages/commons/CommunityGuidelinesPage').then(m => ({ default: m.CommunityGuidelinesPage }))
+  import('./pages/commons/CommunityGuidelinesPage').then((m) => ({ default: m.CommunityGuidelinesPage }))
 );
 const CommonsAboutPage = lazyWithRetry(() =>
-  import('./pages/commons/CommonsAboutPage').then(m => ({ default: m.CommonsAboutPage }))
+  import('./pages/commons/CommonsAboutPage').then((m) => ({ default: m.CommonsAboutPage }))
 );
 const ZenryuDevPreviewPage = lazyWithRetry(() =>
-  import('./components/dashboard/DragonCompanion').then(m => ({ default: m.ZenryuDevPreviewPage }))
-);
-const StoreItemsDevPreviewPage = lazyWithRetry(() =>
-  import('./pages/store/StoreItemsDevPreviewPage').then(m => ({ default: m.StoreItemsDevPreviewPage }))
+  import('./components/dashboard/DragonCompanion').then((m) => ({ default: m.ZenryuDevPreviewPage }))
 );
 
 import { BoardlySuspenseBoundary } from './components/ui/BoardlyLoader';
 import { AuthGateProvider } from './contexts/AuthGateContext';
 import { KobanStyleProvider } from './contexts/KobanStyleContext';
-import { ProBadgeProvider } from './contexts/ProBadgeContext';
-import { PlusBadgeProvider } from './contexts/PlusBadgeContext';
 import { DeviceUnlockGate } from './components/security/DeviceUnlockGate';
 import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
@@ -297,324 +267,312 @@ function AppInner() {
       <WallpaperBackground />
       <ScrollToTop />
       <BoardlySuspenseBoundary variant="overlay">
-      <Routes>
-        {import.meta.env.DEV && (
-          <Route path="/dev/zenryu" element={<ZenryuDevPreviewPage />} />
-        )}
-        <Route path="/dev/store-items" element={<StoreItemsDevPreviewPage />} />
-        {/* Test Engine — full-screen distraction-free, no Navbar/Footer */}
-        <Route path="/test" element={<Navigate to="/dashboard/practice" replace />} />
-        <Route path="/test/:attemptId/result" element={<TestResultPage />} />
-        <Route path="/test/:attemptId" element={<TestRunnerPage />} />
-        <Route path="/results/:attemptId" element={<TestResultPage />} />
-        <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/test/:testId/redo" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/test/:testId/retake" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
-        <Route path="/grand-line/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
-        <Route path="/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
-        <Route path="/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
-        <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
-        <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+        <Routes>
+          {import.meta.env.DEV && (
+            <Route path="/dev/zenryu" element={<ZenryuDevPreviewPage />} />
+          )}
 
-        {/* Admin & Super-Admin Portal — strictly guarded with verified custom claims */}
-        <Route
-          path="/admin"
-          element={
-            <AdminGuard>
-              <AdminLayout />
-            </AdminGuard>
-          }
-        >
-          <Route index element={<AdminOverviewPage />} />
-          <Route path="questions" element={<AdminQuestionsPage />} />
-          <Route path="formulas" element={<AdminFormulasPage />} />
-          <Route path="formula-bank" element={<AdminFormulasPage />} />
-          <Route path="commons" element={<AdminCommonsPage />} />
-          <Route path="reviews" element={<AdminCommonsPage />} />
-          <Route path="applications" element={<AdminApplicationsPage />} />
-          <Route path="payments" element={<AdminPaymentsPage />} />
-          <Route path="coupons" element={<AdminCouponStudioPage />} />
-          <Route path="ads" element={<AdminAdsPage />} />
+          {/* Test Engine */}
+          <Route path="/test" element={<Navigate to="/dashboard/practice" replace />} />
+          <Route path="/test/:attemptId/result" element={<TestResultPage />} />
+          <Route path="/test/:attemptId" element={<TestRunnerPage />} />
+          <Route path="/results/:attemptId" element={<TestResultPage />} />
+          <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/test/:testId/redo" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/test/:testId/retake" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
+          <Route path="/grand-line/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+          <Route path="/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
+          <Route path="/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
+          <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
+          <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
 
-          {/* SuperAdmin-only pages */}
-          <Route path="users" element={<AdminGuard requireSuperAdmin><AdminUsersPage /></AdminGuard>} />
-          <Route path="plans" element={<AdminGuard requireSuperAdmin><AdminPlansPage /></AdminGuard>} />
-          <Route path="pricing" element={<AdminGuard requireSuperAdmin><AdminPricingPage /></AdminGuard>} />
-          <Route path="kobans" element={<AdminGuard requireSuperAdmin><AdminKobansPage /></AdminGuard>} />
-          <Route path="wallets" element={<AdminGuard requireSuperAdmin><AdminKobansPage /></AdminGuard>} />
-          <Route path="wallets/:uid" element={<AdminGuard requireSuperAdmin><AdminKobansPage /></AdminGuard>} />
-          <Route path="announcements" element={<AdminGuard requireSuperAdmin><AdminAnnouncementsPage /></AdminGuard>} />
-          <Route path="captains" element={<AdminCaptainsPage />} />
-          <Route path="audit-logs" element={<AdminGuard requireSuperAdmin><AdminAuditLogsPage /></AdminGuard>} />
-          <Route path="crews" element={<AdminGuard requireSuperAdmin><AdminCrewsPage /></AdminGuard>} />
-          <Route path="access-requests" element={<AdminGuard requireSuperAdmin><AdminAccessRequestsPage /></AdminGuard>} />
-          <Route path="health" element={<AdminGuard requireSuperAdmin><AdminHealthPage /></AdminGuard>} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
+          {/* Admin & Super-Admin Portal */}
+          <Route
+            path="/admin"
+            element={
+              <AdminGuard>
+                <AdminLayout />
+              </AdminGuard>
+            }
+          >
+            <Route index element={<AdminOverviewPage />} />
+            <Route path="questions" element={<AdminQuestionsPage />} />
+            <Route path="formulas" element={<AdminFormulasPage />} />
+            <Route path="formula-bank" element={<AdminFormulasPage />} />
+            <Route path="commons" element={<AdminCommonsPage />} />
+            <Route path="reviews" element={<AdminCommonsPage />} />
+            <Route path="applications" element={<AdminApplicationsPage />} />
+            <Route path="payments" element={<AdminPaymentsPage />} />
+            <Route path="coupons" element={<AdminCouponStudioPage />} />
+            <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="examiners" element={<AdminCaptainsPage />} />
+            <Route path="captains" element={<AdminCaptainsPage />} />
 
-        {/* Dedicated /superadmin area — requires superAdmin === true claim */}
-        <Route
-          path="/superadmin"
-          element={
-            <AdminGuard requireSuperAdmin>
-              <AdminLayout />
-            </AdminGuard>
-          }
-        >
-          <Route index element={<AdminUsersPage />} />
-          <Route path="questions" element={<AdminQuestionsPage />} />
-          <Route path="formulas" element={<AdminFormulasPage />} />
-          <Route path="formula-bank" element={<AdminFormulasPage />} />
-          <Route path="users" element={<AdminUsersPage />} />
-          <Route path="plans" element={<AdminPlansPage />} />
-          <Route path="pricing" element={<AdminPricingPage />} />
-          <Route path="kobans" element={<AdminKobansPage />} />
-          <Route path="announcements" element={<AdminAnnouncementsPage />} />
-          <Route path="captains" element={<AdminCaptainsPage />} />
-          <Route path="audit-logs" element={<AdminAuditLogsPage />} />
-          <Route path="crews" element={<AdminCrewsPage />} />
-          <Route path="access-requests" element={<AdminAccessRequestsPage />} />
-          <Route path="ads" element={<AdminAdsPage />} />
-          <Route path="coupons" element={<AdminCouponStudioPage />} />
-          <Route path="health" element={<AdminHealthPage />} />
-          <Route path="*" element={<AdminUsersPage />} />
-        </Route>
-
-        {/* Single Persistent DashboardShell Layout — prevents shell unmount/remount across /dashboard, /settings (Menu), /profile, /messages, /crew, etc. */}
-        <Route element={<DashboardShell />}>
-          {/* Dashboard shell (Student Portal) — Login-only, noindex */}
-          <Route path="/dashboard">
-            <Route index element={<OverviewPage />} />
-            <Route path="commons" element={<CommonsFeedPage />} />
-            <Route path="formulas" element={<FormulaVaultPage />} />
-            <Route path="formulas/:formulaId" element={<FormulaVaultPage />} />
-            <Route path="formula-vault" element={<FormulaVaultPage />} />
-            <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
-            <Route path="practice" element={<PracticePage />} />
-            <Route path="notifications" element={<NotificationsPage />} />
-            <Route path="messages" element={<MessagesPage />} />
-            <Route path="messages/:conversationId" element={<MessagesPage />} />
-            <Route path="weak-chapters" element={<Navigate to="/dashboard/notifications" replace />} />
-            <Route path="streak" element={<StreaksPage />} />
-            <Route path="streaks" element={<StreaksPage />} />
-            <Route path="history" element={<ResultsListPage />} />
-            <Route path="history/:attemptId" element={<TestResultPage />} />
-            <Route path="results" element={<ResultsListPage />} />
-            <Route path="results/:attemptId" element={<TestResultPage />} />
-            <Route path="leaderboard" element={<GrandLineLeaderboardPage />} />
-            <Route path="captains/leaderboard" element={<CaptainLeaderboardPage />} />
-            <Route path="store" element={<StorePage />} />
-            <Route path="store/item/:item" element={<StoreItemDetailPage />} />
-            <Route path="store/:item" element={<StoreItemDetailPage />} />
-            <Route path="locker" element={<LockerPage />} />
-            <Route path="rewards" element={<Navigate to="/rewards" replace />} />
-            <Route path="past-papers" element={<PlaceholderPage title="Past Papers" />} />
-            <Route path="arena" element={<ArenaDashboardPage />} />
-            <Route path="ai" element={<AiMentorsPage />} />
-            <Route path="ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
-            <Route path="merit-meter" element={<PlaceholderPage title="Merit Meter" />} />
-            <Route path="study-circles" element={<PlaceholderPage title="Study Circles" />} />
-            <Route path="crew" element={<CrewDashboardPage />} />
-            <Route
-              path="captain"
-              element={
-                <RoleGuard requiredRole="captain">
-                  <AmbassadorDashboardPage />
-                </RoleGuard>
-              }
-            />
-            <Route
-              path="ambassador"
-              element={
-                <RoleGuard requiredRole="captain">
-                  <AmbassadorDashboardPage />
-                </RoleGuard>
-              }
-            />
-            <Route path="plan" element={<PlansBillingPage />} />
-            <Route path="plans" element={<PlansBillingPage />} />
-            <Route path="profile" element={<Navigate to="/profile" replace />} />
-            <Route path="profile/layout" element={<Navigate to="/profile" replace />} />
-            <Route path="settings/profile-layout" element={<Navigate to="/profile" replace />} />
-            <Route path="settings/layout" element={<Navigate to="/profile" replace />} />
-            <Route path="settings/bookmarks" element={<Navigate to="/bookmarks" replace />} />
-            <Route path="settings/boardly-plus" element={<PlansBillingPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="settings/:subPage" element={<SettingsPage />} />
-            <Route path="bookmarks" element={<BookmarksPage />} />
-            <Route path="bookmarks/*" element={<BookmarksPage />} />
-            <Route path="menu" element={<Navigate to="/settings" replace />} />
-            <Route path="contact" element={<Navigate to="/contact" replace />} />
+            {/* SuperAdmin-only pages */}
+            <Route path="users" element={<AdminGuard requireSuperAdmin><AdminUsersPage /></AdminGuard>} />
+            <Route path="plans" element={<AdminGuard requireSuperAdmin><AdminPlansPage /></AdminGuard>} />
+            <Route path="kobans" element={<AdminGuard requireSuperAdmin><AdminKobansPage /></AdminGuard>} />
+            <Route path="wallets" element={<AdminGuard requireSuperAdmin><AdminKobansPage /></AdminGuard>} />
+            <Route path="wallets/:uid" element={<AdminGuard requireSuperAdmin><AdminKobansPage /></AdminGuard>} />
+            <Route path="announcements" element={<AdminGuard requireSuperAdmin><AdminAnnouncementsPage /></AdminGuard>} />
+            <Route path="audit-logs" element={<AdminGuard requireSuperAdmin><AdminAuditLogsPage /></AdminGuard>} />
+            <Route path="access-requests" element={<AdminGuard requireSuperAdmin><AdminAccessRequestsPage /></AdminGuard>} />
+            <Route path="health" element={<AdminGuard requireSuperAdmin><AdminHealthPage /></AdminGuard>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
 
-          {/* Dedicated Login-Only Top-Level Routes (sharing the same persistent DashboardShell) */}
-          <Route path="/practice" element={<PracticePage />} />
-          <Route path="/results" element={<ResultsListPage />} />
-          <Route path="/commons/new" element={<CommonsFeedPage initialCompose={true} />} />
-          <Route path="/messages" element={<MessagesPage />} />
-          <Route path="/messages/:conversationId" element={<MessagesPage />} />
-          <Route path="/locker" element={<LockerPage />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
-          <Route path="/saved" element={<CommonsFeedPage />} />
-          <Route path="/bookmarks" element={<BookmarksPage />} />
-          <Route path="/bookmarks/*" element={<BookmarksPage />} />
-          <Route path="/settings/bookmarks" element={<Navigate to="/bookmarks" replace />} />
-          <Route path="/settings/profile-layout" element={<Navigate to="/profile" replace />} />
-          <Route path="/settings/layout" element={<Navigate to="/profile" replace />} />
-          <Route path="/settings/boardly-plus" element={<PlansBillingPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/settings/:subPage" element={<SettingsPage />} />
-          <Route path="/profile/layout" element={<Navigate to="/profile" replace />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/profile/edit" element={<ProfilePage />} />
-          <Route path="/wallet" element={<PlansBillingPage />} />
-          <Route path="/checkout" element={<PlansBillingPage />} />
-          <Route path="/crew/my" element={<CrewDashboardPage />} />
-          <Route path="/crew/dashboard" element={<CrewDashboardPage />} />
-        </Route>
+          {/* Dedicated /superadmin area */}
+          <Route
+            path="/superadmin"
+            element={
+              <AdminGuard requireSuperAdmin>
+                <AdminLayout />
+              </AdminGuard>
+            }
+          >
+            <Route index element={<AdminUsersPage />} />
+            <Route path="questions" element={<AdminQuestionsPage />} />
+            <Route path="formulas" element={<AdminFormulasPage />} />
+            <Route path="formula-bank" element={<AdminFormulasPage />} />
+            <Route path="users" element={<AdminUsersPage />} />
+            <Route path="plans" element={<AdminPlansPage />} />
+            <Route path="kobans" element={<AdminKobansPage />} />
+            <Route path="announcements" element={<AdminAnnouncementsPage />} />
+            <Route path="examiners" element={<AdminCaptainsPage />} />
+            <Route path="captains" element={<AdminCaptainsPage />} />
+            <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+            <Route path="access-requests" element={<AdminAccessRequestsPage />} />
+            <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="coupons" element={<AdminCouponStudioPage />} />
+            <Route path="health" element={<AdminHealthPage />} />
+            <Route path="*" element={<AdminUsersPage />} />
+          </Route>
 
-        {/* Legacy profile/menu redirects */}
-        <Route path="/profile-layout" element={<Navigate to="/profile" replace />} />
-        <Route path="/menu" element={<Navigate to="/settings" replace />} />
+          {/* Single Persistent DashboardShell Layout */}
+          <Route element={<DashboardShell />}>
+            <Route path="/dashboard">
+              <Route index element={<OverviewPage />} />
+              <Route path="commons" element={<CommonsFeedPage />} />
+              <Route path="formulas" element={<FormulaVaultPage />} />
+              <Route path="formulas/:formulaId" element={<FormulaVaultPage />} />
+              <Route path="formula-vault" element={<FormulaVaultPage />} />
+              <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
+              <Route path="practice" element={<PracticePage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
+              <Route path="messages" element={<MessagesPage />} />
+              <Route path="messages/:conversationId" element={<MessagesPage />} />
+              <Route path="weak-chapters" element={<Navigate to="/dashboard/notifications" replace />} />
+              <Route path="streak" element={<StreaksPage />} />
+              <Route path="streaks" element={<StreaksPage />} />
+              <Route path="history" element={<ResultsListPage />} />
+              <Route path="history/:attemptId" element={<TestResultPage />} />
+              <Route path="results" element={<ResultsListPage />} />
+              <Route path="results/:attemptId" element={<TestResultPage />} />
+              <Route path="leaderboard" element={<GrandLineLeaderboardPage />} />
+              <Route path="examiners/leaderboard" element={<CaptainLeaderboardPage />} />
+              <Route path="captains/leaderboard" element={<CaptainLeaderboardPage />} />
+              <Route path="rewards" element={<Navigate to="/rewards" replace />} />
+              <Route path="past-papers" element={<PlaceholderPage title="Past Papers" />} />
+              <Route path="arena" element={<ArenaDashboardPage />} />
+              <Route path="ai" element={<AiMentorsPage />} />
+              <Route path="ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
+              <Route path="merit-meter" element={<PlaceholderPage title="Merit Meter" />} />
+              <Route path="study-circles" element={<PlaceholderPage title="Study Circles" />} />
+              {/* Boardly Examiner Studio */}
+              <Route
+                path="examiner"
+                element={
+                  <RoleGuard requiredRole="examiner">
+                    <AmbassadorDashboardPage />
+                  </RoleGuard>
+                }
+              />
+              <Route path="captain" element={<Navigate to="/dashboard/examiner" replace />} />
+              <Route path="ambassador" element={<Navigate to="/dashboard/examiner" replace />} />
+              <Route path="plan" element={<PlansBillingPage />} />
+              <Route path="plans" element={<PlansBillingPage />} />
+              <Route path="profile" element={<Navigate to="/profile" replace />} />
+              <Route path="profile/layout" element={<Navigate to="/profile" replace />} />
+              <Route path="settings/profile-layout" element={<Navigate to="/profile" replace />} />
+              <Route path="settings/layout" element={<Navigate to="/profile" replace />} />
+              <Route path="settings/bookmarks" element={<Navigate to="/bookmarks" replace />} />
+              <Route path="settings/boardly-plus" element={<PlansBillingPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="settings/:subPage" element={<SettingsPage />} />
+              <Route path="bookmarks" element={<BookmarksPage />} />
+              <Route path="bookmarks/*" element={<BookmarksPage />} />
+              <Route path="menu" element={<Navigate to="/settings" replace />} />
+              <Route path="contact" element={<Navigate to="/contact" replace />} />
+              {/* Removed features redirect safely */}
+              <Route path="crew" element={<Navigate to="/dashboard" replace />} />
+              <Route path="store" element={<Navigate to="/dashboard/plan" replace />} />
+              <Route path="store/*" element={<Navigate to="/dashboard/plan" replace />} />
+              <Route path="locker" element={<Navigate to="/profile" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
 
-        {/* Global shortcuts for plans */}
-        <Route path="/plan" element={<Navigate to="/dashboard/plan" replace />} />
-        <Route path="/plans" element={<Navigate to="/dashboard/plan" replace />} />
-        <Route path="/commons/contact" element={<Navigate to="/contact" replace />} />
+            {/* Dedicated Login-Only Top-Level Routes */}
+            <Route path="/practice" element={<PracticePage />} />
+            <Route path="/results" element={<ResultsListPage />} />
+            <Route path="/commons/new" element={<CommonsFeedPage initialCompose={true} />} />
+            <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/messages/:conversationId" element={<MessagesPage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/saved" element={<CommonsFeedPage />} />
+            <Route path="/bookmarks" element={<BookmarksPage />} />
+            <Route path="/bookmarks/*" element={<BookmarksPage />} />
+            <Route path="/settings/bookmarks" element={<Navigate to="/bookmarks" replace />} />
+            <Route path="/settings/profile-layout" element={<Navigate to="/profile" replace />} />
+            <Route path="/settings/layout" element={<Navigate to="/profile" replace />} />
+            <Route path="/settings/boardly-plus" element={<PlansBillingPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings/:subPage" element={<SettingsPage />} />
+            <Route path="/profile/layout" element={<Navigate to="/profile" replace />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/profile/edit" element={<ProfilePage />} />
+            <Route path="/wallet" element={<PlansBillingPage />} />
+            <Route path="/checkout" element={<PlansBillingPage />} />
+          </Route>
 
-        {/* Auth routes ONLY (use AuthLayout ONLY, NO public Navbar or Footer) */}
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
+          {/* Legacy redirects */}
+          <Route path="/profile-layout" element={<Navigate to="/profile" replace />} />
+          <Route path="/menu" element={<Navigate to="/settings" replace />} />
+          <Route path="/plan" element={<Navigate to="/dashboard/plan" replace />} />
+          <Route path="/plans" element={<Navigate to="/dashboard/plan" replace />} />
+          <Route path="/commons/contact" element={<Navigate to="/contact" replace />} />
 
-        {/* Onboarding — uses OnboardingShell */}
-        <Route path="/onboarding" element={<OnboardingPage />} />
+          {/* Removed Crew / Store / Locker redirects */}
+          <Route path="/crew" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/crew/*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/crews" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/join" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/join/*" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/store" element={<Navigate to="/dashboard/plan" replace />} />
+          <Route path="/store/*" element={<Navigate to="/dashboard/plan" replace />} />
+          <Route path="/locker" element={<Navigate to="/profile" replace />} />
 
-        {/* Public standalone / embed / record intro video page */}
-        <Route path="/intro" element={<IntroPage />} />
+          {/* Auth routes */}
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route path="/intro" element={<IntroPage />} />
 
-        <Route path="/crews" element={<Navigate to="/crew" replace />} />
-        <Route path="/join" element={<Navigate to="/crew" replace />} />
+          {/* Boardly Examiner Shortcuts */}
+          <Route path="/examiner" element={<Navigate to="/dashboard/examiner" replace />} />
+          <Route path="/examiner/dashboard" element={<Navigate to="/dashboard/examiner" replace />} />
+          <Route path="/captain" element={<Navigate to="/dashboard/examiner" replace />} />
+          <Route path="/captain/dashboard" element={<Navigate to="/dashboard/examiner" replace />} />
+          <Route path="/nakama-captain" element={<Navigate to="/examiners" replace />} />
+          <Route path="/crew-ambassador" element={<Navigate to="/examiners" replace />} />
+          <Route path="/ambassador" element={<Navigate to="/examiners" replace />} />
 
-        {/* Nakama Captain Shortcuts & /captain* Guards */}
-        <Route path="/captain" element={<Navigate to="/dashboard/captain" replace />} />
-        <Route path="/captain/dashboard" element={<Navigate to="/dashboard/captain" replace />} />
-        <Route path="/nakama-captain" element={<Navigate to="/captains" replace />} />
-        <Route path="/crew-ambassador" element={<Navigate to="/captains" replace />} />
-        <Route path="/ambassador" element={<Navigate to="/captains" replace />} />
+          {/* Public & Session-Aware Routes */}
+          <Route element={<PublicLayout />}>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/features" element={<FeaturesPage />} />
+            <Route path="/how-it-works" element={<HowItWorksPage />} />
+            <Route path="/faq" element={<FaqPage />} />
+            <Route path="/pricing" element={<PricingPage />} />
+            <Route path="/practice/:subject" element={<McqSubjectPage />} />
+            <Route path="/practice/:subject/:chapter" element={<McqChapterPage />} />
+            <Route path="/practice/:university/:subject/:chapter" element={<McqChapterPage />} />
 
-        {/* Public & Session-Aware Routes (PublicLayout when signed-out, AppLayout without Footer when signed-in) */}
-        <Route element={<PublicLayout />}>
-          {/* Home, About, Features, How It Works, FAQ, Pricing, Legal, Contact */}
-          <Route path="/" element={<LandingPage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/features" element={<FeaturesPage />} />
-          <Route path="/how-it-works" element={<HowItWorksPage />} />
-          <Route path="/faq" element={<FaqPage />} />
-          <Route path="/pricing" element={<PricingPage />} />
-          <Route path="/practice/:subject" element={<McqSubjectPage />} />
-          <Route path="/practice/:subject/:chapter" element={<McqChapterPage />} />
-          <Route path="/practice/:university/:subject/:chapter" element={<McqChapterPage />} />
-          <Route path="/crew" element={<CrewPage />} />
-          <Route path="/crew/apply" element={<CrewApplyPage />} />
-          <Route path="/join/:code" element={<JoinCrewPage />} />
-          <Route path="/captain/apply" element={<CaptainApplyPage />} />
-          <Route path="/captains/apply" element={<CaptainApplyPage />} />
-          <Route path="/privacy" element={<PrivacyPage />} />
-          <Route path="/terms" element={<TermsPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/guidelines" element={<CommunityGuidelinesPage />} />
-          <Route path="/commons/guidelines" element={<CommunityGuidelinesPage />} />
+            {/* Boardly Examiner Application (separate minimalist page) */}
+            <Route path="/examiner/apply" element={<CaptainApplyPage />} />
+            <Route path="/examiners/apply" element={<CaptainApplyPage />} />
+            <Route path="/captain/apply" element={<Navigate to="/examiner/apply" replace />} />
+            <Route path="/captains/apply" element={<Navigate to="/examiner/apply" replace />} />
 
-          {/* Public MCQ Subject, University & Chapter Pages */}
-          <Route path="/mcqs" element={<McqsHubPage />} />
-          <Route path="/mcqs/:subject" element={<McqSubjectPage />} />
-          <Route path="/mcqs/:subject/:chapter" element={<McqChapterPage />} />
-          <Route path="/mcqs/:university/:subject/:chapter" element={<McqChapterPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/guidelines" element={<CommunityGuidelinesPage />} />
+            <Route path="/commons/guidelines" element={<CommunityGuidelinesPage />} />
 
-          {/* Public Subjects Hub, Subject Detail & Chapter Pages */}
-          <Route path="/subjects" element={<McqsHubPage />} />
-          <Route path="/subjects/:subjectId" element={<McqSubjectPage />} />
-          <Route path="/subjects/:subjectId/:chapter" element={<McqChapterPage />} />
+            {/* Public MCQ Subject, University & Chapter Pages */}
+            <Route path="/mcqs" element={<McqsHubPage />} />
+            <Route path="/mcqs/:subject" element={<McqSubjectPage />} />
+            <Route path="/mcqs/:subject/:chapter" element={<McqChapterPage />} />
+            <Route path="/mcqs/:university/:subject/:chapter" element={<McqChapterPage />} />
 
-          {/* Public Boardly Commons Feed, Post Permalinks, Subject Feeds & Info */}
-          <Route path="/commons" element={<CommonsFeedPage />} />
-          <Route path="/formulas" element={<FormulaVaultPage />} />
-          <Route path="/formulas/:formulaId" element={<FormulaVaultPage />} />
-          <Route path="/formula-vault" element={<FormulaVaultPage />} />
-          <Route path="/formula-vault/:formulaId" element={<FormulaVaultPage />} />
-          <Route path="/commons/trending" element={<CommonsFeedPage />} />
-          <Route path="/commons/following" element={<CommonsFeedPage />} />
-          <Route path="/commons/about" element={<CommonsAboutPage />} />
-          <Route path="/about-commons" element={<Navigate to="/commons/about" replace />} />
-          <Route path="/commons/post/:idSlug" element={<PublicPostDetailPage />} />
-          <Route path="/commons/subject/:subject" element={<CommonsSubjectPage />} />
-          <Route path="/commons/:idSlug" element={<PublicPostDetailPage />} />
+            <Route path="/subjects" element={<McqsHubPage />} />
+            <Route path="/subjects/:subjectId" element={<McqSubjectPage />} />
+            <Route path="/subjects/:subjectId/:chapter" element={<McqChapterPage />} />
 
-          {/* Public Study Material Library, Subject Pages & Material Detail Pages */}
-          <Route path="/material" element={<MaterialLibraryPage />} />
-          <Route path="/material/subject/:subject" element={<MaterialSubjectPage />} />
-          <Route path="/material/:idSlug" element={<MaterialDetailPage />} />
-          <Route path="/study-material" element={<MaterialLibraryPage />} />
-          <Route path="/study-material/subject/:subject" element={<MaterialSubjectPage />} />
-          <Route path="/study-material/:itemId" element={<MaterialDetailPage />} />
+            {/* Public Boardly Commons */}
+            <Route path="/commons" element={<CommonsFeedPage />} />
+            <Route path="/formulas" element={<FormulaVaultPage />} />
+            <Route path="/formulas/:formulaId" element={<FormulaVaultPage />} />
+            <Route path="/formula-vault" element={<FormulaVaultPage />} />
+            <Route path="/formula-vault/:formulaId" element={<FormulaVaultPage />} />
+            <Route path="/commons/trending" element={<CommonsFeedPage />} />
+            <Route path="/commons/following" element={<CommonsFeedPage />} />
+            <Route path="/commons/about" element={<CommonsAboutPage />} />
+            <Route path="/about-commons" element={<Navigate to="/commons/about" replace />} />
+            <Route path="/commons/post/:idSlug" element={<PublicPostDetailPage />} />
+            <Route path="/commons/subject/:subject" element={<CommonsSubjectPage />} />
+            <Route path="/commons/:idSlug" element={<PublicPostDetailPage />} />
 
-          {/* Public Grand Line, Test Info & Leaderboard */}
-          <Route path="/leaderboard" element={<GrandLineLeaderboardPage />} />
-          <Route path="/grand-line" element={<GrandLinePage />} />
-          <Route path="/grand-line/about" element={<GrandLineAboutPage />} />
-          <Route path="/grand-line/leaderboard" element={<GrandLineLeaderboardPage />} />
-          <Route path="/grand-line/test/:idSlug" element={<GrandLineTestInfoPage />} />
-          <Route path="/grand-line/tests/:idSlug" element={<GrandLineTestInfoPage />} />
-          <Route path="/tests" element={<Navigate to="/grand-line" replace />} />
-          <Route path="/tests/:idSlug" element={<GrandLineTestInfoPage />} />
-          <Route path="/arena" element={<ArenaPage />} />
+            {/* Public Study Material */}
+            <Route path="/material" element={<MaterialLibraryPage />} />
+            <Route path="/material/subject/:subject" element={<MaterialSubjectPage />} />
+            <Route path="/material/:idSlug" element={<MaterialDetailPage />} />
+            <Route path="/study-material" element={<MaterialLibraryPage />} />
+            <Route path="/study-material/subject/:subject" element={<MaterialSubjectPage />} />
+            <Route path="/study-material/:itemId" element={<MaterialDetailPage />} />
 
-          {/* Public Nakama Captains Overview, Leaderboard & Public Captain Profiles */}
-          <Route path="/captains" element={<NakamaCaptainsPage />} />
-          <Route path="/nakama-captains" element={<NakamaCaptainsPage />} />
-          <Route path="/captain/leaderboard" element={<CaptainLeaderboardPage />} />
-          <Route path="/captains/leaderboard" element={<CaptainLeaderboardPage />} />
-          <Route path="/captains/:username" element={<CaptainPublicProfilePage />} />
+            {/* Public Grand Line & Leaderboard */}
+            <Route path="/leaderboard" element={<GrandLineLeaderboardPage />} />
+            <Route path="/grand-line" element={<GrandLinePage />} />
+            <Route path="/grand-line/about" element={<GrandLineAboutPage />} />
+            <Route path="/grand-line/leaderboard" element={<GrandLineLeaderboardPage />} />
+            <Route path="/grand-line/test/:idSlug" element={<GrandLineTestInfoPage />} />
+            <Route path="/grand-line/tests/:idSlug" element={<GrandLineTestInfoPage />} />
+            <Route path="/tests" element={<Navigate to="/grand-line" replace />} />
+            <Route path="/tests/:idSlug" element={<GrandLineTestInfoPage />} />
+            <Route path="/arena" element={<ArenaPage />} />
 
-          {/* Public Study Crew Detail Page */}
-          <Route path="/crew/:idSlug" element={<CrewPublicDetailPage />} />
+            {/* Public Boardly Examiners Overview, Leaderboard & Profiles */}
+            <Route path="/examiners" element={<NakamaCaptainsPage />} />
+            <Route path="/examiners/leaderboard" element={<CaptainLeaderboardPage />} />
+            <Route path="/examiners/:username" element={<CaptainPublicProfilePage />} />
+            <Route path="/captains" element={<Navigate to="/examiners" replace />} />
+            <Route path="/nakama-captains" element={<Navigate to="/examiners" replace />} />
+            <Route path="/captain/leaderboard" element={<Navigate to="/examiners/leaderboard" replace />} />
+            <Route path="/captains/leaderboard" element={<Navigate to="/examiners/leaderboard" replace />} />
+            <Route path="/captains/:username" element={<CaptainPublicProfilePage />} />
 
-          {/* Public Store, Rewards & Cosmetic Item Detail Pages */}
-          <Route path="/rewards" element={<RewardsPage />} />
-          <Route path="/store" element={<StorePage />} />
-          <Route path="/store/get-kobans" element={<StorePage />} />
-          <Route path="/store/item/:item" element={<StoreItemDetailPage />} />
-          <Route path="/store/:item" element={<StoreItemDetailPage />} />
-          <Route path="/kobans" element={<KobansPage />} />
-          <Route path="/about-kobans" element={<Navigate to="/kobans" replace />} />
+            {/* Public Rewards & Kobans */}
+            <Route path="/rewards" element={<RewardsPage />} />
+            <Route path="/kobans" element={<KobansPage />} />
+            <Route path="/about-kobans" element={<Navigate to="/kobans" replace />} />
 
-          {/* Public User Profile & Search */}
-          <Route path="/u/:username" element={<PublicUserProfilePage />} />
-          <Route path="/profile/:userId" element={<PublicUserProfilePage />} />
-          <Route path="/user/:userId" element={<PublicUserProfilePage />} />
-          <Route path="/users/:userId" element={<PublicUserProfilePage />} />
-          <Route path="/search" element={<SearchPage />} />
+            {/* Public User Profile & Search */}
+            <Route path="/u/:username" element={<PublicUserProfilePage />} />
+            <Route path="/profile/:userId" element={<PublicUserProfilePage />} />
+            <Route path="/user/:userId" element={<PublicUserProfilePage />} />
+            <Route path="/users/:userId" element={<PublicUserProfilePage />} />
+            <Route path="/search" element={<SearchPage />} />
 
-          {/* Custom 410 Gone & 404 Not Found Pages */}
-          <Route path="/410" element={<GonePage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
-    </BoardlySuspenseBoundary>
-    <ProfileModalHost />
-    <DeviceUnlockGate />
-    {import.meta.env.DEV && (
-      <Suspense fallback={null}>
-        <LazyDebugPanel />
-      </Suspense>
-    )}
+            <Route path="/410" element={<GonePage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Routes>
+      </BoardlySuspenseBoundary>
+      <ProfileModalHost />
+      <DeviceUnlockGate />
+      {import.meta.env.DEV && (
+        <Suspense fallback={null}>
+          <LazyDebugPanel />
+        </Suspense>
+      )}
     </DashboardErrorBoundary>
   );
 }
@@ -624,15 +582,11 @@ export function App() {
     <AuthProvider>
       <LanguageProvider>
         <KobanStyleProvider>
-          <ProBadgeProvider>
-            <PlusBadgeProvider>
-              <ProfileModalProvider>
-                <AuthGateProvider>
-                  <AppInner />
-                </AuthGateProvider>
-              </ProfileModalProvider>
-            </PlusBadgeProvider>
-          </ProBadgeProvider>
+          <ProfileModalProvider>
+            <AuthGateProvider>
+              <AppInner />
+            </AuthGateProvider>
+          </ProfileModalProvider>
         </KobanStyleProvider>
       </LanguageProvider>
     </AuthProvider>
@@ -640,4 +594,3 @@ export function App() {
 }
 
 export default App;
-

@@ -1,32 +1,20 @@
 import type { Conversation, ChatRequest } from '@/services/chatService';
-import type { CrewChatMessage } from '@/services/boardlyCrewService';
 import { isChatMuted, type ChatUserSettings } from '@/components/chat/v2/chatSettingsStore';
 
 export interface UnifiedUnreadSummaryInput {
   currentUid: string | null;
   conversations: Conversation[];
   incomingRequests: ChatRequest[];
-  crewId?: string | null;
-  crewMuted?: boolean;
-  crewMessages?: CrewChatMessage[];
-  crewLastReadAtMs?: number;
   getConversationSettings?: (conversationId: string) => ChatUserSettings | null;
 }
 
 export interface UnifiedUnreadSummary {
-  /** Total unread messages (DM + crew), excluding own, blocked, and muted chats. */
   totalUnreadMessages: number;
-  /** Unread direct messages count. */
   unreadDirectMessagesCount: number;
-  /** Unread crew messages count. */
   unreadCrewMessagesCount: number;
-  /** Number of distinct DM conversations with >= 1 unread message. */
   unreadConversationsCount: number;
-  /** Pending incoming chat requests count (kept separate from unread messages). */
   pendingRequestsCount: number;
-  /** Per-partner unread message count. */
   unreadBySenderUid: Record<string, number>;
-  /** Per-conversation unread message count. */
   unreadByConversationId: Record<string, number>;
 }
 
@@ -45,23 +33,10 @@ function toMs(rawMs?: number, rawTs?: any): number {
   return 0;
 }
 
-/**
- * Single source of truth for unread message counts across bottom nav badge,
- * chat list dots, crew chat dots, and browser tab title.
- */
 export function computeUnifiedUnreadSummary(
   input: UnifiedUnreadSummaryInput
 ): UnifiedUnreadSummary {
-  const {
-    currentUid,
-    conversations,
-    incomingRequests,
-    crewId,
-    crewMuted = false,
-    crewMessages = [],
-    crewLastReadAtMs = 0,
-    getConversationSettings,
-  } = input;
+  const { currentUid, conversations, incomingRequests, getConversationSettings } = input;
 
   const unreadBySenderUid: Record<string, number> = {};
   const unreadByConversationId: Record<string, number> = {};
@@ -117,25 +92,14 @@ export function computeUnifiedUnreadSummary(
     }
   }
 
-  let unreadCrewMessagesCount = 0;
-  if (crewId && !crewMuted && Array.isArray(crewMessages) && crewMessages.length > 0) {
-    for (const msg of crewMessages) {
-      if (!msg || !msg.senderId || msg.senderId === currentUid) continue;
-      const msgMs = Number(msg.createdAtMs || 0);
-      if (msgMs > crewLastReadAtMs) {
-        unreadCrewMessagesCount += 1;
-      }
-    }
-  }
-
   const pendingRequestsCount = (incomingRequests || []).filter(
     (req) => req && req.status === 'pending' && req.toUid === currentUid
   ).length;
 
   return {
-    totalUnreadMessages: unreadDirectMessagesCount + unreadCrewMessagesCount,
+    totalUnreadMessages: unreadDirectMessagesCount,
     unreadDirectMessagesCount,
-    unreadCrewMessagesCount,
+    unreadCrewMessagesCount: 0,
     unreadConversationsCount,
     pendingRequestsCount,
     unreadBySenderUid,
@@ -143,12 +107,11 @@ export function computeUnifiedUnreadSummary(
   };
 }
 
-/**
- * Formats document.title with an optional "(N) " prefix for unread messages,
- * stripping any prior unread count prefix cleanly.
- */
 export function formatUnreadDocumentTitle(currentTitle: string, unreadCount: number): string {
-  const baseTitle = String(currentTitle || 'Boardly').replace(/^\(\d+\+?\)\s+/, '').trim() || 'Boardly';
+  const baseTitle =
+    String(currentTitle || 'Boardly')
+      .replace(/^\(\d+\+?\)\s+/, '')
+      .trim() || 'Boardly';
   if (!Number.isFinite(unreadCount) || unreadCount <= 0) {
     return baseTitle;
   }

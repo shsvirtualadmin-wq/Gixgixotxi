@@ -2,7 +2,6 @@ import { type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoutePageSkeleton } from '@/components/ui/Skeleton';
-import { CrewApplyPage } from '@/pages/crew/CrewApplyPage';
 import {
   buildFullPath,
   buildLoginRedirectUrl,
@@ -11,7 +10,7 @@ import {
 } from '@/utils/routeGuards';
 
 interface RoleGuardProps {
-  requiredRole: 'crew' | 'captain';
+  requiredRole: 'examiner' | 'captain';
   children: ReactNode;
 }
 
@@ -20,7 +19,7 @@ export function RoleGuard({ requiredRole, children }: RoleGuardProps) {
     user,
     authStatus,
     profileLoading,
-    isCaptain,
+    isExaminer,
     isAdmin,
     isSuperAdmin,
     tokenClaims,
@@ -30,20 +29,20 @@ export function RoleGuard({ requiredRole, children }: RoleGuardProps) {
   } = useAuth();
   const location = useLocation();
 
-  // Hierarchy: superAdmin > admin > captain > student (strictly from ID token custom claims)
+  // Examiners and Admins can access Examiner Studio (Examiners manage own tests; Admins manage all tests).
+  // Students never see Examiner tools.
   const hasSuperAdmin = isSuperAdmin || tokenClaims?.superAdmin === true;
   const hasAdmin = hasSuperAdmin || isAdmin || tokenClaims?.admin === true;
-  const hasCaptainOrAboveClaim =
-    hasAdmin || isCaptain || tokenClaims?.captain === true;
+  const hasExaminerOrAdmin = hasAdmin || isExaminer;
 
   const decision = evaluateRoleGuardAccess({
-    requiredRole,
+    requiredRole: requiredRole === 'examiner' ? 'examiner' : 'captain',
     authStatus,
     profileLoading,
     hasUser: Boolean(user),
     isGuest,
     tokenClaimsVerified: Boolean(tokenClaims?.verified),
-    hasCaptainOrAbove: hasCaptainOrAboveClaim,
+    hasCaptainOrAbove: hasExaminerOrAdmin,
     otpStatus: otpVerificationState.status,
     otpPurpose: otpVerificationState.purpose,
     isSessionVerified,
@@ -67,11 +66,6 @@ export function RoleGuard({ requiredRole, children }: RoleGuardProps) {
     return <>{children}</>;
   }
 
-  if (decision.action === 'show_crew_apply') {
-    return <CrewApplyPage />;
-  }
-
-  // Normal users without captain/admin/superAdmin claim get redirected
+  // Students without Examiner or Admin role never see Examiner tools
   return <Navigate to="/dashboard" replace />;
 }
-
