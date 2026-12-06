@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import {
   AI_ERROR_STAGES,
@@ -14,7 +15,7 @@ import {
   sanitizeAiErrorDetail,
   validateSafeProxyBaseUrl,
 } from './aiGateway.js';
-import { handleCommonsMentorQuestion } from './ai.js';
+import { handleAiMentorsRequest, handleCommonsMentorQuestion } from './ai.js';
 import {
   AISHA_MENTOR_ID,
   buildModelGenerationConfig,
@@ -699,5 +700,359 @@ test('7. Visual Tutor JSON repair, responseSchema, subject typo normalization, a
     );
   }
 });
+
+test('8. /api/ai works for BOTH admin and normal non-admin accounts when Service Account Firestore read returns 403, enforces gates, and surfaces real errors', async () => {
+  const { publicKey: idPubKey, privateKey: idPrivKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+  });
+  const { privateKey: saPrivKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+  });
+
+  const kid = 'test-firebase-kid-1';
+  const jwk = {
+    ...(idPubKey.export({ format: 'jwk' }) as Record<string, unknown>),
+    kid,
+    use: 'sig',
+    alg: 'RS256',
+  };
+  const saPrivateKeyPem = saPrivKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const projectId = 'gen-lang-client-0365509316';
+  const databaseId = 'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712';
+
+  const signIdToken = (claims: Record<string, unknown>): string => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const hdr = Buffer.from(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(
+      JSON.stringify({
+        aud: projectId,
+        iss: `https://securetoken.google.com/${projectId}`,
+        iat: nowSec - 10,
+        exp: nowSec + 3600,
+        firebase: { sign_in_provider: 'password' },
+        ...claims,
+      })
+    ).toString('base64url');
+    const sig = crypto
+      .sign('RSA-SHA256', Buffer.from(`${hdr}.${payload}`), idPrivKey)
+      .toString('base64url');
+    return `${hdr}.${payload}.${sig}`;
+  };
+
+  const adminToken = signIdToken({
+    sub: 'uid_superadmin_test_8',
+    email: 'shsvirtualadmin@gmail.com',
+    email_verified: true,
+    superAdmin: true,
+  });
+  const studentFreeToken = signIdToken({
+    sub: 'uid_student_free_test_8',
+    email: 'student.free@example.com',
+    email_verified: true,
+  });
+  const studentProToken = signIdToken({
+    sub: 'uid_student_pro_test_8',
+    email: 'student.pro@example.com',
+    email_verified: true,
+  });
+  const studentBrokenFsToken = signIdToken({
+    sub: 'uid_student_broken_fs_test_8',
+    email: 'student.broken@example.com',
+    email_verified: true,
+  });
+
+  const env = {
+    FIREBASE_PROJECT_ID: projectId,
+    FIREBASE_DATABASE_ID: databaseId,
+    GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456',
+    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
+      project_id: projectId,
+      client_email: `firebase-adminsdk@${projectId}.iam.gserviceaccount.com`,
+      private_key: saPrivateKeyPem,
+      token_uri: 'https://oauth2.googleapis.com/token',
+    }),
+  };
+
+  const validNoorReply = JSON.stringify({
+    type: 'doubt',
+    answer: "Newton's Second Law states $F = ma$.",
+    steps: ['Write $F = ma$.', 'Substitute mass (kg) and acceleration (m/s²).'],
+    spoken: 'Newton second law states force equals mass times acceleration.',
+  });
+
+  const origFetch = globalThis.fetch;
+  const origConsoleWarn = console.warn;
+  const origConsoleError = console.error;
+  const origConsoleLog = console.log;
+  const seenFirestoreUserTokenFallbacks: string[] = [];
+
+  console.warn = () => {};
+  console.error = () => {};
+  console.log = () => {};
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    const authHeader =
+      init?.headers instanceof Headers
+        ? init.headers.get('Authorization') || ''
+        : String(
+            (init?.headers as Record<string, string> | undefined)?.Authorization ||
+              (init?.headers as Record<string, string> | undefined)?.authorization ||
+              ''
+          );
+
+    if (url.includes('securetoken@system.gserviceaccount.com')) {
+      return new Response(JSON.stringify({ keys: [jwk] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return new Response(
+        JSON.stringify({ access_token: 'sa_oauth_token_with_403_firestore', expires_in: 3600 }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
+    if (url.includes('firestore.googleapis.com/v1/')) {
+      // Simulate the exact production root cause: Service Account token gets 403 PERMISSION_DENIED on Firestore
+      if (authHeader === 'Bearer sa_oauth_token_with_403_firestore') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              status: 'PERMISSION_DENIED',
+              message: 'Missing or insufficient permissions for service account.',
+            },
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // User's own verified Firebase ID token fallback
+      seenFirestoreUserTokenFallbacks.push(url);
+
+      if (url.endsWith('/documents/config/plans')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              free: { mapValue: { fields: { aiCreditsPerMonth: { integerValue: '35' } } } },
+              pro: { mapValue: { fields: { aiCreditsPerMonth: { integerValue: '320' } } } },
+              plus: { mapValue: { fields: { aiCreditsPerMonth: { integerValue: '850' } } } },
+              max: { mapValue: { fields: { aiCreditsPerMonth: { integerValue: '2100' } } } },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.endsWith('/documents/users/uid_student_broken_fs_test_8')) {
+        return new Response(
+          JSON.stringify({
+            error: { code: 503, status: 'UNAVAILABLE', message: 'Firestore backend unreachable' },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.endsWith('/documents/users/uid_student_free_test_8')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              plan: { stringValue: 'free' },
+              role: { stringValue: 'student' },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.endsWith('/documents/users/uid_student_pro_test_8')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              plan: { stringValue: 'pro' },
+              isPro: { booleanValue: true },
+              proUntil: { timestampValue: new Date(Date.now() + 30 * 86400 * 1000).toISOString() },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      if (url.includes('/aiUsage/')) {
+        return new Response(
+          JSON.stringify({
+            fields: {
+              creditsUsed: { integerValue: '4' },
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+
+      return new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 });
+    }
+
+    if (url.includes('generativelanguage.googleapis.com')) {
+      const ssePayload = `data: ${JSON.stringify({
+        candidates: [{ content: { parts: [{ text: validNoorReply }] }, finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 60 },
+      })}\n\n`;
+      return new Response(ssePayload, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    }
+
+    throw new Error(`Unexpected fetch URL in test 8: ${url}`);
+  }) as typeof fetch;
+
+  try {
+    // 8a. Admin GET + POST succeed with real config/plans limit (2100) and real aiUsage (4)
+    const adminGet = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }),
+      env
+    );
+    assert.equal(adminGet.status, 200);
+    const adminCredits = (await adminGet.json()) as Record<string, unknown>;
+    assert.equal(adminCredits.plan, 'max');
+    assert.equal(adminCredits.dailyLimit, 2100);
+    assert.equal(adminCredits.creditsUsed, 4);
+
+    const adminPost = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          mentor: 0,
+          depth: 0,
+          stream: false,
+          contents: [{ role: 'user', parts: [{ text: 'What is Newton second law?' }] }],
+        }),
+      }),
+      env
+    );
+    assert.equal(adminPost.status, 200);
+    const adminReply = (await adminPost.json()) as Record<string, unknown>;
+    assert.ok(String(adminReply.text || '').includes('Newton'));
+
+    // 8b. Normal non-admin FREE account ALSO succeeds (previously failed with 503 -> "AI is temporarily unavailable")
+    const freeGet = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${studentFreeToken}` },
+      }),
+      env
+    );
+    assert.equal(freeGet.status, 200);
+    const freeCredits = (await freeGet.json()) as Record<string, unknown>;
+    assert.equal(freeCredits.plan, 'free');
+    assert.equal(freeCredits.dailyLimit, 35);
+    assert.equal(freeCredits.creditsUsed, 4);
+
+    const freePost = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${studentFreeToken}`,
+        },
+        body: JSON.stringify({
+          mentor: 0,
+          depth: 0,
+          stream: false,
+          contents: [{ role: 'user', parts: [{ text: 'What is Newton second law?' }] }],
+        }),
+      }),
+      env
+    );
+    assert.equal(freePost.status, 200);
+    const freeReply = (await freePost.json()) as Record<string, unknown>;
+    assert.ok(String(freeReply.text || '').includes('Newton'));
+    assert.ok(
+      seenFirestoreUserTokenFallbacks.some((u) => u.endsWith('/documents/users/uid_student_free_test_8')),
+      'Expected non-admin user doc read to recover via verified Firebase ID token fallback'
+    );
+
+    // 8c. Normal non-admin FREE account still enforces Pro depth gate cleanly
+    const freeDeepPost = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${studentFreeToken}`,
+        },
+        body: JSON.stringify({
+          mentor: 0,
+          depth: 2,
+          stream: false,
+          contents: [{ role: 'user', parts: [{ text: 'Explain thermodynamics deeply.' }] }],
+        }),
+      }),
+      env
+    );
+    assert.equal(freeDeepPost.status, 403);
+    const freeDeepBody = (await freeDeepPost.json()) as Record<string, unknown>;
+    assert.equal(freeDeepBody.code, 'PRO_DEPTH_REQUIRED');
+
+    // 8d. Normal non-admin PRO account resolves Pro plan from Firestore and unlocks Pro depth
+    const proDeepPost = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${studentProToken}`,
+        },
+        body: JSON.stringify({
+          mentor: 0,
+          depth: 2,
+          stream: false,
+          contents: [{ role: 'user', parts: [{ text: 'Explain Newton second law deeply.' }] }],
+        }),
+      }),
+      env
+    );
+    assert.equal(proDeepPost.status, 200);
+
+    // 8e. When BOTH Service Account and user ID token fail on Firestore, return real SUBSCRIPTION_VERIFY_FAILED error
+    const brokenPost = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${studentBrokenFsToken}`,
+        },
+        body: JSON.stringify({
+          mentor: 0,
+          depth: 0,
+          stream: false,
+          contents: [{ role: 'user', parts: [{ text: 'Hello' }] }],
+        }),
+      }),
+      env
+    );
+    assert.equal(brokenPost.status, 503);
+    const brokenBody = (await brokenPost.json()) as Record<string, unknown>;
+    assert.equal(brokenBody.ok, false);
+    assert.equal(brokenBody.code, 'SUBSCRIPTION_VERIFY_FAILED');
+    assert.equal(brokenBody.error, 'Could not verify your subscription status. Please try again.');
+    assert.ok(String(brokenBody.detail || '').includes('PERMISSION_DENIED'));
+    assert.ok(String(brokenBody.detail || '').includes('UNAVAILABLE'));
+  } finally {
+    globalThis.fetch = origFetch;
+    console.warn = origConsoleWarn;
+    console.error = origConsoleError;
+    console.log = origConsoleLog;
+  }
+});
+
 
 

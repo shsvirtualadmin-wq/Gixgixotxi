@@ -7,8 +7,8 @@ Mark each item done (`[x]`) **only after user confirmation** that it works on bo
 - [x] **2. Chat messages, credits and streaks not working**: check whether logic skips admin users and verify it works for normal users.
 - [x] **3. Profile posts show encoded text**: decode before display or save as plain text.
 - [x] **4. Anonymous posts**: add a clear "Anonymous" label on the user's own profile view.
-- [ ] **5. Label "broadly max 67"**: locate where it renders, explain what it is, and ask whether to fix, relabel, or remove.
-- [ ] **6. "AI temporarily unavailable" for non-admin accounts**: check role/permission checks, credit checks, Firestore/Storage rules, Cloud Function auth, and API key usage; find the real error in logs.
+- [x] **5. Label "broadly max 67"**: locate where it renders, explain what it is, and ask whether to fix, relabel, or remove.
+- [x] **6. "AI temporarily unavailable" for non-admin accounts**: check role/permission checks, credit checks, Firestore/Storage rules, Cloud Function auth, and API key usage; find the real error in logs.
 - [ ] **7. Friend request fails ("Request failed")**: check network response, Firestore security rules, missing fields, and self-request checks.
 - [ ] **8. Microphone focus issue**: investigate and report before fixing.
 - [ ] **9. Study tools showing fake success**: dictionary, focus card, flashcards, PDFs, etc. must check and report real success or real errors.

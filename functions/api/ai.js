@@ -343,6 +343,7 @@ async function verifyFirebaseIdToken(authHeader, projectId, env) {
       payload.superAdmin === true || (emailVerified && email !== '' && email === ownerEmail);
 
     return {
+      idToken: token,
       user: {
         uid: payload.sub,
         email,
@@ -361,31 +362,41 @@ async function verifyFirebaseIdToken(authHeader, projectId, env) {
 let cachedAccessToken = null;
 
 function parseServiceAccount(env) {
-  let raw = String(env?.FIREBASE_SERVICE_ACCOUNT || env?.GOOGLE_SERVICE_ACCOUNT_KEY || '').trim();
+  let raw = String(env?.FIREBASE_SERVICE_ACCOUNT || env?.GOOGLE_SERVICE_ACCOUNT_KEY || '')
+    .replace(/^\uFEFF/, '')
+    .trim();
   if (!raw) {
     const splitEmail = String(env?.FIREBASE_CLIENT_EMAIL || '').trim();
     const splitKey = String(env?.FIREBASE_PRIVATE_KEY || '').trim();
     if (splitEmail.includes('@') && splitKey.includes('PRIVATE KEY')) {
       return {
         project_id: env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID,
-        client_email: splitEmail,
+        client_email: splitEmail.replace(/^["']|["']$/g, '').trim(),
         private_key: splitKey.replace(/^["']|["']$/g, '').replace(/\\n/g, '\n'),
         token_uri: 'https://oauth2.googleapis.com/token',
       };
     }
     return null;
   }
+  const rawOriginal = raw;
   if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
     raw = raw.slice(1, -1).trim();
   }
   try {
-    let jsonStr = raw;
-    if (!jsonStr.startsWith('{')) {
-      const normalizedB64 = jsonStr.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
-      const padded = normalizedB64 + '='.repeat((4 - (normalizedB64.length % 4)) % 4);
-      jsonStr = atob(padded);
+    let parsed;
+    if (rawOriginal.startsWith('"') && rawOriginal.endsWith('"')) {
+      const firstPass = JSON.parse(rawOriginal);
+      parsed = typeof firstPass === 'string' ? JSON.parse(firstPass.replace(/^\uFEFF/, '').trim()) : firstPass;
+    } else {
+      let jsonStr = raw;
+      if (!jsonStr.startsWith('{')) {
+        const normalizedB64 = jsonStr.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+        const padded = normalizedB64 + '='.repeat((4 - (normalizedB64.length % 4)) % 4);
+        jsonStr = atob(padded);
+      }
+      const firstPass = JSON.parse(jsonStr.replace(/^\uFEFF/, '').trim());
+      parsed = typeof firstPass === 'string' ? JSON.parse(firstPass.replace(/^\uFEFF/, '').trim()) : firstPass;
     }
-    const parsed = JSON.parse(jsonStr);
     if (
       parsed &&
       typeof parsed.client_email === 'string' &&
@@ -395,7 +406,7 @@ function parseServiceAccount(env) {
     ) {
       return {
         project_id: parsed.project_id || env?.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID,
-        client_email: parsed.client_email,
+        client_email: parsed.client_email.trim(),
         private_key: parsed.private_key.replace(/\\n/g, '\n'),
         token_uri: parsed.token_uri || 'https://oauth2.googleapis.com/token',
       };
@@ -520,6 +531,26 @@ function firestoreDocBaseUrl(projectId, databaseId) {
   )}/databases/${encodeURIComponent(databaseId)}/documents`;
 }
 
+async function extractFirestoreErrorDetail(res) {
+  try {
+    const text = await res.text();
+    if (!text) return '';
+    try {
+      const parsed = JSON.parse(text);
+      const errObj = Array.isArray(parsed) ? parsed[0]?.error : parsed?.error;
+      if (errObj) {
+        const status = errObj.status ? `${errObj.status}: ` : '';
+        return `${status}${errObj.message || ''}`.trim().slice(0, 220);
+      }
+    } catch {
+      // non-JSON response
+    }
+    return text.replace(/\s+/g, ' ').trim().slice(0, 220);
+  } catch {
+    return '';
+  }
+}
+
 async function getFirestoreDoc(baseUrl, accessToken, docPath) {
   const res = await fetchWithTimeout(
     `${baseUrl}/${docPath}`,
@@ -530,9 +561,55 @@ async function getFirestoreDoc(baseUrl, accessToken, docPath) {
   );
   if (res.status === 404) return null;
   if (!res.ok) {
-    throw new Error(`Firestore read failed for ${docPath} (HTTP ${res.status})`);
+    const detail = await extractFirestoreErrorDetail(res);
+    const err = new Error(
+      `Firestore read failed for ${docPath} (HTTP ${res.status}${detail ? `: ${detail}` : ''})`
+    );
+    err.httpStatus = res.status;
+    err.firestoreDetail = detail;
+    throw err;
   }
   return fromFirestoreDoc(await res.json());
+}
+
+/**
+ * Reads a Firestore document using the Service Account token first, and if that fails
+ * (e.g. HTTP 403 PERMISSION_DENIED because the service account lacks roles/datastore.user
+ * or belongs to a different project), falls back to the caller's already-verified Firebase
+ * ID token. Firestore Security Rules enforce owner-only reads on users/{uid} and aiUsage,
+ * and public reads on config/plans, so this preserves strict least-privilege security.
+ */
+async function getFirestoreDocWithFallback(baseUrl, saAccessToken, userIdToken, docPath, diagCtx = null) {
+  let saErr = null;
+  if (saAccessToken) {
+    try {
+      return await getFirestoreDoc(baseUrl, saAccessToken, docPath);
+    } catch (err) {
+      saErr = err;
+      const meta = diagCtx
+        ? ` projectId=${diagCtx.projectId} databaseId=${diagCtx.databaseId} saProjectId=${diagCtx.saProjectId || 'unknown'} uid=${diagCtx.uid || 'unknown'}`
+        : '';
+      console.warn(
+        `[AI Mentor Server] Service account Firestore read failed for ${docPath}${meta}: ${err?.message || err}`
+      );
+    }
+  }
+  if (userIdToken && userIdToken !== saAccessToken) {
+    try {
+      return await getFirestoreDoc(baseUrl, userIdToken, docPath);
+    } catch (userErr) {
+      if (saErr) {
+        const combined = new Error(
+          `${saErr.message}; user-token fallback also failed: ${userErr?.message || userErr}`
+        );
+        combined.httpStatus = userErr?.httpStatus || saErr?.httpStatus;
+        throw combined;
+      }
+      throw userErr;
+    }
+  }
+  if (saErr) throw saErr;
+  throw new Error(`No Firestore auth token available to read ${docPath}`);
 }
 
 async function patchFirestoreDoc(baseUrl, accessToken, docPath, fieldsObj) {
@@ -641,7 +718,10 @@ async function atomicIncrementFirestoreCredits({
     10_000
   );
   if (!res.ok) {
-    throw new Error(`Firestore atomic commit failed (HTTP ${res.status})`);
+    const detail = await extractFirestoreErrorDetail(res);
+    throw new Error(
+      `Firestore atomic commit failed (HTTP ${res.status}${detail ? `: ${detail}` : ''})`
+    );
   }
   const commitData = await res.json();
   const transformVal = commitData?.writeResults?.[1]?.transformResults?.[0];
@@ -707,14 +787,26 @@ function getFallbackPlansCredits() {
   };
 }
 
-async function fetchPlansCreditsConfig(baseUrl, accessToken, bypassCache = false) {
+async function fetchPlansCreditsConfig(
+  baseUrl,
+  accessToken,
+  bypassCache = false,
+  userIdToken = null,
+  diagCtx = null
+) {
   const now = Date.now();
   if (!bypassCache && cachedPlansCredits && cachedPlansCredits.expiresAt > now) {
     return cachedPlansCredits.credits;
   }
   const fallback = getFallbackPlansCredits();
   try {
-    const doc = await getFirestoreDoc(baseUrl, accessToken, 'config/plans');
+    const doc = await getFirestoreDocWithFallback(
+      baseUrl,
+      accessToken,
+      userIdToken,
+      'config/plans',
+      diagCtx
+    );
     const credits = {
       free: Math.max(1, Number(doc?.free?.aiCreditsPerMonth || fallback.free)),
       pro: Math.max(1, Number(doc?.pro?.aiCreditsPerMonth || fallback.pro)),
@@ -727,7 +819,8 @@ async function fetchPlansCreditsConfig(baseUrl, accessToken, bypassCache = false
     };
     cachedPlansCredits = { credits, expiresAt: now + 30_000 };
     return credits;
-  } catch {
+  } catch (err) {
+    console.warn('[AI Mentor Server] Falling back to default config/plans:', err?.message || err);
     return fallback;
   }
 }
@@ -851,7 +944,14 @@ function resolveCrewBestPlan(crewDoc, nowMs, options = {}) {
   return best;
 }
 
-async function resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, skipCache = false) {
+async function resolveUserPlanFromFirestore(
+  baseUrl,
+  accessToken,
+  authUser,
+  skipCache = false,
+  userIdToken = null,
+  diagCtx = null
+) {
   const nowMs = Date.now();
   if (!skipCache) {
     const cached = userPlanCache.get(authUser.uid);
@@ -861,7 +961,13 @@ async function resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, skip
   }
 
   if (authUser.isSuperAdmin) {
-    const planCredits = await fetchPlansCreditsConfig(baseUrl, accessToken);
+    const planCredits = await fetchPlansCreditsConfig(
+      baseUrl,
+      accessToken,
+      false,
+      userIdToken,
+      diagCtx
+    );
     const planInfo = {
       plan: 'max',
       isPro: true,
@@ -880,10 +986,16 @@ async function resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, skip
     return planInfo;
   }
 
-  // Parallelize config/plans and user document read
+  // Parallelize config/plans and user document read (with verified user ID token fallback on SA read errors)
   const [planCredits, userDoc] = await Promise.all([
-    fetchPlansCreditsConfig(baseUrl, accessToken),
-    getFirestoreDoc(baseUrl, accessToken, `users/${encodeURIComponent(authUser.uid)}`),
+    fetchPlansCreditsConfig(baseUrl, accessToken, false, userIdToken, diagCtx),
+    getFirestoreDocWithFallback(
+      baseUrl,
+      accessToken,
+      userIdToken,
+      `users/${encodeURIComponent(authUser.uid)}`,
+      diagCtx
+    ),
   ]);
 
   const effectivePlan = resolvePersonalPlanFromUserDoc(userDoc, nowMs);
@@ -1268,6 +1380,7 @@ export async function handleAiMentorsRequest(request, env) {
     return jsonResponse({ error: authResult.error || 'Unauthorized.' }, authResult.status || 401);
   }
   const authUser = authResult.user;
+  const userIdToken = authResult.idToken || null;
 
   if (request.method === 'POST' && !bodyParsed.ok) {
     return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
@@ -1284,16 +1397,17 @@ export async function handleAiMentorsRequest(request, env) {
         return jsonResponse({ error: 'Admin access required.' }, 403);
       }
       let liveAishaEnabled = true;
-      if (sa) {
-        const saTokenRes = await saTokenPromise;
-        if (typeof saTokenRes === 'string') {
-          const cfg = await fetchPlansCreditsConfig(
-            firestoreDocBaseUrl(projectId, databaseId),
-            saTokenRes,
-            true
-          );
-          liveAishaEnabled = cfg.aishaAnimationsEnabled !== false;
-        }
+      const saTokenRes = sa ? await saTokenPromise : null;
+      const adminStatsToken = typeof saTokenRes === 'string' ? saTokenRes : null;
+      if (adminStatsToken || userIdToken) {
+        const cfg = await fetchPlansCreditsConfig(
+          firestoreDocBaseUrl(projectId, databaseId),
+          adminStatsToken,
+          true,
+          userIdToken,
+          { projectId, databaseId, saProjectId: sa?.project_id || null, uid: authUser.uid }
+        );
+        liveAishaEnabled = cfg.aishaAnimationsEnabled !== false;
       }
       const stats = ensureAishaDailyStats(dailyDateKey);
       return jsonResponse({
@@ -1537,6 +1651,18 @@ export async function handleAiMentorsRequest(request, env) {
   accessToken = saTokenRes;
   baseUrl = firestoreDocBaseUrl(projectId, databaseId);
   usageDocPath = `users/${encodeURIComponent(authUser.uid)}/aiUsage/${encodeURIComponent(dateKey)}`;
+  const firestoreDiagCtx = {
+    projectId,
+    databaseId,
+    saProjectId: sa?.project_id || null,
+    uid: authUser.uid,
+  };
+
+  if (sa?.project_id && sa.project_id !== projectId) {
+    console.warn(
+      `[AI Mentor Server] FIREBASE_SERVICE_ACCOUNT project_id="${sa.project_id}" differs from FIREBASE_PROJECT_ID="${projectId}". Service account Firestore reads/writes may return HTTP 403.`
+    );
+  }
 
   try {
     const usageCacheKey = `${authUser.uid}:${dateKey}`;
@@ -1544,14 +1670,34 @@ export async function handleAiMentorsRequest(request, env) {
     const usageHit = cachedUsage && cachedUsage.expiresAt > Date.now();
 
     // Run plan resolution (cached 30s) and monthly usage read (cached 20s on POST) in PARALLEL!
+    // Uses Service Account first and falls back to caller's verified Firebase ID token if SA read fails.
     const [resolvedPlan, existingUsage] = await Promise.all([
-      resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, request.method === 'GET'),
+      resolveUserPlanFromFirestore(
+        baseUrl,
+        accessToken,
+        authUser,
+        request.method === 'GET',
+        userIdToken,
+        firestoreDiagCtx
+      ),
       usageHit
         ? Promise.resolve({
             creditsUsed: cachedUsage.creditsUsed,
             aishaAnimatedCount: cachedUsage.aishaAnimatedCount || 0,
           })
-        : getFirestoreDoc(baseUrl, accessToken, usageDocPath).catch(() => null),
+        : getFirestoreDocWithFallback(
+            baseUrl,
+            accessToken,
+            userIdToken,
+            usageDocPath,
+            firestoreDiagCtx
+          ).catch((usageErr) => {
+            console.warn(
+              `[AI Mentor Server] Failed to read aiUsage for uid=${authUser.uid}:`,
+              usageErr?.message || usageErr
+            );
+            return null;
+          }),
     ]);
     planInfo = resolvedPlan;
     creditsUsed = Math.max(0, Number(existingUsage?.creditsUsed || 0));
@@ -1567,9 +1713,18 @@ export async function handleAiMentorsRequest(request, env) {
       });
     }
   } catch (err) {
-    console.error('[AI Mentor Server] Failed to verify plan/usage:', err?.message || err);
+    const safeDetail = sanitizeAiErrorDetail(err?.message || String(err), env);
+    console.error(
+      `[AI Mentor Server] Failed to verify plan/usage uid=${authUser.uid} projectId=${projectId} databaseId=${databaseId} saProjectId=${sa?.project_id || 'unknown'} detail=${safeDetail}`
+    );
     return jsonResponse(
-      { error: 'Could not verify your subscription status. Please try again.' },
+      buildAiFailurePayload({
+        stage: 'upstream_error',
+        code: 'SUBSCRIPTION_VERIFY_FAILED',
+        detail: safeDetail || 'Failed to read subscription document from Firestore.',
+        friendlyMessage: 'Could not verify your subscription status. Please try again.',
+        env,
+      }),
       503
     );
   }
@@ -1762,7 +1917,15 @@ export async function handleAiMentorsRequest(request, env) {
         return deductedFinalUsed;
       })
       .catch((err) => {
-        console.warn('[AI Mentor] Atomic credit commit warning:', err?.message || err);
+        console.error(
+          `[AI Mentor] Atomic credit commit failed uid=${authUser.uid} projectId=${projectId} saProjectId=${sa?.project_id || 'unknown'}:`,
+          sanitizeAiErrorDetail(err?.message || String(err), env)
+        );
+        dailyUsageCache.set(reserveKey, {
+          creditsUsed: deductedFinalUsed,
+          aishaAnimatedCount: aishaDailyAnimatedUsage.get(reserveKey) || aishaAnimatedUsed,
+          expiresAt: Date.now() + DAILY_USAGE_CACHE_TTL_MS,
+        });
         return deductedFinalUsed;
       })
       .finally(() => {

@@ -605,13 +605,16 @@ export async function sendAiMentorMessage(params: {
       const userSafeCodes = new Set([
         'MENTOR_PLAN_REQUIRED',
         'DEPTH_LOCKED',
+        'PRO_DEPTH_REQUIRED',
         'INSUFFICIENT_CREDITS',
         'RATE_LIMITED',
+        'SUBSCRIPTION_VERIFY_FAILED',
       ]);
+      const isUserSafeCode = userSafeCodes.has(String(data?.code || ''));
       const isTechnicalOrUpstreamError =
-        res.status >= 500 ||
+        (!isUserSafeCode && res.status >= 500) ||
         /location is not supported|http\s*400|failed_precondition|api key|upstream|gemini/i.test(rawError) ||
-        (!userSafeCodes.has(String(data?.code || '')) && res.status !== 401 && res.status !== 403 && res.status !== 429);
+        (!isUserSafeCode && res.status !== 401 && res.status !== 403 && res.status !== 429);
 
       const userFacingMsg = isTechnicalOrUpstreamError
         ? formatActionableAiErrorMessage(stage, res.status)

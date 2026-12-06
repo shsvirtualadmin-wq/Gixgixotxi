@@ -720,6 +720,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           if (
             err.code === 'MENTOR_PLAN_REQUIRED' ||
             err.code === 'DEPTH_LOCKED' ||
+            err.code === 'PRO_DEPTH_REQUIRED' ||
             err.code === 'INSUFFICIENT_CREDITS'
           ) {
             setUpgradeSheetState({
