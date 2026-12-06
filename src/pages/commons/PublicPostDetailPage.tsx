@@ -17,9 +17,7 @@ import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { RoleBadge } from '@/components/ui/RoleBadge';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { MathText } from '@/components/ui/MathText';
 import { CommonsMarkdown } from '@/components/commons/v2/CommonsMarkdown';
 import { stripMarkdown } from '@/utils/stripMarkdown';
@@ -657,21 +655,18 @@ export const PublicPostDetailPage: React.FC = () => {
                       {authorDisplay}
                     </Link>
                   )}
-                  {!post.isAnonymous && typeof authorPlusBadge === 'number' ? (
-                    <PlusBadge
-                      id={authorPlusBadge}
-                      size="sm"
-                      animated
-                    />
-                  ) : !post.isAnonymous && authorProBadge ? (
-                    <ProBadge
-                      design={authorProBadge}
-                      size="sm"
-                      animated
-                    />
-                  ) : null}
                   {!post.isAnonymous && (
-                    <RoleBadge role={authorRole} size="sm" />
+                    <UserBadges
+                      user={{
+                        role: authorRole,
+                        isAdmin: authorRole === 'admin' || authorRole === 'superadmin',
+                        isExaminer: authorRole === 'examiner' || authorRole === 'captain',
+                        planTier: (post as any).authorPlanTier,
+                      }}
+                      plusBadgeId={typeof authorPlusBadge === 'number' ? authorPlusBadge : null}
+                      proBadgeDesign={authorProBadge || null}
+                      size={16}
+                    />
                   )}
                 </div>
 
@@ -991,19 +986,23 @@ export const PublicPostDetailPage: React.FC = () => {
                         ) : (
                           <span className="text-xs font-bold text-primary truncate">{cAuthor}</span>
                         )}
-                        {!c.isAnonymous && typeof cPlusBadge === 'number' ? (
-                          <PlusBadge
-                            id={cPlusBadge}
-                            size="sm"
-                            listMode
+                        {!c.isAnonymous && (
+                          <UserBadges
+                            user={{
+                              role: (c as any).authorRole,
+                              isAdmin:
+                                (c as any).authorRole === 'admin' ||
+                                (c as any).authorRole === 'superadmin',
+                              isExaminer:
+                                (c as any).authorRole === 'examiner' ||
+                                (c as any).authorRole === 'captain',
+                              planTier: (c as any).authorPlanTier,
+                            }}
+                            plusBadgeId={typeof cPlusBadge === 'number' ? cPlusBadge : null}
+                            proBadgeDesign={cProBadge || null}
+                            size={14}
                           />
-                        ) : !c.isAnonymous && cProBadge ? (
-                          <ProBadge
-                            design={cProBadge}
-                            size="sm"
-                            listMode
-                          />
-                        ) : null}
+                        )}
                         <span className="text-muted">·</span>
                         <a
                           href={`${canonicalPath}#comment-${c.id}`}

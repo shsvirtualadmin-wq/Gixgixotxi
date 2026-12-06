@@ -36,9 +36,7 @@ import {
   useSharedNow,
 } from '@/utils/dateFormat';
 import { getNavStoreSnapshot } from '@/lib/navStore';
-import { RoleBadge } from '@/components/ui/RoleBadge';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { useTheme } from '@/hooks/useTheme';
 import {
   getCachedPublicProfile,
@@ -481,32 +479,28 @@ export const CommonsPostCard = memo(function CommonsPostCard({
                       username: liveAuthor?.username || post.authorUsername,
                     })}
                   </span>
-                  {(() => {
-                    const postPlusBadge =
+                  <UserBadges
+                    user={{
+                      role: liveAuthor?.role || (post as any).authorRole,
+                      isAdmin: isSuperAdminAuthor,
+                      isExaminer:
+                        liveAuthor?.role === 'examiner' ||
+                        liveAuthor?.role === 'captain' ||
+                        (post as any).authorRole === 'examiner' ||
+                        (post as any).authorRole === 'captain',
+                      planTier: liveAuthor?.planTier || (post as any).authorPlanTier,
+                    }}
+                    plusBadgeId={
                       liveAuthor?.plusBadge !== undefined
                         ? liveAuthor.plusBadge
-                        : post.authorPlusBadge ?? post.plusBadge ?? null;
-                    if (typeof postPlusBadge === 'number') {
-                      return <PlusBadge id={postPlusBadge} size="sm" listMode />;
+                        : post.authorPlusBadge ?? post.plusBadge ?? null
                     }
-                    const postProBadge =
+                    proBadgeDesign={
                       liveAuthor?.proBadge !== undefined
                         ? liveAuthor.proBadge
-                        : post.authorProBadge ?? post.proBadge ?? null;
-                    if (postProBadge) {
-                      return <ProBadge design={postProBadge} size="sm" listMode />;
+                        : post.authorProBadge ?? post.proBadge ?? null
                     }
-                    return null;
-                  })()}
-                  <RoleBadge
-                    role={
-                      String(post.authorUid || '').startsWith('bot_')
-                        ? 'bot'
-                        : liveAuthor?.role || (post as any).authorRole || 'Student'
-                    }
-                    customRole={liveAuthor?.customRole || (post as any).authorCustomRole}
-                    isSuperAdmin={isSuperAdminAuthor}
-                    size="sm"
+                    size={15}
                   />
                 </div>
                 <div className="flex items-center gap-1.5 text-xs text-muted mt-0.5 flex-wrap">

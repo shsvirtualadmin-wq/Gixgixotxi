@@ -1,18 +1,13 @@
 /**
- * Single source of truth for Boardly Pro & Boardly Plus plans, pricing, Koban conversion rate,
- * expiry extension math, Pro-to-Plus upgrade credit math, and refund policy text.
- *
- * Used across:
- * - /dashboard/plan & /dashboard/plans (PlansBillingPage)
- * - /store (StorePage Membership tab)
- * - ProCheckoutSheet (Koban & PKR checkout)
- * - proSubscriptionService & adminService
- * - Transactional emails (/api/send-email & emailTemplates)
- * - Server & Cloudflare Workers (/api/pro/status, /api/pro/purchase-guard, /api/economy)
+ * Single source of truth for Boardly Free, Pro, Plus, and Max plans, pricing, Koban conversion rate,
+ * concrete daily/monthly limits (zero "Unlimited" claims), expiry extension math, and refund policy.
  */
 
 import {
+  BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
+  KOBANS_PER_PKR as CORE_KOBANS_PER_PKR,
+  MAX_ALREADY_INCLUDES_LOWER_MSG,
   PKT_OFFSET_MS,
   PLUS_ALREADY_INCLUDES_PRO_MSG,
   calculatePlanExpiryPkt,
@@ -24,7 +19,7 @@ import {
   getPktDateParts,
   getPlan,
   getPlanTierFromPlanId,
-  isCaptainUser,
+  isExaminerUser,
   normalizePlansConfig,
   parsePlanExpiryMs,
   pktEndOfDayMs,
@@ -32,13 +27,16 @@ import {
   type CalculatePlanExpiryInput,
   type CalculatePlanExpiryResult,
   type PaidPlanId,
+  type PaidPlanTier,
   type PlanTier,
   type PlansConfigDoc,
 } from '../lib/planTier';
 
 export {
+  BOARDLY_PLANS,
   PKT_OFFSET_MS,
   PLUS_ALREADY_INCLUDES_PRO_MSG,
+  MAX_ALREADY_INCLUDES_LOWER_MSG,
   calculatePlanExpiryPkt,
   computeAnnualPrice,
   computeProToPlusCreditDays,
@@ -51,21 +49,22 @@ export type {
   CalculatePlanExpiryInput,
   CalculatePlanExpiryResult,
   PaidPlanId,
+  PaidPlanTier,
   PlanTier,
   PlansConfigDoc,
 };
 
-export const KOBANS_PER_PKR = DEFAULT_PLANS_CONFIG.kobansPerPkr;
+export const KOBANS_PER_PKR = CORE_KOBANS_PER_PKR;
 
 export const REFUND_POLICY_TEXT =
-  'All Pro, Plus and Premium purchases are final and non-refundable once submitted or activated (zero refunds).';
+  'All Boardly Pro, Plus, and Max purchases are final and non-refundable once submitted or activated.';
 
 export type ProPlanId = PaidPlanId;
-export type AnyPlanId = 'free' | PaidPlanId | 'crew';
+export type AnyPlanId = 'free' | PaidPlanId;
 
 export interface ProPlanConfig {
   id: PaidPlanId;
-  tier: 'pro' | 'plus';
+  tier: PaidPlanTier;
   slug: 'monthly' | 'annual';
   name: string;
   shortName: string;
@@ -82,7 +81,7 @@ export interface ProPlanConfig {
 }
 
 export interface BasePlanDisplayConfig {
-  id: 'free' | 'crew';
+  id: 'free';
   name: string;
   shortName: string;
   duration_days: number;
@@ -99,15 +98,13 @@ export interface PlansCatalog {
   pro_annual: ProPlanConfig;
   plus_monthly: ProPlanConfig;
   plus_annual: ProPlanConfig;
-  crew: BasePlanDisplayConfig;
+  max_monthly: ProPlanConfig;
+  max_annual: ProPlanConfig;
 }
 
 export const ANNUAL_SAVINGS_PERCENT = DEFAULT_PLANS_CONFIG.annualDiscountPercent;
 export const ANNUAL_SAVINGS_BADGE = `Save ${ANNUAL_SAVINGS_PERCENT}%`;
 
-/**
- * Builds the complete Plans catalog dynamically from `config/plans` (falling back to built-in defaults).
- */
 export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): PlansCatalog {
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
   const discount = cfg.annualDiscountPercent;
@@ -127,54 +124,61 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
   const plusAnnualRegularKobans = plusMonthlyKobans * 12;
   const plusAnnualKobans = computeAnnualPrice(plusMonthlyKobans, discount);
 
+  const maxMonthlyPkr = cfg.max.pricePkrMonthly;
+  const maxMonthlyKobans = cfg.max.priceKobansMonthly;
+  const maxAnnualRegularPkr = maxMonthlyPkr * 12;
+  const maxAnnualPkr = computeAnnualPrice(maxMonthlyPkr, discount);
+  const maxAnnualRegularKobans = maxMonthlyKobans * 12;
+  const maxAnnualKobans = computeAnnualPrice(maxMonthlyKobans, discount);
+
   return {
     free: {
       id: 'free',
-      name: 'Free Tier',
-      shortName: 'Starter Scholar',
+      name: 'Free',
+      shortName: 'Free',
       duration_days: 0,
       price_pkr: 0,
       price_kobans: 0,
       cadenceLabel: '/ forever',
-      description: 'Essential daily practice and full access to Boardly Commons study materials.',
+      description: BOARDLY_PLANS.free.tagline,
       features: [
-        '2 Practice Tests per day (10 questions/test)',
-        '3 Arena Grand National Mocks per day',
-        '5 Boardly AI step derivations per day',
-        `${cfg.free.aiCreditsPerDay} AI Mentor credits per day (Quick & Balanced)`,
-        'Unlimited access to Boardly Commons PDFs',
-        'Daily study streak tracking (PKT midnight reset)',
+        `${cfg.free.aiCreditsPerDay} AI Mentor credits per day (${(cfg.free.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.free.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.free.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.free.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.free.limits.chatMessagesPerDay} Chat messages per day`,
+        `${BOARDLY_PLANS.free.limits.pdfDownloadsPerHour} PDF downloads per hour`,
       ],
     },
     pro_monthly: {
       id: 'pro_monthly',
       tier: 'pro',
       slug: 'monthly',
-      name: 'Boardly Pro, Monthly Pass',
-      shortName: 'Monthly Pass',
+      name: 'Boardly Pro · Monthly',
+      shortName: 'Pro Monthly',
       duration_days: 30,
       price_pkr: proMonthlyPkr,
       price_kobans: proMonthlyKobans,
       ai_credits_per_day: cfg.pro.aiCreditsPerDay,
       cadenceLabel: '/ month',
-      description: 'Full 30-day access to unlimited mock tests, AI derivations, and deep analytics.',
+      description: BOARDLY_PLANS.pro.tagline,
       badge: 'POPULAR',
       features: [
-        'Unlimited Practice Tests & Sprints',
-        'Unlimited Arena Grand National Mocks',
-        'Unlimited Boardly AI Derivations',
-        `${cfg.pro.aiCreditsPerDay} AI Mentor credits per day with Deep & Max thinking`,
-        'FAST-NUCES Negative Marking Optimizer',
-        'Comprehensive Mistakes & Topic Breakdown',
-        'Ad-free experience',
+        `${cfg.pro.aiCreditsPerDay} AI Mentor credits per day (${(cfg.pro.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.pro.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} Chat messages per day`,
+        `${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDF downloads per hour`,
+        'Ad-free experience & Pro Plan Seal',
       ],
     },
     pro_annual: {
       id: 'pro_annual',
       tier: 'pro',
       slug: 'annual',
-      name: 'Boardly Pro, Annual Pass',
-      shortName: 'Annual Pass',
+      name: 'Boardly Pro · Annual',
+      shortName: 'Pro Annual',
       duration_days: 365,
       price_pkr: proAnnualPkr,
       price_kobans: proAnnualKobans,
@@ -182,45 +186,46 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       regular_price_kobans: proAnnualRegularKobans,
       ai_credits_per_day: cfg.pro.aiCreditsPerDay,
       cadenceLabel: '/ year',
-      description: `365 days of uninterrupted Boardly Pro access (${savingsBadge} vs monthly).`,
+      description: `365 days of Boardly Pro (${savingsBadge} vs monthly).`,
       badge: `Popular · ${savingsBadge}`,
       features: [
-        'Everything in Monthly Pass for 365 days',
-        `${cfg.pro.aiCreditsPerDay} AI Mentor credits per day with Deep & Max thinking`,
-        'Unlimited MDCAT, NET, ECAT & FSc full-length mocks',
-        'Priority support & exam session archives',
-        'Detailed topic accuracy & weakness tracking',
-        'Pro Scholar badge next to your name across Boardly',
-        'Ad-free experience',
+        `${cfg.pro.aiCreditsPerDay} AI Mentor credits per day (${(cfg.pro.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.pro.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} Chat messages per day`,
+        'Ad-free experience & Pro Plan Seal',
       ],
     },
     plus_monthly: {
       id: 'plus_monthly',
       tier: 'plus',
       slug: 'monthly',
-      name: 'Boardly Plus, Monthly Pass',
-      shortName: 'Monthly Pass',
+      name: 'Boardly Plus · Monthly',
+      shortName: 'Plus Monthly',
       duration_days: 30,
       price_pkr: plusMonthlyPkr,
       price_kobans: plusMonthlyKobans,
       ai_credits_per_day: cfg.plus.aiCreditsPerDay,
       cadenceLabel: '/ month',
-      description: 'Everything in Boardly Pro with 2x daily AI Mentor credits and Plus status.',
-      badge: 'Best value',
+      description: BOARDLY_PLANS.plus.tagline,
+      badge: 'BEST VALUE',
       features: [
-        'Everything in Boardly Pro',
-        `${cfg.plus.aiCreditsPerDay} AI Mentor credits per day (2x Pro)`,
-        'Deep & Max AI thinking',
-        'Plus badge next to your name',
-        'Ad-free experience',
+        `${cfg.plus.aiCreditsPerDay} AI Mentor credits per day (${(cfg.plus.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.plus.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} Chat messages per day`,
+        `${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour} PDF downloads per hour`,
+        'Ad-free experience & Plus Plan Seal',
       ],
     },
     plus_annual: {
       id: 'plus_annual',
       tier: 'plus',
       slug: 'annual',
-      name: 'Boardly Plus, Annual Pass',
-      shortName: 'Annual Pass',
+      name: 'Boardly Plus · Annual',
+      shortName: 'Plus Annual',
       duration_days: 365,
       price_pkr: plusAnnualPkr,
       price_kobans: plusAnnualKobans,
@@ -228,32 +233,62 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       regular_price_kobans: plusAnnualRegularKobans,
       ai_credits_per_day: cfg.plus.aiCreditsPerDay,
       cadenceLabel: '/ year',
-      description: `365 days of Boardly Plus with 2x daily AI Mentor credits (${savingsBadge} vs monthly).`,
+      description: `365 days of Boardly Plus (${savingsBadge} vs monthly).`,
       badge: `Best value · ${savingsBadge}`,
       features: [
-        'Everything in Boardly Pro',
-        `${cfg.plus.aiCreditsPerDay} AI Mentor credits per day (2x Pro)`,
-        'Deep & Max AI thinking',
-        'Plus badge next to your name',
-        'Ad-free experience',
+        `${cfg.plus.aiCreditsPerDay} AI Mentor credits per day (${(cfg.plus.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.plus.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} Chat messages per day`,
+        'Ad-free experience & Plus Plan Seal',
       ],
     },
-    crew: {
-      id: 'crew',
-      name: 'Nakama Crew',
-      shortName: 'Campus Study Squad',
-      duration_days: 0,
-      price_pkr: 0,
-      price_kobans: 0,
-      cadenceLabel: '/ squad',
-      description: 'Form or join a study squad of up to 30 classmates to compete and practice together.',
+    max_monthly: {
+      id: 'max_monthly',
+      tier: 'max',
+      slug: 'monthly',
+      name: 'Boardly Max · Monthly',
+      shortName: 'Max Monthly',
+      duration_days: 30,
+      price_pkr: maxMonthlyPkr,
+      price_kobans: maxMonthlyKobans,
+      ai_credits_per_day: cfg.max.aiCreditsPerDay,
+      cadenceLabel: '/ month',
+      description: BOARDLY_PLANS.max.tagline,
+      badge: 'MAX CAPACITY',
       features: [
-        'Up to 30 classmates per private Study Crew',
-        'Shared squad leaderboards & solve-time rankings',
-        'Crew-wide custom practice challenges',
-        'Whole squad uses the best plan in the crew',
-        'Bonus referral & milestone Koban rewards',
-        'Eligible for Large Crew Pass upgrades',
+        `${cfg.max.aiCreditsPerDay} AI Mentor credits per day (${(cfg.max.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.max.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.max.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} Chat messages per day`,
+        `${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDF downloads per hour`,
+        'Priority AI models, Ad-free & Max Plan Seal',
+      ],
+    },
+    max_annual: {
+      id: 'max_annual',
+      tier: 'max',
+      slug: 'annual',
+      name: 'Boardly Max · Annual',
+      shortName: 'Max Annual',
+      duration_days: 365,
+      price_pkr: maxAnnualPkr,
+      price_kobans: maxAnnualKobans,
+      regular_price_pkr: maxAnnualRegularPkr,
+      regular_price_kobans: maxAnnualRegularKobans,
+      ai_credits_per_day: cfg.max.aiCreditsPerDay,
+      cadenceLabel: '/ year',
+      description: `365 days of Boardly Max (${savingsBadge} vs monthly).`,
+      badge: `Max · ${savingsBadge}`,
+      features: [
+        `${cfg.max.aiCreditsPerDay} AI Mentor credits per day (${(cfg.max.aiCreditsPerDay * 30).toLocaleString()} / month)`,
+        `${BOARDLY_PLANS.max.limits.practiceTestsPerDay} Practice Tests per day`,
+        `${BOARDLY_PLANS.max.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
+        `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} Commons posts per day`,
+        `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} Chat messages per day`,
+        'Priority AI models, Ad-free & Max Plan Seal',
       ],
     },
   };
@@ -266,6 +301,8 @@ export const PLANS_LIST: readonly ProPlanConfig[] = [
   PLANS.pro_annual,
   PLANS.plus_monthly,
   PLANS.plus_annual,
+  PLANS.max_monthly,
+  PLANS.max_annual,
 ];
 
 export interface PlanComparisonRow {
@@ -273,7 +310,7 @@ export interface PlanComparisonRow {
   free: string;
   pro: string;
   plus: string;
-  crew: string;
+  max: string;
 }
 
 export function buildPlanComparisonRows(
@@ -282,53 +319,60 @@ export function buildPlanComparisonRows(
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
   return [
     {
+      feature: 'AI Mentor Credits',
+      free: `${cfg.free.aiCreditsPerDay} / day (${(cfg.free.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
+      pro: `${cfg.pro.aiCreditsPerDay} / day (${(cfg.pro.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
+      plus: `${cfg.plus.aiCreditsPerDay} / day (${(cfg.plus.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
+      max: `${cfg.max.aiCreditsPerDay} / day (${(cfg.max.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
+    },
+    {
       feature: 'Daily Practice Tests',
-      free: '2 / day (10 Qs)',
-      pro: 'Unlimited',
-      plus: 'Unlimited',
-      crew: 'Squad Shared',
+      free: `${BOARDLY_PLANS.free.limits.practiceTestsPerDay} / day`,
+      pro: `${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} / day`,
+      plus: `${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} / day`,
+      max: `${BOARDLY_PLANS.max.limits.practiceTestsPerDay} / day`,
     },
     {
-      feature: 'Arena & Grand Line Mocks',
-      free: '3 / day',
-      pro: 'Unlimited',
-      plus: 'Unlimited',
-      crew: 'Squad Ranked',
+      feature: 'Grand Line Mocks',
+      free: `${BOARDLY_PLANS.free.limits.grandLineMocksPerDay} / day`,
+      pro: `${BOARDLY_PLANS.pro.limits.grandLineMocksPerDay} / day`,
+      plus: `${BOARDLY_PLANS.plus.limits.grandLineMocksPerDay} / day`,
+      max: `${BOARDLY_PLANS.max.limits.grandLineMocksPerDay} / day`,
     },
     {
-      feature: 'Boardly AI Derivations',
-      free: '5 / day',
-      pro: 'Unlimited',
-      plus: 'Unlimited',
-      crew: 'Best plan in squad',
+      feature: 'Commons Posts',
+      free: `${BOARDLY_PLANS.free.limits.commonsPostsPerDay} / day`,
+      pro: `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} / day`,
+      plus: `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} / day`,
+      max: `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} / day`,
     },
     {
-      feature: 'Boardly AI Mentors',
-      free: `${cfg.free.aiCreditsPerDay} credits / day · Quick & Balanced`,
-      pro: `${cfg.pro.aiCreditsPerDay} credits / day · Deep & Max`,
-      plus: `${cfg.plus.aiCreditsPerDay} credits / day · Deep & Max`,
-      crew: 'Best plan in squad',
+      feature: 'Chat Messages',
+      free: `${BOARDLY_PLANS.free.limits.chatMessagesPerDay} / day`,
+      pro: `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} / day`,
+      plus: `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} / day`,
+      max: `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} / day`,
     },
     {
-      feature: 'Accuracy & Weak-Topic Analytics',
-      free: 'Basic',
-      pro: 'Full Diagnostics',
-      plus: 'Full Diagnostics',
-      crew: 'Squad Leaderboard',
+      feature: 'PDF Downloads',
+      free: `${BOARDLY_PLANS.free.limits.pdfDownloadsPerHour} / hour`,
+      pro: `${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} / hour`,
+      plus: `${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour} / hour`,
+      max: `${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} / hour`,
     },
     {
-      feature: 'Name Badge & Cosmetics',
-      free: 'Standard',
-      pro: 'Pro badge & Kobans',
-      plus: 'Plus badge & Kobans',
-      crew: 'Crew Tag',
+      feature: 'Plan Seal',
+      free: 'None',
+      pro: 'Pro Seal',
+      plus: 'Plus Seal',
+      max: 'Max Seal',
     },
     {
-      feature: 'Ad-free experience',
+      feature: 'Ad-free Experience',
       free: 'Ad-supported',
-      pro: 'Ad-free experience',
-      plus: 'Ad-free experience',
-      crew: 'Best plan in squad',
+      pro: 'Ad-free',
+      plus: 'Ad-free',
+      max: 'Ad-free + Priority AI',
     },
   ];
 }
@@ -341,20 +385,20 @@ export const PRO_HIGHLIGHT_BULLETS: ReadonlyArray<{
   description: string;
 }> = [
   {
-    title: 'Unlimited Mock Tests & Sprints',
-    description: 'Practice MDCAT, NUST NET, FAST, ECAT & FSc sets with zero daily caps.',
+    title: 'High-Capacity Daily Mock Tests',
+    description: 'Scale from 15 to 100 timed MDCAT, NUST NET, FAST, ECAT & FSc tests every day.',
   },
   {
-    title: 'Unlimited AI Step Derivations',
-    description: 'Get instant KaTeX formula walkthroughs and trap analysis from Boardly AI.',
+    title: 'Up to 300 Daily AI Mentor Credits',
+    description: 'Get instant KaTeX formula walkthroughs and trap analysis from Boardly AI Mentors.',
   },
   {
-    title: 'Deep Topic & Speed Analytics',
-    description: 'Pinpoint weak chapters, negative-marking risk, and per-subject accuracy.',
+    title: 'Pay with Kobans or PKR',
+    description: 'Redeem earned Kobans (10 Kobans = PKR 1) instantly or pay via JazzCash / Opay.',
   },
   {
-    title: 'Pro & Plus Badges + Priority',
-    description: 'Stand out on Commons and national leaderboards with Pro or Plus Scholar badges.',
+    title: 'Official Plan Seal & Ad-Free Focus',
+    description: 'Display your Pro, Plus, or Max Plan Seal across Boardly with zero distractions.',
   },
 ];
 
@@ -365,33 +409,29 @@ export function buildPlanFaqItems(rawConfig?: Partial<PlansConfigDoc> | null): R
   const catalog = buildPlansCatalog(rawConfig);
   return [
     {
-      question: 'How do I pay?',
-      answer: `You can redeem your Koban wallet instantly (${catalog.pro_monthly.price_kobans.toLocaleString()} Kobans for Pro Monthly or ${catalog.plus_monthly.price_kobans.toLocaleString()} Kobans for Plus Monthly), or transfer via JazzCash / Opay and submit your payment proof (Transaction ID / TID).`,
+      question: 'How do I pay for Pro, Plus, or Max?',
+      answer: `You can redeem your Koban wallet instantly (${catalog.pro_monthly.price_kobans.toLocaleString()} Kobans for Pro Monthly, ${catalog.plus_monthly.price_kobans.toLocaleString()} for Plus Monthly, or ${catalog.max_monthly.price_kobans.toLocaleString()} for Max Monthly), or transfer via JazzCash / Opay and submit your Transaction ID (TID).`,
     },
     {
-      question: 'What happens if I upgrade from Pro to Plus?',
+      question: 'What happens if I upgrade to a higher tier?',
       answer:
-        'Boardly Plus activates as soon as your payment is approved (or instantly with Kobans). Your new Plus pass starts from today for the exact number of days purchased (30 monthly or 365 annual) and replaces your active Pro pass.',
+        'Your higher tier activates immediately upon Koban redemption or payment approval. Your new pass starts from today for the exact number of days purchased (30 monthly or 365 annual).',
     },
     {
       question: 'When does my plan activate & what is the refund policy?',
       answer:
-        'Koban redemptions activate instantly. Manual JazzCash/Opay payments are verified within 24 hours. All Pro, Plus and Premium purchases are final and non-refundable once submitted or activated (zero refunds).',
+        'Koban redemptions activate instantly. Manual JazzCash/Opay transfers are verified within 24 hours. All Pro, Plus, and Max purchases are final and non-refundable once submitted or activated.',
     },
     {
-      question: 'What happens when Pro or Plus expires?',
+      question: 'What happens when my paid plan expires?',
       answer:
-        'Your account smoothly returns to the Free tier with all your test history, streaks, and cosmetics preserved. Renewing Plus while Plus is active adds the new days directly onto your current expiry date.',
+        'Your account returns smoothly to the Free tier while keeping all your test history, streaks, bookmarks, and Koban balance intact. Renewing the same active tier adds the new days onto your current expiry date.',
     },
   ];
 }
 
 export const PRO_FAQ_ITEMS = buildPlanFaqItems(DEFAULT_PLANS_CONFIG);
 
-/**
- * Resolves any plan identifier ('pro_monthly', 'pro_annual', 'plus_monthly', 'plus_annual', 'monthly', 'annual', 'plus')
- * to the canonical ProPlanConfig from the live (or default) catalog.
- */
 export function getProPlanById(
   rawId?: string | null,
   rawConfig?: Partial<PlansConfigDoc> | null
@@ -401,10 +441,14 @@ export function getProPlanById(
     .trim()
     .toLowerCase();
 
+  const isMaxId = clean.startsWith('max') || clean === 'boardly_max';
   const isPlusId = clean.startsWith('plus') || clean === 'boardly_plus';
   const isAnnualId =
     clean.includes('annual') || clean.includes('year') || clean === '365';
 
+  if (isMaxId) {
+    return isAnnualId ? catalog.max_annual : catalog.max_monthly;
+  }
   if (isPlusId) {
     return isAnnualId ? catalog.plus_annual : catalog.plus_monthly;
   }
@@ -413,17 +457,10 @@ export function getProPlanById(
 
 export const getPlanById = getProPlanById;
 
-/**
- * Safely parses any Firestore Timestamp, REST timestampValue, number (seconds or ms),
- * Date, or ISO string into epoch milliseconds.
- */
 export function parseExpiryMillis(expiryRaw: unknown): number | null {
   return parsePlanExpiryMs(expiryRaw);
 }
 
-/**
- * Formats an expiry date in clean human-readable format, e.g. "12 Dec 2026".
- */
 export function formatProExpiryDate(msOrDate: number | Date): string {
   const date = typeof msOrDate === 'number' ? new Date(msOrDate) : msOrDate;
   if (Number.isNaN(date.getTime())) return 'N/A';
@@ -435,9 +472,6 @@ export function formatProExpiryDate(msOrDate: number | Date): string {
   }).format(date);
 }
 
-/**
- * Formats a timestamp with date and time in PKT, e.g. "12 Dec 2026, 4:30 PM PKT".
- */
 export function formatProDateTime(msOrDate: number | Date): string {
   const date = typeof msOrDate === 'number' ? new Date(msOrDate) : msOrDate;
   if (Number.isNaN(date.getTime())) return 'N/A';
@@ -454,9 +488,6 @@ export function formatProDateTime(msOrDate: number | Date): string {
   );
 }
 
-/**
- * Formats remaining time between nowMs and expiryMs, e.g. "29 days, 14 hours left" or "18 hours left".
- */
 export function formatProTimeLeft(expiryMs: number, nowMs: number = Date.now()): string {
   const diffMs = Math.max(0, expiryMs - nowMs);
   if (diffMs <= 0) return 'Expired';
@@ -482,7 +513,7 @@ export type UnifiedPlanState = 'none' | 'pending' | 'active';
 export interface PendingProPaymentInfo {
   id: string;
   planId: PaidPlanId;
-  planTier: 'pro' | 'plus';
+  planTier: PaidPlanTier;
   billing: 'monthly' | 'annual';
   planName: string;
   amountPkr: number;
@@ -493,13 +524,15 @@ export interface PendingProPaymentInfo {
 }
 
 export interface UnifiedPlanStatusResult {
-  state: UnifiedPlanState; // 'none' | 'pending' | 'active'
-  planTier: PlanTier; // 'free' | 'pro' | 'plus'
-  isPro: boolean; // true for Pro, Plus, Crew Pro/Plus, Superadmin (backward compat: hasAtLeast('pro'))
-  isPlus: boolean; // true for Plus, Crew Plus, Superadmin
-  isPaid: boolean; // true for Pro or Plus (personal, crew, or Superadmin)
-  isPersonalPro: boolean; // true for personal Pro OR personal Plus
-  isPersonalPlus: boolean; // true strictly for personal Plus
+  state: UnifiedPlanState;
+  planTier: PlanTier;
+  isPro: boolean;
+  isPlus: boolean;
+  isMax: boolean;
+  isPaid: boolean;
+  isPersonalPro: boolean;
+  isPersonalPlus: boolean;
+  isPersonalMax: boolean;
   isSuperAdmin: boolean;
   isCrewPro: boolean;
   isCrewPlus: boolean;
@@ -516,20 +549,12 @@ export interface UnifiedPlanStatusResult {
   pendingRequest: PendingProPaymentInfo | null;
   canStartPurchase: boolean;
   canUpgradeToPlus: boolean;
+  canUpgradeToMax: boolean;
   canRenewPlus: boolean;
   proToPlusCreditDays: number;
   blockReason: string | null;
 }
 
-/**
- * Checks if purchasing `targetPlanId` is allowed given a resolved UnifiedPlanStatusResult.
- * - Pending payment -> blocked.
- * - Active Plus buying Pro -> blocked with exact message: "You already have Plus, which includes Pro".
- * - Active Plus buying Plus -> allowed (extends Plus).
- * - Active Pro buying Pro -> blocked (already on Pro).
- * - Active Pro buying Plus -> allowed (upgrades to Plus + credits unused Pro days).
- * - Free -> allowed for both Pro and Plus.
- */
 export function evaluatePlanPurchaseEligibility(
   status: UnifiedPlanStatusResult,
   targetPlanId: PaidPlanId | string,
@@ -546,7 +571,7 @@ export function evaluatePlanPurchaseEligibility(
   if (status.isSuperAdmin) {
     return {
       allowed: false,
-      reason: 'You already have unlimited Superadmin access.',
+      reason: 'Your administrator account already has Boardly Max access.',
       isUpgradeFromProToPlus: false,
       isPlusRenewal: false,
       extraPlusDays: 0,
@@ -564,11 +589,11 @@ export function evaluatePlanPurchaseEligibility(
     };
   }
 
-  if (status.isPersonalPlus) {
-    if (targetTier === 'pro') {
+  if (status.isPersonalMax) {
+    if (targetTier !== 'max') {
       return {
         allowed: false,
-        reason: PLUS_ALREADY_INCLUDES_PRO_MSG,
+        reason: MAX_ALREADY_INCLUDES_LOWER_MSG,
         isUpgradeFromProToPlus: false,
         isPlusRenewal: false,
         extraPlusDays: 0,
@@ -583,8 +608,27 @@ export function evaluatePlanPurchaseEligibility(
     };
   }
 
+  if (status.isPersonalPlus) {
+    if (targetTier === 'pro') {
+      return {
+        allowed: false,
+        reason: PLUS_ALREADY_INCLUDES_PRO_MSG,
+        isUpgradeFromProToPlus: false,
+        isPlusRenewal: false,
+        extraPlusDays: 0,
+      };
+    }
+    return {
+      allowed: true,
+      reason: null,
+      isUpgradeFromProToPlus: targetTier === 'max',
+      isPlusRenewal: targetTier === 'plus',
+      extraPlusDays: 0,
+    };
+  }
+
   if (status.isPersonalPro) {
-    if (targetTier === 'plus') {
+    if (targetTier === 'plus' || targetTier === 'max') {
       return {
         allowed: true,
         reason: null,
@@ -594,12 +638,10 @@ export function evaluatePlanPurchaseEligibility(
       };
     }
     return {
-      allowed: false,
-      reason:
-        status.blockReason ||
-        `You already have Boardly Pro active until ${status.expiryFormatted || 'your current expiry'}.`,
+      allowed: true,
+      reason: null,
       isUpgradeFromProToPlus: false,
-      isPlusRenewal: false,
+      isPlusRenewal: true,
       extraPlusDays: 0,
     };
   }
@@ -623,14 +665,6 @@ export function evaluatePlanPurchaseEligibility(
   };
 }
 
-/**
- * ONE shared plan-status function used across:
- * - Upgrade / Pricing screens (/dashboard/plan, /dashboard/plans, /store, /pricing, ProCheckoutSheet)
- * - Header plan chip (DashboardTopBar, DashboardSidebar, HamburgerMenuSheet)
- * - "Current plan" card (StatusBanner)
- * - Feature / reward checks (useEffectivePlan)
- * - Server & Worker endpoints (/api/pro/status, /api/pro/purchase-guard)
- */
 export function resolveUnifiedPlanStatus(input: {
   uid?: string | null;
   email?: string | null;
@@ -640,13 +674,16 @@ export function resolveUnifiedPlanStatus(input: {
   planTier?: string | null;
   isPro?: boolean | null;
   isPlus?: boolean | null;
+  isMax?: boolean | null;
   isPremium?: boolean | null;
   proPlanId?: string | null;
   plusPlanId?: string | null;
+  maxPlanId?: string | null;
   planStartedAt?: unknown;
   updatedAt?: unknown;
   proUntil?: unknown;
   plusUntil?: unknown;
+  maxUntil?: unknown;
   planExpiresAt?: unknown;
   premiumExpiresAt?: unknown;
   pendingRequests?: Array<Record<string, any>> | null;
@@ -655,6 +692,7 @@ export function resolveUnifiedPlanStatus(input: {
   crewPlanTier?: PlanTier;
   crewName?: string | null;
   isSuperAdmin?: boolean;
+  isExaminer?: boolean | null;
   isCaptain?: boolean | null;
   captainStatus?: string | null;
   plansConfig?: Partial<PlansConfigDoc> | null;
@@ -667,20 +705,8 @@ export function resolveUnifiedPlanStatus(input: {
   const cfg = normalizePlansConfig(input.plansConfig as Record<string, any> | null);
   const catalog = buildPlansCatalog(cfg);
 
-  const crewPlanTier: PlanTier = isGuest
-    ? 'free'
-    : input.crewPlanTier
-      ? input.crewPlanTier
-      : input.isCrewPlus
-        ? 'plus'
-        : input.isCrewPro
-          ? 'pro'
-          : 'free';
-  const isCrewPlus = crewPlanTier === 'plus';
-  const isCrewPro = planRank(crewPlanTier) >= 1;
-
-  // Parse expiry from plusUntil / planExpiresAt / premiumExpiresAt / proUntil
   const expCandidates = [
+    parseExpiryMillis(input.maxUntil),
     parseExpiryMillis(input.plusUntil),
     parseExpiryMillis(input.planExpiresAt),
     parseExpiryMillis(input.premiumExpiresAt),
@@ -689,23 +715,24 @@ export function resolveUnifiedPlanStatus(input: {
   const expiryMs = expCandidates.length > 0 ? Math.max(...expCandidates) : null;
   const hasFutureExpiry = expiryMs !== null && expiryMs > nowMs;
 
-  const isCaptainAccount =
+  const isExaminerAccount =
     !isGuest &&
-    isCaptainUser({
+    isExaminerUser({
       role: input.role,
+      isExaminer: input.isExaminer,
       isCaptain: input.isCaptain,
       captainStatus: input.captainStatus,
     });
 
-  // Determine personal plan tier using the ONE shared getPlan helper (excluding Superadmin for personal record inspection)
   const personalPlanTier: PlanTier = isGuest
     ? 'free'
     : getPlan(
         {
           uid: input.uid,
           email: input.email,
-          role: isCaptainAccount ? 'captain' : 'student',
-          isCaptain: isCaptainAccount,
+          role: isExaminerAccount ? 'captain' : 'student',
+          isExaminer: isExaminerAccount,
+          isCaptain: isExaminerAccount,
           captainStatus: input.captainStatus,
           isGuest,
           isSuperAdmin: false,
@@ -714,18 +741,21 @@ export function resolveUnifiedPlanStatus(input: {
           planTier: input.planTier,
           isPro: input.isPro,
           isPlus: input.isPlus,
+          isMax: input.isMax,
           isPremium: input.isPremium,
           proPlanId: input.proPlanId,
           plusPlanId: input.plusPlanId,
+          maxPlanId: input.maxPlanId,
           proUntil: input.proUntil,
           plusUntil: input.plusUntil,
+          maxUntil: input.maxUntil,
           planExpiresAt: input.planExpiresAt,
           premiumExpiresAt: input.premiumExpiresAt,
         },
         nowMs
       );
 
-  const rawPlanId = String(input.plusPlanId || input.proPlanId || input.plan || '')
+  const rawPlanId = String(input.maxPlanId || input.plusPlanId || input.proPlanId || input.plan || '')
     .trim()
     .toLowerCase();
   const durationHintDays =
@@ -733,13 +763,17 @@ export function resolveUnifiedPlanStatus(input: {
   const isAnnual = rawPlanId.includes('annual') || rawPlanId.includes('year') || durationHintDays > 45;
 
   const resolvedPlanConfig =
-    personalPlanTier === 'plus'
+    personalPlanTier === 'max'
       ? isAnnual
-        ? catalog.plus_annual
-        : catalog.plus_monthly
-      : isAnnual
-        ? catalog.pro_annual
-        : catalog.pro_monthly;
+        ? catalog.max_annual
+        : catalog.max_monthly
+      : personalPlanTier === 'plus'
+        ? isAnnual
+          ? catalog.plus_annual
+          : catalog.plus_monthly
+        : isAnnual
+          ? catalog.pro_annual
+          : catalog.pro_monthly;
 
   const startRaw = parseExpiryMillis(input.planStartedAt ?? input.updatedAt);
   const estimatedStartMs =
@@ -748,7 +782,6 @@ export function resolveUnifiedPlanStatus(input: {
       ? expiryMs - resolvedPlanConfig.duration_days * 24 * 60 * 60 * 1000
       : null);
 
-  // Check pending requests first so an active Pro user who submitted a Plus upgrade sees pending status
   const rawReqs = Array.isArray(input.pendingRequests) ? input.pendingRequests : [];
   const pendingDoc = rawReqs.find((r) => {
     if (!r || typeof r !== 'object') return false;
@@ -778,53 +811,89 @@ export function resolveUnifiedPlanStatus(input: {
     };
   }
 
-  // 1. Personal active Plus or Pro
-  if (!isGuest && (personalPlanTier === 'plus' || personalPlanTier === 'pro')) {
-    const effectiveTier: PlanTier =
-      planRank(crewPlanTier) > planRank(personalPlanTier) ? crewPlanTier : personalPlanTier;
-    const isPersonalPlus = personalPlanTier === 'plus';
+  // 1. Admin / SuperAdmin -> always Max tier
+  if (!isGuest && isSuperAdmin) {
+    return {
+      state: 'active',
+      planTier: 'max',
+      isPro: true,
+      isPlus: true,
+      isMax: true,
+      isPaid: true,
+      isPersonalPro: true,
+      isPersonalPlus: true,
+      isPersonalMax: true,
+      isSuperAdmin: true,
+      isCrewPro: false,
+      isCrewPlus: false,
+      crewPlanTier: 'free',
+      planId: 'max_annual',
+      planName: 'Boardly Max · Administrator',
+      startMs: null,
+      startFormatted: null,
+      expiryMs: null,
+      expiryFormatted: 'Active (Administrator)',
+      expiryDateTimeFormatted: 'Active (Administrator)',
+      daysLeft: 365,
+      timeLeftLabel: 'Administrator Max tier access',
+      pendingRequest: null,
+      canStartPurchase: false,
+      canUpgradeToPlus: false,
+      canUpgradeToMax: false,
+      canRenewPlus: false,
+      proToPlusCreditDays: 0,
+      blockReason: 'Your administrator account already has active Boardly Max access.',
+    };
+  }
+
+  // 2. Personal active Max, Plus, or Pro
+  if (!isGuest && planRank(personalPlanTier) >= 1) {
+    const isPersonalMax = personalPlanTier === 'max';
+    const isPersonalPlus = personalPlanTier === 'plus' || personalPlanTier === 'max';
     const daysLeft =
       hasFutureExpiry && expiryMs !== null
         ? getPktCalendarDaysLeft(expiryMs, nowMs)
         : resolvedPlanConfig.duration_days;
-    const isCaptainProIncluded = isCaptainAccount && !isPersonalPlus && !hasFutureExpiry;
+    const isExaminerProIncluded = isExaminerAccount && personalPlanTier === 'pro' && !hasFutureExpiry;
     const expiryFormatted =
       hasFutureExpiry && expiryMs !== null
         ? formatProExpiryDate(expiryMs)
-        : isCaptainProIncluded
-          ? 'Active (Nakama Captain)'
+        : isExaminerProIncluded
+          ? 'Active (Boardly Examiner)'
           : 'Active (No expiry date set)';
     const expiryDateTimeFormatted =
       hasFutureExpiry && expiryMs !== null
         ? formatProDateTime(expiryMs)
-        : isCaptainProIncluded
-          ? 'Active (Nakama Captain)'
+        : isExaminerProIncluded
+          ? 'Active (Boardly Examiner)'
           : 'Active (No expiry date set)';
     const timeLeftLabel =
       hasFutureExpiry && expiryMs !== null
         ? formatProTimeLeft(expiryMs, nowMs)
-        : isPersonalPlus
-          ? 'Active Plus membership'
-          : isCaptainProIncluded
-            ? 'Included with Nakama Captain role'
-            : 'Active Pro membership';
-
-    const proToPlusCreditDays = 0;
+        : isPersonalMax
+          ? 'Active Boardly Max membership'
+          : isPersonalPlus
+            ? 'Active Boardly Plus membership'
+            : isExaminerProIncluded
+              ? 'Included with Boardly Examiner role'
+              : 'Active Boardly Pro membership';
 
     return {
       state: pendingInfo ? 'pending' : 'active',
-      planTier: isSuperAdmin ? 'plus' : effectiveTier,
+      planTier: personalPlanTier,
       isPro: true,
-      isPlus: isSuperAdmin || isPersonalPlus || isCrewPlus,
+      isPlus: isPersonalPlus,
+      isMax: isPersonalMax,
       isPaid: true,
       isPersonalPro: true,
       isPersonalPlus,
-      isSuperAdmin,
-      isCrewPro: !isPersonalPlus && isCrewPro,
-      isCrewPlus: !isPersonalPlus && isCrewPlus,
-      crewPlanTier,
+      isPersonalMax,
+      isSuperAdmin: false,
+      isCrewPro: false,
+      isCrewPlus: false,
+      crewPlanTier: 'free',
       planId: resolvedPlanConfig.id,
-      planName: isCaptainProIncluded ? 'Boardly Pro · Nakama Captain' : resolvedPlanConfig.name,
+      planName: isExaminerProIncluded ? 'Boardly Pro · Examiner' : resolvedPlanConfig.name,
       startMs: estimatedStartMs,
       startFormatted: estimatedStartMs ? formatProExpiryDate(estimatedStartMs) : null,
       expiryMs: hasFutureExpiry ? expiryMs : null,
@@ -833,48 +902,18 @@ export function resolveUnifiedPlanStatus(input: {
       daysLeft,
       timeLeftLabel,
       pendingRequest: pendingInfo,
-      // Pro users CAN upgrade to Plus; Plus users CAN renew Plus (unless pending payment exists)
-      canStartPurchase: !pendingInfo && !isSuperAdmin,
-      canUpgradeToPlus: !pendingInfo && !isPersonalPlus && !isSuperAdmin,
-      canRenewPlus: !pendingInfo && isPersonalPlus && !isSuperAdmin,
-      proToPlusCreditDays,
-      blockReason: pendingInfo
-        ? 'Your payment is being verified. This usually takes up to 24 hours. You cannot start another purchase while your payment is awaiting verification.'
-        : isPersonalPlus
-          ? PLUS_ALREADY_INCLUDES_PRO_MSG
-          : `You already have Boardly Pro (${resolvedPlanConfig.name}) active until ${expiryFormatted}. Upgrading to Boardly Plus starts a fresh Plus pass from today and replaces your Pro pass.`,
-    };
-  }
-
-  // 2. Superadmin without explicit personal expiry -> always Plus / highest access
-  if (!isGuest && isSuperAdmin) {
-    return {
-      state: 'active',
-      planTier: 'plus',
-      isPro: true,
-      isPlus: true,
-      isPaid: true,
-      isPersonalPro: true,
-      isPersonalPlus: true,
-      isSuperAdmin: true,
-      isCrewPro: false,
-      isCrewPlus: false,
-      crewPlanTier: 'free',
-      planId: 'plus_annual',
-      planName: 'Boardly Plus · Unlimited',
-      startMs: null,
-      startFormatted: null,
-      expiryMs: null,
-      expiryFormatted: 'Unlimited',
-      expiryDateTimeFormatted: 'Unlimited',
-      daysLeft: 365,
-      timeLeftLabel: 'Unlimited administrator access',
-      pendingRequest: null,
-      canStartPurchase: false,
-      canUpgradeToPlus: false,
-      canRenewPlus: false,
+      canStartPurchase: !pendingInfo,
+      canUpgradeToPlus: !pendingInfo && personalPlanTier === 'pro',
+      canUpgradeToMax: !pendingInfo && personalPlanTier !== 'max',
+      canRenewPlus: !pendingInfo && isPersonalPlus,
       proToPlusCreditDays: 0,
-      blockReason: 'You already have active Boardly Plus administrator access.',
+      blockReason: pendingInfo
+        ? 'Your payment is being verified. This usually takes up to 24 hours.'
+        : isPersonalMax
+          ? MAX_ALREADY_INCLUDES_LOWER_MSG
+          : isPersonalPlus
+            ? PLUS_ALREADY_INCLUDES_PRO_MSG
+            : null,
     };
   }
 
@@ -882,16 +921,18 @@ export function resolveUnifiedPlanStatus(input: {
   if (!isGuest && pendingInfo) {
     return {
       state: 'pending',
-      planTier: crewPlanTier,
-      isPro: isCrewPro,
-      isPlus: isCrewPlus,
-      isPaid: isCrewPro,
+      planTier: 'free',
+      isPro: false,
+      isPlus: false,
+      isMax: false,
+      isPaid: false,
       isPersonalPro: false,
       isPersonalPlus: false,
+      isPersonalMax: false,
       isSuperAdmin: false,
-      isCrewPro,
-      isCrewPlus,
-      crewPlanTier,
+      isCrewPro: false,
+      isCrewPlus: false,
+      crewPlanTier: 'free',
       planId: pendingInfo.planId,
       planName: pendingInfo.planName,
       startMs: null,
@@ -904,6 +945,7 @@ export function resolveUnifiedPlanStatus(input: {
       pendingRequest: pendingInfo,
       canStartPurchase: false,
       canUpgradeToPlus: false,
+      canUpgradeToMax: false,
       canRenewPlus: false,
       proToPlusCreditDays: 0,
       blockReason:
@@ -911,27 +953,23 @@ export function resolveUnifiedPlanStatus(input: {
     };
   }
 
-  // 4. Free (or expired personal Pro/Plus; note expired Plus drops directly to Free)
-  const crewLabel = isCrewPlus
-    ? `${input.crewName || 'Study Crew'} Shared Plus`
-    : isCrewPro
-      ? `${input.crewName || 'Study Crew'} Shared Pro`
-      : catalog.free.name;
-
+  // 4. Free
   return {
     state: 'none',
-    planTier: crewPlanTier,
-    isPro: isCrewPro,
-    isPlus: isCrewPlus,
-    isPaid: isCrewPro,
+    planTier: 'free',
+    isPro: false,
+    isPlus: false,
+    isMax: false,
+    isPaid: false,
     isPersonalPro: false,
     isPersonalPlus: false,
+    isPersonalMax: false,
     isSuperAdmin: false,
-    isCrewPro,
-    isCrewPlus,
-    crewPlanTier,
+    isCrewPro: false,
+    isCrewPlus: false,
+    crewPlanTier: 'free',
     planId: null,
-    planName: crewLabel,
+    planName: catalog.free.name,
     startMs: null,
     startFormatted: null,
     expiryMs: expiryMs && expiryMs <= nowMs ? expiryMs : null,
@@ -942,19 +980,13 @@ export function resolveUnifiedPlanStatus(input: {
     pendingRequest: null,
     canStartPurchase: !isGuest,
     canUpgradeToPlus: !isGuest,
+    canUpgradeToMax: !isGuest,
     canRenewPlus: false,
     proToPlusCreditDays: 0,
-    blockReason: isGuest ? 'Create a registered account to upgrade to Boardly Pro or Plus.' : null,
+    blockReason: isGuest ? 'Create a registered account to upgrade to Pro, Plus, or Max.' : null,
   };
 }
 
-/**
- * Legacy wrapper around the ONE canonical `calculatePlanExpiryPkt` function (PKT).
- * - When `startFromNowForUpgrade` is true (e.g., Pro -> Plus upgrade), starts fresh from `nowMs`
- *   in PKT without stacking or converting leftover days from another plan.
- * - Otherwise (same-tier extension or fresh purchase), computes `max(now, currentExpiry) + durationDays`
- *   to the end of that PKT calendar day.
- */
 export function computeExtendedProExpiry(
   currentExpiryRaw: unknown,
   durationDays: number,
@@ -1004,9 +1036,11 @@ export interface ProStatusSummary {
   planTier: PlanTier;
   isPro: boolean;
   isPlus: boolean;
+  isMax: boolean;
   isPaid: boolean;
   isPersonalPro: boolean;
   isPersonalPlus: boolean;
+  isPersonalMax: boolean;
   isSuperAdmin: boolean;
   isCrewPro: boolean;
   isCrewPlus: boolean;
@@ -1021,9 +1055,6 @@ export interface ProStatusSummary {
   statusBannerText: string;
 }
 
-/**
- * Computes a unified status summary used by the Store header, Membership tab, and Plans page.
- */
 export function getProStatusSummary(
   inputOrRawExpiry: unknown,
   nowMs: number = Date.now()
@@ -1039,16 +1070,18 @@ export function getProStatusSummary(
     ('planExpiresAt' in (inputOrRawExpiry as Record<string, any>) ||
       'premiumExpiresAt' in (inputOrRawExpiry as Record<string, any>) ||
       'plusUntil' in (inputOrRawExpiry as Record<string, any>) ||
+      'maxUntil' in (inputOrRawExpiry as Record<string, any>) ||
       'proUntil' in (inputOrRawExpiry as Record<string, any>) ||
       'isPro' in (inputOrRawExpiry as Record<string, any>) ||
       'isPlus' in (inputOrRawExpiry as Record<string, any>) ||
+      'isMax' in (inputOrRawExpiry as Record<string, any>) ||
       'plan' in (inputOrRawExpiry as Record<string, any>) ||
       'isPremium' in (inputOrRawExpiry as Record<string, any>) ||
       'source' in (inputOrRawExpiry as Record<string, any>));
 
   const inputObj = isConfigObj ? (inputOrRawExpiry as Record<string, any>) : {};
   const rawExpiry = isConfigObj
-    ? inputObj.plusUntil ?? inputObj.planExpiresAt ?? inputObj.premiumExpiresAt ?? inputObj.proUntil
+    ? inputObj.maxUntil ?? inputObj.plusUntil ?? inputObj.planExpiresAt ?? inputObj.premiumExpiresAt ?? inputObj.proUntil
     : inputOrRawExpiry;
 
   const unified = resolveUnifiedPlanStatus({
@@ -1059,43 +1092,40 @@ export function getProStatusSummary(
     planTier: inputObj.planTier,
     isPro: inputObj.isPro,
     isPlus: inputObj.isPlus,
+    isMax: inputObj.isMax,
     isPremium: inputObj.isPremium,
     proPlanId: inputObj.proPlanId,
     plusPlanId: inputObj.plusPlanId,
+    maxPlanId: inputObj.maxPlanId,
+    maxUntil: isConfigObj ? inputObj.maxUntil : undefined,
     plusUntil: isConfigObj ? inputObj.plusUntil : undefined,
     proUntil: isConfigObj ? inputObj.proUntil : undefined,
     planExpiresAt: rawExpiry,
     premiumExpiresAt: isConfigObj ? inputObj.premiumExpiresAt : rawExpiry,
     isSuperAdmin: Boolean(inputObj.isSuperAdmin || inputObj.source === 'superadmin'),
-    isCrewPro: Boolean(inputObj.source === 'crew' || inputObj.isCrewPro),
-    isCrewPlus: Boolean(inputObj.isCrewPlus || inputObj.crewPlanTier === 'plus'),
-    crewPlanTier: inputObj.crewPlanTier,
-    crewName: inputObj.crewName,
     nowMs,
   });
 
   const hasFutureExpiry = unified.expiryMs !== null && unified.expiryMs > nowMs;
   const isExpiringSoon = Boolean(hasFutureExpiry && unified.daysLeft <= 3);
-  const tierLabel = unified.isPlus ? 'Plus' : 'Pro';
+  const tierLabel = unified.isMax ? 'Max' : unified.isPlus ? 'Plus' : 'Pro';
 
   const statusText =
     hasFutureExpiry && unified.expiryFormatted
       ? `${tierLabel} active until ${unified.expiryFormatted} (${unified.timeLeftLabel})`
       : null;
 
-  let statusBannerText = 'Free Tier · 2 practice tests & 5 AI credits per day';
+  let statusBannerText = `Free · ${BOARDLY_PLANS.free.limits.practiceTestsPerDay} practice tests & ${BOARDLY_PLANS.free.limits.aiCreditsPerDay} AI credits / day`;
   if (unified.isSuperAdmin) {
-    statusBannerText = 'Superadmin · Unlimited Plus access active';
+    statusBannerText = 'Administrator · Boardly Max tier active';
   } else if (statusText) {
     statusBannerText = statusText;
+  } else if (unified.isPersonalMax) {
+    statusBannerText = `Boardly Max active · ${BOARDLY_PLANS.max.limits.practiceTestsPerDay} tests & ${BOARDLY_PLANS.max.limits.aiCreditsPerDay} AI credits / day`;
   } else if (unified.isPersonalPlus) {
-    statusBannerText = 'Boardly Plus active · Unlimited tests & 100 AI credits/day';
+    statusBannerText = `Boardly Plus active · ${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} tests & ${BOARDLY_PLANS.plus.limits.aiCreditsPerDay} AI credits / day`;
   } else if (unified.isPersonalPro) {
-    statusBannerText = 'Boardly Pro active · Unlimited tests & 50 AI credits/day';
-  } else if (unified.isCrewPlus) {
-    statusBannerText = `Boardly Plus active via ${inputObj.crewName || 'Study Crew'}`;
-  } else if (unified.isCrewPro) {
-    statusBannerText = `Boardly Pro active via ${inputObj.crewName || 'Study Crew'}`;
+    statusBannerText = `Boardly Pro active · ${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} tests & ${BOARDLY_PLANS.pro.limits.aiCreditsPerDay} AI credits / day`;
   }
 
   return {
@@ -1103,13 +1133,14 @@ export function getProStatusSummary(
     planTier: unified.planTier,
     isPro: unified.isPro,
     isPlus: unified.isPlus,
+    isMax: unified.isMax,
     isPaid: unified.isPaid,
     isPersonalPro: unified.isPersonalPro,
     isPersonalPlus: unified.isPersonalPlus,
+    isPersonalMax: unified.isPersonalMax,
     isSuperAdmin: unified.isSuperAdmin,
-    isCrewPro: unified.isCrewPro,
-    isCrewPlus: unified.isCrewPlus,
-    crewName: inputObj.crewName,
+    isCrewPro: false,
+    isCrewPlus: false,
     expiryMs: unified.expiryMs,
     expiryFormatted: unified.expiryFormatted,
     expiryDateLabel: unified.expiryFormatted,

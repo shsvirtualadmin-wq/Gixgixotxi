@@ -4,7 +4,6 @@ import {
   User,
   Settings,
   Bookmark,
-  ShoppingBag,
   Gift,
   Sparkles,
   Sun,
@@ -107,7 +106,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
   const { user, profile, authStatus, profileLoading, isGuest, isAdmin, isSuperAdmin } = useAuth();
   const { t, formatNumber } = useLanguage();
   const { isDark, toggle: toggleTheme } = useTheme();
-  const { isPro, isPlus } = useEffectivePlan();
+  const { isPro, isPlus, isMax } = useEffectivePlan();
   const { kobanBalance, balanceLoaded } = useWallet();
 
   const displayName = getDisplayName(
@@ -135,7 +134,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
             <div className="text-[15px] font-semibold text-[var(--text)] truncate">
               {displayName || (isGuest ? t('common.guest') : user ? t('settings.account') : t('common.guest'))}
             </div>
-            {!isGuest && <PlanBadge size="sm" />}
+            {!isGuest && <PlanBadge compact showExaminerBadge size="sm" />}
           </div>
         )}
         {handle && (
@@ -176,12 +175,24 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
             </span>
             <ChevronRight className="w-4 h-4 shrink-0" />
           </button>
+        ) : !isMax ? (
+          <button
+            type="button"
+            onClick={() => onNavigate('/dashboard/plan')}
+            className="w-full min-h-[44px] px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-start text-[14px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2.5 min-w-0">
+              <Crown className="w-4 h-4 shrink-0" />
+              <span className="truncate">Upgrade to Max</span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0" />
+          </button>
         ) : null}
 
-        <button type="button" onClick={() => onNavigate('/store')} className={itemClass}>
+        <button type="button" onClick={() => onNavigate('/rewards')} className={itemClass}>
           <span className="inline-flex items-center gap-2.5 min-w-0">
-            <ShoppingBag className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
-            <span className="truncate">{t('nav.store')}</span>
+            <Gift className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
+            <span className="truncate">{t('nav.rewards')}</span>
           </span>
           {showCoinBalanceInStore ? (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[12px] font-semibold bg-[var(--koban-bg)] text-[var(--koban)] border border-[var(--koban-border)] tabular-nums ltr-nums">
@@ -195,22 +206,6 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
           ) : (
             <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
           )}
-        </button>
-
-        <button type="button" onClick={() => onNavigate('/rewards')} className={itemClass}>
-          <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Gift className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
-            <span className="truncate">{t('nav.rewards')}</span>
-          </span>
-          <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
-        </button>
-
-        <button type="button" onClick={() => onNavigate('/locker')} className={itemClass}>
-          <span className="inline-flex items-center gap-2.5 min-w-0">
-            <Sparkles className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
-            <span className="truncate">{t('nav.locker')}</span>
-          </span>
-          <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
         </button>
 
         <button type="button" onClick={() => onNavigate('/bookmarks')} className={itemClass}>

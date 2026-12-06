@@ -32,9 +32,8 @@ import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
 import { CommonsMarkdown } from './CommonsMarkdown';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePlusBadge } from '@/contexts/PlusBadgeContext';
-import { useProBadge } from '@/contexts/ProBadgeContext';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import {
   COMMONS_AI_ERROR_MESSAGE,
@@ -228,9 +227,8 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const [sharesCount, setSharesCount] = useState(0);
   const [resolvedImages, setResolvedImages] = useState<Array<{ url: string; name: string }>>([]);
 
-  const { isAdmin, isSuperAdmin } = useAuth();
-  const { effectivePlusBadgeId: myEffectivePlusBadgeId } = usePlusBadge();
-  const { effectiveProBadge: myEffectiveProBadge } = useProBadge();
+  const { isAdmin, isSuperAdmin, isExaminer } = useAuth();
+  const { plan: viewerPlan } = useEffectivePlan();
   const showAdminDetails = Boolean(isAdmin || isSuperAdmin);
 
   // Lock background feed scrolling while full-screen post view is open
@@ -807,19 +805,14 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
           <div className="cm-nm inline-flex items-center gap-1.5 flex-wrap">
             <b>{cAuthor}</b>
             {!c.isAnonymous && (
-              <UserTierBadge
-                plusBadgeId={
-                  currentUser?.uid && c.authorUid === currentUser.uid
-                    ? myEffectivePlusBadgeId
-                    : c.authorPlusBadge ?? c.plusBadge ?? null
-                }
-                proBadgeDesign={
-                  currentUser?.uid && c.authorUid === currentUser.uid
-                    ? myEffectiveProBadge
-                    : c.authorProBadge ?? c.proBadge ?? null
-                }
-                size="sm"
-                listMode
+              <UserBadges
+                planTier={currentUser?.uid && c.authorUid === currentUser.uid ? viewerPlan : null}
+                plusBadgeId={c.authorPlusBadge ?? c.plusBadge ?? null}
+                proBadgeDesign={c.authorProBadge ?? c.proBadge ?? null}
+                role={c.authorRole ?? null}
+                isAdmin={currentUser?.uid && c.authorUid === currentUser.uid ? showAdminDetails : undefined}
+                isExaminer={currentUser?.uid && c.authorUid === currentUser.uid ? isExaminer : undefined}
+                size={18}
               />
             )}
             {roleLabel && <span className="cm-rl">{roleLabel}</span>}
@@ -996,19 +989,14 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 <b className="inline-flex items-center gap-1.5 flex-wrap">
                   <span>{authorName}</span>
                   {!post.isAnonymous && !isBot && (
-                    <UserTierBadge
-                      plusBadgeId={
-                        currentUser?.uid && post.authorUid === currentUser.uid
-                          ? myEffectivePlusBadgeId
-                          : post.authorPlusBadge ?? post.plusBadge ?? null
-                      }
-                      proBadgeDesign={
-                        currentUser?.uid && post.authorUid === currentUser.uid
-                          ? myEffectiveProBadge
-                          : post.authorProBadge ?? post.proBadge ?? null
-                      }
-                      size="sm"
-                      priority
+                    <UserBadges
+                      planTier={currentUser?.uid && post.authorUid === currentUser.uid ? viewerPlan : null}
+                      plusBadgeId={post.authorPlusBadge ?? post.plusBadge ?? null}
+                      proBadgeDesign={post.authorProBadge ?? post.proBadge ?? null}
+                      role={post.authorRole ?? null}
+                      isAdmin={currentUser?.uid && post.authorUid === currentUser.uid ? showAdminDetails : undefined}
+                      isExaminer={currentUser?.uid && post.authorUid === currentUser.uid ? isExaminer : undefined}
+                      size={18}
                     />
                   )}
                   {isBot && <span className="cm-bot">Bot</span>}

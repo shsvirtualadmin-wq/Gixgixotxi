@@ -32,10 +32,9 @@ import {
   Play,
 } from 'lucide-react';
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePlusBadge } from '@/contexts/PlusBadgeContext';
-import { useProBadge } from '@/contexts/ProBadgeContext';
+import { getPlan, isExaminerUser } from '@/lib/planTier';
 import {
   parseAmbassadorQuestionsCsv,
   createAmbassadorTest,
@@ -67,7 +66,7 @@ import {
   msToPktDatetimeLocal,
   computeGrandLineTestStatus,
 } from '@/utils/grandLineSchedule';
-import { NAKAMA_CAPTAIN_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
+import { BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
 import { showApiToast } from '@/lib/api';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import {
@@ -112,7 +111,7 @@ function getNcdPressHandlers(disabled?: boolean) {
 }
 
 export function AmbassadorDashboardPage() {
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, isAdmin, isCaptain } = useAuth();
   const nowMs = useServerSyncedClock(1000);
 
   // Active tab: My Quizzes | Live Results | Grants
@@ -197,11 +196,10 @@ export function AmbassadorDashboardPage() {
     };
   }, [openOverflowTestId]);
 
-  const { effectivePlusBadgeId: ownPlusBadgeId } = usePlusBadge();
-  const { effectiveProBadge: ownProBadge } = useProBadge();
+  const ownPlanTier = getPlan(profile);
 
   const captainName =
-    profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Captain';
+    profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Examiner';
 
   const loadCaptainWorkspace = useCallback(async () => {
     if (!user?.uid) return;
@@ -556,7 +554,7 @@ export function AmbassadorDashboardPage() {
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="ncd-chip-red w-fit">
               <Award size={12} />
-              <span>{NAKAMA_CAPTAIN_SINGULAR} Panel</span>
+              <span>{BOARDLY_EXAMINER_SINGULAR} Panel</span>
             </div>
             <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
               <h1
@@ -568,11 +566,10 @@ export function AmbassadorDashboardPage() {
               >
                 {captainName}
               </h1>
-              <UserTierBadge
-                plusBadgeId={ownPlusBadgeId}
-                proBadgeDesign={ownPlusBadgeId === null ? ownProBadge : null}
+              <UserBadges
+                planTier={ownPlanTier}
+                isExaminer={isCaptain}
                 size="md"
-                priority
               />
             </div>
             <p className="text-xs sm:text-sm break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
@@ -779,7 +776,7 @@ export function AmbassadorDashboardPage() {
                 style={{ color: 'var(--cw-muted)' }}
               />
               <p className="text-sm font-bold" style={{ color: 'var(--cw-text)' }}>
-                No Captain tests created yet
+                No Examiner tests created yet
               </p>
               <p
                 className="text-xs mt-1 max-w-md mx-auto"
@@ -1316,21 +1313,18 @@ export function AmbassadorDashboardPage() {
                                 >
                                   {displayName}
                                 </p>
-                                <UserTierBadge
-                                  plusBadgeId={
+                                <UserBadges
+                                  planTier={
                                     isCurrentUser
-                                      ? ownPlusBadgeId
-                                      : liveProfile?.plusBadge ?? null
+                                      ? ownPlanTier
+                                      : getPlan(liveProfile as any)
                                   }
-                                  proBadgeDesign={
+                                  isExaminer={
                                     isCurrentUser
-                                      ? ownPlusBadgeId === null
-                                        ? ownProBadge
-                                        : null
-                                      : liveProfile?.proBadge ?? null
+                                      ? isCaptain
+                                      : isExaminerUser(liveProfile as any)
                                   }
                                   size="sm"
-                                  listMode
                                 />
                                 {isCurrentUser && (
                                   <span className="ncd-chip-red !py-0.5 !px-2 !text-[10px]">
@@ -1390,7 +1384,7 @@ export function AmbassadorDashboardPage() {
                       {grantSummary?.monthLabel || 'Current Month'} Allowance
                     </h3>
                     <p className="text-xs mt-1 break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
-                      Approved Nakama Captains can earn up to {grantsMonthlyCap.toLocaleString()} Kobans per month for hosting live quizzes on {GRAND_LINE_NAME}. Enforced server-side.
+                      Approved Boardly Examiners can earn up to {grantsMonthlyCap.toLocaleString()} Kobans per month for hosting live quizzes on {GRAND_LINE_NAME}. Enforced server-side.
                     </p>
                   </div>
                   <div className="text-left md:text-right shrink-0">
@@ -1455,7 +1449,7 @@ export function AmbassadorDashboardPage() {
                       No Koban grants issued yet
                     </p>
                     <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
-                      Host live quizzes on {GRAND_LINE_NAME}. When an admin credits your monthly Nakama Captain grant, it will appear here.
+                      Host live quizzes on {GRAND_LINE_NAME}. When an admin credits your monthly Boardly Examiner grant, it will appear here.
                     </p>
                   </div>
                 ) : (
@@ -1530,7 +1524,7 @@ export function AmbassadorDashboardPage() {
                     className="ncd-font-doto text-base sm:text-lg"
                     style={{ color: 'var(--cw-text)' }}
                   >
-                    {editingTestId ? 'Edit Captain Test' : 'Create & Publish Test'}
+                    {editingTestId ? 'Edit Examiner Test' : 'Create & Publish Test'}
                   </h2>
                   <p className="text-xs" style={{ color: 'var(--cw-muted)' }}>
                     Configure test details and import questions

@@ -167,16 +167,6 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/crew" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
-                  Study Crew &amp; Squads
-                </Link>
-              </li>
-              <li>
-                <Link to="/store" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
-                  Boardly Store
-                </Link>
-              </li>
-              <li>
                 <Link to="/rewards" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words font-semibold">
                   Rewards
                 </Link>
@@ -192,8 +182,8 @@ export function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/captains" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
-                  Nakama Captains
+                <Link to="/examiners" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
+                  Boardly Examiners
                 </Link>
               </li>
               <li>

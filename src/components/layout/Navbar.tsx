@@ -16,9 +16,7 @@ const ALL_NAV_LINKS = [
   { to: '/formulas', label: 'Formula Vault', shortLabel: 'Formulas' },
   { to: '/material', label: 'Study Material', shortLabel: 'Material' },
   { to: '/features', label: 'Features' },
-  { to: '/crew', label: 'Crew' },
-  { to: '/store', label: 'Store' },
-  { to: '/captains', label: NAKAMA_CAPTAINS_NAME, shortLabel: 'Captains' },
+  { to: '/examiners', label: NAKAMA_CAPTAINS_NAME, shortLabel: 'Examiners' },
   { to: '/pricing', label: 'Pricing' },
   { to: '/contact', label: 'Contact' },
 ];

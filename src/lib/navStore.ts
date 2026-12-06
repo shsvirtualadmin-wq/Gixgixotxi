@@ -1,14 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
-export type BottomNavTabId = 'commons' | 'home' | 'messages' | 'streaks' | 'crew' | 'menu';
+export type BottomNavTabId = 'commons' | 'home' | 'messages' | 'streaks' | 'menu';
 
 export const BOTTOM_NAV_TAB_INDEX: Record<BottomNavTabId, number> = {
   commons: 0,
   home: 1,
   messages: 2,
   streaks: 3,
-  crew: 4,
-  menu: 5,
+  menu: 4,
 };
 
 interface NavStoreState {
@@ -21,7 +20,7 @@ interface NavStoreState {
 export function resolveTabIdFromPathname(
   pathname: string,
   isMenuOpen = false,
-  isApprovedCaptain = false
+  isApprovedExaminer = false
 ): BottomNavTabId {
   const p = pathname || '/dashboard';
   if (
@@ -33,20 +32,17 @@ export function resolveTabIdFromPathname(
     p.startsWith('/bookmarks/') ||
     p === '/dashboard/bookmarks' ||
     p.startsWith('/dashboard/bookmarks/') ||
-    p.startsWith('/store') ||
-    p.startsWith('/dashboard/store') ||
     p.startsWith('/dashboard/notifications') ||
     p === '/notifications' ||
     p.startsWith('/rewards') ||
     p.startsWith('/dashboard/rewards') ||
     p === '/contact' ||
-    (isApprovedCaptain &&
-      (p.startsWith('/dashboard/captain') || p.startsWith('/dashboard/ambassador')))
+    (isApprovedExaminer &&
+      (p.startsWith('/dashboard/examiner') ||
+        p.startsWith('/dashboard/captain') ||
+        p.startsWith('/dashboard/ambassador')))
   ) {
     return 'menu';
-  }
-  if (p.startsWith('/dashboard/crew') || p.startsWith('/crew')) {
-    return 'crew';
   }
   if (p.startsWith('/dashboard/streak')) {
     return 'streaks';

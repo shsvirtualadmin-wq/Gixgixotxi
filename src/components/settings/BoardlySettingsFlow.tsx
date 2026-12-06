@@ -24,7 +24,6 @@ import {
   Pencil,
   Shield,
   ShieldCheck,
-  ShoppingBag,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -68,7 +67,7 @@ import {
   type LiveSavedAccountInfo,
   type SavedAccountEntry,
 } from '@/utils/savedAccounts';
-import { formatPlanLabel } from '@/lib/planTier';
+import { BOARDLY_PLANS, formatPlanLabel } from '@/lib/planTier';
 import { useAiCredits } from '@/hooks/useAiCredits';
 import {
   deleteAllAiChatsFromFirestore,
@@ -97,12 +96,6 @@ const LazySecurityCenterPages = lazy(() =>
 );
 const LazyPrivacyCenterPage = lazy(() =>
   import('./PrivacyCenterPage').then((m) => ({ default: m.PrivacyCenterPage }))
-);
-const LazyProBadgeCustomizer = lazy(() =>
-  import('@/components/plans/ProBadgeCustomizer').then((m) => ({ default: m.ProBadgeCustomizer }))
-);
-const LazyPlusBadgeCustomizer = lazy(() =>
-  import('@/components/plans/PlusBadgeCustomizer').then((m) => ({ default: m.PlusBadgeCustomizer }))
 );
 const LazyKobanStyleCustomizer = lazy(() =>
   import('@/components/koban/KobanStyleCustomizer').then((m) => ({ default: m.KobanStyleCustomizer }))
@@ -134,8 +127,6 @@ export type SettingsSectionId =
   | 'account-username-role'
   | CustomizeSubSectionId
   | 'customize-koban'
-  | 'customize-pro-badge'
-  | 'customize-plus-badge'
   | 'general'
   | 'usage'
   | 'notifications'
@@ -215,10 +206,6 @@ function mapRouteParamToSection(param?: string): SettingsSectionId {
     case 'koban':
     case 'koban-icon':
       return 'customize-koban';
-    case 'pro-badge':
-      return 'customize-pro-badge';
-    case 'plus-badge':
-      return 'customize-plus-badge';
     case 'general':
       return 'general';
     case 'usage':
@@ -283,10 +270,6 @@ function mapSectionToRoutePath(
       return `${basePath}/customize-study-buddy`;
     case 'customize-koban':
       return `${basePath}/kobans`;
-    case 'customize-pro-badge':
-      return `${basePath}/pro-badge`;
-    case 'customize-plus-badge':
-      return `${basePath}/plus-badge`;
     case 'general':
       return `${basePath}/general`;
     case 'usage':
@@ -342,6 +325,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     isAdmin,
     isSuperAdmin,
     isCaptain,
+    isExaminer,
     signOutUser,
     updateProfile,
     registerCurrentAccountSwitchSession,
@@ -349,7 +333,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     switchToSavedAccount,
     removeSavedAccountSession,
   } = useAuth();
-  const { isPro, isPlus, isPaid, planTier, planStatus } = useEffectivePlan();
+  const { isPro, isPlus, isMax, isPaid, planTier, planStatus } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
   const { kobanBalance, balanceLoaded, equipped: walletEquipped } = useWallet();
   const aiCredits = useAiCredits();
@@ -1094,6 +1078,14 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
             />
+          ) : !isMax && !isSuperAdmin ? (
+            <SettingsRow
+              icon={<Crown />}
+              label="Upgrade to Boardly Max"
+              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.max.limits.aiCreditsPerDay })}
+              tone="accent"
+              onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
+            />
           ) : null}
         </SettingsGroup>
 
@@ -1170,52 +1162,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         >
           <Suspense fallback={<div className="h-44 rounded-2xl bg-[var(--surface-hover)] animate-pulse" />}>
             <LazyKobanStyleCustomizer />
-          </Suspense>
-        </div>
-      </SettingsPage>
-    );
-  }
-
-  if (section === 'customize-pro-badge') {
-    return (
-      <SettingsPage
-        title="Pro badge"
-        onBack={() => goBackFromSection('customize')}
-        scrollContainer={scrollContainer}
-      >
-        <div
-          className="rounded-[32px] p-4 sm:p-5"
-          style={{
-            backgroundColor: 'var(--card)',
-            border: '1px solid var(--border)',
-            boxShadow: 'var(--settings-card-shadow)',
-          }}
-        >
-          <Suspense fallback={<div className="h-44 rounded-2xl bg-[var(--surface-hover)] animate-pulse" />}>
-            <LazyProBadgeCustomizer userDisplayName={currentDisplayName} />
-          </Suspense>
-        </div>
-      </SettingsPage>
-    );
-  }
-
-  if (section === 'customize-plus-badge') {
-    return (
-      <SettingsPage
-        title="PLUS badge"
-        onBack={() => goBackFromSection('customize')}
-        scrollContainer={scrollContainer}
-      >
-        <div
-          className="rounded-[32px] p-4 sm:p-5"
-          style={{
-            backgroundColor: 'var(--card)',
-            border: '1px solid var(--border)',
-            boxShadow: 'var(--settings-card-shadow)',
-          }}
-        >
-          <Suspense fallback={<div className="h-44 rounded-2xl bg-[var(--surface-hover)] animate-pulse" />}>
-            <LazyPlusBadgeCustomizer userDisplayName={currentDisplayName} />
           </Suspense>
         </div>
       </SettingsPage>
@@ -1402,41 +1348,47 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         >
           <SettingsProgressRow
             label={t('settings.aiCreditsRemaining')}
-            percentRemaining={
-              aiCredits.unlimited
-                ? 100
-                : Math.max(
-                    0,
-                    Math.min(100, Math.round((aiCredits.remaining / Math.max(1, aiCredits.limit)) * 100))
-                  )
-            }
-            rightText={
-              aiCredits.unlimited
-                ? t('common.unlimited')
-                : `${formatNumber(aiCredits.remaining)} / ${formatNumber(aiCredits.limit)}`
-            }
-            resetsText={
-              aiCredits.unlimited
-                ? 'Boardly Plus'
-                : t('test.resetsIn', { time: aiCredits.resetCountdown })
-            }
+            percentRemaining={Math.max(
+              0,
+              Math.min(
+                100,
+                Math.round(
+                  (Math.min(aiCredits.remaining, BOARDLY_PLANS[planTier].limits.aiCreditsPerDay) /
+                    Math.max(1, BOARDLY_PLANS[planTier].limits.aiCreditsPerDay)) *
+                    100
+                )
+              )
+            )}
+            rightText={`${formatNumber(
+              Math.min(aiCredits.remaining, BOARDLY_PLANS[planTier].limits.aiCreditsPerDay)
+            )} / ${formatNumber(BOARDLY_PLANS[planTier].limits.aiCreditsPerDay)}`}
+            resetsText={t('test.resetsIn', { time: aiCredits.resetCountdown })}
           />
-          {!aiCredits.unlimited && aiCredits.plan === 'free' && (
+          {planTier === 'free' && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
-              subtitle={t('plans.aiCreditsPerDay', { count: plansConfig.pro.aiCreditsPerDay })}
+              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.pro.limits.aiCreditsPerDay })}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-pro-card')}
             />
           )}
-          {!aiCredits.unlimited && aiCredits.plan === 'pro' && (
+          {planTier === 'pro' && (
             <SettingsRow
               icon={<Sparkles />}
               label={t('plans.upgradeToPlus')}
-              subtitle={t('plans.aiCreditsPerDay', { count: plansConfig.plus.aiCreditsPerDay })}
+              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.plus.limits.aiCreditsPerDay })}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
+            />
+          )}
+          {planTier === 'plus' && (
+            <SettingsRow
+              icon={<Crown />}
+              label="Upgrade to Boardly Max"
+              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.max.limits.aiCreditsPerDay })}
+              tone="accent"
+              onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
             />
           )}
         </SettingsGroup>
@@ -1448,29 +1400,27 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           <SettingsProgressRow
             label={t('dashboard.fullMock')}
             percentRemaining={100}
-            rightText={isPaid ? t('common.unlimited') : '100%'}
-            resetsText={
-              isPaid
-                ? formatPlanLabel(planTier, { freeLabel: t('common.free') })
-                : nextResetDateLabel
-            }
+            rightText={`${formatNumber(BOARDLY_PLANS[planTier].limits.grandLineMocksPerDay)} / day`}
+            resetsText={`${formatPlanLabel(planTier, { freeLabel: t('common.free') })} · ${nextResetDateLabel}`}
           />
           <SettingsProgressRow
             label={t('settings.dailyTestsUsed')}
             percentRemaining={100}
-            rightText={isPaid ? t('common.unlimited') : '100%'}
-            resetsText={
-              isPaid
-                ? formatPlanLabel(planTier, { freeLabel: t('common.free') })
-                : nextResetDateLabel
-            }
+            rightText={`${formatNumber(BOARDLY_PLANS[planTier].limits.practiceTestsPerDay)} / day`}
+            resetsText={`${formatPlanLabel(planTier, { freeLabel: t('common.free') })} · ${nextResetDateLabel}`}
+          />
+          <SettingsProgressRow
+            label="Commons Posts"
+            percentRemaining={100}
+            rightText={`${formatNumber(BOARDLY_PLANS[planTier].limits.commonsPostsPerDay)} / day`}
+            resetsText={`${formatPlanLabel(planTier, { freeLabel: t('common.free') })} · ${nextResetDateLabel}`}
           />
         </SettingsGroup>
 
         <SettingsGroup label={t('dashboard.kobanBalance')} radius="compact">
           <button
             type="button"
-            onClick={() => navigateTo('/store')}
+            onClick={() => navigateTo('/rewards')}
             className="flex w-full flex-col px-5 py-4 text-start transition-colors cursor-pointer hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)]"
           >
             <span className="flex w-full items-center gap-3">
@@ -1689,14 +1639,26 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         />
       ),
     isPlus &&
-      matchesSearch('boardly plus', 'plus', 'subscription', 'plan') && (
+      !isMax &&
+      !isSuperAdmin &&
+      matchesSearch('upgrade to max', 'boardly max', 'max', 'subscription', 'plan') && (
         <SettingsRow
-          key="active-plus"
-          icon={<Sparkles />}
+          key="upgrade-max"
+          icon={<Crown />}
+          label="Upgrade to Boardly Max"
+          tone="accent"
+          onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
+        />
+      ),
+    isMax &&
+      matchesSearch('boardly max', 'max', 'subscription', 'plan') && (
+        <SettingsRow
+          key="active-max"
+          icon={<Crown />}
           label={
             planStatus.isSuperAdmin
-              ? `${formatPlanLabel('plus')} · ${t('common.unlimited')}`
-              : `${formatPlanLabel('plus')} · ${t('plans.activeUntil', { date: planStatus.expiryFormatted || t('common.active') })}`
+              ? `${formatPlanLabel('max')} · ${formatNumber(BOARDLY_PLANS.max.limits.aiCreditsPerDay)} AI/day`
+              : `${formatPlanLabel('max')} · ${t('plans.activeUntil', { date: planStatus.expiryFormatted || t('common.active') })}`
           }
           onClick={() => navigateTo('/dashboard/plan')}
         />
@@ -1856,15 +1818,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         onClick={() => navigateTo('/grand-line')}
       />
     ),
-    matchesSearch(t('nav.store'), 'boardly store', 'store', 'kobans', 'shop', 'cosmetics') && (
-      <SettingsRow
-        key="store"
-        icon={<ShoppingBag />}
-        label={t('nav.store')}
-        rightElement={kobansChip}
-        onClick={() => navigateTo('/store')}
-      />
-    ),
     matchesSearch(t('grandLine.leaderboard'), 'leaderboard', 'rank', 'top students') && (
       <SettingsRow
         key="leaderboard"
@@ -1878,19 +1831,20 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         key="rewards"
         icon={<Gift />}
         label={t('nav.rewards')}
+        rightElement={kobansChip}
         onClick={() => navigateTo('/rewards')}
       />
     ),
   ].filter(Boolean);
 
   const card4Rows = [
-    (isCaptain || isAdmin || isSuperAdmin) &&
-      matchesSearch('captain dashboard', 'ambassador', 'crew') && (
+    (isExaminer || isCaptain || isAdmin || isSuperAdmin) &&
+      matchesSearch('examiner dashboard', 'boardly examiner', 'examiner', 'captain', 'ambassador') && (
         <SettingsRow
-          key="captain"
+          key="examiner"
           icon={<Award />}
-          label={t('nav.crew')}
-          onClick={() => navigateTo('/dashboard/captain')}
+          label="Boardly Examiner Hub"
+          onClick={() => navigateTo('/dashboard/examiner')}
         />
       ),
     (isAdmin || isSuperAdmin) &&

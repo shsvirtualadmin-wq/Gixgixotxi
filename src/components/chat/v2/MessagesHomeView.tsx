@@ -15,7 +15,7 @@ import { formatChatPreview } from '@/utils/chatMediaPreview';
 import { getFollowingIds, getUsersByIds } from '@/services/followService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { ChatIcon } from './ChatIcons';
 import { ChatRoomView } from './ChatRoomView';
@@ -580,11 +580,11 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                             {item.displayName}
                             {item.muted ? ' 🔇' : ''}
                           </span>
-                          <UserTierBadge
+                          <UserBadges
+                            user={item as any}
                             plusBadgeId={item.plusBadge}
                             proBadgeDesign={item.proBadge}
-                            size="sm"
-                            listMode
+                            size={14}
                           />
                         </b>
                         <small>{item.preview}</small>
@@ -660,11 +660,11 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                             >
                               <b className="inline-flex items-center gap-1.5 min-w-0">
                                 <span className="truncate">{name}</span>
-                                <UserTierBadge
+                                <UserBadges
+                                  user={liveProf as any}
                                   plusBadgeId={liveProf?.plusBadge ?? null}
                                   proBadgeDesign={liveProf?.proBadge ?? null}
-                                  size="sm"
-                                  listMode
+                                  size={14}
                                 />
                               </b>
                               <small>
@@ -741,11 +741,11 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                             >
                               <b className="inline-flex items-center gap-1.5 min-w-0">
                                 <span className="truncate">{name}</span>
-                                <UserTierBadge
+                                <UserBadges
+                                  user={liveProf as any}
                                   plusBadgeId={liveProf?.plusBadge ?? null}
                                   proBadgeDesign={liveProf?.proBadge ?? null}
-                                  size="sm"
-                                  listMode
+                                  size={14}
                                 />
                               </b>
                               <small>

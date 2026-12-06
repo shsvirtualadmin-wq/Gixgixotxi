@@ -51,10 +51,6 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
       }
       break;
     }
-    case 'crew': {
-      void import('@/pages/crew/CrewDashboardPage').catch(() => {});
-      break;
-    }
     case 'profile': {
       void import('@/pages/dashboard/ProfilePage').catch(() => {});
       break;
@@ -70,10 +66,6 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
       void import('@/services/rewardsService')
         .then((m) => m.prefetchRewardsSummary(uid))
         .catch(() => {});
-      break;
-    }
-    case 'store': {
-      void import('@/pages/store/StorePage').catch(() => {});
       break;
     }
     case 'ai': {
@@ -122,7 +114,7 @@ export function scheduleIdleTabPrefetch(uid?: string | null): void {
 
   // Phase 1: Core bottom-nav tabs & hamburger menu (high priority after first paint)
   scheduleIdle(() => {
-    const coreTabs = ['menu', 'commons', 'messages', 'streaks', 'crew', 'home'];
+    const coreTabs = ['menu', 'commons', 'messages', 'streaks', 'home'];
     coreTabs.forEach((tab, idx) => {
       setTimeout(() => {
         prefetchTabRouteAndData(tab, uid);
@@ -132,7 +124,7 @@ export function scheduleIdleTabPrefetch(uid?: string | null): void {
 
   // Phase 2: Heavy secondary pages preloaded gently in idle time
   scheduleIdle(() => {
-    const secondary = ['profile', 'practice', 'store', 'rewards', 'ai'];
+    const secondary = ['profile', 'practice', 'rewards', 'ai'];
     secondary.forEach((tab, idx) => {
       setTimeout(() => {
         prefetchTabRouteAndData(tab, uid);

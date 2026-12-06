@@ -4,13 +4,11 @@ import { Award, Trophy, BookOpen, ArrowRight, CheckCircle2, Eye } from 'lucide-r
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePlusBadge } from '@/contexts/PlusBadgeContext';
-import { useProBadge } from '@/contexts/ProBadgeContext';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
-import { RoleBadge } from '@/components/ui/RoleBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
 import { getPublicProfile } from '@/services/publicProfileService';
@@ -28,8 +26,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
   const { username = '' } = useParams<{ username: string }>();
   const navigate = useNavigate();
   const { user, profile, isAdmin } = useAuth();
-  const { effectivePlusBadgeId: ownPlusBadgeId } = usePlusBadge();
-  const { effectiveProBadge: ownProBadge } = useProBadge();
+  const { planTier: ownPlanTier } = useEffectivePlan();
   const [captainProfile, setCaptainProfile] = useState<Record<string, any> | null>(null);
   const [tests, setTests] = useState<AmbassadorTestDoc[]>([]);
   const [myAttemptsMap, setMyAttemptsMap] = useState<Record<string, AmbassadorTestAttempt>>({});
@@ -113,15 +110,15 @@ export const CaptainPublicProfilePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
-        title={`${displayName} — Nakama Captain & Test Author | Boardly`}
-        description={`View public Grand Line mock tests and study resources published by Nakama Captain ${displayName} on Boardly.`}
-        canonicalPath={`/captains/${encodeURIComponent(username)}`}
+        title={`${displayName} — Boardly Examiner & Test Author | Boardly`}
+        description={`View public Grand Line mock tests and study resources published by Boardly Examiner ${displayName}.`}
+        canonicalPath={`/examiners/${encodeURIComponent(username)}`}
       />
 
       <div className="max-w-4xl mx-auto">
         <Breadcrumbs
           items={[
-            { label: 'Nakama Captains', href: '/captains' },
+            { label: 'Boardly Examiners', href: '/examiners' },
             { label: displayName },
           ]}
         />
@@ -130,12 +127,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
           <div className="flex items-center gap-4">
             <BoardlyAvatar
               uid={captainProfile?.uid || username}
-              equippedAvatar={
-                captainProfile?.equipped?.avatar ||
-                captainProfile?.equippedAvatar ||
-                captainProfile?.avatar
-              }
-              frame={captainProfile?.equipped?.frame || captainProfile?.frame}
+              photoURL={captainProfile?.avatarUrl || captainProfile?.photoURL || null}
               name={displayName}
               size={64}
             />
@@ -144,37 +136,33 @@ export const CaptainPublicProfilePage: React.FC = () => {
                 <h1 className="font-dot text-2xl sm:text-3xl font-bold text-white">
                   {displayName}
                 </h1>
-                <UserTierBadge
-                  plusBadgeId={
+                <UserBadges
+                  planTier={
                     user?.uid && captainProfile?.uid === user.uid
-                      ? ownPlusBadgeId
-                      : captainProfile?.plusBadge ?? null
+                      ? ownPlanTier
+                      : captainProfile?.planTier
                   }
-                  proBadgeDesign={
-                    user?.uid && captainProfile?.uid === user.uid
-                      ? ownPlusBadgeId === null
-                        ? ownProBadge
-                        : null
-                      : captainProfile?.proBadge ?? null
-                  }
-                  size="md"
-                  priority
+                  user={captainProfile}
+                  isExaminer
+                  plusBadgeId={captainProfile?.plusBadge ?? null}
+                  proBadgeDesign={captainProfile?.proBadge ?? null}
+                  size={18}
+                  showLabels
                 />
-                <RoleBadge role="captain" size="sm" />
               </div>
               <p className="text-xs sm:text-sm text-white/65">
-                Verified Boardly Nakama Captain · {tests.length} Published Grand Line Test
+                Verified Boardly Examiner · {tests.length} Published Grand Line Test
                 {tests.length === 1 ? '' : 's'}
               </p>
             </div>
           </div>
 
           <Link
-            to="/captains/apply"
+            to="/examiner/apply"
             className="btn-secondary px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
             <Award size={14} className="text-[#D71921]" />
-            <span>Become a Captain</span>
+            <span>Become an Examiner</span>
           </Link>
         </section>
 

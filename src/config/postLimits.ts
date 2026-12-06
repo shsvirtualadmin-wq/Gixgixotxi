@@ -2,17 +2,12 @@
  * ============================================================================
  * BOARDLY TIERED DAILY POST LIMITS — SINGLE SOURCE OF TRUTH
  * ============================================================================
- * Shared across:
- * - React client (Commons posting wizard, Profile composer, Community Guidelines)
- * - Local Express dev/API router (src/server/cloudflarePostsAndAuthRouter.ts)
- * - Cloudflare Worker (cloudflare/worker.ts)
- * - Cloudflare Pages Functions (functions/api/posts/[[path]].ts)
- *
- * Daily reset timezone: Asia/Karachi (PKT, fixed UTC+05:00, no DST),
- * consistent with Boardly's existing daily usage windows across the app.
+ * Concrete numeric limits for all 4 tiers (Free, Pro, Plus, Max).
+ * Daily reset timezone: Asia/Karachi (PKT, fixed UTC+05:00, no DST).
  */
 
 import {
+  BOARDLY_PLANS,
   getEffectiveUserPlan,
   getPlan,
   normalizePlanTier,
@@ -22,36 +17,32 @@ import {
 } from '../lib/planTier';
 
 export const POST_LIMITS = {
-  /** Existing global post limit preserved for Free users (10 posts per day) */
-  free: 10,
-  /** Boardly Pro tier (50 posts per day) */
-  pro: 50,
-  /** Boardly Plus tier & Superadmin (unlimited posts) */
-  plus: Infinity,
+  free: BOARDLY_PLANS.free.limits.commonsPostsPerDay,
+  pro: BOARDLY_PLANS.pro.limits.commonsPostsPerDay,
+  plus: BOARDLY_PLANS.plus.limits.commonsPostsPerDay,
+  max: BOARDLY_PLANS.max.limits.commonsPostsPerDay,
 } as const;
 
 export const POST_LIMIT_TIMEZONE = 'Asia/Karachi' as const;
-export const POST_LIMIT_TIMEZONE_OFFSET_MS = 5 * 60 * 60 * 1000; // UTC+05:00 (no DST)
+export const POST_LIMIT_TIMEZONE_OFFSET_MS = 5 * 60 * 60 * 1000;
 export const POST_LIMIT_RESET_TIME_LABEL = '12:00 AM PKT' as const;
 
 export interface DailyPostWindow {
-  dateKey: string; // YYYY-MM-DD in Asia/Karachi (PKT)
-  windowStartMs: number; // UTC epoch ms of 00:00:00.000 PKT today
-  resetAtMs: number; // UTC epoch ms of next 00:00:00.000 PKT midnight
+  dateKey: string;
+  windowStartMs: number;
+  resetAtMs: number;
   resetAtIso: string;
   msUntilReset: number;
-  resetCountdown: string; // e.g. "5h 18m" or "14m"
-  resetTimeLabel: string; // "12:00 AM PKT"
+  resetCountdown: string;
+  resetTimeLabel: string;
   timezone: typeof POST_LIMIT_TIMEZONE;
 }
 
 export interface DailyPostQuotaStatus {
   plan: PlanTier;
-  /** JSON-safe daily cap: numeric for Free/Pro, null when unlimited (Plus/Superadmin) */
   limit: number | null;
   isUnlimited: boolean;
   usedToday: number;
-  /** JSON-safe remaining posts today: numeric for Free/Pro, null when unlimited */
   remaining: number | null;
   limitReached: boolean;
   dateKey: string;
@@ -61,13 +52,9 @@ export interface DailyPostQuotaStatus {
   resetCountdown: string;
   resetTimeLabel: string;
   timezone: typeof POST_LIMIT_TIMEZONE;
-  /** Next recommended upgrade tier when on Free ('pro') or Pro ('plus'), null for Plus */
-  upgradeTarget: 'pro' | 'plus' | null;
+  upgradeTarget: 'pro' | 'plus' | 'max' | null;
 }
 
-/**
- * Computes the current daily post window (midnight-to-midnight in Asia/Karachi, UTC+5).
- */
 export function getDailyPostWindow(nowMs: number = Date.now()): DailyPostWindow {
   const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
   const pktNow = new Date(safeNow + POST_LIMIT_TIMEZONE_OFFSET_MS);
@@ -97,16 +84,13 @@ export function getDailyPostWindow(nowMs: number = Date.now()): DailyPostWindow 
   };
 }
 
-export const PLAN_LABELS: Record<PlanTier, 'Free' | 'Pro' | 'Plus'> = {
+export const PLAN_LABELS: Record<PlanTier, 'Free' | 'Pro' | 'Plus' | 'Max'> = {
   free: 'Free',
   pro: 'Pro',
   plus: 'Plus',
+  max: 'Max',
 };
 
-/**
- * Single source of truth for resolving a user's canonical subscription plan tier
- * ('free' | 'pro' | 'plus'). Used by both daily post limits and profile/UI plan labels.
- */
 export function getUserPlanTier(
   user: PlanLikeUser | PlanTier | string | null | undefined,
   crew?: CrewLikeDoc | null,
@@ -119,35 +103,20 @@ export function getUserPlanTier(
   return crew ? getEffectiveUserPlan(user, crew, nowMs) : getPlan(user, nowMs);
 }
 
-/**
- * Single source of truth for human-readable plan labels: 'Free' | 'Pro' | 'Plus'.
- */
 export function getPlanDisplayLabel(
   userOrPlan: PlanLikeUser | PlanTier | string | null | undefined,
   crew?: CrewLikeDoc | null,
   nowMs: number = Date.now()
-): 'Free' | 'Pro' | 'Plus' {
+): 'Free' | 'Pro' | 'Plus' | 'Max' {
   const tier = getUserPlanTier(userOrPlan, crew, nowMs);
   return PLAN_LABELS[tier];
 }
 
-/**
- * Returns the daily post limit for a canonical PlanTier ('free' | 'pro' | 'plus').
- */
 export function getPostLimitForPlan(plan: PlanTier | string | null | undefined): number {
   const tier = normalizePlanTier(plan);
-  if (tier === 'plus') return POST_LIMITS.plus;
-  if (tier === 'pro') return POST_LIMITS.pro;
-  return POST_LIMITS.free;
+  return POST_LIMITS[tier];
 }
 
-/**
- * Returns the daily post limit for a user (or plan string).
- * Edge cases:
- * - null / undefined / missing plan / guest / expired plan -> treated as 'free' (10/day)
- * - Pro (personal or crew) -> 50/day
- * - Plus (personal, crew, or Superadmin) -> Infinity (unlimited)
- */
 export function getPostLimit(
   user: PlanLikeUser | PlanTier | string | null | undefined,
   crew?: CrewLikeDoc | null,
@@ -156,12 +125,6 @@ export function getPostLimit(
   return getPostLimitForPlan(getUserPlanTier(user, crew, nowMs));
 }
 
-/**
- * Builds the canonical, JSON-serializable daily post quota snapshot for API & UI.
- * Handles plan changes gracefully:
- * - Upgrading increases `limit` & `remaining` immediately against current `usedToday`.
- * - Downgrading never deletes existing posts; if `usedToday >= limit`, `remaining` is clamped to 0.
- */
 export function buildDailyPostQuotaStatus(params: {
   plan: PlanTier | string | null | undefined;
   usedToday: number;
@@ -171,17 +134,16 @@ export function buildDailyPostQuotaStatus(params: {
   const usedToday = Math.max(0, Math.floor(Number(params.usedToday) || 0));
   const windowInfo = getDailyPostWindow(params.nowMs ?? Date.now());
   const rawLimit = getPostLimitForPlan(plan);
-  const isUnlimited = !Number.isFinite(rawLimit);
-  const limit = isUnlimited ? null : rawLimit;
-  const remaining = isUnlimited ? null : Math.max(0, rawLimit - usedToday);
-  const limitReached = !isUnlimited && usedToday >= rawLimit;
-  const upgradeTarget: 'pro' | 'plus' | null =
-    plan === 'free' ? 'pro' : plan === 'pro' ? 'plus' : null;
+  const limit = rawLimit;
+  const remaining = Math.max(0, rawLimit - usedToday);
+  const limitReached = usedToday >= rawLimit;
+  const upgradeTarget: 'pro' | 'plus' | 'max' | null =
+    plan === 'free' ? 'pro' : plan === 'pro' ? 'plus' : plan === 'plus' ? 'max' : null;
 
   return {
     plan,
     limit,
-    isUnlimited,
+    isUnlimited: false,
     usedToday,
     remaining,
     limitReached,
@@ -196,15 +158,23 @@ export function buildDailyPostQuotaStatus(params: {
   };
 }
 
-/**
- * Formats a clear, plan-aware limit-reached message including the reset time and upgrade hint.
- */
 export function formatPostLimitReachedMessage(quota: DailyPostQuotaStatus): string {
-  const planLabel = quota.plan === 'pro' ? 'Boardly Pro' : 'Free';
+  const planLabel =
+    quota.plan === 'max'
+      ? 'Boardly Max'
+      : quota.plan === 'plus'
+        ? 'Boardly Plus'
+        : quota.plan === 'pro'
+          ? 'Boardly Pro'
+          : 'Free';
   const cap = quota.limit ?? POST_LIMITS.free;
   const upgradeHint =
     quota.plan === 'free'
-      ? `Upgrade to Boardly Pro (${POST_LIMITS.pro}/day) or Boardly Plus (Unlimited) to keep posting.`
-      : `Upgrade to Boardly Plus for unlimited daily posts.`;
+      ? `Upgrade to Pro (${POST_LIMITS.pro}/day), Plus (${POST_LIMITS.plus}/day), or Max (${POST_LIMITS.max}/day) for higher daily limits.`
+      : quota.plan === 'pro'
+        ? `Upgrade to Plus (${POST_LIMITS.plus}/day) or Max (${POST_LIMITS.max}/day) for higher daily limits.`
+        : quota.plan === 'plus'
+          ? `Upgrade to Boardly Max (${POST_LIMITS.max}/day) for higher daily limits.`
+          : 'Your daily quota refreshes automatically at midnight PKT.';
   return `You've reached your ${planLabel} limit of ${cap} posts today. Your limit resets in ${quota.resetCountdown} (${quota.resetTimeLabel}). ${upgradeHint}`;
 }

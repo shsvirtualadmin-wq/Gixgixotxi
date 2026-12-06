@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { NAKAMA_CAPTAIN_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
+import { BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
 import { notifyApplicationSubmitted } from '@/services/emailNotificationService';
-import { submitNakamaApplication } from '@/services/boardlyCrewService';
+import { submitExaminerApplication } from '@/services/examinerService';
 
 const SUBJECT_CHOICES = [
   'Physics',
@@ -197,7 +197,7 @@ export function CaptainApplyPage() {
     e.preventDefault();
 
     if (!user) {
-      requireAuth(`submit your ${NAKAMA_CAPTAIN_SINGULAR} application`, undefined, '/captain/apply');
+      requireAuth(`submit your ${BOARDLY_EXAMINER_SINGULAR} application`, undefined, '/examiner/apply');
       return;
     }
     if (submitting) return;
@@ -211,7 +211,7 @@ export function CaptainApplyPage() {
     setFieldErrors({});
 
     try {
-      await submitNakamaApplication({
+      await submitExaminerApplication({
         uid: user.uid,
         displayName: name.trim(),
         email: (user.email || '').trim().toLowerCase(),
@@ -224,7 +224,7 @@ export function CaptainApplyPage() {
 
       notifyApplicationSubmitted({
         applicationId: user.uid,
-        programName: 'Nakama Captain (Grand Line Quiz Host)',
+        programName: 'Boardly Examiner (Grand Line Quiz Host)',
         applicantName: name.trim(),
         applicantEmail: (user.email || '').trim().toLowerCase(),
         applicantPhone: '',
@@ -260,12 +260,12 @@ export function CaptainApplyPage() {
   return (
     <div className="max-w-[680px] mx-auto py-8 px-4 sm:px-6 pb-36 sm:pb-44">
       <Link
-        to={user ? '/dashboard' : '/captains'}
+        to={user ? '/dashboard' : '/examiners'}
         className="glass-pill px-3.5 py-1.5 text-xs sm:text-sm text-[var(--muted)] hover:text-[var(--text)] transition-colors mb-6 cursor-pointer inline-flex items-center gap-1.5"
         style={{ fontFamily: 'var(--font-heading)' }}
       >
         <ArrowLeft size={16} />
-        {user ? 'Back to Dashboard' : 'Back to Nakama Captains'}
+        {user ? 'Back to Dashboard' : 'Back to Boardly Examiners'}
       </Link>
 
       {/* Not logged in notice */}
@@ -280,13 +280,13 @@ export function CaptainApplyPage() {
                 Sign In Required to Apply
               </h3>
               <p className="text-xs sm:text-sm text-[var(--muted)] mt-1 leading-relaxed">
-                Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month. Sign in with your student account to submit your application.
+                Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month. Sign in with your student account to submit your application.
               </p>
               <div className="mt-4">
                 <button
                   type="button"
                   onClick={() =>
-                    requireAuth(`apply for ${NAKAMA_CAPTAIN_SINGULAR}`, undefined, '/captain/apply')
+                    requireAuth(`apply for ${BOARDLY_EXAMINER_SINGULAR}`, undefined, '/examiner/apply')
                   }
                   className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold cursor-pointer"
                 >
@@ -325,7 +325,7 @@ export function CaptainApplyPage() {
             style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
           >
             {existingApp.status === 'approved'
-              ? 'You are an Approved Nakama Captain!'
+              ? 'You are an Approved Boardly Examiner!'
               : existingApp.status === 'rejected'
               ? 'Application Not Approved'
               : 'Application Received — Under Review'}
@@ -347,11 +347,11 @@ export function CaptainApplyPage() {
 
           <p className="text-sm text-[var(--muted)] max-w-md mt-2 leading-relaxed">
             {existingApp.status === 'approved'
-              ? `Open your Captain Panel to create live quizzes on ${GRAND_LINE_NAME}, track live participants and leaderboards, and view your monthly Koban grants (up to 5,000 Kobans/month).`
+              ? `Open your Examiner Panel to create live quizzes on ${GRAND_LINE_NAME}, track live participants and leaderboards, and view your monthly Koban grants (up to 5,000 Kobans/month).`
               : existingApp.status === 'rejected'
               ? existingApp.rejectionReason ||
-                'Your previous Nakama Captain application was not approved. You can update your sample quiz idea and re-apply below.'
-              : `Thank you, ${name || user?.displayName || 'student'}. Our team reviews Nakama Captain quiz-host applications and updates your status automatically.`}
+                'Your previous Boardly Examiner application was not approved. You can update your sample quiz idea and re-apply below.'
+              : `Thank you, ${name || user?.displayName || 'student'}. Our team reviews Boardly Examiner quiz-host applications and updates your status automatically.`}
           </p>
 
           {existingApp.subjects && existingApp.subjects.length > 0 && (
@@ -371,12 +371,12 @@ export function CaptainApplyPage() {
             {existingApp.status === 'approved' ? (
               <button
                 type="button"
-                onClick={() => navigate('/dashboard/captain')}
+                onClick={() => navigate('/dashboard/examiner')}
                 className="btn-primary w-full cursor-pointer inline-flex items-center justify-center gap-2"
                 style={{ height: '52px' }}
               >
                 <Compass size={16} />
-                <span>Open Captain Panel</span>
+                <span>Open Examiner Panel</span>
               </button>
             ) : existingApp.status === 'rejected' ? (
               <button
@@ -410,13 +410,10 @@ export function CaptainApplyPage() {
               className="text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight font-dot"
               style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
             >
-              Apply for {NAKAMA_CAPTAIN_SINGULAR}
+              Apply for {BOARDLY_EXAMINER_SINGULAR}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--muted)] mt-2 leading-relaxed font-medium">
-              Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month.
-            </p>
-            <p className="text-[11px] text-[var(--muted)] mt-1 leading-relaxed">
-              Note: Nakama Captain is a Grand Line quiz-host role and is completely separate from owning or managing a Study Crew.
+              Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month.
             </p>
           </div>
 
@@ -605,7 +602,7 @@ export function CaptainApplyPage() {
                   <span>
                     {submitting
                       ? 'Submitting...'
-                      : `Submit ${NAKAMA_CAPTAIN_SINGULAR} Application`}
+                      : `Submit ${BOARDLY_EXAMINER_SINGULAR} Application`}
                   </span>
                   {submitting && <ButtonLineLoader />}
                 </button>

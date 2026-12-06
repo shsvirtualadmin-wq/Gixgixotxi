@@ -59,10 +59,10 @@ import {
 } from '@/components/admin/AdminGlassPrimitives';
 import type { CaptainApplication, CrewApplication } from '@/types';
 import {
-  fetchAllNakamaApplicationsAdmin,
-  reviewNakamaApplicationServer,
-  type NakamaApplicationDoc,
-} from '@/services/boardlyCrewService';
+  fetchAllExaminerApplicationsAdmin,
+  reviewExaminerApplicationServer,
+  type ExaminerApplicationDoc,
+} from '@/services/examinerService';
 
 const APPLICATIONS_PAGE_SIZE = 20;
 
@@ -92,7 +92,7 @@ export function AdminApplicationsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState<number>(APPLICATIONS_PAGE_SIZE);
 
-  const [allNakama, setAllNakama] = useState<NakamaApplicationDoc[]>([]);
+  const [allNakama, setAllNakama] = useState<ExaminerApplicationDoc[]>([]);
   const [allCaptains, setAllCaptains] = useState<CaptainApplication[]>(
     () => initialCache?.captains ?? []
   );
@@ -214,7 +214,7 @@ export function AdminApplicationsPage() {
             force,
             onUpdate: applySnapshot,
           }),
-          fetchAllNakamaApplicationsAdmin().catch(() => [] as NakamaApplicationDoc[]),
+          fetchAllExaminerApplicationsAdmin().catch(() => [] as ExaminerApplicationDoc[]),
         ]);
         if (isMountedRef.current) {
           setAllNakama(nakamaList);
@@ -304,11 +304,11 @@ export function AdminApplicationsPage() {
     }
   };
 
-  const handleApproveNakama = async (app: NakamaApplicationDoc) => {
+  const handleApproveNakama = async (app: ExaminerApplicationDoc) => {
     setActionInProgress(app.uid);
     setError(null);
     try {
-      await reviewNakamaApplicationServer({
+      await reviewExaminerApplicationServer({
         targetUid: app.uid,
         action: 'approve',
         applicantEmail: app.email,
@@ -322,15 +322,15 @@ export function AdminApplicationsPage() {
             : item
         )
       );
-      showNotice(`Approved ${app.displayName || app.email} as Nakama Captain (role elevated server-side).`);
+      showNotice(`Approved ${app.displayName || app.email} as Boardly Examiner (role elevated server-side).`);
     } catch (err: unknown) {
-      console.error('Approve Nakama Captain error:', err);
+      console.error('Approve Boardly Examiner error:', err);
       const e = err as { code?: string; message?: string };
       setError({
-        code: e?.code || 'APPROVE_NAKAMA_FAILED',
-        message: e?.message || 'Could not approve this Nakama Captain application.',
+        code: e?.code || 'APPROVE_EXAMINER_FAILED',
+        message: e?.message || 'Could not approve this Boardly Examiner application.',
         collection: 'nakamaApplications',
-        operation: 'reviewNakamaApplicationServer',
+        operation: 'reviewExaminerApplicationServer',
       });
     } finally {
       setActionInProgress(null);
@@ -361,7 +361,7 @@ export function AdminApplicationsPage() {
     setError(null);
     try {
       if (rejectTarget.type === 'nakama') {
-        await reviewNakamaApplicationServer({
+        await reviewExaminerApplicationServer({
           targetUid: rejectTarget.uid,
           action: 'reject',
           reason: trimmedReason,
@@ -383,7 +383,7 @@ export function AdminApplicationsPage() {
         );
         const rejectedName = rejectTarget.name || rejectTarget.email;
         setRejectTarget(null);
-        showNotice(`Rejected Nakama Captain application for ${rejectedName}. They have been notified and may re-apply.`);
+        showNotice(`Rejected Boardly Examiner application for ${rejectedName}. They have been notified and may re-apply.`);
         return;
       }
 
@@ -562,12 +562,12 @@ export function AdminApplicationsPage() {
       <GlassCard variant="hero" padding="lg" className="space-y-4">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="space-y-1 min-w-0">
-            <MonoLabel>Nakama Admissions Queue</MonoLabel>
+            <MonoLabel>Boardly Examiner Admissions Queue</MonoLabel>
             <DotHeading as="h1" size="page">
               Applications &amp; Review
             </DotHeading>
             <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Review Campus Captain nominations, verify Study Crew members, and issue monthly leadership Koban allotments.
+              Review Boardly Examiner nominations and issue monthly Koban allotments.
             </p>
           </div>
 
@@ -651,19 +651,19 @@ export function AdminApplicationsPage() {
             options={[
               {
                 value: 'nakama',
-                label: 'Nakama Captains',
+                label: 'Boardly Examiners',
                 count: nakamaPendingCount,
                 icon: <Sparkles size={14} />,
               },
               {
                 value: 'captain',
-                label: 'Campus Captains',
+                label: 'Legacy Examiners',
                 count: captainPendingCount,
                 icon: <ShieldCheck size={14} />,
               },
               {
                 value: 'crew',
-                label: 'Study Crew',
+                label: 'Archive',
                 count: crewPendingCount,
                 icon: <Users size={14} />,
               },
@@ -708,11 +708,11 @@ export function AdminApplicationsPage() {
           filteredNakamaList.length === 0 ? (
             <AdminEmptyState
               icon={<Sparkles size={22} />}
-              title="No Nakama Crew Captain applications"
+              title="No Boardly Examiner applications"
               description={
                 debouncedSearch.trim() || statusFilter !== 'all'
                   ? 'Try clearing your search or status filter.'
-                  : 'Students who apply from the Crew page will appear here for server-side role approval.'
+                  : 'Students who apply at /examiner/apply will appear here for server-side role approval.'
               }
             />
           ) : (
@@ -806,7 +806,7 @@ export function AdminApplicationsPage() {
                         className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
                       >
                         <CheckCircle2 size={14} />
-                        <span>{isBusy ? 'Approving…' : 'Approve & Grant Captain'}</span>
+                        <span>{isBusy ? 'Approving…' : 'Approve & Grant Examiner'}</span>
                         {isBusy && <ButtonLineLoader />}
                       </AdminButton>
                     </div>

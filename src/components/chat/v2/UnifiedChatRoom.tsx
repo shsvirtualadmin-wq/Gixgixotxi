@@ -5,9 +5,9 @@ import { ChatMathText } from './ChatMathText';
 import { PhotoLightbox } from './ChatSheets';
 import { ChatMediaPicker, type PickerTab } from './ChatMediaPicker';
 import { MediaLongPressSheet, type MessageLongPressTarget } from './MediaLongPressSheet';
-import { GifRenderer } from '@/components/crew/GifRenderer';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
-import type { CrewGifPayload } from '@/services/boardlyCrewService';
+import { GifRenderer } from './GifRenderer';
+import { UserBadges } from '@/components/ui/UserBadges';
+import type { CrewGifPayload } from '@/services/chatGifService';
 import {
   deleteLastGrapheme,
   saveUserStickerRecord,
@@ -570,11 +570,10 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                       {showSenderNames && !isSys && !isMe && isFirstInGroup ? (
                         <div className="msg-sender-name inline-flex items-center gap-1.5">
                           <span>{entry.senderName}</span>
-                          <UserTierBadge
+                          <UserBadges
                             plusBadgeId={entry.senderPlusBadge}
                             proBadgeDesign={entry.senderProBadge}
-                            size="sm"
-                            listMode
+                            size={13}
                           />
                         </div>
                       ) : null}

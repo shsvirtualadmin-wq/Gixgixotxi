@@ -18,9 +18,7 @@ import { searchPeople, fetchCommonsPosts } from '@/services/commonsService';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { Link } from 'react-router-dom';
-import { RoleBadge } from '@/components/ui/RoleBadge';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import {
   sanitizeStudentDisplayName,
   buildEntitySlug,
@@ -498,11 +496,18 @@ export function CommonsSearchModal({
                                   post.authorUid
                                 )}
                               </span>
-                              <RoleBadge
-                                role={(post as any).authorRole || 'Student'}
-                                customRole={(post as any).authorCustomRole}
-                                isSuperAdmin={authorIsSuperAdmin}
-                                size="sm"
+                              <UserBadges
+                                user={{
+                                  role: (post as any).authorRole,
+                                  isAdmin: authorIsSuperAdmin,
+                                  isExaminer:
+                                    (post as any).authorRole === 'examiner' ||
+                                    (post as any).authorRole === 'captain',
+                                  planTier: (post as any).authorPlanTier,
+                                }}
+                                plusBadgeId={post.authorPlusBadge ?? post.plusBadge ?? null}
+                                proBadgeDesign={post.authorProBadge ?? post.proBadge ?? null}
+                                size={14}
                               />
                             </div>
                           )}
@@ -557,16 +562,16 @@ export function CommonsSearchModal({
                         <span className="text-sm font-bold text-primary group-hover:text-accent transition-colors truncate">
                           {u.displayName}
                         </span>
-                        {typeof u.plusBadge === 'number' ? (
-                          <PlusBadge id={u.plusBadge} size="sm" listMode />
-                        ) : u.proBadge ? (
-                          <ProBadge design={u.proBadge} size="sm" listMode />
-                        ) : null}
-                        <RoleBadge
-                          role={u.role || 'Student'}
-                          customRole={u.customRole}
-                          isSuperAdmin={u.isSuperAdmin}
-                          size="sm"
+                        <UserBadges
+                          user={{
+                            role: u.role,
+                            isAdmin: u.isSuperAdmin || u.role === 'admin' || u.role === 'superadmin',
+                            isExaminer: u.role === 'examiner' || u.role === 'captain',
+                            planTier: (u as any).planTier,
+                          }}
+                          plusBadgeId={typeof u.plusBadge === 'number' ? u.plusBadge : null}
+                          proBadgeDesign={u.proBadge || null}
+                          size={14}
                         />
                       </div>
 

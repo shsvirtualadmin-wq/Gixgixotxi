@@ -4,8 +4,7 @@ import { Trophy, ArrowRight, Sparkles, AlertTriangle, RefreshCw } from 'lucide-r
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
-import { RoleBadge } from '@/components/ui/RoleBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import {
   computeScorePercentage,
   getGlobalGrandLineTopScorers,
@@ -21,8 +20,7 @@ import {
 } from '@/services/publicProfileService';
 import { isAdminAccount } from '@/constants/superAdmin';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePlusBadge } from '@/contexts/PlusBadgeContext';
-import { useProBadge } from '@/contexts/ProBadgeContext';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { buildEntitySlug } from '@/utils/privacy';
 import { getDisplayName } from '@/utils/displayName';
 import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
@@ -50,9 +48,8 @@ function getRankBadgeClass(rank: number): string {
 }
 
 export const GrandLineLeaderboardPage: React.FC = () => {
-  const { user } = useAuth();
-  const { effectivePlusBadgeId: ownPlusBadgeId } = usePlusBadge();
-  const { effectiveProBadge: ownProBadge } = useProBadge();
+  const { user, isExaminer: ownIsExaminer } = useAuth();
+  const { planTier: ownPlanTier } = useEffectivePlan();
   const initialCache = readSwrCache<CachedLeaderboardSnapshot>(LEADERBOARD_SWR_KEY)?.data || null;
 
   const [scorers, setScorers] = useState<GlobalTopScorerEntry[]>(
@@ -169,7 +166,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
     <div data-student-page="arena" className="min-h-full bg-[var(--bg)] text-[var(--text)] pt-2 sm:pt-3 pb-12 px-3 sm:px-6 overflow-x-clip">
       <PageMeta
         title="Grand Line Leaderboard — Live Standings & Top Scorers | Boardly"
-        description="View real-time student rankings and top scorers across public Grand Line mock tests authored by Nakama Captains on Boardly."
+        description="View real-time student rankings and top scorers across public Grand Line mock tests authored by Boardly Examiners."
         canonicalPath="/grand-line/leaderboard"
       />
 
@@ -262,7 +259,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                 No attempts yet. Be the first.
               </p>
               <p className="text-xs text-[var(--muted)] mb-4">
-                Nakama Captains publish tests on Grand Line anytime.
+                Boardly Examiners publish tests on Grand Line anytime.
               </p>
               <Link
                 to="/grand-line"
@@ -293,18 +290,13 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                   liveProfile?.role === 'superadmin' ||
                   liveProfile?.role === 'admin' ||
                   isAdminAccount(uid);
-                const plusBadgeId = isCurrentUser
-                  ? ownPlusBadgeId
-                  : typeof liveProfile?.plusBadge === 'number'
-                  ? liveProfile.plusBadge
-                  : typeof (entry as any).plusBadge === 'number'
-                  ? (entry as any).plusBadge
-                  : null;
-                const proBadgeDesign = isCurrentUser
-                  ? ownPlusBadgeId === null
-                    ? ownProBadge
-                    : null
-                  : liveProfile?.proBadge || (entry as any).proBadge || null;
+                const plusBadgeId =
+                  typeof liveProfile?.plusBadge === 'number'
+                    ? liveProfile.plusBadge
+                    : typeof (entry as any).plusBadge === 'number'
+                    ? (entry as any).plusBadge
+                    : null;
+                const proBadgeDesign = liveProfile?.proBadge || (entry as any).proBadge || null;
                 const displayPercentage = computeScorePercentage(
                   entry.score,
                   entry.totalQuestions,
@@ -328,14 +320,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                         <BoardlyAvatar
                           uid={uid || `${rank}-${displayName}`}
                           name={displayName}
-                          equippedAvatar={
-                            liveProfile?.equippedAvatar ||
-                            liveProfile?.equippedAvatarId ||
-                            liveProfile?.avatar ||
-                            entry.userAvatar ||
-                            null
-                          }
-                          equippedFrameId={liveProfile?.equippedFrameId || null}
+                          photoURL={liveProfile?.avatarUrl || liveProfile?.photoURL || null}
                           isSuperAdmin={isSuperAdminActor}
                           size={38}
                         />
@@ -345,21 +330,18 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                           <span className="text-[13px] sm:text-sm font-bold text-[var(--text)] truncate min-w-0">
                             {displayName}
                           </span>
-                          {(typeof plusBadgeId === 'number' || Boolean(proBadgeDesign)) && (
-                            <span className="shrink-0 scale-90 sm:scale-100 origin-left inline-flex items-center">
-                              <UserTierBadge
-                                plusBadgeId={plusBadgeId}
-                                proBadgeDesign={proBadgeDesign}
-                                size="sm"
-                                listMode
-                              />
-                            </span>
-                          )}
-                          <RoleBadge
-                            role={liveProfile?.role}
-                            customRole={liveProfile?.customRole}
-                            isSuperAdmin={isSuperAdminActor}
-                            size="sm"
+                          <UserBadges
+                            planTier={isCurrentUser ? ownPlanTier : (liveProfile as any)?.planTier}
+                            user={liveProfile}
+                            isAdmin={isSuperAdminActor}
+                            isExaminer={
+                              isCurrentUser
+                                ? ownIsExaminer
+                                : liveProfile?.role === 'examiner' || liveProfile?.role === 'captain'
+                            }
+                            plusBadgeId={plusBadgeId}
+                            proBadgeDesign={proBadgeDesign}
+                            size={15}
                           />
                           {isCurrentUser && (
                             <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#D71921] text-white shrink-0">
@@ -412,7 +394,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                       </h3>
                     </div>
                     <p className="text-xs text-[var(--muted)] tabular-nums truncate pt-1">
-                      {`${qCount} ${qCount === 1 ? 'question' : 'questions'} · By ${getDisplayName({ displayName: t.creatorName }, 'Captain')}`}
+                      {`${qCount} ${qCount === 1 ? 'question' : 'questions'} · By ${getDisplayName({ displayName: t.creatorName }, 'Examiner')}`}
                     </p>
                   </Link>
                 );

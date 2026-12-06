@@ -3,7 +3,6 @@ import { NavLink, Outlet, Link, useNavigate, useLocation, Navigate } from 'react
 import {
   LayoutDashboard,
   Users,
-  Shield,
   Database,
   FileCheck2,
   CreditCard,
@@ -17,7 +16,6 @@ import {
   ArrowLeft,
   Activity,
   Award,
-  Tag,
   Megaphone,
   Lock,
   KeyRound,
@@ -104,9 +102,7 @@ const SECONDARY_NAV: AdminNavItem[] = [
   { to: '/admin/commons', label: 'Moderation', icon: MessageSquare, permission: 'content.delete', badgeKey: 'moderation' },
   { to: '/admin/plans', label: 'Plans & Pricing', icon: Sparkles, permission: 'users.plan', superAdminOnly: true },
   { to: '/admin/kobans', label: 'Kobans', icon: AdminKobanNavIcon, permission: 'coupons.grant', superAdminOnly: true },
-  { to: '/admin/pricing', label: 'Store Pricing', icon: Tag, permission: 'coupons.grant', superAdminOnly: true },
-  { to: '/admin/captains', label: NAKAMA_CAPTAINS_NAME, icon: Award, permission: 'tests.manage', superAdminOnly: true },
-  { to: '/admin/crews', label: 'Crews', icon: Shield, permission: 'users.view', superAdminOnly: true },
+  { to: '/admin/examiners', label: NAKAMA_CAPTAINS_NAME, icon: Award, permission: 'tests.manage', superAdminOnly: true },
   { to: '/admin/audit-logs', label: 'Audit log', icon: Terminal, permission: 'audit.view', superAdminOnly: true },
   { to: '/admin/health', label: 'Health & Tests', icon: Activity, superAdminOnly: true },
 ];

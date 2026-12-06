@@ -1,19 +1,165 @@
 /**
- * Single Source of Truth for Boardly Plan Tiers (Free < Pro < Plus)
+ * Single Source of Truth for Boardly Plan Tiers (Free < Pro < Plus < Max)
  *
  * Shared across:
- * - React client (student app, billing, Kobans, Settings, Commons, crews, AI Mentors)
- * - Admin panel (users, payments, Kobans, plans, overview, announcements, crews)
+ * - React client (student app, billing, Kobans, Settings, Commons, AI Mentors)
+ * - Admin panel (users, payments, Kobans, plans, overview, announcements)
  * - Server & Cloudflare Pages Functions / Workers
  *
  * Zero DOM / browser / Firebase SDK dependencies so it bundles cleanly in every runtime.
  */
 
-export type PlanTier = 'free' | 'pro' | 'plus';
-export type PaidPlanId = 'pro_monthly' | 'pro_annual' | 'plus_monthly' | 'plus_annual';
+export type PlanTier = 'free' | 'pro' | 'plus' | 'max';
+export type PaidPlanTier = 'pro' | 'plus' | 'max';
+export type PaidPlanId =
+  | 'pro_monthly'
+  | 'pro_annual'
+  | 'plus_monthly'
+  | 'plus_annual'
+  | 'max_monthly'
+  | 'max_annual';
 export type PlanBillingPeriod = 'monthly' | 'annual';
 
-export const PLUS_ALREADY_INCLUDES_PRO_MSG = 'You already have Plus, which includes Pro';
+export const KOBANS_PER_PKR = 10;
+export const PLUS_ALREADY_INCLUDES_PRO_MSG = 'You already have Plus, which includes Pro.';
+export const MAX_ALREADY_INCLUDES_LOWER_MSG = 'You already have Boardly Max, our highest tier.';
+
+export interface PlanLimitsSpec {
+  aiCreditsPerDay: number;
+  aiCreditsPerMonth: number;
+  practiceTestsPerDay: number;
+  grandLineMocksPerDay: number;
+  commonsPostsPerDay: number;
+  chatMessagesPerDay: number;
+  pdfDownloadsPerHour: number;
+  adFree: boolean;
+  aiThinkingDepth: 'Quick & Balanced' | 'Deep Thinking' | 'Deep & Max Thinking' | 'Priority Deep & Max';
+}
+
+export interface BoardlyPlanSpec {
+  tier: PlanTier;
+  name: string;
+  shortName: string;
+  tagline: string;
+  pricePkrMonthly: number;
+  priceKobansMonthly: number;
+  limits: PlanLimitsSpec;
+  highlights: string[];
+}
+
+export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
+  free: {
+    tier: 'free',
+    name: 'Free',
+    shortName: 'Free',
+    tagline: 'Essential daily exam practice and Commons study access.',
+    pricePkrMonthly: 0,
+    priceKobansMonthly: 0,
+    limits: {
+      aiCreditsPerDay: 5,
+      aiCreditsPerMonth: 150,
+      practiceTestsPerDay: 2,
+      grandLineMocksPerDay: 3,
+      commonsPostsPerDay: 10,
+      chatMessagesPerDay: 40,
+      pdfDownloadsPerHour: 10,
+      adFree: false,
+      aiThinkingDepth: 'Quick & Balanced',
+    },
+    highlights: [
+      '5 AI Mentor credits / day (150 / month)',
+      '2 Practice Tests / day',
+      '3 Grand Line Mocks / day',
+      '10 Commons posts / day',
+      '40 Chat messages / day',
+      '10 PDF downloads / hour',
+    ],
+  },
+  pro: {
+    tier: 'pro',
+    name: 'Boardly Pro',
+    shortName: 'Pro',
+    tagline: 'Built for consistent daily drilling, AI walkthroughs, and ad-free focus.',
+    pricePkrMonthly: 199,
+    priceKobansMonthly: 1990,
+    limits: {
+      aiCreditsPerDay: 50,
+      aiCreditsPerMonth: 1500,
+      practiceTestsPerDay: 15,
+      grandLineMocksPerDay: 15,
+      commonsPostsPerDay: 30,
+      chatMessagesPerDay: 200,
+      pdfDownloadsPerHour: 30,
+      adFree: true,
+      aiThinkingDepth: 'Deep Thinking',
+    },
+    highlights: [
+      '50 AI Mentor credits / day (1,500 / month)',
+      '15 Practice Tests / day',
+      '15 Grand Line Mocks / day',
+      '30 Commons posts / day',
+      '200 Chat messages / day',
+      '30 PDF downloads / hour',
+      'Ad-free experience & Pro Plan Seal',
+    ],
+  },
+  plus: {
+    tier: 'plus',
+    name: 'Boardly Plus',
+    shortName: 'Plus',
+    tagline: 'High-volume mock preparation with extended AI mentorship and analytics.',
+    pricePkrMonthly: 399,
+    priceKobansMonthly: 3990,
+    limits: {
+      aiCreditsPerDay: 120,
+      aiCreditsPerMonth: 3600,
+      practiceTestsPerDay: 40,
+      grandLineMocksPerDay: 40,
+      commonsPostsPerDay: 75,
+      chatMessagesPerDay: 500,
+      pdfDownloadsPerHour: 60,
+      adFree: true,
+      aiThinkingDepth: 'Deep & Max Thinking',
+    },
+    highlights: [
+      '120 AI Mentor credits / day (3,600 / month)',
+      '40 Practice Tests / day',
+      '40 Grand Line Mocks / day',
+      '75 Commons posts / day',
+      '500 Chat messages / day',
+      '60 PDF downloads / hour',
+      'Ad-free experience & Plus Plan Seal',
+    ],
+  },
+  max: {
+    tier: 'max',
+    name: 'Boardly Max',
+    shortName: 'Max',
+    tagline: 'Maximum daily capacity for intensive MDCAT, NET, ECAT & FSc prep.',
+    pricePkrMonthly: 799,
+    priceKobansMonthly: 7990,
+    limits: {
+      aiCreditsPerDay: 300,
+      aiCreditsPerMonth: 9000,
+      practiceTestsPerDay: 100,
+      grandLineMocksPerDay: 100,
+      commonsPostsPerDay: 150,
+      chatMessagesPerDay: 1500,
+      pdfDownloadsPerHour: 150,
+      adFree: true,
+      aiThinkingDepth: 'Priority Deep & Max',
+    },
+    highlights: [
+      '300 AI Mentor credits / day (9,000 / month)',
+      '100 Practice Tests / day',
+      '100 Grand Line Mocks / day',
+      '150 Commons posts / day',
+      '1,500 Chat messages / day',
+      '150 PDF downloads / hour',
+      'Priority AI responses, Ad-free & Max Plan Seal',
+    ],
+  },
+};
 
 export interface PlanTierPricingConfig {
   pricePkrMonthly: number;
@@ -27,29 +173,35 @@ export interface PlansConfigDoc {
   };
   pro: PlanTierPricingConfig;
   plus: PlanTierPricingConfig;
+  max: PlanTierPricingConfig;
   annualDiscountPercent: number; // e.g. 25 means -25% off 12 * monthly
   kobansPerPkr: number; // default 10
-  aishaAnimationsEnabled?: boolean; // admin instant switch for Aisha animated physics mode
+  aishaAnimationsEnabled?: boolean;
   updatedAt?: string | null;
   updatedBy?: string | null;
 }
 
 export const DEFAULT_PLANS_CONFIG: PlansConfigDoc = {
   free: {
-    aiCreditsPerDay: 5,
+    aiCreditsPerDay: BOARDLY_PLANS.free.limits.aiCreditsPerDay,
   },
   pro: {
-    pricePkrMonthly: 199,
-    priceKobansMonthly: 1990,
-    aiCreditsPerDay: 50,
+    pricePkrMonthly: BOARDLY_PLANS.pro.pricePkrMonthly,
+    priceKobansMonthly: BOARDLY_PLANS.pro.priceKobansMonthly,
+    aiCreditsPerDay: BOARDLY_PLANS.pro.limits.aiCreditsPerDay,
   },
   plus: {
-    pricePkrMonthly: 399,
-    priceKobansMonthly: 3990,
-    aiCreditsPerDay: 100,
+    pricePkrMonthly: BOARDLY_PLANS.plus.pricePkrMonthly,
+    priceKobansMonthly: BOARDLY_PLANS.plus.priceKobansMonthly,
+    aiCreditsPerDay: BOARDLY_PLANS.plus.limits.aiCreditsPerDay,
+  },
+  max: {
+    pricePkrMonthly: BOARDLY_PLANS.max.pricePkrMonthly,
+    priceKobansMonthly: BOARDLY_PLANS.max.priceKobansMonthly,
+    aiCreditsPerDay: BOARDLY_PLANS.max.limits.aiCreditsPerDay,
   },
   annualDiscountPercent: 25,
-  kobansPerPkr: 10,
+  kobansPerPkr: KOBANS_PER_PKR,
   aishaAnimationsEnabled: true,
   updatedAt: null,
   updatedBy: null,
@@ -62,6 +214,8 @@ export interface PlanLikeUser {
   isGuest?: boolean | null;
   isSuperAdmin?: boolean | null;
   isSuperAdminClaim?: boolean | null;
+  isAdmin?: boolean | null;
+  isExaminer?: boolean | null;
   isCaptain?: boolean | null;
   captainStatus?: string | null;
   plan?: string | null;
@@ -69,12 +223,15 @@ export interface PlanLikeUser {
   tier?: string | null;
   isPro?: boolean | null;
   isPlus?: boolean | null;
+  isMax?: boolean | null;
   isPremium?: boolean | null;
   proPlanId?: string | null;
   plusPlanId?: string | null;
+  maxPlanId?: string | null;
   planId?: string | null;
   proUntil?: unknown;
   plusUntil?: unknown;
+  maxUntil?: unknown;
   planExpiresAt?: unknown;
   premiumExpiresAt?: unknown;
   effectivePlan?: string | null;
@@ -84,6 +241,7 @@ export interface CrewLikeMember {
   uid?: string | null;
   isPro?: boolean | null;
   isPlus?: boolean | null;
+  isMax?: boolean | null;
   isPremium?: boolean | null;
   plan?: string | null;
   planTier?: string | null;
@@ -156,17 +314,27 @@ export function parsePlanExpiryMs(raw: unknown): number | null {
 }
 
 /**
- * Numeric rank for plan comparison: free (0) < pro (1) < plus (2).
+ * Numeric rank for plan comparison: free (0) < pro (1) < plus (2) < max (3).
  */
 export function planRank(plan: string | null | undefined): number {
   const normalized = String(plan || '')
     .trim()
     .toLowerCase();
   if (
+    normalized === 'max' ||
+    normalized === 'max_monthly' ||
+    normalized === 'max_annual' ||
+    normalized === 'boardly_max' ||
+    normalized === 'boardly max'
+  ) {
+    return 3;
+  }
+  if (
     normalized === 'plus' ||
     normalized === 'plus_monthly' ||
     normalized === 'plus_annual' ||
-    normalized === 'boardly_plus'
+    normalized === 'boardly_plus' ||
+    normalized === 'boardly plus'
   ) {
     return 2;
   }
@@ -175,6 +343,7 @@ export function planRank(plan: string | null | undefined): number {
     normalized === 'pro_monthly' ||
     normalized === 'pro_annual' ||
     normalized === 'boardly_pro' ||
+    normalized === 'boardly pro' ||
     normalized === 'premium'
   ) {
     return 1;
@@ -183,22 +352,26 @@ export function planRank(plan: string | null | undefined): number {
 }
 
 /**
- * Normalizes any raw plan / planId string into a canonical PlanTier ('free' | 'pro' | 'plus').
+ * Normalizes any raw plan / planId string into a canonical PlanTier ('free' | 'pro' | 'plus' | 'max').
  */
 export function normalizePlanTier(plan: string | null | undefined): PlanTier {
   const r = planRank(plan);
-  if (r >= 2) return 'plus';
+  if (r >= 3) return 'max';
+  if (r === 2) return 'plus';
   if (r === 1) return 'pro';
   return 'free';
 }
 
 /**
- * Returns the tier ('pro' | 'plus') of a paid plan ID.
+ * Returns the tier ('pro' | 'plus' | 'max') of a paid plan ID.
  */
-export function getPlanTierFromPlanId(rawPlanId: string | null | undefined): 'pro' | 'plus' {
+export function getPlanTierFromPlanId(rawPlanId: string | null | undefined): PaidPlanTier {
   const clean = String(rawPlanId || '')
     .trim()
     .toLowerCase();
+  if (clean.startsWith('max') || clean === 'boardly_max') {
+    return 'max';
+  }
   if (clean.startsWith('plus') || clean === 'boardly_plus') {
     return 'plus';
   }
@@ -219,33 +392,45 @@ export function getBillingFromPlanId(rawPlanId: string | null | undefined): Plan
 }
 
 /**
- * Checks whether a user object carries verified Superadmin status.
+ * Checks whether a user object carries verified Admin or SuperAdmin status.
  */
 export function isSuperAdminUser(user: PlanLikeUser | null | undefined): boolean {
   if (!user) return false;
-  if (user.isSuperAdmin === true || user.isSuperAdminClaim === true) return true;
+  if (user.isSuperAdmin === true || user.isSuperAdminClaim === true || user.isAdmin === true) {
+    return true;
+  }
   const role = String(user.role || '')
     .trim()
     .toLowerCase();
-  return role === 'super_admin' || role === 'superadmin';
+  return role === 'super_admin' || role === 'superadmin' || role === 'admin';
 }
 
 /**
- * Checks whether a user holds an active Nakama Captain role.
- * Nakama Captains automatically receive Boardly Pro perks (while keeping Plus if owned).
+ * Checks whether a user holds an active Boardly Examiner role.
+ * Strictly isolated from Admin/SuperAdmin and plan tier.
  */
-export function isCaptainUser(user: PlanLikeUser | null | undefined): boolean {
+export function isExaminerUser(user: PlanLikeUser | null | undefined): boolean {
   if (!user) return false;
-  if (user.isCaptain === true) return true;
+  if (user.isExaminer === true || user.isCaptain === true) return true;
   const role = String(user.role || '')
     .trim()
     .toLowerCase();
-  if (role === 'captain' || role === 'nakama_captain') return true;
+  if (
+    role === 'captain' ||
+    role === 'nakama_captain' ||
+    role === 'examiner' ||
+    role === 'boardly_examiner'
+  ) {
+    return true;
+  }
   const capStatus = String(user.captainStatus || '')
     .trim()
     .toLowerCase();
   return capStatus === 'approved' || capStatus === 'active';
 }
+
+/** Backward-compatible alias for isExaminerUser */
+export const isCaptainUser = isExaminerUser;
 
 /**
  * Extracts the best expiry timestamp (ms) relevant to a user's current plan.
@@ -253,6 +438,7 @@ export function isCaptainUser(user: PlanLikeUser | null | undefined): boolean {
 export function getUserPlanExpiryMs(user: PlanLikeUser | null | undefined): number | null {
   if (!user) return null;
   const candidates = [
+    parsePlanExpiryMs(user.maxUntil),
     parsePlanExpiryMs(user.plusUntil),
     parsePlanExpiryMs(user.planExpiresAt),
     parsePlanExpiryMs(user.premiumExpiresAt),
@@ -263,16 +449,7 @@ export function getUserPlanExpiryMs(user: PlanLikeUser | null | undefined): numb
 }
 
 /**
- * Returns the user's active personal plan tier: 'free' | 'pro' | 'plus'.
- *
- * Rules:
- * - Guest accounts are always 'free'.
- * - Superadmin always resolves to 'plus' (highest access everywhere).
- * - If user's stored plan is Plus: active if plusUntil / planExpiresAt / premiumExpiresAt > nowMs
- *   (or no expiry timestamp set via admin override); if expired, returns 'free' (Plus expires directly to Free, NOT Pro).
- * - If user's stored plan is Pro (including legacy isPremium/proUntil/proPlanId): active if expiry > nowMs
- *   (or no expiry set via admin override); if expired, returns 'free'.
- * - Never treats an active Plus user as Free.
+ * Returns the user's active personal plan tier: 'free' | 'pro' | 'plus' | 'max'.
  */
 export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = Date.now()): PlanTier {
   if (!user) return 'free';
@@ -280,15 +457,16 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
   if (isGuest) return 'free';
 
   if (isSuperAdminUser(user)) {
-    return 'plus';
+    return 'max';
   }
 
   const rawPlan = String(user.plan || '').trim().toLowerCase();
   const rawPlanTier = String(user.planTier || user.tier || '').trim().toLowerCase();
-  const rawPlanId = String(user.plusPlanId || user.proPlanId || user.planId || '')
+  const rawPlanId = String(user.maxPlanId || user.plusPlanId || user.proPlanId || user.planId || '')
     .trim()
     .toLowerCase();
 
+  const maxUntilMs = parsePlanExpiryMs(user.maxUntil);
   const plusUntilMs = parsePlanExpiryMs(user.plusUntil);
   const proUntilMs = parsePlanExpiryMs(user.proUntil);
   const planExpMs = parsePlanExpiryMs(user.planExpiresAt);
@@ -297,6 +475,32 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
   const generalExpCandidates = [planExpMs, premExpMs].filter((v): v is number => v !== null);
   const generalExpMs = generalExpCandidates.length > 0 ? Math.max(...generalExpCandidates) : null;
 
+  const examinerFloorTier: PlanTier = isExaminerUser(user) ? 'pro' : 'free';
+
+  // Active Max check
+  const isMarkedMax =
+    rawPlan === 'max' ||
+    rawPlan === 'max_monthly' ||
+    rawPlan === 'max_annual' ||
+    rawPlanTier === 'max' ||
+    user.isMax === true ||
+    rawPlanId.startsWith('max');
+
+  if (isMarkedMax || (maxUntilMs !== null && maxUntilMs > nowMs)) {
+    const maxEffectiveExp =
+      maxUntilMs !== null && generalExpMs !== null
+        ? Math.max(maxUntilMs, generalExpMs)
+        : maxUntilMs !== null
+          ? maxUntilMs
+          : generalExpMs;
+
+    if (maxEffectiveExp !== null) {
+      return maxEffectiveExp > nowMs ? 'max' : examinerFloorTier;
+    }
+    return 'max';
+  }
+
+  // Active Plus check
   const isMarkedPlus =
     rawPlan === 'plus' ||
     rawPlan === 'plus_monthly' ||
@@ -305,9 +509,6 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
     user.isPlus === true ||
     rawPlanId.startsWith('plus');
 
-  const captainFloorTier: PlanTier = isCaptainUser(user) ? 'pro' : 'free';
-
-  // Active Plus check
   if (isMarkedPlus || (plusUntilMs !== null && plusUntilMs > nowMs)) {
     const plusEffectiveExp =
       plusUntilMs !== null && generalExpMs !== null
@@ -317,14 +518,12 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
           : generalExpMs;
 
     if (plusEffectiveExp !== null) {
-      // Plus expires directly to Free (or Pro floor for active Nakama Captains)
-      return plusEffectiveExp > nowMs ? 'plus' : captainFloorTier;
+      return plusEffectiveExp > nowMs ? 'plus' : examinerFloorTier;
     }
-    // Marked Plus with no expiry date set (e.g. admin override)
     return 'plus';
   }
 
-  // Active Pro check (compatible with all legacy Pro fields: plan, isPro, isPremium, proUntil, planExpiresAt, premiumExpiresAt, proPlanId)
+  // Active Pro check
   const isMarkedPro =
     rawPlan === 'pro' ||
     rawPlan === 'pro_monthly' ||
@@ -339,30 +538,24 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
   const proEffectiveExp = proExpCandidates.length > 0 ? Math.max(...proExpCandidates) : null;
 
   if (proEffectiveExp !== null && proEffectiveExp > nowMs) {
-    // Future expiry exists and not marked Plus -> active Pro
     return 'pro';
   }
 
   if (isMarkedPro) {
     if (proEffectiveExp !== null) {
-      return proEffectiveExp > nowMs ? 'pro' : captainFloorTier;
+      return proEffectiveExp > nowMs ? 'pro' : examinerFloorTier;
     }
     return 'pro';
   }
 
-  // If an already-resolved effectivePlan was passed (e.g. from server/hook)
   if (user.effectivePlan) {
     const normalized = normalizePlanTier(user.effectivePlan);
-    return planRank(normalized) >= planRank(captainFloorTier) ? normalized : captainFloorTier;
+    return planRank(normalized) >= planRank(examinerFloorTier) ? normalized : examinerFloorTier;
   }
 
-  return captainFloorTier;
+  return examinerFloorTier;
 }
 
-/**
- * Returns true if user's plan is at least `requiredPlan` (free < pro < plus).
- * Superadmin always returns true.
- */
 export function hasAtLeast(
   user: PlanLikeUser | PlanTier | null | undefined,
   requiredPlan: PlanTier,
@@ -373,9 +566,6 @@ export function hasAtLeast(
   return planRank(current) >= planRank(requiredPlan);
 }
 
-/**
- * Returns true if user has any paid plan (Pro or Plus, or Superadmin).
- */
 export function isPaid(
   user: PlanLikeUser | PlanTier | null | undefined,
   nowMs: number = Date.now()
@@ -383,9 +573,6 @@ export function isPaid(
   return hasAtLeast(user, 'pro', nowMs);
 }
 
-/**
- * Returns true if user is Plus or above (Plus or Superadmin).
- */
 export function plusAndAbove(
   user: PlanLikeUser | PlanTier | null | undefined,
   nowMs: number = Date.now()
@@ -393,9 +580,6 @@ export function plusAndAbove(
   return hasAtLeast(user, 'plus', nowMs);
 }
 
-/**
- * Alias for plusAndAbove — returns true when user's active plan is 'plus' (or Superadmin).
- */
 export function isPlus(
   user: PlanLikeUser | PlanTier | null | undefined,
   nowMs: number = Date.now()
@@ -403,9 +587,13 @@ export function isPlus(
   return plusAndAbove(user, nowMs);
 }
 
-/**
- * Returns true only when user's active plan is strictly 'pro' (not 'plus' and not 'free').
- */
+export function isMax(
+  user: PlanLikeUser | PlanTier | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  return hasAtLeast(user, 'max', nowMs);
+}
+
 export function isProOnly(
   user: PlanLikeUser | PlanTier | null | undefined,
   nowMs: number = Date.now()
@@ -416,85 +604,31 @@ export function isProOnly(
 }
 
 /**
- * Resolves the highest effective plan of a Nakama Crew.
- * - If any member has Plus (or crew.hasPlusMember / crew.effectivePlan === 'plus') -> 'plus'
- * - Else if any member has Pro (or paid large crew active or crew.hasProMember) -> 'pro'
- * - Else -> 'free'
+ * Study Crew has been removed. Retained as a safe no-op returning 'free' for legacy server callers.
  */
 export function resolveEffectiveCrewPlan(
-  crew: CrewLikeDoc | null | undefined,
-  nowMs: number = Date.now(),
-  options?: { excludeSelfUid?: string | null; selfPersonalPlan?: PlanTier }
+  _crew: CrewLikeDoc | null | undefined,
+  _nowMs: number = Date.now(),
+  _options?: { excludeSelfUid?: string | null; selfPersonalPlan?: PlanTier }
 ): PlanTier {
-  if (!crew) return 'free';
-
-  let best: PlanTier = 'free';
-  const promote = (candidate: PlanTier) => {
-    if (planRank(candidate) > planRank(best)) best = candidate;
-  };
-
-  // Large paid crew grants at least Pro while paid_until is active
-  if (crew.tier === 'paid' && crew.paid_until) {
-    const paidUntilMs = parsePlanExpiryMs(crew.paid_until);
-    if (paidUntilMs !== null && paidUntilMs > nowMs) {
-      promote('pro');
-    }
-  }
-
-  const sharingAllowed = crew.isProShared !== false;
-  if (sharingAllowed) {
-    const hasMemberList = Array.isArray(crew.members) && crew.members.length > 0;
-    if (hasMemberList) {
-      for (const m of crew.members!) {
-        if (!m) continue;
-        if (options?.excludeSelfUid && m.uid && m.uid === options.excludeSelfUid) {
-          if (options.selfPersonalPlan) {
-            promote(options.selfPersonalPlan);
-          }
-          continue;
-        }
-        const memberPlan = getPlan(m, nowMs);
-        promote(memberPlan);
-      }
-    } else {
-      // Legacy summary-only crew docs that omit `members`: fall back to cached flags
-      if (crew.effectivePlan) {
-        promote(normalizePlanTier(crew.effectivePlan));
-      }
-      if (crew.hasPlusMember === true) {
-        promote('plus');
-      }
-      if (crew.hasProMember === true) {
-        promote('pro');
-      }
-    }
-  }
-
-  return best;
+  return 'free';
 }
 
 /**
- * Resolves the highest plan between a user's personal plan and their Nakama Crew's effective plan.
+ * Resolves the user's effective personal plan tier.
  */
 export function getEffectiveUserPlan(
   user: PlanLikeUser | null | undefined,
-  crew?: CrewLikeDoc | null,
+  _crew?: CrewLikeDoc | null,
   nowMs: number = Date.now()
 ): PlanTier {
   if (!user) return 'free';
-  if (isSuperAdminUser(user)) return 'plus';
-  const personal = getPlan(user, nowMs);
-  if (!crew) return personal;
-  const crewPlan = resolveEffectiveCrewPlan(crew, nowMs, {
-    excludeSelfUid: user.uid,
-    selfPersonalPlan: personal,
-  });
-  return planRank(crewPlan) > planRank(personal) ? crewPlan : personal;
+  if (isSuperAdminUser(user)) return 'max';
+  return getPlan(user, nowMs);
 }
 
 /**
  * Computes annual price from monthly price and discount percentage (default 25%).
- * Example: 199 * 12 * 0.75 = 1791; 399 * 12 * 0.75 = 3591.
  */
 export function computeAnnualPrice(monthlyPrice: number, discountPercent: number = 25): number {
   const safeMonthly = Math.max(0, Number(monthlyPrice) || 0);
@@ -502,10 +636,6 @@ export function computeAnnualPrice(monthlyPrice: number, discountPercent: number
   return Math.round(safeMonthly * 12 * (1 - safeDiscount / 100));
 }
 
-/**
- * Computes extra Plus days credited when an active Pro user upgrades to Plus:
- *   extraPlusDays = Math.floor(remainingProDays * proPrice / plusPrice)
- */
 export function computeProToPlusCreditDays(
   remainingProDays: number,
   proMonthlyPrice: number = DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly,
@@ -518,14 +648,15 @@ export function computeProToPlusCreditDays(
   return Math.floor((days * proP) / plusP);
 }
 
-/**
- * Returns daily AI Mentor credits allowance for a given plan tier, reading from PlansConfigDoc if provided.
- */
 export function getDailyAiCreditsForPlan(
   plan: PlanTier | string | null | undefined,
   config?: Partial<PlansConfigDoc> | null
 ): number {
   const tier = normalizePlanTier(plan);
+  if (tier === 'max') {
+    const val = Number(config?.max?.aiCreditsPerDay);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.max.aiCreditsPerDay;
+  }
   if (tier === 'plus') {
     const val = Number(config?.plus?.aiCreditsPerDay);
     return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay;
@@ -538,15 +669,13 @@ export function getDailyAiCreditsForPlan(
   return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.free.aiCreditsPerDay;
 }
 
-/**
- * Safely merges partial Firestore `config/plans` data with built-in DEFAULT_PLANS_CONFIG defaults.
- */
 export function normalizePlansConfig(raw?: Record<string, any> | null): PlansConfigDoc {
   if (!raw || typeof raw !== 'object') {
     return {
       free: { ...DEFAULT_PLANS_CONFIG.free },
       pro: { ...DEFAULT_PLANS_CONFIG.pro },
       plus: { ...DEFAULT_PLANS_CONFIG.plus },
+      max: { ...DEFAULT_PLANS_CONFIG.max },
       annualDiscountPercent: DEFAULT_PLANS_CONFIG.annualDiscountPercent,
       kobansPerPkr: DEFAULT_PLANS_CONFIG.kobansPerPkr,
       aishaAnimationsEnabled: true,
@@ -594,6 +723,19 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay
   );
 
+  const maxMonthlyPkr = posInt(
+    raw.max?.pricePkrMonthly ?? raw.max?.pricePkr ?? raw.maxPricePkrMonthly,
+    DEFAULT_PLANS_CONFIG.max.pricePkrMonthly
+  );
+  const maxMonthlyKobans = posInt(
+    raw.max?.priceKobansMonthly ?? raw.max?.priceKobans ?? raw.maxPriceKobansMonthly,
+    maxMonthlyPkr * kobansPerPkr
+  );
+  const maxAiCredits = posInt(
+    raw.max?.aiCreditsPerDay ?? raw.maxAiCreditsPerDay,
+    DEFAULT_PLANS_CONFIG.max.aiCreditsPerDay
+  );
+
   const freeAiCredits = posInt(
     raw.free?.aiCreditsPerDay ?? raw.freeAiCreditsPerDay,
     DEFAULT_PLANS_CONFIG.free.aiCreditsPerDay
@@ -603,9 +745,7 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     typeof raw.aishaAnimationsEnabled === 'boolean' ? raw.aishaAnimationsEnabled : true;
 
   return {
-    free: {
-      aiCreditsPerDay: freeAiCredits,
-    },
+    free: { aiCreditsPerDay: freeAiCredits },
     pro: {
       pricePkrMonthly: proMonthlyPkr,
       priceKobansMonthly: proMonthlyKobans,
@@ -615,6 +755,11 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
       pricePkrMonthly: plusMonthlyPkr,
       priceKobansMonthly: plusMonthlyKobans,
       aiCreditsPerDay: plusAiCredits,
+    },
+    max: {
+      pricePkrMonthly: maxMonthlyPkr,
+      priceKobansMonthly: maxMonthlyKobans,
+      aiCreditsPerDay: maxAiCredits,
     },
     annualDiscountPercent,
     kobansPerPkr,
@@ -632,14 +777,6 @@ export interface FormatPlanLabelOptions {
   nowMs?: number;
 }
 
-/**
- * Single shared canonical plan-label formatter used across Settings, Switch account,
- * Profile, Store, Plans & Billing, and Overview so the same account never shows
- * conflicting plan names in different places.
- *
- * Brand names ("Boardly Plus", "Boardly Pro") remain untranslated; "Free" and "Guest"
- * accept optional localized labels from `t('common.free')` / `t('common.guest')`.
- */
 export function formatPlanLabel(
   input: PlanLikeUser | PlanTier | string | null | undefined,
   options?: FormatPlanLabelOptions
@@ -665,38 +802,27 @@ export function formatPlanLabel(
     tier = getPlan(input, options?.nowMs ?? Date.now());
   }
 
+  if (tier === 'max') return 'Boardly Max';
   if (tier === 'plus') return 'Boardly Plus';
   if (tier === 'pro') return 'Boardly Pro';
   return options?.freeLabel ?? 'Free';
 }
 
-/**
- * Human-readable display label for a plan tier.
- */
 export function getPlanDisplayName(plan: PlanTier | string | null | undefined): string {
   return formatPlanLabel(plan);
 }
 
 // ============================================================================
 // SINGLE CANONICAL PLAN EXPIRY CALCULATOR (PKT / Asia/Karachi, UTC+05:00)
-// Used identically by checkout previews, Plans page, server activation endpoints,
-// Kobans purchases, coupon redemptions, and admin payment approvals.
 // ============================================================================
 
 export const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
 const PLAN_DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Returns the end-of-day epoch ms (23:59:59.999 PKT, UTC+05:00) for a PKT calendar date.
- * Month is 0-indexed (0 = Jan, 10 = Nov, 11 = Dec). Day overflow is normalized by Date.UTC.
- */
 export function pktEndOfDayMs(year: number, monthIndex: number, day: number): number {
   return Date.UTC(year, monthIndex, day, 23, 59, 59, 999) - PKT_OFFSET_MS;
 }
 
-/**
- * Extracts PKT (Asia/Karachi, UTC+05:00) calendar date components and a monotonic day index.
- */
 export function getPktDateParts(ms: number): {
   year: number;
   monthIndex: number;
@@ -711,21 +837,12 @@ export function getPktDateParts(ms: number): {
   return { year, monthIndex, day, dayIndex };
 }
 
-/**
- * Computes whole PKT calendar days remaining from nowMs until expiryMs.
- * - On 24 Nov 2026 PKT with expiry 24 Nov 2027 23:59:59.999 PKT -> returns 365.
- * - If expiry is later today in PKT (diffMs > 0, same PKT calendar day) -> returns 1.
- * - If expired (expiryMs <= nowMs) -> returns 0.
- */
 export function getPktCalendarDaysLeft(expiryMs: number, nowMs: number = Date.now()): number {
   if (!Number.isFinite(expiryMs) || expiryMs <= nowMs) return 0;
   const diffDays = getPktDateParts(expiryMs).dayIndex - getPktDateParts(nowMs).dayIndex;
   return Math.max(1, diffDays);
 }
 
-/**
- * Formats an epoch timestamp as a clean PKT calendar date label, e.g. "24 Nov 2027".
- */
 export function formatPktDateLabel(msOrDate: number | Date): string {
   const date = typeof msOrDate === 'number' ? new Date(msOrDate) : msOrDate;
   if (Number.isNaN(date.getTime())) return 'N/A';
@@ -738,15 +855,10 @@ export function formatPktDateLabel(msOrDate: number | Date): string {
 }
 
 export interface CalculatePlanExpiryInput {
-  /** User's current active personal plan tier ('free' | 'pro' | 'plus'). */
   currentTier: PlanTier;
-  /** Target plan tier being activated ('pro' | 'plus'). */
-  targetTier: 'pro' | 'plus';
-  /** Current expiry timestamp (ISO, ms, Date, or Firestore Timestamp) for the user's current plan. */
+  targetTier: PaidPlanTier;
   currentExpiryRaw?: unknown;
-  /** Purchased days: strictly 30 (monthly) or 365 (annual). */
   purchasedDays: number;
-  /** Reference current time in epoch ms (defaults to Date.now()). */
   nowMs?: number;
 }
 
@@ -771,19 +883,6 @@ export interface CalculatePlanExpiryResult {
   daysRemainingAfter: number;
 }
 
-/**
- * THE ONE canonical plan expiry calculation function (PKT, Asia/Karachi).
- *
- * Rules:
- * 1. One activation adds exactly `purchasedDays` (30 monthly, 365 annual), ONCE.
- * 2. Same-tier active pass extension (e.g., active Plus -> Plus):
- *      base = max(now, currentExpiry) in PKT, then add `purchasedDays` to end of that PKT day.
- * 3. Fresh activation or cross-tier upgrade (e.g., Free -> Plus or active Pro -> Plus):
- *      base = now in PKT, then add `purchasedDays` to end of that PKT day.
- *      Leftover days from another plan are NOT stacked or converted (`extraCreditDays = 0`).
- *      When upgrading from active Pro -> Plus, `replacesActivePro: true` and `replacedProDaysRemaining`
- *      are returned so the UI clearly tells the user before they confirm.
- */
 export function calculatePlanExpiryPkt(
   input: CalculatePlanExpiryInput
 ): CalculatePlanExpiryResult {
@@ -795,7 +894,7 @@ export function calculatePlanExpiryPkt(
 
   const isSameTierExtension = hasActiveCurrent && input.currentTier === input.targetTier;
   const replacesActivePro =
-    hasActiveCurrent && input.currentTier === 'pro' && input.targetTier === 'plus';
+    hasActiveCurrent && planRank(input.targetTier) > planRank(input.currentTier) && input.currentTier !== 'free';
   const replacedProDaysRemaining =
     replacesActivePro && parsedCurrent !== null
       ? getPktCalendarDaysLeft(parsedCurrent, nowMs)
@@ -833,4 +932,3 @@ export function calculatePlanExpiryPkt(
     daysRemainingAfter,
   };
 }
-

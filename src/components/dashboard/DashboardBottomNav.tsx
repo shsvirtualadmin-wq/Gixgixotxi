@@ -13,7 +13,6 @@ import {
   LayoutDashboard,
   Flame,
   MessageCircle,
-  Users,
   Menu,
   Compass,
   Sparkles,
@@ -66,8 +65,6 @@ function getBottomNavIcon(id: InteractiveTabId): React.ReactNode {
       return <Sparkles size={22} strokeWidth={1.8} />;
     case 'streaks':
       return <Flame size={22} strokeWidth={1.8} />;
-    case 'crew':
-      return <Users size={22} strokeWidth={1.8} />;
   }
 }
 
@@ -387,7 +384,6 @@ function DashboardBottomNavComponent() {
     messages: null,
     ai: null,
     streaks: null,
-    crew: null,
   });
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 

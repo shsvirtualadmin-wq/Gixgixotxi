@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { collection, doc, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile, forceRefreshUserProfile } from './useUserProfile';
@@ -13,32 +13,33 @@ import {
 } from '@/config/plans';
 import {
   getPlan,
-  isCaptainUser,
+  isExaminerUser,
   normalizePlanTier,
   planRank,
-  resolveEffectiveCrewPlan,
   type PlanTier,
   type PlansConfigDoc,
 } from '@/lib/planTier';
 
 export interface EffectivePlanResult {
-  /** True for Pro, Plus, Crew Pro/Plus, and Superadmin (equivalent to hasAtLeast('pro')) */
+  /** True for Pro, Plus, Max, and Admin/SuperAdmin (equivalent to hasAtLeast('pro')) */
   isPro: boolean;
-  /** True strictly for Plus, Crew Plus, and Superadmin (equivalent to plusAndAbove) */
+  /** True for Plus, Max, and Admin/SuperAdmin (equivalent to hasAtLeast('plus')) */
   isPlus: boolean;
-  /** True for any paid plan (Pro or Plus, personal or crew, or Superadmin) */
+  /** True for Max and Admin/SuperAdmin (equivalent to hasAtLeast('max')) */
+  isMax: boolean;
+  /** True for any paid plan (Pro, Plus, Max, or Admin/SuperAdmin) */
   isPaid: boolean;
+  /** Legacy compatibility boolean for paid-tier unlock gates (never displayed as "Unlimited" in UI) */
   isUnlimited: boolean;
   isSuperAdmin: boolean;
-  source: 'superadmin' | 'personal' | 'crew' | 'none';
+  source: 'superadmin' | 'personal' | 'none';
   plan: PlanTier;
   planTier: PlanTier;
-  /** Canonical human-readable plan label aligned with Settings/Plans ('Plus Unlimited' | 'Boardly Pro' | 'Free') */
+  /** Canonical human-readable plan label ('Boardly Max' | 'Boardly Plus' | 'Boardly Pro' | 'Free') */
   planLabel: string;
   crewPlanTier: PlanTier;
   crewName?: string;
   loading: boolean;
-  /** True only once the user's live profile record has loaded — never true from stale local cache alone. */
   planLoaded: boolean;
   status: 'loading' | 'ready' | 'error';
   error?: string | null;
@@ -49,7 +50,6 @@ export interface EffectivePlanResult {
   plusAndAbove: boolean;
 }
 
-// ── Superadmin Identity Checker (Strictly from verified Firebase Auth custom claims) ──
 export const SUPER_ADMIN_EMAILS: string[] = [];
 export const SUPER_ADMIN_UID = '';
 export const SUPER_ADMIN_UIDS: string[] = [];
@@ -63,7 +63,6 @@ export function isSuperAdminEmailOrRole(
   return isSuperAdminClaim === true;
 }
 
-// ── In-Memory Plan Cache & Source Disagreement Logger ──────────────────────
 const planMemoryCache = new Map<string, EffectivePlanResult>();
 const loggedPlanDisagreements = new Set<string>();
 
@@ -76,10 +75,6 @@ export function clearPlanCache(uid?: string) {
   }
 }
 
-/**
- * Logs a single deduplicated console warning whenever a secondary source disagrees
- * with the user's live profile subscription plan.
- */
 export function warnIfPlanSourcesDisagree(params: {
   uid?: string | null;
   livePlan: PlanTier;
@@ -98,7 +93,6 @@ export function warnIfPlanSourcesDisagree(params: {
   );
 }
 
-// ── Pure Plan Resolver (used by hook and by /admin/health & unit tests) ──
 export interface PlanResolverInput {
   email?: string | null;
   role?: string | null;
@@ -108,54 +102,38 @@ export interface PlanResolverInput {
   planTier?: string | null;
   isPro?: boolean | null;
   isPlus?: boolean | null;
+  isMax?: boolean | null;
   isPremium?: boolean | null;
   proPlanId?: string | null;
   plusPlanId?: string | null;
+  maxPlanId?: string | null;
   planStartedAt?: unknown;
   updatedAt?: unknown;
   proUntil?: unknown;
   plusUntil?: unknown;
+  maxUntil?: unknown;
   planExpiresAt?: unknown;
   premiumExpiresAt?: unknown;
   pendingRequests?: Array<Record<string, any>> | null;
   plansConfig?: Partial<PlansConfigDoc> | null;
   nowMs?: number;
-  crew?: {
-    tier?: 'free' | 'paid' | string;
-    paid_until?: string | null;
-    hasProMember?: boolean;
-    hasPlusMember?: boolean;
-    effectivePlan?: string | null;
-    isProShared?: boolean;
-    name?: string;
-    members?: Array<{
-      uid?: string;
-      isPro?: boolean;
-      isPlus?: boolean;
-      isPremium?: boolean;
-      plan?: string;
-      planTier?: string;
-      plusUntil?: unknown;
-      planExpiresAt?: unknown;
-      premiumExpiresAt?: unknown;
-    }>;
-  } | null;
+  crew?: any;
   inCrew?: boolean;
   isSuperAdminClaim?: boolean;
+  isExaminer?: boolean | null;
   isCaptain?: boolean | null;
   captainStatus?: string | null;
 }
 
-export function isCrewPaidActive(paidUntil?: string | null, nowMs: number = Date.now()): boolean {
-  if (!paidUntil) return false;
-  const d = new Date(paidUntil);
-  return !isNaN(d.getTime()) && d.getTime() > nowMs;
+export function isCrewPaidActive(_paidUntil?: string | null, _nowMs: number = Date.now()): boolean {
+  return false;
 }
 
 const noopRefresh = async () => {};
 
 export function formatEffectivePlanLabel(tier: PlanTier, isSuperAdmin: boolean): string {
-  if (isSuperAdmin || tier === 'plus') return 'Plus Unlimited';
+  if (isSuperAdmin || tier === 'max') return 'Boardly Max';
+  if (tier === 'plus') return 'Boardly Plus';
   if (tier === 'pro') return 'Boardly Pro';
   return 'Free';
 }
@@ -164,15 +142,15 @@ function makeResult(
   tier: PlanTier,
   source: EffectivePlanResult['source'],
   isSuperAdmin: boolean,
-  crewPlanTier: PlanTier,
-  crewName: string | undefined,
   planStatus: UnifiedPlanStatusResult
 ): EffectivePlanResult {
   const isPaidVal = planRank(tier) >= 1;
   const isPlusVal = planRank(tier) >= 2;
+  const isMaxVal = planRank(tier) >= 3;
   return {
     isPro: isPaidVal,
     isPlus: isPlusVal,
+    isMax: isMaxVal,
     isPaid: isPaidVal,
     isUnlimited: isPaidVal,
     isSuperAdmin,
@@ -180,8 +158,8 @@ function makeResult(
     plan: tier,
     planTier: tier,
     planLabel: formatEffectivePlanLabel(tier, isSuperAdmin),
-    crewPlanTier,
-    crewName,
+    crewPlanTier: 'free',
+    crewName: undefined,
     loading: false,
     planLoaded: true,
     status: 'ready',
@@ -203,21 +181,22 @@ export function resolveEffectivePlan(input: PlanResolverInput): EffectivePlanRes
     input.isSuperAdminClaim
   );
 
-  const isCaptainAccount =
+  const isExaminerAccount =
     !input.isGuest &&
-    isCaptainUser({
+    isExaminerUser({
       role: input.role,
+      isExaminer: input.isExaminer,
       isCaptain: input.isCaptain,
       captainStatus: input.captainStatus,
     });
 
-  // Personal plan tier (without superadmin override, preserving Nakama Captain Pro perks)
   const personalPlan: PlanTier = getPlan(
     {
       uid: input.uid,
       email: input.email,
-      role: isCaptainAccount ? 'captain' : 'student',
-      isCaptain: isCaptainAccount,
+      role: isExaminerAccount ? 'captain' : 'student',
+      isExaminer: isExaminerAccount,
+      isCaptain: isExaminerAccount,
       captainStatus: input.captainStatus,
       isGuest: input.isGuest,
       isSuperAdmin: false,
@@ -226,94 +205,60 @@ export function resolveEffectivePlan(input: PlanResolverInput): EffectivePlanRes
       planTier: input.planTier,
       isPro: input.isPro,
       isPlus: input.isPlus,
+      isMax: input.isMax,
       isPremium: input.isPremium,
       proPlanId: input.proPlanId,
       plusPlanId: input.plusPlanId,
+      maxPlanId: input.maxPlanId,
       proUntil: input.proUntil,
       plusUntil: input.plusUntil,
+      maxUntil: input.maxUntil,
       planExpiresAt: input.planExpiresAt,
       premiumExpiresAt: input.premiumExpiresAt,
     },
     nowMs
   );
 
-  // Check Crew effective highest plan (Free < Pro < Plus)
-  let crewPlanTier: PlanTier = 'free';
-  let crewName: string | undefined;
-  if (input.inCrew && input.crew) {
-    crewPlanTier = resolveEffectiveCrewPlan(input.crew, nowMs, {
-      excludeSelfUid: input.uid,
-      selfPersonalPlan: personalPlan,
-    });
-    if (planRank(crewPlanTier) >= 1) {
-      crewName = input.crew.name || 'Study Crew';
-    }
-  }
-
   const unifiedStatus = resolveUnifiedPlanStatus({
     uid: input.uid,
     email: input.email,
-    role: isCaptainAccount ? 'captain' : input.role,
-    isCaptain: isCaptainAccount,
+    role: isExaminerAccount ? 'captain' : input.role,
+    isExaminer: isExaminerAccount,
+    isCaptain: isExaminerAccount,
     captainStatus: input.captainStatus,
     isGuest: input.isGuest,
     plan: input.plan,
     planTier: input.planTier,
     isPro: input.isPro,
     isPlus: input.isPlus,
+    isMax: input.isMax,
     isPremium: input.isPremium,
     proPlanId: input.proPlanId,
     plusPlanId: input.plusPlanId,
+    maxPlanId: input.maxPlanId,
     planStartedAt: input.planStartedAt,
     updatedAt: input.updatedAt,
     proUntil: input.proUntil,
     plusUntil: input.plusUntil,
+    maxUntil: input.maxUntil,
     planExpiresAt: input.planExpiresAt,
     premiumExpiresAt: input.premiumExpiresAt,
     pendingRequests: input.pendingRequests,
-    isCrewPro: planRank(crewPlanTier) >= 1,
-    isCrewPlus: crewPlanTier === 'plus',
-    crewPlanTier,
-    crewName: crewName || null,
     isSuperAdmin: isSuper,
     plansConfig: input.plansConfig,
     nowMs,
   });
 
-  // 1. Superadmin ALWAYS has Plus / highest access everywhere
   if (isSuper) {
-    return makeResult('plus', 'superadmin', true, crewPlanTier, crewName, unifiedStatus);
+    return makeResult('max', 'superadmin', true, unifiedStatus);
   }
 
-  // 2. Compare personal plan vs crew plan -> highest wins
-  if (planRank(personalPlan) >= planRank(crewPlanTier) && planRank(personalPlan) >= 1) {
-    return makeResult(personalPlan, 'personal', false, crewPlanTier, crewName, unifiedStatus);
+  if (planRank(personalPlan) >= 1) {
+    return makeResult(personalPlan, 'personal', false, unifiedStatus);
   }
 
-  if (planRank(crewPlanTier) >= 1) {
-    return makeResult(
-      crewPlanTier,
-      'crew',
-      false,
-      crewPlanTier,
-      crewName || 'Study Crew',
-      unifiedStatus
-    );
-  }
-
-  // 3. Free starter (or expired Pro/Plus)
-  return makeResult('free', 'none', false, 'free', undefined, unifiedStatus);
+  return makeResult('free', 'none', false, unifiedStatus);
 }
-
-interface SharedCrewEntry {
-  data: PlanResolverInput['crew'];
-  loading: boolean;
-  error: string | null;
-  subscribers: Set<() => void>;
-  unsub: (() => void) | null;
-}
-
-const crewSubscriptionRegistry = new Map<string, SharedCrewEntry>();
 
 interface SharedPaymentRequestsEntry {
   requests: Array<Record<string, any>>;
@@ -349,18 +294,6 @@ export function teardownEffectivePlanListeners(): void {
     }
   }
   paymentRequestsRegistry.clear();
-
-  for (const [, entry] of crewSubscriptionRegistry) {
-    if (entry.unsub) {
-      try {
-        entry.unsub();
-      } catch {
-        // Ignore
-      }
-      entry.unsub = null;
-    }
-  }
-  crewSubscriptionRegistry.clear();
 }
 
 export async function forceRefreshPaymentRequests(uid?: string | null): Promise<void> {
@@ -379,7 +312,6 @@ export async function forceRefreshPaymentRequests(uid?: string | null): Promise<
     // Ignore transient Firestore error
   }
 
-  // Also query server-authoritative /api/pro/status if authenticated
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return;
@@ -399,17 +331,15 @@ export async function forceRefreshPaymentRequests(uid?: string | null): Promise<
   }
 }
 
-/**
- * Single source of truth hook for user's effective plan (Free < Pro < Plus) and purchase lock state.
- */
 export function useEffectivePlan(): EffectivePlanResult {
   const {
     user: authUser,
     profile: authProfile,
     authStatus,
     isGuest,
+    isAdmin: authIsAdmin,
     isSuperAdmin: authIsSuperAdmin,
-    isCaptain: authIsCaptain,
+    isExaminer: authIsExaminer,
   } = useAuth();
   const { profile, loading: profileLoading, hasLiveSnapshot, error: profileError } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
@@ -418,27 +348,12 @@ export function useEffectivePlan(): EffectivePlanResult {
   const currentUid = authUser?.uid || auth.currentUser?.uid || profile?.uid;
   const currentRole = profile?.role;
 
-  const isSuper = Boolean(authIsSuperAdmin);
-  const crewId = profile?.crewId;
-  const inCrew = Boolean(profile?.isCrewMember || crewId);
+  const isAdminOrSuper = Boolean(authIsSuperAdmin || authIsAdmin);
   const prevLivePlanRef = useRef<{ uid: string; plan: PlanTier } | null>(null);
-
-  const [crewState, setCrewState] = useState<{
-    data: PlanResolverInput['crew'];
-    loading: boolean;
-    error: string | null;
-  }>(() => {
-    if (isSuper || !crewId) return { data: null, loading: false, error: null };
-    const existing = crewSubscriptionRegistry.get(crewId);
-    return existing
-      ? { data: existing.data, loading: existing.loading, error: existing.error }
-      : { data: null, loading: true, error: null };
-  });
 
   const [, setPaymentTick] = useState(0);
   const [, setExpiryTick] = useState(0);
 
-  // Real-time shared subscription to user's paymentRequests
   useEffect(() => {
     if (!currentUid || isGuest || currentUid.startsWith('guest_')) {
       return;
@@ -496,81 +411,6 @@ export function useEffectivePlan(): EffectivePlanResult {
     };
   }, [currentUid, isGuest]);
 
-  // Single shared listener to crew doc if user is in a crew and not Superadmin
-  useEffect(() => {
-    if (isSuper || !crewId) {
-      setCrewState({ data: null, loading: false, error: null });
-      return;
-    }
-
-    const onUpdate = () => {
-      const entry = crewSubscriptionRegistry.get(crewId);
-      if (entry) {
-        setCrewState({ data: entry.data, loading: entry.loading, error: entry.error });
-      }
-    };
-
-    let entry = crewSubscriptionRegistry.get(crewId);
-    if (!entry) {
-      entry = {
-        data: null,
-        loading: true,
-        error: null,
-        subscribers: new Set(),
-        unsub: null,
-      };
-      crewSubscriptionRegistry.set(crewId, entry);
-
-      const crewRef = doc(db, 'crews', crewId);
-      const unsubCrew = onSnapshot(
-        crewRef,
-        (snap) => {
-          const cur = crewSubscriptionRegistry.get(crewId);
-          if (!cur) return;
-          cur.data = snap.exists() ? (snap.data() as PlanResolverInput['crew']) : null;
-          cur.loading = false;
-          cur.error = null;
-          for (const cb of cur.subscribers) {
-            try {
-              cb();
-            } catch (notifyErr) {
-              console.warn('[useEffectivePlan] subscriber notify error:', notifyErr);
-            }
-          }
-        },
-        (err) => {
-          console.warn('[useEffectivePlan] Error reading crew plan:', err);
-          const cur = crewSubscriptionRegistry.get(crewId);
-          if (!cur) return;
-          cur.error = err.message;
-          cur.loading = false;
-          for (const cb of cur.subscribers) {
-            try {
-              cb();
-            } catch (notifyErr) {
-              console.warn('[useEffectivePlan] subscriber notify error:', notifyErr);
-            }
-          }
-        }
-      );
-      entry.unsub = unsubCrew;
-    }
-
-    entry.subscribers.add(onUpdate);
-    setCrewState({ data: entry.data, loading: entry.loading, error: entry.error });
-
-    return () => {
-      const cur = crewSubscriptionRegistry.get(crewId);
-      if (!cur) return;
-      cur.subscribers.delete(onUpdate);
-      if (cur.subscribers.size === 0 && cur.unsub) {
-        cur.unsub();
-        cur.unsub = null;
-        crewSubscriptionRegistry.delete(crewId);
-      }
-    };
-  }, [isSuper, crewId]);
-
   const refreshPlanStatus = useCallback(async () => {
     if (!currentUid || isGuest || currentUid.startsWith('guest_')) return;
     clearPlanCache(currentUid);
@@ -584,31 +424,13 @@ export function useEffectivePlan(): EffectivePlanResult {
   const paymentEntry = currentUid ? paymentRequestsRegistry.get(currentUid) : undefined;
   const nowMs = Date.now() + (paymentEntry?.serverTimeOffsetMs || 0);
 
-  const { data: crewData, loading: crewLoading, error: crewError } = crewState;
-
-  // Automatic timer to transition plan status the exact moment an active personal or crew plan expires
   const rawProfile = profile as Record<string, any> | null;
-  const crewExpCandidates: Array<number | null> = [];
-  if (crewData) {
-    crewExpCandidates.push(parseExpiryMillis(crewData.paid_until));
-    if (Array.isArray(crewData.members)) {
-      for (const m of crewData.members) {
-        if (!m) continue;
-        crewExpCandidates.push(
-          parseExpiryMillis(m.plusUntil),
-          parseExpiryMillis((m as Record<string, unknown>).proUntil),
-          parseExpiryMillis(m.planExpiresAt),
-          parseExpiryMillis(m.premiumExpiresAt)
-        );
-      }
-    }
-  }
   const expCandidates = [
+    parseExpiryMillis(rawProfile?.maxUntil),
     parseExpiryMillis(rawProfile?.plusUntil),
     parseExpiryMillis(rawProfile?.planExpiresAt),
     parseExpiryMillis(rawProfile?.premiumExpiresAt),
     parseExpiryMillis(rawProfile?.proUntil),
-    ...crewExpCandidates,
   ].filter((v): v is number => v !== null && v > nowMs);
   const nextExpiryMs = expCandidates.length > 0 ? Math.min(...expCandidates) : null;
 
@@ -632,22 +454,24 @@ export function useEffectivePlan(): EffectivePlanResult {
     planTier: rawProfile?.planTier,
     isPro: rawProfile?.isPro,
     isPlus: rawProfile?.isPlus,
+    isMax: rawProfile?.isMax,
     isPremium: profile?.isPremium,
     proPlanId: rawProfile?.proPlanId,
     plusPlanId: rawProfile?.plusPlanId,
+    maxPlanId: rawProfile?.maxPlanId,
     planStartedAt: rawProfile?.planStartedAt,
     updatedAt: profile?.updatedAt,
     proUntil: rawProfile?.proUntil,
     plusUntil: rawProfile?.plusUntil,
+    maxUntil: rawProfile?.maxUntil,
     planExpiresAt: profile?.planExpiresAt,
     premiumExpiresAt: profile?.premiumExpiresAt,
     pendingRequests: paymentEntry?.requests || [],
     plansConfig,
-    crew: crewData,
-    inCrew,
     nowMs,
-    isSuperAdminClaim: isSuper,
-    isCaptain: Boolean(authIsCaptain),
+    isSuperAdminClaim: isAdminOrSuper,
+    isExaminer: Boolean(authIsExaminer),
+    isCaptain: Boolean(authIsExaminer),
     captainStatus: rawProfile?.captainStatus ?? null,
   });
 
@@ -661,18 +485,13 @@ export function useEffectivePlan(): EffectivePlanResult {
     currentUid && !isGuest && !currentUid.startsWith('guest_')
   );
 
-  // Live plan is ready ONLY once auth has settled AND the live Firestore profile record has arrived
-  // (or immediately for guests / signed-out visitors).
   const isWaitingForLiveProfile =
     authStatus === 'loading' ||
-    (isSignedInRealUser && (!hasLiveSnapshot || profileLoading)) ||
-    (isSignedInRealUser && !isSuper && inCrew && crewLoading && !crewData);
+    (isSignedInRealUser && (!hasLiveSnapshot || profileLoading));
 
-  // Detect real-time plan changes & source disagreements once live profile has loaded
   useEffect(() => {
     if (!currentUid || isWaitingForLiveProfile) return;
 
-    // 1. Warn if secondary cached/auth sources disagree with the live profile record
     if (isSignedInRealUser) {
       if (authProfile?.uid === currentUid && authProfile?.plan) {
         warnIfPlanSourcesDisagree({
@@ -693,7 +512,6 @@ export function useEffectivePlan(): EffectivePlanResult {
       }
     }
 
-    // 2. If the user's live plan changed in real time, invalidate stale caches immediately
     const prev = prevLivePlanRef.current;
     if (prev && prev.uid === currentUid && prev.plan !== resolved.plan) {
       clearPlanCache(currentUid);
@@ -708,6 +526,7 @@ export function useEffectivePlan(): EffectivePlanResult {
       ...withRefresh,
       isPro: false,
       isPlus: false,
+      isMax: false,
       isPaid: false,
       isUnlimited: false,
       isSuperAdmin: false,
@@ -725,18 +544,18 @@ export function useEffectivePlan(): EffectivePlanResult {
     };
   }
 
-  if (isSuper) {
+  if (isAdminOrSuper) {
     if (currentUid) planMemoryCache.set(currentUid, withRefresh);
     return withRefresh;
   }
 
-  if (profileError || crewError) {
+  if (profileError) {
     return {
       ...withRefresh,
       loading: false,
       planLoaded: true,
       status: 'error',
-      error: profileError?.message || crewError || 'Failed to resolve plan',
+      error: profileError?.message || 'Failed to resolve plan',
     };
   }
 

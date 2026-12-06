@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { collection, query, orderBy, limit, getDocs, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
-import { useWallet } from '@/hooks/useWallet';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { AvatarFrame, AvatarPicture, Nameplate } from '@/components/koban/CosmeticRenderers';
-import { Award, Users, Compass, ArrowRight, AlertCircle, RefreshCw } from 'lucide-react';
+import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
+import { UserBadges } from '@/components/ui/UserBadges';
+import { Award, Compass, ArrowRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { AdSlot } from '@/components/AdSlot';
 
@@ -21,40 +21,22 @@ interface LeaderboardItem {
   city?: string;
   score: number;
   streak?: number;
-  avatarKey?: string;
-  avatarVariant?: string;
-  equipped?: {
-    effect?: string | null;
-    frame?: string | null;
-    nameplate?: string | null;
-    avatar?: string | null;
-  };
-}
-
-interface CircleMember {
-  uid: string;
-  name: string;
-  dailyMcqs: number;
-  streak: number;
+  photoURL?: string | null;
+  role?: string;
+  planTier?: string;
+  plusBadge?: number | null;
+  proBadge?: string | null;
 }
 
 export function ArenaDashboardPage() {
   const { user, profile } = useAuth();
-  const { equipped: myEquipped } = useWallet();
   const { openProfile } = useProfileModal();
-  const [activeTab, setActiveTab] = useState<'leaderboard' | 'grandline' | 'circle'>('leaderboard');
+  const [activeTab, setActiveTab] = useState<'leaderboard' | 'grandline'>('leaderboard');
 
-  // Leaderboard State
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [leaderboardRetryKey, setLeaderboardRetryKey] = useState(0);
-
-  // Circle State
-  const [circleCode, setCircleCode] = useState('FAST26');
-  const [circleInput, setCircleInput] = useState('');
-  const [circleMembers, setCircleMembers] = useState<CircleMember[]>([]);
-  const [circleCreated, setCircleCreated] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -63,12 +45,16 @@ export function ArenaDashboardPage() {
       setLeaderboardError(null);
       try {
         let primaryErr: any = null;
-        let snap = await getDocs(query(collection(db, 'publicProfiles'), orderBy('publicStats.score', 'desc'), limit(15))).catch((e) => {
+        let snap = await getDocs(
+          query(collection(db, 'publicProfiles'), orderBy('publicStats.score', 'desc'), limit(15))
+        ).catch((e) => {
           primaryErr = e;
           return null;
         });
         if (!snap || snap.empty) {
-          const secondarySnap = await getDocs(query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(15))).catch((e) => {
+          const secondarySnap = await getDocs(
+            query(collection(db, 'leaderboard'), orderBy('score', 'desc'), limit(15))
+          ).catch((e) => {
             if (!primaryErr) primaryErr = e;
             return null;
           });
@@ -95,11 +81,23 @@ export function ArenaDashboardPage() {
               displayName: data.displayName || data.name || 'Anonymous Student',
               university: data.targetUniversity || 'Top Tier University',
               city: data.city || 'Pakistan',
-              score: typeof data.publicStats?.score === 'number' ? data.publicStats.score : (typeof data.score === 'number' ? data.score : 0),
-              streak: typeof data.publicStats?.streak === 'number' ? data.publicStats.streak : (typeof data.streak === 'number' ? data.streak : 0),
-              avatarKey: data.avatarKey,
-              avatarVariant: data.avatarVariant,
-              equipped: data.equipped,
+              score:
+                typeof data.publicStats?.score === 'number'
+                  ? data.publicStats.score
+                  : typeof data.score === 'number'
+                  ? data.score
+                  : 0,
+              streak:
+                typeof data.publicStats?.streak === 'number'
+                  ? data.publicStats.streak
+                  : typeof data.streak === 'number'
+                  ? data.streak
+                  : 0,
+              photoURL: data.avatarUrl || data.photoURL || null,
+              role: data.role,
+              planTier: data.planTier || data.plan,
+              plusBadge: typeof data.plusBadge === 'number' ? data.plusBadge : null,
+              proBadge: typeof data.proBadge === 'string' ? data.proBadge : null,
             };
           });
           setLeaderboard(items);
@@ -122,46 +120,10 @@ export function ArenaDashboardPage() {
     };
   }, [user, profile, leaderboardRetryKey]);
 
-  const handleCreateCircle = async () => {
-    if (!user) return;
-    const newCode = Math.random().toString(36).substring(2, 8).toUpperCase();
-    setCircleCode(newCode);
-    setCircleCreated(true);
-    try {
-      const { createCrewD1 } = await import('@/services/crewService');
-      await createCrewD1({
-        name: `${user.displayName || 'Captain'}'s Circle`,
-        code: newCode,
-        captainName: user.displayName || 'Lead',
-        captainEmail: user.email || '',
-      });
-    } catch (e) {
-      console.warn('Circle create:', e);
-    }
-  };
-
-  const handleJoinCircle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!circleInput.trim()) return;
-    const cleanCode = circleInput.trim().toUpperCase();
-    setCircleCode(cleanCode);
-    try {
-      const { joinCrewD1 } = await import('@/services/crewService');
-      await joinCrewD1(cleanCode);
-    } catch (err) {
-      console.warn('Circle join:', err);
-    }
-    setCircleMembers(prev => [
-      ...prev,
-      { uid: 'u_new', name: 'Study Buddy', dailyMcqs: 12, streak: 2 },
-    ]);
-    setCircleInput('');
-  };
-
   return (
     <div data-student-page="arena" className="w-full flex flex-col gap-6">
-      {/* ── Segmented Control: "Leaderboard | Grand Line | My circle" ─────────────── */}
-      <div className="w-full max-w-[420px] mx-auto h-11 p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-3 gap-1 items-center">
+      {/* ── Segmented Control: "Leaderboard | Grand Line" ─────────────── */}
+      <div className="w-full max-w-[320px] mx-auto h-11 p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-2 gap-1 items-center">
         <button
           onClick={() => setActiveTab('leaderboard')}
           className={`h-full rounded-full text-xs sm:text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer ${
@@ -183,17 +145,6 @@ export function ArenaDashboardPage() {
           style={{ fontFamily: 'var(--font-heading)' }}
         >
           Grand Line
-        </button>
-        <button
-          onClick={() => setActiveTab('circle')}
-          className={`h-full rounded-full text-xs sm:text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer ${
-            activeTab === 'circle'
-              ? 'bg-[var(--text)] text-[var(--bg)]'
-              : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-          }`}
-          style={{ fontFamily: 'var(--font-heading)' }}
-        >
-          My circle
         </button>
       </div>
 
@@ -256,40 +207,38 @@ export function ArenaDashboardPage() {
                     title={isCurrentUser ? 'View your profile' : `View ${item.displayName}'s profile`}
                   >
                     <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                      {/* Rank in Doto font */}
                       <span className="font-doto font-bold text-base sm:text-lg text-[var(--text-muted)] w-7 shrink-0 text-left">
                         {rankNum}
                       </span>
 
-                      {/* Avatar Picture inside Avatar Frame */}
                       <div className="shrink-0">
-                        <AvatarFrame itemId={(isCurrentUser ? myEquipped?.frame : item.equipped?.frame) || 'none'} size={44}>
-                          <AvatarPicture
-                            uid={item.uid}
-                            seed={item.uid}
-                            avatarId={isCurrentUser ? myEquipped?.avatar : item.equipped?.avatar}
-                            size={34}
-                          />
-                        </AvatarFrame>
+                        <BoardlyAvatar
+                          uid={item.uid}
+                          name={item.displayName}
+                          photoURL={item.photoURL || null}
+                          size={40}
+                        />
                       </div>
 
                       <div className="truncate min-w-0">
-                        <div className="flex items-center gap-2">
-                          {(isCurrentUser ? myEquipped?.nameplate : item.equipped?.nameplate) ? (
-                            <Nameplate
-                              itemId={(isCurrentUser ? myEquipped?.nameplate : item.equipped?.nameplate)!}
-                              name={item.displayName}
-                              shortId={item.uid.slice(0, 5)}
-                              forceStatic={true}
-                            />
-                          ) : (
-                            <span
-                              className="text-xs sm:text-sm font-bold text-[var(--text)] truncate"
-                              style={{ fontFamily: 'var(--font-heading)' }}
-                            >
-                              {item.displayName}
-                            </span>
-                          )}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="text-xs sm:text-sm font-bold text-[var(--text)] truncate"
+                            style={{ fontFamily: 'var(--font-heading)' }}
+                          >
+                            {item.displayName}
+                          </span>
+                          <UserBadges
+                            user={{
+                              role: item.role,
+                              planTier: item.planTier,
+                              isAdmin: item.role === 'admin' || item.role === 'superadmin',
+                              isExaminer: item.role === 'examiner' || item.role === 'captain',
+                            }}
+                            plusBadgeId={item.plusBadge}
+                            proBadgeDesign={item.proBadge}
+                            size={14}
+                          />
                           {isCurrentUser && (
                             <span className="badge-pill-red text-[10px] px-2 py-0.5 shrink-0">
                               You
@@ -302,7 +251,6 @@ export function ArenaDashboardPage() {
                       </div>
                     </div>
 
-                    {/* Score in Doto font */}
                     <div className="text-right shrink-0">
                       <div className="font-doto font-bold text-sm sm:text-base text-[var(--text)]">
                         {item.score} pts
@@ -332,11 +280,11 @@ export function ArenaDashboardPage() {
                 className="text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight leading-tight"
                 style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
               >
-                Grand Line: Public Tests by Nakama Captains
+                Grand Line: Public Tests by Boardly Examiners
               </h2>
 
               <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
-                Take tests created by Nakama Captains from across Pakistan. Enter your name and Gmail, take the test, and see where you rank.
+                Take tests created by verified Boardly Examiners from across Pakistan. Enter your name and Gmail, take the test, and see where you rank.
               </p>
 
               <div className="pt-2">
@@ -356,114 +304,13 @@ export function ArenaDashboardPage() {
                   Available Any Time
                 </h3>
                 <p className="text-xs text-[var(--muted)] mt-1">
-                  Tests published by verified Nakama Captains from leading universities across Pakistan.
+                  Tests published by verified Boardly Examiners from leading universities across Pakistan.
                 </p>
               </div>
               <Link to="/grand-line" className="btn-outline w-full text-center text-xs">
                 Explore Available Tests
               </Link>
             </div>
-          </div>
-        </Card>
-      )}
-
-      {/* ── TAB 3: MY CIRCLE ───────────────────────────────────────────────── */}
-      {activeTab === 'circle' && (
-        <Card className="p-6 sm:p-8">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[var(--border)]">
-            <div className="min-w-0 flex-1">
-              <span className="badge-pill mb-1">Squad Command</span>
-              <h2
-                className="text-xl sm:text-2xl font-bold text-[var(--text)] tracking-tight"
-                style={{ fontFamily: 'var(--font-heading)' }}
-              >
-                Study Circle · Code: <span className="font-doto text-[var(--accent)]">{circleCode}</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1">
-                Collaborative micro-squads. Compete with your friends on daily drill goals.
-              </p>
-            </div>
-
-            <button
-              onClick={handleCreateCircle}
-              className="btn-outline text-xs px-4 self-start md:self-auto cursor-pointer"
-              style={{ height: '40px' }}
-            >
-              Generate New Room Code
-            </button>
-          </div>
-
-          {/* Join Circle Input */}
-          <form onSubmit={handleJoinCircle} className="flex gap-2 max-w-md my-4">
-            <input
-              type="text"
-              placeholder="Enter 6-char room code (e.g. NET2026)"
-              value={circleInput}
-              onChange={(e) => setCircleInput(e.target.value)}
-              className="flex-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] px-4 text-xs sm:text-sm text-[var(--text)] placeholder-[var(--text-muted)] uppercase tracking-wider focus:outline-none"
-              style={{ height: '48px' }}
-            />
-            <button
-              type="submit"
-              className="btn-red text-xs px-5 cursor-pointer shrink-0"
-              style={{ height: '48px' }}
-            >
-              Join Squad
-            </button>
-          </form>
-
-          {circleCreated && (
-            <div className="mb-4 p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs text-[var(--text)]">
-              New squad created! Share code <strong className="text-[var(--accent)] font-doto">{circleCode}</strong> with your academy peers.
-            </div>
-          )}
-
-          {/* Circle Members & Daily Progress */}
-          <div className="mt-3">
-            <h3
-              className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-3"
-              style={{ fontFamily: 'var(--font-heading)' }}
-            >
-              Squad Members ({circleMembers.length})
-            </h3>
-
-            {circleMembers.length === 0 ? (
-              <div className="py-6">
-                <EmptyState
-                  icon={<Users size={36} className="text-[var(--text-muted)]" />}
-                  title="No circle members yet"
-                  description="Share your room code above with classmates to track daily MCQ goals and build consistent habits."
-                />
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {circleMembers.map((m) => (
-                  <div
-                    key={m.uid}
-                    className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-xs font-bold text-[var(--text)]">
-                        {m.name.slice(0, 1)}
-                      </div>
-                      <div>
-                        <div className="text-sm font-semibold text-[var(--text)]">{m.name}</div>
-                        <div className="text-[11px] text-[var(--text-muted)] font-doto">
-                          {m.streak}d streak
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="text-right">
-                      <div className="font-doto font-bold text-sm text-[var(--accent)]">
-                        {m.dailyMcqs} MCQs
-                      </div>
-                      <div className="text-[10px] text-[var(--text-muted)]">Today&apos;s sprint</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         </Card>
       )}

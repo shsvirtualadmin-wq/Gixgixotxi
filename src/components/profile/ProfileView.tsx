@@ -24,19 +24,14 @@ import {
   UserPlus,
   UserCheck,
   MessageSquare,
-  Award,
   Check,
   X,
-  Lock,
-  Sparkles,
   Crown,
   Share2,
   Ban,
   AlertCircle,
-  ShoppingBag,
   Settings,
   ChevronLeft,
-  Package,
   RefreshCw,
 } from 'lucide-react';
 import type { PublicProfile, EquippedCosmetics } from '@/types';
@@ -51,20 +46,11 @@ import { invalidateCommonsPostsCache } from '@/services/commonsService';
 import { DirectMessageModal } from '@/components/chat/DirectMessageModal';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
-import { RoleBadge } from '@/components/ui/RoleBadge';
-import { BannerRenderer } from '@/components/koban/artwork/bannerArtwork';
-import { ProfileCardEffect, Nameplate } from '@/components/koban/CosmeticRenderers';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
-import { usePlusBadge } from '@/contexts/PlusBadgeContext';
-import { useProBadge } from '@/contexts/ProBadgeContext';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { getUserPlanTier } from '@/config/postLimits';
-import { formatPlanLabel, type PlanTier } from '@/lib/planTier';
-import { getCosmeticById, type CosmeticRarity } from '@/data/cosmeticsCatalog';
+import { type PlanTier } from '@/lib/planTier';
 import { useWallet } from '@/hooks/useWallet';
-import { normalizeProBadgeDesign, type ProBadgeDesignId } from '@/lib/proBadgeDesigns';
-import { resolvePlusBadgeId, resolveSafePlusBadgeId } from '@/lib/plusBadgeDesigns';
 import {
   PROFILE_STATUS_OPTIONS,
   findRoleOption,
@@ -104,9 +90,10 @@ interface FollowListItem {
   plusBadge?: number | null;
   plus_badge_design?: number | null;
   plus_badge_visible?: boolean;
-  proBadge?: ProBadgeDesignId | null;
-  proBadgeDesign?: ProBadgeDesignId | null;
+  proBadge?: string | null;
+  proBadgeDesign?: string | null;
   proBadgeVisible?: boolean;
+  planTier?: string | null;
   followedAt?: number;
 }
 
@@ -144,28 +131,20 @@ function normalizeFollowListItem(raw: any): FollowListItem | null {
 
   const resolvedLevel = Math.max(1, Number(raw?.level ?? raw?.stats?.level ?? 1) || 1);
 
-  const plusVisible = raw?.plus_badge_visible;
-  const hasExplicitPlusBadge =
-    raw !== null &&
-    typeof raw === 'object' &&
-    Object.prototype.hasOwnProperty.call(raw, 'plusBadge');
   const resolvedPlusBadge =
-    plusVisible === false
-      ? null
-      : resolvePlusBadgeId(
-          hasExplicitPlusBadge ? raw.plusBadge : (raw?.plus_badge_design ?? null)
-        );
+    typeof raw?.plusBadge === 'number'
+      ? raw.plusBadge
+      : typeof raw?.plus_badge_design === 'number'
+        ? raw.plus_badge_design
+        : null;
 
-  const proVisible = raw?.proBadgeVisible;
-  const hasExplicitProBadge =
-    raw !== null &&
-    typeof raw === 'object' &&
-    Object.prototype.hasOwnProperty.call(raw, 'proBadge');
-  const rawProValue = hasExplicitProBadge ? raw.proBadge : (raw?.proBadgeDesign ?? null);
-  const resolvedProBadge =
-    proVisible === false || !rawProValue
-      ? null
-      : normalizeProBadgeDesign(rawProValue);
+  const rawProValue =
+    typeof raw?.proBadge === 'string'
+      ? raw.proBadge
+      : typeof raw?.proBadgeDesign === 'string'
+        ? raw.proBadgeDesign
+        : null;
+  const resolvedProBadge = rawProValue || null;
 
   return {
     uid: itemUid,
@@ -185,55 +164,10 @@ function normalizeFollowListItem(raw: any): FollowListItem | null {
     proBadge: resolvedProBadge,
     proBadgeDesign: resolvedProBadge,
     proBadgeVisible: resolvedProBadge !== null,
+    planTier: typeof raw?.planTier === 'string' ? raw.planTier : typeof raw?.plan === 'string' ? raw.plan : null,
     followedAt: typeof raw?.followedAt === 'number' ? raw.followedAt : undefined,
   };
 }
-
-interface AchievementBadgeMeta {
-  id: string;
-  name: string;
-  description: string;
-  rarity: CosmeticRarity;
-}
-
-const ALL_ACHIEVEMENT_BADGES: AchievementBadgeMeta[] = [
-  {
-    id: 'first_login',
-    name: 'First Step',
-    description: 'Joined the Boardly student community.',
-    rarity: 'common',
-  },
-  {
-    id: 'streak_7',
-    name: '7-Day Streak',
-    description: 'Maintained a 7-day study streak.',
-    rarity: 'rare',
-  },
-  {
-    id: 'streak_30',
-    name: 'Unstoppable 30',
-    description: 'Completed 30 consecutive days of practice.',
-    rarity: 'epic',
-  },
-  {
-    id: 'centurion_100',
-    name: 'MCQ Centurion',
-    description: 'Solved 100+ practice questions accurately.',
-    rarity: 'rare',
-  },
-  {
-    id: 'topper_90',
-    name: '90% Precision',
-    description: 'Achieved 90%+ accuracy across mock tests.',
-    rarity: 'legendary',
-  },
-  {
-    id: 'commons_contributor',
-    name: 'Commons Scholar',
-    description: 'Shared helpful study resources with peers.',
-    rarity: 'epic',
-  },
-];
 
 function withTimeout<T>(promise: Promise<T>, ms = PROFILE_REQUEST_TIMEOUT_MS, label = 'Request'): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -302,7 +236,7 @@ export interface ProfileViewProps {
   onShare?: () => void;
 }
 
-type ProfileTabId = 'overview' | 'loadout' | 'badges';
+type ProfileTabId = 'overview';
 
 interface EquippedCosmeticsMap extends EquippedCosmetics {
   profileBanner?: string | null;
@@ -348,34 +282,6 @@ interface EnrichedProfile extends PublicProfile {
   kobans?: number;
 }
 
-const RARITY_BADGE_TOKENS: Record<CosmeticRarity, { color: string; background: string; borderColor: string }> = {
-  common: {
-    color: 'var(--rarity-common-text)',
-    background: 'var(--rarity-common-bg)',
-    borderColor: 'var(--rarity-common-border)',
-  },
-  rare: {
-    color: 'var(--rarity-rare-text)',
-    background: 'var(--rarity-rare-bg)',
-    borderColor: 'var(--rarity-rare-border)',
-  },
-  epic: {
-    color: 'var(--rarity-epic-text)',
-    background: 'var(--rarity-epic-bg)',
-    borderColor: 'var(--rarity-epic-border)',
-  },
-  legendary: {
-    color: 'var(--rarity-legendary-text)',
-    background: 'var(--rarity-legendary-bg)',
-    borderColor: 'var(--rarity-legendary-border)',
-  },
-  mythic: {
-    color: 'var(--rarity-mythic-text)',
-    background: 'var(--rarity-mythic-bg)',
-    borderColor: 'var(--rarity-mythic-border)',
-  },
-};
-
 function deriveDeterministicShortId(uid: string): string {
   if (!uid) return '10000';
   let hash = 2166136261;
@@ -417,8 +323,8 @@ function buildImmediateOwnSeed(
   ownProfile: any,
   currentUser: any,
   walletEquipped: any,
-  myProBadgeVisible: boolean,
-  myProBadgeDesign: ProBadgeDesignId
+  _myProBadgeVisible = false,
+  _myProBadgeDesign: string | null = null
 ): EnrichedProfile {
   const resolvedDisplayName = getDisplayName({
     display_name: ownProfile?.display_name ?? ownProfile?.displayName,
@@ -491,23 +397,11 @@ function buildImmediateOwnSeed(
     followersCount: toSafeCount(ownProfile?.followersCount),
     followingCount: toSafeCount(ownProfile?.followingCount),
     isBanned: Boolean(ownProfile?.isBanned),
-    proBadge: myProBadgeVisible ? myProBadgeDesign : null,
-    plusBadge: resolvePlusBadgeId(
-      (ownProfile as any)?.plusBadge ??
-        (ownProfile as any)?.plus_badge_id ??
-        (ownProfile as any)?.plus_badge_design ??
-        null
-    ),
-    plus_badge_id: resolvePlusBadgeId(
-      (ownProfile as any)?.plus_badge_id ?? (ownProfile as any)?.plus_badge_design ?? null
-    ),
-    plus_badge_design: resolvePlusBadgeId(
-      (ownProfile as any)?.plus_badge_design ?? (ownProfile as any)?.plus_badge_id ?? null
-    ),
-    plus_badge_visible:
-      typeof (ownProfile as any)?.plus_badge_visible === 'boolean'
-        ? (ownProfile as any).plus_badge_visible
-        : true,
+    proBadge: null,
+    plusBadge: null,
+    plus_badge_id: null,
+    plus_badge_design: null,
+    plus_badge_visible: false,
     stats: {
       streakDays: Number(ownProfile?.streakDays ?? ownProfile?.streak ?? 0),
       testsCompleted: Number(ownProfile?.testsCompleted ?? 0),
@@ -570,18 +464,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     isSuperAdmin,
     isAdmin,
     isCaptain,
+    isExaminer,
     isGuest,
     updateProfile: updateAuthContextProfile,
-    proBadgeDesign: myProBadgeDesign,
-    proBadgeVisible: myProBadgeVisible,
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const wallet = useWallet();
   const liveEffectivePlan = useEffectivePlan();
-  const { effectivePlusBadgeId: myEffectivePlusBadgeId } = usePlusBadge();
-  const { effectiveProBadge: liveOwnProBadge, settings: liveOwnProSettings } = useProBadge();
-  const { t, isRtl, formatNumber } = useLanguage();
+  const { t, formatNumber } = useLanguage();
+  const myProBadgeDesign: string | null = null;
+  const myProBadgeVisible = false;
 
   const uid = targetUid || propData?.uid || currentUser?.uid || '';
   const isOwnProfile =
@@ -1174,50 +1067,21 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         const resolvedStatus =
           uData?.status ?? pubData?.status ?? (d1Live?.status !== undefined ? d1Live.status : '');
 
-        const rawBadgeFromSources = isOwnProfile
-          ? myProBadgeRef.current.visible
-            ? myProBadgeRef.current.design
-            : null
-          : d1Live?.proBadge || pubData?.proBadge || uData?.proBadge || null;
+        const rawBadgeFromSources =
+          d1Live?.proBadge || pubData?.proBadge || uData?.proBadge || null;
 
         const resolvedProBadge: string | null =
           rawBadgeFromSources && !String(rawBadgeFromSources).toLowerCase().startsWith('plus:')
-            ? normalizeProBadgeDesign(String(rawBadgeFromSources))
+            ? String(rawBadgeFromSources)
             : null;
 
-        const rawPlusVisible =
-          typeof uData?.plus_badge_visible === 'boolean'
-            ? uData.plus_badge_visible
-            : typeof pubData?.plus_badge_visible === 'boolean'
-            ? pubData.plus_badge_visible
-            : typeof (d1Live as any)?.plus_badge_visible === 'boolean'
-            ? (d1Live as any).plus_badge_visible
-            : true;
-
+        const rawPlusVisible = true;
         const rawPlusDesignSource =
-          d1Live?.plusBadge !== undefined
-            ? d1Live.plusBadge
-            : Object.prototype.hasOwnProperty.call(uData || {}, 'plus_badge_design')
-            ? uData?.plus_badge_design
-            : Object.prototype.hasOwnProperty.call(pubData || {}, 'plus_badge_design')
-            ? pubData?.plus_badge_design
-            : Object.prototype.hasOwnProperty.call(uData || {}, 'plus_badge_id')
-            ? uData?.plus_badge_id
-            : Object.prototype.hasOwnProperty.call(pubData || {}, 'plus_badge_id')
-            ? pubData?.plus_badge_id
-            : Object.prototype.hasOwnProperty.call(pubData || {}, 'plusBadge')
-            ? (pubData as any)?.plusBadge
-            : undefined;
+          d1Live?.plusBadge ?? uData?.plus_badge_design ?? pubData?.plus_badge_design ?? uData?.plus_badge_id ?? pubData?.plus_badge_id ?? (pubData as any)?.plusBadge ?? null;
 
         const resolvedPlusBadgeDesign: number | null =
-          rawPlusDesignSource === null
-            ? null
-            : rawPlusDesignSource !== undefined
-            ? resolvePlusBadgeId(rawPlusDesignSource)
-            : null;
-
-        const resolvedPlusBadgeId: number | null =
-          rawPlusVisible === false ? null : resolvedPlusBadgeDesign;
+          typeof rawPlusDesignSource === 'number' ? rawPlusDesignSource : null;
+        const resolvedPlusBadgeId: number | null = resolvedPlusBadgeDesign;
 
         const enriched: EnrichedProfile = {
           uid,
@@ -1529,8 +1393,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         equippedTitle: nextTitle,
         nameplate: nextNameplate,
         equippedBadges: op.equippedBadges ?? base.equippedBadges,
-        proBadge: myProBadgeVisible ? myProBadgeDesign : null,
-        plusBadge: myEffectivePlusBadgeId,
+        proBadge: null,
+        plusBadge: null,
         equippedCosmetics: {
           ...(base.equippedCosmetics || {}),
           ...(op.equippedCosmetics || {}),
@@ -1554,9 +1418,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     currentUser,
     wallet.equipped,
     wallet.inventoryLoaded,
-    myProBadgeDesign,
-    myProBadgeVisible,
-    myEffectivePlusBadgeId,
     previewMode,
     uid,
   ]);
@@ -2269,61 +2130,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return 'free';
   })();
 
-  const targetPlanLabel = formatPlanLabel(targetPlan, { freeLabel: t('common.free') });
-  const isTargetPlus = targetPlan === 'plus';
-  const isTargetPro = targetPlan === 'pro' || targetPlan === 'plus';
-
-  const activePlusBadgeId: number | null = isTargetPlus
-    ? isOwnProfile
-      ? myEffectivePlusBadgeId
-      : resolveSafePlusBadgeId(
-          profile.plusBadge ?? profile.plus_badge_id ?? profile.plus_badge_design,
-          {
-            entitled: isTargetPlus,
-            visible: profile.plus_badge_visible !== false,
-            fallbackToDefault: true,
-          }
-        )
-    : null;
-
-  const activeProBadgeDesign: string | null =
-    !isTargetPlus && isTargetPro
-      ? isOwnProfile
-        ? liveOwnProSettings.visible
-          ? liveOwnProBadge || myProBadgeDesign
-          : null
-        : profile.proBadge
-        ? normalizeProBadgeDesign(profile.proBadge)
-        : null
-      : null;
-
-  const equippedBannerId =
-    (isOwnProfile ? wallet.equipped?.banner : null) ||
-    profile.equippedCosmetics?.banner ||
-    profile.equippedCosmetics?.profileBanner ||
-    profile.equippedBanner ||
-    profile.banner ||
-    'none';
-  const equippedFrameId =
-    (isOwnProfile ? wallet.equipped?.frame : null) ||
-    profile.equippedCosmetics?.frame ||
-    profile.equippedCosmetics?.avatarFrame ||
-    profile.equippedFrame ||
-    profile.frame ||
-    'none';
-  const equippedEffectId =
-    (isOwnProfile ? wallet.equipped?.effect : null) ||
-    profile.equippedCosmetics?.effect ||
-    profile.equippedCosmetics?.profileEffect ||
-    profile.effectId ||
-    'none';
-  const equippedTitleId =
-    profile.equippedCosmetics?.title || profile.equippedTitle || 'title-rookie';
-  const equippedNameplateId =
-    (isOwnProfile ? wallet.equipped?.nameplate : null) ||
-    profile.equippedCosmetics?.nameplate ||
-    profile.nameplate ||
-    'none';
+  const isTargetPlus = targetPlan === 'plus' || targetPlan === 'max';
+  const isTargetPro = targetPlan === 'pro' || targetPlan === 'plus' || targetPlan === 'max';
+  const isTargetAdmin =
+    (isOwnProfile && (isAdmin || isSuperAdmin)) ||
+    profile.role === 'admin' ||
+    profile.role === 'superadmin';
+  const isTargetExaminer =
+    (isOwnProfile && Boolean(isExaminer)) ||
+    profile.role === 'examiner' ||
+    profile.role === 'captain';
 
   const canonicalShortId = String(
     profile.shortId || profile.studentId || deriveDeterministicShortId(profile.uid)
@@ -2344,32 +2160,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const TABS: { id: ProfileTabId; label: string }[] = [
-    { id: 'overview', label: t('profile.overview') },
-    { id: 'loadout', label: t('profile.loadout') },
-    { id: 'badges', label: t('profile.badges') },
-  ];
-  const activeTabIndex = Math.max(0, TABS.findIndex((tab) => tab.id === activeTab));
-
   return (
     <div className="relative min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] overflow-x-clip pb-12">
       {topBar}
 
       <div className="relative z-10 max-w-[640px] mx-auto px-4 pt-3 pb-8 space-y-5">
-        {/* 1. PROFILE HERO CARD (Lives ONLY on /profile) */}
+        {/* 1. PROFILE HERO CARD */}
         <section className="relative rounded-[32px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] overflow-hidden">
-          {/* Equipped profile effect overlay */}
-          {equippedEffectId && equippedEffectId !== 'none' && (
-            <ProfileCardEffect itemId={equippedEffectId} canAnimate />
-          )}
-
-          {/* Equipped Banner */}
-          <div className="relative h-36 sm:h-44 w-full overflow-hidden bg-gradient-to-br from-[#D71921]/25 via-[#18181f] to-[#3a4cff]/25">
-            <BannerRenderer
-              bannerId={equippedBannerId === 'none' ? undefined : equippedBannerId}
-              showReadabilityOverlay={false}
-              className="h-36 sm:h-44"
-            />
+          {/* Clean Brand Gradient Banner */}
+          <div className="relative h-32 sm:h-40 w-full overflow-hidden bg-gradient-to-br from-[#D71921]/25 via-[#18181f] to-[#3a4cff]/25">
             <div
               className="pointer-events-none absolute inset-0 opacity-25"
               style={{
@@ -2383,20 +2182,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           {/* Main Hero Body */}
           <div className="relative px-4 sm:px-6 pb-5 pt-0">
-            {/* Overlapping Avatar + Equipped Frame Ring + Nameplate */}
+            {/* Overlapping Avatar + Student ID Chip */}
             <div className="relative -mt-12 sm:-mt-14 mb-3 flex items-end justify-between gap-2 flex-wrap">
               <div className="relative inline-flex items-center justify-center shrink-0">
                 <div className="rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md">
                   <BoardlyAvatar
                     size={88}
                     uid={profile.uid}
-                    equippedAvatar={
-                      (isOwnProfile ? wallet.equipped?.avatar : null) ||
-                      profile.equippedAvatar ||
-                      profile.avatar
-                    }
                     customPhotoURL={profile.photoURL}
-                    equippedFrameId={equippedFrameId}
                     alt={displayName}
                   />
                 </div>
@@ -2405,71 +2198,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </span>
               </div>
 
-              {/* Equipped Nameplate Chip */}
-              {equippedNameplateId && equippedNameplateId !== 'none' ? (
-                <div className="max-w-full overflow-hidden">
-                  <Nameplate
-                    itemId={equippedNameplateId}
-                    name={rawUsername}
-                    shortId={canonicalShortId}
-                  />
-                </div>
-              ) : (
-                <div
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-bold tracking-wide max-w-full"
-                  style={{
-                    background: 'var(--koban-bg)',
-                    borderColor: 'var(--koban-border)',
-                    color: 'var(--koban)',
-                  }}
-                >
-                  <Crown className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate font-inter-num">
-                    {rawUsername} #{canonicalShortId}
-                  </span>
-                </div>
-              )}
+              <div
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-bold tracking-wide max-w-full"
+                style={{
+                  background: 'var(--koban-bg)',
+                  borderColor: 'var(--koban-border)',
+                  color: 'var(--koban)',
+                }}
+              >
+                <Crown className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate font-inter-num">
+                  {rawUsername} #{canonicalShortId}
+                </span>
+              </div>
             </div>
 
-            {/* Display Name + @username + PRO Chip */}
+            {/* Display Name + Canonical UserBadges (PlanSeal + ExaminerBadge ONLY) */}
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                {/* Display Name + Plan Chip (Free / Pro / Plus) + Equipped Badge */}
                 <h2 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-[var(--text)] leading-tight break-words">
                   {displayName}
                 </h2>
-                {isTargetPlus ? null : isTargetPro ? (
-                  <span
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wider border"
-                    style={{
-                      background: 'var(--koban-bg)',
-                      borderColor: 'var(--koban-border)',
-                      color: 'var(--koban)',
-                    }}
-                  >
-                    <Sparkles className="w-3 h-3" />
-                    {targetPlanLabel}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border border-[var(--border)] bg-[var(--bg)] text-[var(--text-muted)]">
-                    {targetPlanLabel}
-                  </span>
-                )}
-                {isTargetPlus && activePlusBadgeId !== null ? (
-                  <PlusBadge
-                    id={activePlusBadgeId}
-                    size="sm"
-                    animated
-                    priority
-                  />
-                ) : activeProBadgeDesign ? (
-                  <ProBadge
-                    design={activeProBadgeDesign}
-                    size="sm"
-                    animated
-                    priority
-                  />
-                ) : null}
+                <UserBadges
+                  planTier={targetPlan}
+                  isAdmin={isTargetAdmin}
+                  isExaminer={isTargetExaminer}
+                  size={18}
+                  showLabels
+                />
               </div>
               {usernameHandle && (
                 <p className="text-[14px] font-medium text-[var(--text-muted)]">
@@ -2478,24 +2234,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               )}
             </div>
 
-            {/* Role & Status Chips */}
+            {/* Status Chip */}
             <div className="mt-3 flex items-center gap-2 flex-wrap">
-              {isOwnProfile &&
-              authStatus === 'loading' &&
-              !profile.customRole &&
-              normalizeStaffRank(profile.role) === 'none' &&
-              profile.role !== 'teacher' ? (
-                <span
-                  className="inline-block h-7 w-24 animate-pulse rounded-full bg-[var(--border)]/70"
-                  aria-label="Loading role"
-                />
-              ) : (
-                <RoleBadge
-                  role={profile.role}
-                  customRole={profile.customRole}
-                  size="md"
-                />
-              )}
               {(() => {
                 const statusOpt = getProfileStatusOption(profile.status);
                 return (
@@ -2608,20 +2348,29 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => navigate('/locker')}
+                      onClick={() => navigate('/dashboard/plan')}
                       className="min-h-[46px] px-2.5 sm:px-3 rounded-full bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold whitespace-nowrap hover:bg-[var(--settings-row-hover)] active:scale-[0.98] transition cursor-pointer"
                     >
-                      <Package className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                      <span className="truncate">{t('nav.locker')}</span>
+                      <Crown className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                      <span className="truncate">Plans</span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => navigate('/store')}
+                      onClick={handleShareProfile}
                       className="min-h-[46px] px-2.5 sm:px-3 rounded-full bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold whitespace-nowrap hover:bg-[var(--settings-row-hover)] active:scale-[0.98] transition cursor-pointer"
                     >
-                      <ShoppingBag className="w-4 h-4 shrink-0" style={{ color: 'var(--koban)' }} />
-                      <span className="truncate">{t('nav.store')}</span>
+                      {copiedToast ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="truncate">{t('common.copied')}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{t('common.share')}</span>
+                        </>
+                      )}
                     </button>
                   </>
                 ) : (
@@ -2704,247 +2453,54 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </section>
 
-        {/* 2. SEGMENTED TABS: Overview, Loadout, Badges */}
-        <div
-          role="tablist"
-          aria-label={t('profile.sectionsLabel')}
-          className="relative p-1 rounded-full bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] grid grid-cols-3 items-center h-[48px]"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1 bottom-1 rounded-full bg-[var(--accent)] transition-transform duration-200 ease-out"
-            style={{
-              width: 'calc((100% - 8px) / 3)',
-              left: isRtl ? 'auto' : '4px',
-              right: isRtl ? '4px' : 'auto',
-              transform: `translateX(${isRtl ? -activeTabIndex * 100 : activeTabIndex * 100}%)`,
-            }}
-          />
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={`relative z-10 h-full rounded-full text-[13px] font-semibold transition-colors cursor-pointer px-1 truncate ${
-                  active ? 'text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* 3. TAB PANELS */}
-        {activeTab === 'overview' && (
-          <div className="space-y-4">
-            {/* About me card */}
-            <div className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] p-5 text-start">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-[14px] font-medium text-[var(--text-muted)]">{t('profile.aboutMe')}</h3>
-                {isOwnProfile && !previewMode && (
-                  <button
-                    type="button"
-                    onClick={openEditAction}
-                    className="text-[13px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
-                  >
-                    {t('common.edit')}
-                  </button>
-                )}
-              </div>
-
-              {profile.bio && profile.bio.trim().length > 0 ? (
-                <p className="text-[15px] leading-relaxed text-[var(--text)] whitespace-pre-wrap break-words">
-                  {profile.bio}
-                </p>
-              ) : (
+        {/* 2. OVERVIEW & POSTS */}
+        <div className="space-y-4">
+          {/* About me card */}
+          <div className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] p-5 text-start">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-[14px] font-medium text-[var(--text-muted)]">{t('profile.aboutMe')}</h3>
+              {isOwnProfile && !previewMode && (
                 <button
                   type="button"
-                  onClick={() => isOwnProfile && !previewMode && openEditAction()}
-                  disabled={!isOwnProfile || previewMode}
-                  className="w-full text-start rounded-2xl p-3.5 border border-dashed border-[var(--border)] bg-[var(--bg)] text-[14px] text-[var(--text-muted)] hover:border-[var(--text-muted)] transition-colors cursor-pointer disabled:cursor-default"
+                  onClick={openEditAction}
+                  className="text-[13px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
                 >
-                  {isOwnProfile ? t('profile.addBioPlaceholder') : t('profile.noBio')}
+                  {t('common.edit')}
                 </button>
               )}
             </div>
 
-            {/* Posts Section (loads independently) */}
-            {!previewMode && (
-              <ProfilePostsSection
-                targetUid={profile.uid}
-                isOwnProfile={isOwnProfile}
-                authorDisplayName={displayName}
-                authorUsername={profile.username}
-                authorAvatar={
-                  profile.equippedAvatar === 'custom'
-                    ? profile.photoURL
-                    : profile.equippedAvatar
-                }
-                authorFrame={equippedFrameId}
-                authorRole={profile.role}
-                authorProBadge={activeProBadgeDesign}
-                authorPlusBadge={activePlusBadgeId}
-                authorPlan={targetPlan}
-                isPro={isTargetPro}
-                onCountChange={setPostsCount}
-              />
+            {profile.bio && profile.bio.trim().length > 0 ? (
+              <p className="text-[15px] leading-relaxed text-[var(--text)] whitespace-pre-wrap break-words">
+                {profile.bio}
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => isOwnProfile && !previewMode && openEditAction()}
+                disabled={!isOwnProfile || previewMode}
+                className="w-full text-start rounded-2xl p-3.5 border border-dashed border-[var(--border)] bg-[var(--bg)] text-[14px] text-[var(--text-muted)] hover:border-[var(--text-muted)] transition-colors cursor-pointer disabled:cursor-default"
+              >
+                {isOwnProfile ? t('profile.addBioPlaceholder') : t('profile.noBio')}
+              </button>
             )}
           </div>
-        )}
 
-        {activeTab === 'loadout' && (
-          <div className="rounded-[28px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="text-start">
-                <h3 className="text-[16px] font-semibold text-[var(--text)]">{t('profile.equippedLoadout')}</h3>
-                <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
-                  {t('profile.equippedLoadoutDesc')}
-                </p>
-              </div>
-              {isOwnProfile && (
-                <button
-                  type="button"
-                  onClick={() => navigate('/locker')}
-                  className="min-h-[40px] px-4 rounded-full bg-[var(--accent)] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 hover:opacity-95 transition cursor-pointer"
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  <span>{t('profile.openLocker')}</span>
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                {
-                  key: 'avatar',
-                  slot: t('profile.slotAvatar'),
-                  item: getCosmeticById(profile.equippedAvatar),
-                  fallback:
-                    profile.equippedAvatar === 'custom'
-                      ? t('profile.customPhoto')
-                      : t('profile.defaultAvatar'),
-                },
-                {
-                  key: 'frame',
-                  slot: t('profile.slotFrame'),
-                  item: getCosmeticById(equippedFrameId),
-                  fallback: t('profile.noFrameEquipped'),
-                },
-                {
-                  key: 'banner',
-                  slot: t('profile.slotBanner'),
-                  item: getCosmeticById(equippedBannerId),
-                  fallback: t('profile.defaultBanner'),
-                },
-                {
-                  key: 'nameplate',
-                  slot: t('profile.slotNameplate'),
-                  item: getCosmeticById(equippedNameplateId),
-                  fallback: t('profile.defaultNameplate'),
-                },
-                {
-                  key: 'title',
-                  slot: t('profile.slotTitle'),
-                  item: getCosmeticById(equippedTitleId),
-                  fallback: 'Boardly Rookie',
-                },
-                {
-                  key: 'effect',
-                  slot: t('profile.slotEffect'),
-                  item: getCosmeticById(equippedEffectId),
-                  fallback: t('profile.noEffectEquipped'),
-                },
-              ].map((entry) => {
-                const rarity: CosmeticRarity = entry.item?.rarity || 'common';
-                const rStyle = RARITY_BADGE_TOKENS[rarity];
-                return (
-                  <div
-                    key={entry.key}
-                    className="rounded-2xl p-3.5 bg-[var(--bg)] border border-[var(--border)] flex items-center justify-between gap-3 text-start"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-medium text-[var(--text-muted)]">
-                        {entry.slot}
-                      </div>
-                      <div className="text-[14px] font-semibold text-[var(--text)] truncate mt-0.5">
-                        {entry.item?.name || entry.fallback}
-                      </div>
-                    </div>
-                    <span
-                      className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize border shrink-0"
-                      style={rStyle}
-                    >
-                      {t(`store.rarity_${rarity}`)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'badges' && (
-          <div className="rounded-[28px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-semibold text-[var(--text)]">{t('profile.achievementBadges')}</h3>
-              <span className="text-[13px] font-medium text-[var(--text-muted)]">
-                {t('profile.badgesUnlocked', {
-                  count: formatNumber((profile.equippedBadges || ['first_login']).length),
-                })}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {ALL_ACHIEVEMENT_BADGES.map((badge) => {
-                const unlocked = (profile.equippedBadges || ['first_login']).includes(badge.id);
-                const rStyle = RARITY_BADGE_TOKENS[badge.rarity || 'common'];
-                return (
-                  <div
-                    key={badge.id}
-                    className={`rounded-2xl p-3.5 border transition-colors text-start ${
-                      unlocked
-                        ? 'bg-[var(--bg)] border-[var(--border)]'
-                        : 'bg-[var(--bg)]/60 border-dashed border-[var(--border)]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2.5">
-                      <div
-                        className={`w-9 h-9 rounded-xl border flex items-center justify-center ${
-                          unlocked
-                            ? 'bg-[var(--accent)]/12 border-[var(--accent)]/30 text-[var(--accent)]'
-                            : 'bg-[var(--card)] border-[var(--border)] text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {unlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
-                      </div>
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize border"
-                        style={rStyle}
-                      >
-                        {t(`store.rarity_${badge.rarity || 'common'}`)}
-                      </span>
-                    </div>
-                    <div
-                      className={`text-[13px] font-semibold truncate ${
-                        unlocked ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
-                      }`}
-                    >
-                      {badge.name}
-                    </div>
-                    <div className="text-[12px] text-[var(--text-muted)] line-clamp-2 mt-0.5 leading-snug">
-                      {badge.description}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+          {/* Posts Section (loads independently) */}
+          {!previewMode && (
+            <ProfilePostsSection
+              targetUid={profile.uid}
+              isOwnProfile={isOwnProfile}
+              authorDisplayName={displayName}
+              authorUsername={profile.username}
+              authorAvatar={profile.photoURL || undefined}
+              authorRole={profile.role}
+              authorPlan={targetPlan}
+              isPro={isTargetPro}
+              onCountChange={setPostsCount}
+            />
+          )}
+        </div>
       </div>
 
       {/* Followers / Following Modal */}
@@ -3037,11 +2593,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                               <span className="text-[14px] font-semibold text-[var(--text)] truncate">
                                 {uDisplay}
                               </span>
-                              {typeof u.plusBadge === 'number' ? (
-                                <PlusBadge id={u.plusBadge} size="sm" listMode />
-                              ) : u.proBadge ? (
-                                <ProBadge design={u.proBadge} size="sm" listMode />
-                              ) : null}
+                              <UserBadges
+                                user={{
+                                  role: u.role,
+                                  planTier: u.planTier || undefined,
+                                  isAdmin: u.role === 'admin' || u.role === 'superadmin',
+                                  isExaminer: u.role === 'examiner' || u.role === 'captain',
+                                }}
+                                plusBadgeId={typeof u.plusBadge === 'number' ? u.plusBadge : null}
+                                proBadgeDesign={u.proBadge || null}
+                                size={14}
+                              />
                             </div>
                             <div className="flex items-center gap-1.5 text-[12px] text-[var(--text-muted)] truncate">
                               {uHandle && <span className="truncate ltr-nums">{uHandle}</span>}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GifRenderer } from '@/components/crew/GifRenderer';
-import type { CrewGifPayload } from '@/services/boardlyCrewService';
+import { GifRenderer } from './GifRenderer';
+import type { CrewGifPayload } from '@/services/chatGifService';
 import {
   BUILT_IN_STICKER_PACKS,
   EMOJI_CATEGORIES,

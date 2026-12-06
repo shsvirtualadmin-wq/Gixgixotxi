@@ -6,9 +6,7 @@ import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { MathText } from '@/components/ui/MathText';
 import { maskPublicUserText } from '@/utils/privacy';
 import { getDisplayName } from '@/utils/displayName';
-import { RoleBadge } from '@/components/ui/RoleBadge';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { getPublicProfiles } from '@/services/publicProfileService';
@@ -272,30 +270,16 @@ export function CommonsCommentsDrawer({
                                 username: (comment as any).authorUsername,
                               })}
                             </button>
-                            {(() => {
-                              const commentPlusBadge =
-                                comment.authorPlusBadge ?? comment.plusBadge ?? null;
-                              if (typeof commentPlusBadge === 'number') {
-                                return <PlusBadge id={commentPlusBadge} size="sm" listMode />;
-                              }
-                              const commentProBadge =
-                                comment.authorProBadge || comment.proBadge || null;
-                              if (commentProBadge) {
-                                return (
-                                  <ProBadge
-                                    design={commentProBadge}
-                                    size="sm"
-                                    listMode
-                                  />
-                                );
-                              }
-                              return null;
-                            })()}
-                            <RoleBadge
-                              role={(comment as any).authorRole || 'Student'}
-                              customRole={(comment as any).authorCustomRole}
-                              isSuperAdmin={authorIsSuperAdmin}
-                              size="sm"
+                            <UserBadges
+                              user={{
+                                role: (comment as any).authorRole,
+                                isAdmin: authorIsSuperAdmin,
+                                isExaminer: (comment as any).authorRole === 'examiner' || (comment as any).authorRole === 'captain',
+                                planTier: (comment as any).authorPlanTier,
+                              }}
+                              plusBadgeId={comment.authorPlusBadge ?? comment.plusBadge ?? null}
+                              proBadgeDesign={comment.authorProBadge || comment.proBadge || null}
+                              size={14}
                             />
                           </>
                         )}

@@ -1378,7 +1378,8 @@
       "plus_until": 1799092574814,
       "plan_expires_at": 1799092574814,
       "created_at": 1796500574814,
-      "updated_at": 1796500574814
+      "updated_at": 1796500574814,
+      "profile_layout": "game-card"
     }
   ],
   "username_history": [],

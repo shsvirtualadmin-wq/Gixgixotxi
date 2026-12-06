@@ -22,7 +22,7 @@ import {
   fetchAdminCaptainsSWR,
   patchCachedCaptainAllotment,
 } from '@/services/adminTabCache';
-import { NAKAMA_CAPTAINS_NAME } from '@/constants/branding';
+import { BOARDLY_EXAMINERS_NAME } from '@/constants/branding';
 import {
   getCaptainAllotmentStatus,
   grantCaptainMonthlyAllotment,
@@ -175,14 +175,14 @@ export function AdminCaptainsPage() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold font-sans text-[var(--text)] tracking-tight">
-              {NAKAMA_CAPTAINS_NAME} &amp; Referrals
+              {BOARDLY_EXAMINERS_NAME} &amp; Referrals
             </h1>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] font-sans font-medium">
-              {totalCaptains} {totalCaptains === 1 ? 'Captain' : 'Captains'}
+              {totalCaptains} {totalCaptains === 1 ? 'Examiner' : 'Examiners'}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
-            Manage approved Nakama Captains who host live quizzes on Grand Line and issue monthly Koban grants (up to 5,000 Kobans/month, enforced server-side).
+            Manage approved Boardly Examiners who host live quizzes on Grand Line and issue monthly Koban grants (up to 5,000 Kobans/month, enforced server-side).
           </p>
         </div>
 
@@ -194,7 +194,7 @@ export function AdminCaptainsPage() {
               className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
             >
               <KobanIcon size={14} />
-              <span>Grant All Captains ({pendingCaptainsCount} pending)</span>
+              <span>Grant All Examiners ({pendingCaptainsCount} pending)</span>
             </button>
           )}
 
@@ -242,9 +242,9 @@ export function AdminCaptainsPage() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-3 shadow-xs">
           <div>
-            <span className="text-[11px] font-medium text-[var(--muted)]">Approved Captains</span>
+            <span className="text-[11px] font-medium text-[var(--muted)]">Approved Examiners</span>
             <p className="text-xl sm:text-2xl font-bold font-sans text-[var(--text)] mt-0.5">{totalCaptains}</p>
-            <p className="text-[10px] text-[var(--muted)]">Active campus leaders</p>
+            <p className="text-[10px] text-[var(--muted)]">Active quiz hosts</p>
           </div>
           <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center shrink-0">
             <Award size={20} />
@@ -283,7 +283,7 @@ export function AdminCaptainsPage() {
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
           <input
             type="text"
-            placeholder="Search captains by name, email, code or campus..."
+            placeholder="Search examiners by name, email, code or campus..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
@@ -291,17 +291,17 @@ export function AdminCaptainsPage() {
         </div>
       </div>
 
-      {/* Captains Table / List */}
+      {/* Examiners Table / List */}
       {loading && captains.length === 0 ? (
         <AdminCaptainsSkeleton count={4} />
       ) : filteredCaptains.length === 0 ? (
         <div className="p-8 sm:p-10 text-center rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
           <Award size={32} className="mx-auto text-[var(--muted)]" />
-          <h3 className="font-sans font-bold text-base text-[var(--text)]">No Captains Found</h3>
+          <h3 className="font-sans font-bold text-base text-[var(--text)]">No Examiners Found</h3>
           <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
             {search
-              ? `No captains match "${search}". Try adjusting your query.`
-              : `No approved ${NAKAMA_CAPTAINS_NAME} yet. Review pending nominations under Applications.`}
+              ? `No examiners match "${search}". Try adjusting your query.`
+              : `No approved ${BOARDLY_EXAMINERS_NAME} yet. Review pending nominations under Applications.`}
           </p>
           {!search && (
             <Link to="/admin/applications" className="btn-red text-xs px-4 py-2 rounded-xl font-bold inline-block mt-2">
@@ -395,7 +395,7 @@ export function AdminCaptainsPage() {
               <table className="w-full text-left text-xs">
               <thead className="bg-[var(--surface-2)] border-b border-[var(--border)] text-[var(--muted)] font-heading">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Captain</th>
+                  <th className="px-4 py-3 font-semibold">Examiner</th>
                   <th className="px-4 py-3 font-semibold">Monthly Kobans Allotment</th>
                   <th className="px-4 py-3 font-semibold">Referral Code &amp; ID</th>
                   <th className="px-4 py-3 font-semibold">Campus / Track</th>
@@ -525,7 +525,7 @@ export function AdminCaptainsPage() {
       <AdminOverlay
         open={grantAllModalOpen}
         onClose={() => !grantingAll && setGrantAllModalOpen(false)}
-        title="Grant to All Approved Captains"
+        title="Grant to All Approved Examiners"
         subtitle={`${currentMonthLabel} Allotment`}
         maxWidthClass="max-w-md"
         footer={
@@ -544,7 +544,7 @@ export function AdminCaptainsPage() {
               className="ag-ios-btn ag-ios-btn--primary relative overflow-hidden flex-1 min-h-[40px] py-2.5 px-4 rounded-full text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Sparkles size={14} />
-              <span>{grantingAll ? 'Crediting all captains...' : 'Confirm & Credit All'}</span>
+              <span>{grantingAll ? 'Crediting all examiners...' : 'Confirm & Credit All'}</span>
               {grantingAll && <ButtonLineLoader />}
             </button>
           </>
@@ -556,17 +556,17 @@ export function AdminCaptainsPage() {
               <KobanIcon size={24} />
             </div>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              This will grant <strong className="text-amber-300 font-mono">5,000 Kobans</strong> to each approved Nakama Captain who has not yet received their monthly allowance for {currentMonthLabel}.
+              This will grant <strong className="text-amber-300 font-mono">5,000 Kobans</strong> to each approved Boardly Examiner who has not yet received their monthly allowance for {currentMonthLabel}.
             </p>
           </div>
 
           <div className="p-3 rounded-2xl bg-[#101010] border border-[#2c2c2c] max-h-48 overflow-y-auto divide-y divide-[#262626]">
             <span className="text-[10px] uppercase font-mono text-[var(--muted)] block pb-1">
-              Captains to Credit ({pendingCaptainsCount}):
+              Examiners to Credit ({pendingCaptainsCount}):
             </span>
             {pendingCaptainsCount === 0 ? (
               <p className="text-xs text-emerald-400 font-semibold py-2">
-                All approved captains have already received their {currentMonthLabel} allotment!
+                All approved examiners have already received their {currentMonthLabel} allotment!
               </p>
             ) : (
               captains

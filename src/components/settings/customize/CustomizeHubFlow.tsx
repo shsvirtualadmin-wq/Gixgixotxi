@@ -5,7 +5,6 @@ import {
   Bookmark,
   Brain,
   Calendar,
-  Crown,
   FolderOpen,
   MapPin,
   Palette,
@@ -98,7 +97,7 @@ export function isCustomizeHubSection(section: string): section is CustomizeSubS
 interface CustomizeHubFlowProps {
   activeSection: CustomizeSubSectionId;
   onSelectSection: (
-    next: CustomizeSubSectionId | 'customize-koban' | 'customize-pro-badge' | 'customize-plus-badge'
+    next: CustomizeSubSectionId | 'customize-koban'
   ) => void;
   onBackToMain: () => void;
   onNavigate: (path: string) => void;
@@ -106,8 +105,8 @@ interface CustomizeHubFlowProps {
   uid?: string | null;
   isGuest: boolean;
   studentName: string;
-  isPro: boolean;
-  isPlus: boolean;
+  isPro?: boolean;
+  isPlus?: boolean;
   themeSetting: ThemeSetting;
   appearanceLabels: Record<ThemeSetting, string>;
   onSelectTheme: (next: ThemeSetting) => void;
@@ -124,8 +123,6 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
   uid,
   isGuest,
   studentName,
-  isPro,
-  isPlus,
   themeSetting,
   appearanceLabels,
   onSelectTheme,
@@ -537,8 +534,8 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
               />
             </SettingsGroup>
 
-            {/* PRESERVED EXISTING CUSTOMIZE OPTIONS (Appearance, Badges, Kobans, Smooth Mode) */}
-            <SettingsGroup label="Appearance & Badges" helperText={t('settings.smoothModeSub')}>
+            {/* PRESERVED EXISTING CUSTOMIZE OPTIONS (Appearance, Kobans, Smooth Mode) */}
+            <SettingsGroup label="Appearance & Kobans" helperText={t('settings.smoothModeSub')}>
               <SettingsRow
                 icon={<Palette />}
                 label={t('settings.appearance')}
@@ -546,22 +543,6 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
                 chevron="down"
                 onClick={() => setAppearanceSheetOpen(true)}
               />
-              {isPlus && (
-                <SettingsRow
-                  icon={<Crown />}
-                  label="Boardly Plus"
-                  subtitle={t('profile.badges')}
-                  onClick={() => onSelectSection('customize-plus-badge')}
-                />
-              )}
-              {isPro && !isPlus && (
-                <SettingsRow
-                  icon={<Crown />}
-                  label="Boardly Pro"
-                  subtitle={t('profile.badges')}
-                  onClick={() => onSelectSection('customize-pro-badge')}
-                />
-              )}
               <SettingsRow
                 leadingElement={<KobanIcon size={24} decorative />}
                 label="Kobans"

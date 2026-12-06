@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { GifRenderer } from '@/components/crew/GifRenderer';
-import type { CrewGifPayload } from '@/services/boardlyCrewService';
+import { GifRenderer } from './GifRenderer';
+import type { CrewGifPayload } from '@/services/chatGifService';
 import type { UserStickerSource, UserStickerType } from '@/services/userStickersService';
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '🔥', '👍'];

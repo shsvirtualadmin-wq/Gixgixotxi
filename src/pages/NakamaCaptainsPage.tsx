@@ -17,19 +17,19 @@ import {
   Briefcase,
   ChevronDown,
 } from 'lucide-react';
-import { NAKAMA_CAPTAINS_NAME, NAKAMA_CAPTAIN_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
+import { BOARDLY_EXAMINERS_NAME, BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
 
 const PERKS_AND_POWERS = [
   {
     icon: <FileSpreadsheet className="text-emerald-400" size={24} />,
     title: 'Grand Line Live Quiz Creator',
-    desc: `Create timed MCQ quizzes with custom questions, timer, and start time, publish them on ${GRAND_LINE_NAME}, go LIVE, and end sessions from your Captain Panel.`,
+    desc: `Create timed MCQ quizzes with custom questions, timer, and start time, publish them on ${GRAND_LINE_NAME}, go LIVE, and end sessions from your Examiner Panel.`,
     glow: 'rgba(16, 185, 129, 0.25)',
   },
   {
     icon: <Sparkles className="text-[#FFD66B]" size={24} />,
     title: 'Earn up to 5,000 Kobans / Month',
-    desc: 'Approved Nakama Captains receive monthly Koban grants of up to 5,000 Kobans per month (enforced server-side) for hosting high-quality live quizzes on Grand Line.',
+    desc: 'Approved Boardly Examiners receive monthly Koban grants of up to 5,000 Kobans per month (enforced server-side) for hosting high-quality live quizzes on Grand Line.',
     glow: 'rgba(232, 163, 23, 0.25)',
   },
   {
@@ -40,14 +40,14 @@ const PERKS_AND_POWERS = [
   },
   {
     icon: <Award className="text-amber-400" size={24} />,
-    title: 'Official Quiz Host Badge',
-    desc: 'Stand out across Boardly as a verified Nakama Captain quiz host. Separate from Study Crew ownership — anyone can create a crew, while Nakama Captains host Grand Line quizzes.',
+    title: 'Verified Boardly Examiner Badge',
+    desc: 'Stand out across Boardly with the official Examiner Seal next to your name across profiles, Commons posts, and live quiz leaderboards.',
     glow: 'rgba(251, 191, 36, 0.25)',
   },
   {
     icon: <Sparkles className="text-[#D71921]" size={24} />,
     title: 'Monthly Grant Tracker',
-    desc: 'Track your monthly Koban grants, remaining 5,000 Koban cap, and full payout history directly inside your Captain Panel.',
+    desc: 'Track your monthly Koban grants, remaining 5,000 Koban cap, and full payout history directly inside your Examiner Panel.',
     glow: 'rgba(215, 25, 33, 0.25)',
   },
   {
@@ -67,7 +67,7 @@ const FOUR_STEPS = [
   {
     step: '02',
     title: 'Get Approved',
-    desc: 'Track your application status live (pending, approved, or rejected). Approval unlocks your Captain Panel.',
+    desc: 'Track your application status live (pending, approved, or rejected). Approval unlocks your Examiner Panel.',
   },
   {
     step: '03',
@@ -77,7 +77,7 @@ const FOUR_STEPS = [
   {
     step: '04',
     title: 'Earn Monthly Grants',
-    desc: 'Earn up to 5,000 Kobans per month in Captain grants and view your grant history anytime.',
+    desc: 'Earn up to 5,000 Kobans per month in Examiner grants and redeem them directly for Boardly plans.',
   },
 ];
 
@@ -93,8 +93,8 @@ export function NakamaCaptainsPage() {
   return (
     <>
       <PageMeta
-        title={`${NAKAMA_CAPTAINS_NAME} — Host Live Quizzes on ${GRAND_LINE_NAME} | Boardly`}
-        description="Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month."
+        title={`${BOARDLY_EXAMINERS_NAME} — Host Live Quizzes on ${GRAND_LINE_NAME} | Boardly`}
+        description="Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month."
       />
 
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-6 sm:pt-10 pb-20 page-enter">
@@ -110,18 +110,18 @@ export function NakamaCaptainsPage() {
               className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.1] font-dot"
               style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
             >
-              Become a <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D71921] via-red-500 to-amber-400">{NAKAMA_CAPTAIN_SINGULAR}</span>.
+              Become a <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D71921] via-red-500 to-amber-400">{BOARDLY_EXAMINER_SINGULAR}</span>.
               <br />
               <span className="text-white/90">Create live quizzes. Earn Kobans.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed max-w-2xl mx-auto">
-              Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month.
+              Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center justify-center gap-4">
               <Link
-                to="/captain/apply"
+                to="/examiner/apply"
                 className="btn-primary text-sm sm:text-base px-8 rounded-full font-bold flex items-center gap-2"
                 style={{ height: '54px' }}
               >
@@ -140,30 +140,25 @@ export function NakamaCaptainsPage() {
             </div>
           </section>
 
-          {/* ── Section B: Name Meaning Glass Card ── */}
+          {/* ── Section B: Program Overview Glass Card ── */}
           <section className="max-w-2xl mx-auto">
             <div className="glass-card relative p-7 sm:p-8 rounded-[28px] border-[#D71921]/40 shadow-[0_20px_50px_rgba(215,25,33,0.18)] overflow-hidden">
               <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-2xl pointer-events-none" />
 
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
                 <div className="shrink-0 flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl bg-black/70 border border-red-500/35 shadow-inner">
-                  <span
-                    className="text-3xl sm:text-4xl font-extrabold text-[#D71921] drop-shadow-[0_0_12px_rgba(215,25,33,0.8)]"
-                    style={{ fontFamily: 'sans-serif' }}
-                  >
-                    仲間
-                  </span>
+                  <ShieldCheck size={34} className="text-[#D71921]" />
                   <span className="text-[10px] uppercase font-mono tracking-widest text-white/60 mt-1">
-                    NAKAMA
+                    EXAMINER
                   </span>
                 </div>
 
                 <div className="space-y-2">
                   <div className="text-xs font-mono uppercase tracking-wider text-red-400 font-semibold">
-                    Grand Line Quiz Host (Separate from Study Crew Owner)
+                    Verified Grand Line Quiz Host
                   </div>
                   <p className="text-sm text-white/90 leading-relaxed">
-                    A Nakama Captain creates and hosts LIVE quizzes on {GRAND_LINE_NAME} for students across Boardly and earns monthly Koban grants of up to 5,000 Kobans/month. Being a Nakama Captain is independent of owning or managing a Study Crew.
+                    A Boardly Examiner creates and hosts LIVE quizzes on {GRAND_LINE_NAME} for students across Boardly and earns monthly Koban grants of up to 5,000 Kobans/month to redeem for Boardly plans.
                   </p>
                 </div>
               </div>
@@ -173,12 +168,12 @@ export function NakamaCaptainsPage() {
           {/* ── Section C: Perks and Powers (Cards) ── */}
           <section className="space-y-8">
             <div className="text-center space-y-2">
-              <div className="section-chip section-chip-red">Captains Arsenal</div>
+              <div className="section-chip section-chip-red">Examiner Perks</div>
               <h2
                 className="text-2xl sm:text-4xl font-bold text-white tracking-tight font-dot"
                 style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
               >
-                What You Get as a {NAKAMA_CAPTAIN_SINGULAR}
+                What You Get as a {BOARDLY_EXAMINER_SINGULAR}
               </h2>
               <p className="text-sm text-[var(--muted)] max-w-xl mx-auto">
                 Everything you need to host live quizzes on {GRAND_LINE_NAME} and earn monthly Koban grants.
@@ -270,10 +265,10 @@ export function NakamaCaptainsPage() {
                     className="text-xl sm:text-2xl font-bold text-white font-dot"
                     style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
                   >
-                    Your Journey as a {NAKAMA_CAPTAIN_SINGULAR}
+                    Your Journey as a {BOARDLY_EXAMINER_SINGULAR}
                   </h3>
                   <p className="text-sm text-white/80 leading-relaxed">
-                    Active Nakama Captains earn monthly Koban grants of up to 5,000 Kobans/month and receive official recognition for hosting high-impact live quizzes on {GRAND_LINE_NAME}.
+                    Active Boardly Examiners earn monthly Koban grants of up to 5,000 Kobans/month and receive official recognition for hosting high-impact live quizzes on {GRAND_LINE_NAME}.
                   </p>
                 </div>
               </div>
@@ -304,15 +299,15 @@ export function NakamaCaptainsPage() {
               Ready to Host Live Quizzes?
             </h2>
             <p className="text-sm text-[var(--muted)] max-w-lg mx-auto">
-              Become a Nakama Captain: create live quizzes and earn up to 5000 kobans per month.
+              Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month.
             </p>
             <div className="pt-2 flex justify-center">
               <Link
-                to="/captain/apply"
+                to="/examiner/apply"
                 className="btn-primary text-sm sm:text-base px-8 rounded-full font-bold flex items-center gap-2"
                 style={{ height: '54px' }}
               >
-                <span>Apply for {NAKAMA_CAPTAIN_SINGULAR}</span>
+                <span>Apply for {BOARDLY_EXAMINER_SINGULAR}</span>
                 <ArrowRight size={18} />
               </Link>
             </div>

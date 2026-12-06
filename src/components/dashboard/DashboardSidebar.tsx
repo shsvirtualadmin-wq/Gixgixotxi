@@ -6,7 +6,6 @@ import {
   MessageCircle,
   Sparkles,
   Flame,
-  Users,
   Settings,
   BookOpen,
   Trophy,
@@ -15,10 +14,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
-import { useWallet } from '@/hooks/useWallet';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useUnreadMessagesCount } from '@/hooks/useUnreadMessagesCount';
 import { getHomeUrl, isUserAuthenticated } from '@/utils/homeUrl';
-import { getEquippedLoadout } from '@/utils/userStateSource';
 import { sanitizeStudentDisplayName } from '@/utils/privacy';
 import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
 import {
@@ -38,9 +36,9 @@ import {
   subscribePublicProfile,
   type PublicUserProfile,
 } from '@/services/publicProfileService';
-import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { PlanBadge } from '@/components/layout/PlanBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 
 function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
   switch (id) {
@@ -54,17 +52,15 @@ function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
       return <Sparkles size={19} strokeWidth={1.9} />;
     case 'streaks':
       return <Flame size={19} strokeWidth={1.9} />;
-    case 'crew':
-      return <Users size={19} strokeWidth={1.9} />;
   }
 }
 
 function DashboardSidebarComponent() {
-  const { user, profileLoading, authStatus } = useAuth();
+  const { user, profileLoading, authStatus, isAdmin, isSuperAdmin, isExaminer } = useAuth();
   const { profile } = useUserProfile();
+  const { planTier } = useEffectivePlan();
   const { requireAuth } = useAuthGate();
   const { t } = useLanguage();
-  const { equipped } = useWallet();
   const unreadMessagesCount = useUnreadMessagesCount();
   const location = useLocation();
   const navigate = useNavigate();
@@ -120,48 +116,12 @@ function DashboardSidebarComponent() {
     location.pathname.startsWith('/profile/') ||
     location.pathname.startsWith('/dashboard/profile');
 
-  const headerLoadout = useMemo(
-    () =>
-      getEquippedLoadout({
-        uid: user?.uid,
-        equipped,
-        avatar: (profile as Record<string, unknown> | null)?.avatar as string | undefined,
-        equippedAvatar: (profile as Record<string, unknown> | null)?.equippedAvatar as
-          | string
-          | undefined,
-        equippedFrame: (profile as Record<string, unknown> | null)?.equippedFrame as
-          | string
-          | undefined,
-        photoURL: profile?.photoURL || user?.photoURL,
-      }),
-    [user?.uid, user?.photoURL, equipped, profile]
-  );
-
-  const resolvedEquippedAvatarId = useMemo(() => {
-    const candidates: Array<string | null | undefined> = [
-      livePublicProfile?.equipped?.avatar,
-      livePublicProfile?.equippedAvatar,
-      headerLoadout.avatar,
-      (profile as Record<string, unknown> | null)?.equippedAvatar as string | undefined,
-      (profile as Record<string, unknown> | null)?.avatar as string | undefined,
-      livePublicProfile?.avatar,
-      livePublicProfile?.avatarUrl,
-    ];
-    for (const cand of candidates) {
-      const resolved = resolveCosmeticItemId(cand, 'avatar');
-      if (resolved) return resolved;
-    }
-    return null;
-  }, [headerLoadout.avatar, livePublicProfile, profile]);
-
-  const resolvedFrameId = useMemo(() => {
-    const frameCand =
-      livePublicProfile?.equipped?.frame ??
-      livePublicProfile?.equippedFrame ??
-      headerLoadout.frame ??
-      null;
-    return resolveCosmeticItemId(frameCand, 'frame');
-  }, [headerLoadout.frame, livePublicProfile]);
+  const resolvedPhotoUrl =
+    livePublicProfile?.avatarUrl ||
+    livePublicProfile?.photoURL ||
+    profile?.photoURL ||
+    user?.photoURL ||
+    null;
 
   const { displayName, handleLabel, avatarInitial } = useMemo(() => {
     const raw = (
@@ -201,8 +161,8 @@ function DashboardSidebarComponent() {
       }
       if (!item.to) return;
       if (item.navStoreId) {
-        setOptimisticNavTab(item.navStoreId, item.to);
-        markNavTapStart(item.navStoreId, item.to);
+        setOptimisticNavTab(item.navStoreId, false);
+        markNavTapStart(item.navStoreId);
       }
       perfMarkStart('tab_switch');
       if (location.pathname !== item.to) {
@@ -217,8 +177,8 @@ function DashboardSidebarComponent() {
       requireAuth(t('nav.settings'));
       return;
     }
-    setOptimisticNavTab('menu', '/settings');
-    markNavTapStart('menu', '/settings');
+    setOptimisticNavTab('menu', false);
+    markNavTapStart('menu');
     navigate('/settings');
   }, [isAuthenticated, navigate, requireAuth, t]);
 
@@ -246,7 +206,7 @@ function DashboardSidebarComponent() {
         >
           Boardly
         </Link>
-        <PlanBadge />
+        <PlanBadge compact showExaminerBadge />
       </div>
 
       <nav className="bds-nav" aria-label="Student Dashboard Navigation">
@@ -326,14 +286,12 @@ function DashboardSidebarComponent() {
           aria-current={isProfileActive ? 'page' : undefined}
           className={`bds-profile-btn${isProfileActive ? ' is-active' : ''}`}
         >
-          <span className={`bds-profile-av${resolvedEquippedAvatarId || headerLoadout.photoURL ? ' is-equipped' : ''}`}>
+          <span className={`bds-profile-av${resolvedPhotoUrl ? ' is-equipped' : ''}`}>
             <UserAvatar
               user={{
                 uid: uid || undefined,
                 displayName,
-                equippedAvatar: resolvedEquippedAvatarId,
-                avatarUrl: headerLoadout.photoURL,
-                frame: resolvedFrameId,
+                avatarUrl: resolvedPhotoUrl,
               }}
               preferExplicitProps
               fallbackInitials={avatarInitial}
@@ -341,7 +299,17 @@ function DashboardSidebarComponent() {
             />
           </span>
           <span className="bds-profile-meta">
-            <strong className="bds-profile-name">{displayName}</strong>
+            <span className="inline-flex items-center gap-1 min-w-0">
+              <strong className="bds-profile-name truncate">{displayName}</strong>
+              {isAuthenticated && (
+                <UserBadges
+                  planTier={planTier}
+                  isAdmin={isAdmin || isSuperAdmin}
+                  isExaminer={isExaminer}
+                  size={14}
+                />
+              )}
+            </span>
             <span className="bds-profile-handle">{handleLabel}</span>
           </span>
         </button>

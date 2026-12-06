@@ -27,12 +27,12 @@ import {
   type ChatPermissionState,
   type DirectMessage,
 } from '@/services/chatService';
-import type { CrewGifPayload } from '@/services/boardlyCrewService';
+import type { CrewGifPayload } from '@/services/chatGifService';
 import { saveUserStickerRecord, type ChatMessageMedia } from '@/services/userStickersService';
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
-import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
+import { UserBadges } from '@/components/ui/UserBadges';
+import { GifStudioSheet } from './GifStudioSheet';
 import { ChatIcon } from './ChatIcons';
 import { ChatInfoView } from './ChatInfoView';
 import {
@@ -1214,11 +1214,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         </span>
         <b className="inline-flex items-center justify-center gap-1.5 flex-wrap">
           <span>{displayName}</span>
-          <UserTierBadge
+          <UserBadges
+            user={resolvedPartner as any}
             plusBadgeId={resolvedPartner?.plusBadge ?? null}
             proBadgeDesign={resolvedPartner?.proBadge ?? null}
-            size="sm"
-            priority
+            size={14}
           />
         </b>
         <div className="msg-intro-sub">{introSubtitle}</div>
@@ -1438,11 +1438,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       ariaLabel={`Chat with ${displayName}`}
       title={`${displayName}${muted ? ' 🔇' : ''}`}
       titleBadge={
-        <UserTierBadge
+        <UserBadges
+          user={resolvedPartner as any}
           plusBadgeId={resolvedPartner?.plusBadge ?? null}
           proBadgeDesign={resolvedPartner?.proBadge ?? null}
-          size="sm"
-          priority
+          size={14}
         />
       }
       subtitle={headerSubtitle}

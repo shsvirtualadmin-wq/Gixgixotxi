@@ -1,6 +1,6 @@
 import type { BottomNavTabId } from '@/lib/navStore';
 
-export type StudentNavItemId = 'commons' | 'home' | 'messages' | 'ai' | 'streaks' | 'crew';
+export type StudentNavItemId = 'commons' | 'home' | 'messages' | 'ai' | 'streaks';
 
 export interface StudentNavItemConfig {
   id: StudentNavItemId;
@@ -20,7 +20,6 @@ export const STUDENT_NAV_ORDER: readonly StudentNavItemId[] = [
   'messages',
   'ai',
   'streaks',
-  'crew',
 ] as const;
 
 export interface BuildStudentNavParams {
@@ -40,7 +39,6 @@ export function buildStudentNavItems({
   t,
   requireAuth,
 }: BuildStudentNavParams): StudentNavItemConfig[] {
-  const crewLink = isAuthenticated ? '/dashboard/crew' : '/crew';
   const commonsLink = isAuthenticated ? '/dashboard/commons' : '/commons';
 
   return [
@@ -109,14 +107,6 @@ export function buildStudentNavItems({
           matchPrefixes: ['/dashboard/streaks', '/dashboard/streak'],
           onClick: () => requireAuth(t('nav.streaks')),
         },
-    {
-      id: 'crew',
-      navStoreId: 'crew',
-      prefetchKey: 'crew',
-      to: crewLink,
-      label: t('nav.friends'),
-      matchPrefixes: ['/dashboard/crew', '/crew'],
-    },
   ];
 }
 
@@ -140,8 +130,7 @@ export function resolveActiveStudentNavId(
     activeTabId === 'commons' ||
     activeTabId === 'home' ||
     activeTabId === 'messages' ||
-    activeTabId === 'streaks' ||
-    activeTabId === 'crew'
+    activeTabId === 'streaks'
   ) {
     return activeTabId;
   }

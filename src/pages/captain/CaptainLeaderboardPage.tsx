@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { LineLoader } from '@/components/ui/LineLoader';
-import { Badge } from '@/components/ui/Badge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { Trophy, Medal, ArrowLeft, Building2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -52,7 +52,7 @@ export function CaptainLeaderboardPage() {
 
   // Name masking helper: "First L."
   const maskName = (name?: string) => {
-    if (!name) return 'Campus Captain';
+    if (!name) return 'Boardly Examiner';
     const parts = name.trim().split(' ');
     if (parts.length >= 2) return `${parts[0]} ${parts[parts.length - 1][0]}.`;
     return parts[0];
@@ -68,11 +68,11 @@ export function CaptainLeaderboardPage() {
   return (
     <div data-student-page="arena" className="max-w-[880px] mx-auto py-8 px-4 sm:px-6 pb-24 flex flex-col gap-6">
       <Link
-        to="/captains"
+        to="/examiners"
         className="glass-pill px-3.5 py-1.5 text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors self-start"
       >
         <ArrowLeft size={15} />
-        <span>Back to Nakama Captains</span>
+        <span>Back to Boardly Examiners</span>
       </Link>
 
       {/* Hero Header */}
@@ -85,10 +85,10 @@ export function CaptainLeaderboardPage() {
           className="text-2xl sm:text-4xl font-extrabold text-[var(--text)] font-dot tracking-tight"
           style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
         >
-          National Campus Captain Leaderboard
+          National Boardly Examiner Leaderboard
         </h1>
         <p className="text-sm text-[var(--muted)] max-w-lg leading-relaxed">
-          Top university test leaders across Pakistan ranked by verified student activations and mock test participation.
+          Top Boardly Examiners across Pakistan ranked by verified student activations and live mock participation.
         </p>
 
         {/* Campus Filter Chips */}
@@ -120,8 +120,8 @@ export function CaptainLeaderboardPage() {
         ) : filtered.length === 0 ? (
           <div className="text-center py-12 px-4 text-[var(--muted)]">
             <Building2 size={36} className="mx-auto mb-2 opacity-40" />
-            <p className="text-sm font-semibold text-[var(--text)]">No captains registered under {selectedCampus} yet</p>
-            <p className="text-xs mt-1">Be the first captain to represent your campus!</p>
+            <p className="text-sm font-semibold text-[var(--text)]">No examiners registered under {selectedCampus} yet</p>
+            <p className="text-xs mt-1">Be the first Boardly Examiner to represent your campus!</p>
           </div>
         ) : (
           filtered.map((cap, idx) => {
@@ -138,7 +138,7 @@ export function CaptainLeaderboardPage() {
                     : 'glass-row hover:bg-white/[0.04]'
                 }`}
               >
-                {/* Left: Rank & Captain details */}
+                {/* Left: Rank & Examiner details */}
                 <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                   <div
                     className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 font-dot"
@@ -152,7 +152,7 @@ export function CaptainLeaderboardPage() {
                       <p className="text-sm sm:text-base font-bold text-[var(--text)] truncate">
                         {maskName(cap.studentName)}
                       </p>
-                      {cap.tier && <Badge color={isTop3 ? 'warning' : 'muted'}>{cap.tier}</Badge>}
+                      <UserBadges isExaminer size="xs" />
                     </div>
                     <p className="text-xs text-[var(--muted)] mt-0.5 truncate">
                       {cap.institution ?? 'University Campus'} {cap.city ? `· ${cap.city}` : ''}
