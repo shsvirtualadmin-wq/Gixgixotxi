@@ -14,9 +14,11 @@ export interface PlanAnalyticsSnapshot {
   freeCount: number;
   proCount: number;
   plusCount: number;
+  maxCount: number;
   expiringSoonCount: number;
   proRevenuePkr: number;
   plusRevenuePkr: number;
+  maxRevenuePkr: number;
   proToPlusConversions: number;
 }
 
@@ -35,16 +37,16 @@ function toPositiveNumber(value: unknown): number | null {
 
 /**
  * Accurately determines whether a paid paymentRequest / planActivation / user record
- * belongs to Boardly Plus or Boardly Pro. Checks explicit Plus indicators across all
- * known fields before falling back to 'pro' so legacy records like
- * `{ plan: 'annual', planTier: 'plus' }` are never misclassified as Pro.
+ * belongs to Boardly Max, Boardly Plus, or Boardly Pro. Checks explicit Max and Plus
+ * indicators across all known fields before falling back to 'pro'.
  */
-export function resolvePaidRecordTier(rec: Record<string, any>): 'plus' | 'pro' {
-  if (rec.isPlus === true) return 'plus';
+export function resolvePaidRecordTier(rec: Record<string, any>): 'max' | 'plus' | 'pro' {
+  if (rec.isMax === true) return 'max';
 
   const candidates = [
     rec.planTier,
     rec.tier,
+    rec.maxPlanId,
     rec.plusPlanId,
     rec.planId,
     rec.plan,
@@ -52,6 +54,17 @@ export function resolvePaidRecordTier(rec: Record<string, any>): 'plus' | 'pro' 
     rec.planName,
     rec.purchaseSubtype,
   ];
+
+  for (const val of candidates) {
+    if (typeof val === 'string' && val.trim()) {
+      const lower = val.trim().toLowerCase();
+      if (getPlanTierFromPlanId(lower) === 'max' || lower === 'max' || lower.includes('max')) {
+        return 'max';
+      }
+    }
+  }
+
+  if (rec.isPlus === true) return 'plus';
 
   for (const val of candidates) {
     if (typeof val === 'string' && val.trim()) {
@@ -73,7 +86,9 @@ export function resolvePaidRecordBilling(
   nowMs: number = Date.now()
 ): 'annual' | 'monthly' {
   const candidates = [
+    rec.billingCycle,
     rec.billing,
+    rec.maxPlanId,
     rec.plusPlanId,
     rec.planId,
     rec.proPlanId,
@@ -105,7 +120,7 @@ export function resolvePaidRecordBilling(
 
   // For user documents without an explicit planId/billing field, infer from expiry horizon
   const expiryMs = parsePlanExpiryMs(
-    rec.plusUntil ?? rec.planExpiresAt ?? rec.premiumExpiresAt ?? rec.proUntil ?? null
+    rec.maxUntil ?? rec.plusUntil ?? rec.planExpiresAt ?? rec.premiumExpiresAt ?? rec.proUntil ?? null
   );
   if (expiryMs !== null) {
     const startMs = parsePlanExpiryMs(rec.planStartedAt ?? null) ?? nowMs;
@@ -120,10 +135,13 @@ export function resolvePaidRecordBilling(
 export function resolvePaidPlanIdForRecord(
   rec: Record<string, any>,
   nowMs: number = Date.now(),
-  forcedTier?: 'plus' | 'pro'
+  forcedTier?: 'max' | 'plus' | 'pro'
 ): PaidPlanId {
   const tier = forcedTier ?? resolvePaidRecordTier(rec);
   const billing = resolvePaidRecordBilling(rec, nowMs);
+  if (tier === 'max') {
+    return billing === 'annual' ? 'max_annual' : 'max_monthly';
+  }
   if (tier === 'plus') {
     return billing === 'annual' ? 'plus_annual' : 'plus_monthly';
   }
@@ -131,16 +149,16 @@ export function resolvePaidPlanIdForRecord(
 }
 
 /**
- * Resolves the real PKR value of a Pro or Plus payment/activation record using
- * live `config/plans` catalog pricing (Plus: PKR 399/mo, PKR 3,591/yr; Pro: PKR 199/mo, PKR 1,791/yr).
- * Never prices a valid Plus or Pro plan at 0.
+ * Resolves the real PKR value of a Pro, Plus, or Max payment/activation record using
+ * live `config/plans` / `PLANS` catalog pricing.
+ * Never prices a valid paid plan at 0.
  */
 export function resolvePaidRecordPricePkr(
   rec: Record<string, any>,
   catalog: PlansCatalog,
   kobansPerPkr: number = DEFAULT_PLANS_CONFIG.kobansPerPkr,
   nowMs: number = Date.now(),
-  forcedTier?: 'plus' | 'pro'
+  forcedTier?: 'max' | 'plus' | 'pro'
 ): number {
   const explicitPkr =
     toPositiveNumber(rec.amount_pkr) ??
@@ -182,10 +200,10 @@ export function isProToPlusUpgradeRecord(rec: Record<string, any>): boolean {
 
 /**
  * Computes the Admin Overview "Boardly Plans Snapshot" metrics from:
- * 1. Live `config/plans` (authoritative Pro/Plus monthly & annual pricing)
+ * 1. Live `config/plans` / `PLANS` (authoritative Pro/Plus/Max monthly & annual pricing)
  * 2. Approved/verified/completed `paymentRequests`
- * 3. `planActivations` (Koban purchases & coupon activations, including Pro -> Plus upgrades)
- * 4. Active paid `users` docs (reconciliation fallback for active Pro/Plus users without a
+ * 3. `planActivations` (Koban purchases & coupon activations, including tier upgrades)
+ * 4. Active paid `users` docs (reconciliation fallback for active Pro/Plus/Max users without a
  *    matching payment/activation doc, deduplicated by UID so no user is double-counted)
  */
 export function computePlanAnalyticsSnapshot(params: {
@@ -197,6 +215,7 @@ export function computePlanAnalyticsSnapshot(params: {
     freeCount?: number | null;
     proCount?: number | null;
     plusCount?: number | null;
+    maxCount?: number | null;
     expiringSoonCount?: number | null;
   };
   nowMs?: number;
@@ -210,9 +229,11 @@ export function computePlanAnalyticsSnapshot(params: {
 
   let proRevenuePkr = 0;
   let plusRevenuePkr = 0;
+  let maxRevenuePkr = 0;
 
   const proAccountedUids = new Set<string>();
   const plusAccountedUids = new Set<string>();
+  const maxAccountedUids = new Set<string>();
   const convertedKeys = new Set<string>();
   const seenActivationIds = new Set<string>();
 
@@ -227,7 +248,13 @@ export function computePlanAnalyticsSnapshot(params: {
     const tier = resolvePaidRecordTier(data);
     const amt = resolvePaidRecordPricePkr(data, catalog, kobansPerPkr, nowMs, tier);
 
-    if (tier === 'plus') {
+    if (tier === 'max') {
+      maxRevenuePkr += amt;
+      if (uid) maxAccountedUids.add(uid);
+      if (isProToPlusUpgradeRecord(data)) {
+        convertedKeys.add(uid || `payreq:${item.id}`);
+      }
+    } else if (tier === 'plus') {
       plusRevenuePkr += amt;
       if (uid) plusAccountedUids.add(uid);
       if (isProToPlusUpgradeRecord(data)) {
@@ -256,7 +283,13 @@ export function computePlanAnalyticsSnapshot(params: {
     const tier = resolvePaidRecordTier(data);
     const amt = resolvePaidRecordPricePkr(data, catalog, kobansPerPkr, nowMs, tier);
 
-    if (tier === 'plus') {
+    if (tier === 'max') {
+      maxRevenuePkr += amt;
+      if (uid) maxAccountedUids.add(uid);
+      if (isProToPlusUpgradeRecord(data)) {
+        convertedKeys.add(uid || `act:${item.id}`);
+      }
+    } else if (tier === 'plus') {
       plusRevenuePkr += amt;
       if (uid) plusAccountedUids.add(uid);
       if (isProToPlusUpgradeRecord(data)) {
@@ -271,6 +304,7 @@ export function computePlanAnalyticsSnapshot(params: {
   // 3. Reconcile active paid users (excluding implicit superAdmin elevation without a paid plan)
   let activeProFromUsers = 0;
   let activePlusFromUsers = 0;
+  let activeMaxFromUsers = 0;
   let expiringSoonFromUsers = 0;
   const seenUserIds = new Set<string>();
 
@@ -291,10 +325,12 @@ export function computePlanAnalyticsSnapshot(params: {
       nowMs
     );
 
-    if (activeTier !== 'pro' && activeTier !== 'plus') continue;
+    if (activeTier !== 'pro' && activeTier !== 'plus' && activeTier !== 'max') continue;
 
     const expiryMs = parsePlanExpiryMs(
-      activeTier === 'plus'
+      activeTier === 'max'
+        ? (data.maxUntil ?? data.planExpiresAt ?? data.premiumExpiresAt ?? null)
+        : activeTier === 'plus'
         ? (data.plusUntil ?? data.planExpiresAt ?? data.premiumExpiresAt ?? null)
         : (data.proUntil ?? data.planExpiresAt ?? data.premiumExpiresAt ?? null)
     );
@@ -302,7 +338,26 @@ export function computePlanAnalyticsSnapshot(params: {
       expiringSoonFromUsers += 1;
     }
 
-    if (activeTier === 'plus') {
+    if (activeTier === 'max') {
+      activeMaxFromUsers += 1;
+      if (!maxAccountedUids.has(uid)) {
+        const planId = resolvePaidPlanIdForRecord(data, nowMs, 'max');
+        maxRevenuePkr += catalog[planId].price_pkr;
+        maxAccountedUids.add(uid);
+      }
+
+      const hadLowerPlanId =
+        String(data.proPlanId || '').trim().toLowerCase().startsWith('pro') ||
+        String(data.plusPlanId || '').trim().toLowerCase().startsWith('plus');
+      if (
+        isProToPlusUpgradeRecord(data) ||
+        proAccountedUids.has(uid) ||
+        plusAccountedUids.has(uid) ||
+        hadLowerPlanId
+      ) {
+        convertedKeys.add(uid);
+      }
+    } else if (activeTier === 'plus') {
       activePlusFromUsers += 1;
       if (!plusAccountedUids.has(uid)) {
         const planId = resolvePaidPlanIdForRecord(data, nowMs, 'plus');
@@ -327,9 +382,14 @@ export function computePlanAnalyticsSnapshot(params: {
     }
   }
 
-  // Also detect Pro -> Plus conversions where the same UID appears in both Pro and Plus records
+  // Also detect upgrades where the same UID appears in Pro and Plus/Max records
   for (const uid of plusAccountedUids) {
     if (proAccountedUids.has(uid)) {
+      convertedKeys.add(uid);
+    }
+  }
+  for (const uid of maxAccountedUids) {
+    if (proAccountedUids.has(uid) || plusAccountedUids.has(uid)) {
       convertedKeys.add(uid);
     }
   }
@@ -345,6 +405,10 @@ export function computePlanAnalyticsSnapshot(params: {
     typeof base.plusCount === 'number' && Number.isFinite(base.plusCount)
       ? base.plusCount
       : activePlusFromUsers;
+  const maxCount =
+    typeof base.maxCount === 'number' && Number.isFinite(base.maxCount)
+      ? base.maxCount
+      : activeMaxFromUsers;
   const expiringSoonCount =
     typeof base.expiringSoonCount === 'number' && Number.isFinite(base.expiringSoonCount)
       ? base.expiringSoonCount
@@ -354,9 +418,11 @@ export function computePlanAnalyticsSnapshot(params: {
     freeCount,
     proCount,
     plusCount,
+    maxCount,
     expiringSoonCount,
     proRevenuePkr,
     plusRevenuePkr,
+    maxRevenuePkr,
     proToPlusConversions: convertedKeys.size,
   };
 }

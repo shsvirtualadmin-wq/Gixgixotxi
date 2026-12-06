@@ -18,7 +18,7 @@ export type AdSlotId =
 
 export type AdSlotMode = 'google' | 'boardly' | 'auto';
 
-export type AdPromoPlanTier = 'pro' | 'plus';
+export type AdPromoPlanTier = 'pro' | 'plus' | 'max';
 
 export interface BoardlyOffer {
   id: string;
@@ -92,12 +92,16 @@ export const AD_SLOT_ORDER: AdSlotId[] = [
   'sidebar_desktop',
 ];
 
+export const ADMIN_VISIBLE_AD_SLOT_ORDER: AdSlotId[] = AD_SLOT_ORDER.filter(
+  (id) => id !== 'crew_mid' && id !== 'store_rows'
+);
+
 export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   {
     id: 'early',
-    title: 'Early offer: 20% off Pro and Plus',
+    title: 'Early offer: 20% off Pro, Plus & Max',
     text: 'Use code EARLY21 at checkout.',
-    buttonLabel: 'Get Pro/Plus',
+    buttonLabel: 'View Plans',
     link: '/pricing',
     active: true,
     startDate: null,
@@ -145,10 +149,10 @@ export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   },
   {
     id: 'captain',
-    title: 'Become a Nakama Captain',
-    text: 'Publish Grand Line tests and lead your campus squad.',
+    title: 'Become a Boardly Examiner',
+    text: 'Publish Grand Line live quizzes and guide fellow students.',
     buttonLabel: 'Apply now',
-    link: '/captain/apply',
+    link: '/examiner/apply',
     active: true,
     startDate: null,
     endDate: null,
@@ -278,7 +282,7 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
   grandline_mid: {
     id: 'grandline_mid',
     name: 'Grand Line Mid',
-    location: 'Grand Line, between Captain Tests and Test Leaderboard',
+    location: 'Grand Line, between Examiner Tests and Test Leaderboard',
     enabled: true,
     mode: 'boardly',
     googleSlotId: '',
@@ -297,9 +301,9 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
   },
   crew_mid: {
     id: 'crew_mid',
-    name: 'Crew Page Mid',
-    location: 'Crew page, between Squad Capabilities and Roles',
-    enabled: true,
+    name: 'Legacy Mid',
+    location: 'Legacy slot (disabled)',
+    enabled: false,
     mode: 'auto',
     googleSlotId: '',
     primaryOfferId: 'early',
@@ -312,14 +316,14 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
     enabled: true,
     mode: 'boardly',
     googleSlotId: '',
-    primaryOfferId: 'squad',
-    fallbackOfferId: 'squad',
+    primaryOfferId: 'sprint',
+    fallbackOfferId: 'sprint',
   },
   store_rows: {
     id: 'store_rows',
-    name: 'Store Rows Divider',
-    location: 'Store, full-width between item rows after row 4 (Boardly only)',
-    enabled: true,
+    name: 'Legacy Rows Divider',
+    location: 'Legacy slot (disabled)',
+    enabled: false,
     mode: 'boardly',
     googleSlotId: '',
     primaryOfferId: 'kobans',
@@ -344,7 +348,7 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
 export const DEFAULT_AD_PROMO_CONFIG: AdPromoCodeConfig = {
   code: 'EARLY21',
   percentOff: 20,
-  plans: ['pro', 'plus'],
+  plans: ['pro', 'plus', 'max'],
   active: true,
   endDate: null,
 };
@@ -578,14 +582,14 @@ export function normalizeAdsConfig(raw: any): AdsConfigDoc {
     new Set(
       rawPlans
         .map((p: unknown) => String(p || '').toLowerCase())
-        .filter((p): p is AdPromoPlanTier => p === 'pro' || p === 'plus')
+        .filter((p): p is AdPromoPlanTier => p === 'pro' || p === 'plus' || p === 'max')
     )
   );
 
   const promoCode: AdPromoCodeConfig = {
     code: cleanCode || defaults.promoCode.code,
     percentOff,
-    plans: plans.length > 0 ? plans : ['pro', 'plus'],
+    plans: plans.length > 0 ? plans : ['pro', 'plus', 'max'],
     active: typeof rawPromo.active === 'boolean' ? rawPromo.active : defaults.promoCode.active,
     endDate: normalizeOptionalDate(rawPromo.endDate),
   };

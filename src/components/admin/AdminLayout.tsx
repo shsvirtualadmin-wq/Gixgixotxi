@@ -36,7 +36,7 @@ import {
 } from '@/utils/routeGuards';
 import { Button } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Logo';
-import { NAKAMA_CAPTAINS_NAME } from '@/constants/branding';
+import { BOARDLY_EXAMINERS_NAME } from '@/constants/branding';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { useBodyScrollLock, safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import {
@@ -108,7 +108,7 @@ const SECONDARY_NAV: AdminNavItem[] = [
   { to: '/admin/commons', label: 'Moderation', icon: MessageSquare, permission: 'content.delete', badgeKey: 'moderation' },
   { to: '/admin/plans', label: 'Plans & Pricing', icon: Sparkles, permission: 'users.plan', superAdminOnly: true },
   { to: '/admin/kobans', label: 'Kobans', icon: AdminKobanNavIcon, permission: 'coupons.grant', superAdminOnly: true },
-  { to: '/admin/examiners', label: NAKAMA_CAPTAINS_NAME, icon: Award, permission: 'tests.manage', superAdminOnly: true },
+  { to: '/admin/examiners', label: BOARDLY_EXAMINERS_NAME, icon: Award, permission: 'tests.manage', superAdminOnly: true },
   { to: '/admin/audit-logs', label: 'Audit log', icon: Terminal, permission: 'audit.view', superAdminOnly: true },
   { to: '/admin/health', label: 'Health & Tests', icon: Activity, superAdminOnly: true },
 ];

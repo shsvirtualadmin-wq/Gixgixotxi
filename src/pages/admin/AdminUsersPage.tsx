@@ -60,6 +60,7 @@ import {
 import type { UserProfile, UserTwoFactorBadgeLabel, UserTwoFactorSummary } from '@/types';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { getPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import {
@@ -614,6 +615,31 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
           </span>
 
           {!isGuestUser && (
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+                resolvedTier === 'max'
+                  ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/35'
+                  : resolvedTier === 'plus'
+                  ? 'bg-violet-500/15 text-violet-500 border-violet-500/35'
+                  : resolvedTier === 'pro'
+                  ? 'bg-amber-500/15 text-amber-500 border-amber-500/35'
+                  : 'border-[var(--border)] text-[var(--muted)]'
+              }`}
+            >
+              {isPaidUser && <PlanSeal tier={resolvedTier} size={12} />}
+              <span>
+                {resolvedTier === 'max'
+                  ? 'Max'
+                  : resolvedTier === 'plus'
+                  ? 'Plus'
+                  : resolvedTier === 'pro'
+                  ? 'Pro'
+                  : 'Free'}
+              </span>
+            </span>
+          )}
+
+          {!isGuestUser && (
             <Pill tone="neutral" className="text-[10px]">
               {formatRoleLabel(u.role)}
             </Pill>
@@ -728,7 +754,39 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
         </div>
       </td>
 
-      {/* 3. Short ID */}
+      {/* 3. Plan */}
+      <td className="py-2.5 px-2.5 align-middle whitespace-nowrap">
+        {isGuestUser ? (
+          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]">
+            Guest
+          </span>
+        ) : (
+          <span
+            className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full border ${
+              resolvedTier === 'max'
+                ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/35'
+                : resolvedTier === 'plus'
+                ? 'bg-violet-500/15 text-violet-500 border-violet-500/35'
+                : resolvedTier === 'pro'
+                ? 'bg-amber-500/15 text-amber-500 border-amber-500/35'
+                : 'border-[var(--border)] bg-[var(--card-2)] text-[var(--muted)]'
+            }`}
+          >
+            {isPaidUser && <PlanSeal tier={resolvedTier} size={13} />}
+            <span>
+              {resolvedTier === 'max'
+                ? 'Max'
+                : resolvedTier === 'plus'
+                ? 'Plus'
+                : resolvedTier === 'pro'
+                ? 'Pro'
+                : 'Free'}
+            </span>
+          </span>
+        )}
+      </td>
+
+      {/* 4. Short ID */}
       <td className="py-2.5 px-2.5 align-middle whitespace-nowrap font-mono font-bold text-[var(--accent-text)] text-[12px] tabular-nums">
         {studentId}
       </td>
@@ -933,7 +991,7 @@ export function AdminUsersPage() {
   const [planFilter, setPlanFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [accountTypeFilter, setAccountTypeFilter] = useState<
-    'all' | 'guest' | 'registered' | 'pro' | 'plus'
+    'all' | 'guest' | 'registered' | 'pro' | 'plus' | 'max'
   >('all');
   const [twoFactorFilter, setTwoFactorFilter] = useState<TwoFactorFilterValue>('all');
   const [selectedUids, setSelectedUids] = useState<Set<string>>(() => new Set());
@@ -1417,9 +1475,8 @@ export function AdminUsersPage() {
     if (roleFilter !== 'all') {
       const map: Record<string, string> = {
         student: 'Students',
+        examiner: 'Examiners',
         admin: 'Admins',
-        captain: 'Captains',
-        crew: 'Crew',
       };
       chips.push({
         key: 'role',
@@ -1434,6 +1491,7 @@ export function AdminUsersPage() {
         guest: 'Guest',
         pro: 'Pro',
         plus: 'Plus',
+        max: 'Max',
       };
       chips.push({
         key: 'account',
@@ -1447,6 +1505,7 @@ export function AdminUsersPage() {
         free: 'Free',
         pro: 'Pro',
         plus: 'Plus',
+        max: 'Max',
         guest: 'Guest',
         registered: 'Registered',
       };
@@ -1502,11 +1561,11 @@ export function AdminUsersPage() {
       if (roleFilter !== 'all') {
         const isSuper = u.email?.toLowerCase() === 'shsvirtualadmin@gmail.com';
         const isUserAdmin = isSuper || u.role === 'admin' || u.role === 'superadmin';
+        const isUserExaminer =
+          u.role === 'examiner' || u.role === 'captain' || Boolean(u.isExaminer || u.isCaptain);
         if (roleFilter === 'admin' && !isUserAdmin) return false;
-        if (roleFilter === 'student' && (isUserAdmin || (u.role && u.role !== 'student')))
-          return false;
-        if (roleFilter === 'captain' && u.role !== 'captain') return false;
-        if (roleFilter === 'crew' && u.role !== 'crew') return false;
+        if (roleFilter === 'examiner' && !isUserExaminer) return false;
+        if (roleFilter === 'student' && (isUserAdmin || isUserExaminer)) return false;
       }
 
       // 2. Plan & Account Type Filter
@@ -1518,8 +1577,10 @@ export function AdminUsersPage() {
       if (accountTypeFilter === 'registered' && isGuestUser) return false;
       if (accountTypeFilter === 'pro' && resolvedTier !== 'pro') return false;
       if (accountTypeFilter === 'plus' && resolvedTier !== 'plus') return false;
+      if (accountTypeFilter === 'max' && resolvedTier !== 'max') return false;
 
       if (planFilter !== 'all') {
+        if (planFilter === 'max' && resolvedTier !== 'max') return false;
         if (planFilter === 'plus' && resolvedTier !== 'plus') return false;
         if (planFilter === 'pro' && resolvedTier !== 'pro') return false;
         if (planFilter === 'free' && (resolvedTier !== 'free' || isGuestUser)) return false;
@@ -1682,7 +1743,7 @@ export function AdminUsersPage() {
     });
   }, []);
 
-  const handleBulkPlanAction = async (targetPlan: 'free' | 'pro' | 'plus') => {
+  const handleBulkPlanAction = async (targetPlan: 'free' | 'pro' | 'plus' | 'max') => {
     if (!user?.email || selectedUids.size === 0) return;
     setBulkApplying(true);
     setBackfillMessage(null);
@@ -1726,7 +1787,9 @@ export function AdminUsersPage() {
       );
       const tier = isGuestUser ? 'guest' : getPlan(u);
       const expMs = parsePlanExpiryMs(
-        tier === 'plus'
+        tier === 'max'
+          ? (u as any).maxUntil ?? u.planExpiresAt ?? u.premiumExpiresAt
+          : tier === 'plus'
           ? (u as any).plusUntil ?? u.planExpiresAt ?? u.premiumExpiresAt
           : (u as any).proUntil ?? u.planExpiresAt ?? u.premiumExpiresAt
       );
@@ -2168,9 +2231,8 @@ export function AdminUsersPage() {
                 >
                   <option value="all" className="bg-[var(--card)] text-[var(--text)]">Role: All</option>
                   <option value="student" className="bg-[var(--card)] text-[var(--text)]">Role: Students</option>
+                  <option value="examiner" className="bg-[var(--card)] text-[var(--text)]">Role: Examiners</option>
                   <option value="admin" className="bg-[var(--card)] text-[var(--text)]">Role: Admins</option>
-                  <option value="captain" className="bg-[var(--card)] text-[var(--text)]">Role: Captains</option>
-                  <option value="crew" className="bg-[var(--card)] text-[var(--text)]">Role: Crew</option>
                 </select>
                 <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
               </div>
@@ -2184,7 +2246,7 @@ export function AdminUsersPage() {
                   value={accountTypeFilter}
                   onChange={(e) =>
                     setAccountTypeFilter(
-                      e.target.value as 'all' | 'guest' | 'registered' | 'pro' | 'plus'
+                      e.target.value as 'all' | 'guest' | 'registered' | 'pro' | 'plus' | 'max'
                     )
                   }
                   className="appearance-none h-full pl-3 pr-7 bg-transparent text-[12px] font-heading font-medium text-[var(--text)] focus:outline-none cursor-pointer"
@@ -2210,6 +2272,7 @@ export function AdminUsersPage() {
                   <option value="free" className="bg-[var(--card)] text-[var(--text)]">Plan: Free</option>
                   <option value="pro" className="bg-[var(--card)] text-[var(--text)]">Plan: Pro</option>
                   <option value="plus" className="bg-[var(--card)] text-[var(--text)]">Plan: Plus</option>
+                  <option value="max" className="bg-[var(--card)] text-[var(--text)]">Plan: Max</option>
                 </select>
                 <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
               </div>
@@ -2385,6 +2448,20 @@ export function AdminUsersPage() {
                   type="button"
                   data-pressable
                   disabled={bulkApplying}
+                  onClick={() => void handleBulkPlanAction('max')}
+                  className={
+                    glassEnabled
+                      ? 'ag-ios-btn ag-ios-btn--pill !min-h-[40px] !py-1.5 !px-3.5 !text-xs text-emerald-500'
+                      : 'press-scale min-h-[40px] px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-heading font-semibold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors'
+                  }
+                >
+                  <Crown size={12} />
+                  <span>Grant Max (30d)</span>
+                </button>
+                <button
+                  type="button"
+                  data-pressable
+                  disabled={bulkApplying}
                   onClick={() => void handleBulkPlanAction('free')}
                   className={
                     glassEnabled
@@ -2495,6 +2572,7 @@ export function AdminUsersPage() {
                       )}
                     </th>
                     <th className="py-3 px-2.5 font-medium whitespace-nowrap">Student</th>
+                    <th className="py-3 px-2.5 font-medium whitespace-nowrap">Plan</th>
                     <th className="py-3 px-2.5 font-medium whitespace-nowrap">Short ID</th>
                     <th className="py-3 px-2.5 font-medium whitespace-nowrap">Email / Handle</th>
                     <th className="py-3 px-2.5 font-medium whitespace-nowrap">Joined</th>
@@ -2511,7 +2589,7 @@ export function AdminUsersPage() {
                   {isTableBusy ? (
                     <>
                       <tr>
-                        <td colSpan={10} className="py-3 px-5">
+                        <td colSpan={11} className="py-3 px-5">
                           <LineLoader context="admin" message="Loading registered users..." />
                         </td>
                       </tr>
@@ -2528,6 +2606,9 @@ export function AdminUsersPage() {
                                 <div className="h-2.5 w-16 rounded bg-[var(--surface-hover)]" />
                               </div>
                             </div>
+                          </td>
+                          <td className="py-3 px-3.5 align-middle">
+                            <div className="h-5 w-14 rounded-full bg-[var(--surface-hover)]" />
                           </td>
                           <td className="py-3 px-3.5 align-middle">
                             <div className="h-3.5 w-16 rounded bg-[var(--surface-hover)]" />
@@ -2561,13 +2642,13 @@ export function AdminUsersPage() {
                     </>
                   ) : loadState === 'error' && allUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-14 px-5 text-center text-[var(--muted)]">
+                      <td colSpan={11} className="py-14 px-5 text-center text-[var(--muted)]">
                         Could not load users right now. Please use the Retry button above.
                       </td>
                     </tr>
                   ) : paginatedUsers.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-14 px-5 text-center">
+                      <td colSpan={11} className="py-14 px-5 text-center">
                         <div className="flex flex-col items-center gap-3 max-w-sm mx-auto">
                           <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)]">
                             <UsersIcon size={20} />
@@ -2776,9 +2857,8 @@ export function AdminUsersPage() {
                     {[
                       { value: 'all', label: 'All' },
                       { value: 'student', label: 'Students' },
+                      { value: 'examiner', label: 'Examiners' },
                       { value: 'admin', label: 'Admins' },
-                      { value: 'captain', label: 'Captains' },
-                      { value: 'crew', label: 'Crew' },
                     ].map((opt) => {
                       const active = roleFilter === opt.value;
                       return (
@@ -2842,6 +2922,7 @@ export function AdminUsersPage() {
                       { value: 'free', label: 'Free' },
                       { value: 'pro', label: 'Pro' },
                       { value: 'plus', label: 'Plus' },
+                      { value: 'max', label: 'Max' },
                     ].map((opt) => {
                       const active = planFilter === opt.value;
                       return (

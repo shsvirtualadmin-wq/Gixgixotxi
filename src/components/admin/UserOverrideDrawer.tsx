@@ -1,14 +1,10 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   X,
   AlertTriangle,
   Clock,
   Trash2,
   Shield,
-  Sparkles,
-  UserMinus,
-  ExternalLink,
   Lock,
   CheckCircle2,
   Loader2,
@@ -24,15 +20,10 @@ import {
   updateCachedAdminUser2fa,
   fetchAdminJsonWithRetry,
 } from '@/services/adminService';
-import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { fetchCrewDetails, removeMemberFromCrew } from '@/services/crewService';
-import { isCrewPaidActive } from '@/services/crewBackend';
 import { maskEmail } from '@/utils/privacy';
-import type { CrewDoc } from '@/types/crew';
 import { Timestamp } from 'firebase/firestore';
 import { auth } from '@/lib/firebase';
 import { showApiToast } from '@/lib/api';
-import { LineLoader } from '@/components/ui/LineLoader';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   SYSTEM_ROLE_SELECTOR_ORDER,
@@ -43,6 +34,9 @@ import {
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { RequestAccessSheet } from './RequestAccessSheet';
 import { getPlan, parsePlanExpiryMs } from '@/lib/planTier';
+import { BOARDLY_PLANS, PLANS } from '@/config/plans';
+import { UserBadges } from '@/components/ui/UserBadges';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 import { DotHeading, Pill, Skeleton } from '@/components/admin/AdminGlassPrimitives';
 import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
 import { formatAuditActionLabel, formatRoleLabel, pluralize } from '@/utils/adminLabels';
@@ -88,13 +82,13 @@ function parseExpiryDate(val: any): Date | null {
 }
 
 function formatPlanExpiry(plan?: string, planExpiresAt?: unknown): string {
-  if (plan !== 'pro' && plan !== 'plus') {
-    return 'Free';
+  if (plan !== 'pro' && plan !== 'plus' && plan !== 'max') {
+    return BOARDLY_PLANS.free.shortName;
   }
-  const label = plan === 'plus' ? 'Plus' : 'Pro';
+  const label = BOARDLY_PLANS[plan].shortName;
   const date = parseExpiryDate(planExpiresAt);
   if (!date) {
-    return `${label} (Monthly)`;
+    return `${label} (Active)`;
   }
   const dateStr = date.toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -167,6 +161,9 @@ export function UserOverrideDrawer({
     | 'plus_monthly'
     | 'plus_annual'
     | 'plus_custom'
+    | 'max_monthly'
+    | 'max_annual'
+    | 'max_custom'
     | 'free';
 
   const [role, setRole] = useState<CanonicalUserRole>('student');
@@ -223,10 +220,6 @@ export function UserOverrideDrawer({
     actionLabel: string;
   } | null>(null);
 
-  const navigate = useNavigate();
-  const [userCrew, setUserCrew] = useState<CrewDoc | null>(null);
-  const [loadingCrew, setLoadingCrew] = useState(false);
-  const [removingFromCrew, setRemovingFromCrew] = useState(false);
   const [verifiedNotice, setVerifiedNotice] = useState<string | null>(null);
 
   type Admin2faActionType = 'reset' | 'approve_recovery' | 'cancel_recovery' | 'enable_email_2fa';
@@ -313,25 +306,44 @@ export function UserOverrideDrawer({
     }
     initializedUidRef.current = user.uid;
 
-    const initialCanonicalRole = normalizeCanonicalRole(user.role);
+    const initialCanonicalRole = normalizeCanonicalRole(
+      user.isExaminer ? 'examiner' : user.role
+    );
     const initialPlan: UserPlan = getPlan(user);
     const initialSusp = Boolean(user.suspended || user.isSuspended);
     const rawExp =
-      initialPlan === 'plus'
-        ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
-        : (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt;
+      initialPlan === 'max'
+        ? (user as any).maxUntil || user.planExpiresAt || user.premiumExpiresAt
+        : initialPlan === 'plus'
+          ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
+          : (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt;
     const expDate = parseExpiryDate(rawExp);
     const daysRemaining = expDate ? Math.round((expDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000)) : 0;
+    const rawCycle = String(
+      user.billingCycle ||
+        (initialPlan === 'max'
+          ? user.maxPlanId
+          : initialPlan === 'plus'
+            ? user.plusPlanId
+            : user.proPlanId) ||
+        user.planId ||
+        ''
+    ).toLowerCase();
+    const isAnnualInitial = rawCycle.includes('annual') || daysRemaining > 60;
     const initialPreset: SelectedPlanPreset =
-      initialPlan === 'plus'
-        ? daysRemaining > 60
-          ? 'plus_annual'
-          : 'plus_monthly'
-        : initialPlan === 'pro'
-          ? daysRemaining > 60
-            ? 'pro_annual'
-            : 'pro_monthly'
-          : 'free';
+      initialPlan === 'max'
+        ? isAnnualInitial
+          ? 'max_annual'
+          : 'max_monthly'
+        : initialPlan === 'plus'
+          ? isAnnualInitial
+            ? 'plus_annual'
+            : 'plus_monthly'
+          : initialPlan === 'pro'
+            ? isAnnualInitial
+              ? 'pro_annual'
+              : 'pro_monthly'
+            : 'free';
 
     setRole(initialCanonicalRole);
     setPlan(initialPlan);
@@ -354,16 +366,6 @@ export function UserOverrideDrawer({
     setTwoFactorStatus(resolveSeedTwoFactorStatus(user, initialTwoFactorStatus));
 
     loadRecentAttemptsForUid(user.uid);
-
-    if (user.crewId) {
-      setLoadingCrew(true);
-      fetchCrewDetails(user.crewId)
-        .then((c) => setUserCrew(c))
-        .catch(() => setUserCrew(null))
-        .finally(() => setLoadingCrew(false));
-    } else {
-      setUserCrew(null);
-    }
   }, [user, initialTwoFactorStatus, resolveSeedTwoFactorStatus, loadRecentAttemptsForUid]);
 
   const targetUid = user?.uid || '';
@@ -425,7 +427,7 @@ export function UserOverrideDrawer({
     if (plan !== baselinePlan) return true;
     if (selectedPlan !== baselineSelectedPlan) return true;
     if (planTouched) return true;
-    if ((plan === 'pro' || plan === 'plus') && extendMonths > 0) return true;
+    if ((plan === 'pro' || plan === 'plus' || plan === 'max') && extendMonths > 0) return true;
     if (isSuspended !== baselineSuspended) return true;
     return false;
   }, [
@@ -547,28 +549,53 @@ export function UserOverrideDrawer({
     try {
       const updates: Partial<UserProfile> & { extendMonths?: number } = {
         role: role as UserRole,
+        isExaminer: role === 'examiner',
+        isCaptain: role === 'examiner',
+        customRole:
+          role === 'super_admin'
+            ? 'Super Admin'
+            : role === 'admin'
+              ? 'Admin'
+              : role === 'examiner'
+                ? 'Boardly Examiner'
+                : null,
         plan,
         suspended: isSuspended,
         isSuspended: isSuspended,
         extendMonths,
       };
 
-      if (plan === 'pro' || plan === 'plus') {
+      if (plan === 'pro' || plan === 'plus' || plan === 'max') {
+        const isAnnualPreset = selectedPlan.endsWith('_annual');
+        const isCustomPreset = selectedPlan.endsWith('_custom');
+        const cycle: 'monthly' | 'annual' | 'custom' = isAnnualPreset
+          ? 'annual'
+          : isCustomPreset
+            ? 'custom'
+            : 'monthly';
+        const canonicalPlanId = `${plan}_${isAnnualPreset ? 'annual' : 'monthly'}`;
+
         updates.isPremium = true;
         updates.planTier = plan;
+        updates.planId = canonicalPlanId;
+        updates.billingCycle = cycle;
         updates.isPro = plan === 'pro';
         updates.isPlus = plan === 'plus';
+        updates.isMax = plan === 'max';
+        updates.proPlanId = plan === 'pro' ? canonicalPlanId : null;
+        updates.plusPlanId = plan === 'plus' ? canonicalPlanId : null;
+        updates.maxPlanId = plan === 'max' ? canonicalPlanId : null;
         updates.premiumSource = 'admin_override';
 
         const currentExpMs = parsePlanExpiryMs(
-          plan === 'plus'
-            ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
-            : (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt
+          plan === 'max'
+            ? (user as any).maxUntil || user.planExpiresAt || user.premiumExpiresAt
+            : plan === 'plus'
+              ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
+              : (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt
         );
         const isCurrentActive = Boolean(currentExpMs && currentExpMs > Date.now());
         const sameTierActive = isCurrentActive && baselinePlan === plan;
-        const isAnnualPreset = selectedPlan === 'pro_annual' || selectedPlan === 'plus_annual';
-        const isCustomPreset = selectedPlan === 'pro_custom' || selectedPlan === 'plus_custom';
 
         let targetMillis: number;
         if (explicitExpiryDate && planTouched && isCustomPreset) {
@@ -603,32 +630,40 @@ export function UserOverrideDrawer({
         const exp = Timestamp.fromMillis(targetMillis);
         updates.premiumExpiresAt = exp;
         updates.planExpiresAt = exp;
-        if (plan === 'plus') {
-          updates.plusUntil = exp;
-          updates.proUntil = null;
-        } else {
-          updates.proUntil = exp;
-          updates.plusUntil = null;
-        }
+        updates.proUntil = plan === 'pro' ? exp : null;
+        updates.plusUntil = plan === 'plus' ? exp : null;
+        updates.maxUntil = plan === 'max' ? exp : null;
       } else {
         updates.planTier = 'free';
+        updates.planId = null;
+        updates.billingCycle = null;
         updates.isPremium = false;
         updates.isPro = false;
         updates.isPlus = false;
+        updates.isMax = false;
+        updates.proPlanId = null;
+        updates.plusPlanId = null;
+        updates.maxPlanId = null;
         updates.premiumSource = null;
         updates.premiumExpiresAt = null;
         updates.planExpiresAt = null;
         updates.proUntil = null;
         updates.plusUntil = null;
+        updates.maxUntil = null;
       }
 
       const previous: Partial<UserProfile> = {
         role: user.role,
+        isExaminer: user.isExaminer,
+        isCaptain: user.isCaptain,
         plan: user.plan,
         planTier: user.planTier,
+        planId: user.planId,
+        billingCycle: user.billingCycle,
         isPremium: user.isPremium,
         isPro: user.isPro,
         isPlus: user.isPlus,
+        isMax: user.isMax,
         suspended: user.suspended,
         isSuspended: user.isSuspended,
         targetUniversity: user.targetUniversity,
@@ -637,6 +672,7 @@ export function UserOverrideDrawer({
         premiumExpiresAt: user.premiumExpiresAt,
         proUntil: user.proUntil,
         plusUntil: user.plusUntil,
+        maxUntil: user.maxUntil,
       };
 
       const updatedProfile = await updateUserOverride(
@@ -649,18 +685,24 @@ export function UserOverrideDrawer({
       refreshActiveGrants().catch(() => {});
 
       const resolvedPlan: UserPlan = getPlan(updatedProfile);
-      const resolvedRole = normalizeCanonicalRole(updatedProfile.role);
+      const resolvedRole = normalizeCanonicalRole(
+        updatedProfile.isExaminer ? 'examiner' : updatedProfile.role
+      );
       const resolvedSusp = Boolean(updatedProfile.suspended || updatedProfile.isSuspended);
       const resolvedPreset: SelectedPlanPreset =
-        resolvedPlan === 'plus'
-          ? selectedPlan.startsWith('plus_')
+        resolvedPlan === 'max'
+          ? selectedPlan.startsWith('max_')
             ? selectedPlan
-            : 'plus_monthly'
-          : resolvedPlan === 'pro'
-            ? selectedPlan.startsWith('pro_')
+            : 'max_monthly'
+          : resolvedPlan === 'plus'
+            ? selectedPlan.startsWith('plus_')
               ? selectedPlan
-              : 'pro_monthly'
-            : 'free';
+              : 'plus_monthly'
+            : resolvedPlan === 'pro'
+              ? selectedPlan.startsWith('pro_')
+                ? selectedPlan
+                : 'pro_monthly'
+              : 'free';
 
       setPlan(resolvedPlan);
       setSelectedPlan(resolvedPreset);
@@ -679,9 +721,11 @@ export function UserOverrideDrawer({
       const newExpDate =
         resolvedPlan !== 'free'
           ? parseExpiryDate(
-              (resolvedPlan === 'plus'
-                ? updatedProfile.plusUntil
-                : updatedProfile.proUntil) ||
+              (resolvedPlan === 'max'
+                ? updatedProfile.maxUntil
+                : resolvedPlan === 'plus'
+                  ? updatedProfile.plusUntil
+                  : updatedProfile.proUntil) ||
                 updatedProfile.planExpiresAt ||
                 updatedProfile.premiumExpiresAt ||
                 updates.planExpiresAt
@@ -707,6 +751,9 @@ export function UserOverrideDrawer({
         plus_monthly: 'Monthly Plus',
         plus_annual: 'Annual Plus',
         plus_custom: `Custom Plus (+${customDays}d)`,
+        max_monthly: 'Monthly Max',
+        max_annual: 'Annual Max',
+        max_custom: `Custom Max (+${customDays}d)`,
         free: 'Free',
       };
 
@@ -729,7 +776,13 @@ export function UserOverrideDrawer({
 
   const handleSelectPlanPreset = (preset: SelectedPlanPreset) => {
     const nextPlan: UserPlan =
-      preset === 'free' ? 'free' : preset.startsWith('plus_') ? 'plus' : 'pro';
+      preset === 'free'
+        ? 'free'
+        : preset.startsWith('max_')
+          ? 'max'
+          : preset.startsWith('plus_')
+            ? 'plus'
+            : 'pro';
     const actionNames: Record<SelectedPlanPreset, string> = {
       pro_monthly: 'Monthly Pro (30d)',
       pro_annual: 'Annual Pro (365d)',
@@ -737,6 +790,9 @@ export function UserOverrideDrawer({
       plus_monthly: 'Monthly Plus (30d)',
       plus_annual: 'Annual Plus (365d)',
       plus_custom: 'Custom Plus',
+      max_monthly: 'Monthly Max (30d)',
+      max_annual: 'Annual Max (365d)',
+      max_custom: 'Custom Max',
       free: 'Revoke / Free',
     };
     if (!canChangePlan) {
@@ -749,11 +805,9 @@ export function UserOverrideDrawer({
     setSelectedPlan(preset);
     setPlan(nextPlan);
     setPlanTouched(true);
-    if (preset === 'free') {
+    if (preset === 'free' || preset.endsWith('_monthly')) {
       setExtendMonths(0);
-    } else if (preset === 'pro_monthly' || preset === 'plus_monthly') {
-      setExtendMonths(0);
-    } else if (preset === 'pro_annual' || preset === 'plus_annual') {
+    } else if (preset.endsWith('_annual')) {
       setExtendMonths(12);
     } else {
       setExtendMonths(1);
@@ -882,10 +936,20 @@ export function UserOverrideDrawer({
                 {userInitial}
               </div>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <DotHeading as="h2" size="section" className="truncate">
                     {displayName}
                   </DotHeading>
+                  <UserBadges
+                    user={{
+                      ...(user as any),
+                      plan,
+                      planTier: plan,
+                      role,
+                      isExaminer: role === 'examiner',
+                    }}
+                    size={16}
+                  />
                   <Pill tone="neutral" className="shrink-0">
                     {formatRoleLabel(selectedRoleOption.key)}
                   </Pill>
@@ -982,16 +1046,23 @@ export function UserOverrideDrawer({
                 <span className="text-[var(--muted)]">Subscription</span>
                 <span
                   data-testid="user-current-subscription-label"
-                  className="text-[var(--text)] font-semibold text-right"
+                  className="text-[var(--text)] font-semibold text-right inline-flex items-center gap-1.5"
                 >
-                  {formatPlanExpiry(
-                    plan,
-                    plan === 'plus'
-                      ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
-                      : plan === 'pro'
-                        ? (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt
-                        : null
+                  {(plan === 'pro' || plan === 'plus' || plan === 'max') && (
+                    <PlanSeal plan={plan} size={15} />
                   )}
+                  <span>
+                    {formatPlanExpiry(
+                      plan,
+                      plan === 'max'
+                        ? (user as any).maxUntil || user.planExpiresAt || user.premiumExpiresAt
+                        : plan === 'plus'
+                          ? (user as any).plusUntil || user.planExpiresAt || user.premiumExpiresAt
+                          : plan === 'pro'
+                            ? (user as any).proUntil || user.planExpiresAt || user.premiumExpiresAt
+                            : null
+                    )}
+                  </span>
                 </span>
               </div>
               {isSuperAdmin && (
@@ -1015,198 +1086,121 @@ export function UserOverrideDrawer({
                 </span>
               </div>
             </div>
-
-            {/* Study Squad • Crew Roster */}
-            <div className="p-3.5 rounded-[16px] bg-[var(--card-2)] border border-[var(--border)] space-y-2.5 text-[12px] font-heading">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Shield size={14} className="text-[#D71921]" />
-                  <span className="font-bold text-[var(--text)] uppercase tracking-wider text-[11px]">
-                    Study Squad &bull; Crew
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <BoardlyAvatar
-                    uid={user.uid}
-                    equippedAvatar={user.equipped?.avatar || user.avatar}
-                    name={displayName}
-                    size={24}
-                    className="shrink-0"
-                  />
-                  <span className="text-[11px] font-mono text-[var(--text-muted)]">
-                    {user.streak || 0}d streak
-                  </span>
-                </div>
-              </div>
-
-              {loadingCrew ? (
-                <LineLoader context="admin" variant="inline" />
-              ) : userCrew ? (
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--text-muted)]">Crew Name</span>
-                    <span className="font-bold text-[var(--text)] flex items-center gap-1.5">
-                      <span>{userCrew.name}</span>
-                      <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
-                        {userCrew.code}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--text-muted)]">Crew Tier</span>
-                    <span className="text-[var(--text)] font-semibold">
-                      {userCrew.tier === 'paid' && isCrewPaidActive(userCrew.paid_until) ? (
-                        <span className="text-emerald-700 dark:text-emerald-400 flex items-center gap-1 font-bold">
-                          <Sparkles size={11} /> Large Crew (Pro Shared)
-                        </span>
-                      ) : (
-                        <span>Free Crew (Limit 5)</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setRemovingFromCrew(true);
-                        try {
-                          await removeMemberFromCrew(userCrew.id, user.uid, {
-                            uid: user.uid,
-                            email: adminEmail,
-                            isAdmin: true,
-                          });
-                          setUserCrew(null);
-                          setVerifiedNotice(`Removed ${displayName} from crew.`);
-                          onSuccess();
-                        } catch (err: unknown) {
-                          setError(
-                            err instanceof Error ? err.message : 'Failed to remove from crew'
-                          );
-                        } finally {
-                          setRemovingFromCrew(false);
-                        }
-                      }}
-                      disabled={removingFromCrew}
-                      className="py-1.5 px-3 rounded-lg border border-[var(--danger-border)] text-[var(--danger)] hover:bg-[var(--danger)]/10 text-[11px] font-semibold flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      <UserMinus size={12} />
-                      <span>{removingFromCrew ? 'Removing...' : 'Remove'}</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-[11px] text-[var(--text-muted)]">
-                  <span>No legacy squad record.</span>
-                </div>
-              )}
-            </div>
           </section>
 
           {/* SECTION 2: SUBSCRIPTION PLAN */}
-          <section ref={planSectionRef} className="space-y-2.5 pt-1 border-t border-[var(--border)] scroll-mt-3">
+          <section ref={planSectionRef} className="space-y-3 pt-1 border-t border-[var(--border)] scroll-mt-3">
             <div className="flex items-center justify-between">
               <h3 className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)] font-semibold">
                 Subscription plan
               </h3>
               <span className="text-[11px] font-heading text-[var(--text-muted)]">
-                {selectedPlan === 'pro_annual' || selectedPlan === 'plus_annual'
+                {selectedPlan.endsWith('_annual')
                   ? '365 days access'
-                  : selectedPlan === 'pro_custom' || selectedPlan === 'plus_custom'
+                  : selectedPlan.endsWith('_custom')
                     ? `+${customDays} days / custom expiry`
-                    : selectedPlan === 'pro_monthly' || selectedPlan === 'plus_monthly'
+                    : selectedPlan.endsWith('_monthly')
                       ? '30 days / month'
                       : 'No recurring fee'}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                data-testid="plan-option-pro"
-                aria-pressed={selectedPlan === 'pro_monthly'}
-                onClick={() => handleSelectPlanPreset('pro_monthly')}
-                className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedPlan === 'pro_monthly'
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm'
-                    : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {!canChangePlan && <Lock size={12} className="text-amber-500" />}
-                <span>Monthly Pro</span>
-              </button>
-              <button
-                type="button"
-                data-testid="plan-option-annual"
-                aria-pressed={selectedPlan === 'pro_annual'}
-                onClick={() => handleSelectPlanPreset('pro_annual')}
-                className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedPlan === 'pro_annual'
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm'
-                    : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {!canChangePlan && <Lock size={12} className="text-amber-500" />}
-                <span>Annual Pro</span>
-              </button>
-              <button
-                type="button"
-                data-testid="plan-option-custom"
-                aria-pressed={selectedPlan === 'pro_custom'}
-                onClick={() => handleSelectPlanPreset('pro_custom')}
-                className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedPlan === 'pro_custom'
-                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm'
-                    : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {!canChangePlan && <Lock size={12} className="text-amber-500" />}
-                <span>Custom Pro</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="plan-option-plus-monthly"
-                aria-pressed={selectedPlan === 'plus_monthly'}
-                onClick={() => handleSelectPlanPreset('plus_monthly')}
-                className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedPlan === 'plus_monthly'
-                    ? 'border-amber-500 bg-amber-500 text-black shadow-sm'
-                    : 'border-amber-500/35 bg-amber-500/5 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15'
-                }`}
-              >
-                {!canChangePlan && <Lock size={12} />}
-                <Sparkles size={12} />
-                <span>Monthly Plus</span>
-              </button>
-              <button
-                type="button"
-                data-testid="plan-option-plus-annual"
-                aria-pressed={selectedPlan === 'plus_annual'}
-                onClick={() => handleSelectPlanPreset('plus_annual')}
-                className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedPlan === 'plus_annual'
-                    ? 'border-amber-500 bg-amber-500 text-black shadow-sm'
-                    : 'border-amber-500/35 bg-amber-500/5 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15'
-                }`}
-              >
-                {!canChangePlan && <Lock size={12} />}
-                <Sparkles size={12} />
-                <span>Annual Plus</span>
-              </button>
-              <button
-                type="button"
-                data-testid="plan-option-plus-custom"
-                aria-pressed={selectedPlan === 'plus_custom'}
-                onClick={() => handleSelectPlanPreset('plus_custom')}
-                className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
-                  selectedPlan === 'plus_custom'
-                    ? 'border-amber-500 bg-amber-500 text-black shadow-sm'
-                    : 'border-amber-500/35 bg-amber-500/5 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15'
-                }`}
-              >
-                {!canChangePlan && <Lock size={12} />}
-                <span>Custom Plus</span>
-              </button>
+            <div className="space-y-2.5">
+              {(
+                [
+                  {
+                    tier: 'pro' as const,
+                    monthlyKey: 'pro_monthly' as const,
+                    annualKey: 'pro_annual' as const,
+                    customKey: 'pro_custom' as const,
+                    monthlyTestId: 'plan-option-pro',
+                    annualTestId: 'plan-option-annual',
+                    customTestId: 'plan-option-custom',
+                    monthlyPrice: PLANS.pro_monthly.price_pkr,
+                    annualPrice: PLANS.pro_annual.price_pkr,
+                    credits: BOARDLY_PLANS.pro.limits.aiCreditsPerMonth,
+                    testsPerDay: BOARDLY_PLANS.pro.limits.testsPerDay,
+                    activeClass: 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm',
+                    inactiveClass: 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:border-[var(--accent)]/60',
+                  },
+                  {
+                    tier: 'plus' as const,
+                    monthlyKey: 'plus_monthly' as const,
+                    annualKey: 'plus_annual' as const,
+                    customKey: 'plus_custom' as const,
+                    monthlyTestId: 'plan-option-plus-monthly',
+                    annualTestId: 'plan-option-plus-annual',
+                    customTestId: 'plan-option-plus-custom',
+                    monthlyPrice: PLANS.plus_monthly.price_pkr,
+                    annualPrice: PLANS.plus_annual.price_pkr,
+                    credits: BOARDLY_PLANS.plus.limits.aiCreditsPerMonth,
+                    testsPerDay: BOARDLY_PLANS.plus.limits.testsPerDay,
+                    activeClass: 'border-amber-500 bg-amber-500 text-black shadow-sm',
+                    inactiveClass: 'border-amber-500/35 bg-amber-500/5 text-[var(--text)] hover:bg-amber-500/15',
+                  },
+                  {
+                    tier: 'max' as const,
+                    monthlyKey: 'max_monthly' as const,
+                    annualKey: 'max_annual' as const,
+                    customKey: 'max_custom' as const,
+                    monthlyTestId: 'plan-option-max-monthly',
+                    annualTestId: 'plan-option-max-annual',
+                    customTestId: 'plan-option-max-custom',
+                    monthlyPrice: PLANS.max_monthly.price_pkr,
+                    annualPrice: PLANS.max_annual.price_pkr,
+                    credits: BOARDLY_PLANS.max.limits.aiCreditsPerMonth,
+                    testsPerDay: BOARDLY_PLANS.max.limits.testsPerDay,
+                    activeClass: 'border-violet-600 bg-violet-600 text-white shadow-sm',
+                    inactiveClass: 'border-violet-500/35 bg-violet-500/5 text-[var(--text)] hover:bg-violet-500/15',
+                  },
+                ] as const
+              ).map((group) => (
+                <div
+                  key={group.tier}
+                  className="p-2.5 rounded-[14px] bg-[var(--card-2)] border border-[var(--border)] space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-heading font-bold text-[var(--text)]">
+                      <PlanSeal plan={group.tier} size={15} />
+                      <span>{BOARDLY_PLANS[group.tier].name}</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                      PKR {group.monthlyPrice.toLocaleString()}/mo · {group.credits.toLocaleString()} AI/mo · {group.testsPerDay} tests/d
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { key: group.monthlyKey, label: 'Monthly', sub: `PKR ${group.monthlyPrice.toLocaleString()}`, testId: group.monthlyTestId },
+                        { key: group.annualKey, label: 'Annual', sub: `PKR ${group.annualPrice.toLocaleString()}`, testId: group.annualTestId },
+                        { key: group.customKey, label: 'Custom', sub: 'Days / date', testId: group.customTestId },
+                      ] as const
+                    ).map((btn) => {
+                      const isSelected = selectedPlan === btn.key;
+                      return (
+                        <button
+                          key={btn.key}
+                          type="button"
+                          data-testid={btn.testId}
+                          aria-pressed={isSelected}
+                          onClick={() => handleSelectPlanPreset(btn.key)}
+                          className={`py-2 px-2.5 rounded-[10px] border text-center font-heading transition-all flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                            isSelected ? group.activeClass : group.inactiveClass
+                          }`}
+                        >
+                          <span className="text-[12px] font-semibold inline-flex items-center gap-1">
+                            {!canChangePlan && <Lock size={11} className="shrink-0" />}
+                            <span>{btn.label}</span>
+                          </span>
+                          <span className={`text-[10px] font-mono ${isSelected ? 'opacity-90' : 'text-[var(--text-muted)]'}`}>
+                            {btn.sub}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             <button
@@ -1220,11 +1214,11 @@ export function UserOverrideDrawer({
                   : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
             >
-              {!canChangePlan && <Lock size={12} className="text-amber-500" />}
+              {!canChangePlan && <Lock size={12} className="text-[var(--warning)]" />}
               <span>Revoke / Set to Free</span>
             </button>
 
-            {(plan === 'pro' || plan === 'plus') && (
+            {(plan === 'pro' || plan === 'plus' || plan === 'max') && (
               <div className="mt-2 p-3 rounded-[12px] bg-[var(--card-2)] border border-[var(--border)] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-heading text-[var(--muted)]">
@@ -1232,7 +1226,11 @@ export function UserOverrideDrawer({
                   </span>
                   <span
                     className={`text-[11px] font-heading font-semibold ${
-                      plan === 'plus' ? 'text-[var(--warning)]' : 'text-[var(--accent-text)]'
+                      plan === 'max'
+                        ? 'text-violet-600 dark:text-violet-400'
+                        : plan === 'plus'
+                          ? 'text-[var(--warning)]'
+                          : 'text-[var(--accent-text)]'
                     }`}
                   >
                     {selectedPlan.endsWith('_annual')
@@ -1289,9 +1287,11 @@ export function UserOverrideDrawer({
                       }}
                       className={`py-1.5 px-2 rounded-[8px] border text-[11px] font-heading font-medium transition-colors cursor-pointer ${
                         extendMonths === months && !selectedPlan.endsWith('_annual')
-                          ? plan === 'plus'
-                            ? 'border-amber-500 bg-amber-500 text-black font-semibold'
-                            : 'border-[var(--red)] bg-[var(--red)] text-white font-semibold'
+                          ? plan === 'max'
+                            ? 'border-violet-600 bg-violet-600 text-white font-semibold'
+                            : plan === 'plus'
+                              ? 'border-amber-500 bg-amber-500 text-black font-semibold'
+                              : 'border-[var(--accent)] bg-[var(--accent)] text-white font-semibold'
                           : 'border-[var(--border)] bg-transparent text-[var(--muted)] hover:text-[var(--text)]'
                       }`}
                     >
@@ -1300,25 +1300,15 @@ export function UserOverrideDrawer({
                   ))}
                 </div>
                 <p className="text-[10px] text-[var(--muted)] font-heading">
-                  {plan === 'plus'
-                    ? selectedPlan === 'plus_annual'
-                      ? 'Grants 365 days (1 full year) of Boardly Plus (100 AI credits/day).'
-                      : selectedPlan === 'plus_custom'
-                        ? explicitExpiryDate
-                          ? `Sets Boardly Plus active until ${explicitExpiryDate}.`
-                          : `Grants +${customDays} days of Boardly Plus access.`
-                        : extendMonths === 0
-                          ? 'Sets plan to Boardly Plus with 30 days of active access.'
-                          : `Extends Boardly Plus expiry by +${extendMonths * 30} days.`
-                    : selectedPlan === 'pro_annual'
-                      ? 'Grants 365 days (1 full year) of Boardly Pro access.'
-                      : selectedPlan === 'pro_custom'
-                        ? explicitExpiryDate
-                          ? `Sets Boardly Pro active until ${explicitExpiryDate}.`
-                          : `Grants +${customDays} days of custom Pro access.`
-                        : extendMonths === 0
-                          ? 'Sets plan to Pro with 30 days of active access.'
-                          : `Extends Pro expiry by +${extendMonths * 30} days.`}
+                  {selectedPlan.endsWith('_annual')
+                    ? `Grants 365 days (1 full year) of ${BOARDLY_PLANS[plan].name} (${BOARDLY_PLANS[plan].limits.aiCreditsPerMonth.toLocaleString()} AI credits/mo, ${BOARDLY_PLANS[plan].limits.testsPerDay} tests/day).`
+                    : selectedPlan.endsWith('_custom')
+                      ? explicitExpiryDate
+                        ? `Sets ${BOARDLY_PLANS[plan].name} active until ${explicitExpiryDate}.`
+                        : `Grants +${customDays} days of ${BOARDLY_PLANS[plan].name} access.`
+                      : extendMonths === 0
+                        ? `Sets plan to ${BOARDLY_PLANS[plan].name} with 30 days of active access (${BOARDLY_PLANS[plan].limits.aiCreditsPerMonth.toLocaleString()} AI credits/mo).`
+                        : `Extends ${BOARDLY_PLANS[plan].name} expiry by +${extendMonths * 30} days.`}
                 </p>
               </div>
             )}

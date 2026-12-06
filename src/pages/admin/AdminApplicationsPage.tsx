@@ -20,7 +20,6 @@ import { AdminDiagnosticBanner, type AdminDiagnosticError } from '@/components/a
 import { useAuth } from '@/contexts/AuthContext';
 import {
   approveCaptainApplication,
-  approveCrewApplication,
   rejectApplication,
 } from '@/services/adminService';
 import {
@@ -57,7 +56,7 @@ import {
   SkeletonListRows,
   useDebouncedValue,
 } from '@/components/admin/AdminGlassPrimitives';
-import type { CaptainApplication, CrewApplication } from '@/types';
+import type { CaptainApplication } from '@/types';
 import {
   fetchAllExaminerApplicationsAdmin,
   reviewExaminerApplicationServer,
@@ -85,7 +84,7 @@ export function AdminApplicationsPage() {
   const reviewerEmail = user?.email || 'shsvirtualadmin@gmail.com';
 
   const initialCache = getCachedAdminApplications();
-  const [activeTab, setActiveTab] = useState<'nakama' | 'captain' | 'crew'>('nakama');
+  const [activeTab, setActiveTab] = useState<'nakama' | 'captain'>('nakama');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [searchInput, setSearchInput] = useState('');
   const debouncedSearch = useDebouncedValue(searchInput, 400);
@@ -96,15 +95,12 @@ export function AdminApplicationsPage() {
   const [allCaptains, setAllCaptains] = useState<CaptainApplication[]>(
     () => initialCache?.captains ?? []
   );
-  const [allCrew, setAllCrew] = useState<CrewApplication[]>(
-    () => initialCache?.crew ?? []
-  );
   const [loading, setLoading] = useState<boolean>(() => !initialCache);
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(() => Boolean(initialCache));
   const [error, setError] = useState<AdminDiagnosticError | null>(null);
   const [actionInProgress, setActionInProgress] = useState<string | null>(null);
 
-  // Captain Monthly Allotment status map { [captainUid]: { granted, date, monthLabel } }
+  // Examiner Monthly Allotment status map { [uid]: { granted, date, monthLabel } }
   const [allotmentStatuses, setAllotmentStatuses] = useState<
     Record<string, { granted: boolean; date: Date | null; monthLabel: string }>
   >({});
@@ -115,13 +111,13 @@ export function AdminApplicationsPage() {
 
   // Detail modal state (opens when clicking an application row)
   const [selectedDetail, setSelectedDetail] = useState<{
-    type: 'captain' | 'crew';
-    app: CaptainApplication | CrewApplication;
+    type: 'captain';
+    app: CaptainApplication;
   } | null>(null);
 
   // Reject modal dialog state
   const [rejectTarget, setRejectTarget] = useState<{
-    type: 'nakama' | 'captain' | 'crew';
+    type: 'nakama' | 'captain';
     appId: string;
     uid: string;
     email: string;
@@ -178,20 +174,11 @@ export function AdminApplicationsPage() {
   }, []);
 
   const applySnapshot = useCallback(
-    (snapshot: { captains: CaptainApplication[]; crew: CrewApplication[] }) => {
+    (snapshot: { captains: CaptainApplication[] }) => {
       if (!isMountedRef.current) return;
       const captainData = snapshot.captains;
-      const crewData = snapshot.crew;
       setAllCaptains(captainData);
-      setAllCrew(crewData);
       setHasLoadedOnce(true);
-
-      if (!hasAutoSelectedTabRef.current) {
-        hasAutoSelectedTabRef.current = true;
-        if (captainData.length === 0 && crewData.length > 0) {
-          setActiveTab('crew');
-        }
-      }
       void loadAllotmentsForCaptains(captainData);
     },
     [loadAllotmentsForCaptains]
@@ -218,9 +205,11 @@ export function AdminApplicationsPage() {
         ]);
         if (isMountedRef.current) {
           setAllNakama(nakamaList);
-          if (!hasAutoSelectedTabRef.current && nakamaList.length === 0) {
-            if (snapshot.captains.length > 0) setActiveTab('captain');
-            else if (snapshot.crew.length > 0) setActiveTab('crew');
+          if (!hasAutoSelectedTabRef.current) {
+            hasAutoSelectedTabRef.current = true;
+            if (nakamaList.length === 0 && snapshot.captains.length > 0) {
+              setActiveTab('captain');
+            }
           }
         }
         applySnapshot(snapshot);
@@ -231,7 +220,7 @@ export function AdminApplicationsPage() {
         setError({
           code: e?.code || 'APPLICATIONS_LOAD_FAILED',
           message: e?.message || 'Failed to load applications. Please retry.',
-          collection: 'captainApplications, crewApplications',
+          collection: 'captainApplications',
           operation: 'loadData',
         });
       } finally {
@@ -263,41 +252,16 @@ export function AdminApplicationsPage() {
         prev.map((item) => (item.id === app.id ? { ...item, status: 'approved', approvedBy: reviewerEmail } : item))
       );
       setSelectedDetail((prev) => (prev?.app.id === app.id ? null : prev));
-      showNotice(`Approved ${app.name || app.email} as Campus Captain.`);
+      showNotice(`Approved ${app.name || app.email} as Boardly Examiner.`);
       await loadData(true);
     } catch (err: unknown) {
-      console.error('Approve captain error:', err);
+      console.error('Approve examiner error:', err);
       const e = err as { code?: string; message?: string };
       setError({
-        code: e?.code || 'APPROVE_CAPTAIN_FAILED',
-        message: e?.message || 'Could not approve this captain application. Please retry.',
+        code: e?.code || 'APPROVE_EXAMINER_FAILED',
+        message: e?.message || 'Could not approve this examiner application. Please retry.',
         collection: 'captainApplications',
         operation: 'approveCaptainApplication',
-      });
-    } finally {
-      setActionInProgress(null);
-    }
-  };
-
-  const handleApproveCrew = async (app: CrewApplication) => {
-    setActionInProgress(app.id);
-    setError(null);
-    try {
-      await approveCrewApplication(reviewerEmail, app);
-      setAllCrew((prev) =>
-        prev.map((item) => (item.id === app.id ? { ...item, status: 'approved', approvedBy: reviewerEmail } : item))
-      );
-      setSelectedDetail((prev) => (prev?.app.id === app.id ? null : prev));
-      showNotice(`Approved ${app.name || app.email} for Study Crew.`);
-      await loadData(true);
-    } catch (err: unknown) {
-      console.error('Approve crew error:', err);
-      const e = err as { code?: string; message?: string };
-      setError({
-        code: e?.code || 'APPROVE_CREW_FAILED',
-        message: e?.message || 'Could not approve this crew application. Please retry.',
-        collection: 'crewApplications',
-        operation: 'approveCrewApplication',
       });
     } finally {
       setActionInProgress(null);
@@ -338,7 +302,7 @@ export function AdminApplicationsPage() {
   };
 
   const handleOpenReject = (
-    type: 'nakama' | 'captain' | 'crew',
+    type: 'nakama' | 'captain',
     appId: string,
     uid: string,
     email: string,
@@ -395,23 +359,13 @@ export function AdminApplicationsPage() {
         rejectTarget.email,
         trimmedReason
       );
-      if (rejectTarget.type === 'captain') {
-        setAllCaptains((prev) =>
-          prev.map((item) =>
-            item.id === rejectTarget.appId
-              ? { ...item, status: 'rejected', rejectionReason: trimmedReason }
-              : item
-          )
-        );
-      } else {
-        setAllCrew((prev) =>
-          prev.map((item) =>
-            item.id === rejectTarget.appId
-              ? { ...item, status: 'rejected', rejectionReason: trimmedReason }
-              : item
-          )
-        );
-      }
+      setAllCaptains((prev) =>
+        prev.map((item) =>
+          item.id === rejectTarget.appId
+            ? { ...item, status: 'rejected', rejectionReason: trimmedReason }
+            : item
+        )
+      );
       setSelectedDetail((prev) => (prev?.app.id === rejectTarget.appId ? null : prev));
       const rejectedName = rejectTarget.name || rejectTarget.email;
       setRejectTarget(null);
@@ -426,10 +380,8 @@ export function AdminApplicationsPage() {
         collection:
           rejectTarget.type === 'nakama'
             ? 'nakamaApplications'
-            : rejectTarget.type === 'captain'
-              ? 'captainApplications'
-              : 'crewApplications',
-        operation: rejectTarget.type === 'nakama' ? 'reviewNakamaApplicationServer' : 'rejectApplication',
+            : 'captainApplications',
+        operation: rejectTarget.type === 'nakama' ? 'reviewExaminerApplicationServer' : 'rejectApplication',
       });
     } finally {
       setActionInProgress(null);
@@ -470,7 +422,7 @@ export function AdminApplicationsPage() {
       const res = await grantAllCaptainsMonthlyAllotment(reviewerEmail, candidates);
       setGrantAllModalOpen(false);
       showNotice(
-        `Monthly allotment credited to ${res.grantedCount} Captains (${res.skippedCount} already granted/skipped).`
+        `Monthly allotment credited to ${res.grantedCount} Examiners (${res.skippedCount} already granted/skipped).`
       );
       await loadData(true);
     } catch (err: unknown) {
@@ -490,9 +442,12 @@ export function AdminApplicationsPage() {
     () => allNakama.filter((a) => a.status === 'pending').length,
     [allNakama]
   );
+  const nakamaApprovedCount = useMemo(
+    () => allNakama.filter((a) => a.status === 'approved').length,
+    [allNakama]
+  );
   const captainPendingCount = useMemo(() => countPendingApplications(allCaptains), [allCaptains]);
-  const crewPendingCount = useMemo(() => countPendingApplications(allCrew), [allCrew]);
-  const activeAllList = activeTab === 'captain' ? allCaptains : allCrew;
+  const activeAllList = allCaptains;
 
   const filteredNakamaList = useMemo(() => {
     const byStatus =
@@ -511,17 +466,13 @@ export function AdminApplicationsPage() {
     const q = debouncedSearch.trim().toLowerCase();
     if (!q) return byStatus;
     return byStatus.filter((app) => {
-      const cap = app as CaptainApplication;
-      const crew = app as CrewApplication;
       const hay = [
         app.name,
         app.email,
         app.phone,
         app.city,
-        cap.university,
-        crew.college,
-        cap.motivation,
-        crew.whyCrew,
+        app.university,
+        app.motivation,
       ]
         .filter(Boolean)
         .join(' ')
@@ -531,11 +482,7 @@ export function AdminApplicationsPage() {
   }, [activeAllList, statusFilter, debouncedSearch]);
 
   const activePendingCount =
-    activeTab === 'nakama'
-      ? nakamaPendingCount
-      : activeTab === 'captain'
-        ? captainPendingCount
-        : crewPendingCount;
+    activeTab === 'nakama' ? nakamaPendingCount : captainPendingCount;
 
   const activeTotalCount =
     activeTab === 'nakama' ? allNakama.length : activeAllList.length;
@@ -596,25 +543,25 @@ export function AdminApplicationsPage() {
           columns={4}
           items={[
             {
-              label: 'Captain Apps',
+              label: 'Examiner Apps',
+              value: loading && !hasLoadedOnce ? '—' : allNakama.length,
+              sublabel: `${nakamaApprovedCount} approved`,
+            },
+            {
+              label: 'Pending Examiners',
+              value: loading && !hasLoadedOnce ? '—' : nakamaPendingCount,
+              tone: nakamaPendingCount > 0 ? 'accent' : 'default',
+              sublabel: 'Awaiting review',
+            },
+            {
+              label: 'Legacy Examiners',
               value: loading && !hasLoadedOnce ? '—' : allCaptains.length,
               sublabel: `${approvedCaptainsList.length} approved`,
             },
             {
-              label: 'Pending Captains',
+              label: 'Pending Legacy',
               value: loading && !hasLoadedOnce ? '—' : captainPendingCount,
-              tone: captainPendingCount > 0 ? 'accent' : 'default',
-              sublabel: 'Awaiting review',
-            },
-            {
-              label: 'Study Crew Apps',
-              value: loading && !hasLoadedOnce ? '—' : allCrew.length,
-              sublabel: 'Community team',
-            },
-            {
-              label: 'Pending Crew',
-              value: loading && !hasLoadedOnce ? '—' : crewPendingCount,
-              tone: crewPendingCount > 0 ? 'warning' : 'default',
+              tone: captainPendingCount > 0 ? 'warning' : 'default',
               sublabel: 'Awaiting review',
             },
           ]}
@@ -624,11 +571,7 @@ export function AdminApplicationsPage() {
       <AdminDiagnosticBanner
         error={error}
         collectionName={
-          activeTab === 'nakama'
-            ? 'nakamaApplications'
-            : activeTab === 'captain'
-              ? 'captainApplications'
-              : 'crewApplications'
+          activeTab === 'nakama' ? 'nakamaApplications' : 'captainApplications'
         }
         onRetry={() => void loadData(true)}
         retrying={loading}
@@ -660,12 +603,6 @@ export function AdminApplicationsPage() {
                 label: 'Legacy Examiners',
                 count: captainPendingCount,
                 icon: <ShieldCheck size={14} />,
-              },
-              {
-                value: 'crew',
-                label: 'Archive',
-                count: crewPendingCount,
-                icon: <Users size={14} />,
               },
             ]}
           />
@@ -822,7 +759,7 @@ export function AdminApplicationsPage() {
             description={
               debouncedSearch.trim() || statusFilter !== 'all'
                 ? 'Try clearing your search or switching the status filter.'
-                : 'New Campus Captain and Study Crew applications will appear here automatically.'
+                : 'Legacy examiner applications will appear here automatically.'
             }
             action={
               (debouncedSearch.trim() || statusFilter !== 'all') && (
@@ -841,18 +778,16 @@ export function AdminApplicationsPage() {
         ) : (
           <>
             {visibleList.map((app) => {
-              const isCaptain = activeTab === 'captain';
-              const capApp = app as CaptainApplication;
-              const crewApp = app as CrewApplication;
+              const capApp = app;
               const normalizedStatus = normalizeApplicationStatus(app.status);
               const isPending = normalizedStatus === 'pending';
               const isApproved = normalizedStatus === 'approved';
               const isRejected = normalizedStatus === 'rejected';
 
-              const institutionLabel = isCaptain ? capApp.university : crewApp.college;
-              const statementText = isCaptain ? capApp.motivation : crewApp.whyCrew;
+              const institutionLabel = capApp.university;
+              const statementText = capApp.motivation;
               const appliedDate = formatAppliedDate(app.createdAt);
-              const capAllotment = isCaptain && isApproved ? allotmentStatuses[app.userId] : null;
+              const capAllotment = isApproved ? allotmentStatuses[app.userId] : null;
               const isBusy = actionInProgress === app.id;
 
               return (
@@ -862,11 +797,11 @@ export function AdminApplicationsPage() {
                   padding="md"
                   role="button"
                   tabIndex={0}
-                  onClick={() => setSelectedDetail({ type: activeTab, app })}
+                  onClick={() => setSelectedDetail({ type: 'captain', app: capApp })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setSelectedDetail({ type: activeTab, app });
+                      setSelectedDetail({ type: 'captain', app: capApp });
                     }
                   }}
                   data-application-row={app.id}
@@ -911,16 +846,16 @@ export function AdminApplicationsPage() {
                             <span>{app.city}</span>
                           </span>
                         )}
-                        {isCaptain && capApp.semester && (
+                        {capApp.semester && (
                           <span className="flex items-center gap-1">
                             <GraduationCap size={12} />
                             <span>{capApp.semester}</span>
                           </span>
                         )}
-                        {(isCaptain ? capApp.socialLink : crewApp.instagram) && (
+                        {capApp.socialLink && (
                           <span className="flex items-center gap-1 font-mono">
                             <Link2 size={12} />
-                            <span>{isCaptain ? capApp.socialLink : crewApp.instagram}</span>
+                            <span>{capApp.socialLink}</span>
                           </span>
                         )}
                       </div>
@@ -945,7 +880,7 @@ export function AdminApplicationsPage() {
                     </div>
                   )}
 
-                  {isCaptain && isApproved && (
+                  {isApproved && (
                     <div
                       onClick={(e) => e.stopPropagation()}
                       className="p-3.5 rounded-[16px] bg-[var(--warning-bg)] border border-[var(--warning-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -995,7 +930,7 @@ export function AdminApplicationsPage() {
                       variant="pill"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedDetail({ type: activeTab, app });
+                        setSelectedDetail({ type: 'captain', app: capApp });
                       }}
                     >
                       <Eye size={13} />
@@ -1013,7 +948,7 @@ export function AdminApplicationsPage() {
                           disabled={isBusy}
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleOpenReject(activeTab, app.id, app.userId, app.email, app.name);
+                            handleOpenReject('captain', app.id, app.userId, app.email, app.name);
                           }}
                           className="!min-h-[40px] !py-1.5 !px-3.5 !text-xs"
                         >
@@ -1026,7 +961,7 @@ export function AdminApplicationsPage() {
                           disabled={isBusy}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void (isCaptain ? handleApproveCaptain(capApp) : handleApproveCrew(crewApp));
+                            void handleApproveCaptain(capApp);
                           }}
                           className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
                         >
@@ -1107,17 +1042,15 @@ export function AdminApplicationsPage() {
       {/* ─── MODAL: APPLICATION DETAILS (SOLID OPAQUE) ─────────────────────── */}
       {(() => {
         if (!selectedDetail) return null;
-        const isCaptain = selectedDetail.type === 'captain';
-        const app = selectedDetail.app;
-        const capApp = app as CaptainApplication;
-        const crewApp = app as CrewApplication;
+        const capApp = selectedDetail.app;
+        const app = capApp;
         const normalizedStatus = normalizeApplicationStatus(app.status);
         const isPending = normalizedStatus === 'pending';
         const isApproved = normalizedStatus === 'approved';
         const isRejected = normalizedStatus === 'rejected';
-        const institutionLabel = isCaptain ? capApp.university : crewApp.college;
-        const statementText = isCaptain ? capApp.motivation : crewApp.whyCrew;
-        const socialLabel = isCaptain ? capApp.socialLink : crewApp.instagram;
+        const institutionLabel = capApp.university;
+        const statementText = capApp.motivation;
+        const socialLabel = capApp.socialLink;
         const appliedDate = formatAppliedDate(app.createdAt);
         const isBusy = actionInProgress === app.id;
 
@@ -1127,7 +1060,7 @@ export function AdminApplicationsPage() {
             onClose={() => setSelectedDetail(null)}
             mode="modal"
             title={app.name || app.email || 'Applicant'}
-            subtitle={`${isCaptain ? 'Nakama Campus Captain Application' : 'Study Crew Application'}${appliedDate ? ` • Submitted ${appliedDate}` : ''}`}
+            subtitle={`Boardly Examiner Application${appliedDate ? ` • Submitted ${appliedDate}` : ''}`}
             maxWidthClass="max-w-[540px]"
             footer={
               <>
@@ -1142,7 +1075,7 @@ export function AdminApplicationsPage() {
                       disabled={isBusy}
                       onClick={() =>
                         handleOpenReject(
-                          selectedDetail.type,
+                          'captain',
                           app.id,
                           app.userId,
                           app.email,
@@ -1157,9 +1090,7 @@ export function AdminApplicationsPage() {
                       variant="primary"
                       data-action="modal-approve-application"
                       disabled={isBusy}
-                      onClick={() =>
-                        void (isCaptain ? handleApproveCaptain(capApp) : handleApproveCrew(crewApp))
-                      }
+                      onClick={() => void handleApproveCaptain(capApp)}
                     >
                       <CheckCircle2 size={14} />
                       <span>{isBusy ? 'Approving…' : 'Approve & grant role'}</span>
@@ -1187,16 +1118,14 @@ export function AdminApplicationsPage() {
                   <span className="font-mono text-[var(--text-primary)]">{app.phone || '—'}</span>
                 </div>
                 <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
-                  <MonoLabel className="block mb-1">
-                    {isCaptain ? 'University / College' : 'College / Institution'}
-                  </MonoLabel>
+                  <MonoLabel className="block mb-1">University / College</MonoLabel>
                   <span className="text-[var(--text-primary)]">{institutionLabel || '—'}</span>
                 </div>
                 <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                   <MonoLabel className="block mb-1">City</MonoLabel>
                   <span className="text-[var(--text-primary)]">{app.city || '—'}</span>
                 </div>
-                {isCaptain && capApp.semester && (
+                {capApp.semester && (
                   <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                     <MonoLabel className="block mb-1">Class / Year</MonoLabel>
                     <span className="text-[var(--text-primary)]">{capApp.semester}</span>
@@ -1208,7 +1137,7 @@ export function AdminApplicationsPage() {
                     <span className="font-mono text-[var(--text-primary)] break-all">{socialLabel}</span>
                   </div>
                 )}
-                {isCaptain && capApp.expectedReach && (
+                {capApp.expectedReach && (
                   <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] sm:col-span-2">
                     <MonoLabel className="block mb-1">Expected Reach</MonoLabel>
                     <span className="text-[var(--text-primary)]">{capApp.expectedReach}</span>
@@ -1240,14 +1169,14 @@ export function AdminApplicationsPage() {
         );
       })()}
 
-      {/* ─── MODAL: GRANT TO ALL APPROVED CAPTAINS (SOLID OPAQUE) ─────────── */}
+      {/* ─── MODAL: GRANT TO ALL APPROVED EXAMINERS (SOLID OPAQUE) ────────── */}
       <AdminOverlay
         open={grantAllModalOpen}
         onClose={() => {
           if (!grantingAll) setGrantAllModalOpen(false);
         }}
         mode="modal"
-        title="Grant to All Approved Captains"
+        title="Grant to All Approved Examiners"
         subtitle={`${currentMonthLabel} Monthly Allotment`}
         maxWidthClass="max-w-[460px]"
         footer={
@@ -1265,7 +1194,7 @@ export function AdminApplicationsPage() {
               onClick={() => void handleGrantAllApprovedCaptains()}
             >
               <Sparkles size={14} />
-              <span>{grantingAll ? 'Crediting all captains…' : 'Confirm & Credit All'}</span>
+              <span>{grantingAll ? 'Crediting all examiners…' : 'Confirm & Credit All'}</span>
               {grantingAll && <ButtonLineLoader />}
             </AdminButton>
           </>
@@ -1273,16 +1202,16 @@ export function AdminApplicationsPage() {
       >
         <div className="space-y-4">
           <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-            This will grant <strong className="text-[var(--warning)] font-mono">5,000 Kobans</strong> to each approved Nakama Captain who has not yet received their monthly allowance for {currentMonthLabel}.
+            This will grant <strong className="text-[var(--warning)] font-mono">5,000 Kobans</strong> to each approved Boardly Examiner who has not yet received their monthly allowance for {currentMonthLabel}.
           </p>
 
           <div className="p-3 rounded-[16px] bg-[var(--surface-raised)] border border-[var(--border)] max-h-52 overflow-y-auto divide-y divide-[var(--border)]">
             <MonoLabel className="block pb-1.5">
-              Captains to Credit ({pendingCaptainsForMonth.length})
+              Examiners to Credit ({pendingCaptainsForMonth.length})
             </MonoLabel>
             {pendingCaptainsForMonth.length === 0 ? (
               <p className="text-xs text-[var(--success)] py-2">
-                All approved captains have already received their {currentMonthLabel} allotment!
+                All approved examiners have already received their {currentMonthLabel} allotment!
               </p>
             ) : (
               pendingCaptainsForMonth.map((c) => (

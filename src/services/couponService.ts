@@ -404,6 +404,51 @@ export async function createCouponAdmin(
 }
 
 /**
+ * Updates an existing coupon's discount rules, target plan scope, cap, expiry, and active flag.
+ */
+export async function updateCouponAdmin(
+  code: string,
+  input: Omit<NewCouponDraftInput, 'code'>
+): Promise<CouponDoc> {
+  const valid = validateNewCouponDraft({
+    ...input,
+    code,
+  });
+
+  await withAdminPermissionRetry(`updating coupon "${valid.code}"`, async () => {
+    await updateDoc(doc(db, 'coupons', valid.code), {
+      type: valid.type,
+      value: valid.value,
+      appliesTo: valid.appliesTo,
+      maxRedemptions: valid.maxRedemptions,
+      expiresAt: valid.expiresAtMs !== null ? Timestamp.fromMillis(valid.expiresAtMs) : null,
+      active: valid.active,
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  const snap = await getDoc(doc(db, 'coupons', valid.code)).catch(() => null);
+  const normalized = snap?.exists()
+    ? normalizeCouponDoc(snap.id, snap.data() as Record<string, unknown>)
+    : null;
+
+  return (
+    normalized ?? {
+      code: valid.code,
+      type: valid.type,
+      value: valid.value,
+      appliesTo: valid.appliesTo,
+      maxRedemptions: valid.maxRedemptions,
+      redeemedCount: 0,
+      expiresAt: valid.expiresAtMs,
+      active: valid.active,
+      createdAt: null,
+      createdBy: auth.currentUser?.uid || '',
+    }
+  );
+}
+
+/**
  * Pauses or activates a coupon (no hard delete).
  */
 export async function setCouponActiveAdmin(code: string, active: boolean): Promise<void> {

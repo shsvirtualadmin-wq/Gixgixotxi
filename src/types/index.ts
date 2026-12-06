@@ -17,6 +17,8 @@ export interface UserProfile {
   customRole?: string | null;
   plan: UserPlan;
   planTier?: UserPlan;
+  planId?: string | null;
+  billingCycle?: string | null;
   status?: string;
   isPro?: boolean;
   isPlus?: boolean;
@@ -50,6 +52,7 @@ export interface UserProfile {
   crewStatus?: string;
   crewReferralCode?: string;
   shortId?: string;
+  isExaminer?: boolean;
   isCaptain?: boolean;
   isAmbassador?: boolean;
   referrerAmbassadorId?: string;

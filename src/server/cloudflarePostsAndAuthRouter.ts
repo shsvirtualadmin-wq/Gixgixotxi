@@ -10855,6 +10855,7 @@ ${postSitemaps}
             isPlus: targetTier === 'plus',
             isMax: targetTier === 'max',
             planId: plan.id,
+            billingCycle: authoritative.billing,
             proPlanId: targetTier === 'pro' ? plan.id : null,
             plusPlanId: targetTier === 'plus' ? plan.id : null,
             maxPlanId: targetTier === 'max' ? plan.id : null,
@@ -10862,6 +10863,29 @@ ${postSitemaps}
             appliedCouponCode: coupon.code,
             AppliedCouponCode: coupon.code,
             planStartedAt: nowIso,
+            planExpiresAt: newExpiryIso,
+            premiumExpiresAt: extension.newExpiryMs,
+            proUntil: targetTier === 'pro' ? newExpiryIso : null,
+            plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+            maxUntil: targetTier === 'max' ? newExpiryIso : null,
+            updatedAt: nowIso,
+          },
+          true
+        );
+
+        tx.setDoc(
+          `publicProfiles/${uid}`,
+          {
+            uid,
+            plan: targetTier,
+            tier: targetTier,
+            planTier: targetTier,
+            planId: plan.id,
+            billingCycle: authoritative.billing,
+            isPremium: true,
+            isPro: targetTier === 'pro',
+            isPlus: targetTier === 'plus',
+            isMax: targetTier === 'max',
             planExpiresAt: newExpiryIso,
             premiumExpiresAt: extension.newExpiryMs,
             proUntil: targetTier === 'pro' ? newExpiryIso : null,
@@ -11140,21 +11164,29 @@ ${postSitemaps}
       (roleRow as any)?.suspended || roleRow?.is_posting_banned || d1UserRow?.suspended
     );
 
+    const requestedRoleRaw =
+      body.role !== undefined ? String(body.role).trim().toLowerCase() : undefined;
     const requestedRole =
-      body.role !== undefined
-        ? body.role === 'superadmin'
+      requestedRoleRaw !== undefined
+        ? requestedRoleRaw === 'superadmin' || requestedRoleRaw === 'super_admin'
           ? 'super_admin'
-          : String(body.role).trim()
+          : requestedRoleRaw === 'admin'
+            ? 'admin'
+            : requestedRoleRaw === 'examiner' || requestedRoleRaw === 'captain' || requestedRoleRaw === 'ambassador'
+              ? 'examiner'
+              : 'student'
         : undefined;
     const requestedPlanRaw =
       body.plan !== undefined ? String(body.plan).trim().toLowerCase() : undefined;
-    const requestedPlan: 'free' | 'pro' | 'plus' | undefined =
+    const requestedPlan: 'free' | 'pro' | 'plus' | 'max' | undefined =
       requestedPlanRaw !== undefined
-        ? requestedPlanRaw === 'plus'
-          ? 'plus'
-          : requestedPlanRaw === 'pro'
-          ? 'pro'
-          : 'free'
+        ? requestedPlanRaw === 'max' || requestedPlanRaw.startsWith('max_')
+          ? 'max'
+          : requestedPlanRaw === 'plus' || requestedPlanRaw.startsWith('plus_')
+            ? 'plus'
+            : requestedPlanRaw === 'pro' || requestedPlanRaw.startsWith('pro_')
+              ? 'pro'
+              : 'free'
         : undefined;
     const requestedSuspended =
       body.suspended !== undefined ? Boolean(body.suspended) : undefined;
@@ -11163,6 +11195,9 @@ ${postSitemaps}
     const changingPlan =
       (requestedPlan !== undefined && requestedPlan !== currentPlan) ||
       body.planExpiresAt !== undefined ||
+      body.planExpiresAtMs !== undefined ||
+      body.planId !== undefined ||
+      body.billingCycle !== undefined ||
       body.extendMonths !== undefined;
     const changingSuspend =
       requestedSuspended !== undefined && requestedSuspended !== currentSuspended;
@@ -11214,7 +11249,7 @@ ${postSitemaps}
         targetRole:
           requestedRole === 'admin'
             ? 'admin'
-            : requestedRole === 'captain'
+            : requestedRole === 'examiner'
             ? 'captain'
             : 'student',
         reason: body.reason || `Role changed from ${currentRole} to ${requestedRole}`,
@@ -11249,24 +11284,52 @@ ${postSitemaps}
     }
 
     const finalRole = requestedRole ?? currentRole;
-    const finalPlan: 'free' | 'pro' | 'plus' =
+    const finalPlan: 'free' | 'pro' | 'plus' | 'max' =
       requestedPlan ??
-      (currentPlan === 'plus' ? 'plus' : currentPlan === 'pro' ? 'pro' : 'free');
-    const finalIsPaid = finalPlan === 'pro' || finalPlan === 'plus';
+      (currentPlan === 'max'
+        ? 'max'
+        : currentPlan === 'plus'
+          ? 'plus'
+          : currentPlan === 'pro'
+            ? 'pro'
+            : 'free');
+    const finalIsPaid = finalPlan === 'pro' || finalPlan === 'plus' || finalPlan === 'max';
     const finalSuspended = requestedSuspended ?? currentSuspended;
 
     let finalExpiresIso: string | null = null;
     if (finalIsPaid) {
-      if (typeof body.planExpiresAt === 'string' && body.planExpiresAt.trim()) {
+      const explicitMs = Number(body.planExpiresAtMs);
+      if (Number.isFinite(explicitMs) && explicitMs > nowMs) {
+        finalExpiresIso = new Date(explicitMs).toISOString();
+      } else if (typeof body.planExpiresAt === 'string' && body.planExpiresAt.trim()) {
         finalExpiresIso = body.planExpiresAt.trim();
+      } else if (typeof body.planExpiresAt === 'number' && Number.isFinite(body.planExpiresAt) && body.planExpiresAt > nowMs) {
+        finalExpiresIso = new Date(body.planExpiresAt).toISOString();
       } else {
         const extendMonths = Number(body.extendMonths || 0);
-        const daysToAdd = extendMonths > 0 ? extendMonths * 30 : 30;
+        const isAnnualCycle = String(body.billingCycle || body.planId || '').toLowerCase().includes('annual');
+        const daysToAdd = isAnnualCycle ? 365 : extendMonths > 0 ? extendMonths * 30 : 30;
         finalExpiresIso = new Date(nowMs + daysToAdd * 86400 * 1000).toISOString();
       }
     } else {
       finalExpiresIso = null;
     }
+
+    const rawCycle = String(body.billingCycle || '').trim().toLowerCase();
+    const inferredAnnual =
+      rawCycle === 'annual' ||
+      String(body.planId || '').trim().toLowerCase().includes('annual') ||
+      (finalExpiresIso ? new Date(finalExpiresIso).getTime() - nowMs > 60 * 86400 * 1000 : false);
+    const finalBillingCycle: 'monthly' | 'annual' | 'custom' | null = finalIsPaid
+      ? rawCycle === 'custom'
+        ? 'custom'
+        : inferredAnnual
+          ? 'annual'
+          : 'monthly'
+      : null;
+    const finalPlanId: string | null = finalIsPaid
+      ? `${finalPlan}_${inferredAnnual ? 'annual' : 'monthly'}`
+      : null;
 
     if (!roleRow) {
       roleRow = {
@@ -11278,10 +11341,8 @@ ${postSitemaps}
             ? 'Super Admin'
             : finalRole === 'admin'
             ? 'Admin'
-            : finalRole === 'captain'
-            ? 'Nakama Captain'
-            : finalRole === 'crew'
-            ? 'Nakama Crew'
+            : finalRole === 'examiner'
+            ? 'Boardly Examiner'
             : null,
         is_posting_banned: finalSuspended ? 1 : 0,
         updated_at: nowMs,
@@ -11289,6 +11350,14 @@ ${postSitemaps}
       store.userRoles.push(roleRow);
     } else {
       roleRow.role = finalRole;
+      roleRow.custom_role =
+        finalRole === 'super_admin'
+          ? 'Super Admin'
+          : finalRole === 'admin'
+          ? 'Admin'
+          : finalRole === 'examiner'
+          ? 'Boardly Examiner'
+          : null;
       roleRow.is_posting_banned = finalSuspended ? 1 : 0;
       roleRow.updated_at = nowMs;
       if (body.email && !roleRow.email) {
@@ -11297,8 +11366,12 @@ ${postSitemaps}
     }
     (roleRow as any).plan = finalPlan;
     (roleRow as any).plan_tier = finalPlan;
+    (roleRow as any).plan_id = finalPlanId;
+    (roleRow as any).billing_cycle = finalBillingCycle;
     (roleRow as any).is_premium = finalIsPaid;
+    (roleRow as any).is_pro = finalPlan === 'pro';
     (roleRow as any).is_plus = finalPlan === 'plus';
+    (roleRow as any).is_max = finalPlan === 'max';
     (roleRow as any).plan_expires_at = finalExpiresIso;
     (roleRow as any).suspended = finalSuspended;
 
@@ -11306,13 +11379,13 @@ ${postSitemaps}
     store.pro_purchase_locks = (store.pro_purchase_locks || []).filter(
       (l: any) => l.uid !== targetUid
     );
-    if (finalIsPaid && finalExpiresIso) {
+    if (finalIsPaid && finalExpiresIso && finalPlanId) {
       const expiresMs = new Date(finalExpiresIso).getTime();
       if (Number.isFinite(expiresMs) && expiresMs > nowMs) {
         store.pro_purchase_locks.push({
           uid: targetUid,
           email: roleRow.email || '',
-          plan_id: finalPlan === 'plus' ? 'plus_monthly' : 'pro_monthly',
+          plan_id: finalPlanId,
           order_id: `admin_override_${nowMs}`,
           purchased_at: nowMs,
           expires_at: expiresMs,
@@ -11349,11 +11422,18 @@ ${postSitemaps}
         email: roleRow.email || d1UserRow?.email || '',
         displayName: d1UserRow?.username_display || d1UserRow?.display_name || body.displayName || 'Student',
         role: finalRole,
+        isExaminer: finalRole === 'examiner',
         plan: finalPlan,
         planTier: finalPlan,
+        planId: finalPlanId,
+        billingCycle: finalBillingCycle,
         isPremium: finalIsPaid,
         isPro: finalPlan === 'pro',
         isPlus: finalPlan === 'plus',
+        isMax: finalPlan === 'max',
+        proPlanId: finalPlan === 'pro' ? finalPlanId : null,
+        plusPlanId: finalPlan === 'plus' ? finalPlanId : null,
+        maxPlanId: finalPlan === 'max' ? finalPlanId : null,
         planExpiresAt: finalExpiresIso,
         suspended: finalSuspended,
         updatedAt: nowMs,

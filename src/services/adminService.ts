@@ -209,6 +209,7 @@ export interface AdminStats {
   freeCount?: number | null;
   proCount?: number | null;
   plusCount?: number | null;
+  maxCount?: number | null;
   expiringSoonCount?: number | null;
   guestCount?: number | null;
   adminCount?: number;
@@ -366,6 +367,7 @@ export interface CachedAdminUsersDirectory {
   freeCount?: number;
   proCount: number;
   plusCount?: number;
+  maxCount?: number;
   expiringSoonCount?: number;
   guestCount: number;
   adminCount: number;
@@ -542,6 +544,7 @@ function computeUserDirectoryBreakdown(
   let freeCount = 0;
   let proCount = 0;
   let plusCount = 0;
+  let maxCount = 0;
   let expiringSoonCount = 0;
   let guestCount = 0;
   let adminCount = 0;
@@ -553,7 +556,7 @@ function computeUserDirectoryBreakdown(
     const isGuest = Boolean(u.isGuest || u.accountType === 'guest');
     if (isGuest) {
       guestCount += 1;
-    } else if (u.role === 'captain') {
+    } else if (u.role === 'examiner' || u.role === 'captain' || u.isExaminer || u.isCaptain) {
       captainCount += 1;
     } else if (u.role === 'admin' || u.role === 'superadmin') {
       adminCount += 1;
@@ -563,7 +566,13 @@ function computeUserDirectoryBreakdown(
 
     if (!isGuest) {
       const resolvedTier = getPlan(u, nowMs);
-      if (resolvedTier === 'plus') {
+      if (resolvedTier === 'max') {
+        maxCount += 1;
+        const expMs = parsePlanExpiryMs((u as any).maxUntil ?? u.planExpiresAt ?? u.premiumExpiresAt);
+        if (expMs !== null && expMs > nowMs && expMs - nowMs <= sevenDaysMs) {
+          expiringSoonCount += 1;
+        }
+      } else if (resolvedTier === 'plus') {
         plusCount += 1;
         const expMs = parsePlanExpiryMs((u as any).plusUntil ?? u.planExpiresAt ?? u.premiumExpiresAt);
         if (expMs !== null && expMs > nowMs && expMs - nowMs <= sevenDaysMs) {
@@ -593,6 +602,7 @@ function computeUserDirectoryBreakdown(
     freeCount,
     proCount,
     plusCount,
+    maxCount,
     expiringSoonCount,
     guestCount,
     adminCount,
@@ -607,6 +617,7 @@ function syncCachedStatsWithUsersDirectory(dir: CachedAdminUsersDirectory) {
     freeCount: dir.freeCount ?? cachedAdminStats.freeCount ?? null,
     proCount: dir.proCount,
     plusCount: dir.plusCount ?? cachedAdminStats.plusCount ?? null,
+    maxCount: dir.maxCount ?? cachedAdminStats.maxCount ?? null,
     guestCount: dir.guestCount,
     loadedUsersCount: dir.totalCount,
   });
@@ -620,6 +631,7 @@ function syncCachedStatsWithUsersDirectory(dir: CachedAdminUsersDirectory) {
     freeCount: dir.freeCount ?? cachedAdminStats.freeCount,
     proCount: dir.proCount,
     plusCount: dir.plusCount ?? cachedAdminStats.plusCount,
+    maxCount: dir.maxCount ?? cachedAdminStats.maxCount,
     expiringSoonCount: dir.expiringSoonCount ?? cachedAdminStats.expiringSoonCount,
     guestCount: dir.guestCount,
     adminCount: dir.adminCount,
@@ -1344,6 +1356,7 @@ export interface OverviewUsersCardData {
   freeCount: number | null;
   proCount: number | null;
   plusCount: number | null;
+  maxCount: number | null;
   expiringSoonCount: number | null;
   guestCount: number | null;
   previewUsers: UserProfile[] | null;
@@ -1643,7 +1656,7 @@ export async function fetchOverviewUsersAndPlansSnapshot(options?: {
             : null
         )
         .catch(() => null),
-      safeCountQuery(query(usersCol, where('role', '==', 'captain')), 5000),
+      safeCountQuery(query(usersCol, where('role', 'in', ['examiner', 'captain'])), 5000),
     ]);
 
     const plans = plansRes.ok ? plansRes.data : null;
@@ -1654,6 +1667,7 @@ export async function fetchOverviewUsersAndPlansSnapshot(options?: {
       freeCount: plans ? plans.freeCount : null,
       proCount: plans ? plans.proCount : null,
       plusCount: plans ? plans.plusCount : null,
+      maxCount: plans ? plans.maxCount : null,
       guestCount: guestsRes,
     });
 
@@ -1665,6 +1679,7 @@ export async function fetchOverviewUsersAndPlansSnapshot(options?: {
       freeCount: plans ? plans.freeCount : null,
       proCount: plans ? plans.proCount : null,
       plusCount: plans ? plans.plusCount : null,
+      maxCount: plans ? plans.maxCount : null,
       expiringSoonCount: plans ? plans.expiringSoonCount : null,
       guestCount: guestsRes,
       previewUsers,
@@ -1698,6 +1713,7 @@ export async function fetchOverviewUsersAndPlansSnapshot(options?: {
         freeCount: usersData.freeCount ?? cachedAdminStats.freeCount,
         proCount: usersData.proCount ?? cachedAdminStats.proCount,
         plusCount: usersData.plusCount ?? cachedAdminStats.plusCount,
+        maxCount: usersData.maxCount ?? cachedAdminStats.maxCount,
         expiringSoonCount: usersData.expiringSoonCount ?? cachedAdminStats.expiringSoonCount,
         guestCount: usersData.guestCount ?? cachedAdminStats.guestCount,
       };
@@ -1843,32 +1859,20 @@ export interface AdminApplicationsSnapshot {
 export async function fetchAllApplications(): Promise<AdminApplicationsSnapshot> {
   await ensureAdminAuthToken(false);
 
-  const [captainRes, crewRes] = await Promise.allSettled([
+  const [captainRes] = await Promise.allSettled([
     getDocsWithTimeoutAndRetry(
       query(collection(db, 'captainApplications'), limit(200)),
       'firestore:captainApplications',
       8000
     ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'crewApplications'), limit(200)),
-      'firestore:crewApplications',
-      8000
-    ),
   ]);
 
-  if (captainRes.status === 'rejected' || crewRes.status === 'rejected') {
-    const err: any =
-      captainRes.status === 'rejected' ? captainRes.reason : (crewRes as PromiseRejectedResult).reason;
-    const failedSource =
-      captainRes.status === 'rejected' && crewRes.status === 'rejected'
-        ? 'firestore:captainApplications,crewApplications'
-        : captainRes.status === 'rejected'
-        ? 'firestore:captainApplications'
-        : 'firestore:crewApplications';
+  if (captainRes.status === 'rejected') {
+    const err: any = captainRes.reason;
     throw new AdminStatCardError(
-      failedSource,
+      'firestore:captainApplications',
       err?.code || err?.status || 500,
-      err?.message || `Failed to load ${failedSource}`
+      err?.message || 'Failed to load firestore:captainApplications'
     );
   }
 
@@ -1876,13 +1880,10 @@ export async function fetchAllApplications(): Promise<AdminApplicationsSnapshot>
     .map((d) => normalizeCaptainApplicationDoc(d.id, d.data() as Record<string, unknown>))
     .sort((a, b) => extractTimestampMs(b.createdAt) - extractTimestampMs(a.createdAt));
 
-  const crew = crewRes.value.docs
-    .map((d) => normalizeCrewApplicationDoc(d.id, d.data() as Record<string, unknown>))
-    .sort((a, b) => extractTimestampMs(b.createdAt) - extractTimestampMs(a.createdAt));
-
+  const crew: CrewApplication[] = [];
   const pendingCaptains = countPendingApplications(captains);
-  const pendingCrew = countPendingApplications(crew);
-  const totalPending = pendingCaptains + pendingCrew;
+  const pendingCrew = 0;
+  const totalPending = pendingCaptains;
 
   const summary = { pendingCaptains, pendingCrew, totalPending };
   cachedOverviewApplicationsCard = { at: Date.now(), data: summary };
@@ -1891,7 +1892,7 @@ export async function fetchAllApplications(): Promise<AdminApplicationsSnapshot>
     cachedAdminStats = {
       ...cachedAdminStats,
       pendingCaptains,
-      pendingCrew,
+      pendingCrew: 0,
     };
   }
 
@@ -2106,6 +2107,7 @@ export async function fetchAdminStats(options?: { force?: boolean }): Promise<Ad
       freeCount: usersCard.freeCount,
       proCount: usersCard.proCount,
       plusCount: usersCard.plusCount,
+      maxCount: usersCard.maxCount,
       expiringSoonCount: usersCard.expiringSoonCount,
       guestCount: usersCard.guestCount,
       adminCount: getCachedAdminUsersState()?.adminCount,
@@ -3527,7 +3529,10 @@ export async function updateUserOverride(
           displayName: updates.displayName ?? previous.displayName ?? '',
           role: updates.role,
           customRole: updates.customRole,
+          isExaminer: updates.isExaminer,
           plan: updates.plan,
+          planId: updates.planId,
+          billingCycle: updates.billingCycle,
           isPremium: updates.isPremium,
           planExpiresAtMs,
           extendMonths: updates.extendMonths,
@@ -3571,10 +3576,38 @@ export async function updateUserOverride(
     console.warn('[AdminService] Firestore user doc sync notice (D1 persisted):', fsErr);
   }
 
+  const finalPlan: PlanTier = normalizePlanTier(
+    serverUser?.plan ?? updates.plan ?? (updates as any).planTier ?? previous.plan
+  );
+  const finalRole = (serverUser?.role ?? updates.role ?? previous.role ?? 'student') as UserProfile['role'];
+  const finalExpTimestamp =
+    serverUser?.planExpiresAtMs && Number(serverUser.planExpiresAtMs) > 0
+      ? Timestamp.fromMillis(Number(serverUser.planExpiresAtMs))
+      : updates.planExpiresAt !== undefined
+      ? updates.planExpiresAt
+      : previous.planExpiresAt ?? null;
+  const finalIsExaminer =
+    updates.isExaminer !== undefined
+      ? Boolean(updates.isExaminer)
+      : finalRole === 'examiner' || finalRole === 'captain';
+
   try {
     const pubRef = doc(db, 'publicProfiles', targetUid);
-    const pubPatch: Record<string, unknown> = { uid: targetUid };
-    if (updates.role !== undefined) pubPatch.role = updates.role;
+    const pubPatch: Record<string, unknown> = {
+      uid: targetUid,
+      plan: finalPlan,
+      planTier: finalPlan,
+      isPro: finalPlan === 'pro',
+      isPlus: finalPlan === 'plus',
+      isMax: finalPlan === 'max',
+      proUntil: finalPlan === 'pro' ? finalExpTimestamp : null,
+      plusUntil: finalPlan === 'plus' ? finalExpTimestamp : null,
+      maxUntil: finalPlan === 'max' ? finalExpTimestamp : null,
+      planExpiresAt: finalExpTimestamp,
+      isExaminer: finalIsExaminer,
+      isCaptain: finalIsExaminer,
+    };
+    if (updates.role !== undefined) pubPatch.role = finalRole;
     if (updates.customRole !== undefined) pubPatch.customRole = updates.customRole;
     await setDoc(pubRef, pubPatch, { merge: true });
   } catch {
@@ -3589,17 +3622,6 @@ export async function updateUserOverride(
     targetEmail
   );
 
-  const finalPlan: PlanTier = normalizePlanTier(
-    serverUser?.plan ?? updates.plan ?? (updates as any).planTier ?? previous.plan
-  );
-  const finalRole = (serverUser?.role ?? updates.role ?? previous.role ?? 'student') as UserProfile['role'];
-  const finalExpTimestamp =
-    serverUser?.planExpiresAtMs && Number(serverUser.planExpiresAtMs) > 0
-      ? Timestamp.fromMillis(Number(serverUser.planExpiresAtMs))
-      : updates.planExpiresAt !== undefined
-      ? updates.planExpiresAt
-      : previous.planExpiresAt ?? null;
-
   const mergedResult: UserProfile = {
     ...(previous as UserProfile),
     ...(verifiedProfile || {}),
@@ -3607,8 +3629,12 @@ export async function updateUserOverride(
     uid: targetUid,
     email: targetEmail || previous.email || '',
     role: finalRole,
+    isExaminer: finalIsExaminer,
+    isCaptain: finalIsExaminer,
     plan: finalPlan,
     planTier: finalPlan,
+    planId: serverUser?.planId ?? updates.planId ?? previous.planId ?? null,
+    billingCycle: serverUser?.billingCycle ?? updates.billingCycle ?? previous.billingCycle ?? null,
     isPremium: finalPlan !== 'free',
     isPro: finalPlan === 'pro',
     isPlus: finalPlan === 'plus',
@@ -3650,13 +3676,22 @@ export async function bulkUpdateUsersPlan(
 
   for (const target of targets) {
     try {
+      const resolvedPlanId =
+        targetPlan === 'free'
+          ? null
+          : `${targetPlan}_${safeDays >= 300 ? 'annual' : 'monthly'}`;
       const updates: Partial<UserProfile> = {
         plan: targetPlan,
         planTier: targetPlan,
+        planId: resolvedPlanId,
+        billingCycle: targetPlan === 'free' ? null : safeDays >= 300 ? 'annual' : 'monthly',
         isPremium: targetPlan !== 'free',
         isPro: targetPlan === 'pro',
         isPlus: targetPlan === 'plus',
         isMax: targetPlan === 'max',
+        proPlanId: targetPlan === 'pro' ? resolvedPlanId : null,
+        plusPlanId: targetPlan === 'plus' ? resolvedPlanId : null,
+        maxPlanId: targetPlan === 'max' ? resolvedPlanId : null,
         premiumSource: targetPlan === 'free' ? null : 'admin_bulk_override',
         planExpiresAt: expTimestamp,
         premiumExpiresAt: expTimestamp,
@@ -3684,9 +3719,11 @@ export interface PlanAnalyticsStats {
   freeCount: number;
   proCount: number;
   plusCount: number;
+  maxCount: number;
   expiringSoonCount: number;
   proRevenuePkr: number;
   plusRevenuePkr: number;
+  maxRevenuePkr: number;
   proToPlusConversions: number;
 }
 
@@ -3710,6 +3747,7 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
     paymentsRes,
     activationsRes,
     paidUsersByPlanRes,
+    maxUsersByFlagRes,
     plusUsersByFlagRes,
     proUsersByFlagRes,
   ] = await Promise.allSettled([
@@ -3734,10 +3772,18 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
           'plus',
           'plus_monthly',
           'plus_annual',
+          'max',
+          'max_monthly',
+          'max_annual',
         ]),
         limit(500)
       ),
       'firestore:users (paid plans)',
+      8000
+    ),
+    getDocsWithTimeoutAndRetry(
+      query(collection(db, 'users'), where('isMax', '==', true), limit(200)),
+      'firestore:users (isMax)',
       8000
     ),
     getDocsWithTimeoutAndRetry(
@@ -3754,17 +3800,19 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
 
   if (
     paidUsersByPlanRes.status === 'rejected' ||
+    maxUsersByFlagRes.status === 'rejected' ||
     plusUsersByFlagRes.status === 'rejected' ||
     proUsersByFlagRes.status === 'rejected'
   ) {
     const err: any =
       (paidUsersByPlanRes.status === 'rejected' && paidUsersByPlanRes.reason) ||
+      (maxUsersByFlagRes.status === 'rejected' && maxUsersByFlagRes.reason) ||
       (plusUsersByFlagRes.status === 'rejected' && plusUsersByFlagRes.reason) ||
       (proUsersByFlagRes.status === 'rejected' && proUsersByFlagRes.reason);
     throw new AdminStatCardError(
       'firestore:users (paid plans)',
       err?.code || 500,
-      err?.message || 'Failed to load active Pro/Plus subscribers'
+      err?.message || 'Failed to load active Pro/Plus/Max subscribers'
     );
   }
 
@@ -3797,7 +3845,12 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
   }));
 
   const paidUsersMap = new Map<string, { id: string; data: Record<string, any> }>();
-  for (const snap of [paidUsersByPlanRes.value, plusUsersByFlagRes.value, proUsersByFlagRes.value]) {
+  for (const snap of [
+    paidUsersByPlanRes.value,
+    maxUsersByFlagRes.value,
+    plusUsersByFlagRes.value,
+    proUsersByFlagRes.value,
+  ]) {
     for (const d of snap.docs) {
       if (!paidUsersMap.has(d.id)) {
         paidUsersMap.set(d.id, { id: d.id, data: d.data() as Record<string, any> });
@@ -3814,7 +3867,7 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
 
   const result: PlanAnalyticsStats = {
     ...computed,
-    freeCount: Math.max(0, totalUsers - computed.proCount - computed.plusCount),
+    freeCount: Math.max(0, totalUsers - computed.proCount - computed.plusCount - computed.maxCount),
   };
 
   cachedPlanAnalytics = { at: Date.now(), data: result };
@@ -5124,63 +5177,7 @@ export async function approvePaymentRequest(
 
   const methodDisplay = formatPaymentMethodLabel(req.method);
 
-  // If this is a Large Crew upgrade request, update crew record (never write crew Pro into user's personal subscription)
-  if ((req.plan === 'large_crew' || req.crewId) && req.crewId) {
-    await recordCrewPaymentActionServer({
-      crewId: req.crewId,
-      action: 'extend_month',
-      adminEmail,
-      reason: `Verified ${methodDisplay} transaction ${req.transactionId}`,
-      amount: req.amount,
-      transactionId: req.transactionId,
-    });
-
-    await setDoc(
-      doc(db, 'notifications', `crew_payment_${req.id}`),
-      {
-        userId: req.userId,
-        type: 'crew',
-        title: 'Squad Upgraded to Large Crew!',
-        message: `Your payment of PKR ${req.amount} via ${methodDisplay} (TRX: ${req.transactionId}) was verified. Your study squad now has Large Crew status with up to 30 members and Pro sharing for all squad members!`,
-        link: '/dashboard/crew',
-        read: false,
-        createdAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-
-    await logAdminAction(
-      adminEmail,
-      'approve_crew_payment_request',
-      { reqId: req.id, crewId: req.crewId, amount: req.amount, method: req.method, transactionId: req.transactionId },
-      req.userId,
-      req.userEmail
-    );
-
-    const [walletSnap, userSnap] = await Promise.all([
-      getDoc(doc(db, 'wallets', req.userId)),
-      getDoc(doc(db, 'users', req.userId)),
-    ]);
-    const walletBal = walletSnap.exists() ? Math.max(0, Math.floor(Number(walletSnap.data().balance) || 0)) : 0;
-    const userBal = userSnap.exists() ? Math.max(0, Math.floor(Number(userSnap.data().kobans ?? userSnap.data().kobanBalance) || 0)) : 0;
-    const currentBal = Math.max(walletBal, userBal);
-    const kobansAmount = Number(req.amount || 0) * 10;
-
-    notifyKobanPurchaseApproved({
-      requestId: req.id,
-      studentUid: req.userId,
-      studentName: req.userName,
-      studentEmail: req.userEmail,
-      kobansAmount,
-      balanceBefore: currentBal,
-      newBalance: currentBal + kobansAmount,
-      transactionId: req.transactionId,
-      adminEmail,
-    });
-    return;
-  }
-
-  // Otherwise, personal Pro or Plus account upgrade / extension:
+  // Personal Pro, Plus, or Max account upgrade / extension:
   const userRef = doc(db, 'users', req.userId);
   const [userSnap, plansConfig] = await Promise.all([
     getDoc(userRef),
@@ -5191,8 +5188,12 @@ export async function approvePaymentRequest(
   const existingTier = getPlan(userData, nowMs);
 
   const rawPlanId = String((req as any).planId || req.plan || 'pro_monthly');
-  const targetTier: 'pro' | 'plus' =
-    getPlanTierFromPlanId(rawPlanId) === 'plus' || (req as any).planTier === 'plus'
+  const parsedTier = getPlanTierFromPlanId(rawPlanId);
+  const rawPlanTier = String((req as any).planTier || '').trim().toLowerCase();
+  const targetTier: 'pro' | 'plus' | 'max' =
+    parsedTier === 'max' || rawPlanTier === 'max' || rawPlanId.toLowerCase().includes('max')
+      ? 'max'
+      : parsedTier === 'plus' || rawPlanTier === 'plus' || rawPlanId.toLowerCase().includes('plus')
       ? 'plus'
       : 'pro';
   const isAnnual =
@@ -5201,7 +5202,11 @@ export async function approvePaymentRequest(
     (req.durationMonths !== undefined && req.durationMonths >= 12);
 
   const resolvedPlanId: PaidPlanId =
-    targetTier === 'plus'
+    targetTier === 'max'
+      ? isAnnual
+        ? 'max_annual'
+        : 'max_monthly'
+      : targetTier === 'plus'
       ? isAnnual
         ? 'plus_annual'
         : 'plus_monthly'
@@ -5221,7 +5226,9 @@ export async function approvePaymentRequest(
   const pkrAmount = Number(req.amount_pkr ?? req.amount ?? resolvedPlan.price_pkr);
 
   const currentExpiryRaw =
-    targetTier === 'plus'
+    targetTier === 'max'
+      ? (userData?.maxUntil ?? userData?.planExpiresAt ?? userData?.premiumExpiresAt ?? null)
+      : targetTier === 'plus'
       ? (userData?.plusUntil ?? userData?.planExpiresAt ?? userData?.premiumExpiresAt ?? null)
       : (userData?.proUntil ?? userData?.planExpiresAt ?? userData?.premiumExpiresAt ?? null);
 
@@ -5237,12 +5244,12 @@ export async function approvePaymentRequest(
   const totalDurationDays = extension.daysAdded;
   const newExpiryIso = extension.newExpiryIso;
 
-  // Record computed newExpiryDate & upgrade credit metadata on the paymentRequest doc
+  // Record computed newExpiryDate & upgrade metadata on the paymentRequest doc
   await updateDoc(doc(db, 'paymentRequests', req.id), {
     newExpiryDate: newExpiryIso,
     planTier: targetTier,
     proCreditDays,
-    upgradedFromPro: targetTier === 'plus' && existingTier === 'pro',
+    upgradedFromPro: (targetTier === 'plus' || targetTier === 'max') && existingTier === 'pro',
     previousPlan: existingTier,
   });
 
@@ -5250,26 +5257,57 @@ export async function approvePaymentRequest(
   const userPlanPayload: Record<string, unknown> = {
     plan: targetTier,
     planTier: targetTier,
+    billingCycle: isAnnual ? 'annual' : 'monthly',
     isPremium: true,
     isPro: targetTier === 'pro',
     isPlus: targetTier === 'plus',
+    isMax: targetTier === 'max',
     planId: resolvedPlan.id,
-    proPlanId: resolvedPlan.id,
+    proPlanId: targetTier === 'pro' ? resolvedPlan.id : null,
+    plusPlanId: targetTier === 'plus' ? resolvedPlan.id : null,
+    maxPlanId: targetTier === 'max' ? resolvedPlan.id : null,
     premiumSource: req.method || 'payment_request',
     premiumExpiresAt: extension.newExpiryMs,
     planExpiresAt: newExpiryIso,
     updatedAt: serverTimestamp(),
   };
-  if (targetTier === 'plus') {
+  if (targetTier === 'max') {
+    userPlanPayload.maxUntil = newExpiryIso;
+    userPlanPayload.plusUntil = null;
+    userPlanPayload.proUntil = null;
+  } else if (targetTier === 'plus') {
     userPlanPayload.plusUntil = newExpiryIso;
-    userPlanPayload.plusPlanId = resolvedPlan.id;
+    userPlanPayload.maxUntil = null;
     userPlanPayload.proUntil = null;
   } else {
     userPlanPayload.proUntil = newExpiryIso;
     userPlanPayload.plusUntil = null;
+    userPlanPayload.maxUntil = null;
   }
 
   await setDoc(userRef, userPlanPayload, { merge: true });
+
+  // Sync plan fields to publicProfiles so plan seals appear immediately everywhere
+  try {
+    await setDoc(
+      doc(db, 'publicProfiles', req.userId),
+      {
+        uid: req.userId,
+        plan: targetTier,
+        planTier: targetTier,
+        isPro: targetTier === 'pro',
+        isPlus: targetTier === 'plus',
+        isMax: targetTier === 'max',
+        proUntil: targetTier === 'pro' ? newExpiryIso : null,
+        plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+        maxUntil: targetTier === 'max' ? newExpiryIso : null,
+        planExpiresAt: newExpiryIso,
+      },
+      { merge: true }
+    );
+  } catch {
+    // Non-fatal
+  }
 
   // 2b. If a Kobans bonus coupon was redeemed on this payment, credit via normal Kobans path
   const bonusKobans = Math.max(0, Math.floor(Number((req as any).bonusKobans) || 0));

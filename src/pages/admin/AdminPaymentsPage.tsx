@@ -48,6 +48,7 @@ import {
 } from '@/utils/couponMapper';
 import type { PaymentRequest, KobanRequest } from '@/types';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 import {
   getPlanTierFromPlanId,
   getBillingFromPlanId,
@@ -301,7 +302,7 @@ export function AdminPaymentsPage() {
 
     const parsedPct = Math.max(1, Math.min(100, Math.round(Number(newCouponDiscountPct) || 50)));
     const parsedMaxUses = Math.max(1, Math.round(Number(newCouponMaxUses) || 100));
-    const isOneYearPro = /^BOARDLY-1Y-/i.test(cleanCode) || parsedPct >= 100;
+    const isOneYearPro = /^BOARDLY-1Y-/i.test(cleanCode);
     const rawTrimmedLabel = newCouponLabel.trim();
 
     // Prevent label from accidentally receiving the max-uses number if left blank or mis-typed
@@ -310,7 +311,9 @@ export function AdminPaymentsPage() {
         ? rawTrimmedLabel
         : isOneYearPro
           ? '1-Year Free Pro Campaign'
-          : `${parsedPct}% Off Pro Pass`;
+          : parsedPct >= 100
+            ? '100% Off Free Plan Pass'
+            : `${parsedPct}% Off Plan Pass`;
 
     setCreatingCoupon(true);
     try {
@@ -327,6 +330,7 @@ export function AdminPaymentsPage() {
           type: isOneYearPro ? '1_year_free_pro' : 'percent',
           discountType: isOneYearPro ? '1_year_free_pro' : 'percent',
           benefitType: isOneYearPro ? '1_year_free_pro' : 'percentage_discount',
+          value: isOneYearPro ? 100 : parsedPct,
           percentOff: isOneYearPro ? 100 : parsedPct,
           discountPercent: isOneYearPro ? 100 : parsedPct,
           maxRedemptions: parsedMaxUses,
@@ -442,11 +446,17 @@ export function AdminPaymentsPage() {
     setActionInProgress(req.id);
     try {
       await approvePaymentRequest(user.email, req);
-      const isPlusReq =
-        getPlanTierFromPlanId(String((req as any).planId || req.plan || '')) === 'plus' ||
-        (req as any).planTier === 'plus';
+      const rawPlanStr = String((req as any).planId || req.plan || '');
+      const tierFromId = getPlanTierFromPlanId(rawPlanStr);
+      const rawTier = String((req as any).planTier || '').toLowerCase();
+      const planLabel =
+        tierFromId === 'max' || rawTier === 'max' || rawPlanStr.toLowerCase().includes('max')
+          ? 'Boardly Max'
+          : tierFromId === 'plus' || rawTier === 'plus' || rawPlanStr.toLowerCase().includes('plus')
+          ? 'Boardly Plus'
+          : 'Boardly Pro';
       setBannerNotice(
-        `Approved ${isPlusReq ? 'Boardly Plus' : 'Boardly Pro'} upgrade for ${req.userName || req.userEmail}.`
+        `Approved ${planLabel} upgrade for ${req.userName || req.userEmail}.`
       );
       setTimeout(() => setBannerNotice(null), 3000);
       await loadData(true);
@@ -554,6 +564,7 @@ export function AdminPaymentsPage() {
   const filteredPlanRequests = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
     return planRequests.filter((r) => {
+      if (r.plan === 'large_crew' || r.crewId) return false;
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
       if (!matchesMethodFilter(r.method)) return false;
       if (!q) return true;
@@ -609,7 +620,7 @@ export function AdminPaymentsPage() {
               Payments &amp; Promos
             </DotHeading>
             <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Verify {PAYMENT_METHODS_PAIR_LABEL} receipts for Pro/Plus plans, Kobans economy, and promo coupon redemptions.
+              Verify {PAYMENT_METHODS_PAIR_LABEL} receipts for Pro, Plus &amp; Max plans, Kobans economy, and promo coupon redemptions.
             </p>
           </div>
 
@@ -628,8 +639,8 @@ export function AdminPaymentsPage() {
           items={[
             {
               label: 'Plan Requests',
-              value: loading && !hasLoadedOnce ? '—' : planRequests.length,
-              sublabel: 'Pro & Plus upgrades',
+              value: loading && !hasLoadedOnce ? '—' : planRequests.filter((r) => r.plan !== 'large_crew' && !r.crewId).length,
+              sublabel: 'Pro, Plus & Max upgrades',
             },
             {
               label: 'Pending Plans',
@@ -756,23 +767,27 @@ export function AdminPaymentsPage() {
             {filteredPlanRequests.slice(0, visibleCount).map((req) => {
               const reqAny = req as Record<string, any>;
               const rawPlanId = String(reqAny.planId || req.plan || 'pro_monthly');
-              const isCrewReq = req.plan === 'large_crew';
-              const isPlusReq =
-                !isCrewReq &&
-                (getPlanTierFromPlanId(rawPlanId) === 'plus' || reqAny.planTier === 'plus');
+              const parsedTier = getPlanTierFromPlanId(rawPlanId);
+              const rawTier = String(reqAny.planTier || '').toLowerCase();
+              const reqTier: 'max' | 'plus' | 'pro' =
+                parsedTier === 'max' || rawTier === 'max' || rawPlanId.toLowerCase().includes('max')
+                  ? 'max'
+                  : parsedTier === 'plus' || rawTier === 'plus' || rawPlanId.toLowerCase().includes('plus')
+                  ? 'plus'
+                  : 'pro';
               const isAnnualReq =
                 getBillingFromPlanId(rawPlanId) === 'annual' ||
                 req.durationDays === 365 ||
                 (req.durationMonths ?? 1) >= 12;
-              const expectedPkr = isCrewReq
-                ? null
-                : isPlusReq
-                  ? isAnnualReq
-                    ? computeAnnualPrice(plansConfig.plus.pricePkrMonthly, plansConfig.annualDiscountPercent)
-                    : plansConfig.plus.pricePkrMonthly
-                  : isAnnualReq
-                    ? computeAnnualPrice(plansConfig.pro.pricePkrMonthly, plansConfig.annualDiscountPercent)
-                    : plansConfig.pro.pricePkrMonthly;
+              const tierMonthlyPkr =
+                reqTier === 'max'
+                  ? plansConfig.max.pricePkrMonthly
+                  : reqTier === 'plus'
+                  ? plansConfig.plus.pricePkrMonthly
+                  : plansConfig.pro.pricePkrMonthly;
+              const expectedPkr = isAnnualReq
+                ? computeAnnualPrice(tierMonthlyPkr, plansConfig.annualDiscountPercent)
+                : tierMonthlyPkr;
               const paidPkr = Number(req.amount_pkr ?? req.amount ?? 0);
               const hasPriceMismatch =
                 expectedPkr !== null && !reqAny.couponCode && paidPkr > 0 && paidPkr !== expectedPkr;
@@ -790,21 +805,28 @@ export function AdminPaymentsPage() {
                         {req.userName || req.userEmail || 'Student'}
                       </span>
                       <span
-                        className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
-                          isPlusReq
-                            ? 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
+                        className={`inline-flex items-center gap-1.5 text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
+                          reqTier === 'max'
+                            ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-500'
+                            : reqTier === 'plus'
+                            ? 'border-violet-500/35 bg-violet-500/15 text-violet-500'
                             : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
                         }`}
                       >
-                        {isCrewReq
-                          ? 'Large Crew Pass'
-                          : isPlusReq
+                        <PlanSeal tier={reqTier} size={12} />
+                        <span>
+                          {reqTier === 'max'
+                            ? isAnnualReq
+                              ? 'Max Pass · Annual (365d)'
+                              : 'Max Pass · Monthly (30d)'
+                            : reqTier === 'plus'
                             ? isAnnualReq
                               ? 'Plus Pass · Annual (365d)'
                               : 'Plus Pass · Monthly (30d)'
                             : isAnnualReq
                               ? 'Pro Pass · Annual (365d)'
                               : 'Pro Pass · Monthly (30d)'}
+                        </span>
                       </span>
                       {reqAny.couponCode && (
                         <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)] font-bold inline-flex items-center gap-1">
@@ -901,11 +923,11 @@ export function AdminPaymentsPage() {
                       >
                         <CheckCircle2 size={13} />
                         <span>
-                          {isCrewReq
-                            ? 'Approve Crew'
-                            : isPlusReq
-                              ? 'Approve & Activate Plus'
-                              : 'Approve & Activate Pro'}
+                          {reqTier === 'max'
+                            ? 'Approve & Activate Max'
+                            : reqTier === 'plus'
+                            ? 'Approve & Activate Plus'
+                            : 'Approve & Activate Pro'}
                         </span>
                       </AdminButton>
                     </div>
@@ -1073,7 +1095,7 @@ export function AdminPaymentsPage() {
                 <span>Create Coupon Code</span>
               </DotHeading>
               <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                100% or BOARDLY-1Y-* = 1 YEAR FREE PRO
+                100% OFF = FREE ACTIVATION (PRO / PLUS / MAX)
               </span>
             </div>
 
@@ -1168,11 +1190,16 @@ export function AdminPaymentsPage() {
                   onChange={(e) => setNewCouponAppliesTo(e.target.value)}
                   className="lg-nothing-input w-full px-3 py-2.5 text-xs font-mono"
                 >
-                  <option value="all">All Plans (Pro &amp; Plus)</option>
+                  <option value="all">All Plans (Pro, Plus &amp; Max)</option>
+                  <option value="pro">Boardly Pro (Monthly &amp; Annual)</option>
+                  <option value="plus">Boardly Plus (Monthly &amp; Annual)</option>
+                  <option value="max">Boardly Max (Monthly &amp; Annual)</option>
                   <option value="pro_monthly">Pro Monthly</option>
                   <option value="pro_annual">Pro Annual</option>
                   <option value="plus_monthly">Plus Monthly</option>
                   <option value="plus_annual">Plus Annual</option>
+                  <option value="max_monthly">Max Monthly</option>
+                  <option value="max_annual">Max Annual</option>
                 </select>
               </div>
 

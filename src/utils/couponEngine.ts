@@ -59,11 +59,14 @@ export interface CouponAppliesOption {
 }
 
 export const COUPON_APPLIES_OPTIONS: CouponAppliesOption[] = [
-  { value: 'any', label: 'Any purchase', category: 'global' },
+  { value: 'any', label: 'Any purchase (All plans & Kobans)', category: 'global' },
+  { value: 'all', label: 'All plans (Pro, Plus & Max)', category: 'plans' },
   { value: 'monthly', label: 'Monthly plans (Pro, Plus & Max)', category: 'plans' },
   { value: 'annual', label: 'Annual plans (Pro, Plus & Max)', category: 'plans' },
+  { value: 'pro', label: 'Boardly Pro (Monthly & Annual)', category: 'plans' },
   { value: 'pro_monthly', label: 'Boardly Pro — Monthly', category: 'plans' },
   { value: 'pro_annual', label: 'Boardly Pro — Annual', category: 'plans' },
+  { value: 'plus', label: 'Boardly Plus (Monthly & Annual)', category: 'plans' },
   { value: 'plus_monthly', label: 'Boardly Plus — Monthly', category: 'plans' },
   { value: 'plus_annual', label: 'Boardly Plus — Annual', category: 'plans' },
   { value: 'max', label: 'Boardly Max (Monthly & Annual)', category: 'plans' },
@@ -169,23 +172,55 @@ export function normalizeCouponDoc(
   const code = normalizeCouponCode(raw.code ?? docId);
   if (!code) return null;
 
-  const rawType = String(raw.type ?? '').trim().toLowerCase();
+  const rawType = String(raw.type ?? raw.discountType ?? '').trim().toLowerCase();
   let type: CouponType = 'pct';
   if (rawType === 'flat' || rawType === 'fixed_pkr') {
     type = 'flat';
   } else if (rawType === 'kob' || rawType === 'kobans' || rawType === 'fixed_kobans') {
     type = 'kob';
-  } else if (rawType === 'pct' || rawType === 'percent' || rawType === 'percentage') {
+  } else if (
+    rawType === 'pct' ||
+    rawType === 'percent' ||
+    rawType === 'percentage' ||
+    rawType === '1_year_free_pro'
+  ) {
     type = 'pct';
+  } else if (
+    Number(raw.percentOff ?? raw.discountPercent ?? 0) > 0
+  ) {
+    type = 'pct';
+  } else if (Number(raw.amountOffPkr ?? 0) > 0) {
+    type = 'flat';
+  } else if (Number(raw.bonusKobans ?? raw.amountOffKobans ?? 0) > 0) {
+    type = 'kob';
   } else {
     return null;
   }
 
-  const rawVal = Number(raw.value);
+  const rawValCandidate =
+    raw.value ??
+    (type === 'pct'
+      ? (raw.percentOff ?? raw.discountPercent ?? (rawType === '1_year_free_pro' ? 100 : undefined))
+      : type === 'flat'
+        ? raw.amountOffPkr
+        : (raw.bonusKobans ?? raw.amountOffKobans));
+  const rawVal = Number(rawValCandidate);
   if (!Number.isFinite(rawVal) || rawVal <= 0) return null;
   const value = type === 'pct' ? Math.min(100, rawVal) : Math.round(rawVal);
 
-  const rawAppliesTo = String(raw.appliesTo ?? 'any').trim().toLowerCase();
+  let rawAppliesTo = String(raw.appliesTo ?? '').trim().toLowerCase();
+  if (!rawAppliesTo && Array.isArray(raw.appliesToPlans) && raw.appliesToPlans.length > 0) {
+    const plans = raw.appliesToPlans
+      .map((p) => String(p ?? '').trim().toLowerCase())
+      .filter(Boolean);
+    if (plans.length >= 2 || plans.includes('all') || plans.includes('any')) {
+      rawAppliesTo = 'all';
+    } else if (plans.length === 1) {
+      rawAppliesTo = plans[0];
+    }
+  }
+  if (!rawAppliesTo) rawAppliesTo = 'any';
+
   const isLegacyProPlusOnly =
     rawAppliesTo === 'pro_plus' ||
     rawAppliesTo === 'pro+plus' ||
@@ -194,7 +229,7 @@ export function normalizeCouponDoc(
   const appliesTo =
     isLegacyProPlusOnly ||
     (code === 'EARLY21' && (rawAppliesTo === 'pro' || rawAppliesTo === 'plus'))
-      ? 'any'
+      ? 'all'
       : rawAppliesTo || 'any';
 
   let maxRedemptions: number | null = null;
@@ -205,11 +240,12 @@ export function normalizeCouponDoc(
     }
   }
 
-  const rawRedeemed = Number(raw.redeemedCount ?? 0);
+  const rawRedeemed = Number(raw.redeemedCount ?? raw.redemptionCount ?? 0);
   const redeemedCount = Number.isFinite(rawRedeemed) && rawRedeemed >= 0 ? Math.floor(rawRedeemed) : 0;
 
   const expiresAt = parseCouponTimestampMs(raw.expiresAt);
-  const active = raw.active === true;
+  const active =
+    raw.active !== undefined ? raw.active === true : raw.isActive !== false;
   const createdAt = parseCouponTimestampMs(raw.createdAt);
   const createdBy = String(raw.createdBy ?? '').trim();
 
@@ -315,9 +351,11 @@ export function doesCouponApplyToItem(appliesToRaw: string, itemKeyRaw: string):
   const scope = String(appliesToRaw || 'any').trim().toLowerCase();
   const item = String(itemKeyRaw || '').trim().toLowerCase();
 
+  if (!scope || scope === 'any') {
+    return true;
+  }
+  if (!item) return false;
   if (
-    !scope ||
-    scope === 'any' ||
     scope === 'all' ||
     scope === 'plans' ||
     scope === 'all_plans' ||
@@ -325,9 +363,20 @@ export function doesCouponApplyToItem(appliesToRaw: string, itemKeyRaw: string):
     scope === 'paid_plans' ||
     scope === 'pro_plus_max'
   ) {
-    return true;
+    return (
+      item === 'monthly' ||
+      item === 'annual' ||
+      item === 'pro' ||
+      item === 'plus' ||
+      item === 'max' ||
+      item === 'pro_monthly' ||
+      item === 'pro_annual' ||
+      item === 'plus_monthly' ||
+      item === 'plus_annual' ||
+      item === 'max_monthly' ||
+      item === 'max_annual'
+    );
   }
-  if (!item) return false;
   if (scope === item) return true;
 
   if (scope === 'monthly') {

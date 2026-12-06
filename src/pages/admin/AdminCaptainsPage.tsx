@@ -142,7 +142,7 @@ export function AdminCaptainsPage() {
       const res = await grantAllCaptainsMonthlyAllotment(superadminEmail, candidates);
       setGrantAllModalOpen(false);
       setBannerNotice(
-        `Monthly allotment credited to ${res.grantedCount} Captains (${res.skippedCount} already granted/skipped).`
+        `Monthly allotment credited to ${res.grantedCount} Examiners (${res.skippedCount} already granted/skipped).`
       );
       setTimeout(() => setBannerNotice(null), 4000);
       await loadData();
@@ -514,7 +514,7 @@ export function AdminCaptainsPage() {
               onClick={() => setVisibleCount((prev) => prev + 20)}
               className="px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-hover)] text-xs font-semibold text-[var(--text)] transition-colors cursor-pointer"
             >
-              Load more captains ({filteredCaptains.length - visibleCount} remaining)
+              Load more examiners ({filteredCaptains.length - visibleCount} remaining)
             </button>
           </div>
         )}
@@ -603,7 +603,7 @@ export function AdminCaptainsPage() {
           <div className="divide-y divide-[var(--border)] max-h-72 overflow-y-auto">
             {selectedCaptain.referredStudents.length === 0 ? (
               <div className="p-8 text-center text-xs text-[var(--text-muted)]">
-                No students have used this captain's referral code yet.
+                No students have used this examiner&apos;s referral code yet.
               </div>
             ) : (
               selectedCaptain.referredStudents.map((st, i) => (

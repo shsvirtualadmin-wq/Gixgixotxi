@@ -326,7 +326,7 @@ export function AdminAnnouncementsPage() {
               label: 'Targeted',
               value: loading && !hasLoadedOnce ? '—' : targetedCount,
               tone: targetedCount > 0 ? 'accent' : 'default',
-              sublabel: 'Tier / Crew specific',
+              sublabel: 'Plan specific',
             },
           ]}
         />
@@ -517,7 +517,7 @@ export function AdminAnnouncementsPage() {
                   { id: 'free', label: 'Free' },
                   { id: 'pro', label: 'Pro' },
                   { id: 'plus', label: 'Plus' },
-                  { id: 'crew', label: 'Crew' },
+                  { id: 'max', label: 'Max' },
                 ] as const
               ).map((aud) => (
                 <AdminButton
@@ -622,7 +622,7 @@ export function AdminAnnouncementsPage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <Pill tone="accent">Announcement</Pill>
                       {a.targetAudience && a.targetAudience !== 'all' && (
-                        <Pill tone={a.targetAudience === 'plus' ? 'warning' : 'neutral'}>
+                        <Pill tone={a.targetAudience === 'max' ? 'accent' : a.targetAudience === 'plus' ? 'warning' : 'neutral'}>
                           Audience: {a.targetAudience.toUpperCase()}
                         </Pill>
                       )}
@@ -710,7 +710,7 @@ export function AdminAnnouncementsPage() {
               { id: 'free', label: 'Free' },
               { id: 'pro', label: 'Pro' },
               { id: 'plus', label: 'Plus' },
-              { id: 'crew', label: 'Crew' },
+              { id: 'max', label: 'Max' },
             ] as const
           ).map((opt) => (
             <AdminButton

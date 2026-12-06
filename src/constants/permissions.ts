@@ -1,4 +1,4 @@
-export type CanonicalUserRole = 'student' | 'crew' | 'captain' | 'admin' | 'super_admin';
+export type CanonicalUserRole = 'student' | 'examiner' | 'admin' | 'super_admin';
 
 export type PermissionKey =
   | 'mcq.manage'
@@ -38,7 +38,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'users.suspend': 'Suspend or Unsuspend Users',
   'users.delete': 'Permanently Delete User Accounts',
   'users.role': 'Assign or Change System Roles',
-  'users.plan': 'Grant or Extend Pro Subscription Plans',
+  'users.plan': 'Grant or Extend Subscription Plans (Pro, Plus, Max)',
   'coupons.grant': 'Create or Grant Coupons, Promo Codes & Kobans',
   'tests.manage': 'Create, Edit or Schedule Grand Line Tests',
   'tests.end': 'End Live Tests & Finalise Results',
@@ -50,8 +50,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
 export const ROLE_PERMISSION_MAP: Record<CanonicalUserRole, PermissionKey[]> = {
   super_admin: [...ALL_PERMISSIONS],
   admin: ['mcq.manage', 'content.delete'],
-  captain: [],
-  crew: [],
+  examiner: [],
   student: [],
 };
 
@@ -65,19 +64,13 @@ export const SYSTEM_ROLE_SELECTOR_ORDER: Array<{
     key: 'student',
     label: 'Student',
     shortLabel: 'Student',
-    description: 'Standard learner account with access to practice MCQs, Grand Line mocks, and community discussions.',
+    description: 'Standard learner account with access to practice MCQs, mock tests, and community discussions.',
   },
   {
-    key: 'crew',
-    label: 'Crew',
-    shortLabel: 'Crew',
-    description: 'Verified community contributor and campus representative supporting peer study groups.',
-  },
-  {
-    key: 'captain',
-    label: 'Captain',
-    shortLabel: 'Captain',
-    description: 'Trusted academic mentor who can author and manage own Grand Line mock tests and study halls.',
+    key: 'examiner',
+    label: 'Examiner',
+    shortLabel: 'Examiner',
+    description: 'Verified academic mentor with an Examiner checkmark badge who can author and manage own Grand Line mock tests.',
   },
   {
     key: 'admin',
@@ -101,11 +94,8 @@ export function normalizeCanonicalRole(rawRole?: string | null): CanonicalUserRo
   if (normalized === 'admin') {
     return 'admin';
   }
-  if (normalized === 'captain' || normalized === 'ambassador') {
-    return 'captain';
-  }
-  if (normalized === 'crew') {
-    return 'crew';
+  if (normalized === 'examiner' || normalized === 'captain' || normalized === 'ambassador') {
+    return 'examiner';
   }
   return 'student';
 }

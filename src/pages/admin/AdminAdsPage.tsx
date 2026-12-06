@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import {
   AD_SLOT_ORDER,
+  ADMIN_VISIBLE_AD_SLOT_ORDER,
   createDefaultAdsConfig,
   isOfferActiveNow,
   type AdPromoPlanTier,
@@ -354,7 +355,7 @@ export function AdminAdsPage() {
   );
 
   const enabledSlotsCount = useMemo(
-    () => AD_SLOT_ORDER.filter((id) => config.slots[id]?.enabled).length,
+    () => ADMIN_VISIBLE_AD_SLOT_ORDER.filter((id) => config.slots[id]?.enabled).length,
     [config.slots]
   );
 
@@ -421,7 +422,7 @@ export function AdminAdsPage() {
             },
             {
               label: 'Active Slots',
-              value: loading && !hasLoadedOnce ? '—' : `${enabledSlotsCount} / ${AD_SLOT_ORDER.length}`,
+              value: loading && !hasLoadedOnce ? '—' : `${enabledSlotsCount} / ${ADMIN_VISIBLE_AD_SLOT_ORDER.length}`,
               sublabel: 'Enabled placements',
             },
             {
@@ -502,7 +503,7 @@ export function AdminAdsPage() {
                 <GlassCard variant="glass" padding="sm">
                   <p className="text-xs text-[var(--text-muted)]">Active Slots</p>
                   <p className="mt-1 text-lg font-bold text-[var(--text)] ag-tabular">
-                    {enabledSlotsCount} / {AD_SLOT_ORDER.length}
+                    {enabledSlotsCount} / {ADMIN_VISIBLE_AD_SLOT_ORDER.length}
                   </p>
                 </GlassCard>
                 <GlassCard variant="glass" padding="sm">
@@ -580,7 +581,7 @@ export function AdminAdsPage() {
           {/* ================= TAB 2: SLOTS (flat translucent rows — zero backdrop-filter inside list) ================= */}
           {activeTab === 'slots' && (
             <div className="space-y-3">
-              {AD_SLOT_ORDER.map((slotId) => {
+              {ADMIN_VISIBLE_AD_SLOT_ORDER.map((slotId) => {
                 const slot = config.slots[slotId];
                 if (!slot) return null;
                 const isBoardlyOnly = Boolean(slot.boardlyOnly);
@@ -666,7 +667,7 @@ export function AdminAdsPage() {
                               googleSlotId: e.target.value.replace(/[^\d]/g, '').slice(0, 20),
                             })
                           }
-                          placeholder={isBoardlyOnly ? 'Disabled on Store' : 'Paste numeric slot ID'}
+                          placeholder={isBoardlyOnly ? 'Boardly offer only' : 'Paste numeric slot ID'}
                           className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 text-xs font-mono text-[var(--text)] disabled:opacity-50"
                         />
                       </div>
@@ -699,9 +700,7 @@ export function AdminAdsPage() {
                       {slot.isFeedSlot ? (
                         <div className="space-y-1">
                           <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
-                            {slotId === 'store_rows'
-                              ? 'Show every N rows'
-                              : 'Show every N items'}
+                            Show every N items
                           </label>
                           <input
                             type="number"
@@ -941,7 +940,7 @@ export function AdminAdsPage() {
                     Checkout Promo Code
                   </DotHeading>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Validated on the server during Pro &amp; Plus checkout. Editing here updates live checkout validation immediately after saving.
+                    Validated on the server during Pro, Plus &amp; Max checkout. Editing here updates live checkout validation immediately after saving.
                   </p>
                 </div>
                 <ToggleSwitch
@@ -1003,7 +1002,7 @@ export function AdminAdsPage() {
                   Plans it applies to
                 </label>
                 <div className="flex flex-wrap gap-3">
-                  {(['pro', 'plus'] as const).map((tier) => {
+                  {(['pro', 'plus', 'max'] as const).map((tier) => {
                     const checked = config.promoCode.plans.includes(tier);
                     return (
                       <label
@@ -1020,7 +1019,9 @@ export function AdminAdsPage() {
                           onChange={() => togglePromoPlan(tier)}
                           className="accent-[#E8353B]"
                         />
-                        <span>{tier === 'pro' ? 'Boardly Pro' : 'Boardly Plus'}</span>
+                        <span>
+                          {tier === 'pro' ? 'Boardly Pro' : tier === 'plus' ? 'Boardly Plus' : 'Boardly Max'}
+                        </span>
                       </label>
                     );
                   })}
@@ -1315,7 +1316,7 @@ export function AdminAdsPage() {
                 options={[
                   { value: 'guest', label: 'Guest' },
                   { value: 'free', label: 'Free' },
-                  { value: 'paid', label: 'Pro/Plus' },
+                  { value: 'paid', label: 'Pro/Plus/Max' },
                 ]}
               />
             </div>
@@ -1369,7 +1370,7 @@ export function AdminAdsPage() {
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={() => void handleConfirmReset()}
         title="Reset all ad settings to defaults?"
-        description="This will restore all 14 slots, all 9 default Boardly offers, global toggles, and the default EARLY21 promo code. Any custom Google Slot IDs or edited offers will be overwritten."
+        description={`This will restore all ${ADMIN_VISIBLE_AD_SLOT_ORDER.length} ad slots, all ${config.offers.length} default Boardly offers, global toggles, and the default EARLY21 promo code. Any custom Google Slot IDs or edited offers will be overwritten.`}
         confirmLabel="Yes, reset to defaults"
         busy={resetting}
         danger

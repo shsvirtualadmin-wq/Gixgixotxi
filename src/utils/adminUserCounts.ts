@@ -1,7 +1,7 @@
 /**
  * Single shared user-count calculation for Admin Overview and Admin Users directory.
  * Always includes active guests so Overview and Users display the exact same total
- * (e.g. 57 Free + 34 Pro + 3 Plus = 94 registered + 1 guest = 95 total users).
+ * (e.g. Free + Pro + Plus + Max = registered + guests = total users).
  */
 
 export interface AdminUserCountInput {
@@ -9,6 +9,7 @@ export interface AdminUserCountInput {
   freeCount?: number | null;
   proCount?: number | null;
   plusCount?: number | null;
+  maxCount?: number | null;
   guestCount?: number | null;
   loadedUsersCount?: number | null;
 }
@@ -20,7 +21,7 @@ export interface AdminUserTotals {
   registeredUsers: number;
   /** Active non-upgraded guest accounts. */
   guestCount: number;
-  /** Sum of Free + Pro + Plus tiers when available. */
+  /** Sum of Free + Pro + Plus + Max tiers when available. */
   tierSum: number;
 }
 
@@ -33,8 +34,9 @@ export function computeAdminUserTotals(input: AdminUserCountInput): AdminUserTot
   const free = toNonNegativeInt(input.freeCount);
   const pro = toNonNegativeInt(input.proCount);
   const plus = toNonNegativeInt(input.plusCount);
-  const hasTierSum = free !== null || pro !== null || plus !== null;
-  const tierSum = (free ?? 0) + (pro ?? 0) + (plus ?? 0);
+  const max = toNonNegativeInt(input.maxCount);
+  const hasTierSum = free !== null || pro !== null || plus !== null || max !== null;
+  const tierSum = (free ?? 0) + (pro ?? 0) + (plus ?? 0) + (max ?? 0);
 
   const registeredRaw = toNonNegativeInt(input.registeredCount);
   const registeredUsers =

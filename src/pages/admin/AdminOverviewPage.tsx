@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { AdminDiagnosticBanner, type AdminDiagnosticError } from '@/components/admin/AdminDiagnosticBanner';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import {
@@ -472,7 +473,7 @@ export function AdminOverviewPage() {
         clearCardFailure('applications');
       } catch (err) {
         if (!isLatestRequest('applications', reqId)) return;
-        const parsed = parseCardError(err, 'firestore:captainApplications,crewApplications');
+        const parsed = parseCardError(err, 'firestore:captainApplications');
         if (allowAutoRetry && isTransientCardError(parsed)) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           if (!isLatestRequest('applications', reqId)) return;
@@ -487,7 +488,7 @@ export function AdminOverviewPage() {
             const retryParsed = reportCardFailure(
               'applications',
               retryErr,
-              'firestore:captainApplications,crewApplications'
+              'firestore:captainApplications'
             );
             setApplicationsCard({ loading: false, data: null, error: retryParsed });
             return;
@@ -496,7 +497,7 @@ export function AdminOverviewPage() {
         const reported = reportCardFailure(
           'applications',
           err,
-          'firestore:captainApplications,crewApplications'
+          'firestore:captainApplications'
         );
         setApplicationsCard({ loading: false, data: null, error: reported });
       }
@@ -947,11 +948,13 @@ export function AdminOverviewPage() {
               const freeVal = u.freeCount;
               const proVal = u.proCount;
               const plusVal = u.plusCount;
+              const maxVal = u.maxCount;
               const guestVal = u.guestCount;
               const hasAnyPlanChip =
                 typeof freeVal === 'number' ||
                 typeof proVal === 'number' ||
                 typeof plusVal === 'number' ||
+                typeof maxVal === 'number' ||
                 typeof guestVal === 'number';
               if (!hasAnyPlanChip) return null;
               return (
@@ -964,6 +967,9 @@ export function AdminOverviewPage() {
                   )}
                   {typeof plusVal === 'number' && (
                     <Pill tone="warning">Plus {plusVal.toLocaleString()}</Pill>
+                  )}
+                  {typeof maxVal === 'number' && (
+                    <Pill tone="success">Max {maxVal.toLocaleString()}</Pill>
                   )}
                   {typeof guestVal === 'number' && (
                     <Pill tone="neutral">
@@ -1114,7 +1120,7 @@ export function AdminOverviewPage() {
         </GlassCard>
       </div>
 
-      {/* ─── SUBSCRIPTION ANALYTICS (FREE / PRO / PLUS) ──────────────────────── */}
+      {/* ─── SUBSCRIPTION ANALYTICS (FREE / PRO / PLUS / MAX) ────────────────── */}
       <GlassCard variant="glass" padding="md" className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
@@ -1137,16 +1143,17 @@ export function AdminOverviewPage() {
         {(profileLoading || usersAndPlansCard.loading) && !usersAndPlansCard.data ? (
           <div
             data-testid="plans-snapshot-loading"
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 text-xs"
             aria-label="Loading plan analytics"
           >
             {[
               { label: 'Active Free', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
               { label: 'Active Pro', border: 'border-[#E8353B]/30', labelClass: 'text-[#E8353B]' },
-              { label: 'Active Plus', border: 'border-amber-500/40', labelClass: 'text-amber-600 dark:text-amber-400' },
+              { label: 'Active Plus', border: 'border-violet-500/40', labelClass: 'text-violet-500' },
+              { label: 'Active Max', border: 'border-emerald-500/40', labelClass: 'text-emerald-500' },
               { label: 'Expiring ≤7d', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
-              { label: 'Pro / Plus PKR', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
-              { label: 'Pro → Plus', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
+              { label: 'Pro / Plus / Max PKR', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
+              { label: 'Tier Upgrades', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
             ].map((tile) => (
               <div key={tile.label} className={`ag-flat-card p-3 rounded-2xl border ${tile.border}`}>
                 <div className={`font-mono text-[10px] uppercase ${tile.labelClass}`}>{tile.label}</div>
@@ -1182,7 +1189,7 @@ export function AdminOverviewPage() {
             );
           }
           return (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 text-xs">
               <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
                 <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Active Free</div>
                 <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
@@ -1195,12 +1202,20 @@ export function AdminOverviewPage() {
                   {plans.proCount.toLocaleString()}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-amber-500/40">
-                <div className="font-mono text-[10px] uppercase text-amber-600 dark:text-amber-400">
+              <div className="ag-flat-card p-3 rounded-2xl border border-violet-500/40">
+                <div className="font-mono text-[10px] uppercase text-violet-500">
                   Active Plus
                 </div>
                 <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
                   {plans.plusCount.toLocaleString()}
+                </div>
+              </div>
+              <div className="ag-flat-card p-3 rounded-2xl border border-emerald-500/40">
+                <div className="font-mono text-[10px] uppercase text-emerald-500">
+                  Active Max
+                </div>
+                <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
+                  {(plans.maxCount ?? 0).toLocaleString()}
                 </div>
               </div>
               <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
@@ -1210,13 +1225,13 @@ export function AdminOverviewPage() {
                 </div>
               </div>
               <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
-                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Pro / Plus PKR</div>
-                <div className="font-mono text-[12px] font-bold text-[var(--text)] mt-1.5 tabular-nums">
-                  {`${plans.proRevenuePkr.toLocaleString()} / ${plans.plusRevenuePkr.toLocaleString()}`}
+                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Pro / Plus / Max PKR</div>
+                <div className="font-mono text-[11px] font-bold text-[var(--text)] mt-1.5 tabular-nums">
+                  {`${plans.proRevenuePkr.toLocaleString()} / ${plans.plusRevenuePkr.toLocaleString()} / ${(plans.maxRevenuePkr ?? 0).toLocaleString()}`}
                 </div>
               </div>
               <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
-                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Pro → Plus</div>
+                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Tier Upgrades</div>
                 <div className="font-dot text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
                   {plans.proToPlusConversions.toLocaleString()}
                 </div>
@@ -1617,8 +1632,11 @@ export function AdminOverviewPage() {
                     className="p-3 rounded-[14px] bg-[var(--card-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="min-w-0">
-                      <div className="font-heading font-semibold text-xs text-[var(--text)] truncate">
-                        {getUserDisplayName(u)}
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-heading font-semibold text-xs text-[var(--text)] truncate">
+                          {getUserDisplayName(u)}
+                        </span>
+                        <UserBadges user={u as any} size={13} />
                       </div>
                       <div className="text-[11px] font-mono text-[var(--muted)] truncate">
                         {u.username ? `@${u.username}` : u.email || u.uid}

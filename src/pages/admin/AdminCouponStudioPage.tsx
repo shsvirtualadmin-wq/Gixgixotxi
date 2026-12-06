@@ -7,6 +7,7 @@ import {
   FlaskConical,
   Lock,
   Pause,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -21,6 +22,7 @@ import {
   dryRunCouponCheckout,
   fetchCouponsPaginatedAdmin,
   setCouponActiveAdmin,
+  updateCouponAdmin,
   type CouponDoc,
 } from '@/services/couponService';
 import {
@@ -94,6 +96,18 @@ function formatExpiryPkt(ms: number | null): string {
   }
 }
 
+function toDatetimeLocalValue(ms: number | null): string {
+  if (!ms) return '';
+  try {
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  } catch {
+    return '';
+  }
+}
+
 function getStatusBadgeStyle(status: ReturnType<typeof getCouponStatusLabel>): {
   bg: string;
   text: string;
@@ -160,37 +174,53 @@ export function AdminCouponStudioPage() {
         : Math.round(parsedValueNum)
       : 0;
 
-  const sampleMonthlyPricing = useMemo(
+  const sampleProPricing = useMemo(
     () => resolveCheckoutItemPricing('pro_monthly', plansConfig),
     [plansConfig]
   );
-  const sampleAnnualPricing = useMemo(
-    () => resolveCheckoutItemPricing('pro_annual', plansConfig),
+  const samplePlusPricing = useMemo(
+    () => resolveCheckoutItemPricing('plus_monthly', plansConfig),
+    [plansConfig]
+  );
+  const sampleMaxPricing = useMemo(
+    () => resolveCheckoutItemPricing('max_monthly', plansConfig),
     [plansConfig]
   );
 
-  const previewMonthlyBreakdown = useMemo(
+  const previewProBreakdown = useMemo(
     () =>
       computeCouponDiscount({
         coupon: { type: couponType, value: safePreviewValue },
-        itemKey: sampleMonthlyPricing.itemKey,
-        basePkr: sampleMonthlyPricing.basePkr,
-        baseKobans: sampleMonthlyPricing.baseKobans,
-        kobansPerPkr: sampleMonthlyPricing.kobansPerPkr,
+        itemKey: sampleProPricing.itemKey,
+        basePkr: sampleProPricing.basePkr,
+        baseKobans: sampleProPricing.baseKobans,
+        kobansPerPkr: sampleProPricing.kobansPerPkr,
       }),
-    [couponType, safePreviewValue, sampleMonthlyPricing]
+    [couponType, safePreviewValue, sampleProPricing]
   );
 
-  const previewAnnualBreakdown = useMemo(
+  const previewPlusBreakdown = useMemo(
     () =>
       computeCouponDiscount({
         coupon: { type: couponType, value: safePreviewValue },
-        itemKey: sampleAnnualPricing.itemKey,
-        basePkr: sampleAnnualPricing.basePkr,
-        baseKobans: sampleAnnualPricing.baseKobans,
-        kobansPerPkr: sampleAnnualPricing.kobansPerPkr,
+        itemKey: samplePlusPricing.itemKey,
+        basePkr: samplePlusPricing.basePkr,
+        baseKobans: samplePlusPricing.baseKobans,
+        kobansPerPkr: samplePlusPricing.kobansPerPkr,
       }),
-    [couponType, safePreviewValue, sampleAnnualPricing]
+    [couponType, safePreviewValue, samplePlusPricing]
+  );
+
+  const previewMaxBreakdown = useMemo(
+    () =>
+      computeCouponDiscount({
+        coupon: { type: couponType, value: safePreviewValue },
+        itemKey: sampleMaxPricing.itemKey,
+        basePkr: sampleMaxPricing.basePkr,
+        baseKobans: sampleMaxPricing.baseKobans,
+        kobansPerPkr: sampleMaxPricing.kobansPerPkr,
+      }),
+    [couponType, safePreviewValue, sampleMaxPricing]
   );
 
   // ---------------------------------------------------------------------------
@@ -210,6 +240,15 @@ export function AdminCouponStudioPage() {
   const [listError, setListError] = useState<string | null>(null);
   const [togglingCode, setTogglingCode] = useState<string | null>(null);
   const [pauseConfirmCoupon, setPauseConfirmCoupon] = useState<CouponDoc | null>(null);
+  const [editingCoupon, setEditingCoupon] = useState<CouponDoc | null>(null);
+  const [editType, setEditType] = useState<CouponType>('pct');
+  const [editValue, setEditValue] = useState('10');
+  const [editAppliesTo, setEditAppliesTo] = useState('all');
+  const [editMaxRedemptions, setEditMaxRedemptions] = useState('');
+  const [editExpiry, setEditExpiry] = useState('');
+  const [editActive, setEditActive] = useState(true);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [couponSearch, setCouponSearch] = useState('');
   const debouncedCouponSearch = useDebouncedValue(couponSearch, 400);
@@ -373,6 +412,55 @@ export function AdminCouponStudioPage() {
     window.setTimeout(() => {
       setCopiedCode((curr) => (curr === code ? null : curr));
     }, 1600);
+  };
+
+  const handleOpenEditCoupon = (coupon: CouponDoc) => {
+    setEditingCoupon(coupon);
+    setEditType(coupon.type);
+    setEditValue(String(coupon.value));
+    setEditAppliesTo(coupon.appliesTo || 'any');
+    setEditMaxRedemptions(coupon.maxRedemptions !== null ? String(coupon.maxRedemptions) : '');
+    setEditExpiry(toDatetimeLocalValue(coupon.expiresAt));
+    setEditActive(coupon.active);
+    setEditError(null);
+  };
+
+  const handleSaveEditCoupon = async () => {
+    if (!editingCoupon || editSaving) return;
+    setEditError(null);
+
+    const trimmedMax = editMaxRedemptions.trim();
+    const parsedMax = trimmedMax ? Number(trimmedMax) : null;
+    const parsedExpiry = editExpiry.trim() ? Date.parse(editExpiry) : null;
+    if (editExpiry.trim() && (parsedExpiry === null || Number.isNaN(parsedExpiry))) {
+      setEditError('Please enter a valid expiry date and time.');
+      return;
+    }
+
+    setEditSaving(true);
+    try {
+      const updated = await updateCouponAdmin(editingCoupon.code, {
+        type: editType,
+        value: Number(editValue),
+        appliesTo: editAppliesTo,
+        maxRedemptions: parsedMax,
+        expiresAtMs: parsedExpiry,
+        active: editActive,
+      });
+      setCoupons((prev) =>
+        prev.map((c) =>
+          c.code === editingCoupon.code
+            ? { ...c, ...updated, redeemedCount: c.redeemedCount }
+            : c
+        )
+      );
+      invalidateAdminCouponsCache();
+      setEditingCoupon(null);
+    } catch (err: unknown) {
+      setEditError(err instanceof Error ? err.message : 'Could not save coupon changes.');
+    } finally {
+      setEditSaving(false);
+    }
   };
 
   // ---------------------------------------------------------------------------
@@ -928,8 +1016,9 @@ export function AdminCouponStudioPage() {
                 </div>
 
                 {[
-                  { title: 'Pro Monthly', base: sampleMonthlyPricing, bd: previewMonthlyBreakdown },
-                  { title: 'Pro Annual', base: sampleAnnualPricing, bd: previewAnnualBreakdown },
+                  { title: 'Pro Monthly', base: sampleProPricing, bd: previewProBreakdown },
+                  { title: 'Plus Monthly', base: samplePlusPricing, bd: previewPlusBreakdown },
+                  { title: 'Max Monthly', base: sampleMaxPricing, bd: previewMaxBreakdown },
                 ].map((sample) => (
                   <div
                     key={sample.title}
@@ -1164,6 +1253,20 @@ export function AdminCouponStudioPage() {
                                 )}
                               </button>
 
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditCoupon(c)}
+                                className="cs-press inline-flex h-[32px] items-center gap-1 rounded-full px-3 text-[12px] font-semibold cursor-pointer"
+                                style={{
+                                  backgroundColor: 'var(--bg)',
+                                  border: '1px solid var(--border)',
+                                  color: 'var(--text)',
+                                }}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                <span>Edit</span>
+                              </button>
+
                               <AdminButton
                                 variant={c.active ? 'danger' : 'secondary'}
                                 disabled={busy}
@@ -1268,6 +1371,19 @@ export function AdminCouponStudioPage() {
                               <span>Copy code</span>
                             </>
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditCoupon(c)}
+                          className="cs-press inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--bg)',
+                            border: '1px solid var(--border)',
+                            color: 'var(--text)',
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>Edit</span>
                         </button>
                         <AdminButton
                           variant={c.active ? 'danger' : 'secondary'}
@@ -1591,6 +1707,210 @@ export function AdminCouponStudioPage() {
               {st === 'all' ? 'All statuses' : st}
             </AdminButton>
           ))}
+        </div>
+      </AdminOverlay>
+
+      {/* Edit Coupon Modal (Solid Opaque) */}
+      <AdminOverlay
+        open={Boolean(editingCoupon)}
+        onClose={() => !editSaving && setEditingCoupon(null)}
+        mode="modal"
+        title={editingCoupon ? `Edit ${editingCoupon.code}` : 'Edit coupon'}
+        subtitle="Update discount value, eligible plans (Pro, Plus, Max, or All), redemption cap, or expiry."
+        maxWidthClass="max-w-[520px]"
+        footer={
+          <>
+            <AdminButton
+              variant="secondary"
+              disabled={editSaving}
+              onClick={() => setEditingCoupon(null)}
+            >
+              Cancel
+            </AdminButton>
+            <AdminButton
+              variant="primary"
+              disabled={editSaving}
+              onClick={() => void handleSaveEditCoupon()}
+            >
+              <span>{editSaving ? 'Saving…' : 'Save changes'}</span>
+            </AdminButton>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <span className="block text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
+              Discount type
+            </span>
+            <div
+              className="grid grid-cols-3 gap-1.5 rounded-[14px] p-1"
+              style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)' }}
+            >
+              {(
+                [
+                  { id: 'pct', label: 'Percent (%)' },
+                  { id: 'flat', label: 'Flat PKR' },
+                  { id: 'kob', label: 'Kobans bonus' },
+                ] as const
+              ).map((opt) => {
+                const selected = editType === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setEditType(opt.id);
+                      if (opt.id === 'pct' && Number(editValue) > 100) {
+                        setEditValue('100');
+                      }
+                    }}
+                    className="cs-press min-h-[38px] rounded-[10px] px-2 text-[12px] font-semibold cursor-pointer"
+                    style={
+                      selected
+                        ? { backgroundColor: '#D71921', color: '#ffffff' }
+                        : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
+                {editType === 'pct'
+                  ? 'Percent off (1–100)'
+                  : editType === 'flat'
+                    ? 'PKR amount off'
+                    : 'Bonus Kobans'}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={editType === 'pct' ? 100 : undefined}
+                step={editType === 'pct' ? 'any' : 1}
+                value={editValue}
+                onChange={(e) => setEditValue(e.target.value)}
+                className="h-[42px] w-full rounded-[12px] px-3 text-[13px] font-semibold tabular-nums outline-none"
+                style={{
+                  backgroundColor: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  color: 'var(--text)',
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
+                Applies to
+              </label>
+              <select
+                value={editAppliesTo}
+                onChange={(e) => setEditAppliesTo(e.target.value)}
+                className="h-[42px] w-full rounded-[12px] px-3 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  color: 'var(--text)',
+                }}
+              >
+                {COUPON_APPLIES_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
+                Max redemptions
+              </label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                placeholder="Unlimited"
+                value={editMaxRedemptions}
+                onChange={(e) => setEditMaxRedemptions(e.target.value)}
+                className="h-[42px] w-full rounded-[12px] px-3 text-[13px] tabular-nums outline-none"
+                style={{
+                  backgroundColor: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  color: 'var(--text)',
+                }}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-semibold" style={{ color: 'var(--text)' }}>
+                Expiry date (optional)
+              </label>
+              <input
+                type="datetime-local"
+                value={editExpiry}
+                onChange={(e) => setEditExpiry(e.target.value)}
+                className="h-[42px] w-full rounded-[12px] px-3 text-[13px] outline-none"
+                style={{
+                  backgroundColor: 'var(--bg)',
+                  border: '1px solid var(--border)',
+                  color: 'var(--text)',
+                }}
+              />
+            </div>
+          </div>
+
+          <div
+            className="flex items-center justify-between gap-3 rounded-[14px] px-3.5 py-3"
+            style={{ backgroundColor: 'var(--bg)', border: '1px solid var(--border)' }}
+          >
+            <div>
+              <div className="text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
+                Coupon active
+              </div>
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Disable to pause redemptions without deleting this code.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={editActive}
+              aria-label="Coupon active"
+              onClick={() => setEditActive((v) => !v)}
+              className="cs-switch cs-press relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-0.5 cursor-pointer"
+              style={{
+                backgroundColor: editActive ? '#10b981' : 'rgba(148, 163, 184, 0.32)',
+              }}
+            >
+              <span
+                className="block h-[22px] w-[22px] rounded-full bg-white transition-transform duration-150"
+                style={{
+                  transform: editActive ? 'translateX(20px)' : 'translateX(0px)',
+                }}
+              />
+            </button>
+          </div>
+
+          {editError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[12px] px-3.5 py-2.5 text-[12px]"
+              style={{
+                backgroundColor: 'var(--danger-bg)',
+                border: '1px solid var(--danger-border)',
+                color: 'var(--danger)',
+              }}
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{editError}</span>
+            </div>
+          )}
         </div>
       </AdminOverlay>
 

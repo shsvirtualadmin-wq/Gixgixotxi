@@ -118,7 +118,7 @@ export const GrandLineTestsAdminSection: React.FC = () => {
 
                 {/* Row 3: Metadata & Stats */}
                 <div className="flex items-center gap-x-2 gap-y-1 text-xs text-[var(--text-muted)] flex-wrap">
-                  <span className="whitespace-nowrap">By {test.captainName || 'Captain'}</span>
+                  <span className="whitespace-nowrap">By {test.captainName || 'Examiner'}</span>
                   <span aria-hidden="true">&bull;</span>
                   <span className="whitespace-nowrap">{pluralize(test.questionCount, 'question')}</span>
                   <span aria-hidden="true">&bull;</span>

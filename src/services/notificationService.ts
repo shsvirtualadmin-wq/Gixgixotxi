@@ -80,7 +80,7 @@ export interface AppNotification {
   senderId?: string;
 }
 
-export type AnnouncementTargetAudience = 'all' | 'free' | 'pro' | 'plus' | 'crew';
+export type AnnouncementTargetAudience = 'all' | 'free' | 'pro' | 'plus' | 'max';
 
 export interface AnnouncementItem {
   id: string;
