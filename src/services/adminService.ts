@@ -88,6 +88,7 @@ import {
   notifyApplicationDecision,
   notifyKobanPurchaseApproved,
   notifyKobanPurchaseRejected,
+  notifyPlanReceipt,
   notifyProActivated,
   notifyProRequestRejected,
 } from './emailNotificationService';
@@ -4962,9 +4963,9 @@ export async function approveCaptainApplication(
     notifyApplicationDecision({
       applicationId: app.id,
       studentUid: targetUid,
-      applicantName: safeCaptainName || safeEmail.split('@')[0] || 'Nakama Captain',
+      applicantName: safeCaptainName || safeEmail.split('@')[0] || 'Examiner',
       studentEmail: safeEmail,
-      programName: 'Nakama Campus Captain',
+      programName: 'Boardly Examiner',
       decision: 'approved',
       codeOrBadge: captainCode,
       ctaPath: '/dashboard/captain',
@@ -5136,7 +5137,7 @@ export async function rejectApplication(
       studentUid: targetUid,
       applicantName: targetEmail ? targetEmail.split('@')[0] : 'Applicant',
       studentEmail: targetEmail,
-      programName: type === 'captain' ? 'Nakama Campus Captain' : 'Boardly Study Crew Ambassador',
+      programName: 'Boardly Examiner',
       decision: 'rejected',
       reason: safeReason,
       ctaPath: '/dashboard',
@@ -5377,6 +5378,7 @@ export async function approvePaymentRequest(
     studentEmail: req.userEmail || userData?.email,
     planName,
     planTier: targetTier,
+    billingCycle: getBillingFromPlanId(resolvedPlan.id),
     durationDays: totalDurationDays,
     expiresAtLabel: extension.newExpiryLabel,
     wasExtension: extension.wasAlreadyActive,
@@ -5386,6 +5388,22 @@ export async function approvePaymentRequest(
     transactionId: req.TID || req.transactionId,
     adminEmail,
   });
+
+  if (pkrAmount > 0) {
+    notifyPlanReceipt({
+      receiptNo: `RC-${String(req.id || Date.now()).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase()}`,
+      studentUid: req.userId,
+      studentEmail: req.userEmail || userData?.email,
+      planTier: targetTier,
+      billingCycle: getBillingFromPlanId(resolvedPlan.id),
+      planName,
+      paymentMethod: methodDisplay,
+      originalPkr: Number((req as any).originalAmountPkr ?? resolvedPlan.price_pkr),
+      discountPkr: Number((req as any).discountPkr ?? Math.max(0, resolvedPlan.price_pkr - pkrAmount)),
+      totalPaidPkr: pkrAmount,
+      validUntil: extension.newExpiryLabel,
+    });
+  }
 }
 
 export async function rejectPaymentRequest(
@@ -5408,29 +5426,33 @@ export async function rejectPaymentRequest(
   });
 
   const rawPlanId = String((reqData as any).planId || reqData.plan || 'pro_monthly');
-  const targetTier: 'pro' | 'plus' =
-    getPlanTierFromPlanId(rawPlanId) === 'plus' || (reqData as any).planTier === 'plus'
-      ? 'plus'
-      : 'pro';
+  const detectedTier = getPlanTierFromPlanId(rawPlanId);
+  const targetTier: 'pro' | 'plus' | 'max' =
+    detectedTier === 'max' || (reqData as any).planTier === 'max'
+      ? 'max'
+      : detectedTier === 'plus' || (reqData as any).planTier === 'plus'
+        ? 'plus'
+        : 'pro';
   const isAnnual =
     getBillingFromPlanId(rawPlanId) === 'annual' ||
     reqData.durationDays === 365 ||
     (reqData.durationMonths !== undefined && reqData.durationMonths >= 12);
   const resolvedPlanId: PaidPlanId =
-    targetTier === 'plus'
+    targetTier === 'max'
       ? isAnnual
-        ? 'plus_annual'
-        : 'plus_monthly'
-      : isAnnual
-        ? 'pro_annual'
-        : 'pro_monthly';
+        ? 'max_annual'
+        : 'max_monthly'
+      : targetTier === 'plus'
+        ? isAnnual
+          ? 'plus_annual'
+          : 'plus_monthly'
+        : isAnnual
+          ? 'pro_annual'
+          : 'pro_monthly';
   const resolvedPlan = getProPlanById(resolvedPlanId);
-  const planName =
-    reqData.plan === 'large_crew'
-      ? 'Large Crew Pass'
-      : reqData.planName || resolvedPlan.name;
+  const planName = reqData.planName || resolvedPlan.name;
   const pkrAmount = Number(reqData.amount_pkr ?? reqData.amount ?? resolvedPlan.price_pkr);
-  const tierDisplay = reqData.plan === 'large_crew' ? 'Large Crew' : getPlanDisplayName(targetTier);
+  const tierDisplay = getPlanDisplayName(targetTier);
 
   // Notify student in-app (never touches user's existing active plan)
   try {

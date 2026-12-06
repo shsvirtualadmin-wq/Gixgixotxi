@@ -39,6 +39,8 @@ import { fetchPlansConfigOnce } from '@/hooks/usePlansConfig';
 import { clearPlanCache, forceRefreshPaymentRequests } from '@/hooks/useEffectivePlan';
 import { forceRefreshUserProfile } from '@/hooks/useUserProfile';
 import {
+  notifyCouponPassActivated,
+  notifyPlanReceipt,
   notifyProActivated,
   notifyProRequestReceived,
 } from '@/services/emailNotificationService';
@@ -694,6 +696,20 @@ export async function redeemProCoupon(params: {
   const originalKobans = Number(data.originalKobans ?? plan.price_kobans);
   const discountKobans = Number(data.discountKobans ?? originalKobans);
 
+  // Send free 100%-off coupon pass email (never sends a paid receipt)
+  if (!data.idempotentReplay) {
+    notifyCouponPassActivated({
+      activationId: String(data.activationId || data.redemptionId || `cp_${uid}_${Date.now()}`),
+      studentUid: uid,
+      studentName: params.userName || currentUser.displayName || 'Student',
+      studentEmail: params.userEmail || currentUser.email || undefined,
+      planTier: resolvedTier,
+      billingCycle: resolvedBilling,
+      couponCode: String(couponPayload.code || cleanCode),
+      validUntil: resolvedExpiryLabel,
+    });
+  }
+
   return {
     activatedPro: true,
     activatedPlus: resolvedTier === 'plus' || resolvedTier === 'max',
@@ -967,6 +983,7 @@ export async function purchaseProWithKobans(params: {
       studentName: params.userName || 'Student',
       studentEmail: params.userEmail,
       planTier: resolvedTier,
+      billingCycle: getBillingFromPlanId(result.planId),
       planName: result.planName,
       durationDays: result.durationDays,
       expiresAtLabel: result.newExpiryLabel,
@@ -978,6 +995,26 @@ export async function purchaseProWithKobans(params: {
       newBalance: result.balanceAfter,
       transactionId: result.ledgerId,
     });
+
+    if (result.kobansCharged > 0) {
+      const paidPkrEquiv = Math.max(
+        1,
+        Math.round(result.kobansCharged / (plansConfig.kobansPerPkr || 10))
+      );
+      notifyPlanReceipt({
+        receiptNo: `RC-${result.ledgerId.slice(-8).toUpperCase()}`,
+        studentUid: uid,
+        studentEmail: params.userEmail,
+        planTier: resolvedTier,
+        billingCycle: getBillingFromPlanId(result.planId),
+        planName: result.planName,
+        paymentMethod: 'Kobans Wallet',
+        originalPkr: plan.price_pkr,
+        discountPkr: Math.max(0, plan.price_pkr - paidPkrEquiv),
+        totalPaidPkr: paidPkrEquiv,
+        validUntil: result.newExpiryLabel,
+      });
+    }
 
     return result;
   } finally {
@@ -1284,6 +1321,8 @@ export async function submitProPaymentRequest(params: {
       planTier,
       planName: plan.name,
       durationDays: plan.duration_days,
+      originalPkr: plan.price_pkr,
+      discountPkr: Math.max(0, plan.price_pkr - finalAmountPkr),
       pkrAmount: finalAmountPkr,
       paymentMethod: normalizedMethod,
       transactionId: normalizedTid,

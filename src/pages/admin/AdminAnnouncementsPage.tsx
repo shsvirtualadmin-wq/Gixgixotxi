@@ -44,6 +44,7 @@ import {
   fetchAdminAnnouncementsSWR,
   invalidateAdminAnnouncementsCache,
 } from '@/services/adminTabCache';
+import { notifyAnnouncementBroadcast } from '@/services/emailNotificationService';
 
 const ANNOUNCEMENTS_PAGE_SIZE = 20;
 
@@ -203,7 +204,7 @@ export function AdminAnnouncementsPage() {
     setSuccessMsg(null);
 
     try {
-      await createAnnouncement({
+      const createdId = await createAnnouncement({
         title,
         message,
         targetAudience,
@@ -212,6 +213,13 @@ export function AdminAnnouncementsPage() {
           email: user.email,
           displayName: user.displayName || 'Superadmin',
         },
+      });
+
+      notifyAnnouncementBroadcast({
+        announcementId: typeof createdId === 'string' && createdId ? createdId : `ann_${Date.now()}`,
+        title: title.trim(),
+        message: message.trim(),
+        targetAudience,
       });
 
       setTitle('');

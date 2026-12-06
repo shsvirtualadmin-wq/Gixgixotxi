@@ -27,6 +27,8 @@ import {
   type ApiContentMessage,
 } from '@/utils/aiMentorsLogic';
 import { normalizePlanTier, type PlansConfigDoc } from '@/lib/planTier';
+import { formatEmailPktDate } from '@/lib/emails';
+import { notifyAiLimitReached } from '@/services/emailNotificationService';
 import { readSwrCache, writeSwrCache } from '@/utils/userStateSource';
 
 export interface AiCreditsStatus {
@@ -266,6 +268,19 @@ export function cacheAiCreditsStatus(uid: string | null | undefined, status: AiC
     window.dispatchEvent(new CustomEvent('boardly:ai-credits-updated', { detail: status }));
   } catch {
     // Ignore
+  }
+  if (!status.isUnlimited && status.monthlyLimit > 0 && status.creditsLeft <= 0 && !uid.startsWith('guest_')) {
+    const monthKey = status.dateKey || getPktMonthKey();
+    const resetDateLabel = formatEmailPktDate(status.resetAt || getPktMonthResetInfo().resetAtIso);
+    notifyAiLimitReached({
+      studentUid: uid,
+      studentEmail: auth.currentUser?.email || undefined,
+      plan: status.plan || 'free',
+      creditsUsed: status.creditsUsed || status.monthlyLimit,
+      creditsLimit: status.monthlyLimit,
+      monthKey,
+      resetDateLabel,
+    });
   }
 }
 

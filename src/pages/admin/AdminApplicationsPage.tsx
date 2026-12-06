@@ -22,6 +22,7 @@ import {
   approveCaptainApplication,
   rejectApplication,
 } from '@/services/adminService';
+import { notifyExaminerDecision } from '@/services/emailNotificationService';
 import {
   getCachedAdminApplications,
   fetchAdminApplicationsSWR,
@@ -286,6 +287,13 @@ export function AdminApplicationsPage() {
             : item
         )
       );
+      notifyExaminerDecision({
+        applicationId: app.uid,
+        studentUid: app.uid,
+        studentName: app.displayName || app.email,
+        studentEmail: app.email,
+        decision: 'approved',
+      });
       showNotice(`Approved ${app.displayName || app.email} as Boardly Examiner (role elevated server-side).`);
     } catch (err: unknown) {
       console.error('Approve Boardly Examiner error:', err);
@@ -345,6 +353,14 @@ export function AdminApplicationsPage() {
               : item
           )
         );
+        notifyExaminerDecision({
+          applicationId: rejectTarget.uid,
+          studentUid: rejectTarget.uid,
+          studentName: rejectTarget.name || rejectTarget.email,
+          studentEmail: rejectTarget.email,
+          decision: 'declined',
+          note: trimmedReason,
+        });
         const rejectedName = rejectTarget.name || rejectTarget.email;
         setRejectTarget(null);
         showNotice(`Rejected Boardly Examiner application for ${rejectedName}. They have been notified and may re-apply.`);

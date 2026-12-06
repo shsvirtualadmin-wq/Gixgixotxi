@@ -57,6 +57,7 @@ import {
 } from '@/constants/legalConsent';
 import { seedSharedUserProfileCache, teardownSharedUserProfile } from '@/hooks/useUserProfile';
 import { teardownNotificationStore } from '@/services/notificationService';
+import { notifyWelcomeEmail } from '@/services/emailNotificationService';
 import {
   broadcastPublicProfileUpdate,
   syncProfileToD1Backend,
@@ -1459,6 +1460,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // Ignore reload error
         }
 
+        if (!isTwoFactorStep && targetUser.email) {
+          notifyWelcomeEmail({
+            studentUid: targetUser.uid,
+            studentName: targetUser.displayName || undefined,
+            studentEmail: targetUser.email,
+          });
+        }
+
         return { ok: true };
       } catch {
         return { ok: false, error: 'Invalid or expired code' };
@@ -1513,6 +1522,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await loadProfile(targetUser);
           } catch {
             // Ignore reload error
+          }
+          if (targetUser.email) {
+            notifyWelcomeEmail({
+              studentUid: targetUser.uid,
+              studentName: targetUser.displayName || undefined,
+              studentEmail: targetUser.email,
+            });
           }
         }
 

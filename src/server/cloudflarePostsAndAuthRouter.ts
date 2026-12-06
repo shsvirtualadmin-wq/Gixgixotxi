@@ -79,6 +79,28 @@ import {
   formatPktWindow,
   type GrandLineStatusMode,
 } from '../utils/grandLineSchedule';
+import {
+  email02Welcome,
+  email03bPasswordChanged,
+  email03cNewLogin,
+  email04OrderConfirmation,
+  email05PaymentFailed,
+  email06PlanActivated,
+  email07Receipt,
+  email08CouponPass,
+  email09PlanExpiring,
+  email10PlanEnded,
+  email11LimitReached,
+  email12ExaminerApproved,
+  email13ExaminerDeclined,
+  email14NewTestPublished,
+  email15Announcement,
+  email16ContactInquiryAdmin,
+  email17ContactAutoreply,
+  formatEmailPktDate,
+  sanitizeHeaderText,
+  type BoardlyEmailOutput,
+} from '../lib/emails';
 
 const inMemoryActiveAttemptStarts = new Map<string, number>();
 
@@ -8886,11 +8908,61 @@ ${postSitemaps}
       });
     }
     const body = req.body || {};
+    const wasPublished = existing.status === 'published';
     existing.status =
       body.status || (existing.status === 'published' ? 'unpublished' : 'published');
     if (body.visibility) existing.visibility = body.visibility;
     existing.updatedAt = Date.now();
     saveD1Store(store);
+
+    // Trigger 14_new_test_published email when an Examiner test transitions to published
+    // Respects user opt-out preferences and caps delivery at max 3 emails per user per PKT day.
+    if (!wasPublished && existing.status === 'published' && existing.visibility !== 'private') {
+      void (async () => {
+        try {
+          const examinerName =
+            String(existing.captainName || existing.examinerName || user.name || 'Boardly Examiner').trim();
+          const testTitle = String(existing.title || 'New Practice Test').trim();
+          const subjectName = String(existing.subject || existing.category || 'Mixed Subjects').trim();
+          const questionCount = Array.isArray(existing.questions)
+            ? existing.questions.length
+            : Number(existing.questionCount || 0);
+          const timeLimitMinutes = Number(existing.timeLimitMinutes || existing.durationMinutes || 0);
+          const testUrl = `https://boardly.cfd/dashboard/practice?test=${encodeURIComponent(testId)}`;
+
+          const candidates = Array.isArray(store.userRoles) ? store.userRoles : [];
+          const seenEmails = new Set<string>();
+          for (const row of candidates) {
+            const recipientEmail = String(row?.email || '').trim().toLowerCase();
+            const recipientUid = String(row?.uid || '').trim();
+            if (!recipientEmail || !recipientEmail.includes('@')) continue;
+            if (recipientUid === user.uid || seenEmails.has(recipientEmail)) continue;
+            if (row?.suspended || row?.is_posting_banned) continue;
+            if (isUserOptedOutOfNewTestEmail(row)) continue;
+            if (!consumeNewTestDailyEmailSlot(recipientUid || recipientEmail)) continue;
+            seenEmails.add(recipientEmail);
+
+            const built = email14NewTestPublished({
+              testTitle,
+              subjectName,
+              examinerName,
+              questionCount,
+              timeLimitMinutes,
+              testUrl,
+              studentEmail: recipientEmail,
+            });
+            await dispatchBoardlyResendEmail({
+              to: recipientEmail,
+              email: built,
+              idempotencyKey: `new_test:${testId}:${recipientEmail}`,
+            });
+          }
+        } catch (err) {
+          console.warn('[Email14 new_test_published notice]:', err);
+        }
+      })();
+    }
+
     return res.status(200).json({
       ok: true,
       id: testId,
@@ -10570,6 +10642,8 @@ ${postSitemaps}
     }
 
     let verifiedUid: string | null = null;
+    let verifiedEmail = '';
+    let verifiedName = '';
     try {
       const { verifyFirebaseIdToken } = await import('../../functions/_utils/firestoreRestAdmin');
       const verified = authHeader
@@ -10577,9 +10651,15 @@ ${postSitemaps}
         : null;
       if (verified?.uid) {
         verifiedUid = verified.uid;
+        verifiedEmail = String(verified.email || '').trim().toLowerCase();
+        verifiedName = String(verified.name || '').trim();
       } else {
         const fallback = await verifyFirebaseJwtZeroFirestore(req);
-        if (fallback?.uid) verifiedUid = fallback.uid;
+        if (fallback?.uid) {
+          verifiedUid = fallback.uid;
+          verifiedEmail = String(fallback.email || '').trim().toLowerCase();
+          verifiedName = String(fallback.name || '').trim();
+        }
       }
     } catch {
       verifiedUid = null;
@@ -10980,6 +11060,37 @@ ${postSitemaps}
           locks.push(lockRecord);
         }
         saveD1Store(store);
+      }
+
+      // Send 08_coupon_pass email (never a paid receipt) on non-replay 100% coupon activation
+      if (!txResult?.idempotentReplay) {
+        const storeForEmail = loadD1Store() as any;
+        const roleEmail =
+          verifiedEmail ||
+          String(
+            (storeForEmail.userRoles || []).find((r: any) => r?.uid === uid)?.email || ''
+          )
+            .trim()
+            .toLowerCase();
+        if (roleEmail && roleEmail.includes('@')) {
+          const validUntilLabel =
+            txResult?.newExpiryLabel ||
+            (txResult?.newExpiryMs ? formatEmailPktDate(txResult.newExpiryMs) : formatEmailPktDate(Date.now() + 30 * 86400 * 1000));
+          const passEmail = email08CouponPass({
+            plan: txResult?.planTier || resolvedPlan.tier,
+            billingCycle: txResult?.billing || resolvedPlan.billing,
+            couponCode: cleanCode,
+            studentName: verifiedName || 'Student',
+            studentEmail: roleEmail,
+            activatedOn: new Date(),
+            validUntil: validUntilLabel,
+          });
+          void dispatchBoardlyResendEmail({
+            to: roleEmail,
+            email: passEmail,
+            idempotencyKey: `coupon_pass:${uid}:${cleanCode}:${resolvedPlan.planId}`,
+          });
+        }
       }
 
       return res.status(200).json(txResult);
@@ -11414,6 +11525,37 @@ ${postSitemaps}
     }
 
     saveD1Store(store);
+
+    // Send 06_plan_activated when an admin grants or upgrades/extends a paid plan (Pro / Plus / Max)
+    const targetEmailForGrant = String(roleRow.email || d1UserRow?.email || body.email || '')
+      .trim()
+      .toLowerCase();
+    const planChangedOrGranted =
+      finalIsPaid &&
+      (finalPlan !== currentPlan ||
+        Boolean(body.planId) ||
+        Boolean(body.planExpiresAtMs) ||
+        Boolean(body.extendMonths));
+    if (planChangedOrGranted && targetEmailForGrant && targetEmailForGrant.includes('@')) {
+      const validUntilLabel = finalExpiresIso
+        ? formatEmailPktDate(finalExpiresIso)
+        : formatEmailPktDate(Date.now() + 30 * 86400 * 1000);
+      const grantEmail = email06PlanActivated({
+        plan: finalPlan,
+        billingCycle: finalBillingCycle || 'monthly',
+        studentName: String(
+          d1UserRow?.username_display || d1UserRow?.display_name || body.displayName || 'Student'
+        ).trim(),
+        studentEmail: targetEmailForGrant,
+        activatedOn: new Date(),
+        validUntil: validUntilLabel,
+      });
+      void dispatchBoardlyResendEmail({
+        to: targetEmailForGrant,
+        email: grantEmail,
+        idempotencyKey: `admin_grant:${targetUid}:${finalPlan}:${finalExpiresIso || nowMs}`,
+      });
+    }
 
     return res.status(200).json({
       ok: true,
@@ -11974,6 +12116,399 @@ ${postSitemaps}
   app.post('/api/rewards/wingmates/cheer', delegateToRewardsWorker);
   app.get('/api/rewards/wingmates/radar', delegateToRewardsWorker);
   app.post('/api/rewards/wingmates/remind', delegateToRewardsWorker);
+
+  // ===========================================================================
+  // UNIFIED TRANSACTIONAL EMAIL DISPATCHER (/api/send-email)
+  // ===========================================================================
+  const sentEmailIdempotencyKeys = new Set<string>();
+  const newTestEmailDailyCounts = new Map<string, number>();
+  const aiLimitMonthlySent = new Set<string>();
+  const SUPPORT_ADMIN_EMAIL = 'support@boardly.cfd';
+
+  function getPktDayString(): string {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Karachi',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(new Date());
+      const y = parts.find((p) => p.type === 'year')?.value || '2026';
+      const m = parts.find((p) => p.type === 'month')?.value || '01';
+      const d = parts.find((p) => p.type === 'day')?.value || '01';
+      return `${y}-${m}-${d}`;
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  function isUserOptedOutOfNewTestEmail(row: any): boolean {
+    if (!row || typeof row !== 'object') return false;
+    if (row.emailOptOut === true || row.marketingEmails === false) return true;
+    const ep = row.emailPreferences || row.email_preferences;
+    if (ep && (ep.newTestPublished === false || ep.announcements === false)) return true;
+    const np = row.notificationPreferences || row.notification_preferences;
+    if (np && np.testReminders === false) return true;
+    return false;
+  }
+
+  function consumeNewTestDailyEmailSlot(userKey: string): boolean {
+    const key = `${userKey}:${getPktDayString()}`;
+    const current = newTestEmailDailyCounts.get(key) || 0;
+    if (current >= 3) return false;
+    newTestEmailDailyCounts.set(key, current + 1);
+    if (newTestEmailDailyCounts.size > 5000) {
+      newTestEmailDailyCounts.clear();
+    }
+    return true;
+  }
+
+  async function dispatchBoardlyResendEmail(params: {
+    to: string;
+    email: BoardlyEmailOutput;
+    replyTo?: string;
+    idempotencyKey?: string;
+  }): Promise<{ ok: boolean; skipped?: boolean; id?: string; error?: string }> {
+    const cleanTo = sanitizeHeaderText(params.to).toLowerCase();
+    if (!cleanTo || !cleanTo.includes('@')) {
+      return { ok: false, error: 'Invalid recipient email' };
+    }
+    if (params.idempotencyKey) {
+      if (sentEmailIdempotencyKeys.has(params.idempotencyKey)) {
+        return { ok: true, skipped: true };
+      }
+      sentEmailIdempotencyKeys.add(params.idempotencyKey);
+      if (sentEmailIdempotencyKeys.size > 3000) {
+        const first = sentEmailIdempotencyKeys.values().next().value;
+        if (first) sentEmailIdempotencyKeys.delete(first);
+      }
+    }
+
+    const resendApiKey = String(process.env.RESEND_API_KEY || '').trim();
+    if (!resendApiKey) {
+      return { ok: true, skipped: true, error: 'RESEND_API_KEY not configured in local dev' };
+    }
+
+    const fromAddress = process.env.CONTACT_FROM || 'Boardly <noreply@boardly.cfd>';
+    const cleanReplyTo = params.replyTo ? sanitizeHeaderText(params.replyTo) : undefined;
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [cleanTo],
+          subject: sanitizeHeaderText(params.email.subject),
+          html: params.email.html,
+          text: params.email.text,
+          ...(cleanReplyTo ? { reply_to: cleanReplyTo } : {}),
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as Record<string, any>;
+      if (!response.ok) {
+        return { ok: false, error: data?.message || data?.error || `Resend HTTP ${response.status}` };
+      }
+      return { ok: true, id: data?.id };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Email dispatch failed' };
+    }
+  }
+
+  app.post('/api/send-email', async (req: Request, res: Response) => {
+    try {
+      const user = await verifyFirebaseJwtZeroFirestore(req);
+      if (!user) {
+        return res.status(401).json({ ok: false, error: 'Authentication required.' });
+      }
+
+      const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+      const event = String(body.event || '').trim();
+      const payload = (body.payload && typeof body.payload === 'object' ? body.payload : {}) as Record<string, any>;
+      const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim() : undefined;
+
+      const store = loadD1Store() as any;
+      const roleRow = resolveD1Role(store, user);
+      const isAdminCaller = ['admin', 'super_admin', 'superadmin'].includes(roleRow.role);
+
+      const userEmail = String(user.email || '').trim().toLowerCase();
+      const targetEmail = String(payload.studentEmail || payload.applicantEmail || payload.to || userEmail)
+        .trim()
+        .toLowerCase();
+
+      // Non-admin callers may only send transactional emails to themselves (or admin notice to support@boardly.cfd)
+      const adminOnlyEvents = new Set([
+        'examiner_approved',
+        'examiner_declined',
+        'application_decision',
+        'announcement_broadcast',
+        'pro_activated',
+        'plan_receipt',
+        'pro_request_rejected',
+      ]);
+      if (adminOnlyEvents.has(event) && !isAdminCaller && targetEmail !== userEmail) {
+        return res.status(403).json({ ok: false, error: 'Admin permission required for this email event.' });
+      }
+
+      let built: BoardlyEmailOutput | null = null;
+      let sendTo = targetEmail;
+      let replyTo: string | undefined;
+
+      switch (event) {
+        case 'welcome_onboarding': {
+          built = email02Welcome({
+            studentName: payload.studentName || user.name || 'Student',
+            studentEmail: targetEmail,
+          });
+          break;
+        }
+        case 'password_changed': {
+          built = email03bPasswordChanged({
+            studentName: payload.studentName || user.name || 'Student',
+            studentEmail: targetEmail,
+            changedAt: payload.changedAt,
+            device: payload.device,
+            location: payload.location,
+          });
+          break;
+        }
+        case 'new_login': {
+          built = email03cNewLogin({
+            studentName: payload.studentName || user.name || 'Student',
+            studentEmail: targetEmail,
+            device: payload.device,
+            location: payload.location,
+            loginTime: payload.loginTime,
+          });
+          break;
+        }
+        case 'pro_request_received': {
+          built = email04OrderConfirmation({
+            studentName: payload.studentName || user.name || 'Student',
+            studentEmail: targetEmail,
+            plan: payload.planTier || 'pro',
+            billingCycle: payload.billingCycle || 'monthly',
+            planName: payload.planName,
+            orderId: String(payload.orderId || payload.referenceId || 'ORDER'),
+            paymentMethod: String(payload.paymentMethod || 'Manual Transfer'),
+            originalPkr: payload.originalPkr,
+            discountPkr: payload.discountPkr,
+            totalPkr: Number(payload.amountPkr ?? 0),
+          });
+          break;
+        }
+        case 'pro_request_rejected': {
+          built = email05PaymentFailed({
+            studentName: payload.studentName || 'Student',
+            studentEmail: targetEmail,
+            orderId: String(payload.orderId || payload.referenceId || 'ORDER'),
+            amountPkr: Number(payload.amountPkr ?? 0),
+            reason: String(payload.reason || 'The payment reference could not be verified.'),
+          });
+          break;
+        }
+        case 'pro_activated': {
+          built = email06PlanActivated({
+            plan: payload.planTier || 'pro',
+            billingCycle: payload.billingCycle || 'monthly',
+            studentName: payload.studentName || 'Student',
+            studentEmail: targetEmail,
+            activatedOn: new Date(),
+            validUntil: String(payload.expiresAt || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
+          });
+          break;
+        }
+        case 'plan_receipt': {
+          const totalPaidPkr = Math.max(0, Math.round(Number(payload.totalPaidPkr ?? 0)));
+          if (totalPaidPkr <= 0) {
+            return res.status(200).json({ ok: true, skipped: true, reason: 'Zero-amount activations do not send a paid receipt.' });
+          }
+          built = email07Receipt({
+            studentEmail: targetEmail,
+            plan: payload.planTier || 'pro',
+            billingCycle: payload.billingCycle || 'monthly',
+            planName: payload.planName,
+            receiptNo: String(payload.receiptNo || `RC-${Date.now().toString().slice(-5)}`),
+            paymentMethod: String(payload.paymentMethod || 'Manual Transfer'),
+            originalPkr: payload.originalPkr,
+            discountPkr: payload.discountPkr,
+            totalPaidPkr,
+            paidOn: payload.paidOn || new Date(),
+            validUntil: String(payload.validUntil || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
+          });
+          break;
+        }
+        case 'coupon_pass_activated': {
+          built = email08CouponPass({
+            plan: payload.planTier || 'pro',
+            billingCycle: payload.billingCycle || 'monthly',
+            couponCode: String(payload.couponCode || ''),
+            studentName: payload.studentName || user.name || 'Student',
+            studentEmail: targetEmail,
+            activatedOn: new Date(),
+            validUntil: String(payload.validUntil || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
+          });
+          break;
+        }
+        case 'plan_expiry_reminder': {
+          built = email09PlanExpiring({
+            plan: payload.planTier || 'pro',
+            daysLeft: Number(payload.daysRemaining ?? 3),
+            expiresOn: String(payload.expiresAt || ''),
+            studentName: payload.studentName || 'Student',
+            studentEmail: targetEmail,
+          });
+          break;
+        }
+        case 'plan_expired': {
+          built = email10PlanEnded({
+            plan: payload.planTier || 'pro',
+            endedOn: payload.endedOn,
+            studentName: payload.studentName || 'Student',
+            studentEmail: targetEmail,
+          });
+          break;
+        }
+        case 'ai_limit_reached': {
+          const monthKey = String(payload.monthKey || getPktDayString().slice(0, 7));
+          const dedupKey = `ai_limit:${user.uid}:${monthKey}`;
+          if (aiLimitMonthlySent.has(dedupKey)) {
+            return res.status(200).json({ ok: true, skipped: true, reason: 'Already sent this month.' });
+          }
+          aiLimitMonthlySent.add(dedupKey);
+          built = email11LimitReached({
+            studentName: payload.studentName || user.name || 'Student',
+            studentEmail: targetEmail,
+            plan: payload.planTier || 'free',
+            creditsUsed: payload.creditsUsed,
+            monthlyLimit: payload.monthlyLimit,
+            resetDate: String(payload.resetDate || 'the 1st of next month'),
+          });
+          break;
+        }
+        case 'examiner_approved': {
+          built = email12ExaminerApproved({
+            studentName: payload.studentName || payload.applicantName || 'Student',
+            studentEmail: targetEmail,
+          });
+          break;
+        }
+        case 'examiner_declined': {
+          built = email13ExaminerDeclined({
+            studentName: payload.studentName || payload.applicantName || 'Student',
+            studentEmail: targetEmail,
+            note: String(payload.note || payload.adminNote || ''),
+          });
+          break;
+        }
+        case 'application_decision': {
+          const approved = String(payload.decision || '').toLowerCase() === 'approved';
+          built = approved
+            ? email12ExaminerApproved({
+                studentName: payload.applicantName || 'Student',
+                studentEmail: targetEmail,
+              })
+            : email13ExaminerDeclined({
+                studentName: payload.applicantName || 'Student',
+                studentEmail: targetEmail,
+                note: String(payload.adminNote || ''),
+              });
+          break;
+        }
+        case 'new_test_published': {
+          if (!consumeNewTestDailyEmailSlot(targetEmail)) {
+            return res.status(200).json({ ok: true, skipped: true, reason: 'Daily limit (3) reached.' });
+          }
+          built = email14NewTestPublished({
+            testTitle: String(payload.testTitle || 'New Practice Test'),
+            subjectName: payload.subjectName,
+            examinerName: String(payload.examinerName || 'Boardly Examiner'),
+            questionCount: payload.questionCount,
+            timeLimitMinutes: payload.timeLimitMinutes,
+            testUrl: payload.testUrl,
+            studentEmail: targetEmail,
+          });
+          break;
+        }
+        case 'announcement_broadcast': {
+          if (!isAdminCaller) {
+            return res.status(403).json({ ok: false, error: 'Admin permission required.' });
+          }
+          const recipients: string[] = Array.isArray(payload.recipientEmails) && payload.recipientEmails.length > 0
+            ? payload.recipientEmails.map((e: unknown) => String(e || '').trim().toLowerCase()).filter((e: string) => e.includes('@'))
+            : (Array.isArray(store.userRoles) ? store.userRoles : [])
+                .filter((r: any) => !r?.suspended && !isUserOptedOutOfNewTestEmail(r))
+                .map((r: any) => String(r?.email || '').trim().toLowerCase())
+                .filter((e: string) => e.includes('@'));
+          const uniqueRecipients = Array.from(new Set(recipients)).slice(0, 250);
+          let sentCount = 0;
+          for (const rcpt of uniqueRecipients) {
+            const annEmail = email15Announcement({
+              title: String(payload.title || 'Boardly Update'),
+              message: String(payload.message || ''),
+              subtitle: payload.subtitle,
+              ctaLabel: payload.ctaLabel,
+              ctaUrl: payload.ctaUrl,
+              studentEmail: rcpt,
+            });
+            const r = await dispatchBoardlyResendEmail({
+              to: rcpt,
+              email: annEmail,
+              idempotencyKey: idempotencyKey ? `${idempotencyKey}:${rcpt}` : undefined,
+            });
+            if (r.ok && !r.skipped) sentCount += 1;
+          }
+          return res.status(200).json({ ok: true, sentCount, recipientCount: uniqueRecipients.length });
+        }
+        case 'contact_inquiry_admin': {
+          sendTo = SUPPORT_ADMIN_EMAIL;
+          replyTo = String(payload.email || userEmail).trim().toLowerCase();
+          built = email16ContactInquiryAdmin({
+            name: String(payload.name || user.name || 'Student'),
+            email: replyTo,
+            phone: payload.phone,
+            pageUrl: payload.pageUrl,
+            message: String(payload.message || ''),
+          });
+          break;
+        }
+        case 'contact_autoreply': {
+          built = email17ContactAutoreply({
+            name: String(payload.name || user.name || 'Student'),
+            email: targetEmail,
+            message: String(payload.message || ''),
+          });
+          break;
+        }
+        default: {
+          return res.status(200).json({ ok: true, skipped: true, reason: `Unhandled email event: ${event}` });
+        }
+      }
+
+      if (!built) {
+        return res.status(200).json({ ok: true, skipped: true });
+      }
+
+      const dispatchResult = await dispatchBoardlyResendEmail({
+        to: sendTo,
+        email: built,
+        replyTo,
+        idempotencyKey,
+      });
+
+      return res.status(200).json({
+        ok: dispatchResult.ok,
+        skipped: dispatchResult.skipped || false,
+        id: dispatchResult.id,
+        error: dispatchResult.error,
+      });
+    } catch (err: any) {
+      console.error('[/api/send-email error]:', err);
+      return res.status(500).json({ ok: false, error: err?.message || 'Failed to send email.' });
+    }
+  });
 }
 
 const AUTHENTICATED_APP_ROUTE_PREFIXES = [

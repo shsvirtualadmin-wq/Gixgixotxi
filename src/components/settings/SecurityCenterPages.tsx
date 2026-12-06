@@ -54,6 +54,7 @@ import {
   type SecuritySummary,
   type TrustedDeviceItem,
 } from '@/services/securityCenterService';
+import { notifyPasswordChanged } from '@/services/emailNotificationService';
 import {
   checkDeviceUnlockSupport,
   disableDeviceUnlock,
@@ -667,6 +668,10 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
       await reauthenticateWithCredential(user, cred);
       await updatePassword(user, newPw);
       void logClientSecurityEvent('password_changed', 'Password updated in Security settings');
+      notifyPasswordChanged({
+        studentUid: user.uid,
+        studentEmail: user.email || undefined,
+      });
       setCurrentPw('');
       setNewPw('');
       setConfirmPw('');

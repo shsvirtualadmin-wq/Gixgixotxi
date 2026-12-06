@@ -23,28 +23,52 @@ import {
   PAYMENT_METHODS_PAIR_LABEL,
   formatPaymentMethodLabel,
 } from '../constants/branding';
-import { REFUND_POLICY_TEXT } from '../config/plans';
+import { REFUND_POLICY_TEXT, type PaidPlanTier } from '../config/plans';
+import {
+  email01VerifyEmail,
+  email02Welcome,
+  email03PasswordReset,
+  email04OrderConfirmation,
+  email05PaymentFailed,
+  email06PlanActivated,
+  email09PlanExpiring,
+  email10PlanEnded,
+  email12ExaminerApproved,
+  email13ExaminerDeclined,
+  getPlanEmailStyle,
+} from './emails';
 
 export type EmailEventType =
   | 'welcome_onboarding'
+  | 'password_changed'
+  | 'new_login'
   | 'koban_purchase_request'
   | 'koban_purchase_approved'
   | 'koban_purchase_rejected'
   | 'koban_receipt'
   | 'pro_request_received'
   | 'pro_activated'
+  | 'plan_receipt'
+  | 'coupon_pass_activated'
   | 'pro_request_rejected'
   | 'plan_expiry_reminder'
   | 'plan_expired'
+  | 'ai_limit_reached'
   | 'test_started'
   | 'test_completed'
+  | 'new_test_published'
+  | 'announcement_broadcast'
   | 'daily_admin_digest'
   | 'application_submitted'
   | 'application_approved'
   | 'application_rejected'
   | 'application_decision'
+  | 'examiner_approved'
+  | 'examiner_declined'
   | 'referral_confirmed'
   | 'referral_reward_credited'
+  | 'contact_inquiry_admin'
+  | 'contact_autoreply'
   | 'admin_sample_test'
   | 'admin_test_email';
 
@@ -149,14 +173,27 @@ export const EMAIL_EVENT_LABELS: Record<string, string> = {
   STORE_PURCHASE: 'Store purchase',
   PRO_PASS_PURCHASE: 'Pro pass purchase',
   PLUS_PASS_PURCHASE: 'Plus pass purchase',
+  MAX_PASS_PURCHASE: 'Max pass purchase',
   PRO_REQUEST_RECEIVED: 'Pro request received',
   PLUS_REQUEST_RECEIVED: 'Plus request received',
+  MAX_REQUEST_RECEIVED: 'Max request received',
   PRO_PASS_ACTIVATED: 'Pro pass activated',
   PLUS_PASS_ACTIVATED: 'Plus pass activated',
+  MAX_PASS_ACTIVATED: 'Max pass activated',
+  PLAN_RECEIPT: 'Payment receipt',
+  COUPON_PASS_ACTIVATED: 'Coupon pass activated',
   PRO_REQUEST_REJECTED: 'Pro request rejected',
   PLUS_REQUEST_REJECTED: 'Plus request rejected',
+  MAX_REQUEST_REJECTED: 'Max request rejected',
   PLAN_EXPIRY_REMINDER: 'Plan expiry reminder',
   PLAN_EXPIRED: 'Plan expired',
+  AI_LIMIT_REACHED: 'AI credits limit reached',
+  PASSWORD_CHANGED: 'Password changed',
+  NEW_LOGIN: 'New sign-in alert',
+  EXAMINER_APPROVED: 'Examiner approved',
+  EXAMINER_DECLINED: 'Examiner declined',
+  NEW_TEST_PUBLISHED: 'New test published',
+  ANNOUNCEMENT_BROADCAST: 'Announcement',
   KOBAN_PURCHASE_APPROVED: 'Koban purchase approved',
   KOBAN_PURCHASE_REJECTED: 'Koban purchase rejected',
   KOBAN_PURCHASE_REQUEST: 'Koban purchase request',
@@ -166,7 +203,7 @@ export const EMAIL_EVENT_LABELS: Record<string, string> = {
   REFERRAL_REWARD: 'Referral reward',
   REFERRAL_REWARD_CREDITED: 'Referral reward',
   ADMIN_GRANT: 'Admin grant',
-  CAPTAIN_ALLOTMENT: 'Captain allotment',
+  CAPTAIN_ALLOTMENT: 'Examiner allotment',
 };
 
 /**
@@ -607,73 +644,11 @@ export function buildWelcomeOnboardingEmail(params: {
   referralCode?: string;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const firstName = (params.studentName || 'Student').trim().split(/\s+/)[0] || 'Student';
-  const subject = `Welcome to Boardly, ${firstName}! Your Entrance Prep Starts Now`;
-  const preheader = `Practice MDCAT, ECAT, NET, FAST & NTS MCQs, claim daily Kobans, and climb the Grand Line leaderboard.`;
-
-  const stepsHtml = `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:18px 0;background-color:#101017;border:1px solid #242432;border-radius:12px;">
-      <tr>
-        <td style="padding:16px 18px;border-bottom:1px solid #1E1E2A;">
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;color:#FFFFFF;">
-            1. Take Your First Timed Practice Test
-          </div>
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;color:#9CA3AF;margin-top:4px;">
-            Pick your target university pattern (MDCAT, NET, FAST, ECAT, NTS) and get instant per-subject accuracy analytics.
-          </div>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:16px 18px;border-bottom:1px solid #1E1E2A;">
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;color:#F5B301;">
-            2. Claim Daily Check-In &amp; Milestone Kobans
-          </div>
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;color:#9CA3AF;margin-top:4px;">
-            Earn free Kobans every day and unlock profile frames, nameplates, and aura effects in the Boardly Store.
-          </div>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:16px 18px;">
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:700;color:#FFFFFF;">
-            3. Invite Friends (+5,000 Kobans Each)
-          </div>
-          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;color:#9CA3AF;margin-top:4px;">
-            Share your personal invite link from the Rewards Hub. When a friend verifies their email and completes 20 MCQs, you earn <strong style="color:#F5B301;">5,000 Kobans</strong> and they get <strong style="color:#F5B301;">1,000 Kobans</strong>.
-          </div>
-        </td>
-      </tr>
-    </table>
-  `;
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: 'Welcome Aboard',
-    badgeColor: 'red',
-    heading: `Welcome to Boardly, ${firstName}!`,
-    introHtml: `<p style="margin:0 0 12px 0;">Your account is ready. Boardly is built to help you master university entrance tests with real exam simulations, subject-level analytics, and competitive study squads.</p>`,
-    extraBodyHtml: stepsHtml,
-    ctaLabel: 'Start Practising Now',
-    ctaUrl: `${appUrl}/dashboard/practice`,
-    secondaryCtaLabel: 'Open Rewards Hub',
-    secondaryCtaUrl: `${appUrl}/dashboard/rewards`,
-    appUrl,
+  return email02Welcome({
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `Welcome to Boardly, ${firstName}!`,
-    ``,
-    `Your account is ready. Here is how to get started:`,
-    `1. Take a timed practice test: ${appUrl}/dashboard/practice`,
-    `2. Claim daily check-in Kobans & Store cosmetics: ${appUrl}/dashboard/rewards`,
-    `3. Invite friends to earn +5,000 Kobans per qualified referral.`,
-    ``,
-    `Need help? Contact us at support@boardly.cfd`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1758,6 +1733,7 @@ export function buildApplicationSubmittedAdminEmail(params: {
 
 export function buildApplicationDecisionApplicantEmail(params: {
   applicantName: string;
+  studentEmail?: string;
   programName: string;
   decision: 'approved' | 'rejected';
   codeOrBadge?: string;
@@ -1766,59 +1742,20 @@ export function buildApplicationDecisionApplicantEmail(params: {
   decidedAt?: Date | string | number;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const isApproved = params.decision === 'approved';
-  const timeStr = formatPktDateTime(params.decidedAt);
-  const subject = isApproved
-    ? `Congratulations! Your ${params.programName} application is approved — Boardly`
-    : `Update on your ${params.programName} application — Boardly`;
-  const preheader = isApproved
-    ? `Welcome aboard! Your ${params.programName} role is now active on Boardly.`
-    : `Our team has reviewed your ${params.programName} application.`;
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: isApproved ? 'Application Approved' : 'Application Status Update',
-    badgeColor: isApproved ? 'green' : 'neutral',
-    heading: isApproved
-      ? `Your ${params.programName} application was approved!`
-      : `Update on your ${params.programName} application`,
-    introHtml: isApproved
-      ? `<p style="margin:0;">Congratulations <strong>${escapeHtml(
-          params.applicantName || 'Student'
-        )}</strong>! Your application for <strong>${escapeHtml(
-          params.programName
-        )}</strong> has been approved. Your leadership features and dashboard privileges are now unlocked.</p>`
-      : `<p style="margin:0;">Hi <strong>${escapeHtml(
-          params.applicantName || 'Student'
-        )}</strong>, thank you for applying for <strong>${escapeHtml(
-          params.programName
-        )}</strong>. After reviewing current campus slots, we are unable to approve your application at this time.</p>`,
-    detailsRows: [
-      { label: 'Program', value: params.programName },
-      { label: 'Decision', value: isApproved ? 'Approved' : 'Not Approved', highlightGold: isApproved },
-      ...(params.codeOrBadge ? [{ label: 'Official code / badge', value: params.codeOrBadge, mono: true, highlightGold: true }] : []),
-      ...(!isApproved && params.reason ? [{ label: 'Reviewer note', value: params.reason }] : []),
-      { label: 'Time (PKT)', value: timeStr },
-    ],
-    ctaLabel: isApproved ? 'Open Leadership Dashboard' : 'Open Student Dashboard',
-    ctaUrl: `${appUrl}${params.ctaPath || (isApproved ? '/dashboard/captain' : '/dashboard')}`,
-    appUrl,
+  if (params.decision === 'approved') {
+    return email12ExaminerApproved({
+      studentName: params.applicantName,
+      studentEmail: params.studentEmail,
+      ctaPath: params.ctaPath || '/dashboard/captain',
+      appUrl: params.appUrl,
+    });
+  }
+  return email13ExaminerDeclined({
+    studentName: params.applicantName,
+    studentEmail: params.studentEmail,
+    note: params.reason,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — ${params.programName} Application ${isApproved ? 'Approved' : 'Update'}`,
-    ``,
-    `Hi ${params.applicantName || 'Student'},`,
-    `Decision: ${isApproved ? 'APPROVED' : 'NOT APPROVED'}`,
-    ...(params.codeOrBadge ? [`Official Code: ${params.codeOrBadge}`] : []),
-    ...(!isApproved && params.reason ? [`Note: ${params.reason}`] : []),
-    `Time (PKT): ${timeStr}`,
-    `Open Boardly: ${appUrl}${params.ctaPath || '/dashboard'}`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1999,157 +1936,80 @@ export function buildFirebasePasswordResetEmail(params: {
   resetUrl?: string;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const resetLink = params.resetUrl || '%LINK%';
-  const subject = 'Reset your Boardly password';
-  const preheader = 'Follow this link to reset your Boardly student account password.';
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: 'Account Security',
-    badgeColor: 'red',
-    heading: 'Reset your password',
-    introHtml: `<p style="margin:0;">Hi <strong>${escapeHtml(
-      params.studentName || params.studentEmail
-    )}</strong>, we received a request to reset the password for your Boardly account (<code>${escapeHtml(
-      params.studentEmail
-    )}</code>). Click the button below to choose a new password.</p>`,
-    detailsRows: [
-      { label: 'Account email', value: params.studentEmail, mono: true },
-      { label: 'Requested at', value: formatPktDateTime() },
-    ],
-    ctaLabel: 'Reset Password',
-    ctaUrl: resetLink,
-    footerNote: 'If you did not request a password reset, you can safely ignore this email.',
-    appUrl,
+  return email03PasswordReset({
+    resetUrl: params.resetUrl || '%LINK%',
+    studentEmail: params.studentEmail,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — Reset your password`,
-    ``,
-    `Hi ${params.studentName || params.studentEmail},`,
-    `Follow this link to reset your Boardly password for ${params.studentEmail}:`,
-    `${resetLink}`,
-    ``,
-    `If you didn't ask to reset your password, you can ignore this email.`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 export function buildFirebaseEmailVerificationEmail(params: {
   studentName?: string;
   studentEmail: string;
   verifyUrl?: string;
+  code?: string;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const verifyLink = params.verifyUrl || '%LINK%';
-  const subject = 'Verify your email for Boardly';
-  const preheader = 'Confirm your email address to verify your Boardly student account.';
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: 'Email Verification',
-    badgeColor: 'gold',
-    heading: 'Verify your email address',
-    introHtml: `<p style="margin:0;">Hi <strong>${escapeHtml(
-      params.studentName || params.studentEmail
-    )}</strong>, please confirm your email address (<code>${escapeHtml(
-      params.studentEmail
-    )}</code>) to complete your Boardly profile verification.</p>`,
-    detailsRows: [
-      { label: 'Account email', value: params.studentEmail, mono: true },
-      { label: 'Requested at', value: formatPktDateTime() },
-    ],
-    ctaLabel: 'Verify Email Address',
-    ctaUrl: verifyLink,
-    footerNote: 'If you did not create a Boardly account, you can safely ignore this email.',
-    appUrl,
+  return email01VerifyEmail({
+    code: params.code,
+    verifyUrl: params.verifyUrl || (params.code ? undefined : '%LINK%'),
+    studentEmail: params.studentEmail,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — Verify your email address`,
-    ``,
-    `Hi ${params.studentName || params.studentEmail},`,
-    `Follow this link to verify your email address (${params.studentEmail}):`,
-    `${verifyLink}`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 9. BOARDLY PRO PASS EMAILS (Request Received, Activated, Rejected + Admin Copies)
+// 9. BOARDLY PLAN EMAILS (Order Received, Activated, Rejected, Expiry, Admin Copies)
 // ─────────────────────────────────────────────────────────────────────────────
+
+function resolvePaidTierFromParams(
+  planTier?: PaidPlanTier | string,
+  planName?: string
+): PaidPlanTier {
+  const raw = String(planTier || planName || 'pro').toLowerCase();
+  if (raw.includes('max')) return 'max';
+  if (raw.includes('plus')) return 'plus';
+  return 'pro';
+}
 
 export function buildProRequestReceivedStudentEmail(params: {
   studentName: string;
+  studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   durationDays: number;
   amountPkr?: number;
   pkrAmount?: number;
+  originalPkr?: number;
+  discountPkr?: number;
+  orderId?: string;
   paymentMethod: string;
   transactionId: string;
   submittedAt?: Date | string | number;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const timeStr = formatPktDateTime(params.submittedAt);
-  const isPlusTier =
-    params.planTier === 'plus' || String(params.planName || '').toLowerCase().includes('plus');
-  const tierShort = isPlusTier ? 'Plus' : 'Pro';
-  const tierFull = isPlusTier ? 'Boardly Plus' : 'Boardly Pro';
-  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? (isPlusTier ? 399 : 199));
+  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
+  const style = getPlanEmailStyle(tier);
+  const isAnnual =
+    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
+  const defaultPkr = isAnnual ? style.annualPricePkr : style.monthlyPricePkr;
+  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? defaultPkr);
   const methodDisplay = formatPaymentMethodLabel(params.paymentMethod);
-  const subject = `${tierShort} request received: ${params.planName} — Boardly`;
-  const preheader = `We received your ${methodDisplay} payment reference (${params.transactionId}) for ${params.planName}.`;
 
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: `${tierShort} Request Received`,
-    badgeColor: 'gold',
-    heading: `We received your ${tierFull} request`,
-    introHtml: `<p style="margin:0;">Thank you, <strong>${escapeHtml(
-      params.studentName || 'Student'
-    )}</strong>! Your payment transfer reference for <strong>${escapeHtml(
-      params.planName
-    )}</strong> is in our verification queue. We will verify it within 2 hours and email you as soon as ${tierShort} is active.</p>`,
-    detailsRows: [
-      { label: 'Plan', value: `${params.planName} (${params.durationDays} days)` },
-      { label: 'Amount', value: `PKR ${pkr.toLocaleString()}`, highlightGold: true },
-      { label: 'Payment method', value: methodDisplay },
-      { label: 'Transaction ID (TID)', value: params.transactionId, mono: true },
-      { label: 'Status', value: 'Pending Verification' },
-      { label: 'Time (PKT)', value: timeStr },
-    ],
-    extraBodyHtml: `<p style="margin:14px 0 0 0;font-size:12px;color:#9CA3AF;">${escapeHtml(
-      REFUND_POLICY_TEXT
-    )}</p>`,
-    ctaLabel: 'View Plan Status',
-    ctaUrl: `${appUrl}/dashboard/plans`,
-    appUrl,
+  return email04OrderConfirmation({
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    plan: tier,
+    billingCycle: isAnnual ? 'annual' : 'monthly',
+    planName: params.planName,
+    orderId: params.orderId || params.transactionId,
+    paymentMethod: methodDisplay,
+    originalPkr: params.originalPkr,
+    discountPkr: params.discountPkr,
+    totalPkr: pkr,
+    date: params.submittedAt,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — ${tierShort} request received (${params.planName})`,
-    ``,
-    `Hi ${params.studentName || 'Student'},`,
-    `We received your payment request for ${params.planName} (${params.durationDays} days).`,
-    `Amount: PKR ${pkr.toLocaleString()}`,
-    `Payment method: ${methodDisplay}`,
-    `Transaction ID: ${params.transactionId}`,
-    `Time (PKT): ${timeStr}`,
-    ``,
-    REFUND_POLICY_TEXT,
-    `View status: ${appUrl}/dashboard/plans`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 export function buildProRequestReceivedAdminEmail(params: {
@@ -2158,7 +2018,7 @@ export function buildProRequestReceivedAdminEmail(params: {
   studentName: string;
   studentEmail: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   durationDays: number;
   amountPkr?: number;
   pkrAmount?: number;
@@ -2169,25 +2029,32 @@ export function buildProRequestReceivedAdminEmail(params: {
 }): RenderedEmailTemplate {
   const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
   const timeStr = formatPktDateTime(params.submittedAt);
-  const isPlusTier =
-    params.planTier === 'plus' || String(params.planName || '').toLowerCase().includes('plus');
-  const tierFull = isPlusTier ? 'Boardly Plus' : 'Boardly Pro';
-  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? (isPlusTier ? 399 : 199));
+  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
+  const style = getPlanEmailStyle(tier);
+  const isAnnual =
+    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
+  const pkr = Number(
+    params.pkrAmount ?? params.amountPkr ?? (isAnnual ? style.annualPricePkr : style.monthlyPricePkr)
+  );
   const methodDisplay = formatPaymentMethodLabel(params.paymentMethod);
   const eventLabel = formatEmailEventLabel(
-    isPlusTier ? 'PLUS_REQUEST_RECEIVED' : 'PRO_REQUEST_RECEIVED'
+    tier === 'max'
+      ? 'MAX_REQUEST_RECEIVED'
+      : tier === 'plus'
+        ? 'PLUS_REQUEST_RECEIVED'
+        : 'PRO_REQUEST_RECEIVED'
   );
   const subject = `${eventLabel}: ${params.planName} (PKR ${pkr.toLocaleString()}) by ${params.studentName || 'Student'}`;
   const preheader = `${params.studentName} (${params.studentEmail}) submitted TID ${params.transactionId} via ${methodDisplay}.`;
-  const reviewUrl = `${appUrl}/admin/payments?type=${isPlusTier ? 'plus' : 'pro'}&request_id=${encodeURIComponent(params.requestId)}`;
+  const reviewUrl = `${appUrl}/admin/payments?type=plans&request_id=${encodeURIComponent(params.requestId)}`;
 
   const html = renderBaseHtmlLayout({
     subject,
     preheader,
     badgeText: eventLabel,
-    badgeColor: isPlusTier ? 'gold' : 'red',
+    badgeColor: tier === 'pro' ? 'red' : 'gold',
     heading: `${eventLabel}: ${params.planName}`,
-    introHtml: `<p style="margin:0;">A student submitted a PKR payment transfer for ${tierFull} verification.</p>`,
+    introHtml: `<p style="margin:0;">A student submitted a PKR payment transfer for ${escapeHtml(style.name)} verification.</p>`,
     studentIdentity: {
       name: params.studentName || 'Student',
       email: params.studentEmail,
@@ -2228,8 +2095,9 @@ export function buildProRequestReceivedAdminEmail(params: {
 
 export function buildProActivatedStudentEmail(params: {
   studentName: string;
+  studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   durationDays: number;
   expiryFormatted?: string;
   expiresAtLabel?: string;
@@ -2246,127 +2114,20 @@ export function buildProActivatedStudentEmail(params: {
   activatedAt?: Date | string | number;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const timeStr = formatPktDateTime(params.activatedAt);
+  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
+  const isAnnual =
+    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
   const expiryLabel = params.expiresAtLabel || params.expiryFormatted || 'Active';
-  const isPlusTier =
-    params.planTier === 'plus' || String(params.planName || '').toLowerCase().includes('plus');
-  const tierShort = isPlusTier ? 'Plus' : 'Pro';
-  const tierFull = isPlusTier ? 'Boardly Plus' : 'Boardly Pro';
-  const isKobanPayment =
-    params.paidWith === 'kobans' ||
-    (typeof params.kobansSpent === 'number' && params.kobansSpent > 0);
-  const spent = isKobanPayment ? Math.abs(Math.floor(params.kobansSpent || 0)) : 0;
-  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? (isPlusTier ? 399 : 199));
-  const methodLabel = isKobanPayment
-    ? 'Kobans Wallet'
-    : formatPaymentMethodLabel(params.paymentMethod || 'jazzcash');
-  const amountDisplay = isKobanPayment
-    ? `${spent.toLocaleString()} Kobans (PKR ${Math.round(spent / 10).toLocaleString()})`
-    : `PKR ${pkr.toLocaleString()}`;
 
-  const subject = `${tierShort} activated: ${params.planName} active until ${expiryLabel} — Boardly`;
-  const preheader = isPlusTier
-    ? `Your ${params.planName} is active until ${expiryLabel}. Enjoy 100 AI Mentor credits/day, Deep & Max thinking, and everything in Pro.`
-    : `Your ${params.planName} is active until ${expiryLabel}. Start practicing with unlimited tests and 50 AI Mentor credits/day.`;
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: params.wasExtension ? `${tierShort} Extended` : `${tierShort} Activated`,
-    badgeColor: isPlusTier ? 'gold' : 'green',
-    heading: `${tierFull} active until ${expiryLabel}!`,
-    introHtml: `<p style="margin:0;">Congratulations, <strong>${escapeHtml(
-      params.studentName || 'Student'
-    )}</strong>! Your <strong>${escapeHtml(
-      params.planName
-    )}</strong> is now active${
-      params.wasExtension && params.previousExpiryLabel
-        ? ` (extended from ${escapeHtml(params.previousExpiryLabel)} to ${escapeHtml(expiryLabel)})`
-        : ''
-    }. ${
-      isPlusTier
-        ? 'Enjoy 100 AI Mentor credits per day (2x Pro), Deep &amp; Max AI thinking, your Plus badge, and everything in Boardly Pro.'
-        : 'Enjoy unlimited practice tests, Arena National Mocks, and 50 AI Mentor credits per day with Deep &amp; Max thinking.'
-    }</p>`,
-    ...(isKobanPayment &&
-    typeof params.balanceBefore === 'number' &&
-    typeof params.newBalance === 'number'
-      ? {
-          kobanHighlight: {
-            label: `${tierShort} Pass Purchase`,
-            amountText: `-${spent.toLocaleString()} Kobans`,
-            subtext: `Balance before: ${params.balanceBefore.toLocaleString()} Kobans  •  New Balance: ${params.newBalance.toLocaleString()} Kobans`,
-            isNegative: true,
-          },
-        }
-      : {}),
-    detailsRows: [
-      { label: 'Plan', value: `${params.planName} (${params.durationDays} days)` },
-      { label: `${tierShort} active until`, value: expiryLabel, highlightGold: true },
-      { label: 'Payment method', value: methodLabel },
-      ...(isKobanPayment
-        ? [
-            {
-              label: 'Kobans spent',
-              value: `-${spent.toLocaleString()} Kobans`,
-              highlightRed: true,
-            },
-            ...(typeof params.balanceBefore === 'number'
-              ? [
-                  {
-                    label: 'Balance before',
-                    value: `${params.balanceBefore.toLocaleString()} Kobans`,
-                    mutedSmall: true,
-                  },
-                ]
-              : []),
-            ...(typeof params.newBalance === 'number'
-              ? [
-                  {
-                    label: 'New balance',
-                    value: `${params.newBalance.toLocaleString()} Kobans`,
-                    highlightGold: true,
-                  },
-                ]
-              : []),
-          ]
-        : [{ label: 'Amount paid', value: amountDisplay, highlightGold: true }]),
-      ...(params.transactionId
-        ? [{ label: 'Transaction ID', value: formatShortTxId(params.transactionId), mono: true }]
-        : []),
-      { label: 'Time (PKT)', value: timeStr },
-    ],
-    extraBodyHtml: `<p style="margin:14px 0 0 0;font-size:12px;color:#9CA3AF;">${escapeHtml(
-      REFUND_POLICY_TEXT
-    )}</p>`,
-    ctaLabel: 'Start Practicing Now',
-    ctaUrl: `${appUrl}/dashboard/practice`,
-    secondaryCtaLabel: 'View Plans & Status',
-    secondaryCtaUrl: `${appUrl}/dashboard/plans`,
-    appUrl,
+  return email06PlanActivated({
+    plan: tier,
+    billingCycle: isAnnual ? 'annual' : 'monthly',
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    activatedOn: params.activatedAt,
+    validUntil: expiryLabel,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `${tierFull.toUpperCase()} ACTIVATED — ${params.planName}`,
-    ``,
-    `Hi ${params.studentName || 'Student'},`,
-    `Your ${params.planName} (${params.durationDays} days) is now active until ${expiryLabel}!`,
-    `Payment method: ${methodLabel}`,
-    `Amount: ${amountDisplay}`,
-    ...(isKobanPayment && typeof params.balanceBefore === 'number'
-      ? [`Balance before: ${params.balanceBefore.toLocaleString()} Kobans`]
-      : []),
-    ...(isKobanPayment && typeof params.newBalance === 'number'
-      ? [`New balance: ${params.newBalance.toLocaleString()} Kobans`]
-      : []),
-    `Time (PKT): ${timeStr}`,
-    ``,
-    REFUND_POLICY_TEXT,
-    `Start practicing: ${appUrl}/dashboard/practice`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 export function buildProActivatedAdminEmail(params: {
@@ -2374,7 +2135,7 @@ export function buildProActivatedAdminEmail(params: {
   studentName: string;
   studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   durationDays: number;
   expiryFormatted?: string;
   expiresAtLabel?: string;
@@ -2393,28 +2154,34 @@ export function buildProActivatedAdminEmail(params: {
   const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
   const timeStr = formatPktDateTime(params.activatedAt);
   const expiryLabel = params.expiresAtLabel || params.expiryFormatted || 'Active';
-  const isPlusTier =
-    params.planTier === 'plus' || String(params.planName || '').toLowerCase().includes('plus');
-  const tierShort = isPlusTier ? 'Plus' : 'Pro';
-  const tierFull = isPlusTier ? 'Boardly Plus' : 'Boardly Pro';
+  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
+  const style = getPlanEmailStyle(tier);
+  const isAnnual =
+    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
   const isKobanPayment =
     params.paidWith === 'kobans' ||
     (typeof params.kobansSpent === 'number' && params.kobansSpent > 0);
   const spent = isKobanPayment ? Math.abs(Math.floor(params.kobansSpent || 0)) : 0;
-  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? (isPlusTier ? 399 : 199));
+  const pkr = Number(
+    params.pkrAmount ?? params.amountPkr ?? (isAnnual ? style.annualPricePkr : style.monthlyPricePkr)
+  );
   const eventLabel = formatEmailEventLabel(
-    isPlusTier
+    tier === 'max'
       ? isKobanPayment
-        ? 'PLUS_PASS_PURCHASE'
-        : 'PLUS_PASS_ACTIVATED'
-      : isKobanPayment
-      ? 'PRO_PASS_PURCHASE'
-      : 'PRO_PASS_ACTIVATED'
+        ? 'MAX_PASS_PURCHASE'
+        : 'MAX_PASS_ACTIVATED'
+      : tier === 'plus'
+        ? isKobanPayment
+          ? 'PLUS_PASS_PURCHASE'
+          : 'PLUS_PASS_ACTIVATED'
+        : isKobanPayment
+          ? 'PRO_PASS_PURCHASE'
+          : 'PRO_PASS_ACTIVATED'
   );
   const methodLabel = isKobanPayment
     ? 'Kobans Wallet'
     : formatPaymentMethodLabel(params.paymentMethod || 'jazzcash');
-  const txId = params.transactionId || `${tierShort.toLowerCase()}_${Date.now()}`;
+  const txId = params.transactionId || `${tier}_${Date.now()}`;
 
   const subject = isKobanPayment
     ? `${eventLabel}: ${params.planName} (-${spent.toLocaleString()} Kobans) by ${params.studentName || 'Student'}`
@@ -2426,9 +2193,9 @@ export function buildProActivatedAdminEmail(params: {
     subject,
     preheader,
     badgeText: eventLabel,
-    badgeColor: isPlusTier ? 'gold' : 'green',
+    badgeColor: tier === 'pro' ? 'green' : 'gold',
     heading: `${eventLabel} · ${params.studentName || 'Student'}`,
-    introHtml: `<p style="margin:0;">${tierFull} was activated via <strong>${escapeHtml(
+    introHtml: `<p style="margin:0;">${escapeHtml(style.name)} was activated via <strong>${escapeHtml(
       methodLabel
     )}</strong>${params.adminEmail ? ` (approved by ${escapeHtml(params.adminEmail)})` : ''}.</p>`,
     studentIdentity: {
@@ -2440,7 +2207,7 @@ export function buildProActivatedAdminEmail(params: {
     detailsRows: [
       { label: 'Event type', value: eventLabel },
       { label: 'Plan', value: `${params.planName} (${params.durationDays} days)` },
-      { label: `${tierShort} active until`, value: expiryLabel, highlightGold: true },
+      { label: `${style.shortName} active until`, value: expiryLabel, highlightGold: true },
       { label: 'Payment method', value: methodLabel },
       ...(isKobanPayment
         ? [
@@ -2511,158 +2278,62 @@ export function buildProActivatedAdminEmail(params: {
 
 export function buildProRequestRejectedStudentEmail(params: {
   studentName: string;
+  studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   amountPkr?: number;
   pkrAmount?: number;
   paymentMethod?: string;
+  orderId?: string;
   transactionId?: string;
   reason: string;
   rejectedAt?: Date | string | number;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const timeStr = formatPktDateTime(params.rejectedAt);
-  const isPlusTier =
-    params.planTier === 'plus' || String(params.planName || '').toLowerCase().includes('plus');
-  const tierShort = isPlusTier ? 'Plus' : 'Pro';
-  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? (isPlusTier ? 399 : 199));
-  const subject = `${tierShort} request rejected: ${params.planName} — Boardly`;
-  const preheader = `We could not verify your payment reference for ${params.planName}. See details inside.`;
+  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
+  const style = getPlanEmailStyle(tier);
+  const pkr = Number(params.pkrAmount ?? params.amountPkr ?? style.monthlyPricePkr);
 
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: `${tierShort} Request Rejected`,
-    badgeColor: 'red',
-    heading: `We could not verify your ${params.planName} request`,
-    introHtml: `<p style="margin:0 0 10px 0;">Hi <strong>${escapeHtml(
-      params.studentName || 'Student'
-    )}</strong>, our team reviewed your payment request for <strong>${escapeHtml(
-      params.planName
-    )}</strong> but could not verify the transaction.</p>
-    <p style="margin:0;">Please double-check your ${PAYMENT_METHODS_PAIR_LABEL} Transaction ID (TID) and submit a new request from the Plans page or Boardly Store.</p>`,
-    detailsRows: [
-      { label: 'Plan', value: params.planName },
-      { label: 'Amount', value: `PKR ${pkr.toLocaleString()}` },
-      ...(params.transactionId
-        ? [{ label: 'Transaction ID (TID)', value: params.transactionId, mono: true }]
-        : []),
-      { label: 'Reason', value: params.reason || 'Transaction ID could not be verified.', highlightRed: true },
-      { label: 'Time (PKT)', value: timeStr },
-    ],
-    extraBodyHtml: `<p style="margin:14px 0 0 0;font-size:12px;color:#9CA3AF;">${escapeHtml(
-      REFUND_POLICY_TEXT
-    )}</p>`,
-    ctaLabel: 'Submit Corrected Request',
-    ctaUrl: `${appUrl}/dashboard/plans`,
-    appUrl,
+  return email05PaymentFailed({
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    orderId: params.orderId || params.transactionId || 'ORD-PENDING',
+    amountPkr: pkr,
+    reason: params.reason || 'The payment reference could not be verified.',
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — ${tierShort} request rejected (${params.planName})`,
-    ``,
-    `Hi ${params.studentName || 'Student'},`,
-    `We could not verify your payment request for ${params.planName} (PKR ${pkr.toLocaleString()}).`,
-    `Reason: ${params.reason || 'Transaction ID could not be verified.'}`,
-    `Time (PKT): ${timeStr}`,
-    ``,
-    REFUND_POLICY_TEXT,
-    `Submit a corrected request: ${appUrl}/dashboard/plans`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 export function buildPlanExpiryReminderEmail(params: {
   studentName: string;
-  planTier: 'pro' | 'plus';
+  studentEmail?: string;
+  planTier: PaidPlanTier;
   expiresAtLabel: string;
   daysLeft: number;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const isPlus = params.planTier === 'plus';
-  const tierFull = isPlus ? 'Boardly Plus' : 'Boardly Pro';
-  const subject = `Your ${tierFull} expires in ${params.daysLeft} day${params.daysLeft === 1 ? '' : 's'} — Boardly`;
-  const preheader = `Renew ${tierFull} before ${params.expiresAtLabel} to keep uninterrupted access.`;
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: `${tierFull} Expiring Soon`,
-    badgeColor: 'gold',
-    heading: `Your ${tierFull} expires in ${params.daysLeft} day${params.daysLeft === 1 ? '' : 's'}`,
-    introHtml: `<p style="margin:0;">Hi <strong>${escapeHtml(
-      params.studentName || 'Student'
-    )}</strong>, your <strong>${tierFull}</strong> pass expires on <strong>${escapeHtml(
-      params.expiresAtLabel
-    )}</strong>. ${
-      isPlus
-        ? 'When Plus expires, your account automatically returns to the Free plan (5 AI Mentor credits/day). Renew early to keep 100 AI Mentor credits/day, Deep &amp; Max thinking, and unlimited mocks.'
-        : 'Renew early to keep unlimited practice tests, 50 AI Mentor credits/day, and Deep &amp; Max thinking.'
-    }</p>`,
-    detailsRows: [
-      { label: 'Current plan', value: tierFull, highlightGold: isPlus },
-      { label: 'Expires on', value: params.expiresAtLabel, highlightRed: true },
-      { label: 'Time remaining', value: `${params.daysLeft} day${params.daysLeft === 1 ? '' : 's'}` },
-    ],
-    ctaLabel: `Renew ${tierFull}`,
-    ctaUrl: `${appUrl}/dashboard/plan`,
-    appUrl,
+  return email09PlanExpiring({
+    plan: params.planTier,
+    daysLeft: params.daysLeft,
+    expiresOn: params.expiresAtLabel,
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — Your ${tierFull} expires in ${params.daysLeft} day${params.daysLeft === 1 ? '' : 's'}`,
-    ``,
-    `Hi ${params.studentName || 'Student'},`,
-    `Your ${tierFull} pass expires on ${params.expiresAtLabel}.`,
-    `Renew here: ${appUrl}/dashboard/plan`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }
 
 export function buildPlanExpiredEmail(params: {
   studentName: string;
-  planTier: 'pro' | 'plus';
+  studentEmail?: string;
+  planTier: PaidPlanTier;
   expiredAtLabel: string;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
-  const isPlus = params.planTier === 'plus';
-  const tierFull = isPlus ? 'Boardly Plus' : 'Boardly Pro';
-  const subject = `Your ${tierFull} has ended — Boardly`;
-  const preheader = `Your ${tierFull} pass expired on ${params.expiredAtLabel}. Your account is now on Boardly Free.`;
-
-  const html = renderBaseHtmlLayout({
-    subject,
-    preheader,
-    badgeText: 'Plan Expired',
-    badgeColor: 'neutral',
-    heading: `Your ${tierFull} pass has ended`,
-    introHtml: `<p style="margin:0;">Hi <strong>${escapeHtml(
-      params.studentName || 'Student'
-    )}</strong>, your <strong>${tierFull}</strong> pass ended on <strong>${escapeHtml(
-      params.expiredAtLabel
-    )}</strong> and your account is now on <strong>Boardly Free</strong> (all your progress, streaks, and Kobans are safe). You can renew Boardly Pro or Boardly Plus anytime from Billing.</p>`,
-    detailsRows: [
-      { label: 'Previous plan', value: tierFull },
-      { label: 'Current plan', value: 'Boardly Free' },
-      { label: 'Ended on', value: params.expiredAtLabel },
-    ],
-    ctaLabel: 'Renew Plan',
-    ctaUrl: `${appUrl}/dashboard/plan`,
-    appUrl,
+  return email10PlanEnded({
+    plan: params.planTier,
+    endedOn: params.expiredAtLabel,
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    appUrl: params.appUrl,
   });
-
-  const text = [
-    `BOARDLY — Your ${tierFull} pass has ended`,
-    ``,
-    `Hi ${params.studentName || 'Student'},`,
-    `Your ${tierFull} pass ended on ${params.expiredAtLabel}. Your account is now on Boardly Free.`,
-    `Renew anytime: ${appUrl}/dashboard/plan`,
-  ].join('\n');
-
-  return { subject, preheader, html, text };
 }

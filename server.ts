@@ -54,6 +54,19 @@ import {
   resolveServerRouteMeta,
   injectRouteMetaIntoHtml,
 } from "./src/server/cloudflarePostsAndAuthRouter.js";
+import {
+  email02Welcome,
+  email04OrderConfirmation,
+  email05PaymentFailed,
+  email06PlanActivated,
+  email07Receipt,
+  email12ExaminerApproved,
+  email13ExaminerDeclined,
+  email16ContactInquiryAdmin,
+  email17ContactAutoreply,
+  formatEmailPktDate,
+  sanitizeHeaderText,
+} from "./src/lib/emails.js";
 
 dotenv.config();
 
@@ -8762,22 +8775,72 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
     to,
     subject,
     html,
+    text,
     replyTo,
   }: {
     to: string;
     subject: string;
     html: string;
+    text?: string;
     replyTo?: string;
   }): Promise<{ success: boolean; id?: string; durationMs?: number; error?: string; details?: any }> {
+    const cleanTo = sanitizeHeaderText(to);
+    const cleanSubject = sanitizeHeaderText(subject);
+    const cleanReplyTo = replyTo ? sanitizeHeaderText(replyTo) : undefined;
+    const plainText =
+      text && text.trim().length > 0
+        ? text
+        : html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
     console.log("====================================");
     console.log("[SEND EMAIL INVOKED]");
-    console.log(`Recipient (To): ${to}`);
-    console.log(`Subject: ${subject}`);
-    if (replyTo) console.log(`Reply-To: ${replyTo}`);
+    console.log(`Recipient (To): ${cleanTo}`);
+    console.log(`Subject: ${cleanSubject}`);
+    if (cleanReplyTo) console.log(`Reply-To: ${cleanReplyTo}`);
     console.log(`Timestamp: ${new Date().toISOString()}`);
 
     const config = getGmailAuthConfig();
     const transporter = getMailTransporter();
+    const resendApiKey = String(process.env.RESEND_API_KEY || "").trim();
+
+    if ((!transporter || !config.emailUser) && resendApiKey) {
+      const startTime = Date.now();
+      try {
+        const fromAddress = process.env.CONTACT_FROM || "Boardly <noreply@boardly.cfd>";
+        const resendRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromAddress,
+            to: [cleanTo],
+            subject: cleanSubject,
+            html,
+            text: plainText,
+            ...(cleanReplyTo ? { reply_to: cleanReplyTo } : {}),
+          }),
+        });
+        const resendData = (await resendRes.json().catch(() => ({}))) as Record<string, any>;
+        const durationMs = Date.now() - startTime;
+        if (!resendRes.ok) {
+          return {
+            success: false,
+            durationMs,
+            error: resendData?.message || resendData?.error || `Resend HTTP ${resendRes.status}`,
+            details: resendData,
+          };
+        }
+        return { success: true, id: resendData?.id, durationMs, details: resendData };
+      } catch (err: any) {
+        return {
+          success: false,
+          durationMs: Date.now() - startTime,
+          error: err?.message || "Resend email dispatch failed.",
+        };
+      }
+    }
 
     if (!transporter || !config.emailUser) {
       const errorMsg = `SMTP credentials are missing or unconfigured. EMAIL_USER: ${config.emailUser ? "Set" : "Missing"}, EMAIL_APP_PASSWORD: ${config.emailPass ? "Set" : "Missing"}`;
@@ -8793,22 +8856,23 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
     console.log(`Authenticated Account: ${config.emailUser}`);
 
     const startTime = Date.now();
-    console.log(`⏱️ [SMTP Timings Start] Dispatching email via Nodemailer to ${to} at ${new Date(startTime).toISOString()}`);
+    console.log(`⏱️ [SMTP Timings Start] Dispatching email via Nodemailer to ${cleanTo} at ${new Date(startTime).toISOString()}`);
 
     try {
       const info = await transporter.sendMail({
         from: fromAddress,
-        to,
-        subject,
+        to: cleanTo,
+        subject: cleanSubject,
         html,
-        ...(replyTo ? { replyTo } : {}),
+        text: plainText,
+        ...(cleanReplyTo ? { replyTo: cleanReplyTo } : {}),
       });
 
       const endTime = Date.now();
       const durationMs = endTime - startTime;
 
       console.log("✅ [SMTP Email Sent Successfully]");
-      console.log(`⏱️ [SMTP Timings End] Completed email dispatch to ${to} in ${durationMs}ms (${(durationMs / 1000).toFixed(2)}s)`);
+      console.log(`⏱️ [SMTP Timings End] Completed email dispatch to ${cleanTo} in ${durationMs}ms (${(durationMs / 1000).toFixed(2)}s)`);
       console.log(`Message ID: ${info.messageId}`);
       console.log(`Accepted: ${JSON.stringify(info.accepted)}`);
       console.log(`Rejected: ${JSON.stringify(info.rejected)}`);
@@ -8831,7 +8895,6 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         console.error(`Stack Trace:\n${err.stack}`);
       }
 
-      // Specific error diagnostics for Google OAuth & App Password failure modes
       let userFriendlyError = err?.message || "Email dispatch failed.";
 
       if (err?.message?.includes("invalid_grant") || err?.message?.includes("Invalid Credentials") || err?.code === "EAUTH") {
@@ -8870,15 +8933,19 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
     to,
     subject,
     html,
+    text,
+    replyTo,
   }: {
     to: string;
     subject: string;
     html: string;
+    text?: string;
+    replyTo?: string;
   }) {
     setImmediate(async () => {
       try {
         console.log(`[sendEmailAsync Background Triggered] Dispatching email to ${to}...`);
-        await sendEmail({ to, subject, html });
+        await sendEmail({ to, subject, html, text, replyTo });
       } catch (err: any) {
         console.error("[sendEmailAsync Background Error]:", err?.message || err);
       }
@@ -9360,17 +9427,16 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
 
       welcomeEmailTargetMap.set(targetEmail, now);
 
-      const html = generateWelcomeEmail({
-        name: String(name || "Student").replace(/[<>]/g, "").trim(),
-        email: targetEmail,
-        selectedTrack: String(selectedTrack || "Exam Prep").replace(/[<>]/g, "").trim(),
-        dreamUniversity: String(dreamUniversity || "").replace(/[<>]/g, "").trim(),
+      const welcome = email02Welcome({
+        studentName: String(name || "Student").trim(),
+        studentEmail: targetEmail,
       });
 
       const sendRes = await sendEmail({
         to: targetEmail,
-        subject: `Welcome to Boardly! Your Registration for ${selectedTrack || 'Exam Prep'} is Confirmed`,
-        html,
+        subject: welcome.subject,
+        html: welcome.html,
+        text: welcome.text,
       });
 
       return res.status(200).json({ success: sendRes.success, error: sendRes.error });
@@ -9441,76 +9507,39 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         console.warn("[Contact File Log notice]:", fErr);
       }
 
-      const html = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; margin: 0; padding: 24px; color: #0f172a; }
-            .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 14px rgba(0,0,0,0.06); }
-            .header { background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%); color: #ffffff; padding: 28px 24px; text-align: center; }
-            .header h1 { margin: 0; font-size: 20px; font-weight: 800; }
-            .header p { margin: 6px 0 0; opacity: 0.9; font-size: 13px; }
-            .body { padding: 24px; }
-            .field { margin-bottom: 14px; }
-            .label { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b; letter-spacing: 0.5px; }
-            .value { font-size: 14px; font-weight: 600; color: #0f172a; margin-top: 2px; }
-            .msg-box { background: #f1f5f9; border-radius: 12px; padding: 16px; margin-top: 16px; border: 1px solid #e2e8f0; font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
-            .footer { padding: 16px 24px; background: #f8fafc; font-size: 12px; color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-              <tr>
-                <td bgcolor="#0B0B0F" style="background-color:#0B0B0F;color:#E11D2A;padding:20px 24px;border-bottom:1px solid #262633;">
-                  <a href="https://boardly.cfd" target="_blank" style="text-decoration:none;color:#E11D2A;font-weight:900;font-size:20px;display:inline-block;">
-                    <img src="https://boardly.cfd/email/boardly-logo.png" width="160" height="auto" alt="Boardly" style="display:block;border:0;outline:none;text-decoration:none;width:160px;height:auto;" />
-                  </a>
-                  <p style="margin:6px 0 0;color:#9A9AA6;font-size:13px;font-weight:600;">New Student Inquiry · Submitted via boardly.cfd Contact Form</p>
-                </td>
-              </tr>
-            </table>
-            <div class="body">
-              <div class="field">
-                <div class="label">Student Name</div>
-                <div class="value">${studentName}</div>
-              </div>
-              <div class="field">
-                <div class="label">Student Email</div>
-                <div class="value"><a href="mailto:${studentEmail}">${studentEmail}</a></div>
-              </div>
-              ${studentPhone ? `
-              <div class="field">
-                <div class="label">Phone / WhatsApp</div>
-                <div class="value">${studentPhone}</div>
-              </div>` : ''}
-              <div class="field">
-                <div class="label">Inquiry Category</div>
-                <div class="value">${inquiryCategory}</div>
-              </div>
-              <div class="field">
-                <div class="label">Student Question / Message</div>
-                <div class="msg-box">${studentMessage.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
-              </div>
-            </div>
-            <div class="footer">
-              <strong>Internal admin notification</strong> · Sent to support@boardly.cfd
-            </div>
-          </div>
-        </body>
-        </html>
-      `;
+      const pageUrl = String(req.headers.referer || req.body?.pageUrl || "https://boardly.cfd/contact").trim();
+      const adminInquiryEmail = email16ContactInquiryAdmin({
+        name: studentName,
+        email: studentEmail,
+        phone: studentPhone,
+        pageUrl,
+        message: inquiryCategory ? `[${inquiryCategory}]\n${studentMessage}` : studentMessage,
+        submittedAt: inquiryRecord.createdAt,
+      });
 
-      // Dispatch directly to support@boardly.cfd via Nodemailer
+      const studentAutoreply = email17ContactAutoreply({
+        name: studentName,
+        email: studentEmail,
+        message: studentMessage,
+      });
+
+      // 1) Admin inquiry notice with Reply-To set to student email
       await sendEmail({
         to: "support@boardly.cfd",
         replyTo: studentEmail,
-        subject: `[Boardly Inquiry] [${inquiryCategory}] New message from ${studentName}`,
-        html,
+        subject: adminInquiryEmail.subject,
+        html: adminInquiryEmail.html,
+        text: adminInquiryEmail.text,
       }).catch((mailErr) => {
-        console.warn("[Contact Mail Dispatch notice]:", mailErr?.message || mailErr);
+        console.warn("[Contact Admin Mail Dispatch notice]:", mailErr?.message || mailErr);
+      });
+
+      // 2) Student confirmation autoreply echoing their message
+      sendEmailAsync({
+        to: studentEmail,
+        subject: studentAutoreply.subject,
+        html: studentAutoreply.html,
+        text: studentAutoreply.text,
       });
 
       return res.status(200).json({
@@ -9550,93 +9579,72 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       if (type === 'approve') {
         const applicantEmail = String(body.to || body.email || '').trim().toLowerCase();
         const applicantName = String(body.name || body.fullName || 'Student').trim();
-        const referralCode = String(body.referralCode || '').trim();
-        const institution = String(body.institution || '').trim();
 
-        if (resendApiKey && applicantEmail) {
-          const referralLink = `https://boardly.cfd/signup?ref=${encodeURIComponent(referralCode)}`;
-          const emailHtml = `
-            <!DOCTYPE html>
-            <html>
-            <head><meta charset="utf-8"></head>
-            <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-              <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
-                <div style="background: linear-gradient(135deg, #0A1330 0%, #16a34a 100%); padding: 26px 32px; color: #ffffff;">
-                  <h2 style="margin: 0; font-size: 22px;">Welcome to Boardly Crew! 🎉</h2>
-                  <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.95;">Official Campus Ambassador for ${institution || 'your institution'}</p>
-                </div>
-                <div style="padding: 28px 32px; font-size: 14px; line-height: 1.6;">
-                  <p>Hi <strong>${applicantName}</strong>,</p>
-                  <p>Congratulations! Your Boardly Crew application has been approved. You now have 30 days of free Premium access and your unique referral code:</p>
-                  <div style="margin: 20px 0; padding: 16px; background: #f8fafc; border-radius: 12px; border: 1px dashed #cbd5e1; text-align: center;">
-                    <div style="font-size: 20px; font-weight: 800; color: #4338ca; letter-spacing: 0.05em;">${referralCode}</div>
-                    <p style="font-size: 12px; color: #64748b; margin: 8px 0 0;"><a href="${referralLink}">${referralLink}</a></p>
-                  </div>
-                </div>
-              </div>
-            </body>
-            </html>
-          `;
-          await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${resendApiKey}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: fromAddress,
-              to: [applicantEmail],
-              subject: `[Boardly Crew] Welcome to Boardly Crew! Application Approved`,
-              html: emailHtml,
-              text: `Welcome to Boardly Crew! Your application is approved. Referral Code: ${referralCode}`,
-            }),
-          }).catch((e) => console.warn('[server crew/notify approve error]:', e));
+        if (applicantEmail) {
+          const built = email12ExaminerApproved({
+            studentName: applicantName,
+            studentEmail: applicantEmail,
+          });
+          if (resendApiKey) {
+            await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${resendApiKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                from: fromAddress,
+                to: [sanitizeHeaderText(applicantEmail)],
+                subject: built.subject,
+                html: built.html,
+                text: built.text,
+              }),
+            }).catch((e) => console.warn('[server examiner/notify approve error]:', e));
+          } else {
+            sendEmailAsync({
+              to: applicantEmail,
+              subject: built.subject,
+              html: built.html,
+              text: built.text,
+            });
+          }
         }
       }
 
-      if (type === 'revoke') {
+      if (type === 'revoke' || type === 'decline' || type === 'reject') {
         const applicantEmail = String(body.to || body.email || '').trim().toLowerCase();
-        const applicantName = String(body.name || body.fullName || 'Ambassador').trim();
-        const reason = String(body.reason || 'Administrative action').trim();
+        const applicantName = String(body.name || body.fullName || 'Student').trim();
+        const reason = String(body.reason || body.note || '').trim();
 
-        if (resendApiKey && applicantEmail) {
-          const emailHtml = `
-            <!DOCTYPE html>
-            <html>
-            <head><meta charset="utf-8"></head>
-            <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #f8fafc; padding: 24px; color: #1e293b;">
-              <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden;">
-                <div style="background: linear-gradient(135deg, #0A1330 0%, #dc2626 100%); padding: 26px 32px; color: #ffffff;">
-                  <h2 style="margin: 0; font-size: 22px;">Boardly Crew Access Revoked</h2>
-                  <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.95;">Important update regarding your campus ambassador status</p>
-                </div>
-                <div style="padding: 28px 32px; font-size: 14px; line-height: 1.6;">
-                  <p>Hi <strong>${applicantName}</strong>,</p>
-                  <p>Your Boardly Crew ambassador access has been revoked.</p>
-                  <div style="margin: 20px 0; padding: 16px; background: #fef2f2; border-radius: 12px; border: 1px solid #fecaca; color: #991b1b;">
-                    <p style="margin: 0; font-weight: 700;">Reason:</p>
-                    <p style="margin: 6px 0 0; font-size: 13px;">${reason}</p>
-                  </div>
-                  <p>Your account has been returned to standard student access. If you believe this was an error, please reach out to admin.</p>
-                </div>
-              </div>
-            </body>
-            </html>
-          `;
-          await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${resendApiKey}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: 'Boardly <noreply@boardly.cfd>',
-              to: [applicantEmail],
-              subject: `[Boardly Crew] Ambassador Access Revoked`,
-              html: emailHtml,
-              text: `Your Boardly Crew access has been revoked. Reason: ${reason}`,
-            }),
-          }).catch((e) => console.warn('[server crew/notify revoke error]:', e));
+        if (applicantEmail) {
+          const built = email13ExaminerDeclined({
+            studentName: applicantName,
+            studentEmail: applicantEmail,
+            note: reason,
+          });
+          if (resendApiKey) {
+            await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${resendApiKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                from: fromAddress,
+                to: [sanitizeHeaderText(applicantEmail)],
+                subject: built.subject,
+                html: built.html,
+                text: built.text,
+              }),
+            }).catch((e) => console.warn('[server examiner/notify decline error]:', e));
+          } else {
+            sendEmailAsync({
+              to: applicantEmail,
+              subject: built.subject,
+              html: built.html,
+              text: built.text,
+            });
+          }
         }
       }
 
@@ -10557,42 +10565,57 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       }
 
       // 1) Send Student Confirmation Email (Async non-blocking)
-      const studentEmailHtml = generateSubmissionConfirmationEmail({
-        name: newRecord.student_name,
-        email: newRecord.student_email,
-        method: responseData.payment_method,
-        amount: responseData.amount,
-        date: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
-        track: responseData.course_tier || resolvedTier,
-        transactionRef: responseData.transaction_reference || resolvedTrx,
+      const tierStr = String(responseData.course_tier || resolvedTier || 'pro').toLowerCase();
+      const inferredPlan: 'pro' | 'plus' | 'max' = tierStr.includes('max')
+        ? 'max'
+        : tierStr.includes('plus')
+          ? 'plus'
+          : 'pro';
+      const inferredCycle: 'monthly' | 'annual' = tierStr.includes('annual') || tierStr.includes('year')
+        ? 'annual'
+        : 'monthly';
+      const studentOrderEmail = email04OrderConfirmation({
+        studentName: newRecord.student_name,
+        studentEmail: newRecord.student_email,
+        plan: inferredPlan,
+        billingCycle: inferredCycle,
+        orderId: String(responseData.transaction_reference || resolvedTrx || newRecord.id || 'ORDER'),
+        paymentMethod: String(responseData.payment_method || 'Bank Transfer'),
+        totalPkr: Number(responseData.amount || 0),
+        date: new Date(),
       });
 
       sendEmailAsync({
         to: newRecord.student_email,
-        subject: "✅ We've received your payment proof — Boardly",
-        html: studentEmailHtml,
+        subject: studentOrderEmail.subject,
+        html: studentOrderEmail.html,
+        text: studentOrderEmail.text,
       });
 
       // 2) Send Admin Notification Email (Async non-blocking)
-      const hostHeader = req.get('host') || 'localhost:3000';
-      const protocol = req.protocol || 'http';
-      const adminUrl = `${protocol}://${hostHeader}/#admin-payment-requests`;
+      const hostHeader = req.get('host') || 'boardly.cfd';
+      const protocol = req.protocol || 'https';
+      const adminUrl = `${protocol}://${hostHeader}/admin`;
 
-      const adminEmailHtml = generateAdminPaymentNotificationEmail({
-        name: newRecord.student_name,
+      const adminOrderNotice = email16ContactInquiryAdmin({
+        name: newRecord.student_name || 'Student',
         email: newRecord.student_email,
-        method: responseData.payment_method,
-        amount: responseData.amount,
-        date: new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }),
-        transactionRef: responseData.transaction_reference || resolvedTrx,
-        track: responseData.course_tier || resolvedTier,
-        adminUrl,
+        pageUrl: adminUrl,
+        message: [
+          `New payment proof submitted for ${responseData.course_tier || resolvedTier || inferredPlan}`,
+          `Amount: PKR ${Number(responseData.amount || 0).toLocaleString()}`,
+          `Payment Method: ${responseData.payment_method || 'Manual'}`,
+          `Transaction Ref: ${responseData.transaction_reference || resolvedTrx || 'N/A'}`,
+        ].join('\n'),
+        submittedAt: new Date(),
       });
 
       sendEmailAsync({
-        to: "shsvirtualadmin@gmail.com",
-        subject: `🔔 New Payment Proof Submitted — ${newRecord.student_name}`,
-        html: adminEmailHtml,
+        to: "support@boardly.cfd",
+        replyTo: newRecord.student_email,
+        subject: `[Boardly] Payment proof from ${newRecord.student_name || 'Student'}`,
+        html: adminOrderNotice.html,
+        text: adminOrderNotice.text,
       });
 
       return res.status(200).json({
@@ -10809,18 +10832,53 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
           }
         }
 
-        // Send Approval Email
-        const appEmail = generatePaymentApprovedEmail({
-          name: requestRow.student_name || 'Student',
-          method: requestRow.payment_method,
-          amount: requestRow.amount,
+        // Send Plan Activated + Receipt Emails (using unified Boardly templates)
+        const pkgLower = String(packageName || '').toLowerCase();
+        const approvedTier: 'pro' | 'plus' | 'max' = pkgLower.includes('max')
+          ? 'max'
+          : pkgLower.includes('plus')
+            ? 'plus'
+            : 'pro';
+        const approvedCycle: 'monthly' | 'annual' = pkgLower.includes('annual') || pkgLower.includes('year')
+          ? 'annual'
+          : 'monthly';
+        const validUntilLabel = formatEmailPktDate(new Date(Date.now() + durationMs));
+        const activatedEmail = email06PlanActivated({
+          plan: approvedTier,
+          billingCycle: approvedCycle,
+          studentName: requestRow.student_name || 'Student',
+          studentEmail,
+          activatedOn: new Date(),
+          validUntil: validUntilLabel,
         });
 
         sendEmail({
           to: studentEmail,
-          subject: "Payment Approved! Premium Access Active - Boardly",
-          html: appEmail,
+          subject: activatedEmail.subject,
+          html: activatedEmail.html,
+          text: activatedEmail.text,
         }).catch(e => console.error("Error sending approval email:", e));
+
+        const paidAmount = Math.max(0, Math.round(Number(requestRow.amount || 0)));
+        if (paidAmount > 0) {
+          const receiptNo = `RC-${String(requestRow.id || Date.now()).slice(-6).toUpperCase()}`;
+          const receiptEmail = email07Receipt({
+            studentEmail,
+            plan: approvedTier,
+            billingCycle: approvedCycle,
+            receiptNo,
+            paymentMethod: String(requestRow.payment_method || 'Manual Transfer'),
+            totalPaidPkr: paidAmount,
+            paidOn: new Date(),
+            validUntil: validUntilLabel,
+          });
+          sendEmailAsync({
+            to: studentEmail,
+            subject: receiptEmail.subject,
+            html: receiptEmail.html,
+            text: receiptEmail.text,
+          });
+        }
       } else {
         const studentId = requestRow.student_id;
         const studentEmail = requestRow.student_email;
@@ -10840,18 +10898,20 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
           }
         }
 
-        // Send Rejection Email
-        const rejEmail = generatePaymentRejectedEmail({
-          name: requestRow.student_name || 'Student',
-          method: requestRow.payment_method,
-          amount: requestRow.amount,
-          adminNote,
+        // Send Payment Verification Failed Email
+        const rejEmail = email05PaymentFailed({
+          studentName: requestRow.student_name || 'Student',
+          studentEmail: requestRow.student_email,
+          orderId: String(requestRow.transaction_reference || requestRow.id || 'ORDER'),
+          amountPkr: Math.max(0, Math.round(Number(requestRow.amount || 0))),
+          reason: adminNote || 'The payment reference could not be verified.',
         });
 
         sendEmail({
           to: requestRow.student_email,
-          subject: "Update Regarding Your Payment Request - Boardly",
-          html: rejEmail,
+          subject: rejEmail.subject,
+          html: rejEmail.html,
+          text: rejEmail.text,
         }).catch(e => console.error("Error sending rejection email:", e));
       }
 
@@ -13431,11 +13491,28 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       applications.unshift(newApp);
       fs.writeFileSync(captainsPath, JSON.stringify(applications, null, 2), 'utf8');
 
-      // Also forward notification to support@boardly.cfd
+      // Forward Examiner application notification to support@boardly.cfd
+      const examinerAdminNotice = email16ContactInquiryAdmin({
+        name: newApp.studentName,
+        email: newApp.email,
+        phone: newApp.phone,
+        pageUrl: "https://boardly.cfd/dashboard",
+        message: [
+          `New Examiner Application`,
+          `Institution: ${newApp.institution}`,
+          `Grade: ${newApp.grade}`,
+          `City: ${newApp.city || 'Not specified'}`,
+          '',
+          newApp.statement || 'No statement provided.',
+        ].join('\n'),
+        submittedAt: newApp.appliedAt,
+      });
       sendEmail({
         to: "support@boardly.cfd",
-        subject: `[Campus Captains] New application from ${newApp.studentName} (${newApp.city})`,
-        html: `<p>New Campus Captain applicant: <strong>${newApp.studentName}</strong> (${newApp.email}) from ${newApp.institution}, ${newApp.city}.</p><p>${newApp.statement}</p>`,
+        replyTo: newApp.email,
+        subject: `[Boardly Examiner] New application from ${newApp.studentName}`,
+        html: examinerAdminNotice.html,
+        text: examinerAdminNotice.text,
       }).catch(console.warn);
 
       return res.status(201).json({ success: true, message: "Application submitted successfully! Our coordinators will review your application.", applicationId: newApp.id });

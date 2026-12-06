@@ -20,6 +20,8 @@ import type { AttemptQuestion } from '@/types';
 export interface EmailNotificationPreferences {
   testStarted: boolean;
   smallKobanReceipts: boolean;
+  newTestPublished?: boolean;
+  announcements?: boolean;
 }
 
 export interface AdminEmailLogItem {
@@ -420,6 +422,8 @@ export function notifyProRequestReceived(params: {
   planName: string;
   planTier?: 'pro' | 'plus' | 'max';
   durationDays: number;
+  originalPkr?: number;
+  discountPkr?: number;
   pkrAmount: number;
   paymentMethod: string;
   transactionId: string;
@@ -428,7 +432,7 @@ export function notifyProRequestReceived(params: {
 }
 
 /**
- * 7B. Boardly Pro / Plus activated or extended (via Kobans instant checkout OR Admin PKR approval)
+ * 7B. Boardly Pro / Plus / Max activated or extended (via Kobans, Admin PKR approval, or Admin grant)
  */
 export function notifyProActivated(params: {
   recordId: string;
@@ -437,11 +441,12 @@ export function notifyProActivated(params: {
   studentEmail?: string;
   planName: string;
   planTier?: 'pro' | 'plus' | 'max';
+  billingCycle?: 'monthly' | 'annual' | 'custom';
   durationDays: number;
   expiresAtLabel: string;
   wasExtension?: boolean;
   previousExpiryLabel?: string | null;
-  paidWith: 'kobans' | 'pkr';
+  paidWith: 'kobans' | 'pkr' | 'admin';
   kobansSpent?: number;
   balanceBefore?: number;
   newBalance?: number;
@@ -453,7 +458,43 @@ export function notifyProActivated(params: {
 }
 
 /**
- * 7C. Boardly Pro / Plus PKR payment request rejected by admin
+ * 7B-2. Paid activation receipt (sent ONLY after a paid activation — never for 100% free coupon passes)
+ */
+export function notifyPlanReceipt(params: {
+  receiptNo: string;
+  studentUid: string;
+  studentEmail?: string;
+  planTier: 'pro' | 'plus' | 'max';
+  billingCycle?: 'monthly' | 'annual';
+  planName?: string;
+  paymentMethod: string;
+  originalPkr?: number;
+  discountPkr?: number;
+  totalPaidPkr: number;
+  validUntil: string;
+}): void {
+  if (params.totalPaidPkr <= 0) return;
+  triggerTransactionalEmail('plan_receipt', params.receiptNo, params);
+}
+
+/**
+ * 7B-3. Free 100%-off coupon pass activation (Pro / Plus / Max)
+ */
+export function notifyCouponPassActivated(params: {
+  activationId: string;
+  studentUid: string;
+  studentName?: string;
+  studentEmail?: string;
+  planTier: 'pro' | 'plus' | 'max';
+  billingCycle?: 'monthly' | 'annual';
+  couponCode: string;
+  validUntil: string;
+}): void {
+  triggerTransactionalEmail('coupon_pass_activated', params.activationId, params);
+}
+
+/**
+ * 7C. Boardly Pro / Plus / Max PKR payment request rejected by admin
  */
 export function notifyProRequestRejected(params: {
   requestId: string;
@@ -461,7 +502,7 @@ export function notifyProRequestRejected(params: {
   studentName?: string;
   studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: 'pro' | 'plus' | 'max';
   pkrAmount: number;
   reason: string;
   transactionId?: string;
@@ -471,14 +512,14 @@ export function notifyProRequestRejected(params: {
 }
 
 /**
- * 7D. Boardly Pro / Plus expiry reminder (3 days before expiry)
+ * 7D. Boardly Pro / Plus / Max expiry reminder (3 days before expiry)
  */
 export function notifyPlanExpiryReminder(params: {
   recordId: string;
   studentUid: string;
   studentName?: string;
   studentEmail?: string;
-  planTier: 'pro' | 'plus';
+  planTier: 'pro' | 'plus' | 'max';
   expiresAtLabel: string;
   daysLeft: number;
 }): void {
@@ -486,17 +527,112 @@ export function notifyPlanExpiryReminder(params: {
 }
 
 /**
- * 7E. Boardly Pro / Plus expired notification
+ * 7E. Boardly Pro / Plus / Max expired notification
  */
 export function notifyPlanExpired(params: {
   recordId: string;
   studentUid: string;
   studentName?: string;
   studentEmail?: string;
-  planTier: 'pro' | 'plus';
+  planTier: 'pro' | 'plus' | 'max';
   expiredAtLabel: string;
 }): void {
   triggerTransactionalEmail('plan_expired', params.recordId, params);
+}
+
+/**
+ * 8A. Welcome email after email verification (marketing style, idempotent per uid)
+ */
+export function notifyWelcomeEmail(params: {
+  studentUid: string;
+  studentName?: string;
+  studentEmail?: string;
+}): void {
+  const lsKey = `boardly_welcome_emailed_${params.studentUid}`;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage?.getItem(lsKey)) {
+      return;
+    }
+    window.localStorage?.setItem(lsKey, String(Date.now()));
+  } catch {
+    // Ignore storage quota errors
+  }
+  triggerTransactionalEmail('welcome_onboarding', `welcome_${params.studentUid}`, params);
+}
+
+/**
+ * 8B. Security alert after password change
+ */
+export function notifyPasswordChanged(params: {
+  studentUid: string;
+  studentEmail?: string;
+  device?: string;
+  location?: string;
+}): void {
+  const deviceLabel =
+    params.device ||
+    (typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 80) : 'Web browser');
+  triggerTransactionalEmail('password_changed', `pw_${params.studentUid}_${Date.now()}`, {
+    ...params,
+    device: deviceLabel,
+    location: params.location || 'Pakistan',
+  });
+}
+
+/**
+ * 8C. AI credits exhausted — sent at most once per monthly reset per user
+ */
+export function notifyAiLimitReached(params: {
+  studentUid: string;
+  studentEmail?: string;
+  plan: 'free' | 'pro' | 'plus' | 'max';
+  creditsUsed: number;
+  creditsLimit: number;
+  monthKey: string;
+  resetDateLabel: string;
+}): void {
+  const lsKey = `boardly_ai_limit_emailed_${params.studentUid}_${params.monthKey}`;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage?.getItem(lsKey)) {
+      return;
+    }
+    window.localStorage?.setItem(lsKey, String(Date.now()));
+  } catch {
+    // Ignore storage quota errors
+  }
+  triggerTransactionalEmail('ai_limit_reached', `ai_limit_${params.studentUid}_${params.monthKey}`, params);
+}
+
+/**
+ * 8D. Examiner application approved or declined
+ */
+export function notifyExaminerDecision(params: {
+  applicationId: string;
+  studentUid: string;
+  studentName?: string;
+  studentEmail?: string;
+  decision: 'approved' | 'declined';
+  note?: string;
+}): void {
+  triggerTransactionalEmail(
+    params.decision === 'approved' ? 'examiner_approved' : 'examiner_declined',
+    `${params.decision}_${params.applicationId}`,
+    params
+  );
+}
+
+/**
+ * 8E. Admin announcement broadcast email (marketing style)
+ */
+export function notifyAnnouncementBroadcast(params: {
+  announcementId: string;
+  title: string;
+  message: string;
+  targetAudience?: 'all' | 'free' | 'pro' | 'plus' | 'max';
+  ctaLabel?: string;
+  ctaUrl?: string;
+}): void {
+  triggerTransactionalEmail('announcement_broadcast', params.announcementId, params);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
