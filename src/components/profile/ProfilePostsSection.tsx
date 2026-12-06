@@ -25,6 +25,9 @@ import { detectPostSubject } from '@/utils/subjectDetector';
 import { formatPostLimitReachedMessage } from '@/config/postLimits';
 import type { PlanTier } from '@/lib/planTier';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { CommonsMarkdown } from '@/components/commons/v2/CommonsMarkdown';
+import { CommonsMathText } from '@/components/commons/v2/CommonsMathText';
+import { decodeHtmlEntities } from '@/utils/decodeHtmlEntities';
 
 export interface CommonsCommentItem {
   id: string;
@@ -816,8 +819,8 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
     try {
       if (navigator.share) {
         await navigator.share({
-          title: post.title || `${authorDisplayName} on Boardly`,
-          text: post.description.slice(0, 120),
+          title: decodeHtmlEntities(post.title || '') || `${authorDisplayName} on Boardly`,
+          text: decodeHtmlEntities(post.description || '').slice(0, 120),
           url,
         });
         return;
@@ -1018,14 +1021,17 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                   /\.(png|jpe?g|gif|webp|avif)$/i.test(f.name || f.url || ''))
             );
 
-            const trimmedTitle = (post.title || '').trim();
-            const trimmedDesc = (post.description || '').trim();
+            const trimmedTitle = decodeHtmlEntities((post.title || '').trim());
+            const trimmedDesc = decodeHtmlEntities((post.description || '').trim());
+            const titleWithoutEllipsis = trimmedTitle.replace(/(?:\.\.\.|…)+$/, '').trim();
             const showDistinctTitle =
               Boolean(trimmedTitle) &&
               Boolean(trimmedDesc) &&
               trimmedTitle !== trimmedDesc &&
-              !trimmedDesc.startsWith(trimmedTitle);
-            const bodyText = trimmedDesc || trimmedTitle;
+              !trimmedDesc.startsWith(trimmedTitle) &&
+              !(titleWithoutEllipsis.length >= 12 && trimmedDesc.startsWith(titleWithoutEllipsis));
+            const displayTitle = trimmedTitle.replace(/^#{1,6}\s+/, '').trim();
+            const bodyText = trimmedDesc || displayTitle;
             const isLong = shouldCollapsePost(bodyText);
             const isExpanded = Boolean(expandedPostIds[post.id]);
             const isAnonOwnPost = Boolean(post.isAnonymous && isOwnProfile);
@@ -1121,17 +1127,17 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
 
                 {/* Post Body */}
                 <div className="mt-3 text-start">
-                  {showDistinctTitle && (
+                  {showDistinctTitle && displayTitle && (
                     <h4 className="text-[16px] font-semibold text-[var(--text)] leading-snug mb-1.5">
-                      {trimmedTitle}
+                      <CommonsMathText text={displayTitle} />
                     </h4>
                   )}
                   <div
-                    className={`text-[15px] leading-[1.55] whitespace-pre-wrap break-words text-[var(--text)] ${
+                    className={`text-[15px] leading-[1.55] break-words text-[var(--text)] ${
                       isLong && !isExpanded ? 'line-clamp-6' : ''
                     }`}
                   >
-                    {bodyText}
+                    <CommonsMarkdown text={bodyText} />
                   </div>
                   {isLong && (
                     <button
@@ -1312,8 +1318,8 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                                   )}
                                 </div>
                               </div>
-                              <p className="mt-1 leading-relaxed text-[var(--text)] break-words text-start">
-                                {c.text}
+                              <p className="mt-1 leading-relaxed text-[var(--text)] break-words text-start whitespace-pre-wrap">
+                                <CommonsMathText text={decodeHtmlEntities(c.text)} />
                               </p>
                             </div>
                           );
