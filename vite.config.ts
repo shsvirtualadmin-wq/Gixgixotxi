@@ -5,17 +5,53 @@ import fs from 'fs';
 import zlib from 'zlib';
 import { defineConfig } from 'vite';
 
+const BUILD_TIME = new Date().toISOString();
+const BUILD_ID = 'boardly-' + Date.now().toString(36);
+
 function aiTutorPlugin() {
   return {
     name: 'ai-tutor-api',
+    generateBundle(this: any) {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: JSON.stringify(
+          {
+            buildId: BUILD_ID,
+            buildTime: BUILD_TIME,
+          },
+          null,
+          2
+        ),
+      });
+    },
     configureServer(server: any) {
+      // ─── BUILD VERSION MANIFEST (/version.json) ───────────────────────────
+      server.middlewares.use((req: any, res: any, next: () => void) => {
+        const cleanPath = String(req.url || '').split('?')[0];
+        if (cleanPath === '/version.json') {
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
+            Pragma: 'no-cache',
+            Expires: '0',
+          });
+          res.end(JSON.stringify({ buildId: BUILD_ID, buildTime: BUILD_TIME, mode: 'dev' }));
+          return;
+        }
+        next();
+      });
+
       // ─── HTTP GZIP COMPRESSION FOR TEXT / JS / CSS / JSON / SVG ───────────
       server.middlewares.use((req: any, res: any, next: () => void) => {
         const acceptEncoding = String(req.headers?.['accept-encoding'] || '');
         const rawUrl = String(req.url || '').split('?')[0].toLowerCase();
-        if (rawUrl.startsWith('/src/')) {
+        const isStaticMedia = /\.(png|jpe?g|webp|gif|mp4|webm|pdf|woff2?|ttf|eot|ico)$/i.test(rawUrl);
+        if (!isStaticMedia && !rawUrl.startsWith('/assets/')) {
           try {
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
           } catch {}
         }
         if (
@@ -2026,8 +2062,8 @@ export default defineConfig({
     'import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID': JSON.stringify(
       process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ?? 'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712'
     ),
-    '__BUILD_TIME__': JSON.stringify(new Date().toUTCString()),
-    '__BUILD_ID__': JSON.stringify('boardly-' + Date.now().toString(36)),
+    '__BUILD_TIME__': JSON.stringify(BUILD_TIME),
+    '__BUILD_ID__': JSON.stringify(BUILD_ID),
   },
   esbuild: {
     drop: ['debugger'],

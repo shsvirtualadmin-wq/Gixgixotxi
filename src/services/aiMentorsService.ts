@@ -219,13 +219,13 @@ export function buildFallbackCreditsStatus(opts: {
   const isPlus = resolvedPlan === 'plus' || resolvedPlan === 'max' || opts.isSuperAdmin;
   const isMax = resolvedPlan === 'max' || opts.isSuperAdmin;
   const localUsed = getLocalMonthlyAiCreditsUsed(opts.uid, reset.monthKey);
-  const creditsLeft = opts.isSuperAdmin ? monthlyLimit : Math.max(0, monthlyLimit - localUsed);
+  const creditsLeft = Math.max(0, monthlyLimit - localUsed);
   return {
-    creditsUsed: opts.isSuperAdmin ? 0 : localUsed,
+    creditsUsed: localUsed,
     creditsLeft,
     dailyLimit: monthlyLimit,
     monthlyLimit,
-    isUnlimited: opts.isSuperAdmin,
+    isUnlimited: false,
     isPro: isPaid,
     isPlus,
     isMax,
@@ -250,11 +250,15 @@ export function getCachedAiCreditsStatus(uid?: string | null): AiCreditsStatus |
     cached.plan || (cached.isMax ? 'max' : cached.isPlus ? 'plus' : cached.isPro ? 'pro' : 'free')
   );
   const monthlyLimit = Number(cached.monthlyLimit || cached.dailyLimit || getMonthlyCreditsLimit(plan));
+  const creditsUsed = Math.max(0, Math.floor(Number(cached.creditsUsed || 0)));
   return {
     ...cached,
     plan,
     dailyLimit: monthlyLimit,
     monthlyLimit,
+    creditsUsed,
+    creditsLeft: Math.max(0, monthlyLimit - creditsUsed),
+    isUnlimited: false,
     isMax: Boolean(cached.isMax || plan === 'max' || cached.isSuperAdmin),
     isPlus: Boolean(cached.isPlus || plan === 'plus' || plan === 'max' || cached.isSuperAdmin),
     isPaid: Boolean(cached.isPaid || cached.isPro || plan !== 'free' || cached.isSuperAdmin),
@@ -356,19 +360,15 @@ export async function fetchAiCreditsStatus(
     const monthReset = getPktMonthResetInfo();
     const monthlyLimit = getMonthlyCreditsLimit(resolvedPlan, fallbackOpts?.plansConfig);
     const serverUsed = Math.max(0, Math.floor(Number(data.creditsUsed || 0)));
-    const mergedUsed = isSuperAdmin
-      ? 0
-      : syncLocalMonthlyAiCreditsUsed(targetUid, serverUsed, monthReset.monthKey);
-    const creditsLeft = isSuperAdmin
-      ? monthlyLimit
-      : Math.max(0, monthlyLimit - mergedUsed);
+    const mergedUsed = syncLocalMonthlyAiCreditsUsed(targetUid, serverUsed, monthReset.monthKey);
+    const creditsLeft = Math.max(0, monthlyLimit - mergedUsed);
 
     const status: AiCreditsStatus = {
       creditsUsed: mergedUsed,
       creditsLeft: Number.isFinite(creditsLeft) ? creditsLeft : FREE_AI_CREDITS_PER_MONTH,
       dailyLimit: monthlyLimit,
       monthlyLimit,
-      isUnlimited: isSuperAdmin,
+      isUnlimited: false,
       isPro: isPaid,
       isPlus,
       isMax,

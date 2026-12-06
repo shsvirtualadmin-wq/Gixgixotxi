@@ -33,7 +33,10 @@ import {
   getLocalDailyTestsUsed,
   syncLocalDailyTestsUsed,
 } from '@/services/testLimits';
-import { getDailyChatQuotaStatus } from '@/utils/chatDailyLimit';
+import {
+  fetchDailyChatUsageFromFirestore,
+  getDailyChatQuotaStatus,
+} from '@/utils/chatDailyLimit';
 import {
   fetchFormulaPdfQuota,
   getLocalPdfDownloadTimestamps,
@@ -141,6 +144,7 @@ export function PlansBillingPage() {
     getLocalPdfDownloadTimestamps(user?.uid).length
   );
   const [pdfNextInMin, setPdfNextInMin] = useState<number>(0);
+  const [chatQuotaTick, setChatQuotaTick] = useState<number>(0);
 
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
@@ -277,8 +281,18 @@ export function PlansBillingPage() {
       })
       .catch(() => {});
 
+    void fetchDailyChatUsageFromFirestore(user.uid, currentPersonalTier)
+      .then(() => {
+        if (active) setChatQuotaTick((n) => n + 1);
+      })
+      .catch(() => {});
+
+    const onChatQuotaUpdated = () => setChatQuotaTick((n) => n + 1);
+    window.addEventListener('boardly:chat-quota-updated', onChatQuotaUpdated);
+
     return () => {
       active = false;
+      window.removeEventListener('boardly:chat-quota-updated', onChatQuotaUpdated);
     };
   }, [user?.uid, isGuest, currentPersonalTier]);
 
@@ -323,10 +337,8 @@ export function PlansBillingPage() {
           ? plansConfig.pro.aiCreditsPerMonth
           : plansConfig.free.aiCreditsPerMonth;
 
-  const aiCreditsLimit = aiCredits.unlimited ? currentMonthlyCredits : aiCredits.limit;
-  const aiCreditsRemaining = aiCredits.unlimited
-    ? currentMonthlyCredits
-    : Math.max(0, Math.min(aiCreditsLimit, aiCredits.remaining));
+  const aiCreditsLimit = aiCredits.limit || currentMonthlyCredits;
+  const aiCreditsRemaining = Math.max(0, Math.min(aiCreditsLimit, aiCredits.remaining));
 
   const dailyTestsLimit = DAILY_TEST_LIMITS[currentPersonalTier];
   const dailyTestsLeft = Math.max(0, dailyTestsLimit - testsUsedToday);
@@ -334,6 +346,7 @@ export function PlansBillingPage() {
   const dailyPostsLimit = postQuota.limit ?? BOARDLY_PLANS[currentPersonalTier].limits.commonsPostsPerDay;
   const dailyPostsLeft = Math.max(0, postQuota.remaining ?? dailyPostsLimit - postQuota.usedToday);
 
+  void chatQuotaTick;
   const chatQuotaStatus = getDailyChatQuotaStatus({
     uid: user?.uid,
     plan: currentPersonalTier,

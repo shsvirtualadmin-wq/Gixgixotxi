@@ -4,6 +4,8 @@
  * Free: 50/day · Pro: 200/day · Plus: 500/day · Max: 1,000/day (resets midnight PKT).
  */
 
+import { doc, getDoc, increment, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { BOARDLY_PLANS, normalizePlanTier, type PlanTier } from '@/lib/planTier';
 import { getDailyPostWindow } from '@/config/postLimits';
 
@@ -73,6 +75,24 @@ export function getLocalDailyChatMessagesUsed(
   }
 }
 
+export function syncLocalDailyChatMessagesUsed(
+  uid: string | null | undefined,
+  count: number,
+  nowMs: number = Date.now()
+): number {
+  const safeCount = Math.max(0, Math.floor(Number(count) || 0));
+  if (!uid || typeof window === 'undefined') return safeCount;
+  const { dateKey } = getDailyPostWindow(nowMs);
+  try {
+    const existing = getLocalDailyChatMessagesUsed(uid, nowMs);
+    const merged = Math.max(existing, safeCount);
+    localStorage.setItem(`${LOCAL_CHAT_DAILY_PREFIX}${uid}:${dateKey}`, String(merged));
+    return merged;
+  } catch {
+    return safeCount;
+  }
+}
+
 export function getDailyChatQuotaStatus(params: {
   uid?: string | null;
   plan?: PlanTier | string | null;
@@ -96,6 +116,41 @@ export function getDailyChatQuotaStatus(params: {
   };
 }
 
+function emitChatQuotaUpdated(status: DailyChatQuotaStatus): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent('boardly:chat-quota-updated', { detail: status }));
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchDailyChatUsageFromFirestore(
+  uid?: string | null,
+  plan?: PlanTier | string | null,
+  nowMs: number = Date.now()
+): Promise<DailyChatQuotaStatus> {
+  const baseStatus = getDailyChatQuotaStatus({ uid, plan, nowMs });
+  if (!uid || uid.startsWith('guest_')) return baseStatus;
+  try {
+    const usageRef = doc(db, 'users', uid, 'usage', baseStatus.dateKey);
+    const snap = await getDoc(usageRef);
+    const serverCount = snap.exists()
+      ? Math.max(0, Math.floor(Number(snap.data()?.chatMessagesSent || 0)))
+      : 0;
+    const prevLocal = getLocalDailyChatMessagesUsed(uid, nowMs);
+    const merged = syncLocalDailyChatMessagesUsed(uid, serverCount, nowMs);
+    const nextStatus = getDailyChatQuotaStatus({ uid, plan, nowMs });
+    if (merged !== prevLocal) {
+      emitChatQuotaUpdated(nextStatus);
+    }
+    return nextStatus;
+  } catch (err) {
+    console.warn('[chatDailyLimit] Failed to load Firestore daily chat usage:', err);
+    return baseStatus;
+  }
+}
+
 export function recordDailyChatMessageSent(
   uid?: string | null,
   plan?: PlanTier | string | null,
@@ -111,12 +166,21 @@ export function recordDailyChatMessageSent(
     }
   }
   const status = getDailyChatQuotaStatus({ uid, plan, nowMs });
-  if (typeof window !== 'undefined') {
-    try {
-      window.dispatchEvent(new CustomEvent('boardly:chat-quota-updated', { detail: status }));
-    } catch {
-      // ignore
-    }
+  emitChatQuotaUpdated(status);
+
+  if (uid && !uid.startsWith('guest_')) {
+    const usageRef = doc(db, 'users', uid, 'usage', windowInfo.dateKey);
+    void setDoc(
+      usageRef,
+      {
+        dateKey: windowInfo.dateKey,
+        chatMessagesSent: increment(1),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    ).catch((err) => {
+      console.error('[chatDailyLimit] Failed to persist daily chat usage to Firestore:', err);
+    });
   }
   return status;
 }

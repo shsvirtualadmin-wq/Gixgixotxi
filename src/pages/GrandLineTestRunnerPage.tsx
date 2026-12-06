@@ -50,6 +50,7 @@ import {
 import { useServerSyncedClock } from '@/components/admin/GrandLineScheduleSheet';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { recordCompletedPracticeForStreak } from '@/services/streakEngine';
+import { trackStreakBatch } from '@/services/boardlyStreakService';
 
 const DEFAULT_ALREADY_ATTEMPTED_MSG =
   'Each Grand Line test can only be attempted once.';
@@ -434,6 +435,13 @@ export function GrandLineTestRunnerPage() {
         completedAt: attempt.date || new Date().toISOString(),
         source: 'grandline',
       });
+
+      const answeredMcqIds = test.questions
+        .map((q, idx) => ((answers[idx] ?? -1) >= 0 ? String(q.id || `${test.id}:${idx}`) : ''))
+        .filter(Boolean);
+      if (answeredMcqIds.length > 0) {
+        void trackStreakBatch('mcq', answeredMcqIds).catch(() => {});
+      }
 
       notifyTestCompleted({
         attemptId: attempt.id || test.id,

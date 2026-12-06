@@ -16,3 +16,10 @@ interface ImportMeta {
 
 declare const __BUILD_TIME__: string;
 declare const __BUILD_ID__: string;
+
+interface Window {
+  __BOARDLY_BUILD__?: {
+    buildId: string;
+    buildTime: string;
+  };
+}

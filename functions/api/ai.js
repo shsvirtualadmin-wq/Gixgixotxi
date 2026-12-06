@@ -682,13 +682,27 @@ function getPktDateAndReset(nowMs = Date.now()) {
   };
 }
 
+function getPktMonthAndReset(nowMs = Date.now()) {
+  const pktOffsetMs = 5 * 60 * 60 * 1000;
+  const pktNow = new Date(nowMs + pktOffsetMs);
+  const year = pktNow.getUTCFullYear();
+  const month = pktNow.getUTCMonth();
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const nextMonthUtcMs = Date.UTC(year, month + 1, 1, 0, 0, 0, 0) - pktOffsetMs;
+  return {
+    monthKey,
+    resetAt: new Date(nextMonthUtcMs).toISOString(),
+  };
+}
+
 let cachedPlansCredits = null;
 
 function getFallbackPlansCredits() {
   return {
-    free: Number(aiConfig.FREE_CREDITS_PER_DAY || 5),
-    pro: Number(aiConfig.PRO_CREDITS_PER_DAY || 50),
-    plus: Number(aiConfig.PLUS_CREDITS_PER_DAY || 100),
+    free: 30,
+    pro: 300,
+    plus: 800,
+    max: 2000,
     aishaAnimationsEnabled: true,
   };
 }
@@ -702,9 +716,10 @@ async function fetchPlansCreditsConfig(baseUrl, accessToken, bypassCache = false
   try {
     const doc = await getFirestoreDoc(baseUrl, accessToken, 'config/plans');
     const credits = {
-      free: Math.max(1, Number(doc?.free?.aiCreditsPerDay || fallback.free)),
-      pro: Math.max(1, Number(doc?.pro?.aiCreditsPerDay || fallback.pro)),
-      plus: Math.max(1, Number(doc?.plus?.aiCreditsPerDay || fallback.plus)),
+      free: Math.max(1, Number(doc?.free?.aiCreditsPerMonth || fallback.free)),
+      pro: Math.max(1, Number(doc?.pro?.aiCreditsPerMonth || fallback.pro)),
+      plus: Math.max(1, Number(doc?.plus?.aiCreditsPerMonth || fallback.plus)),
+      max: Math.max(1, Number(doc?.max?.aiCreditsPerMonth || fallback.max)),
       aishaAnimationsEnabled:
         typeof doc?.aishaAnimationsEnabled === 'boolean'
           ? doc.aishaAnimationsEnabled
@@ -718,6 +733,7 @@ async function fetchPlansCreditsConfig(baseUrl, accessToken, bypassCache = false
 }
 
 function planTierRank(plan) {
+  if (plan === 'max') return 3;
   if (plan === 'plus') return 2;
   if (plan === 'pro') return 1;
   return 0;
@@ -726,6 +742,24 @@ function planTierRank(plan) {
 function resolvePersonalPlanFromUserDoc(userDoc, nowMs) {
   if (!userDoc) return 'free';
   const rawPlan = String(userDoc.planTier || userDoc.plan || '').trim().toLowerCase();
+  const isFlaggedMax =
+    userDoc.isMax === true ||
+    rawPlan === 'max' ||
+    rawPlan === 'max_monthly' ||
+    rawPlan === 'max_annual';
+  const maxUntilMs = parseExpiryMs(userDoc.maxUntil);
+  const expA = parseExpiryMs(userDoc.planExpiresAt);
+  const expB = parseExpiryMs(userDoc.premiumExpiresAt);
+
+  if (isFlaggedMax || maxUntilMs !== null) {
+    const maxCandidates = [maxUntilMs, expA, expB].filter((v) => v !== null);
+    const maxExpiryMs = maxCandidates.length > 0 ? Math.max(...maxCandidates) : null;
+    if (maxExpiryMs !== null) {
+      return maxExpiryMs > nowMs ? 'max' : 'free';
+    }
+    return isFlaggedMax ? 'max' : 'free';
+  }
+
   const isFlaggedPlus =
     userDoc.isPlus === true ||
     rawPlan === 'plus' ||
@@ -733,8 +767,6 @@ function resolvePersonalPlanFromUserDoc(userDoc, nowMs) {
     rawPlan === 'plus_annual';
 
   const plusUntilMs = parseExpiryMs(userDoc.plusUntil);
-  const expA = parseExpiryMs(userDoc.planExpiresAt);
-  const expB = parseExpiryMs(userDoc.premiumExpiresAt);
   const proUntilMs = parseExpiryMs(userDoc.proUntil);
 
   // If user is on Plus, Plus expires directly to Free (never drops to Pro).
@@ -830,18 +862,22 @@ async function resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, skip
 
   if (authUser.isSuperAdmin) {
     const planCredits = await fetchPlansCreditsConfig(baseUrl, accessToken);
-    return {
-      plan: 'plus',
+    const planInfo = {
+      plan: 'max',
       isPro: true,
       isPlus: true,
+      isMax: true,
       isPaid: true,
       isSuperAdmin: true,
-      isUnlimited: true,
+      isUnlimited: false,
       deepMaxUnlocked: true,
       source: 'superadmin',
-      dailyLimit: planCredits.plus,
+      dailyLimit: planCredits.max,
+      monthlyLimit: planCredits.max,
       planCredits,
     };
+    userPlanCache.set(authUser.uid, { planInfo, expiresAt: nowMs + 30_000 });
+    return planInfo;
   }
 
   // Parallelize config/plans and user document read
@@ -850,83 +886,32 @@ async function resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, skip
     getFirestoreDoc(baseUrl, accessToken, `users/${encodeURIComponent(authUser.uid)}`),
   ]);
 
-  const personalPlan = resolvePersonalPlanFromUserDoc(userDoc, nowMs);
-  let crewPlan = 'free';
-
-  // Inherit highest active (non-expired) plan inside Nakama Crew (matches src/hooks/useEffectivePlan.ts)
-  const crewId = userDoc?.crewId ? String(userDoc.crewId).trim() : '';
-  if (crewId && personalPlan !== 'plus') {
-    const crewDoc = await getFirestoreDoc(
-      baseUrl,
-      accessToken,
-      `crews/${encodeURIComponent(crewId)}`
-    ).catch(() => null);
-    if (crewDoc && crewDoc.isProShared !== false && Array.isArray(crewDoc.members) && crewDoc.members.length > 0) {
-      // Verify live sharer expiry against users/{uid} when a member snapshot omits expiry dates
-      const hydratedMembers = await Promise.all(
-        crewDoc.members.map(async (m) => {
-          if (!m || typeof m !== 'object' || !m.uid || m.uid === authUser.uid) return m;
-          const snapshotPlan = resolveCrewMemberPlan(m, nowMs);
-          if (snapshotPlan === 'free') return m;
-          const hasSnapshotExpiry =
-            parseExpiryMs(m.plusUntil) !== null ||
-            parseExpiryMs(m.proUntil) !== null ||
-            parseExpiryMs(m.planExpiresAt) !== null ||
-            parseExpiryMs(m.premiumExpiresAt) !== null;
-          if (hasSnapshotExpiry) return m;
-          const liveSharerDoc = await getFirestoreDoc(
-            baseUrl,
-            accessToken,
-            `users/${encodeURIComponent(String(m.uid))}`
-          ).catch(() => null);
-          if (!liveSharerDoc) return m;
-          const livePlan = resolvePersonalPlanFromUserDoc(liveSharerDoc, nowMs);
-          return {
-            ...m,
-            plan: livePlan,
-            planTier: livePlan,
-            isPlus: livePlan === 'plus',
-            isPro: livePlan === 'pro' || livePlan === 'plus',
-            plusUntil: liveSharerDoc.plusUntil ?? null,
-            proUntil: liveSharerDoc.proUntil ?? null,
-            planExpiresAt: liveSharerDoc.planExpiresAt ?? null,
-          };
-        })
-      );
-      crewPlan = resolveCrewBestPlan({ ...crewDoc, members: hydratedMembers }, nowMs, {
-        excludeSelfUid: authUser.uid,
-        selfPersonalPlan: personalPlan,
-      });
-    } else {
-      crewPlan = resolveCrewBestPlan(crewDoc, nowMs, {
-        excludeSelfUid: authUser.uid,
-        selfPersonalPlan: personalPlan,
-      });
-    }
-  }
-
-  const useCrew = planTierRank(crewPlan) > planTierRank(personalPlan);
-  const effectivePlan = useCrew ? crewPlan : personalPlan;
-  const source = effectivePlan === 'free' ? 'none' : useCrew ? 'crew' : 'personal';
+  const effectivePlan = resolvePersonalPlanFromUserDoc(userDoc, nowMs);
+  const source = effectivePlan === 'free' ? 'none' : 'personal';
   const isPaid = effectivePlan !== 'free';
-  const isPlus = effectivePlan === 'plus';
-  const dailyLimit =
-    effectivePlan === 'plus'
-      ? planCredits.plus
-      : effectivePlan === 'pro'
-      ? planCredits.pro
-      : planCredits.free;
+  const isMax = effectivePlan === 'max';
+  const isPlus = effectivePlan === 'plus' || isMax;
+  const monthlyLimit =
+    effectivePlan === 'max'
+      ? planCredits.max
+      : effectivePlan === 'plus'
+        ? planCredits.plus
+        : effectivePlan === 'pro'
+          ? planCredits.pro
+          : planCredits.free;
 
   const planInfo = {
     plan: effectivePlan,
     isPro: isPaid,
     isPlus,
+    isMax,
     isPaid,
     isSuperAdmin: false,
     isUnlimited: false,
     deepMaxUnlocked: isPaid,
     source,
-    dailyLimit,
+    dailyLimit: monthlyLimit,
+    monthlyLimit,
     planCredits,
   };
   userPlanCache.set(authUser.uid, { planInfo, expiresAt: nowMs + 30_000 });
@@ -1288,7 +1273,8 @@ export async function handleAiMentorsRequest(request, env) {
     return jsonResponse({ error: 'Invalid JSON request body.' }, 400);
   }
   const body = bodyParsed.body;
-  const { dateKey, resetAt } = getPktDateAndReset();
+  const { dateKey: dailyDateKey } = getPktDateAndReset();
+  const { monthKey: dateKey, resetAt } = getPktMonthAndReset();
 
   // ── GET /api/ai?adminStats=1 -> Admin Aisha Visual Telemetry & Live Switch ──
   if (request.method === 'GET') {
@@ -1309,7 +1295,7 @@ export async function handleAiMentorsRequest(request, env) {
           liveAishaEnabled = cfg.aishaAnimationsEnabled !== false;
         }
       }
-      const stats = ensureAishaDailyStats(dateKey);
+      const stats = ensureAishaDailyStats(dailyDateKey);
       return jsonResponse({
         ...stats,
         aishaAnimationsEnabled: liveAishaEnabled,
@@ -1515,122 +1501,95 @@ export async function handleAiMentorsRequest(request, env) {
   let creditsUsed = 0;
   let aishaAnimatedUsed = 0;
 
-  // 2. Superadmin Unlimited path: verified cryptographically from signed Firebase ID token.
-  //    Still follows exact same DEPTH LAWS, simply skips credit deduction & Firestore overhead.
-  if (authUser.isSuperAdmin) {
-    let superAdminPlanCredits = getFallbackPlansCredits();
-    if (sa && mentorId === AISHA_MENTOR_ID) {
-      const saTokenRes = await saTokenPromise;
-      if (typeof saTokenRes === 'string') {
-        superAdminPlanCredits = await fetchPlansCreditsConfig(
-          firestoreDocBaseUrl(projectId, databaseId),
-          saTokenRes
-        );
-      }
-    }
-    planInfo = {
-      plan: 'plus',
-      isPro: true,
-      isPlus: true,
-      isPaid: true,
-      isSuperAdmin: true,
-      isUnlimited: true,
-      deepMaxUnlocked: true,
-      source: 'superadmin',
-      dailyLimit: superAdminPlanCredits.plus,
-      planCredits: superAdminPlanCredits,
-    };
-  } else {
-    if (!sa) {
-      const detail =
-        'FIREBASE_SERVICE_ACCOUNT is not configured in Cloudflare Secrets (required for non-superadmin AI credit checks).';
-      console.error(`[AI Mentor Server] stage=missing_key code=MISSING_SERVICE_ACCOUNT uid=${authUser.uid} detail=${detail}`);
-      return jsonResponse(
-        buildAiFailurePayload({
-          stage: 'missing_key',
-          code: 'MISSING_SERVICE_ACCOUNT',
-          detail,
-          env,
-        }),
-        503
-      );
-    }
+  // 2. Unified server-side plan & monthly credit verification (identical for admin and normal users)
+  if (!sa) {
+    const detail =
+      'FIREBASE_SERVICE_ACCOUNT is not configured in Cloudflare Secrets (required for AI credit checks).';
+    console.error(`[AI Mentor Server] stage=missing_key code=MISSING_SERVICE_ACCOUNT uid=${authUser.uid} detail=${detail}`);
+    return jsonResponse(
+      buildAiFailurePayload({
+        stage: 'missing_key',
+        code: 'MISSING_SERVICE_ACCOUNT',
+        detail,
+        env,
+      }),
+      503
+    );
+  }
 
-    const saTokenRes = await saTokenPromise;
-    if (!saTokenRes || typeof saTokenRes !== 'string') {
-      const detail = sanitizeAiErrorDetail(
-        saTokenRes?.error?.message || 'Unable to mint OAuth token from FIREBASE_SERVICE_ACCOUNT.',
-        env
-      );
-      console.error(`[AI Mentor Server] stage=auth code=SERVICE_ACCOUNT_AUTH_ERROR uid=${authUser.uid} detail=${detail}`);
-      return jsonResponse(
-        buildAiFailurePayload({
-          stage: 'auth',
-          code: 'SERVICE_ACCOUNT_AUTH_ERROR',
-          detail,
-          env,
-        }),
-        503
-      );
-    }
-    accessToken = saTokenRes;
-    baseUrl = firestoreDocBaseUrl(projectId, databaseId);
-    usageDocPath = `users/${encodeURIComponent(authUser.uid)}/aiUsage/${encodeURIComponent(dateKey)}`;
+  const saTokenRes = await saTokenPromise;
+  if (!saTokenRes || typeof saTokenRes !== 'string') {
+    const detail = sanitizeAiErrorDetail(
+      saTokenRes?.error?.message || 'Unable to mint OAuth token from FIREBASE_SERVICE_ACCOUNT.',
+      env
+    );
+    console.error(`[AI Mentor Server] stage=auth code=SERVICE_ACCOUNT_AUTH_ERROR uid=${authUser.uid} detail=${detail}`);
+    return jsonResponse(
+      buildAiFailurePayload({
+        stage: 'auth',
+        code: 'SERVICE_ACCOUNT_AUTH_ERROR',
+        detail,
+        env,
+      }),
+      503
+    );
+  }
+  accessToken = saTokenRes;
+  baseUrl = firestoreDocBaseUrl(projectId, databaseId);
+  usageDocPath = `users/${encodeURIComponent(authUser.uid)}/aiUsage/${encodeURIComponent(dateKey)}`;
 
-    try {
-      const usageCacheKey = `${authUser.uid}:${dateKey}`;
-      const cachedUsage = request.method === 'POST' ? dailyUsageCache.get(usageCacheKey) : null;
-      const usageHit = cachedUsage && cachedUsage.expiresAt > Date.now();
+  try {
+    const usageCacheKey = `${authUser.uid}:${dateKey}`;
+    const cachedUsage = request.method === 'POST' ? dailyUsageCache.get(usageCacheKey) : null;
+    const usageHit = cachedUsage && cachedUsage.expiresAt > Date.now();
 
-      // Run plan resolution (cached 30s) and daily usage read (cached 20s on POST) in PARALLEL!
-      const [resolvedPlan, existingUsage] = await Promise.all([
-        resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, request.method === 'GET'),
-        usageHit
-          ? Promise.resolve({
-              creditsUsed: cachedUsage.creditsUsed,
-              aishaAnimatedCount: cachedUsage.aishaAnimatedCount || 0,
-            })
-          : getFirestoreDoc(baseUrl, accessToken, usageDocPath).catch(() => null),
-      ]);
-      planInfo = resolvedPlan;
-      creditsUsed = Math.max(0, Number(existingUsage?.creditsUsed || 0));
-      aishaAnimatedUsed = Math.max(
-        Number(existingUsage?.aishaAnimatedCount || 0),
-        aishaDailyAnimatedUsage.get(usageCacheKey) || 0
-      );
-      if (!usageHit) {
-        dailyUsageCache.set(usageCacheKey, {
-          creditsUsed,
-          aishaAnimatedCount: aishaAnimatedUsed,
-          expiresAt: Date.now() + DAILY_USAGE_CACHE_TTL_MS,
-        });
-      }
-    } catch {
-      return jsonResponse(
-        { error: 'Could not verify your subscription status. Please try again.' },
-        503
-      );
+    // Run plan resolution (cached 30s) and monthly usage read (cached 20s on POST) in PARALLEL!
+    const [resolvedPlan, existingUsage] = await Promise.all([
+      resolveUserPlanFromFirestore(baseUrl, accessToken, authUser, request.method === 'GET'),
+      usageHit
+        ? Promise.resolve({
+            creditsUsed: cachedUsage.creditsUsed,
+            aishaAnimatedCount: cachedUsage.aishaAnimatedCount || 0,
+          })
+        : getFirestoreDoc(baseUrl, accessToken, usageDocPath).catch(() => null),
+    ]);
+    planInfo = resolvedPlan;
+    creditsUsed = Math.max(0, Number(existingUsage?.creditsUsed || 0));
+    aishaAnimatedUsed = Math.max(
+      Number(existingUsage?.aishaAnimatedCount || 0),
+      aishaDailyAnimatedUsage.get(usageCacheKey) || 0
+    );
+    if (!usageHit) {
+      dailyUsageCache.set(usageCacheKey, {
+        creditsUsed,
+        aishaAnimatedCount: aishaAnimatedUsed,
+        expiresAt: Date.now() + DAILY_USAGE_CACHE_TTL_MS,
+      });
     }
+  } catch (err) {
+    console.error('[AI Mentor Server] Failed to verify plan/usage:', err?.message || err);
+    return jsonResponse(
+      { error: 'Could not verify your subscription status. Please try again.' },
+      503
+    );
   }
 
   const reserveKey = `${authUser.uid}:${dateKey}`;
-  const currentlyReserved = planInfo.isUnlimited ? 0 : inFlightReservedCredits.get(reserveKey) || 0;
+  const currentlyReserved = inFlightReservedCredits.get(reserveKey) || 0;
   const effectiveCreditsUsed = creditsUsed + currentlyReserved;
-  const creditsLeft = planInfo.isUnlimited
-    ? planInfo.dailyLimit
-    : Math.max(0, planInfo.dailyLimit - effectiveCreditsUsed);
+  const creditsLeft = Math.max(0, planInfo.dailyLimit - effectiveCreditsUsed);
 
-  // GET /api/ai -> Live credit & plan summary
+  // GET /api/ai -> Live monthly credit & plan summary
   if (request.method === 'GET') {
     return jsonResponse({
       creditsUsed,
-      creditsLeft: planInfo.isUnlimited
-        ? planInfo.dailyLimit
-        : Math.max(0, planInfo.dailyLimit - creditsUsed),
+      creditsLeft: Math.max(0, planInfo.dailyLimit - creditsUsed),
       dailyLimit: planInfo.dailyLimit,
-      isUnlimited: planInfo.isUnlimited,
+      monthlyLimit: planInfo.monthlyLimit ?? planInfo.dailyLimit,
+      isUnlimited: false,
       isPro: planInfo.isPro,
       isPlus: Boolean(planInfo.isPlus),
+      isMax: Boolean(planInfo.isMax),
       isPaid: Boolean(planInfo.isPaid ?? planInfo.isPro),
       isSuperAdmin: planInfo.isSuperAdmin,
       deepMaxUnlocked: planInfo.deepMaxUnlocked,
@@ -1643,9 +1602,9 @@ export async function handleAiMentorsRequest(request, env) {
 
   // 3. Enforce mentor plan gate, depth gate, and Aisha all-subject visual mode
   const requiredMentorPlan = MENTOR_REQUIRED_PLAN[mentorId] || 'free';
-  const mentorPlanRank = { free: 0, pro: 1, plus: 2 };
-  const userPlanRank = planInfo.isUnlimited ? 2 : mentorPlanRank[planInfo.plan] ?? 0;
-  if (!planInfo.isUnlimited && userPlanRank < (mentorPlanRank[requiredMentorPlan] ?? 0)) {
+  const mentorPlanRank = { free: 0, pro: 1, plus: 2, max: 3 };
+  const userPlanRank = mentorPlanRank[planInfo.plan] ?? 0;
+  if (userPlanRank < (mentorPlanRank[requiredMentorPlan] ?? 0)) {
     const mentorMeta = MENTOR_META[mentorId] || MENTOR_META[0];
     const reqLabel = requiredMentorPlan === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
     return jsonResponse(
@@ -1664,7 +1623,7 @@ export async function handleAiMentorsRequest(request, env) {
   if (!depthCfg.freeAllowed && !planInfo.deepMaxUnlocked) {
     return jsonResponse(
       {
-        error: `${depthCfg.label} thinking is unlocked on Boardly Pro and Boardly Plus. Upgrade to unlock Deep & Max thinking.`,
+        error: `${depthCfg.label} thinking is unlocked on Boardly Pro, Plus, and Max. Upgrade to unlock Deep & Max thinking.`,
         code: 'PRO_DEPTH_REQUIRED',
         creditsLeft,
         dailyLimit: planInfo.dailyLimit,
@@ -1676,11 +1635,9 @@ export async function handleAiMentorsRequest(request, env) {
 
   const isAisha = mentorId === AISHA_MENTOR_ID;
   const adminAishaAnimationsOn = planInfo.planCredits?.aishaAnimationsEnabled !== false;
-  const aishaDailyLimit = planInfo.isUnlimited
-    ? 9999
-    : planInfo.isPaid
-      ? Number(aiConfig.AISHA_VISUAL_CONFIG?.dailyLimits?.paid ?? 50)
-      : Number(aiConfig.AISHA_VISUAL_CONFIG?.dailyLimits?.free ?? 5);
+  const aishaDailyLimit = planInfo.isPaid
+    ? Number(aiConfig.AISHA_VISUAL_CONFIG?.dailyLimits?.paid ?? 50)
+    : Number(aiConfig.AISHA_VISUAL_CONFIG?.dailyLimits?.free ?? 5);
   const aishaWithinDailyCap = aishaAnimatedUsed < aishaDailyLimit;
   // Aisha is Visual Tutor for ALL subjects (physics, chemistry, biology, maths, CS, etc.)
   const useAishaVisualMode =
@@ -1713,20 +1670,22 @@ export async function handleAiMentorsRequest(request, env) {
     cacheHit: false,
   });
 
-  if (!planInfo.isUnlimited && creditsLeft < cost) {
+  if (creditsLeft < cost) {
     const pc = planInfo.planCredits || getFallbackPlansCredits();
     const zeroMsg =
-      planInfo.plan === 'plus'
-        ? `You have used all ${planInfo.dailyLimit} AI Mentor credits for today. Your credits reset at midnight PKT.`
-        : planInfo.plan === 'pro'
-        ? `You have used all ${planInfo.dailyLimit} Pro credits for today. Upgrade to Boardly Plus for ${pc.plus} credits/day or wait for the midnight PKT reset.`
-        : `You have used all ${planInfo.dailyLimit} Free credits for today. Upgrade to Boardly Pro (${pc.pro}/day) or Boardly Plus (${pc.plus}/day), or wait for the midnight PKT reset.`;
+      planInfo.plan === 'max'
+        ? `You have used all ${planInfo.dailyLimit} Boardly Max AI credits for this month. Your credits refresh on the 1st at midnight PKT.`
+        : planInfo.plan === 'plus'
+          ? `You have used all ${planInfo.dailyLimit} Plus credits for this month. Upgrade to Boardly Max for ${pc.max} credits/month or wait for the monthly reset.`
+          : planInfo.plan === 'pro'
+            ? `You have used all ${planInfo.dailyLimit} Pro credits for this month. Upgrade to Boardly Plus (${pc.plus}/month) or Max (${pc.max}/month), or wait for the monthly reset.`
+            : `You have used all ${planInfo.dailyLimit} Free credits for this month. Upgrade to Boardly Pro (${pc.pro}/month), Plus (${pc.plus}/month), or Max (${pc.max}/month).`;
     return jsonResponse(
       {
         error:
           creditsLeft === 0
             ? zeroMsg
-            : `This message needs ${cost} credits, but you only have ${creditsLeft} left today.`,
+            : `This message needs ${cost} credits, but you only have ${creditsLeft} left this month.`,
         code: 'INSUFFICIENT_CREDITS',
         cost,
         creditsLeft,

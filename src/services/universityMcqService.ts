@@ -8,7 +8,7 @@ import {
 } from '../constants/d1Universities';
 import { auth } from '../lib/firebase';
 import { recordCompletedPracticeForStreak } from './streakEngine';
-import { trackStreak } from './boardlyStreakService';
+import { trackStreakBatch } from './boardlyStreakService';
 import {
   convertAsciiMathToLatex,
   repairD1McqRow,
@@ -2496,7 +2496,7 @@ export function saveD1UniversityAttempt(
     source: 'd1',
   });
 
-  // Track each answered MCQ once in Boardly Streak (idempotent by question ID)
+  // Track answered MCQs atomically in Boardly Streak (idempotent by question ID)
   try {
     const count = Math.max(0, Number(record.answeredCount || 0));
     if (count > 0 && auth.currentUser?.uid) {
@@ -2504,9 +2504,12 @@ export function saveD1UniversityAttempt(
         lastVerifiedMcqBatch && Date.now() - lastVerifiedMcqBatch.ts < 15_000
           ? lastVerifiedMcqBatch.ids
           : [];
+      const answeredIds: string[] = [];
       for (let i = 0; i < count; i++) {
-        const qId = freshIds[i] || `${record.id}:${i}`;
-        void trackStreak('mcq', qId).catch(() => {});
+        answeredIds.push(freshIds[i] || `${record.id}:${i}`);
+      }
+      if (answeredIds.length > 0) {
+        void trackStreakBatch('mcq', answeredIds).catch(() => {});
       }
     }
   } catch {

@@ -83,9 +83,8 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
           ? 300
           : 30);
 
-  const planBadgeLabel = isSuperAdmin
-    ? 'Boardly Max · Admin'
-    : resolvedPlan === 'max'
+  const planBadgeLabel =
+    resolvedPlan === 'max'
       ? `Boardly Max · ${effectiveLimit.toLocaleString()}/mo`
       : resolvedPlan === 'plus'
         ? `Boardly Plus · ${effectiveLimit.toLocaleString()}/mo`

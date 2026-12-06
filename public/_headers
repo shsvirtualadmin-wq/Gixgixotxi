@@ -8,6 +8,9 @@
   Permissions-Policy: camera=(), microphone=(self), geolocation=(), payment=()
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Content-Security-Policy: img-src 'self' data: blob: https: http:;
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
   Vary: User-Agent
 
 /
@@ -95,6 +98,12 @@
   Vary: User-Agent
 
 /sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+
+/version.json
+  Content-Type: application/json; charset=utf-8
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache
   Expires: 0

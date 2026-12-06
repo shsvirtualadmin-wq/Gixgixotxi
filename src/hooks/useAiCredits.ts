@@ -67,15 +67,13 @@ export function useAiCredits() {
         isMax: fallback.isMax,
         isPaid: fallback.isPaid,
         isSuperAdmin: fallback.isSuperAdmin,
-        isUnlimited: fallback.isUnlimited,
+        isUnlimited: false,
         deepMaxUnlocked: fallback.deepMaxUnlocked,
         plan: fallback.plan,
         source: fallback.source,
         dailyLimit: fallback.monthlyLimit,
         monthlyLimit: fallback.monthlyLimit,
-        creditsLeft: fallback.isUnlimited
-          ? fallback.monthlyLimit
-          : Math.max(0, fallback.monthlyLimit - prev.creditsUsed),
+        creditsLeft: Math.max(0, fallback.monthlyLimit - prev.creditsUsed),
       };
     });
   }, [
@@ -155,13 +153,10 @@ export function useAiCredits() {
       setStatus((prev) => {
         const monthKey = getPktMonthKey();
         const nextLimit = prev.monthlyLimit;
-        const nextUnlimited = patch.isUnlimited ?? prev.isUnlimited;
         const cost = Math.max(1, Number(patch.cost || 1));
 
         let nextUsed: number;
-        if (nextUnlimited) {
-          nextUsed = 0;
-        } else if (
+        if (
           typeof patch.creditsUsed === 'number' &&
           Number.isFinite(patch.creditsUsed) &&
           patch.creditsUsed > prev.creditsUsed
@@ -171,9 +166,7 @@ export function useAiCredits() {
           nextUsed = incrementLocalMonthlyAiCreditsUsed(uid, cost, monthKey);
         }
 
-        const nextLeft = nextUnlimited
-          ? nextLimit
-          : Math.max(0, nextLimit - nextUsed);
+        const nextLeft = Math.max(0, nextLimit - nextUsed);
 
         const next: AiCreditsStatus = {
           ...prev,
@@ -181,7 +174,7 @@ export function useAiCredits() {
           creditsUsed: nextUsed,
           dailyLimit: nextLimit,
           monthlyLimit: nextLimit,
-          isUnlimited: nextUnlimited,
+          isUnlimited: false,
           resetAt: prev.resetAt,
           dateKey: monthKey,
           syncedFromServer: true,

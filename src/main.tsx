@@ -19,6 +19,49 @@ applySmoothModeToDocument(getSmoothMode());
 applyBoardlyUIModeToDocument(getBoardlyUIMode());
 clearChunkRecoveryQueryParam();
 
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  const buildInfo = {
+    buildId: typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : 'dev',
+    buildTime: typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : '',
+  };
+  window.__BOARDLY_BUILD__ = buildInfo;
+  document.documentElement.setAttribute('data-build-id', buildInfo.buildId);
+  if (buildInfo.buildTime) {
+    document.documentElement.setAttribute('data-build-time', buildInfo.buildTime);
+  }
+
+  // In production builds, compare running buildId against freshly deployed /version.json
+  if (import.meta.env.PROD && buildInfo.buildId && buildInfo.buildId !== 'dev') {
+    let lastVersionCheckMs = 0;
+    const checkForNewerBuild = () => {
+      const now = Date.now();
+      if (now - lastVersionCheckMs < 30_000) return;
+      lastVersionCheckMs = now;
+      fetch(`/version.json?t=${now}`, { cache: 'no-store', credentials: 'same-origin' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { buildId?: string } | null) => {
+          if (data?.buildId && data.buildId !== buildInfo.buildId) {
+            console.warn(
+              `[Boardly] Newer build detected (running=${buildInfo.buildId}, deployed=${data.buildId}); reloading fresh bundle.`
+            );
+            performCacheBustingReload(false);
+          }
+        })
+        .catch(() => {
+          // Non-fatal: network offline or version manifest unavailable
+        });
+    };
+    window.addEventListener('load', () => {
+      setTimeout(checkForNewerBuild, 2000);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkForNewerBuild();
+      }
+    });
+  }
+}
+
 function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
   if (typeof document === 'undefined') return;
   const rootEl = document.getElementById('root');

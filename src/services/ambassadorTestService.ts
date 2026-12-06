@@ -7,7 +7,7 @@ import {
   type GrandLineStatusMode,
   type GrandLineEffectiveStatus,
 } from '../utils/grandLineSchedule';
-import { trackStreak } from './boardlyStreakService';
+import { trackStreakBatch } from './boardlyStreakService';
 
 export interface AmbassadorTestQuestion {
   id: string;
@@ -746,27 +746,31 @@ export async function submitAmbassadorTestAttempt(params: {
     invalidateAmbassadorTestCache();
     const normalized = normalizeAttemptRow(data.attempt);
 
-    // Track each answered MCQ once in Boardly Streak after submission succeeds
+    // Track answered MCQs atomically in Boardly Streak after submission succeeds
     try {
+      const answeredIds: string[] = [];
       if (Array.isArray(normalized.gradedQuestions) && normalized.gradedQuestions.length > 0) {
         for (let idx = 0; idx < normalized.gradedQuestions.length; idx++) {
           const gq = normalized.gradedQuestions[idx];
           if (typeof gq.selectedIndex === 'number' && gq.selectedIndex >= 0) {
-            void trackStreak('mcq', String(gq.id || `${params.testId}:${idx}`)).catch(() => {});
+            answeredIds.push(String(gq.id || `${params.testId}:${idx}`));
           }
         }
       } else if (Array.isArray(params.answers)) {
         params.answers.forEach((ans, idx) => {
           if (typeof ans === 'number' && ans >= 0) {
-            void trackStreak('mcq', `${params.testId}:${idx}`).catch(() => {});
+            answeredIds.push(`${params.testId}:${idx}`);
           }
         });
       } else if (params.answers && typeof params.answers === 'object') {
         Object.entries(params.answers).forEach(([qKey, ans]) => {
           if (typeof ans === 'number' && ans >= 0) {
-            void trackStreak('mcq', `${params.testId}:${qKey}`).catch(() => {});
+            answeredIds.push(`${params.testId}:${qKey}`);
           }
         });
+      }
+      if (answeredIds.length > 0) {
+        void trackStreakBatch('mcq', answeredIds).catch(() => {});
       }
     } catch {
       // Streak tracking must never block or break test submission

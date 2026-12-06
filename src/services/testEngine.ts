@@ -35,7 +35,7 @@ import {
   computeSubjectBreakdownFromQuestions,
 } from './emailNotificationService';
 import { recordCompletedPracticeForStreak } from './streakEngine';
-import { trackStreak } from './boardlyStreakService';
+import { trackStreakBatch } from './boardlyStreakService';
 
 /**
  * University marking configurations for official entrance exams.
@@ -1233,14 +1233,17 @@ export async function submitAttempt(
     skipFirestoreActivity: true,
   });
 
-  // Track each answered MCQ once in Boardly Streak (idempotent by question ID, capped at 5/day)
+  // Track answered MCQs atomically in Boardly Streak (idempotent by question ID, capped at 5/day)
   try {
+    const answeredIds: string[] = [];
     for (let idx = 0; idx < questions.length; idx++) {
       const sel = userAnswers[String(idx)];
       if (sel !== undefined && sel !== null) {
-        const qId = String(questions[idx]?.id || `${attemptId}:${idx}`);
-        void trackStreak('mcq', qId).catch(() => {});
+        answeredIds.push(String(questions[idx]?.id || `${attemptId}:${idx}`));
       }
+    }
+    if (answeredIds.length > 0) {
+      void trackStreakBatch('mcq', answeredIds).catch(() => {});
     }
   } catch {
     // Streak tracking must never break test submission

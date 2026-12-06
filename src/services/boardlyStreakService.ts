@@ -625,6 +625,79 @@ export function applyStreakAction(
   };
 }
 
+/**
+ * Pure transition for applying multiple unique itemIds in a single atomic batch
+ * (e.g. when submitting a test with 5+ answered MCQs).
+ */
+export function applyStreakActionsBatch(
+  currentState: StreakStateDoc,
+  currentDay: StreakDayDoc,
+  type: StreakTaskType,
+  itemIds: string[],
+  todayKey: string,
+  tz: string
+): ApplyActionResult {
+  const cleaned = Array.from(
+    new Set(itemIds.map((id) => String(id || '').trim()).filter(Boolean))
+  );
+  if (cleaned.length === 0) {
+    const { state: reconciled } = reconcileStreakState(currentState, todayKey);
+    return {
+      changed: false,
+      reason: 'empty_item_id',
+      nextState: reconciled,
+      nextDay: currentDay,
+      streakIncreased: false,
+      prevStreak: reconciled.current,
+      dayJustCounted: false,
+      becamePerfectDay: false,
+      taskJustCompleted: false,
+      newlyUnlocked: [],
+    };
+  }
+
+  let state = currentState;
+  let day = currentDay;
+  let anyChanged = false;
+  let lastReason: string | undefined;
+  let streakIncreased = false;
+  let dayJustCounted = false;
+  let becamePerfectDay = false;
+  let taskJustCompleted = false;
+  const newlyUnlocked: StreakMilestone[] = [];
+  const { state: initialReconciled } = reconcileStreakState(currentState, todayKey);
+  const prevStreak = initialReconciled.current;
+
+  for (const id of cleaned) {
+    const step = applyStreakAction(state, day, type, id, todayKey, tz);
+    if (step.changed) {
+      anyChanged = true;
+      state = step.nextState;
+      day = step.nextDay;
+      if (step.streakIncreased) streakIncreased = true;
+      if (step.dayJustCounted) dayJustCounted = true;
+      if (step.becamePerfectDay) becamePerfectDay = true;
+      if (step.taskJustCompleted) taskJustCompleted = true;
+      if (step.newlyUnlocked.length > 0) newlyUnlocked.push(...step.newlyUnlocked);
+    } else {
+      lastReason = step.reason;
+    }
+  }
+
+  return {
+    changed: anyChanged,
+    reason: anyChanged ? undefined : lastReason || 'already_completed',
+    nextState: anyChanged ? state : initialReconciled,
+    nextDay: day,
+    streakIncreased,
+    prevStreak,
+    dayJustCounted,
+    becamePerfectDay,
+    taskJustCompleted,
+    newlyUnlocked,
+  };
+}
+
 // ============================================================================
 // TOASTED BADGE DEDUPLICATION (SHOW ONCE PER BADGE FOREVER)
 // ============================================================================
@@ -1247,13 +1320,14 @@ function isNetworkOrOfflineError(err: unknown): boolean {
 async function commitActionTransaction(
   uid: string,
   type: StreakTaskType,
-  itemId: string,
+  itemIds: string | string[],
   dayKey: string,
   tz: string,
   store?: ActiveUserStore
 ): Promise<ApplyActionResult> {
   const stateRef = doc(db, 'users', uid, 'streak', 'state');
   const dayRef = doc(db, 'users', uid, 'streakDays', dayKey);
+  const idList = Array.isArray(itemIds) ? itemIds : [itemIds];
 
   return runTransaction(db, async (tx) => {
     const [stateSnap, daySnap] = await Promise.all([tx.get(stateRef), tx.get(dayRef)]);
@@ -1287,7 +1361,10 @@ async function commitActionTransaction(
       ? normalizeDayDoc(activeDaySnap.data())
       : createEmptyDayDoc();
 
-    const applied = applyStreakAction(parsedState, parsedDay, type, itemId, effectiveDayKey, tz);
+    const applied =
+      idList.length === 1
+        ? applyStreakAction(parsedState, parsedDay, type, idList[0], effectiveDayKey, tz)
+        : applyStreakActionsBatch(parsedState, parsedDay, type, idList, effectiveDayKey, tz);
     if (!applied.changed) {
       return applied;
     }
@@ -1394,14 +1471,16 @@ const trackQueuesByUid = new Map<string, Promise<void>>();
  * - itemId: unique ID of the comment/post/MCQ for strict idempotency
  * Wrapped in try/catch: NEVER blocks or breaks posting, commenting, or MCQs.
  */
-export async function trackStreak(
+export async function trackStreakBatch(
   type: StreakTaskType,
-  itemId: string
+  itemIds: string[]
 ): Promise<TrackStreakResult> {
   try {
     const uid = auth.currentUser?.uid;
-    const cleanId = String(itemId || '').trim();
-    if (!uid || !cleanId || uid.startsWith('guest_')) {
+    const cleanIds = Array.from(
+      new Set(itemIds.map((id) => String(id || '').trim()).filter(Boolean))
+    );
+    if (!uid || cleanIds.length === 0 || uid.startsWith('guest_')) {
       return { tracked: false, reason: 'unauthenticated_or_invalid' };
     }
 
@@ -1409,19 +1488,19 @@ export async function trackStreak(
       const store = activeStores.get(uid);
       const { todayKey, tz } = getEffectiveTodayForStore(store);
 
-      // Snapshot previous state for quiet rollback on final failure
       const prevSnap = store ? store.snapshot : null;
       const baseState = store ? store.snapshot.state : createEmptyState(tz);
       const baseDay = store ? store.snapshot.days[todayKey] || createEmptyDayDoc() : createEmptyDayDoc();
 
-      const optimistic = applyStreakAction(baseState, baseDay, type, cleanId, todayKey, tz);
+      const optimistic =
+        cleanIds.length === 1
+          ? applyStreakAction(baseState, baseDay, type, cleanIds[0], todayKey, tz)
+          : applyStreakActionsBatch(baseState, baseDay, type, cleanIds, todayKey, tz);
 
-      // If store is already loaded and local state confirms duplicate/completed, skip immediately
       if (store && !store.snapshot.loading && !optimistic.changed) {
         return { tracked: false, reason: optimistic.reason };
       }
 
-      // Apply optimistic UI update immediately
       let optimisticallyToastedDays: number[] = [];
       if (store && optimistic.changed) {
         const toasted = getToastedBadgeDays(uid);
@@ -1443,7 +1522,7 @@ export async function trackStreak(
           lastEvent: {
             id: store.eventSeq,
             type,
-            itemId: cleanId,
+            itemId: cleanIds[cleanIds.length - 1],
             streakIncreased: optimistic.streakIncreased,
             prevStreak: optimistic.prevStreak,
             nextStreak: optimistic.nextState.current,
@@ -1456,15 +1535,16 @@ export async function trackStreak(
         emitStore(store);
       }
 
-      // Offline path: queue persistently & update local cache so it syncs when back online
       if (isBrowserOffline()) {
-        enqueueOfflineAction(uid, {
-          type,
-          itemId: cleanId,
-          dayKey: todayKey,
-          tz,
-          ts: Date.now(),
-        });
+        for (const cleanId of cleanIds) {
+          enqueueOfflineAction(uid, {
+            type,
+            itemId: cleanId,
+            dayKey: todayKey,
+            tz,
+            ts: Date.now(),
+          });
+        }
         if (optimistic.changed) {
           await writeOfflineBatchBestEffort(uid, todayKey, optimistic.nextState, optimistic.nextDay);
         }
@@ -1477,11 +1557,10 @@ export async function trackStreak(
         };
       }
 
-      // Online path: single Firestore transaction with exponential backoff retries
       let lastErr: unknown = null;
       for (let attempt = 0; attempt < MAX_RETRY_ATTEMPTS; attempt++) {
         try {
-          const result = await commitActionTransaction(uid, type, cleanId, todayKey, tz, store);
+          const result = await commitActionTransaction(uid, type, cleanIds, todayKey, tz, store);
           if (store && result.changed) {
             store.confirmedState = result.nextState;
             store.confirmedDays = {
@@ -1510,14 +1589,15 @@ export async function trackStreak(
         } catch (err) {
           lastErr = err;
           if (isNetworkOrOfflineError(err)) {
-            // Dropped offline mid-flight -> queue for reconnect sync and keep optimistic UI
-            enqueueOfflineAction(uid, {
-              type,
-              itemId: cleanId,
-              dayKey: todayKey,
-              tz,
-              ts: Date.now(),
-            });
+            for (const cleanId of cleanIds) {
+              enqueueOfflineAction(uid, {
+                type,
+                itemId: cleanId,
+                dayKey: todayKey,
+                tz,
+                ts: Date.now(),
+              });
+            }
             if (optimistic.changed) {
               await writeOfflineBatchBestEffort(uid, todayKey, optimistic.nextState, optimistic.nextDay);
             }
@@ -1538,7 +1618,14 @@ export async function trackStreak(
         }
       }
 
-      // All online retries failed -> quietly roll back optimistic UI without scary errors
+      console.error('[BoardlyStreak] Failed to commit streak action after retries:', {
+        uid,
+        type,
+        itemCount: cleanIds.length,
+        dayKey: todayKey,
+        error: lastErr,
+      });
+
       if (optimisticallyToastedDays.length > 0) {
         unmarkBadgeDaysToasted(uid, optimisticallyToastedDays);
       }
@@ -1566,10 +1653,17 @@ export async function trackStreak(
     trackQueuesByUid.set(uid, nextQueue);
     await nextQueue;
     return result;
-  } catch {
-    // Hard guarantee: streak tracking never throws or breaks calling flows
+  } catch (err) {
+    console.error('[BoardlyStreak] Unexpected streak tracking error:', err);
     return { tracked: false, reason: 'caught_error' };
   }
+}
+
+export async function trackStreak(
+  type: StreakTaskType,
+  itemId: string
+): Promise<TrackStreakResult> {
+  return trackStreakBatch(type, [itemId]);
 }
 
 // Expose global reference matching BoardlyStreak.track(type, itemId)

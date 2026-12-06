@@ -102,15 +102,11 @@ function getMessageDocRef(
 async function withChatStoreFallback<T>(
   fn: (useFallback: boolean) => Promise<T>
 ): Promise<T> {
-  if (useFallbackChatStore) {
-    return fn(true);
-  }
   try {
     return await fn(false);
   } catch (err) {
     if (isPermissionDeniedError(err)) {
-      enableFallbackChatStore();
-      return fn(true);
+      console.error('[chatService] Firestore permission denied on chat operation:', err);
     }
     throw err;
   }
@@ -1995,17 +1991,13 @@ export async function sendMessage(
     throw new Error('Valid recipient is required to send a message.');
   }
 
-  const isSuperAdminSender = Boolean(
-    options?.isSuperAdmin || (SUPER_ADMIN_UID && senderId === SUPER_ADMIN_UID)
-  );
-  if (!isSuperAdminSender) {
-    const chatQuota = getDailyChatQuotaStatus({
-      uid: senderId,
-      plan: options?.planTier ?? 'free',
-    });
-    if (chatQuota.limitReached) {
-      throw new DailyChatLimitError(chatQuota);
-    }
+  const effectiveTier = options?.planTier ?? 'free';
+  const chatQuota = getDailyChatQuotaStatus({
+    uid: senderId,
+    plan: effectiveTier,
+  });
+  if (chatQuota.limitReached) {
+    throw new DailyChatLimitError(chatQuota);
   }
 
   // Fast-path permission check: use cached permission if already verified, otherwise check in parallel
@@ -2118,9 +2110,7 @@ export async function sendMessage(
     ),
   ]);
 
-  if (!isSuperAdminSender) {
-    recordDailyChatMessageSent(senderId, options?.planTier ?? 'free', nowMs);
-  }
+  recordDailyChatMessageSent(senderId, effectiveTier, nowMs);
 
   // Fire-and-forget post-send tasks (official chatRequest + notification) after message ack
   setTimeout(() => {

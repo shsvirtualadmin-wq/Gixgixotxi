@@ -344,19 +344,22 @@ export function OverviewPage() {
   const profileStreak = Number.isFinite(Number(streak))
     ? Math.max(0, Math.floor(Number(streak)))
     : 0;
+  const hasCanonicalStreak = Boolean(streakSnap && !streakSnap.loading && !streakSnap.error);
   const firestoreStreak = streakSnap
     ? Math.max(0, Math.floor(Number(streakSnap.state.current || 0)))
     : 0;
-  const safeStreak = Math.max(profileStreak, localStreakInfo.current, firestoreStreak);
+  const safeStreak = hasCanonicalStreak
+    ? firestoreStreak
+    : Math.max(profileStreak, localStreakInfo.current, firestoreStreak);
 
   const didStudyToday = useMemo(() => {
-    if (d1Stats.todayTestsCount > 0 || localStreakInfo.didToday) return true;
-    if (streakSnap && streakSnap.todayKey) {
+    if (hasCanonicalStreak && streakSnap && streakSnap.todayKey) {
       const todayDoc = streakSnap.days[streakSnap.todayKey];
-      if (todayDoc && todayDoc.doneCount >= 1) return true;
+      return Boolean(todayDoc && todayDoc.doneCount >= 1);
     }
+    if (d1Stats.todayTestsCount > 0 || localStreakInfo.didToday) return true;
     return false;
-  }, [d1Stats.todayTestsCount, localStreakInfo.didToday, streakSnap]);
+  }, [hasCanonicalStreak, d1Stats.todayTestsCount, localStreakInfo.didToday, streakSnap]);
 
   const weeklySegments = useMemo(() => {
     const completedCount = Math.min(7, safeStreak);

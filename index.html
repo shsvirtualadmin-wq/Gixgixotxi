@@ -128,30 +128,26 @@
                 return null;
               });
           }
-          // One-time service worker and stale cache cleanup (gated behind localStorage flag)
-          if (!localStorage.getItem('boardly_sw_cleanup_v2')) {
-            var swTasks = [];
-            if ('serviceWorker' in navigator) {
-              swTasks.push(
-                navigator.serviceWorker.getRegistrations().then(function (regs) {
-                  for (var i = 0; i < regs.length; i++) {
-                    regs[i].unregister().catch(function () {});
-                  }
-                }).catch(function () {})
-              );
-            }
-            if ('caches' in window) {
-              swTasks.push(
-                caches.keys().then(function (keys) {
-                  for (var j = 0; j < keys.length; j++) {
-                    caches.delete(keys[j]).catch(function () {});
-                  }
-                }).catch(function () {})
-              );
-            }
-            Promise.all(swTasks).then(function () {
-              try { localStorage.setItem('boardly_sw_cleanup_v2', '1'); } catch (e) {}
-            }).catch(function () {});
+          // Always unregister any lingering service workers and clear stale Cache Storage entries
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker
+              .getRegistrations()
+              .then(function (regs) {
+                for (var i = 0; i < regs.length; i++) {
+                  regs[i].unregister().catch(function () {});
+                }
+              })
+              .catch(function () {});
+          }
+          if ('caches' in window) {
+            caches
+              .keys()
+              .then(function (keys) {
+                for (var j = 0; j < keys.length; j++) {
+                  caches.delete(keys[j]).catch(function () {});
+                }
+              })
+              .catch(function () {});
           }
           // Early capture-phase recovery if stale HTML references a 404 hashed CSS/JS bundle
           window.addEventListener(

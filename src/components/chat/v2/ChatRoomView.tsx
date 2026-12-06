@@ -8,7 +8,11 @@ import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useWallet } from '@/hooks/useWallet';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { useChatUserProfiles } from '@/hooks/useChatUserProfiles';
-import { DailyChatLimitError, getDailyChatQuotaStatus } from '@/utils/chatDailyLimit';
+import {
+  DailyChatLimitError,
+  fetchDailyChatUsageFromFirestore,
+  getDailyChatQuotaStatus,
+} from '@/utils/chatDailyLimit';
 import { BOARDLY_PLANS } from '@/lib/planTier';
 import {
   CHAT_MESSAGES_PAGE_SIZE,
@@ -201,6 +205,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     getChatLocalMeta(currentUid, convId)
   );
 
+  const [chatQuotaVersion, setChatQuotaVersion] = useState(0);
+
   useEffect(() => {
     setSettings(getChatSettings(currentUid, convId));
     setLocalMeta(getChatLocalMeta(currentUid, convId));
@@ -209,6 +215,20 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       setLocalMeta(getChatLocalMeta(currentUid, convId));
     });
   }, [currentUid, convId]);
+
+  useEffect(() => {
+    if (!currentUid) return;
+    let active = true;
+    void fetchDailyChatUsageFromFirestore(currentUid, effectivePlan.plan).then(() => {
+      if (active) setChatQuotaVersion((v) => v + 1);
+    });
+    const onQuotaUpdated = () => setChatQuotaVersion((v) => v + 1);
+    window.addEventListener('boardly:chat-quota-updated', onQuotaUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener('boardly:chat-quota-updated', onQuotaUpdated);
+    };
+  }, [currentUid, effectivePlan.plan]);
 
   const patchSettings = useCallback(
     (patch: Partial<ChatUserSettings>) => {
@@ -746,15 +766,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         return;
       }
 
-      if (!effectivePlan.isSuperAdmin) {
-        const chatQuota = getDailyChatQuotaStatus({
-          uid: currentUid,
-          plan: effectivePlan.plan,
-        });
-        if (chatQuota.limitReached) {
-          showToast(new DailyChatLimitError(chatQuota).message);
-          return;
-        }
+      const chatQuota = getDailyChatQuotaStatus({
+        uid: currentUid,
+        plan: effectivePlan.plan,
+      });
+      if (chatQuota.limitReached) {
+        showToast(new DailyChatLimitError(chatQuota).message);
+        return;
       }
 
       const nowMs = Date.now();
@@ -1285,12 +1303,15 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     </>
   );
 
-  const liveChatQuota = !effectivePlan.isSuperAdmin
-    ? getDailyChatQuotaStatus({
+  const liveChatQuota = useMemo(
+    () =>
+      getDailyChatQuotaStatus({
         uid: currentUid,
         plan: effectivePlan.plan,
-      })
-    : null;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentUid, effectivePlan.plan, chatQuotaVersion]
+  );
 
   const composerGateSlot = settings.blocked ? (
     <div className="msg-blk-bar">
