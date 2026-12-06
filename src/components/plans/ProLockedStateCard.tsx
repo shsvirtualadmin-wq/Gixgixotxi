@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { UnifiedPlanStatusResult } from '@/config/plans';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 
 interface ProLockedStateCardProps {
   planStatus: UnifiedPlanStatusResult;
@@ -28,45 +29,47 @@ export const ProLockedStateCard: React.FC<ProLockedStateCardProps> = ({
       planStatus.expiryFormatted ||
       t('plans.activeMembership');
     const timeLeftDisplay = planStatus.timeLeftLabel || t('plans.active');
-    const isPlus = planStatus.isPersonalPlus || planStatus.isSuperAdmin;
+    const isMax = planStatus.isPersonalMax || planStatus.isSuperAdmin;
+    const isPlus = !isMax && planStatus.isPersonalPlus;
+    const sealTier = isMax ? 'max' : isPlus ? 'plus' : 'pro';
 
     return (
       <div
         data-testid="pro-locked-active-card"
-        className={`relative overflow-hidden rounded-2xl border ${
-          isPlus
-            ? 'border-amber-500/35 bg-gradient-to-br from-amber-500/[0.08] via-[var(--bg-card)] to-yellow-500/[0.05]'
-            : 'border-emerald-500/30 dark:border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.07] via-[var(--bg-card)] to-amber-500/[0.05]'
-        } shadow-sm ${compact ? 'p-5' : 'p-6 sm:p-8'}`}
+        className={`relative overflow-hidden rounded-2xl border shadow-sm ${
+          compact ? 'p-5' : 'p-6 sm:p-8'
+        }`}
+        style={{
+          borderColor: isMax
+            ? 'rgba(111, 107, 255, 0.5)'
+            : isPlus
+              ? 'rgba(255, 107, 176, 0.45)'
+              : 'rgba(52, 232, 176, 0.45)',
+          background: 'var(--bg-card)',
+        }}
       >
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div
-              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
-                isPlus
-                  ? 'bg-amber-500/15 border-amber-500/35 text-amber-600 dark:text-amber-400'
-                  : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400'
-              }`}
-            >
-              {isPlus ? <Sparkles className="w-5 h-5" /> : <Crown className="w-5 h-5" />}
+            <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0">
+              <PlanSeal tier={sealTier} size={38} />
             </div>
             <div>
-              <div
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-widest mb-1.5 ${
-                  isPlus
-                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                }`}
-              >
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-widest mb-1.5 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
                 <CheckCircle2 className="w-3 h-3" />
                 {t('plans.activeMembership')}
               </div>
               <h3 className="text-lg sm:text-xl font-black text-[var(--text-primary)] tracking-tight">
-                {isPlus ? t('plans.alreadyHavePlus') : t('plans.alreadyHavePro')}
+                {isMax
+                  ? 'You already have Boardly Max'
+                  : isPlus
+                    ? t('plans.alreadyHavePlus')
+                    : t('plans.alreadyHavePro')}
               </h3>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">
                 {t('plans.activePlanDesc', {
-                  planName: planStatus.planName || (isPlus ? 'Boardly Plus' : 'Boardly Pro'),
+                  planName:
+                    planStatus.planName ||
+                    (isMax ? 'Boardly Max' : isPlus ? 'Boardly Plus' : 'Boardly Pro'),
                 })}
               </p>
             </div>
@@ -113,7 +116,11 @@ export const ProLockedStateCard: React.FC<ProLockedStateCardProps> = ({
         <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/60 px-3.5 py-2.5 text-xs text-[var(--text-secondary)]">
           <Lock className="w-4 h-4 text-[var(--text-muted)] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            {isPlus ? t('plans.alreadyHavePlusNote') : t('plans.alreadyHaveProNote')}
+            {isMax
+              ? 'You already have our highest tier. All Boardly Max features and limits are unlocked on your account.'
+              : isPlus
+                ? t('plans.alreadyHavePlusNote')
+                : t('plans.alreadyHaveProNote')}
           </p>
         </div>
       </div>

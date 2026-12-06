@@ -5,14 +5,13 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Crown,
   Palette,
   RefreshCw,
   Sparkles,
-  Users,
-  Zap,
+  X,
 } from 'lucide-react';
 import { KobanIcon } from '@/components/koban/KobanIcon';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
@@ -20,16 +19,13 @@ import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useWallet } from '@/hooks/useWallet';
 import { useAiCredits } from '@/hooks/useAiCredits';
 import {
+  buildPlanComparisonRows,
   buildPlansCatalog,
   calculatePlanExpiryPkt,
   evaluatePlanPurchaseEligibility,
+  getBasePlansDisplay,
   type ProPlanId,
 } from '@/config/plans';
-import {
-  DEFAULT_CREW_PRICING,
-  fetchCrewPricing,
-  type CrewPricingConfig,
-} from '@/config/crewPricing';
 import { ProCheckoutSheet } from '@/components/plans/ProCheckoutSheet';
 import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
 import { GetKobansModal } from '@/components/koban/GetKobansModal';
@@ -46,8 +42,60 @@ import {
 } from '@/utils/userStateSource';
 import type { PaymentRequest } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { formatPlanLabel } from '@/lib/planTier';
+import {
+  BOARDLY_PLANS,
+  formatPlanLabel,
+  type PaidPlanTier,
+  type PlanTier,
+} from '@/lib/planTier';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
+
+const TIER_VISUAL: Record<
+  PlanTier,
+  {
+    borderColor: string;
+    checkColor: string;
+    btnStyle?: React.CSSProperties;
+    accentText: string;
+    chipBg: string;
+    chipBorder: string;
+  }
+> = {
+  free: {
+    borderColor: 'var(--border)',
+    checkColor: '#8ea0bf',
+    accentText: 'var(--text-muted)',
+    chipBg: 'var(--bg)',
+    chipBorder: 'var(--border)',
+  },
+  pro: {
+    borderColor: '#34e8b0',
+    checkColor: '#34e8b0',
+    btnStyle: { background: 'linear-gradient(135deg, #34e8b0, #0a8f8a)', color: '#ffffff' },
+    accentText: '#0a8f8a',
+    chipBg: 'rgba(52, 232, 176, 0.14)',
+    chipBorder: 'rgba(52, 232, 176, 0.42)',
+  },
+  plus: {
+    borderColor: '#ff6bb0',
+    checkColor: '#ff6bb0',
+    btnStyle: { background: 'linear-gradient(135deg, #ff6bb0, #b81fd6)', color: '#ffffff' },
+    accentText: '#d63384',
+    chipBg: 'rgba(255, 107, 176, 0.14)',
+    chipBorder: 'rgba(255, 107, 176, 0.45)',
+  },
+  max: {
+    borderColor: '#6f6bff',
+    checkColor: '#8b85ff',
+    btnStyle: {
+      background: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
+      color: '#ffffff',
+    },
+    accentText: '#6f6bff',
+    chipBg: 'rgba(111, 107, 255, 0.15)',
+    chipBorder: 'rgba(111, 107, 255, 0.45)',
+  },
+};
 
 export function PlansBillingPage() {
   const { user, isGuest } = useAuth();
@@ -57,137 +105,25 @@ export function PlansBillingPage() {
   const { config: plansConfig } = usePlansConfig();
   const {
     plan: currentPlan,
-    source,
     planStatus,
     paymentRequests: streamedPaymentRequests,
     refreshPlanStatus,
   } = useEffectivePlan();
-  const isCrew = source === 'crew';
   const { t, formatPKR, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded, refreshWallet } = useWallet();
   const aiCredits = useAiCredits();
 
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
+  const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
+  const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
   const discountPercent = plansConfig.annualDiscountPercent;
-  const [crewPricing, setCrewPricing] = useState<CrewPricingConfig>(DEFAULT_CREW_PRICING);
 
   useEffect(() => {
-    let active = true;
-    void fetchCrewPricing().then((cfg) => {
-      if (active) setCrewPricing(cfg);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const localizedFeatures = useMemo(() => {
-    const freeCredits = formatNumber(plansConfig.free.aiCreditsPerDay);
-    const proCredits = formatNumber(plansConfig.pro.aiCreditsPerDay);
-    const plusCredits = formatNumber(plansConfig.plus.aiCreditsPerDay);
-    return {
-      free: [
-        t('plans.featFreeTests'),
-        t('plans.featFreeArena'),
-        t('plans.featFreeDerivations'),
-        t('plans.featFreeAiCredits', { credits: freeCredits }),
-        t('plans.featFreeCommons'),
-        t('plans.featFreeStreak'),
-      ],
-      pro_monthly: [
-        t('plans.featProTests'),
-        t('plans.featProArena'),
-        t('plans.featProDerivations'),
-        t('plans.featProAiCredits', { credits: proCredits }),
-        t('plans.featProFastOptimizer'),
-        t('plans.featProMistakes'),
-        t('plans.featAdFree'),
-      ],
-      pro_annual: [
-        t('plans.featProAnnualEverything'),
-        t('plans.featProAiCredits', { credits: proCredits }),
-        t('plans.featProAnnualMocks'),
-        t('plans.featProAnnualSupport'),
-        t('plans.featProAnnualWeakness'),
-        t('plans.featProBadge'),
-        t('plans.featAdFree'),
-      ],
-      plus: [
-        t('plans.featPlusEverythingPro'),
-        t('plans.featPlusAiCredits', { credits: plusCredits }),
-        t('plans.featPlusDeepMax'),
-        'Custom Crew GIFs (make, draw & upload in Crew chat)',
-        t('plans.featPlusBadge'),
-        t('plans.featAdFree'),
-      ],
-      crew: [
-        t('plans.featCrewMembers'),
-        t('plans.featCrewLeaderboards'),
-        t('plans.featCrewChallenges'),
-        t('plans.featCrewSharedPlan'),
-        t('plans.featCrewRewards'),
-        t('plans.featCrewUpgrade'),
-      ],
-    };
-  }, [plansConfig, t, formatNumber]);
-
-  const comparisonRows = useMemo(
-    () => [
-      {
-        feature: t('plans.cmpDailyTests'),
-        free: t('plans.cmpFreeTests'),
-        pro: t('plans.unlimited'),
-        plus: t('plans.unlimited'),
-        crew: t('plans.cmpCrewShared'),
-      },
-      {
-        feature: t('plans.cmpArenaMocks'),
-        free: t('plans.cmpFreeArena'),
-        pro: t('plans.unlimited'),
-        plus: t('plans.unlimited'),
-        crew: t('plans.cmpCrewRanked'),
-      },
-      {
-        feature: t('plans.cmpDerivations'),
-        free: t('plans.cmpFreeDerivations'),
-        pro: t('plans.unlimited'),
-        plus: t('plans.unlimited'),
-        crew: t('plans.cmpBestInSquad'),
-      },
-      {
-        feature: t('plans.cmpAiMentors'),
-        free: t('plans.cmpFreeAi', { credits: formatNumber(plansConfig.free.aiCreditsPerDay) }),
-        pro: t('plans.cmpProAi', { credits: formatNumber(plansConfig.pro.aiCreditsPerDay) }),
-        plus: t('plans.cmpProAi', { credits: formatNumber(plansConfig.plus.aiCreditsPerDay) }),
-        crew: t('plans.cmpBestInSquad'),
-      },
-      {
-        feature: t('plans.cmpAnalytics'),
-        free: t('plans.cmpBasic'),
-        pro: t('plans.cmpFullDiagnostics'),
-        plus: t('plans.cmpFullDiagnostics'),
-        crew: t('plans.cmpSquadLeaderboard'),
-      },
-      {
-        feature: t('plans.cmpBadges'),
-        free: t('plans.cmpStandard'),
-        pro: t('plans.cmpProBadgeKobans'),
-        plus: t('plans.cmpPlusBadgeKobans'),
-        crew: t('plans.cmpCrewTag'),
-      },
-      {
-        feature: t('plans.featAdFree'),
-        free: t('plans.cmpAdSupported'),
-        pro: t('plans.featAdFree'),
-        plus: t('plans.featAdFree'),
-        crew: t('plans.cmpBestInSquad'),
-      },
-    ],
-    [plansConfig, t, formatNumber]
-  );
-
-  useEffect(() => {
-    if (location.hash === '#boardly-pro-card' || location.hash === '#boardly-plus-card') {
+    if (
+      location.hash === '#boardly-pro-card' ||
+      location.hash === '#boardly-plus-card' ||
+      location.hash === '#boardly-max-card'
+    ) {
       const targetId = location.hash.slice(1);
       const timer = window.setTimeout(() => {
         document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -249,6 +185,7 @@ export function PlansBillingPage() {
   }, [user?.uid, isGuest, loadProRequests]);
 
   const rawExpiresAt =
+    (profile as any)?.maxUntil ??
     (profile as any)?.plusUntil ??
     profile?.planExpiresAt ??
     (profile as any)?.premiumExpiresAt ??
@@ -256,8 +193,9 @@ export function PlansBillingPage() {
     null;
 
   const isPendingVerification = planStatus.state === 'pending';
-  const isPersonalPlus = planStatus.isPersonalPlus || planStatus.isSuperAdmin;
-  const isPersonalProOnly = planStatus.isPersonalPro && !isPersonalPlus;
+  const isPersonalMax = planStatus.isPersonalMax || planStatus.isSuperAdmin;
+  const isPersonalPlusOnly = planStatus.isPersonalPlus && !isPersonalMax;
+  const isPersonalProOnly = planStatus.isPersonalPro && !planStatus.isPersonalPlus && !isPersonalMax;
 
   const pendingProRequest = useMemo(
     () =>
@@ -271,47 +209,22 @@ export function PlansBillingPage() {
     [studentProRequests]
   );
 
-  const activeProPlanId: ProPlanId = billingCycle === 'annual' ? 'pro_annual' : 'pro_monthly';
-  const activePlusPlanId: ProPlanId = billingCycle === 'annual' ? 'plus_annual' : 'plus_monthly';
-  const activeProOption = catalog[activeProPlanId];
-  const activePlusOption = catalog[activePlusPlanId];
-
-  const proEligibility = useMemo(
-    () => evaluatePlanPurchaseEligibility(planStatus, activeProPlanId, plansConfig),
-    [planStatus, activeProPlanId, plansConfig]
-  );
-  const plusEligibility = useMemo(
-    () => evaluatePlanPurchaseEligibility(planStatus, activePlusPlanId, plansConfig),
-    [planStatus, activePlusPlanId, plansConfig]
+  const activePlanIdForTier = useCallback(
+    (tier: PaidPlanTier): ProPlanId => {
+      if (tier === 'max') return billingCycle === 'annual' ? 'max_annual' : 'max_monthly';
+      if (tier === 'plus') return billingCycle === 'annual' ? 'plus_annual' : 'plus_monthly';
+      return billingCycle === 'annual' ? 'pro_annual' : 'pro_monthly';
+    },
+    [billingCycle]
   );
 
-  const currentPersonalTier = planStatus.isPersonalPlus
-    ? 'plus'
-    : planStatus.isPersonalPro
-      ? 'pro'
-      : 'free';
-
-  const activeProExpiryPreview = useMemo(
-    () =>
-      calculatePlanExpiryPkt({
-        currentTier: currentPersonalTier,
-        targetTier: 'pro',
-        currentExpiryRaw: planStatus.expiryMs ?? rawExpiresAt,
-        purchasedDays: activeProOption.duration_days,
-      }),
-    [currentPersonalTier, planStatus.expiryMs, rawExpiresAt, activeProOption.duration_days]
-  );
-
-  const activePlusExpiryPreview = useMemo(
-    () =>
-      calculatePlanExpiryPkt({
-        currentTier: currentPersonalTier,
-        targetTier: 'plus',
-        currentExpiryRaw: planStatus.expiryMs ?? rawExpiresAt,
-        purchasedDays: activePlusOption.duration_days,
-      }),
-    [currentPersonalTier, planStatus.expiryMs, rawExpiresAt, activePlusOption.duration_days]
-  );
+  const currentPersonalTier: PlanTier = isPersonalMax
+    ? 'max'
+    : isPersonalPlusOnly
+      ? 'plus'
+      : isPersonalProOnly
+        ? 'pro'
+        : 'free';
 
   const handleBack = () => {
     navigateToParentRoute(navigate, location.pathname);
@@ -320,7 +233,10 @@ export function PlansBillingPage() {
   if (isGuest) {
     return (
       <SettingsPage title={t('plans.title')} onBack={handleBack}>
-        <PageMeta title={`${t('plans.title')} — Boardly`} />
+        <PageMeta
+          title={`${t('plans.title')} — Boardly`}
+          description="Compare Boardly Free, Pro, Plus, and Max plans."
+        />
         <GuestProBlockedView variant="page" />
       </SettingsPage>
     );
@@ -331,13 +247,6 @@ export function PlansBillingPage() {
     if (!check.allowed) return;
     setSelectedCheckoutPlan(planId);
     setCheckoutOpen(true);
-  };
-
-  const scrollToPlusCard = () => {
-    document.getElementById('boardly-plus-card')?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'center',
-    });
   };
 
   const displayName = getDisplayName(
@@ -353,11 +262,22 @@ export function PlansBillingPage() {
     ? t('plans.superadmin')
     : formatPlanLabel(aiCredits.plan, { freeLabel: t('plans.free') });
 
+  const currentMonthlyCredits =
+    currentPersonalTier === 'max'
+      ? plansConfig.max.aiCreditsPerMonth
+      : currentPersonalTier === 'plus'
+        ? plansConfig.plus.aiCreditsPerMonth
+        : currentPersonalTier === 'pro'
+          ? plansConfig.pro.aiCreditsPerMonth
+          : plansConfig.free.aiCreditsPerMonth;
+
+  const paidTiers: PaidPlanTier[] = ['pro', 'plus', 'max'];
+
   return (
     <SettingsPage title={t('plans.title')} onBack={handleBack}>
       <PageMeta
         title={`${t('plans.title')} — Boardly`}
-        description={t('plans.metaDescription')}
+        description="Four plans. Every limit is a real number. Free, Pro, Plus, and Max."
       />
 
       {/* Inline Retry Error Banner */}
@@ -394,10 +314,7 @@ export function PlansBillingPage() {
 
       {/* 1. YOUR PLAN */}
       {isPendingVerification ? (
-        <SettingsGroup
-          label={t('plans.yourPlan')}
-          helperText={t('plans.pendingHelperText')}
-        >
+        <SettingsGroup label={t('plans.yourPlan')} helperText={t('plans.pendingHelperText')}>
           <SettingsRow
             icon={<Clock />}
             label={t('plans.paymentPendingVerification')}
@@ -405,8 +322,10 @@ export function PlansBillingPage() {
               planStatus.pendingRequest
                 ? `${planStatus.pendingRequest.planName} · ${formatPKR(planStatus.pendingRequest.amountPkr)}`
                 : pendingProRequest
-                ? t('plans.amountSubmitted', { amount: formatPKR(Number(pendingProRequest.amount || 0)) })
-                : t('plans.awaitingManualVerification')
+                  ? t('plans.amountSubmitted', {
+                      amount: formatPKR(Number(pendingProRequest.amount || 0)),
+                    })
+                  : t('plans.awaitingManualVerification')
             }
             value={t('plans.pending')}
             chevron="none"
@@ -435,99 +354,51 @@ export function PlansBillingPage() {
             {t('plans.yourPlan')}
           </h2>
           <div
-            className="rounded-[32px] p-5"
+            className="rounded-[28px] p-5"
             style={{
               backgroundColor: 'var(--card)',
-              border: isPersonalPlus
-                ? '1.5px solid rgba(245, 158, 11, 0.55)'
-                : isPersonalProOnly
-                ? '1.5px solid color-mix(in srgb, var(--accent) 45%, transparent)'
-                : '1px solid var(--border)',
+              border: `1.5px solid ${TIER_VISUAL[currentPersonalTier].borderColor}`,
               boxShadow: 'var(--settings-card-shadow)',
             }}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {isPersonalPlus ? (
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-yellow-500 text-white shadow-sm">
-                      <Sparkles className="h-3.5 w-3.5" />
-                    </span>
-                  ) : isPersonalProOnly ? (
-                    <Crown className="h-5 w-5 shrink-0" style={{ color: 'var(--accent)' }} />
-                  ) : null}
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  {currentPersonalTier !== 'free' && (
+                    <PlanSeal tier={currentPersonalTier} size={26} />
+                  )}
                   <div className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>
-                    {isPersonalPlus
-                      ? planStatus.isSuperAdmin
-                        ? t('plans.boardlyPlusSuperadmin')
-                        : formatPlanLabel('plus')
-                      : isPersonalProOnly
-                      ? formatPlanLabel('pro')
-                      : isCrew
-                      ? planStatus.planName
-                      : t('plans.freeTier')}
+                    {planStatus.isSuperAdmin
+                      ? 'Boardly Max (Admin)'
+                      : formatPlanLabel(currentPersonalTier, { freeLabel: t('plans.freeTier') })}
                   </div>
                 </div>
                 <p className="mt-1 text-[14px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                  {isPersonalPlus
-                    ? planStatus.isSuperAdmin
-                      ? t('plans.superadminSubtitle')
-                      : t('plans.activeUntilShort', {
+                  {planStatus.isSuperAdmin
+                    ? t('plans.superadminSubtitle')
+                    : currentPersonalTier !== 'free'
+                      ? `${t('plans.activeUntilShort', {
                           date: planStatus.expiryFormatted || t('plans.active'),
                           extra: planStatus.timeLeftLabel ? ` · ${planStatus.timeLeftLabel}` : '',
-                        })
-                    : isPersonalProOnly
-                    ? t('plans.activeUntilShort', {
-                        date: planStatus.expiryFormatted || t('plans.active'),
-                        extra: planStatus.timeLeftLabel ? ` · ${planStatus.timeLeftLabel}` : '',
-                      })
-                    : isCrew
-                    ? t('plans.crewAiCreditsPerDay', {
-                        credits: formatNumber(
-                          currentPlan === 'plus'
-                            ? plansConfig.plus.aiCreditsPerDay
-                            : plansConfig.pro.aiCreditsPerDay
-                        ),
-                      })
-                    : t('plans.freeTierSubtitle', {
-                        credits: formatNumber(plansConfig.free.aiCreditsPerDay),
-                      })}
+                        })} · ${formatNumber(currentMonthlyCredits)} AI credits/mo`
+                      : `${formatNumber(plansConfig.free.aiCreditsPerMonth)} AI credits/month · ${BOARDLY_PLANS.free.limits.testsPerDay} tests/day`}
                 </p>
               </div>
               <span
                 className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold"
-                style={
-                  isPersonalPlus
-                    ? {
-                        background:
-                          'linear-gradient(135deg, rgba(217, 119, 6, 0.16), rgba(245, 158, 11, 0.22))',
-                        border: '1px solid rgba(245, 158, 11, 0.45)',
-                        color: 'var(--koban)',
-                      }
-                    : isPersonalProOnly
-                    ? {
-                        backgroundColor: 'var(--accent-soft)',
-                        border: '1px solid color-mix(in srgb, var(--accent) 35%, transparent)',
-                        color: 'var(--accent)',
-                      }
-                    : {
-                        backgroundColor: 'var(--bg)',
-                        border: '1px solid var(--border)',
-                        color: 'var(--text-muted)',
-                      }
-                }
+                style={{
+                  backgroundColor: TIER_VISUAL[currentPersonalTier].chipBg,
+                  border: `1px solid ${TIER_VISUAL[currentPersonalTier].chipBorder}`,
+                  color: TIER_VISUAL[currentPersonalTier].accentText,
+                }}
               >
-                {isPersonalPlus
-                  ? 'Plus'
-                  : isPersonalProOnly
-                  ? 'Pro'
-                  : isCrew
-                  ? t('plans.crew')
-                  : t('plans.current')}
+                {currentPersonalTier === 'free'
+                  ? t('plans.current')
+                  : BOARDLY_PLANS[currentPersonalTier].shortName}
               </span>
             </div>
 
-            {latestRejectedProRequest && !isPersonalPlus && !isPersonalProOnly && (
+            {latestRejectedProRequest && currentPersonalTier === 'free' && (
               <div
                 className="mt-3 rounded-2xl px-3.5 py-2.5 text-[13px]"
                 style={{
@@ -540,18 +411,17 @@ export function PlansBillingPage() {
               </div>
             )}
 
-            {/* Action row per plan tier */}
-            {isPersonalPlus ? (
+            {isPersonalMax ? (
               <div
                 className="mt-4 flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-[13px] font-semibold"
                 style={{
                   backgroundColor: 'var(--bg)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
+                  border: '1px solid rgba(111, 107, 255, 0.35)',
                   color: 'var(--text)',
                 }}
               >
                 <span className="inline-flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-amber-500 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 text-[#8b85ff] shrink-0" />
                   <span>
                     {planStatus.isSuperAdmin
                       ? t('plans.activeUnlimited')
@@ -564,60 +434,52 @@ export function PlansBillingPage() {
                   {t('plans.highestTier')}
                 </span>
               </div>
-            ) : isPersonalProOnly ? (
-              <div className="mt-4 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => openCheckout(activePlusPlanId)}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span>{t('plans.upgradeToPlus')}</span>
-                </button>
-                <p className="text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.startsFreshPlusNote')}
-                </p>
-              </div>
             ) : (
-              <div className="mt-4 space-y-2.5">
+              <div className="mt-4">
                 <button
                   type="button"
-                  onClick={() => openCheckout(activeProPlanId)}
-                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
+                  onClick={() =>
+                    openCheckout(
+                      isPersonalPlusOnly
+                        ? activePlanIdForTier('max')
+                        : isPersonalProOnly
+                          ? activePlanIdForTier('plus')
+                          : activePlanIdForTier('pro')
+                    )
+                  }
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95"
+                  style={
+                    isPersonalPlusOnly
+                      ? TIER_VISUAL.max.btnStyle
+                      : isPersonalProOnly
+                        ? TIER_VISUAL.plus.btnStyle
+                        : TIER_VISUAL.pro.btnStyle
+                  }
                 >
-                  <Zap className="h-4 w-4" />
-                  <span>{t('plans.upgradeToPro')}</span>
+                  <span>
+                    {isPersonalPlusOnly
+                      ? 'Upgrade to Max'
+                      : isPersonalProOnly
+                        ? 'Upgrade to Plus'
+                        : 'Get Pro'}
+                  </span>
                 </button>
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={scrollToPlusCard}
-                    className="text-[13px] font-semibold underline underline-offset-4 cursor-pointer"
-                    style={{ color: 'var(--koban)' }}
-                  >
-                    {t('plans.seePlusCredits', {
-                      credits: formatNumber(plansConfig.plus.aiCreditsPerDay),
-                    })}
-                  </button>
-                </div>
               </div>
             )}
           </div>
         </section>
       )}
 
-      {/* 1B. AI MENTOR CREDITS TODAY */}
+      {/* 1B. AI MENTOR CREDITS */}
       <section className="mb-6" data-testid="plans-ai-credits-card">
         <h2
           className="mb-2 ps-4 text-[14px] font-medium leading-snug"
           style={{ color: 'var(--text-muted)' }}
         >
-          {t('plans.aiCreditsToday')}
+          AI Mentor Credits
         </h2>
         <div
-          className="rounded-[32px] p-5"
+          className="rounded-[28px] p-5"
           style={{
             backgroundColor: 'var(--card)',
             border: '1px solid var(--border)',
@@ -629,9 +491,9 @@ export function PlansBillingPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <Sparkles
                   className="h-4 w-4 shrink-0"
-                  style={{ color: aiCredits.plan === 'plus' ? 'var(--koban)' : 'var(--accent)' }}
+                  style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }}
                 />
-                <span className="text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                <span className="text-[16px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
                   {aiCredits.unlimited
                     ? t('plans.unlimitedCredits')
                     : t('plans.creditsLeftOf', {
@@ -644,7 +506,7 @@ export function PlansBillingPage() {
                   style={{
                     backgroundColor: 'var(--bg)',
                     border: '1px solid var(--border)',
-                    color: aiCredits.plan === 'plus' ? 'var(--koban)' : 'var(--text-muted)',
+                    color: 'var(--text-muted)',
                   }}
                 >
                   {aiPlanLabel}
@@ -653,13 +515,7 @@ export function PlansBillingPage() {
               <p className="mt-1 text-[13px] leading-snug" style={{ color: 'var(--text-muted)' }}>
                 {aiCredits.unlimited
                   ? t('plans.aiSuperadminUnlocked')
-                  : t('plans.aiResetLine', {
-                      countdown: aiCredits.resetCountdown,
-                      modes:
-                        aiCredits.plan === 'plus' || aiCredits.plan === 'pro'
-                          ? t('plans.aiModesAll')
-                          : t('plans.aiModesBasic'),
-                    })}
+                  : `${formatNumber(currentMonthlyCredits)} AI credits/month · Resets ${aiCredits.resetCountdown}`}
               </p>
             </div>
             <button
@@ -694,9 +550,13 @@ export function PlansBillingPage() {
                       )
                 }%`,
                 background:
-                  aiCredits.plan === 'plus'
-                    ? 'linear-gradient(90deg, #D97706, #F59E0B)'
-                    : 'var(--accent)',
+                  currentPersonalTier === 'max'
+                    ? 'linear-gradient(90deg, #5ee7ff, #4f46e5, #a855f7)'
+                    : currentPersonalTier === 'plus'
+                      ? 'linear-gradient(90deg, #ff6bb0, #b81fd6)'
+                      : currentPersonalTier === 'pro'
+                        ? 'linear-gradient(90deg, #34e8b0, #0a8f8a)'
+                        : 'var(--accent)',
               }}
             />
           </div>
@@ -739,21 +599,23 @@ export function PlansBillingPage() {
         />
       </SettingsGroup>
 
-      {/* 3. CHOOSE A PLAN */}
+      {/* 3. CHOOSE YOUR PLAN — 4 plans matching boardly_plans_page.html */}
       {!isPendingVerification && (
-        <section className="mb-6 space-y-4">
-          <h2
-            className="mb-2 ps-4 text-[14px] font-medium leading-snug"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {t('plans.chooseAPlan')}
-          </h2>
+        <section className="mb-8 space-y-5" data-testid="choose-your-plan-section">
+          <div className="text-center space-y-1 pt-1">
+            <h2 className="text-[22px] font-bold tracking-tight" style={{ color: 'var(--text)' }}>
+              Choose your plan
+            </h2>
+            <p className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
+              Four plans. Every limit is a real number.
+            </p>
+          </div>
 
-          {/* Monthly | Annual (-25%) segmented pill controlling BOTH Pro and Plus cards */}
+          {/* Monthly | Annual segmented toggle */}
           <div
             role="tablist"
             aria-label={t('plans.billingCycle')}
-            className="grid grid-cols-2 gap-1.5 rounded-full p-1.5"
+            className="mx-auto grid max-w-[440px] grid-cols-2 gap-1.5 rounded-full p-1.5"
             style={{
               backgroundColor: 'var(--card)',
               border: '1px solid var(--border)',
@@ -765,7 +627,7 @@ export function PlansBillingPage() {
               role="tab"
               aria-selected={billingCycle === 'monthly'}
               onClick={() => setBillingCycle('monthly')}
-              className="min-h-[44px] rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer"
+              className="min-h-[42px] rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer"
               style={
                 billingCycle === 'monthly'
                   ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
@@ -779,484 +641,247 @@ export function PlansBillingPage() {
               role="tab"
               aria-selected={billingCycle === 'annual'}
               onClick={() => setBillingCycle('annual')}
-              className="min-h-[44px] rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer"
+              className="min-h-[42px] rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer"
               style={
                 billingCycle === 'annual'
                   ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
                   : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
               }
             >
-              {t('plans.annualDiscount', { percent: formatNumber(discountPercent) })}
+              Annual (Save {formatNumber(discountPercent)}%)
             </button>
           </div>
 
-          {/* Boardly Pro Card */}
-          <div
-            id="boardly-pro-card"
-            data-testid="boardly-pro-card"
-            className="rounded-[32px] p-5"
-            style={{
-              backgroundColor: 'var(--card)',
-              border: '1.5px solid var(--accent)',
-              boxShadow: 'var(--settings-card-shadow)',
-            }}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Zap className="h-5 w-5" style={{ color: 'var(--accent)' }} />
-                  <h3 className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>
-                    Boardly Pro
-                  </h3>
-                </div>
-                <p className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  {billingCycle === 'annual'
-                    ? t('plans.annualPassMeta', {
-                        days: formatNumber(activeProOption.duration_days),
-                        percent: formatNumber(discountPercent),
-                      })
-                    : t('plans.monthlyPassMeta', {
-                        days: formatNumber(activeProOption.duration_days),
-                      })}
-                </p>
-              </div>
-              <span
-                className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent)',
-                }}
-              >
-                {billingCycle === 'annual'
-                  ? t('plans.popularSave', { percent: formatNumber(discountPercent) })
-                  : t('plans.popular')}
-              </span>
-            </div>
-
-            {/* Pricing & Koban Equivalent */}
+          {/* 4-Plan Cards Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2">
+            {/* FREE PLAN CARD */}
             <div
-              className="mt-4 rounded-2xl p-4 space-y-2"
+              id="boardly-free-card"
+              data-testid="boardly-free-card"
+              className="relative flex flex-col rounded-[22px] px-5 pt-7 pb-6 text-center"
               style={{
-                backgroundColor: 'var(--bg)',
-                border: '1px solid var(--border)',
+                backgroundColor: 'var(--card)',
+                border: '1.5px solid var(--border)',
+                boxShadow: 'var(--settings-card-shadow)',
               }}
             >
-              <div className="flex items-baseline gap-2 flex-wrap">
-                <span
-                  className="text-[26px] font-bold tabular-nums ltr-nums"
+              <h3 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text)' }}>
+                {basePlans.free.name}
+              </h3>
+              <div className="mt-1.5 text-[16px] font-bold" style={{ color: 'var(--text)' }}>
+                {basePlans.free.tagline}
+              </div>
+              <p className="mt-0.5 mb-4 text-[14px]" style={{ color: 'var(--text-muted)' }}>
+                {basePlans.free.description}
+              </p>
+
+              <div className="text-[14px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                PKR
+                <strong
+                  className="mx-1 text-[44px] font-bold tracking-tight"
                   style={{ color: 'var(--text)' }}
                 >
-                  {formatPKR(activeProOption.price_pkr)}
-                </span>
-                <span className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
-                  {billingCycle === 'annual' ? t('plans.perYear') : t('plans.perMonth')}
-                </span>
-                {activeProOption.regular_price_pkr && (
-                  <span
-                    className="text-[13px] line-through tabular-nums ltr-nums"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {formatPKR(activeProOption.regular_price_pkr)}
-                  </span>
-                )}
+                  0
+                </strong>
+                /mo
+              </div>
+              <div className="mt-0.5 mb-4 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                &nbsp;
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <span
-                  className="inline-flex items-center gap-1.5 font-semibold ltr-nums"
-                  style={{ color: 'var(--koban)' }}
-                >
-                  <KobanIcon size={15} decorative />
-                  <span>{formatNumber(activeProOption.price_kobans)} Kobans</span>
-                </span>
-                <span style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.daysActiveUntil', {
-                    days: formatNumber(activeProOption.duration_days),
-                    date: activeProExpiryPreview.newExpiryLabel,
-                  })}
-                </span>
-              </div>
-            </div>
-
-            {/* Feature Check Rows */}
-            <ul className="mt-4 space-y-2.5">
-              {(billingCycle === 'annual'
-                ? localizedFeatures.pro_annual
-                : localizedFeatures.pro_monthly
-              ).map((feature) => (
-                <li
-                  key={feature}
-                  className="flex items-start gap-2.5 text-[14px] leading-snug"
-                  style={{ color: 'var(--text)' }}
-                >
-                  <Check
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: 'var(--accent)' }}
-                    strokeWidth={2.4}
-                  />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            {isPersonalPlus ? (
-              <div
-                className="mt-5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <CheckCircle2 className="h-4 w-4 text-amber-500" />
-                <span>{t('plans.includedInPlus')}</span>
-              </div>
-            ) : isPersonalProOnly ? (
-              <div
-                className="mt-5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                <span>{t('plans.currentPlan')}</span>
-              </div>
-            ) : (
               <button
                 type="button"
-                disabled={!proEligibility.allowed}
-                onClick={() => openCheckout(activeProPlanId)}
-                className="mt-5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white cursor-pointer disabled:opacity-50"
-                style={{ backgroundColor: 'var(--accent)' }}
-              >
-                <Zap className="h-4 w-4" />
-                <span className="ltr-nums">
-                  {billingCycle === 'annual'
-                    ? t('plans.upgradeToProYr', { price: formatPKR(activeProOption.price_pkr) })
-                    : t('plans.upgradeToProMo', { price: formatPKR(activeProOption.price_pkr) })}
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* Boardly Plus Card — directly after Boardly Pro */}
-          <div
-            id="boardly-plus-card"
-            data-testid="boardly-plus-card"
-            className="rounded-[32px] p-5 relative overflow-hidden"
-            style={{
-              backgroundColor: 'var(--card)',
-              border: '1.5px solid rgba(245, 158, 11, 0.72)',
-              boxShadow: 'var(--settings-card-shadow)',
-            }}
-          >
-            {/* Subtle amber/gold top accent glow readable in light and dark */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-1.5"
-              style={{
-                background: 'linear-gradient(90deg, #D97706 0%, #F59E0B 50%, #FBBF24 100%)',
-              }}
-            />
-
-            <div className="flex items-start justify-between gap-3 pt-1">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-white shrink-0"
-                    style={{
-                      background: 'linear-gradient(135deg, #D97706 0%, #F59E0B 60%, #FBBF24 100%)',
-                    }}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                  </span>
-                  <h3 className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>
-                    Boardly Plus
-                  </h3>
-                </div>
-                <p className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  {billingCycle === 'annual'
-                    ? t('plans.annualPassMeta', {
-                        days: formatNumber(activePlusOption.duration_days),
-                        percent: formatNumber(discountPercent),
-                      })
-                    : t('plans.monthlyPassMeta', {
-                        days: formatNumber(activePlusOption.duration_days),
-                      })}
-                </p>
-              </div>
-              <span
-                className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold"
+                disabled
+                className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold"
                 style={{
-                  background:
-                    'linear-gradient(135deg, rgba(217, 119, 6, 0.16), rgba(245, 158, 11, 0.24))',
-                  border: '1px solid rgba(245, 158, 11, 0.45)',
-                  color: 'var(--koban)',
-                }}
-              >
-                {billingCycle === 'annual'
-                  ? t('plans.bestValueSave', { percent: formatNumber(discountPercent) })
-                  : t('plans.bestValue')}
-              </span>
-            </div>
-
-            {/* Pricing & Koban Equivalent */}
-            <div
-              className="mt-4 rounded-2xl p-4 space-y-2"
-              style={{
-                backgroundColor: 'var(--bg)',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
-              }}
-            >
-              <div className="flex items-baseline gap-2 flex-wrap">
-                <span
-                  className="text-[26px] font-bold tabular-nums ltr-nums"
-                  style={{ color: 'var(--text)' }}
-                >
-                  {formatPKR(activePlusOption.price_pkr)}
-                </span>
-                <span className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
-                  {billingCycle === 'annual' ? t('plans.perYear') : t('plans.perMonth')}
-                </span>
-                {activePlusOption.regular_price_pkr && (
-                  <span
-                    className="text-[13px] line-through tabular-nums ltr-nums"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {formatPKR(activePlusOption.regular_price_pkr)}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                <span
-                  className="inline-flex items-center gap-1.5 font-semibold ltr-nums"
-                  style={{ color: 'var(--koban)' }}
-                >
-                  <KobanIcon size={15} decorative />
-                  <span>{formatNumber(activePlusOption.price_kobans)} Kobans</span>
-                </span>
-                <span style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.daysActiveUntil', {
-                    days: formatNumber(activePlusExpiryPreview.daysAdded),
-                    date: activePlusExpiryPreview.newExpiryLabel,
-                  })}
-                </span>
-              </div>
-            </div>
-
-            {/* Plus Feature List */}
-            <ul className="mt-4 space-y-2.5">
-              {localizedFeatures.plus.map((feature) => (
-                <li
-                  key={feature}
-                  className="flex items-start gap-2.5 text-[14px] leading-snug"
-                  style={{ color: 'var(--text)' }}
-                >
-                  <Check
-                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-500"
-                    strokeWidth={2.4}
-                  />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            {planStatus.isSuperAdmin ? (
-              <div
-                className="mt-5 flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-5 text-[14px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                <CheckCircle2 className="h-4 w-4 text-amber-500" />
-                <span>{t('plans.activeSuperadmin')}</span>
-              </div>
-            ) : isPersonalPlus ? (
-              <div className="mt-5 space-y-2">
-                <button
-                  type="button"
-                  onClick={() => openCheckout(activePlusPlanId)}
-                  className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span className="ltr-nums">
-                    {billingCycle === 'annual'
-                      ? t('plans.extendPlusYr', { price: formatPKR(activePlusOption.price_pkr) })
-                      : t('plans.extendPlusMo', { price: formatPKR(activePlusOption.price_pkr) })}
-                  </span>
-                </button>
-                <p className="text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.extendingAddsDays', {
-                    date: planStatus.expiryFormatted || t('plans.active'),
-                  })}
-                </p>
-              </div>
-            ) : (
-              <div className="mt-5 space-y-2">
-                <button
-                  type="button"
-                  disabled={!plusEligibility.allowed}
-                  onClick={() => openCheckout(activePlusPlanId)}
-                  className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-white cursor-pointer disabled:opacity-50"
-                  style={{ backgroundColor: 'var(--accent)' }}
-                >
-                  <Sparkles className="h-4 w-4" />
-                  <span className="ltr-nums">
-                    {billingCycle === 'annual'
-                      ? t('plans.upgradeToPlusYr', { price: formatPKR(activePlusOption.price_pkr) })
-                      : t('plans.upgradeToPlusMo', { price: formatPKR(activePlusOption.price_pkr) })}
-                  </span>
-                </button>
-                {isPersonalProOnly && (
-                  <p
-                    className="text-center text-[12px] font-medium"
-                    style={{ color: 'var(--koban)' }}
-                  >
-                    {t('plans.replacesProPass', {
-                      days: formatNumber(activePlusExpiryPreview.daysAdded),
-                    })}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Nakama Crew Card */}
-          <div
-            className="rounded-[32px] p-5"
-            style={{
-              backgroundColor: 'var(--card)',
-              border: '1px solid var(--border)',
-              boxShadow: 'var(--settings-card-shadow)',
-            }}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <Users className="h-5 w-5" style={{ color: 'var(--text)' }} />
-                  <h3 className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>
-                    {t('plans.nakamaCrew')}
-                  </h3>
-                </div>
-                <p className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.crewDesc')}
-                </p>
-              </div>
-              <span
-                className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--border)',
+                  backgroundColor: 'transparent',
+                  border: '1.5px solid var(--border)',
                   color: 'var(--text)',
+                  opacity: currentPlan === 'free' ? 0.9 : 0.65,
                 }}
               >
-                Free ≤{crewPricing.freeMemberLimit} · {formatPKR(crewPricing.largeCrewPricePKR)}/mo
-              </span>
-            </div>
+                {currentPlan === 'free' ? t('plans.currentPlan') : basePlans.free.ctaLabel}
+              </button>
 
-            <div
-              className="mt-3 rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug"
-              style={{
-                backgroundColor: 'var(--bg)',
-                border: '1px solid var(--border)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <strong style={{ color: 'var(--text)' }}>
-                Free up to {crewPricing.freeMemberLimit} members.
-              </strong>{' '}
-              Crews with more than {crewPricing.freeMemberLimit} members (up to 10) cost{' '}
-              <strong style={{ color: 'var(--text)' }}>
-                {formatPKR(crewPricing.largeCrewPricePKR)}/month
-              </strong>
-              .
-            </div>
-
-            <ul className="mt-4 space-y-2">
-              {localizedFeatures.crew.map((feature) => (
-                <li
-                  key={feature}
-                  className="flex items-start gap-2.5 text-[14px] leading-snug"
-                  style={{ color: 'var(--text)' }}
-                >
-                  <Check
-                    className="mt-0.5 h-4 w-4 shrink-0"
+              <ul className="space-y-2 text-start">
+                {basePlans.free.features.map((feat) => (
+                  <li
+                    key={feat}
+                    className="flex items-start gap-3 py-1 text-[14.5px] leading-snug"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    <Check
+                      className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                      style={{ color: TIER_VISUAL.free.checkColor }}
+                      strokeWidth={2.8}
+                    />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+                {(basePlans.free.excluded || []).map((ex) => (
+                  <li
+                    key={ex}
+                    className="flex items-start gap-3 py-1 text-[14.5px] leading-snug"
                     style={{ color: 'var(--text-muted)' }}
-                    strokeWidth={2.2}
-                  />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard/crew')}
-              className="mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold cursor-pointer transition-colors hover:bg-[var(--settings-row-hover)]"
-              style={{
-                backgroundColor: 'var(--bg)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
-            >
-              <Users className="h-4 w-4" />
-              <span>{isCrew ? t('plans.manageCrew') : t('plans.joinOrCreateCrew')}</span>
-            </button>
-          </div>
-
-          {/* Free Tier Card */}
-          <div
-            className="rounded-[32px] p-5"
-            style={{
-              backgroundColor: 'var(--card)',
-              border: '1px solid var(--border)',
-              boxShadow: 'var(--settings-card-shadow)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>
-                  {t('plans.freeTier')}
-                </h3>
-                <p className="mt-0.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                  {t('plans.freeForeverLine', { price: formatPKR(0) })}
-                </p>
-              </div>
-              <span
-                className="shrink-0 rounded-full px-3 py-1 text-[12px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: '1px solid var(--border)',
-                  color: 'var(--text-muted)',
-                }}
-              >
-                {currentPlan === 'free' ? t('plans.currentPlan') : t('plans.baseTier')}
-              </span>
+                  >
+                    <X
+                      className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                      style={{ color: '#6b7a96' }}
+                      strokeWidth={2.8}
+                    />
+                    <span>{ex}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
-            <ul className="mt-4 space-y-2">
-              {localizedFeatures.free.map((feature) => (
-                <li
-                  key={feature}
-                  className="flex items-start gap-2.5 text-[14px] leading-snug"
-                  style={{ color: 'var(--text-muted)' }}
+            {/* PRO, PLUS & MAX PLAN CARDS */}
+            {paidTiers.map((tier) => {
+              const planId = activePlanIdForTier(tier);
+              const monthlyOption = catalog[`${tier}_monthly` as ProPlanId];
+              const annualOption = catalog[`${tier}_annual` as ProPlanId];
+              const activeOption = billingCycle === 'annual' ? annualOption : monthlyOption;
+              const spec = BOARDLY_PLANS[tier];
+              const visual = TIER_VISUAL[tier];
+              const eligibility = evaluatePlanPurchaseEligibility(planStatus, planId, plansConfig);
+              const expiryPreview = calculatePlanExpiryPkt({
+                currentTier: currentPersonalTier,
+                targetTier: tier,
+                currentExpiryRaw: planStatus.expiryMs ?? rawExpiresAt,
+                purchasedDays: activeOption.duration_days,
+              });
+
+              const isCurrentTier = currentPersonalTier === tier && !planStatus.isSuperAdmin;
+              const isIncludedInHigher =
+                (currentPersonalTier === 'max' && tier !== 'max') ||
+                (currentPersonalTier === 'plus' && tier === 'pro') ||
+                planStatus.isSuperAdmin;
+
+              return (
+                <div
+                  key={tier}
+                  id={`boardly-${tier}-card`}
+                  data-testid={`boardly-${tier}-card`}
+                  className="relative flex flex-col rounded-[22px] px-5 pt-7 pb-6 text-center"
+                  style={{
+                    backgroundColor: 'var(--card)',
+                    border: `1.5px solid ${visual.borderColor}`,
+                    boxShadow: 'var(--settings-card-shadow)',
+                  }}
                 >
-                  <Check className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2.2} />
-                  <span>{feature}</span>
-                </li>
-              ))}
-            </ul>
+                  {spec.tag && (
+                    <span
+                      className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white shadow-sm"
+                      style={{ backgroundColor: '#ff6bb0' }}
+                    >
+                      {spec.tag}
+                    </span>
+                  )}
+
+                  <div className="mb-1.5 flex h-[96px] items-center justify-center">
+                    <PlanSeal tier={tier} size={76} />
+                  </div>
+
+                  <h3 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text)' }}>
+                    {spec.shortName}
+                  </h3>
+                  <div className="mt-1.5 text-[16px] font-bold" style={{ color: 'var(--text)' }}>
+                    {spec.tagline}
+                  </div>
+                  <p className="mt-0.5 mb-3.5 text-[14px]" style={{ color: 'var(--text-muted)' }}>
+                    {spec.description}
+                  </p>
+
+                  <div className="text-[14px] tabular-nums ltr-nums" style={{ color: 'var(--text-muted)' }}>
+                    PKR
+                    <strong
+                      className="mx-1 text-[44px] font-bold tracking-tight"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      {formatNumber(
+                        billingCycle === 'annual'
+                          ? annualOption.price_pkr
+                          : monthlyOption.price_pkr
+                      )}
+                    </strong>
+                    {billingCycle === 'annual' ? '/yr' : '/mo'}
+                  </div>
+
+                  <div className="mt-0.5 mb-3 text-[13px] tabular-nums ltr-nums" style={{ color: 'var(--text-muted)' }}>
+                    {billingCycle === 'annual'
+                      ? `PKR ${formatNumber(monthlyOption.price_pkr)} a month · ${formatNumber(annualOption.price_kobans)} Kobans`
+                      : `PKR ${formatNumber(annualOption.price_pkr)} a year · ${formatNumber(monthlyOption.price_kobans)} Kobans`}
+                  </div>
+
+                  {isIncludedInHigher ? (
+                    <div
+                      className="mb-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[14px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--bg)',
+                        border: '1px solid var(--border)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: visual.checkColor }} />
+                      <span>
+                        {planStatus.isSuperAdmin
+                          ? t('plans.activeSuperadmin')
+                          : `Included in ${BOARDLY_PLANS[currentPersonalTier].shortName}`}
+                      </span>
+                    </div>
+                  ) : isCurrentTier ? (
+                    <div className="mb-5 space-y-1.5">
+                      <button
+                        type="button"
+                        disabled={!eligibility.allowed}
+                        onClick={() => openCheckout(planId)}
+                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50"
+                        style={visual.btnStyle}
+                      >
+                        <span>
+                          Extend {spec.shortName} · PKR {formatNumber(activeOption.price_pkr)}
+                        </span>
+                      </button>
+                      <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                        Current plan · extends to {expiryPreview.newExpiryLabel}
+                      </p>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!eligibility.allowed}
+                      onClick={() => openCheckout(planId)}
+                      className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] px-4 text-[16px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50"
+                      style={visual.btnStyle}
+                    >
+                      {spec.ctaLabel}
+                    </button>
+                  )}
+
+                  <ul className="space-y-1.5 text-start">
+                    {activeOption.features.map((feat) => (
+                      <li
+                        key={feat}
+                        className="flex items-start gap-3 py-1 text-[14.5px] leading-snug"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        <Check
+                          className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                          style={{ color: visual.checkColor }}
+                          strokeWidth={2.8}
+                        />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
           </div>
         </section>
       )}
 
-      {/* 4. COMPARE PLANS — 4 tiles per block (Free, Pro red accent, Plus amber/gold accent, Crew) */}
+      {/* 4. COMPARE PLANS — Free, Pro, Plus, Max */}
       <section className="mb-6" data-testid="compare-plans-section">
         <h2
           className="mb-2 ps-4 text-[14px] font-medium leading-snug"
@@ -1265,7 +890,7 @@ export function PlansBillingPage() {
           {t('plans.comparePlans')}
         </h2>
         <div
-          className="overflow-hidden rounded-[32px]"
+          className="overflow-hidden rounded-[28px]"
           style={{
             backgroundColor: 'var(--card)',
             border: '1px solid var(--border)',
@@ -1294,9 +919,9 @@ export function PlansBillingPage() {
                   }}
                 >
                   <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    {t('plans.free')}
+                    Free
                   </div>
-                  <div className="mt-0.5 text-[13px] font-medium" style={{ color: 'var(--text)' }}>
+                  <div className="mt-0.5 text-[13px] font-medium tabular-nums" style={{ color: 'var(--text)' }}>
                     {row.free}
                   </div>
                 </div>
@@ -1304,14 +929,15 @@ export function PlansBillingPage() {
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    border: '1px solid color-mix(in srgb, var(--accent) 32%, transparent)',
+                    backgroundColor: 'rgba(52, 232, 176, 0.08)',
+                    border: '1px solid rgba(52, 232, 176, 0.35)',
                   }}
                 >
-                  <div className="text-[11px] font-semibold" style={{ color: 'var(--accent)' }}>
-                    Pro
+                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#0a8f8a' }}>
+                    <PlanSeal tier="pro" size={12} />
+                    <span>Pro</span>
                   </div>
-                  <div className="mt-0.5 text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <div className="mt-0.5 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
                     {row.pro}
                   </div>
                 </div>
@@ -1319,19 +945,15 @@ export function PlansBillingPage() {
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
-                    background:
-                      'linear-gradient(135deg, rgba(217, 119, 6, 0.12), rgba(245, 158, 11, 0.16))',
-                    border: '1px solid rgba(245, 158, 11, 0.42)',
+                    backgroundColor: 'rgba(255, 107, 176, 0.08)',
+                    border: '1px solid rgba(255, 107, 176, 0.38)',
                   }}
                 >
-                  <div
-                    className="text-[11px] font-semibold inline-flex items-center gap-1"
-                    style={{ color: 'var(--koban)' }}
-                  >
-                    <Sparkles className="h-3 w-3" />
+                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#d63384' }}>
+                    <PlanSeal tier="plus" size={12} />
                     <span>Plus</span>
                   </div>
-                  <div className="mt-0.5 text-[13px] font-semibold" style={{ color: 'var(--text)' }}>
+                  <div className="mt-0.5 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
                     {row.plus}
                   </div>
                 </div>
@@ -1339,15 +961,16 @@ export function PlansBillingPage() {
                 <div
                   className="rounded-2xl px-3 py-2"
                   style={{
-                    backgroundColor: 'var(--bg)',
-                    border: '1px solid var(--border)',
+                    backgroundColor: 'rgba(111, 107, 255, 0.1)',
+                    border: '1px solid rgba(111, 107, 255, 0.42)',
                   }}
                 >
-                  <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    {t('plans.crew')}
+                  <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#6f6bff' }}>
+                    <PlanSeal tier="max" size={12} />
+                    <span>Max</span>
                   </div>
-                  <div className="mt-0.5 text-[13px] font-medium" style={{ color: 'var(--text)' }}>
-                    {row.crew}
+                  <div className="mt-0.5 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
+                    {row.max}
                   </div>
                 </div>
               </div>
@@ -1355,7 +978,6 @@ export function PlansBillingPage() {
           ))}
         </div>
 
-        {/* Terms & refunds helper text under the last card */}
         <p className="mt-3 px-4 text-[13px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           {t('plans.refundPolicy')} {t('plans.manualVerificationNote')}{' '}
           <Link to="/terms" className="underline" style={{ color: 'var(--accent)' }}>
@@ -1369,7 +991,7 @@ export function PlansBillingPage() {
         </p>
       </section>
 
-      {/* Dedicated Pro / Plus Checkout Sheet */}
+      {/* Dedicated Pro / Plus / Max Checkout Sheet */}
       <ProCheckoutSheet
         open={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}

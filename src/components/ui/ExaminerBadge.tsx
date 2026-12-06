@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export interface ExaminerBadgeProps {
   size?: number | 'xs' | 'sm' | 'md' | 'lg';
@@ -10,59 +10,89 @@ function resolvePx(size?: number | 'xs' | 'sm' | 'md' | 'lg'): number {
   if (typeof size === 'number' && Number.isFinite(size) && size > 0) return size;
   switch (size) {
     case 'xs':
-      return 15;
+      return 16;
     case 'sm':
       return 18;
     case 'md':
-      return 22;
+      return 20;
     case 'lg':
       return 28;
     default:
-      return 18;
+      return 20;
   }
 }
 
 /**
- * Boardly Examiner verification seal.
- * Rendered strictly for verified Boardly Examiners (NEVER auto-granted to Admins or paid plans).
+ * Boardly Examiner verification badge matching boardly_badge.html:
+ * Rounded hexagon, blue gradient (#4b93ff -> #1a6dff -> #0d2a6e), thin white rim,
+ * soft top gloss, and bold white checkmark readable down to 16px.
+ * Rendered strictly for verified Boardly Examiners (never auto-granted to Admins or paid plans).
  */
 export const ExaminerBadge: React.FC<ExaminerBadgeProps> = React.memo(function ExaminerBadge({
-  size = 18,
+  size = 20,
   showLabel = false,
   className = '',
 }) {
   const px = resolvePx(size);
-  const gradId = `boardly-examiner-grad-${px}`;
+  const uid = useId().replace(/:/g, '');
+  const bgId = `boardly-badge-bg-${uid}`;
+  const glossId = `boardly-badge-gloss-${uid}`;
+  const clipId = `boardly-badge-clip-${uid}`;
 
   const svg = (
     <svg
       width={px}
       height={px}
-      viewBox="0 0 24 24"
-      fill="none"
+      viewBox="0 0 100 100"
       xmlns="http://www.w3.org/2000/svg"
+      role={showLabel ? undefined : 'img'}
       aria-hidden={showLabel ? true : undefined}
       aria-label={showLabel ? undefined : 'Boardly Examiner'}
-      className="shrink-0 select-none"
-      style={{ filter: 'drop-shadow(0 1px 3px rgba(16, 185, 129, 0.3))' }}
+      className="inline-block shrink-0 align-middle select-none"
+      style={{
+        filter:
+          px >= 48
+            ? 'drop-shadow(0 10px 24px rgba(26, 109, 255, 0.45))'
+            : 'drop-shadow(0 1px 3px rgba(26, 109, 255, 0.35))',
+      }}
     >
       <defs>
-        <linearGradient id={gradId} x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#10B981" />
-          <stop offset="100%" stopColor="#047857" />
+        <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#4b93ff" />
+          <stop offset="0.55" stopColor="#1a6dff" />
+          <stop offset="1" stopColor="#0d2a6e" />
         </linearGradient>
+        <linearGradient id={glossId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <clipPath id={clipId}>
+          <path d="M50 7 L87 28.5 V71.5 L50 93 L13 71.5 V28.5 Z" strokeLinejoin="round" />
+        </clipPath>
       </defs>
       <path
-        d="M12 2L20 5.4V11.3C20 16.5 16.6 20.6 12 22C7.4 20.6 4 16.5 4 11.3V5.4L12 2Z"
-        fill="#06211A"
-        stroke={`url(#${gradId})`}
-        strokeWidth="1.9"
+        d="M50 7 L87 28.5 V71.5 L50 93 L13 71.5 V28.5 Z"
+        fill={`url(#${bgId})`}
+        stroke="#0d1b3e"
+        strokeWidth="3"
         strokeLinejoin="round"
       />
       <path
-        d="M8.6 12.1L10.9 14.4L15.6 9.5"
-        stroke="#A7F3D0"
-        strokeWidth="2.1"
+        d="M50 7 L87 28.5 V71.5 L50 93 L13 71.5 V28.5 Z"
+        fill="none"
+        stroke="#ffffff"
+        strokeOpacity="0.55"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <g clipPath={`url(#${clipId})`}>
+        <ellipse cx="50" cy="22" rx="46" ry="30" fill={`url(#${glossId})`} />
+      </g>
+      <path
+        d="M33 51 L45 63 L68 37"
+        fill="none"
+        stroke="#ffffff"
+        strokeWidth="9"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -83,7 +113,7 @@ export const ExaminerBadge: React.FC<ExaminerBadgeProps> = React.memo(function E
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-emerald-600 dark:text-emerald-300 shrink-0 select-none ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-[#1a6dff]/35 bg-[#1a6dff]/12 px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-[#1a6dff] dark:text-[#6ba6ff] shrink-0 select-none ${className}`.trim()}
       title="Boardly Examiner"
       data-examiner-badge="true"
     >

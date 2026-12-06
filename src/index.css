@@ -26900,3 +26900,234 @@ html.smooth-mode .bfx-layer,
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
 }
+
+/* ==========================================================================
+   BOARDLY PLAN SEALS (Pro, Plus, Max) — from boardly_plan_badges.html
+   ========================================================================== */
+.boardly-seal {
+  --s: 18px;
+  position: relative;
+  display: inline-block;
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  vertical-align: middle;
+  flex: none;
+  isolation: isolate;
+}
+
+.boardly-seal::before {
+  content: "";
+  position: absolute;
+  inset: -14%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--glow) 0%, transparent 68%);
+  z-index: -1;
+  animation: boardlySealBreathe 2.6s ease-in-out infinite;
+}
+
+.boardly-seal .boardly-seal-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring));
+  animation: boardlySealSpin var(--spin, 8s) linear infinite;
+}
+
+.boardly-seal .boardly-seal-disc {
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  box-shadow: inset 0 0 0 calc(var(--s) * 0.02) rgba(255, 255, 255, 0.35);
+}
+
+.boardly-seal .boardly-seal-shine {
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.boardly-seal .boardly-seal-shine::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
+  animation: boardlySealSweep var(--sweep, 3.2s) ease-in-out infinite;
+}
+
+.boardly-seal svg {
+  position: absolute;
+  left: 27%;
+  top: 27%;
+  width: 46%;
+  height: 46%;
+  color: var(--glyph, #ffffff);
+  overflow: visible;
+}
+
+.boardly-seal .boardly-seal-orbit {
+  position: absolute;
+  inset: -12%;
+  animation: boardlySealSpin 3.6s linear infinite;
+}
+
+.boardly-seal .boardly-seal-orbit::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(var(--s) * 0.12);
+  height: calc(var(--s) * 0.12);
+  margin-left: calc(var(--s) * -0.06);
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 calc(var(--s) * 0.12) calc(var(--s) * 0.04) #7aa2ff;
+}
+
+.boardly-seal--pro {
+  --c1: #34e8b0;
+  --c2: #0a8f8a;
+  --glow: rgba(52, 232, 176, 0.55);
+  --ring: from 0deg, #b9ffe9, #0a8f8a, #34e8b0, #b9ffe9;
+  --spin: 12s;
+}
+
+.boardly-seal--plus {
+  --c1: #ff6bb0;
+  --c2: #b81fd6;
+  --glow: rgba(255, 107, 176, 0.55);
+  --ring: from 0deg, #ffd0e8, #b81fd6, #ff6bb0, #ffd0e8;
+  --spin: 6s;
+  --sweep: 2.8s;
+}
+
+.boardly-seal--max {
+  --c1: #5ee7ff;
+  --c2: #a855f7;
+  --glow: rgba(110, 120, 255, 0.7);
+  --ring: from 0deg, #d6fbff, #4f46e5, #a855f7, #5ee7ff, #d6fbff;
+  --spin: 3.2s;
+  --sweep: 2.2s;
+}
+
+.boardly-seal--max .boardly-seal-disc {
+  background: linear-gradient(135deg, #5ee7ff, #4f46e5 50%, #a855f7);
+  background-size: 220% 220%;
+  animation: boardlySealShift 4s ease-in-out infinite;
+}
+
+.boardly-seal--pro .boardly-seal-p {
+  animation: boardlySealBob 2s ease-in-out infinite;
+}
+
+.boardly-seal--plus .boardly-seal-c1 {
+  animation: boardlySealClimb 1.8s ease-in-out infinite;
+}
+
+.boardly-seal--plus .boardly-seal-c2 {
+  animation: boardlySealClimb 1.8s ease-in-out 0.4s infinite;
+}
+
+.boardly-seal--max svg {
+  left: 22%;
+  top: 19%;
+  width: 56%;
+  height: 56%;
+}
+
+.boardly-seal--max .boardly-seal-star {
+  animation: none;
+  transform: none;
+}
+
+.boardly-seal--max .boardly-seal-m1 {
+  animation: boardlySealClimb 1.8s ease-in-out infinite;
+}
+
+.boardly-seal--max .boardly-seal-m2 {
+  animation: boardlySealClimb 1.8s ease-in-out 0.3s infinite;
+}
+
+.boardly-seal--max .boardly-seal-m3 {
+  animation: boardlySealClimb 1.8s ease-in-out 0.6s infinite;
+}
+
+.boardly-seal--max .boardly-seal-shine {
+  display: none;
+}
+
+@keyframes boardlySealSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes boardlySealShift {
+  0%,
+  100% {
+    background-position: 0% 0%;
+  }
+  50% {
+    background-position: 100% 100%;
+  }
+}
+
+@keyframes boardlySealBreathe {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes boardlySealBob {
+  0%,
+  100% {
+    transform: translateY(1.2px);
+  }
+  50% {
+    transform: translateY(-1.8px);
+  }
+}
+
+@keyframes boardlySealClimb {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  35% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes boardlySealSweep {
+  0% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  55%,
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boardly-seal,
+  .boardly-seal *,
+  .boardly-seal::before {
+    animation: none !important;
+  }
+}
+

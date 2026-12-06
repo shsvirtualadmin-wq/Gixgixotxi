@@ -1104,7 +1104,7 @@ export const StickyActionBar = memo(function StickyActionBar({
 export interface BottomNavItem {
   to: string;
   label: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
+  icon: React.ComponentType<{ size?: number | string; className?: string }>;
   end?: boolean;
   locked: boolean;
   badgeCount: number;

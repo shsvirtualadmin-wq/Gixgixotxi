@@ -1,4 +1,4 @@
-import { Zap, Crown, Clock, AlertTriangle, CheckCircle2, XCircle, Sparkles } from 'lucide-react';
+import { Zap, Clock, AlertTriangle, CheckCircle2, XCircle, Sparkles } from 'lucide-react';
 import {
   buildPlansCatalog,
   getProStatusSummary,
@@ -9,22 +9,25 @@ import { formatPaymentMethodLabel } from '@/constants/branding';
 import type { PaymentRequest } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { formatPlanLabel } from '@/lib/planTier';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 
 export interface StatusBannerProps {
-  planId: 'free' | 'pro' | 'plus' | 'crew';
+  planId: 'free' | 'pro' | 'plus' | 'max' | 'crew';
   planExpiresAtRaw?: unknown;
   planStatus?: UnifiedPlanStatusResult;
   pendingProRequest?: PaymentRequest | null;
   latestRejectedProRequest?: PaymentRequest | null;
   onUpgradeOrExtend: () => void;
   onUpgradeToPlus?: () => void;
+  onUpgradeToMax?: () => void;
   compact?: boolean;
 }
 
 /**
- * Clean 1px-bordered StatusBanner shown on `/store` (Membership tab) and billing views.
+ * Clean 1px-bordered StatusBanner shown on billing views.
  * Uses the unified plan status so it always agrees with the header chip and plan locks:
- * - Plus active: shows Boardly Plus active-until date (no upgrade button).
+ * - Max active: shows Boardly Max active-until date.
+ * - Plus active: shows Boardly Plus active-until date + optional "Upgrade to Max" button.
  * - Pro active: shows Boardly Pro active-until date + "Upgrade to Plus" button.
  * - Pending: shows pending verification status with no buy button.
  * - Free: shows "Upgrade to Pro" button.
@@ -37,6 +40,7 @@ export function StatusBanner({
   latestRejectedProRequest,
   onUpgradeOrExtend,
   onUpgradeToPlus,
+  onUpgradeToMax,
   compact = false,
 }: StatusBannerProps) {
   const { config: plansConfig } = usePlansConfig();
@@ -46,11 +50,13 @@ export function StatusBanner({
   const proSummary = getProStatusSummary(
     planStatus
       ? {
-          plan: planStatus.isPersonalPlus
-            ? 'plus'
-            : planStatus.isPersonalPro
-            ? 'pro'
-            : 'free',
+          plan: planStatus.isPersonalMax
+            ? 'max'
+            : planStatus.isPersonalPlus
+              ? 'plus'
+              : planStatus.isPersonalPro
+                ? 'pro'
+                : 'free',
           isPremium: planStatus.isPersonalPro,
           proPlanId: planStatus.planId,
           planExpiresAt: planStatus.expiryMs ?? planExpiresAtRaw,
@@ -59,50 +65,60 @@ export function StatusBanner({
       : planExpiresAtRaw
   );
 
+  const isMaxActive = planStatus
+    ? planStatus.isPersonalMax || planStatus.isSuperAdmin
+    : planId === 'max';
   const isPlusActive = planStatus
-    ? planStatus.isPersonalPlus || planStatus.isSuperAdmin
-    : planId === 'plus' || proSummary.isPersonalPlus;
+    ? (planStatus.isPersonalPlus && !isMaxActive)
+    : planId === 'plus' || (proSummary.isPersonalPlus && !isMaxActive);
   const isProActive = planStatus
     ? planStatus.state === 'active'
-    : planId === 'pro' || planId === 'plus' || proSummary.isActive;
+    : planId === 'pro' || planId === 'plus' || planId === 'max' || proSummary.isActive;
   const isPending = planStatus ? planStatus.state === 'pending' : Boolean(pendingProRequest);
   const canUpgradeFreeToPro = !isProActive && !isPending;
-  const canUpgradeProToPlus = isProActive && !isPlusActive && !isPending && !planStatus?.isSuperAdmin;
+  const canUpgradeProToPlus =
+    isProActive && !isPlusActive && !isMaxActive && !isPending && !planStatus?.isSuperAdmin;
+  const canUpgradePlusToMax =
+    isPlusActive && !isMaxActive && !isPending && !planStatus?.isSuperAdmin;
   const monthlyPricePkr = catalog.pro_monthly.price_pkr;
 
-  const badgeLabel = isPlusActive
-    ? planStatus?.planName || formatPlanLabel('plus')
-    : isProActive
-    ? planStatus?.planName || formatPlanLabel('pro')
-    : isPending
-    ? t('plans.verificationPending')
-    : planId === 'crew'
-    ? t('plans.nakamaCrew')
-    : t('plans.freeTier');
+  const activeTier = isMaxActive ? 'max' : isPlusActive ? 'plus' : isProActive ? 'pro' : 'free';
+
+  const badgeLabel = isMaxActive
+    ? planStatus?.planName || formatPlanLabel('max')
+    : isPlusActive
+      ? planStatus?.planName || formatPlanLabel('plus')
+      : isProActive
+        ? planStatus?.planName || formatPlanLabel('pro')
+        : isPending
+          ? t('plans.verificationPending')
+          : t('plans.freeTier');
 
   const statusPillText =
     planStatus?.state === 'active' && planStatus.expiryFormatted
       ? planStatus.expiryFormatted.startsWith('Active') || planStatus.expiryFormatted === 'Unlimited'
         ? planStatus.timeLeftLabel || planStatus.expiryFormatted
         : planStatus.timeLeftLabel
-        ? t('plans.activeUntilWithTime', {
-            date: planStatus.expiryFormatted,
-            timeLeft: planStatus.timeLeftLabel,
-          })
-        : t('plans.activeUntil', { date: planStatus.expiryFormatted })
+          ? t('plans.activeUntilWithTime', {
+              date: planStatus.expiryFormatted,
+              timeLeft: planStatus.timeLeftLabel,
+            })
+          : t('plans.activeUntil', { date: planStatus.expiryFormatted })
       : proSummary.statusText;
 
   return (
     <div className="space-y-3">
       <div
         className={`rounded-[22px] bg-[var(--card)] border ${
-          isPlusActive
-            ? 'border-amber-500/45 shadow-[0_10px_30px_rgba(245,158,11,0.09)]'
-            : isProActive
-            ? 'border-emerald-500/35 shadow-[0_10px_30px_rgba(16,185,129,0.07)]'
-            : isPending
-            ? 'border-amber-500/35'
-            : 'border-[var(--border)]'
+          isMaxActive
+            ? 'border-[#6f6bff]/55 shadow-[0_10px_30px_rgba(111,107,255,0.12)]'
+            : isPlusActive
+              ? 'border-[#ff6bb0]/50 shadow-[0_10px_30px_rgba(255,107,176,0.1)]'
+              : isProActive
+                ? 'border-[#34e8b0]/50 shadow-[0_10px_30px_rgba(52,232,176,0.09)]'
+                : isPending
+                  ? 'border-amber-500/35'
+                  : 'border-[var(--border)]'
         } ${compact ? 'p-4' : 'p-4 sm:p-5'} flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
       >
         <div className="space-y-1.5 min-w-0">
@@ -111,20 +127,44 @@ export function StatusBanner({
               {t('plans.currentPlan')}
             </span>
             <span
-              className={`inline-flex items-center gap-1 text-[11px] font-mono uppercase px-2.5 py-0.5 rounded-md font-bold border ${
-                isPlusActive
-                  ? 'border-amber-500/45 bg-gradient-to-r from-amber-500/15 to-yellow-500/15 text-amber-600 dark:text-amber-300'
-                  : isProActive
-                  ? 'border-[var(--red)]/40 bg-[var(--red)]/10 text-[var(--red)]'
-                  : isPending
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
-                  : planId === 'crew'
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
-                  : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]'
-              }`}
+              className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase px-2.5 py-0.5 rounded-md font-bold border"
+              style={
+                isMaxActive
+                  ? {
+                      borderColor: 'rgba(111, 107, 255, 0.45)',
+                      backgroundColor: 'rgba(111, 107, 255, 0.14)',
+                      color: '#6f6bff',
+                    }
+                  : isPlusActive
+                    ? {
+                        borderColor: 'rgba(255, 107, 176, 0.45)',
+                        backgroundColor: 'rgba(255, 107, 176, 0.14)',
+                        color: '#e11d74',
+                      }
+                    : isProActive
+                      ? {
+                          borderColor: 'rgba(52, 232, 176, 0.45)',
+                          backgroundColor: 'rgba(52, 232, 176, 0.14)',
+                          color: '#0a8f8a',
+                        }
+                      : isPending
+                        ? {
+                            borderColor: 'rgba(245, 158, 11, 0.4)',
+                            backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                            color: '#f59e0b',
+                          }
+                        : {
+                            borderColor: 'var(--border)',
+                            backgroundColor: 'var(--surface-2)',
+                            color: 'var(--text)',
+                          }
+              }
             >
-              {isPlusActive ? <Sparkles size={11} /> : isProActive ? <Crown size={11} /> : null}
-              {isPending && <Clock size={11} />}
+              {activeTier !== 'free' ? (
+                <PlanSeal tier={activeTier} size={14} />
+              ) : isPending ? (
+                <Clock size={11} />
+              ) : null}
               <span>{badgeLabel}</span>
             </span>
 
@@ -147,24 +187,23 @@ export function StatusBanner({
           </div>
 
           <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
-            {isPlusActive ? (
+            {isMaxActive ? (
               <span>
-                {t('plans.bannerPlusActive', { credits: formatNumber(plansConfig.plus.aiCreditsPerDay) })}
+                Boardly Max is active with {formatNumber(plansConfig.max.aiCreditsPerMonth)} AI credits/month, 120 tests/day, and 10 PDF downloads/hour.
+              </span>
+            ) : isPlusActive ? (
+              <span>
+                Boardly Plus is active with {formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month, 60 tests/day, and 5 PDF downloads/hour.
               </span>
             ) : isProActive ? (
               <span>
-                {t('plans.bannerProActive', {
-                  proCredits: formatNumber(plansConfig.pro.aiCreditsPerDay),
-                  plusCredits: formatNumber(plansConfig.plus.aiCreditsPerDay),
-                })}
+                Boardly Pro is active with {formatNumber(plansConfig.pro.aiCreditsPerMonth)} AI credits/month, 30 tests/day, and 2 PDF downloads/hour.
               </span>
             ) : isPending ? (
               <span>{t('plans.bannerPending')}</span>
-            ) : planId === 'crew' ? (
-              <span>{t('plans.bannerCrew')}</span>
             ) : (
               <span>
-                {t('plans.bannerFree', { credits: formatNumber(plansConfig.free.aiCreditsPerDay) })}
+                Free tier includes {formatNumber(plansConfig.free.aiCreditsPerMonth)} AI credits/month and 10 tests/day.
               </span>
             )}
           </p>
@@ -174,7 +213,8 @@ export function StatusBanner({
           <button
             type="button"
             onClick={onUpgradeOrExtend}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--red)] hover:bg-[#d62d23] text-[#FFFFFF] font-heading font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shrink-0 shadow-[0_6px_20px_rgba(232,52,42,0.28)] transition-all duration-200 cursor-pointer"
+            style={{ background: 'linear-gradient(135deg, #34e8b0, #0a8f8a)' }}
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-[#FFFFFF] font-heading font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shrink-0 transition-all duration-200 hover:brightness-105 cursor-pointer"
           >
             <Zap size={15} className="shrink-0 text-[#FFFFFF]" />
             <span className="text-[#FFFFFF] ltr-nums">
@@ -188,13 +228,28 @@ export function StatusBanner({
             type="button"
             onClick={onUpgradeToPlus}
             style={{
-              background: 'linear-gradient(135deg, #D97706 0%, #F59E0B 55%, #B45309 100%)',
+              background: 'linear-gradient(135deg, #ff6bb0, #b81fd6)',
               color: '#FFFFFF',
             }}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-[#FFFFFF] font-heading font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shrink-0 shadow-[0_6px_20px_rgba(217,119,6,0.28)] hover:brightness-110 transition-all duration-200 cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-[#FFFFFF] font-heading font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shrink-0 hover:brightness-105 transition-all duration-200 cursor-pointer"
           >
             <Sparkles size={15} className="shrink-0 text-[#FFFFFF]" />
             <span className="text-[#FFFFFF]">{t('plans.upgradeToPlus')}</span>
+          </button>
+        )}
+
+        {canUpgradePlusToMax && onUpgradeToMax && (
+          <button
+            type="button"
+            onClick={onUpgradeToMax}
+            style={{
+              background: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
+              color: '#FFFFFF',
+            }}
+            className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl text-[#FFFFFF] font-heading font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shrink-0 hover:brightness-105 transition-all duration-200 cursor-pointer"
+          >
+            <Sparkles size={15} className="shrink-0 text-[#FFFFFF]" />
+            <span className="text-[#FFFFFF]">Upgrade to Max</span>
           </button>
         )}
       </div>
@@ -213,9 +268,11 @@ export function StatusBanner({
             </div>
             <p className="text-xs text-[var(--muted)]">
               {pendingProRequest.planName ||
-                (String(pendingProRequest.plan || '').startsWith('plus')
-                  ? 'Boardly Plus'
-                  : 'Boardly Pro')}{' '}
+                (String(pendingProRequest.plan || '').startsWith('max')
+                  ? 'Boardly Max'
+                  : String(pendingProRequest.plan || '').startsWith('plus')
+                    ? 'Boardly Plus'
+                    : 'Boardly Pro')}{' '}
               · <span className="ltr-nums">{formatPKR(pendingProRequest.amount_pkr ?? pendingProRequest.amount)}</span>{' '}
               {t('plans.viaMethod', { method: formatPaymentMethodLabel(pendingProRequest.method) })} · TID:{' '}
               <span className="font-mono font-semibold text-[var(--text)] ltr-nums">

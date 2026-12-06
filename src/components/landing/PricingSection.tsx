@@ -1,50 +1,43 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { KobanIcon } from '../koban/KobanIcon';
+import { Check, X } from 'lucide-react';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
+import { buildPlansCatalog, getBasePlansDisplay } from '@/config/plans';
+import { BOARDLY_PLANS, type PaidPlanTier } from '@/lib/planTier';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 
-const KOBAN_FEATURES = [
-  '500 Kobans to personalize your student profile',
-  'Redeem Kobans for Boardly Pro or Plus',
-  'Unlock dot-matrix avatar frames in the Store',
-  'Equip animated student nameplates',
-  'Collect rising profile card aura effects',
-  'Purchased Kobans never expire in your student wallet',
+const PAID_CARD_STYLES: Array<{
+  tier: PaidPlanTier;
+  borderColor: string;
+  checkColor: string;
+  buttonGradient: string;
+}> = [
+  {
+    tier: 'pro',
+    borderColor: '#34e8b0',
+    checkColor: '#34e8b0',
+    buttonGradient: 'linear-gradient(135deg, #34e8b0, #0a8f8a)',
+  },
+  {
+    tier: 'plus',
+    borderColor: '#ff6bb0',
+    checkColor: '#ff6bb0',
+    buttonGradient: 'linear-gradient(135deg, #ff6bb0, #b81fd6)',
+  },
+  {
+    tier: 'max',
+    borderColor: '#6f6bff',
+    checkColor: '#8b85ff',
+    buttonGradient: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
+  },
 ];
 
 export const PricingSection = React.memo(function PricingSection() {
   const { config: plansConfig } = usePlansConfig();
+  const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
+  const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const [isVisible, setIsVisible] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
-
-  const FREE_FEATURES = [
-    'The free tier is enough to practice and learn',
-    'Sharing material in Commons is always free with no limit',
-    `${plansConfig.free.aiCreditsPerDay} AI Mentor credits per day (Quick & Balanced)`,
-    'KaTeX formula derivations',
-    'Join or create Study Crew squads',
-    'Daily midnight quota reset (PKT)',
-  ];
-
-  const PRO_FEATURES = [
-    'Unlimited practice tests and sprint drills',
-    `${plansConfig.pro.aiCreditsPerDay} AI Mentor credits per day`,
-    'Deep & Max AI thinking unlocked',
-    'Complete subject question banks unlocked',
-    'Detailed chapter weakness diagnostics and mistake curves',
-    'Pro badge next to your name',
-    'Ad-free experience',
-  ];
-
-  const PLUS_FEATURES = [
-    'Everything in Boardly Pro',
-    `${plansConfig.plus.aiCreditsPerDay} AI Mentor credits per day (2x Pro)`,
-    'Deep & Max AI thinking unlocked',
-    'Plus badge next to your name',
-    'Unused Pro days credited automatically on upgrade',
-    'Share Plus benefits with your Nakama Crew',
-    'Ad-free experience',
-  ];
 
   useEffect(() => {
     if (!sectionRef.current) return;
@@ -73,20 +66,8 @@ export const PricingSection = React.memo(function PricingSection() {
       <div className="boardly-container">
         {/* Centered Section Header */}
         <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
-          {/* Simple, Fair Pricing Chip */}
-          <div className="flex justify-center mb-4">
-            <span className="section-chip">
-              <span
-                className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
-                aria-hidden="true"
-              />
-              Simple, Fair Pricing
-            </span>
-          </div>
-
-          {/* Heading */}
           <h2
-            className="font-dot font-extrabold text-white tracking-tight leading-tight mb-4"
+            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3"
             style={{
               fontFamily: 'var(--font-dot)',
               letterSpacing: '0.01em',
@@ -94,235 +75,174 @@ export const PricingSection = React.memo(function PricingSection() {
               fontSize: 'clamp(24px, 3.4vw, 36px)',
             }}
           >
-            Honest Pricing. Accessible for Everyone.
+            Choose your plan
           </h2>
-
-          {/* Subtext */}
           <p className="text-sm sm:text-base text-[var(--muted)] leading-relaxed">
-            Education should never be gated behind expensive academy fees. Our free tier is enough for students to practice and learn, with low-cost options for extras.
+            Four plans. Every limit is a real number.
           </p>
         </div>
 
-        {/* Pricing Cards Container */}
-        <div className="relative">
-          {/* 4-Column Pricing Grid: Free, Pro, Plus, Kobans */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 max-w-6xl mx-auto items-stretch relative z-10">
-            {/* Free Tier Card */}
-            <div
-              className={`glass-card order-2 md:order-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] p-6 sm:p-7 transition-all duration-300 ease-out hover:-translate-y-1.5 ${
-                isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
-              }`}
-              style={{ transitionDelay: '0ms' }}
-            >
-              <div className="flex flex-col flex-1">
-                <div className="flex items-center justify-between min-h-[28px] mb-3.5">
-                  <span className="glass-pill px-3 py-1 rounded-full text-xs font-semibold font-heading text-white/90">
-                    Free
-                  </span>
-                </div>
-
-                <div className="flex items-baseline gap-2 mb-2 min-h-[44px]">
-                  <span className="text-3xl font-bold text-white font-doto tracking-tight">
-                    0 PKR
-                  </span>
-                </div>
-
-                <p className="text-xs sm:text-[13px] text-[var(--muted)] mb-5 min-h-[38px] leading-relaxed">
-                  Enough for students to practice and learn every day.
-                </p>
-
-                <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-white/12 to-transparent mb-5" aria-hidden="true" />
-
-                <div className="flex flex-col gap-3 flex-1">
-                  {FREE_FEATURES.map((feature) => (
-                    <div key={feature} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-[var(--muted)] leading-snug">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0 mt-1.5" />
-                      <span>{feature}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-auto pt-6 flex flex-col justify-end">
-                <Link
-                  to="/signup"
-                  className="btn-secondary inline-flex items-center justify-center w-full h-[46px] rounded-full font-semibold text-sm font-heading transition-all duration-200 active:scale-[0.98]"
-                >
-                  Start Free
-                </Link>
-              </div>
+        {/* 4-Column Pricing Grid: Free, Pro, Plus, Max */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 max-w-7xl mx-auto items-stretch relative z-10">
+          {/* Free Tier Card */}
+          <div
+            className={`h-full flex flex-col rounded-[22px] p-6 text-center transition-all duration-300 ease-out hover:-translate-y-1 ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
+            }`}
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1.5px solid var(--border)',
+              transitionDelay: '0ms',
+            }}
+          >
+            <div className="h-[92px] flex items-center justify-center mb-1">
+              <span className="text-xs font-mono uppercase tracking-widest text-[var(--muted)]">
+                Starter
+              </span>
             </div>
 
-            {/* Boardly Pro Tier Card */}
-            <div
-              className={`glass-card-highlight order-1 md:order-2 h-full flex flex-col justify-between relative overflow-hidden isolate rounded-[26px] sm:rounded-[32px] p-6 sm:p-7 transition-all duration-300 ease-out hover:-translate-y-1.5 ${
-                isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
-              }`}
-              style={{ transitionDelay: '60ms' }}
-            >
-              <div className="flex flex-col flex-1">
-                <div className="flex items-center justify-between min-h-[28px] mb-3.5">
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold font-heading bg-[#D71921] text-white">
-                    Boardly Pro
-                  </span>
-                  <span className="text-xs text-[var(--muted)] font-medium font-heading">
-                    Popular
-                  </span>
-                </div>
-
-                <div className="flex items-baseline gap-2 mb-2 min-h-[44px]">
-                  <span className="text-3xl font-bold text-white font-doto tracking-tight">
-                    {plansConfig.pro.pricePkrMonthly} PKR
-                  </span>
-                  <span className="text-xs text-[var(--muted)]">/ mo</span>
-                </div>
-
-                <p className="text-xs sm:text-[13px] text-[var(--muted)] mb-5 min-h-[38px] leading-relaxed">
-                  Unlimited practice &amp; {plansConfig.pro.aiCreditsPerDay} AI Mentor credits/day.
-                </p>
-
-                <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-white/12 to-transparent mb-5" aria-hidden="true" />
-
-                <div className="flex flex-col gap-3 flex-1">
-                  {PRO_FEATURES.map((feature) => (
-                    <div key={feature} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-white leading-snug">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0 mt-1.5" />
-                      <span>{feature}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-auto pt-6 flex flex-col justify-end">
-                <Link
-                  to="/signup"
-                  className="inline-flex items-center justify-center w-full h-[46px] rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white font-semibold text-sm font-heading shadow-[0_4px_14px_rgba(215,20,31,0.28)] transition-all duration-200 active:scale-[0.98]"
-                >
-                  Get Pro
-                </Link>
-              </div>
+            <h3 className="text-[24px] font-bold text-[var(--text)]">{basePlans.free.name}</h3>
+            <div className="mt-1 text-[15px] font-bold text-[var(--text)]">
+              {basePlans.free.tagline}
             </div>
+            <p className="mt-0.5 mb-4 text-[13.5px] text-[var(--muted)]">
+              {basePlans.free.description}
+            </p>
 
-            {/* Boardly Plus Tier Card */}
-            <div
-              className={`glass-card-gold order-1 md:order-3 h-full flex flex-col justify-between relative overflow-hidden isolate rounded-[26px] sm:rounded-[32px] p-6 sm:p-7 border border-amber-500/40 transition-all duration-300 ease-out hover:-translate-y-1.5 ${
-                isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
-              }`}
-              style={{ transitionDelay: '120ms' }}
-            >
-              <div className="flex flex-col flex-1">
-                <div className="flex items-center justify-between min-h-[28px] mb-3.5">
-                  <span className="px-3 py-1 rounded-full text-xs font-semibold font-heading bg-gradient-to-r from-amber-500 to-yellow-500 text-black">
-                    Boardly Plus
-                  </span>
-                  <span className="text-xs text-amber-300 font-medium font-heading">
-                    Best value
-                  </span>
-                </div>
-
-                <div className="flex items-baseline gap-2 mb-2 min-h-[44px]">
-                  <span className="text-3xl font-bold text-white font-doto tracking-tight">
-                    {plansConfig.plus.pricePkrMonthly} PKR
-                  </span>
-                  <span className="text-xs text-[var(--muted)]">/ mo</span>
-                </div>
-
-                <p className="text-xs sm:text-[13px] text-[var(--muted)] mb-5 min-h-[38px] leading-relaxed">
-                  Everything in Pro plus {plansConfig.plus.aiCreditsPerDay} AI Mentor credits/day.
-                </p>
-
-                <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-amber-400/25 to-transparent mb-5" aria-hidden="true" />
-
-                <div className="flex flex-col gap-3 flex-1">
-                  {PLUS_FEATURES.map((feature) => (
-                    <div key={feature} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-white leading-snug">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 mt-1.5" />
-                      <span>{feature}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-auto pt-6 flex flex-col justify-end">
-                <Link
-                  to="/signup"
-                  className="inline-flex items-center justify-center w-full h-[46px] rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:brightness-105 text-black font-bold text-sm font-heading transition-all duration-200 active:scale-[0.98]"
-                >
-                  Get Plus
-                </Link>
-              </div>
+            <div className="text-[14px] text-[var(--muted)] tabular-nums">
+              PKR
+              <strong className="mx-1 text-[42px] font-bold tracking-tight text-[var(--text)]">
+                0
+              </strong>
+              /mo
             </div>
+            <div className="mt-0.5 mb-4 text-[12.5px] text-[var(--muted)]">&nbsp;</div>
 
-            {/* Koban Pack Card */}
-            <div
-              className={`glass-card order-3 md:order-4 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] p-6 sm:p-7 transition-all duration-300 ease-out hover:-translate-y-1.5 ${
-                isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
-              }`}
-              style={{ transitionDelay: '180ms' }}
+            <Link
+              to="/signup"
+              className="mb-5 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+              style={{ border: '1.5px solid var(--border)' }}
             >
-              <div className="flex flex-col flex-1">
-                {/* Plan chip row */}
-                <div className="flex items-center justify-between min-h-[28px] mb-3.5">
-                  <span className="glass-pill px-3 py-1 rounded-full text-xs font-semibold font-heading text-white/90">
-                    Koban Pack
-                  </span>
-                  <div className="flex items-center gap-1.5 text-xs text-[#E8A317] font-semibold font-heading">
-                    <KobanIcon size={14} />
-                    <span>500 Kobans</span>
-                  </div>
-                </div>
+              {basePlans.free.ctaLabel}
+            </Link>
 
-                {/* Price */}
-                <div className="flex items-baseline gap-2 mb-2 min-h-[44px]">
-                  <span className="text-3xl sm:text-4xl font-bold text-white font-doto tracking-tight">
-                    50 PKR
-                  </span>
-                </div>
-
-                {/* Short description */}
-                <p className="text-xs sm:text-[13px] text-[var(--muted)] mb-5 min-h-[38px] leading-relaxed">
-                  50 PKR for 500 kobans. Kobans are used to customize your profile.
-                </p>
-
-                {/* Thin soft gradient divider */}
-                <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-white/12 to-transparent mb-5" aria-hidden="true" />
-
-                {/* Bullet list */}
-                <div className="flex flex-col gap-3 flex-1">
-                  {KOBAN_FEATURES.map((feature) => (
-                    <div key={feature} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-[var(--muted)] leading-snug">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#E8A317] shrink-0 mt-1.5" />
-                      <span>{feature}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Pinned Bottom Area */}
-              <div className="mt-auto pt-6 flex flex-col justify-end">
-                <Link
-                  to="/store"
-                  className="btn-secondary inline-flex items-center justify-center w-full h-[48px] rounded-full font-semibold text-sm font-heading transition-all duration-200 active:scale-[0.98]"
+            <ul className="space-y-1.5 text-left flex-1">
+              {basePlans.free.features.map((feat) => (
+                <li
+                  key={feat}
+                  className="flex items-start gap-2.5 py-0.5 text-[13.5px] leading-snug text-[var(--text)]"
                 >
-                  Explore Store &amp; Kobans
-                </Link>
-                {/* Spacer to guarantee pixel-identical baseline with Unlimited card */}
-                <div className="mt-2.5 min-h-[18px] text-[11px] select-none opacity-0" aria-hidden="true">
-                  &nbsp;
-                </div>
-              </div>
-            </div>
+                  <Check
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ color: '#8ea0bf' }}
+                    strokeWidth={2.8}
+                  />
+                  <span>{feat}</span>
+                </li>
+              ))}
+              {(basePlans.free.excluded || []).map((ex) => (
+                <li
+                  key={ex}
+                  className="flex items-start gap-2.5 py-0.5 text-[13.5px] leading-snug text-[var(--muted)]"
+                >
+                  <X
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ color: '#6b7a96' }}
+                    strokeWidth={2.8}
+                  />
+                  <span>{ex}</span>
+                </li>
+              ))}
+            </ul>
           </div>
+
+          {/* Pro, Plus, Max Cards */}
+          {PAID_CARD_STYLES.map(({ tier, borderColor, checkColor, buttonGradient }, idx) => {
+            const spec = BOARDLY_PLANS[tier];
+            const monthly = catalog[`${tier}_monthly` as const];
+            const annual = catalog[`${tier}_annual` as const];
+
+            return (
+              <div
+                key={tier}
+                className={`relative h-full flex flex-col rounded-[22px] p-6 text-center transition-all duration-300 ease-out hover:-translate-y-1 ${
+                  isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
+                }`}
+                style={{
+                  backgroundColor: 'var(--card)',
+                  border: `1.5px solid ${borderColor}`,
+                  transitionDelay: `${(idx + 1) * 60}ms`,
+                }}
+              >
+                {spec.tag && (
+                  <span
+                    className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
+                    style={{ backgroundColor: '#ff6bb0' }}
+                  >
+                    {spec.tag}
+                  </span>
+                )}
+
+                <div className="h-[92px] flex items-center justify-center mb-1">
+                  <PlanSeal tier={tier} size={74} />
+                </div>
+
+                <h3 className="text-[24px] font-bold text-[var(--text)]">{spec.shortName}</h3>
+                <div className="mt-1 text-[15px] font-bold text-[var(--text)]">{spec.tagline}</div>
+                <p className="mt-0.5 mb-4 text-[13.5px] text-[var(--muted)]">{spec.description}</p>
+
+                <div className="text-[14px] text-[var(--muted)] tabular-nums">
+                  PKR
+                  <strong className="mx-1 text-[42px] font-bold tracking-tight text-[var(--text)]">
+                    {monthly.price_pkr.toLocaleString()}
+                  </strong>
+                  /mo
+                </div>
+                <div className="mt-0.5 mb-4 text-[12.5px] text-[var(--muted)] tabular-nums">
+                  PKR {annual.price_pkr.toLocaleString()} a year
+                </div>
+
+                <Link
+                  to="/signup"
+                  className="mb-5 flex min-h-[46px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95"
+                  style={{ background: buttonGradient }}
+                >
+                  {spec.ctaLabel}
+                </Link>
+
+                <ul className="space-y-1.5 text-left flex-1">
+                  {monthly.features.map((feat) => (
+                    <li
+                      key={feat}
+                      className="flex items-start gap-2.5 py-0.5 text-[13.5px] leading-snug text-[var(--text)]"
+                    >
+                      <Check
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        style={{ color: checkColor }}
+                        strokeWidth={2.8}
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Pricing Guide Button Below Cards */}
+        {/* Pricing Guide Link Below Cards */}
         <div className="text-center mt-10 sm:mt-12">
           <Link
             to="/pricing"
             className="btn-secondary inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full font-semibold text-xs sm:text-sm font-heading hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 group"
           >
-            <span>View complete pricing guide &amp; local payment instructions</span>
-            <span className="transition-transform group-hover:translate-x-1 select-none" aria-hidden="true">&rarr;</span>
+            <span>View complete plan comparison &amp; local payment instructions</span>
+            <span
+              className="transition-transform group-hover:translate-x-1 select-none"
+              aria-hidden="true"
+            >
+              &rarr;
+            </span>
           </Link>
         </div>
       </div>

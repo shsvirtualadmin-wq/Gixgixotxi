@@ -85,6 +85,8 @@ export interface BasePlanDisplayConfig {
   id: 'free';
   name: string;
   shortName: string;
+  tagline: string;
+  ctaLabel: string;
   duration_days: number;
   price_pkr: number;
   price_kobans: number;
@@ -175,6 +177,8 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       id: 'free',
       name: BOARDLY_PLANS.free.name,
       shortName: BOARDLY_PLANS.free.shortName,
+      tagline: BOARDLY_PLANS.free.tagline,
+      ctaLabel: BOARDLY_PLANS.free.ctaLabel,
       duration_days: 0,
       price_pkr: BOARDLY_PLANS.free.pricePkrMonthly,
       price_kobans: BOARDLY_PLANS.free.priceKobansMonthly,
@@ -288,6 +292,13 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
 }
 
 export const PLANS: PlansCatalog = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
+
+export function getBasePlansDisplay(
+  rawConfig?: Partial<PlansConfigDoc> | null
+): { free: BasePlanDisplayConfig } {
+  const catalog = rawConfig ? buildPlansCatalog(rawConfig) : PLANS;
+  return { free: catalog.free };
+}
 
 export const PLANS_LIST: readonly ProPlanConfig[] = [
   PLANS.pro_monthly,

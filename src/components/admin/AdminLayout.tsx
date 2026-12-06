@@ -57,14 +57,20 @@ import {
 } from '@/components/admin/AdminGlassPrimitives';
 import '@/styles/adminGlass.css';
 
-const AdminKobanNavIcon = ({ size = 16, className = '' }: { size?: number; className?: string }) => (
+const AdminKobanNavIcon = ({
+  size = 16,
+  className = '',
+}: {
+  size?: number | string;
+  className?: string;
+}) => (
   <KobanIcon size={typeof size === 'number' ? size : 16} decorative className={className} />
 );
 
 interface AdminNavItem {
   to: string;
   label: string;
-  icon: ComponentType<{ size?: number; className?: string }>;
+  icon: ComponentType<{ size?: number | string; className?: string }>;
   end?: boolean;
   permission?: PermissionKey;
   superAdminOnly?: boolean;

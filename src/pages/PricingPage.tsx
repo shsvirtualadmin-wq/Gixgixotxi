@@ -1,54 +1,65 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
+import { PlanSeal } from '@/components/ui/PlanSeal';
 import { Check, X, Shield } from 'lucide-react';
-import { KobanIcon } from '@/components/koban/KobanIcon';
 import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
 import { ProLockedStateCard } from '@/components/plans/ProLockedStateCard';
-import { FREE_DAILY_TESTS, FREE_DAILY_ARENA_LIMIT } from '@/constants/limits';
 import { PAYMENT_METHODS as OFFICIAL_PAYMENT_METHODS } from '@/constants/branding';
-import { buildPlansCatalog, REFUND_POLICY_TEXT } from '@/config/plans';
+import {
+  buildPlanComparisonRows,
+  buildPlansCatalog,
+  getBasePlansDisplay,
+  REFUND_POLICY_TEXT,
+} from '@/config/plans';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
-
-function getComparisonRows(freeAi: number, proAi: number, plusAi: number) {
-  return [
-    { feature: 'Daily Practice Tests & Sprints', free: `${FREE_DAILY_TESTS} / day`, pro: 'Unlimited', plus: 'Unlimited' },
-    { feature: 'Sharing Study Material in Commons', free: 'Free & Unlimited', pro: 'Free & Unlimited', plus: 'Free & Unlimited' },
-    { feature: 'AI Mentor Credits / Day', free: `${freeAi} / day`, pro: `${proAi} / day`, plus: `${plusAi} / day (2x Pro)` },
-    { feature: 'AI Thinking Depths', free: 'Quick & Balanced', pro: 'Quick, Balanced, Deep & Max', plus: 'Quick, Balanced, Deep & Max' },
-    { feature: 'Public Grand Line Tests', free: `${FREE_DAILY_ARENA_LIMIT} / day`, pro: 'Unlimited', plus: 'Unlimited' },
-    { feature: 'KaTeX Formula Step Derivations', free: true, pro: true, plus: true },
-    { feature: 'Study Crew Squad Membership (up to 30)', free: true, pro: true, plus: true },
-    { feature: 'Complete Subject Question Bank Access', free: 'Core Sets', pro: 'Full Access', plus: 'Full Access' },
-    { feature: 'Weak Chapter Analytics & Mistake Tracking', free: 'Basic', pro: 'Comprehensive', plus: 'Comprehensive' },
-    { feature: 'Profile Badge', free: false, pro: 'Pro badge', plus: 'PLUS badge (50 designs)' },
-    { feature: 'Ad-free experience', free: false, pro: true, plus: true },
-  ];
-}
+import { BOARDLY_PLANS, type PaidPlanTier } from '@/lib/planTier';
 
 const PAYMENT_METHODS = [
   {
     name: OFFICIAL_PAYMENT_METHODS.jazzcash.displayName,
     desc: `Instant wallet transfer via ${OFFICIAL_PAYMENT_METHODS.jazzcash.displayName} mobile account (${OFFICIAL_PAYMENT_METHODS.jazzcash.number}).`,
-    icon: '📱',
   },
   {
     name: OFFICIAL_PAYMENT_METHODS.opay.displayName,
     desc: `Instant mobile account transfer via ${OFFICIAL_PAYMENT_METHODS.opay.displayName} app (${OFFICIAL_PAYMENT_METHODS.opay.number}).`,
-    icon: '🟢',
   },
   {
     name: 'SadaPay / NayaPay',
     desc: 'Zero-fee IBAN bank transfer from digital banking apps.',
-    icon: '⚡',
   },
   {
     name: 'Bank Transfer (IBAN)',
     desc: 'Direct online bank transfer from any Pakistani banking portal.',
-    icon: '🏦',
+  },
+];
+
+const PAID_TIERS: Array<{
+  tier: PaidPlanTier;
+  borderColor: string;
+  checkColor: string;
+  buttonGradient: string;
+}> = [
+  {
+    tier: 'pro',
+    borderColor: '#34e8b0',
+    checkColor: '#34e8b0',
+    buttonGradient: 'linear-gradient(135deg, #34e8b0, #0a8f8a)',
+  },
+  {
+    tier: 'plus',
+    borderColor: '#ff6bb0',
+    checkColor: '#ff6bb0',
+    buttonGradient: 'linear-gradient(135deg, #ff6bb0, #b81fd6)',
+  },
+  {
+    tier: 'max',
+    borderColor: '#6f6bff',
+    checkColor: '#8b85ff',
+    buttonGradient: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
   },
 ];
 
@@ -57,12 +68,9 @@ export function PricingPage() {
   const { requireAuth } = useAuthGate();
   const { planStatus, refreshPlanStatus } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
-  const catalog = buildPlansCatalog(plansConfig);
-  const comparisonRows = getComparisonRows(
-    plansConfig.free.aiCreditsPerDay,
-    plansConfig.pro.aiCreditsPerDay,
-    plansConfig.plus.aiCreditsPerDay
-  );
+  const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
+  const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
+  const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -84,329 +92,255 @@ export function PricingPage() {
   }
 
   const isPurchaseLocked = Boolean(
-    user && (planStatus.state === 'pending' || planStatus.isPersonalPlus)
+    user && (planStatus.state === 'pending' || planStatus.isPersonalMax)
   );
 
   return (
     <>
       <PageMeta
-        title="Pricing — Honest & Accessible for Every Student"
-        description="Simple and fair pricing for every student: Free tier is enough to practice and learn, 199 PKR for unlimited use, and 50 PKR for 500 kobans to customize your profile."
+        title="Plans & Pricing — Boardly"
+        description="Four plans. Every limit is a real number. Free (PKR 0), Pro (PKR 199/mo), Plus (PKR 399/mo), and Max (PKR 699/mo)."
       />
 
-      <div data-student-page="pricing" className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-16">
+      <div
+        data-student-page="pricing"
+        className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-16"
+      >
         {/* Header */}
-        <div className="section-header max-w-3xl mx-auto text-center space-y-4">
-          <div className="section-chip section-chip-red">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] animate-pulse" />
-            <span>Accessible To Every Student</span>
-          </div>
+        <div className="section-header max-w-3xl mx-auto text-center space-y-3">
           <h1
             className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-dot"
             style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
           >
-            Simple, Transparent Pricing
+            Choose your plan
           </h1>
           <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
-            Education should never be a privilege. Our free tier is enough for students to practice and learn, with low-cost options for extras.
+            Four plans. Every limit is a real number.
           </p>
         </div>
 
-        {/* Locked state when Active or Pending vs 3-Column Pricing Cards */}
+        {/* Locked state when Active Max or Pending vs 4-Plan Grid */}
         {isPurchaseLocked ? (
           <div className="max-w-4xl mx-auto">
             <ProLockedStateCard planStatus={planStatus} />
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 max-w-6xl mx-auto items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 max-w-7xl mx-auto items-stretch">
             {/* Free Tier Card */}
-            <div className="glass-card p-6 sm:p-7 flex flex-col justify-between rounded-[28px]">
-              <div className="space-y-5">
-                <span className="glass-pill px-3 py-1 text-xs font-semibold text-[var(--muted)]">Free</span>
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <span
-                      className="text-3xl sm:text-4xl font-bold text-[var(--text)] font-dot"
-                      style={{ fontFamily: 'var(--font-dot)' }}
-                    >
-                      0 PKR
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[var(--muted)] mt-2">
-                    The free tier is enough for students to practice and learn.
-                  </p>
-                </div>
-
-                <div className="border-t border-white/10 dark:border-white/10 pt-5 space-y-3">
-                  {[
-                    'Sharing material in Commons is always free with no limit',
-                    `${FREE_DAILY_TESTS} practice tests per day`,
-                    `${plansConfig.free.aiCreditsPerDay} AI Mentor credits / day (Quick & Balanced)`,
-                    'KaTeX mathematical derivations for all questions',
-                    'Join or create Study Crews (up to 30 members)',
-                    'PKT midnight quota reset (Asia/Karachi UTC+5)',
-                  ].map((item) => (
-                    <div key={item} className="flex items-center gap-3 text-xs sm:text-sm text-[var(--muted)]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--red)] shrink-0" />
-                      <span>{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-8">
-                <Link to={user ? '/dashboard' : '/signup'} className="btn-secondary w-full" style={{ height: '50px' }}>
-                  {user ? 'Current Free Tier' : 'Start Free'}
-                </Link>
-              </div>
-            </div>
-
-            {/* Boardly Pro Tier Card */}
-            <div className="glass-card-highlight p-6 sm:p-7 flex flex-col justify-between rounded-[28px] relative">
-              <div className="space-y-5">
-                <div className="flex items-center justify-between">
-                  <span className="glass-pill px-3 py-1 text-xs font-bold text-[#D71921] border-[#D71921]/40 bg-[#D71921]/15">
-                    Boardly Pro
-                  </span>
-                  <span className="text-xs font-semibold text-[var(--red)] uppercase tracking-wider font-mono">
-                    Popular
-                  </span>
-                </div>
-
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <span
-                      className="text-3xl sm:text-4xl font-bold text-[var(--text)] font-dot"
-                      style={{ fontFamily: 'var(--font-dot)' }}
-                    >
-                      PKR {catalog.pro_monthly.price_pkr.toLocaleString()}
-                    </span>
-                    <span className="text-xs text-[var(--muted)] font-medium">/ mo</span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[var(--muted)] mt-2">
-                    {catalog.pro_monthly.price_kobans.toLocaleString()} Kobans/mo, or PKR {catalog.pro_annual.price_pkr.toLocaleString()}/yr (Save {plansConfig.annualDiscountPercent}%).
-                  </p>
-                </div>
-
-                <div className="border-t border-white/10 dark:border-white/10 pt-5 space-y-3">
-                  {[
-                    'Unlimited practice tests & sprint drills',
-                    `${plansConfig.pro.aiCreditsPerDay} AI Mentor credits / day`,
-                    'Deep & Max AI thinking unlocked',
-                    'Complete subject question banks unlocked',
-                    'Advanced weak chapter diagnostics & mistake curves',
-                    'Pro badge',
-                    'Ad-free experience',
-                  ].map((item) => (
-                    <div key={item} className="flex items-center gap-3 text-xs sm:text-sm text-[var(--text)]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--red)] shrink-0" />
-                      <span className="font-medium">{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-8">
-                {user ? (
-                  <Link to="/dashboard/plan" className="btn-primary w-full" style={{ height: '50px' }}>
-                    {planStatus.isPersonalPro ? 'Current Pro Plan' : `Get Pro (PKR ${catalog.pro_monthly.price_pkr})`}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      requireAuth(
-                        `upgrade to Boardly Pro (PKR ${catalog.pro_monthly.price_pkr})`,
-                        () => navigate('/dashboard/plan'),
-                        '/dashboard/plan'
-                      )
-                    }
-                    className="btn-primary w-full cursor-pointer"
-                    style={{ height: '50px' }}
+            <div
+              className="rounded-[22px] p-6 flex flex-col text-center"
+              style={{
+                backgroundColor: 'var(--card)',
+                border: '1.5px solid var(--border)',
+              }}
+            >
+              <div className="flex-1 flex flex-col">
+                <div className="h-[96px] flex items-center justify-center mb-1.5">
+                  <span
+                    className="text-xs font-mono uppercase tracking-widest"
+                    style={{ color: 'var(--muted)' }}
                   >
-                    Get Pro (PKR {catalog.pro_monthly.price_pkr})
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Boardly Plus Tier Card */}
-            <div className="glass-card-gold p-6 sm:p-7 flex flex-col justify-between rounded-[28px] relative border border-amber-500/40">
-              <div className="space-y-5">
-                <div className="flex items-center justify-between">
-                  <span className="glass-pill px-3 py-1 text-xs font-bold text-amber-600 dark:text-amber-300 border-amber-500/40 bg-amber-500/15">
-                    Boardly Plus
-                  </span>
-                  <span className="text-xs font-semibold text-amber-600 dark:text-amber-300 uppercase tracking-wider font-mono">
-                    Best value
+                    Starter
                   </span>
                 </div>
-
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <span
-                      className="text-3xl sm:text-4xl font-bold text-[var(--text)] font-dot"
-                      style={{ fontFamily: 'var(--font-dot)' }}
-                    >
-                      PKR {catalog.plus_monthly.price_pkr.toLocaleString()}
-                    </span>
-                    <span className="text-xs text-[var(--muted)] font-medium">/ mo</span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[var(--muted)] mt-2">
-                    {catalog.plus_monthly.price_kobans.toLocaleString()} Kobans/mo, or PKR {catalog.plus_annual.price_pkr.toLocaleString()}/yr (Save {plansConfig.annualDiscountPercent}%).
-                  </p>
+                <h2 className="text-[26px] font-bold text-[var(--text)]">{basePlans.free.name}</h2>
+                <div className="mt-1.5 text-[16px] font-bold text-[var(--text)]">
+                  {basePlans.free.tagline}
                 </div>
+                <p className="mt-0.5 mb-4 text-[14px] text-[var(--muted)]">
+                  {basePlans.free.description}
+                </p>
 
-                <div className="border-t border-white/10 dark:border-white/10 pt-5 space-y-3">
-                  {[
-                    'Everything in Boardly Pro',
-                    `${plansConfig.plus.aiCreditsPerDay} AI Mentor credits per day (2x Pro)`,
-                    'Deep & Max AI thinking unlocked',
-                    'PLUS badge: choose from 50 unique animated designs and show it everywhere',
-                    'Unused Pro days credited automatically on upgrade',
-                    'Share Plus benefits with your Nakama Crew',
-                    'Ad-free experience',
-                  ].map((item) => (
-                    <div key={item} className="flex items-center gap-3 text-xs sm:text-sm text-[var(--text)]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                      <span className="font-medium">{item}</span>
-                    </div>
-                  ))}
+                <div className="text-[14px] text-[var(--muted)] tabular-nums">
+                  PKR
+                  <strong className="mx-1 text-[44px] font-bold tracking-tight text-[var(--text)]">
+                    0
+                  </strong>
+                  /mo
                 </div>
-              </div>
+                <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)]">&nbsp;</div>
 
-              <div className="pt-8">
-                {user ? (
-                  <Link to="/dashboard/plan" className="btn-primary w-full" style={{ height: '50px' }}>
-                    {planStatus.isPersonalPro ? 'Upgrade to Plus' : `Get Plus (PKR ${catalog.plus_monthly.price_pkr})`}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      requireAuth(
-                        `upgrade to Boardly Plus (PKR ${catalog.plus_monthly.price_pkr})`,
-                        () => navigate('/dashboard/plan'),
-                        '/dashboard/plan'
-                      )
-                    }
-                    className="btn-primary w-full cursor-pointer"
-                    style={{ height: '50px' }}
-                  >
-                    Get Plus (PKR {catalog.plus_monthly.price_pkr})
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Koban Pack Card */}
-            <div className="glass-card p-6 sm:p-7 flex flex-col justify-between rounded-[28px] relative">
-              <div className="space-y-5">
-                <div className="flex items-center justify-between">
-                  <span className="glass-pill px-3 py-1 text-xs font-semibold text-[var(--muted)]">Koban Pack</span>
-                  <div className="flex items-center gap-1 text-xs text-[#E8A317] font-semibold">
-                    <KobanIcon size={14} />
-                    <span>500 Kobans</span>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-baseline gap-2">
-                    <span
-                      className="text-3xl sm:text-4xl font-bold text-[var(--text)] font-dot"
-                      style={{ fontFamily: 'var(--font-dot)' }}
-                    >
-                      50 PKR
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[var(--muted)] mt-2">
-                    Use Kobans for profile cosmetics or instant Pro &amp; Plus activation.
-                  </p>
-                </div>
-
-                <div className="border-t border-white/10 dark:border-white/10 pt-5 space-y-3">
-                  {[
-                    '50 PKR for 500 kobans (10 Kobans = PKR 1)',
-                    'Redeem Kobans for Boardly Pro or Boardly Plus',
-                    'Unlock dot-matrix avatar frames in the Store',
-                    'Equip animated student nameplates & aura effects',
-                    'Purchased Kobans never expire in your wallet',
-                  ].map((item) => (
-                    <div key={item} className="flex items-center gap-3 text-xs sm:text-sm text-[var(--muted)]">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#E8A317] shrink-0" />
-                      <span>{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-8">
-                <Link to="/store" className="btn-secondary w-full" style={{ height: '50px' }}>
-                  Explore Store &amp; Kobans
+                <Link
+                  to={user ? '/dashboard' : '/signup'}
+                  className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+                  style={{ border: '1.5px solid var(--border)' }}
+                >
+                  {user ? 'Current Free Plan' : basePlans.free.ctaLabel}
                 </Link>
+
+                <ul className="space-y-1.5 text-left">
+                  {basePlans.free.features.map((feat) => (
+                    <li
+                      key={feat}
+                      className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
+                    >
+                      <Check
+                        className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                        style={{ color: '#8ea0bf' }}
+                        strokeWidth={2.8}
+                      />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
+                  {(basePlans.free.excluded || []).map((ex) => (
+                    <li
+                      key={ex}
+                      className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--muted)]"
+                    >
+                      <X
+                        className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                        style={{ color: '#6b7a96' }}
+                        strokeWidth={2.8}
+                      />
+                      <span>{ex}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
+
+            {/* Pro, Plus, Max Cards */}
+            {PAID_TIERS.map(({ tier, borderColor, checkColor, buttonGradient }) => {
+              const spec = BOARDLY_PLANS[tier];
+              const monthly = catalog[`${tier}_monthly` as const];
+              const annual = catalog[`${tier}_annual` as const];
+              const hashTarget = `/dashboard/plan#boardly-${tier}-card`;
+
+              return (
+                <div
+                  key={tier}
+                  className="relative rounded-[22px] p-6 flex flex-col text-center"
+                  style={{
+                    backgroundColor: 'var(--card)',
+                    border: `1.5px solid ${borderColor}`,
+                  }}
+                >
+                  {spec.tag && (
+                    <span
+                      className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
+                      style={{ backgroundColor: '#ff6bb0' }}
+                    >
+                      {spec.tag}
+                    </span>
+                  )}
+
+                  <div className="flex-1 flex flex-col">
+                    <div className="h-[96px] flex items-center justify-center mb-1.5">
+                      <PlanSeal tier={tier} size={76} />
+                    </div>
+                    <h2 className="text-[26px] font-bold text-[var(--text)]">{spec.shortName}</h2>
+                    <div className="mt-1.5 text-[16px] font-bold text-[var(--text)]">
+                      {spec.tagline}
+                    </div>
+                    <p className="mt-0.5 mb-4 text-[14px] text-[var(--muted)]">
+                      {spec.description}
+                    </p>
+
+                    <div className="text-[14px] text-[var(--muted)] tabular-nums">
+                      PKR
+                      <strong className="mx-1 text-[44px] font-bold tracking-tight text-[var(--text)]">
+                        {monthly.price_pkr.toLocaleString()}
+                      </strong>
+                      /mo
+                    </div>
+                    <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)] tabular-nums">
+                      PKR {annual.price_pkr.toLocaleString()} a year
+                    </div>
+
+                    {user ? (
+                      <Link
+                        to={hashTarget}
+                        className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95"
+                        style={{ background: buttonGradient }}
+                      >
+                        {spec.ctaLabel}
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          requireAuth(
+                            `upgrade to ${spec.name} (PKR ${monthly.price_pkr}/mo)`,
+                            () => navigate(hashTarget),
+                            hashTarget
+                          )
+                        }
+                        className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95"
+                        style={{ background: buttonGradient }}
+                      >
+                        {spec.ctaLabel}
+                      </button>
+                    )}
+
+                    <ul className="space-y-1.5 text-left">
+                      {monthly.features.map((feat) => (
+                        <li
+                          key={feat}
+                          className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
+                        >
+                          <Check
+                            className="mt-0.5 h-[18px] w-[18px] shrink-0"
+                            style={{ color: checkColor }}
+                            strokeWidth={2.8}
+                          />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Feature Comparison Table */}
-        <div className="space-y-6 max-w-[880px] mx-auto">
+        {/* Feature Comparison Table — 4 columns */}
+        <div className="space-y-6 max-w-5xl mx-auto">
           <div className="section-header text-center">
-            <div className="section-chip">Direct Comparison</div>
-            <h2 className="font-dot">Plan Capabilities Matrix</h2>
+            <h2 className="font-dot text-2xl sm:text-3xl font-bold text-[var(--text)]">
+              Compare every limit
+            </h2>
           </div>
 
-          <div className="glass-panel rounded-[28px] overflow-hidden p-2 sm:p-4">
+          <div
+            className="rounded-[24px] overflow-hidden"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1px solid var(--border)',
+            }}
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
-                  <tr className="border-b border-white/10 bg-white/[0.04]">
-                    <th className="p-4 sm:p-5 font-bold text-[var(--text)]">Feature</th>
+                  <tr className="border-b border-[var(--border)]">
+                    <th className="p-4 sm:p-5 font-bold text-[var(--text)]">Limit / Feature</th>
                     <th className="p-4 sm:p-5 font-bold text-[var(--muted)] text-center">Free</th>
-                    <th className="p-4 sm:p-5 font-bold text-[var(--red)] text-center font-dot">
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: '#0a8f8a' }}>
                       Pro (PKR {catalog.pro_monthly.price_pkr})
                     </th>
-                    <th className="p-4 sm:p-5 font-bold text-amber-500 text-center font-dot">
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: '#d63384' }}>
                       Plus (PKR {catalog.plus_monthly.price_pkr})
+                    </th>
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: '#6f6bff' }}>
+                      Max (PKR {catalog.max_monthly.price_pkr})
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10">
+                <tbody className="divide-y divide-[var(--border)]">
                   {comparisonRows.map((row) => (
-                    <tr key={row.feature} className="hover:bg-white/[0.04] transition-colors">
+                    <tr key={row.feature} className="hover:bg-white/[0.02] transition-colors">
                       <td className="p-4 sm:p-5 text-[var(--text)] font-medium">{row.feature}</td>
-                      <td className="p-4 sm:p-5 text-center text-[var(--muted)]">
-                        {typeof row.free === 'boolean' ? (
-                          row.free ? (
-                            <Check size={18} className="text-[var(--text)] mx-auto" />
-                          ) : (
-                            <X size={18} className="text-[var(--muted)] mx-auto opacity-30" />
-                          )
-                        ) : (
-                          row.free
-                        )}
+                      <td className="p-4 sm:p-5 text-center text-[var(--muted)] tabular-nums">
+                        {row.free}
                       </td>
-                      <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold">
-                        {typeof row.pro === 'boolean' ? (
-                          row.pro ? (
-                            <Check size={18} className="text-[var(--red)] mx-auto" />
-                          ) : (
-                            <X size={18} className="text-[var(--muted)] mx-auto opacity-30" />
-                          )
-                        ) : (
-                          row.pro
-                        )}
+                      <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
+                        {row.pro}
                       </td>
-                      <td className="p-4 sm:p-5 text-center text-amber-600 dark:text-amber-300 font-semibold">
-                        {typeof row.plus === 'boolean' ? (
-                          row.plus ? (
-                            <Check size={18} className="text-amber-500 mx-auto" />
-                          ) : (
-                            <X size={18} className="text-[var(--muted)] mx-auto opacity-30" />
-                          )
-                        ) : (
-                          row.plus
-                        )}
+                      <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
+                        {row.plus}
+                      </td>
+                      <td className="p-4 sm:p-5 text-center text-[var(--text)] font-semibold tabular-nums">
+                        {row.max}
                       </td>
                     </tr>
                   ))}
@@ -416,48 +350,52 @@ export function PricingPage() {
           </div>
         </div>
 
-        {/* ── Payment Methods & Verification Flow ── */}
-        <div className="space-y-8 max-w-[880px] mx-auto">
-          <div className="section-header text-center">
-            <div className="section-chip">Local Payment Support</div>
-            <h2 className="font-dot">How Payment &amp; Activation Works</h2>
-            <p>
-              Designed for Pakistani students without credit cards. Transparent, manual verification with zero recurring auto-debits.
+        {/* Local Payment Methods */}
+        <div className="space-y-8 max-w-5xl mx-auto">
+          <div className="section-header text-center space-y-2">
+            <h2 className="font-dot text-2xl sm:text-3xl font-bold text-[var(--text)]">
+              How Payment &amp; Activation Works
+            </h2>
+            <p className="text-sm text-[var(--muted)] max-w-2xl mx-auto">
+              Designed for Pakistani students without credit cards. Transparent verification with zero recurring auto-debits.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {PAYMENT_METHODS.map((pm) => (
-              <div key={pm.name} className="glass-card p-5 flex flex-col justify-between rounded-[22px]">
+              <div
+                key={pm.name}
+                className="p-5 flex flex-col justify-between rounded-[22px]"
+                style={{
+                  backgroundColor: 'var(--card)',
+                  border: '1px solid var(--border)',
+                }}
+              >
                 <div>
-                  <div className="text-2xl mb-2">{pm.icon}</div>
-                  <h3
-                    className="text-base font-bold text-[var(--text)]"
-                    style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
-                  >
-                    {pm.name}
-                  </h3>
+                  <h3 className="text-base font-bold text-[var(--text)]">{pm.name}</h3>
                   <p className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">{pm.desc}</p>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Verification Step Box */}
-          <div className="glass-card p-6 sm:p-8 space-y-4 rounded-[28px]">
+          <div
+            className="p-6 sm:p-8 space-y-4 rounded-[24px]"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1px solid var(--border)',
+            }}
+          >
             <div className="flex items-center gap-3">
               <div className="icon-tile w-10 h-10 rounded-full text-[var(--red)] flex items-center justify-center shrink-0">
                 <Shield size={20} />
               </div>
               <div>
-                <h3
-                  className="text-lg font-bold text-[var(--text)]"
-                  style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
-                >
+                <h3 className="text-lg font-bold text-[var(--text)]">
                   3-Step Payment Approval Flow
                 </h3>
                 <p className="text-xs sm:text-sm text-[var(--muted)]">
-                  Guaranteed safe verification by our administrative desk.
+                  Safe manual verification by our administrative desk.
                 </p>
               </div>
             </div>
@@ -466,40 +404,50 @@ export function PricingPage() {
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
                 <span className="font-bold text-[var(--red)]">1. Transfer Plan Amount</span>
                 <p className="text-[var(--muted)]">
-                  Send PKR {catalog.pro_monthly.price_pkr} (Pro) or PKR {catalog.plus_monthly.price_pkr} (Plus) monthly — or annual passes — via {OFFICIAL_PAYMENT_METHODS.jazzcash.displayName} or {OFFICIAL_PAYMENT_METHODS.opay.displayName}, or redeem your Kobans balance.
+                  Send PKR {catalog.pro_monthly.price_pkr} (Pro), PKR {catalog.plus_monthly.price_pkr}{' '}
+                  (Plus), or PKR {catalog.max_monthly.price_pkr} (Max) — or annual passes — via{' '}
+                  {OFFICIAL_PAYMENT_METHODS.jazzcash.displayName} or{' '}
+                  {OFFICIAL_PAYMENT_METHODS.opay.displayName}, or redeem your Kobans balance.
                 </p>
               </div>
 
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
                 <span className="font-bold text-[var(--red)]">2. Submit Transaction Proof</span>
                 <p className="text-[var(--muted)]">
-                  Enter your Transaction ID (TID) and payment proof on the Plans &amp; Billing page. {REFUND_POLICY_TEXT}
+                  Enter your Transaction ID (TID) on the Plans &amp; Billing page. {REFUND_POLICY_TEXT}
                 </p>
               </div>
 
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
-                <span className="font-bold text-[var(--red)]">3. Manual Verification (Within 24 Hours)</span>
+                <span className="font-bold text-[var(--red)]">
+                  3. Manual Verification (Within 24 Hours)
+                </span>
                 <p className="text-[var(--muted)]">
-                  Payments are verified manually by our team, and your plan is activated within 24 hours of submission.
+                  Payments are verified manually by our team, and your plan activates within 24 hours.
                 </p>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Bottom CTA */}
-        <div className="p-8 sm:p-12 rounded-[32px] glass-panel text-center space-y-6 max-w-3xl mx-auto">
-          <h2
-            className="text-2xl sm:text-3xl font-bold text-[var(--text)] font-dot"
-            style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
-          >
+        {/* Bottom Support CTA */}
+        <div
+          className="p-8 sm:p-12 rounded-[28px] text-center space-y-5 max-w-3xl mx-auto"
+          style={{
+            backgroundColor: 'var(--card)',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--text)] font-dot">
             Have a question about plans or billing?
           </h2>
           <p className="text-sm text-[var(--muted)] max-w-lg mx-auto">
-            Our student desk is available on WhatsApp at <strong className="text-[var(--text)]">0305 8969050</strong> or via email at <strong className="text-[var(--text)]">shsvirtualadmin@gmail.com</strong>.
+            Our student desk is available on WhatsApp at{' '}
+            <strong className="text-[var(--text)]">0305 8969050</strong> or via email at{' '}
+            <strong className="text-[var(--text)]">shsvirtualadmin@gmail.com</strong>.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
-            <Link to="/contact" className="btn-primary" style={{ height: '52px' }}>
+            <Link to="/contact" className="btn-primary" style={{ height: '48px' }}>
               Contact Student Support
             </Link>
             <a
@@ -507,7 +455,7 @@ export function PricingPage() {
               target="_blank"
               rel="noopener noreferrer"
               className="btn-secondary"
-              style={{ height: '52px' }}
+              style={{ height: '48px' }}
             >
               WhatsApp Us (0305 8969050)
             </a>
