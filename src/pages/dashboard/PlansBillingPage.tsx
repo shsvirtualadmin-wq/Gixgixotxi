@@ -83,37 +83,37 @@ const TIER_VISUAL: Record<
 > = {
   free: {
     borderColor: 'var(--border)',
-    checkColor: '#8ea0bf',
+    checkColor: 'var(--text-muted)',
     accentText: 'var(--text-muted)',
     chipBg: 'var(--bg)',
     chipBorder: 'var(--border)',
   },
   pro: {
-    borderColor: '#34e8b0',
-    checkColor: '#34e8b0',
-    btnStyle: { background: 'linear-gradient(135deg, #34e8b0, #0a8f8a)', color: '#ffffff' },
-    accentText: '#0a8f8a',
-    chipBg: 'rgba(52, 232, 176, 0.14)',
-    chipBorder: 'rgba(52, 232, 176, 0.42)',
+    borderColor: 'var(--seal-pro-border)',
+    checkColor: 'var(--seal-pro-text)',
+    btnStyle: { background: 'linear-gradient(135deg, #0d9488, #0f766e)', color: '#ffffff' },
+    accentText: 'var(--seal-pro-text)',
+    chipBg: 'var(--seal-pro-bg)',
+    chipBorder: 'var(--seal-pro-border)',
   },
   plus: {
-    borderColor: '#ff6bb0',
-    checkColor: '#ff6bb0',
-    btnStyle: { background: 'linear-gradient(135deg, #ff6bb0, #b81fd6)', color: '#ffffff' },
-    accentText: '#d63384',
-    chipBg: 'rgba(255, 107, 176, 0.14)',
-    chipBorder: 'rgba(255, 107, 176, 0.45)',
+    borderColor: 'var(--seal-plus-border)',
+    checkColor: 'var(--seal-plus-text)',
+    btnStyle: { background: 'linear-gradient(135deg, #db2777, #9333ea)', color: '#ffffff' },
+    accentText: 'var(--seal-plus-text)',
+    chipBg: 'var(--seal-plus-bg)',
+    chipBorder: 'var(--seal-plus-border)',
   },
   max: {
-    borderColor: '#6f6bff',
-    checkColor: '#8b85ff',
+    borderColor: 'var(--seal-max-border)',
+    checkColor: 'var(--seal-max-text)',
     btnStyle: {
-      background: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
+      background: 'linear-gradient(135deg, #2563eb, #4f46e5 55%, #7c3aed)',
       color: '#ffffff',
     },
-    accentText: '#6f6bff',
-    chipBg: 'rgba(111, 107, 255, 0.15)',
-    chipBorder: 'rgba(111, 107, 255, 0.45)',
+    accentText: 'var(--seal-max-text)',
+    chipBg: 'var(--seal-max-bg)',
+    chipBorder: 'var(--seal-max-border)',
   },
 };
 
@@ -945,7 +945,7 @@ export function PlansBillingPage() {
                         background:
                           isCurrentOrSuperAdminMax && visual.btnStyle?.background
                             ? String(visual.btnStyle.background)
-                            : '#ff6bb0',
+                            : '#be185d',
                       }}
                     >
                       {topPillText}

@@ -281,12 +281,12 @@ export const AdminButton = memo(function AdminButton({
 export type PillTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
 const PILL_TONES: Record<PillTone, string> = {
-  neutral: 'bg-[var(--bg)]/70 border-[var(--border)] text-[var(--text-muted)]',
-  accent: 'bg-[#E8353B]/15 border-[#E8353B]/40 text-[#ff6d73]',
-  success: 'bg-emerald-500/14 border-emerald-500/35 text-emerald-600 dark:text-emerald-400',
-  warning: 'bg-amber-500/14 border-amber-500/35 text-amber-700 dark:text-amber-400',
-  danger: 'bg-red-500/14 border-red-500/35 text-red-600 dark:text-red-400',
-  info: 'bg-sky-500/14 border-sky-500/35 text-sky-700 dark:text-sky-400',
+  neutral: 'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text-muted)]',
+  accent: 'bg-[var(--accent-soft)] border-[var(--accent-red-border)] text-[var(--accent-text)]',
+  success: 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]',
+  warning: 'bg-[var(--warning-bg)] border-[var(--warning-border)] text-[var(--warning)]',
+  danger: 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]',
+  info: 'bg-[var(--tag-info-bg)] border-[var(--examiner-border)] text-[var(--tag-info-text)]',
 };
 
 export interface PillProps {
@@ -377,7 +377,7 @@ export function Segmented<T extends string = string>({
                 className={`text-[10.5px] px-1.5 py-0.5 rounded-full ag-tabular font-mono ${
                   selected
                     ? 'bg-white/22 text-white'
-                    : 'bg-white/[0.08] text-[var(--text-muted)]'
+                    : 'bg-[var(--surface-raised)] text-[var(--text-muted)]'
                 }`}
               >
                 {opt.count}
@@ -412,9 +412,9 @@ export const AdminStatGrid = memo(function AdminStatGrid({
   const { enabled } = useAdminGlassFlag();
   const gridCols = columns === 4 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2';
   const valueToneClass = (tone?: AdminStatTileItem['tone']) => {
-    if (tone === 'accent') return 'text-[#E8353B]';
-    if (tone === 'success') return 'text-emerald-400';
-    if (tone === 'warning') return 'text-amber-400';
+    if (tone === 'accent') return 'text-[var(--accent-text)]';
+    if (tone === 'success') return 'text-[var(--success)]';
+    if (tone === 'warning') return 'text-[var(--warning)]';
     return 'text-[var(--text)]';
   };
   return (
@@ -540,7 +540,7 @@ export const AdminErrorRetryCard = memo(function AdminErrorRetryCard({
 }) {
   return (
     <GlassCard variant="glass" padding="lg" className="text-center flex flex-col items-center gap-3">
-      <div className="w-12 h-12 rounded-2xl bg-[#E8353B]/15 border border-[#E8353B]/35 text-[#ff7076] flex items-center justify-center">
+      <div className="w-12 h-12 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] flex items-center justify-center">
         <AlertTriangle size={22} />
       </div>
       <div className="space-y-1 max-w-md">
@@ -569,7 +569,7 @@ export const AdminEmptyState = memo(function AdminEmptyState({
   return (
     <GlassCard variant="glass" padding="lg" className="text-center flex flex-col items-center gap-3">
       {icon && (
-        <div className="w-12 h-12 rounded-2xl bg-[#E8353B]/12 border border-[#E8353B]/30 text-[#E8353B] flex items-center justify-center">
+        <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)] flex items-center justify-center">
           {icon}
         </div>
       )}
@@ -706,9 +706,9 @@ export function AdminOverlay({
           }}
         >
           {title && (
-            <div className="px-3 py-2 border-b border-[#2e2e32] mb-1">
-              <div className="ag-mono-label text-[10px] text-[#9c9ca6]">{title}</div>
-              {subtitle && <div className="text-[12px] text-[#d4d4dc] truncate mt-0.5">{subtitle}</div>}
+            <div className="px-3 py-2 border-b border-[var(--border)] mb-1">
+              <div className="ag-mono-label text-[10px] text-[var(--text-muted)]">{title}</div>
+              {subtitle && <div className="text-[12px] text-[var(--text-secondary)] truncate mt-0.5">{subtitle}</div>}
             </div>
           )}
           {children}
@@ -752,20 +752,20 @@ export function AdminOverlay({
       >
         {isSheet && (
           <div className="pt-2.5 pb-1 flex justify-center shrink-0">
-            <div className="w-10 h-1 rounded-full bg-[#4a4a52]" />
+            <div className="w-10 h-1 rounded-full bg-[var(--border-strong)]" />
           </div>
         )}
 
         {(title || subtitle) && (
-          <div className="px-5 py-3.5 border-b border-[#2c2c30] flex items-center justify-between gap-3 shrink-0">
+          <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3 shrink-0">
             <div className="min-w-0">
               {title && (
-                <h2 className="text-[17px] font-bold text-[#f5f5f7] leading-snug truncate">
+                <h2 className="text-[17px] font-bold text-[var(--text-primary)] leading-snug truncate">
                   {title}
                 </h2>
               )}
               {subtitle && (
-                <p className="text-[12px] text-[#a1a1aa] truncate mt-0.5">{subtitle}</p>
+                <p className="text-[12px] text-[var(--text-muted)] truncate mt-0.5">{subtitle}</p>
               )}
             </div>
             <button
@@ -784,7 +784,7 @@ export function AdminOverlay({
         </div>
 
         {footer && (
-          <div className="px-5 py-3.5 border-t border-[#2c2c30] bg-[#121214] flex flex-wrap items-center justify-end gap-2.5 shrink-0">
+          <div className="px-5 py-3.5 border-t border-[var(--border)] bg-[var(--surface-raised)] flex flex-wrap items-center justify-end gap-2.5 shrink-0">
             {footer}
           </div>
         )}
@@ -850,7 +850,7 @@ export function AdminPopoverMenu({
             <span className="min-w-0 flex-1">
               <span className="block truncate">{item.label}</span>
               {item.description && (
-                <span className="block text-[11px] font-normal text-[#9c9ca6] truncate">
+                <span className="block text-[11px] font-normal text-[var(--text-muted)] truncate">
                   {item.description}
                 </span>
               )}
@@ -872,7 +872,7 @@ export function AdminPopoverMenu({
             <span className="min-w-0 flex-1">
               <span className="block truncate">{item.label}</span>
               {item.description && (
-                <span className="block text-[11px] font-normal text-[#9c9ca6] truncate">
+                <span className="block text-[11px] font-normal text-[var(--text-muted)] truncate">
                   {item.description}
                 </span>
               )}
@@ -933,7 +933,7 @@ export function AdminConfirmDialog({
     >
       <div className="space-y-3">
         {description && (
-          <p className="text-[13.5px] text-[#d4d4dc] leading-relaxed">{description}</p>
+          <p className="text-[13.5px] text-[var(--text-secondary)] leading-relaxed">{description}</p>
         )}
         {children}
       </div>
@@ -988,7 +988,7 @@ export const Field = memo(function Field({
       </div>
       {children}
       {error ? (
-        <p className="text-[11.5px] text-[#ff6b72] font-semibold">{error}</p>
+        <p className="text-[11.5px] text-[var(--danger)] font-semibold">{error}</p>
       ) : hint ? (
         <p className="text-[11px] text-[var(--text-muted)] leading-snug">{hint}</p>
       ) : null}
@@ -1202,7 +1202,7 @@ export const BottomNav = memo(function BottomNav({
                   >
                     <Icon size={20} className={isActive ? 'text-white' : ''} />
                     {item.locked && (
-                      <Lock size={9} className="absolute -top-1 -right-1.5 text-amber-400" />
+                      <Lock size={9} className="absolute -top-1 -right-1.5 text-[var(--warning)]" />
                     )}
                     {item.badgeCount > 0 && (
                       <span className="absolute -top-1.5 -right-2 px-1 py-0.2 rounded-full bg-[#E8353B] text-white text-[9px] font-bold ag-tabular">

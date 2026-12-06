@@ -158,7 +158,7 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
           <button
             type="button"
             onClick={() => handleUpgrade(upgradeTarget)}
-            className="font-bold text-[#D71921] dark:text-[#ff6b72] hover:underline cursor-pointer"
+            className="font-bold text-[var(--accent)] hover:underline cursor-pointer"
           >
             {t('common.upgrade')}
           </button>

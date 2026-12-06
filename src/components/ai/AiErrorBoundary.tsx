@@ -81,7 +81,7 @@ export class AiErrorBoundary extends Component<AiErrorBoundaryProps, AiErrorBoun
         return (
           <div
             role="alert"
-            className="fixed inset-0 z-[10060] flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[10060] flex items-center justify-center p-4 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
           >
             <div
               className="w-full max-w-[380px] rounded-[28px] p-5 text-center space-y-3 shadow-2xl"
@@ -143,7 +143,7 @@ export class AiErrorBoundary extends Component<AiErrorBoundaryProps, AiErrorBoun
       return (
         <div
           role="alert"
-          className="fixed inset-0 z-[9950] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[3px]"
+          className="fixed inset-0 z-[9950] flex items-center justify-center p-4 bg-[var(--overlay-scrim)] backdrop-blur-[3px]"
         >
           <div
             className="w-full max-w-[440px] rounded-[32px] p-6 text-center space-y-4 shadow-2xl"

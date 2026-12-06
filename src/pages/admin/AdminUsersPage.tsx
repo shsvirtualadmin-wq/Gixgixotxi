@@ -145,8 +145,8 @@ function AdminCheckbox({ checked, indeterminate = false, ariaLabel, onChange }: 
       }}
       className={`press-scale inline-flex items-center justify-center w-[17px] h-[17px] rounded-[5px] border transition-all cursor-pointer shrink-0 ${
         checked || indeterminate
-          ? 'bg-[#E8353B] border-[#E8353B] text-white shadow-[0_2px_8px_rgba(232,53,59,0.4)]'
-          : 'bg-white/[0.04] border-white/25 hover:border-white/50 text-transparent'
+          ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-[0_2px_8px_rgba(232,53,59,0.4)]'
+          : 'bg-[var(--input-bg)] border-[var(--border-strong)] hover:border-[var(--text-muted)] text-transparent'
       }`}
     >
       {checked ? (
@@ -250,13 +250,13 @@ function UserActionsMenu({
           width: `${Math.max(menuWidth, 232)}px`,
           zIndex: 9999,
         }}
-        className="ag-overlay-panel rounded-[20px] p-1.5 text-[13px] text-[#f5f5f7]"
+        className="ag-overlay-panel rounded-[20px] p-1.5 text-[13px] text-[var(--text-primary)]"
       >
-        <div className="px-3 py-2 border-b border-[#2e2e34] mb-1">
-          <p className="font-bold text-[13px] text-[#f5f5f7] truncate">
+        <div className="px-3 py-2 border-b border-[var(--border)] mb-1">
+          <p className="font-bold text-[13px] text-[var(--text-primary)] truncate">
             {getUserDisplayName(u)}
           </p>
-          <p className="font-mono text-[10.5px] text-[#E8353B] font-bold">{studentId}</p>
+          <p className="font-mono text-[10.5px] text-[var(--accent-text)] font-bold">{studentId}</p>
         </div>
 
         <button
@@ -265,7 +265,7 @@ function UserActionsMenu({
           onClick={() => triggerSection('top')}
           className="ag-overlay-item"
         >
-          <SlidersHorizontal size={14} className="text-[#a1a1aa] shrink-0" />
+          <SlidersHorizontal size={14} className="text-[var(--text-muted)] shrink-0" />
           <span>View / Edit Profile</span>
         </button>
 
@@ -277,7 +277,7 @@ function UserActionsMenu({
               onClick={() => triggerSection('plan')}
               className="ag-overlay-item"
             >
-              <Crown size={14} className="text-amber-400 shrink-0" />
+              <Crown size={14} className="text-[var(--warning)] shrink-0" />
               <span>Manage Plan</span>
             </button>
 
@@ -287,7 +287,7 @@ function UserActionsMenu({
               onClick={() => triggerSection('role')}
               className="ag-overlay-item"
             >
-              <UserCog size={14} className="text-[#a1a1aa] shrink-0" />
+              <UserCog size={14} className="text-[var(--text-muted)] shrink-0" />
               <span>Change Role</span>
             </button>
           </>
@@ -299,7 +299,7 @@ function UserActionsMenu({
           onClick={() => triggerSection('attempts')}
           className="ag-overlay-item"
         >
-          <FileBarChart2 size={14} className="text-[#a1a1aa] shrink-0" />
+          <FileBarChart2 size={14} className="text-[var(--text-muted)] shrink-0" />
           <span>Practice &amp; Attempts</span>
         </button>
 
@@ -310,12 +310,12 @@ function UserActionsMenu({
             onClick={() => triggerSection('security')}
             className="ag-overlay-item"
           >
-            <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
+            <ShieldCheck size={14} className="text-[var(--success)] shrink-0" />
             <span>2FA &amp; Security</span>
           </button>
         )}
 
-        <div className="my-1 border-t border-[#2e2e34]" />
+        <div className="my-1 border-t border-[var(--border)]" />
 
         <button
           type="button"
@@ -324,9 +324,9 @@ function UserActionsMenu({
           className="ag-overlay-item"
         >
           {copiedUid === u.uid ? (
-            <Check size={14} className="text-emerald-400 shrink-0" />
+            <Check size={14} className="text-[var(--success)] shrink-0" />
           ) : (
-            <Copy size={14} className="text-[#a1a1aa] shrink-0" />
+            <Copy size={14} className="text-[var(--text-muted)] shrink-0" />
           )}
           <span>{copiedUid === u.uid ? 'Copied UID' : 'Copy User ID'}</span>
         </button>
@@ -397,7 +397,7 @@ const JoinedTimestampDisplay = memo(function JoinedTimestampDisplay({
         }`}
         aria-label={titleText}
       >
-        <span className="font-mono text-[12px] text-[var(--text)] whitespace-nowrap group-hover:text-white transition-colors">
+        <span className="font-mono text-[12px] text-[var(--text)] whitespace-nowrap group-hover:text-[var(--accent-text)] transition-colors">
           {formattedJoined}
         </span>
         {relativeJoined && (
@@ -416,9 +416,9 @@ const JoinedTimestampDisplay = memo(function JoinedTimestampDisplay({
       </button>
 
       {expanded && exactJoined && (
-        <div className="mt-1.5 px-2 py-1 rounded-[10px] bg-black/55 border border-white/12 text-[10px] font-mono text-[var(--text)] space-y-0.5 shadow-md">
+        <div className="mt-1.5 px-2 py-1 rounded-[10px] bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] font-mono text-[var(--text)] space-y-0.5 shadow-md">
           <div className="flex items-center gap-1 text-[var(--text)]">
-            <Clock size={10} className="text-[#D71921] shrink-0" />
+            <Clock size={10} className="text-[var(--accent-text)] shrink-0" />
             <span className="whitespace-nowrap">{exactJoined}</span>
           </div>
           {exactLastActive && (
@@ -502,7 +502,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
               </p>
               <UserBadges user={u as any} size={14} />
               {isGuestUser && (
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shrink-0">
                   Guest
                 </span>
               )}
@@ -517,7 +517,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
               </p>
             )}
             <div className="flex items-center gap-2 mt-0.5 min-w-0">
-              <span className="font-mono text-[11px] font-bold text-[#E8353B] shrink-0">
+              <span className="font-mono text-[11px] font-bold text-[var(--accent-text)] shrink-0">
                 {studentId}
               </span>
               <span
@@ -582,12 +582,12 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
             </span>
             <span
               className={`inline-flex items-center gap-0.5 ${
-                resolvedStreak > 0 ? 'text-amber-400 font-semibold' : 'text-[var(--muted)]'
+                resolvedStreak > 0 ? 'text-[var(--warning)] font-semibold' : 'text-[var(--muted)]'
               }`}
             >
               <Flame
                 size={11}
-                className={resolvedStreak > 0 ? 'text-amber-400' : 'text-[var(--text-faint)]'}
+                className={resolvedStreak > 0 ? 'text-[var(--warning)]' : 'text-[var(--text-faint)]'}
               />
               {resolvedStreak}d
             </span>
@@ -601,13 +601,13 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
           <span
             className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
               isSuspended
-                ? 'bg-red-500/12 text-red-400 border-red-500/30'
-                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                ? 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)]'
+                : 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-border)]'
             }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                isSuspended ? 'bg-red-400' : 'bg-emerald-400'
+                isSuspended ? 'bg-[var(--danger)]' : 'bg-[var(--success)]'
               }`}
             />
             {isSuspended ? 'Suspended' : 'Active'}
@@ -629,9 +629,9 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
             }}
             className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${
               badge2fa === 'Recovery pending'
-                ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 font-semibold'
+                ? 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)] font-semibold'
                 : badge2fa !== 'Off'
-                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-semibold'
+                ? 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-border)] font-semibold'
                 : 'border-[var(--border)] text-[var(--text-faint)]'
             }`}
           >
@@ -672,7 +672,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
     <tr
       onClick={() => onSelect(u)}
       data-testid={`admin-user-row-${u.uid}`}
-      className="h-[68px] hover:bg-white/[0.04] active:scale-[0.998] cursor-pointer transition-all duration-150"
+      className="h-[68px] hover:bg-[var(--surface-hover)] active:scale-[0.998] cursor-pointer transition-all duration-150"
     >
       {/* 1. Checkbox */}
       <td
@@ -710,7 +710,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
               </span>
               <UserBadges user={u as any} size={14} />
               {isGuestUser && (
-                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shrink-0">
                   Guest
                 </span>
               )}
@@ -729,7 +729,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
       </td>
 
       {/* 3. Short ID */}
-      <td className="py-2.5 px-2.5 align-middle whitespace-nowrap font-mono font-bold text-[#E8353B] text-[12px] tabular-nums">
+      <td className="py-2.5 px-2.5 align-middle whitespace-nowrap font-mono font-bold text-[var(--accent-text)] text-[12px] tabular-nums">
         {studentId}
       </td>
 
@@ -793,7 +793,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
           <Flame
             size={12}
             className={
-              resolvedStreak > 0 ? 'text-amber-400 shrink-0' : 'text-[var(--text-faint)] shrink-0'
+              resolvedStreak > 0 ? 'text-[var(--warning)] shrink-0' : 'text-[var(--text-faint)] shrink-0'
             }
           />
           <span>{resolvedStreak}d</span>
@@ -807,13 +807,13 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
             <span
               className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
                 isSuspended
-                  ? 'bg-red-500/12 text-red-400 border-red-500/30'
-                  : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                  ? 'bg-[var(--danger-bg)] text-[var(--danger)] border-[var(--danger-border)]'
+                  : 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-border)]'
               }`}
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isSuspended ? 'bg-red-400' : 'bg-emerald-400'
+                  isSuspended ? 'bg-[var(--danger)]' : 'bg-[var(--success)]'
                 }`}
               />
               {isSuspended ? 'Suspended' : 'Active'}
@@ -834,9 +834,9 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
               }}
               className={`text-[10px] font-mono leading-tight cursor-pointer hover:underline ${
                 badge2fa === 'Recovery pending'
-                  ? 'text-amber-400 font-semibold'
+                  ? 'text-[var(--warning)] font-semibold'
                   : badge2fa !== 'Off'
-                  ? 'text-emerald-400 font-semibold'
+                  ? 'text-[var(--success)] font-semibold'
                   : 'text-[var(--text-faint)]'
               }`}
             >
@@ -859,7 +859,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
             e.stopPropagation();
             onOpenMenu(u, e.currentTarget);
           }}
-          className="press-scale inline-flex items-center justify-center w-8 h-8 rounded-full border border-transparent hover:border-[var(--border)] hover:bg-white/10 text-[var(--muted)] hover:text-[var(--text)] cursor-pointer transition-all"
+          className="press-scale inline-flex items-center justify-center w-8 h-8 rounded-full border border-transparent hover:border-[var(--border)] hover:bg-[var(--surface-hover)] text-[var(--muted)] hover:text-[var(--text)] cursor-pointer transition-all"
         >
           <MoreHorizontal size={16} />
         </button>
@@ -1796,11 +1796,11 @@ export function AdminUsersPage() {
         data-testid="admin-users-locked-state"
         className="flex flex-col items-center justify-center py-16 px-4 text-center max-w-lg mx-auto space-y-5"
       >
-        <div className="w-16 h-16 rounded-3xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shadow-lg">
+        <div className="w-16 h-16 rounded-3xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shadow-lg">
           <Lock size={28} />
         </div>
         <div className="space-y-2">
-          <div className="text-[11px] font-mono uppercase tracking-widest text-amber-400 font-semibold">
+          <div className="text-[11px] font-mono uppercase tracking-widest text-[var(--warning)] font-semibold">
             LOCKED SECTION &bull; users.view
           </div>
           <h1 className="font-dot text-2xl sm:text-3xl font-extrabold text-[var(--text)]">
@@ -2027,8 +2027,8 @@ export function AdminUsersPage() {
           onClick={() => setAdminTab('users')}
           className={`press-scale flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             adminTab === 'users'
-              ? 'bg-[#D71921] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
-              : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-white/5'
+              ? 'bg-[var(--accent)] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
+              : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
           }`}
         >
           <UsersIcon size={14} />
@@ -2050,11 +2050,11 @@ export function AdminUsersPage() {
           onClick={() => setAdminTab('nameRequests')}
           className={`press-scale flex items-center gap-2 min-h-[44px] sm:min-h-[38px] px-4 rounded-full text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             adminTab === 'nameRequests'
-              ? 'bg-[#D71921] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
-              : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-white/5'
+              ? 'bg-[var(--accent)] text-white shadow-[0_4px_14px_rgba(215,25,33,0.28)]'
+              : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
           }`}
         >
-          <Tag size={14} className={adminTab === 'nameRequests' ? 'text-white' : 'text-amber-400'} />
+          <Tag size={14} className={adminTab === 'nameRequests' ? 'text-white' : 'text-[var(--warning)]'} />
           <span>Name Requests</span>
           {pendingNameRequestsCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-mono font-bold">
@@ -2374,7 +2374,7 @@ export function AdminUsersPage() {
                   onClick={() => void handleBulkPlanAction('plus')}
                   className={
                     glassEnabled
-                      ? 'ag-ios-btn ag-ios-btn--pill !min-h-[40px] !py-1.5 !px-3.5 !text-xs text-amber-300'
+                      ? 'ag-ios-btn ag-ios-btn--pill !min-h-[40px] !py-1.5 !px-3.5 !text-xs text-[var(--warning)]'
                       : 'press-scale min-h-[40px] px-3.5 rounded-full bg-amber-500 hover:bg-amber-400 text-black text-xs font-heading font-semibold inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer transition-colors'
                   }
                 >
@@ -2389,7 +2389,7 @@ export function AdminUsersPage() {
                   className={
                     glassEnabled
                       ? 'ag-ios-btn ag-ios-btn--pill !min-h-[40px] !py-1.5 !px-3.5 !text-xs'
-                      : 'press-scale min-h-[40px] px-3.5 rounded-full border border-[var(--border)] bg-white/[0.03] text-xs font-heading font-semibold text-[var(--text)] hover:border-white/40 disabled:opacity-50 cursor-pointer transition-colors'
+                      : 'press-scale min-h-[40px] px-3.5 rounded-full border border-[var(--border)] bg-[var(--surface-raised)] text-xs font-heading font-semibold text-[var(--text)] hover:border-[var(--border-strong)] disabled:opacity-50 cursor-pointer transition-colors'
                   }
                 >
                   Revoke to Free
@@ -2419,7 +2419,7 @@ export function AdminUsersPage() {
               </div>
             ) : paginatedUsers.length === 0 ? (
               <div className="p-8 rounded-[24px] bg-[var(--card)] border border-[var(--border)] text-center flex flex-col items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.04] border border-[var(--border)] flex items-center justify-center text-[var(--muted)]">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)]">
                   <UsersIcon size={20} />
                 </div>
                 <div className="space-y-1">
@@ -2569,7 +2569,7 @@ export function AdminUsersPage() {
                     <tr>
                       <td colSpan={10} className="py-14 px-5 text-center">
                         <div className="flex flex-col items-center gap-3 max-w-sm mx-auto">
-                          <div className="w-12 h-12 rounded-2xl bg-white/[0.04] border border-[var(--border)] flex items-center justify-center text-[var(--muted)]">
+                          <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)]">
                             <UsersIcon size={20} />
                           </div>
                           <div className="space-y-1">
@@ -2685,8 +2685,8 @@ export function AdminUsersPage() {
                                 } !min-h-[40px] !min-w-[40px] !py-1.5 !px-2.5 !text-[12px] font-mono`
                               : `press-scale relative overflow-hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] px-2.5 rounded-[12px] border text-[12px] font-mono font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
                                   entry === safePage
-                                    ? 'border-[#E8353B] bg-[#E8353B] text-white'
-                                    : 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:border-white/30'
+                                    ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                    : 'border-[var(--border)] bg-[var(--card)] text-[var(--text)] hover:border-[var(--border-strong)]'
                                 }`
                           }
                         >
@@ -2735,7 +2735,7 @@ export function AdminUsersPage() {
             aria-modal="true"
             aria-label="Filter and sort users"
             data-testid="users-filters-bottom-sheet"
-            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-black/60 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-[var(--overlay)] backdrop-blur-[2px]"
             onClick={() => setMobileFiltersOpen(false)}
           >
             <div
@@ -2988,7 +2988,7 @@ export function AdminUsersPage() {
             aria-modal="true"
             aria-labelledby="cleanup-orphans-title"
             data-testid="cleanup-orphans-confirm-dialog"
-            className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/65 backdrop-blur-[2px]"
+            className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[var(--overlay)] backdrop-blur-[2px]"
             onClick={() => !cleaningOrphans && setCleanupConfirmOpen(false)}
           >
             <div

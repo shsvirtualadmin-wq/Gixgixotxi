@@ -56,9 +56,9 @@ export function PlanCard({
 
   const badgeClasses =
     topRightBadgeTone === 'plus'
-      ? 'bg-gradient-to-r from-amber-500/20 to-yellow-500/20 text-amber-600 dark:text-amber-300 border-amber-500/45'
+      ? 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)]'
       : topRightBadgeTone === 'gold'
-      ? 'bg-amber-500/15 text-amber-500 border-amber-500/35'
+      ? 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)]'
       : topRightBadgeTone === 'neutral'
       ? 'bg-[var(--surface-2)] text-[var(--muted)] border-[var(--border)]'
       : 'bg-[var(--red)] text-[#FFFFFF] border-[var(--red)] shadow-[0_4px_12px_rgba(232,52,42,0.3)]';
@@ -81,9 +81,9 @@ export function PlanCard({
               <div
                 className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
                   isPlusAccent
-                    ? 'bg-gradient-to-br from-amber-500/20 to-yellow-500/15 border-amber-500/40 text-amber-600 dark:text-amber-400'
+                    ? 'bg-[var(--warning-bg)] border-[var(--warning-border)] text-[var(--warning)]'
                     : isProAccent
-                    ? 'bg-[var(--red)]/10 border-[var(--red)]/30 text-[var(--red)]'
+                    ? 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--accent-text)]'
                     : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text)]'
                 }`}
               >
@@ -135,10 +135,10 @@ export function PlanCard({
               <div
                 className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
                   isPlusAccent
-                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                    ? 'bg-[var(--warning-bg)] text-[var(--warning)]'
                     : isProAccent
-                    ? 'bg-[var(--red)]/15 text-[var(--red)]'
-                    : 'bg-emerald-500/15 text-emerald-500'
+                    ? 'bg-[var(--danger-bg)] text-[var(--accent-text)]'
+                    : 'bg-[var(--success-bg)] text-[var(--success)]'
                 }`}
               >
                 <Check size={11} strokeWidth={2.75} />
@@ -158,7 +158,7 @@ export function PlanCard({
             aria-disabled="true"
             className="w-full min-h-[46px] px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] font-heading font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 opacity-80 cursor-default select-none"
           >
-            <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
+            <CheckCircle2 size={15} className="text-[var(--success)] shrink-0" />
             <span>{ctaLabel}</span>
           </button>
         ) : ctaVariant === 'outlined' ? (

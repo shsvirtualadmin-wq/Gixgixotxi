@@ -45,10 +45,10 @@ export const HowItWorksPage: React.FC = () => {
             <Compass size={13} />
             <span>Step-by-Step Workflow</span>
           </div>
-          <h1 className="font-dot text-3xl sm:text-5xl font-bold text-white mb-4">
+          <h1 className="font-dot text-3xl sm:text-5xl font-bold text-[var(--text)] mb-4">
             How Boardly Works
           </h1>
-          <p className="text-base sm:text-lg text-white/75 max-w-3xl leading-relaxed">
+          <p className="text-base sm:text-lg text-[var(--text-secondary)] max-w-3xl leading-relaxed">
             From topic-wise Class 11 &amp; 12 board mastery to full-length university entrance exam simulations, Boardly connects practice, community notes, and live competition in one place.
           </p>
         </section>
@@ -58,17 +58,17 @@ export const HowItWorksPage: React.FC = () => {
             <div key={step.num} className="glass-card p-7 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between mb-4">
-                  <span className="font-dot text-3xl font-bold text-[#D71921]">{step.num}</span>
-                  <span className="glass-pill px-3 py-1 text-[11px] text-white/60">
+                  <span className="font-dot text-3xl font-bold text-[var(--accent-text)]">{step.num}</span>
+                  <span className="glass-pill px-3 py-1 text-[11px] text-[var(--muted)]">
                     Step {i + 1} of 3
                   </span>
                 </div>
-                <h2 className="font-dot text-xl font-bold text-white mb-3">{step.title}</h2>
-                <p className="text-sm text-white/70 leading-relaxed mb-6">{step.desc}</p>
+                <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-3">{step.title}</h2>
+                <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-6">{step.desc}</p>
               </div>
               <Link
                 to={step.link}
-                className="text-xs font-semibold text-[#D71921] hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-[var(--accent-text)] hover:underline inline-flex items-center gap-1"
               >
                 <span>{step.linkLabel}</span>
               </Link>
@@ -78,36 +78,36 @@ export const HowItWorksPage: React.FC = () => {
 
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-12">
           <Link to="/material" className="glass-card-interactive p-6 block">
-            <BookOpen size={20} className="text-[#D71921] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-white mb-1.5">Study Material Library</h3>
-            <p className="text-xs text-white/65 leading-relaxed">
+            <BookOpen size={20} className="text-[var(--accent-text)] mb-3" />
+            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Study Material Library</h3>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
               Browse PDFs, formula sheets, and solved past papers organized by subject and class.
             </p>
           </Link>
 
           <Link to="/formulas" className="glass-card-interactive p-6 block">
-            <Users size={20} className="text-[#D71921] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-white mb-1.5">Formula Vault</h3>
-            <p className="text-xs text-white/65 leading-relaxed">
+            <Users size={20} className="text-[var(--accent-text)] mb-3" />
+            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Formula Vault</h3>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
               Browse chapter-wise Physics, Chemistry, and Maths formulas rendered cleanly in KaTeX.
             </p>
           </Link>
 
           <Link to="/grand-line" className="glass-card-interactive p-6 block">
-            <Trophy size={20} className="text-[#D71921] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-white mb-1.5">Grand Line Public Tests</h3>
-            <p className="text-xs text-white/65 leading-relaxed">
+            <Trophy size={20} className="text-[var(--accent-text)] mb-3" />
+            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Grand Line Public Tests</h3>
+            <p className="text-xs text-[var(--muted)] leading-relaxed">
               Compete in public mock exams created by Nakama Captains and view real-time standings.
             </p>
           </Link>
         </section>
 
         <section className="glass-panel p-8 text-center">
-          <CheckCircle2 size={24} className="text-[#D71921] mx-auto mb-3" />
-          <h2 className="font-dot text-2xl font-bold text-white mb-2">
+          <CheckCircle2 size={24} className="text-[var(--accent-text)] mx-auto mb-3" />
+          <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">
             Ready to Start Practicing?
           </h2>
-          <p className="text-sm text-white/65 max-w-xl mx-auto mb-6">
+          <p className="text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">
             Explore public chapters and sample MCQs without signing in, or create a free account to save your progress and analytics.
           </p>
           <div className="flex flex-wrap justify-center gap-3">

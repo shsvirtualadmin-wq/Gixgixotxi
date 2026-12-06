@@ -663,23 +663,23 @@ export const McqChapterPage: React.FC = () => {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
-                className="glass-pill px-3 py-1 text-xs text-white/75 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="glass-pill px-3 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text)] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                {copied ? <Check size={13} className="text-emerald-400" /> : <Share2 size={13} />}
+                {copied ? <Check size={13} className="text-[var(--success)]" /> : <Share2 size={13} />}
                 <span>{copied ? 'Link Copied' : 'Share'}</span>
               </button>
-              <span className="glass-pill px-3 py-1 text-xs text-white/70">
+              <span className="glass-pill px-3 py-1 text-xs text-[var(--muted)]">
                 {sampleQuestions.length} Interactive Sample MCQs
               </span>
             </div>
           </div>
 
-          <h1 className="font-dot text-3xl sm:text-4xl font-bold text-white mb-3">
+          <h1 className="font-dot text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
             {matchedChapterTitle} — {uniMeta ? `${uniMeta.name} ` : ''}
             {subjectName} MCQs
           </h1>
 
-          <p className="text-sm sm:text-base text-white/75 leading-relaxed mb-6">
+          <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed mb-6">
             Test your grasp of <strong>{matchedChapterTitle}</strong> right here. Select any option below to check your answer immediately and view the complete KaTeX mathematical derivation. Guest answers are not saved—sign in to unlock the full chapter question bank, timed mocks, and mastery tracking.
           </p>
 
@@ -711,7 +711,7 @@ export const McqChapterPage: React.FC = () => {
         {/* Interactive Guest Sample MCQs */}
         <section className="space-y-6 mb-10">
           <div className="flex items-center justify-between">
-            <h2 className="font-dot text-xl sm:text-2xl font-bold text-white">
+            <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
               Interactive Sample Questions
             </h2>
             <div className="flex items-center gap-3 flex-wrap">
@@ -719,7 +719,7 @@ export const McqChapterPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedAnswers({})}
-                  className="text-xs text-white/60 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="text-xs text-[var(--muted)] hover:text-[var(--text)] inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw size={13} />
                   <span>Reset Sample Answers</span>
@@ -728,7 +728,7 @@ export const McqChapterPage: React.FC = () => {
               {nextChapterName && (
                 <Link
                   to={nextChapterHref}
-                  className="text-xs text-[#D71921] hover:underline font-semibold inline-flex items-center gap-1"
+                  className="text-xs text-[var(--accent-text)] hover:underline font-semibold inline-flex items-center gap-1"
                 >
                   <span>Next Test: {nextChapterName}</span>
                   <ArrowRight size={12} />
@@ -746,15 +746,15 @@ export const McqChapterPage: React.FC = () => {
               <React.Fragment key={mcq.id}>
                 <div className="glass-card p-6 sm:p-7">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="font-dot text-sm font-bold text-[#D71921]">
+                  <span className="font-dot text-sm font-bold text-[var(--accent-text)]">
                     Question {String(qIdx + 1).padStart(2, '0')}
                   </span>
-                  <span className="glass-pill px-2.5 py-0.5 text-[11px] text-white/65">
+                  <span className="glass-pill px-2.5 py-0.5 text-[11px] text-[var(--muted)]">
                     {mcq.difficulty}
                   </span>
                 </div>
 
-                <div className="text-sm sm:text-base font-medium text-white leading-relaxed mb-5">
+                <div className="text-sm sm:text-base font-medium text-[var(--text)] leading-relaxed mb-5">
                   <MathText text={mcq.question} block />
                 </div>
 
@@ -765,16 +765,16 @@ export const McqChapterPage: React.FC = () => {
                     const isThisCorrect = mcq.correctIndex === optIdx;
 
                     let optionStyle =
-                      'bg-white/[0.03] border-white/10 text-white/85 hover:border-white/25 hover:bg-white/[0.06]';
+                      'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-hover)]';
                     if (hasAnswered) {
                       if (isThisCorrect) {
                         optionStyle =
-                          'bg-emerald-500/15 border-emerald-500/50 text-white font-semibold';
+                          'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--text)] font-semibold';
                       } else if (isThisChosen && !isThisCorrect) {
                         optionStyle =
-                          'bg-[#D71921]/15 border-[#D71921]/60 text-white';
+                          'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--text)]';
                       } else {
-                        optionStyle = 'bg-white/[0.02] border-white/[0.06] text-white/50';
+                        optionStyle = 'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--muted)]';
                       }
                     }
 
@@ -832,7 +832,7 @@ export const McqChapterPage: React.FC = () => {
                         className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left text-xs sm:text-sm transition-all cursor-pointer ${optionStyle}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <span className="w-6 h-6 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center font-mono text-xs shrink-0">
+                          <span className="w-6 h-6 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center font-mono text-xs shrink-0">
                             {String.fromCharCode(65 + optIdx)}
                           </span>
                           <div className="min-w-0">
@@ -841,10 +841,10 @@ export const McqChapterPage: React.FC = () => {
                         </div>
 
                         {hasAnswered && isThisCorrect && (
-                          <CheckCircle2 size={17} className="text-emerald-400 shrink-0" />
+                          <CheckCircle2 size={17} className="text-[var(--success)] shrink-0" />
                         )}
                         {hasAnswered && isThisChosen && !isThisCorrect && (
-                          <XCircle size={17} className="text-[#D71921] shrink-0" />
+                          <XCircle size={17} className="text-[var(--danger)] shrink-0" />
                         )}
                       </button>
                     );
@@ -853,20 +853,20 @@ export const McqChapterPage: React.FC = () => {
 
                 {/* Step-by-step KaTeX Explanation */}
                 {hasAnswered && (
-                  <div className="mt-5 pt-4 border-t border-white/10 animate-in fade-in duration-200">
+                  <div className="mt-5 pt-4 border-t border-[var(--border)] animate-in fade-in duration-200">
                     <div className="flex items-center gap-2 mb-2">
                       {isCorrect ? (
-                        <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                        <span className="text-xs font-bold text-[var(--success)] uppercase tracking-wider">
                           Correct Answer
                         </span>
                       ) : (
-                        <span className="text-xs font-bold text-[#D71921] uppercase tracking-wider">
+                        <span className="text-xs font-bold text-[var(--danger)] uppercase tracking-wider">
                           Incorrect — Correct Option is {String.fromCharCode(65 + mcq.correctIndex)}
                         </span>
                       )}
                     </div>
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] text-xs sm:text-sm text-white/80 leading-relaxed">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#D71921] block mb-1.5">
+                    <div className="p-4 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent-text)] block mb-1.5">
                         Step-by-Step Derivation
                       </span>
                       <MathText text={mcq.explanation} block />
@@ -891,10 +891,10 @@ export const McqChapterPage: React.FC = () => {
 
         {/* Sign in to Practice & Save Progress Banner */}
         <section className="glass-panel p-8 text-center mb-8">
-          <h2 className="font-dot text-2xl font-bold text-white mb-2">
+          <h2 className="font-dot text-2xl font-bold text-[var(--text)] mb-2">
             Ready to Master All {matchedChapterTitle} Questions?
           </h2>
-          <p className="text-xs sm:text-sm text-white/70 max-w-xl mx-auto mb-6">
+          <p className="text-xs sm:text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">
             Sign in to unlock full-length timed practice sessions, penalty marking simulations, weak-topic analytics, and saved attempt history for {subjectName}.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
@@ -920,13 +920,13 @@ export const McqChapterPage: React.FC = () => {
         {relatedChapters.length > 0 && (
           <section className="glass-panel p-6 sm:p-8">
             <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="font-dot text-xl font-bold text-white">
+              <h2 className="font-dot text-xl font-bold text-[var(--text)]">
                 More Chapters in {uniMeta ? `${uniMeta.name} ` : ''}
                 {subjectName}
               </h2>
               <Link
                 to={uniMeta ? `/mcqs/${universityKey}/${syllabusKey}` : `/mcqs/${syllabusKey}`}
-                className="text-xs text-[#D71921] hover:underline font-semibold"
+                className="text-xs text-[var(--accent-text)] hover:underline font-semibold"
               >
                 View All Chapters →
               </Link>
@@ -942,10 +942,10 @@ export const McqChapterPage: React.FC = () => {
                   }
                   className="glass-card-interactive p-4 flex items-center justify-between gap-2"
                 >
-                  <span className="text-xs sm:text-sm font-medium text-white truncate">
+                  <span className="text-xs sm:text-sm font-medium text-[var(--text)] truncate">
                     {relCh}
                   </span>
-                  <ArrowRight size={14} className="text-[#D71921] shrink-0" />
+                  <ArrowRight size={14} className="text-[var(--accent-text)] shrink-0" />
                 </Link>
               ))}
             </div>

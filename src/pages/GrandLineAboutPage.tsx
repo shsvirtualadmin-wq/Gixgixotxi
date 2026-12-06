@@ -66,7 +66,7 @@ export function GrandLineAboutPage() {
           </div>
 
           <div className="glass-card p-6 space-y-3 rounded-[24px]">
-            <div className="w-10 h-10 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <Zap size={20} />
             </div>
             <h3
@@ -81,7 +81,7 @@ export function GrandLineAboutPage() {
           </div>
 
           <div className="glass-card p-6 space-y-3 rounded-[24px]">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] flex items-center justify-center">
               <Trophy size={20} />
             </div>
             <h3
@@ -96,7 +96,7 @@ export function GrandLineAboutPage() {
           </div>
 
           <div className="glass-card p-6 space-y-3 rounded-[24px]">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] flex items-center justify-center">
               <Award size={20} />
             </div>
             <h3
@@ -112,7 +112,7 @@ export function GrandLineAboutPage() {
         </div>
 
         {/* Bottom CTA */}
-        <div className="text-center pt-8 border-t border-white/10 max-w-xl mx-auto space-y-4">
+        <div className="text-center pt-8 border-t border-[var(--border)] max-w-xl mx-auto space-y-4">
           <h2
             className="text-2xl font-bold text-[var(--text)] font-dot"
             style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}

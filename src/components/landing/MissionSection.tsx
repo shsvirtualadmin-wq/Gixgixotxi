@@ -49,7 +49,7 @@ export const MissionSection = React.memo(function MissionSection() {
 
             {/* "Our Mission" heading */}
             <h2
-              className="font-dot font-extrabold text-white tracking-tight leading-tight mb-5 sm:mb-6"
+              className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-5 sm:mb-6"
               style={{
                 fontFamily: 'var(--font-dot)',
                 letterSpacing: '0.01em',
@@ -63,7 +63,7 @@ export const MissionSection = React.memo(function MissionSection() {
             {/* Text Hierarchy */}
             <div className="max-w-2xl mx-auto space-y-4">
               {/* Standout Mission Statement */}
-              <p className="text-base sm:text-lg font-medium text-white/95 leading-relaxed">
+              <p className="text-base sm:text-lg font-medium text-[var(--text)] leading-relaxed">
                 Boardly was made to make education accessible to everyone, no matter who they are, where they live, or what they can afford.
               </p>
 
@@ -83,17 +83,17 @@ export const MissionSection = React.memo(function MissionSection() {
 
             {/* Soft gradient hairline divider */}
             <div
-              className="h-[1px] w-full max-w-xl mx-auto bg-gradient-to-r from-transparent via-white/12 to-transparent my-6 sm:my-8"
+              className="h-[1px] w-full max-w-xl mx-auto bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent my-6 sm:my-8"
               aria-hidden="true"
             />
 
             {/* Founder Line */}
             <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3 text-xs sm:text-sm text-[var(--muted)]">
-              <div className="flex items-center gap-2 text-white font-semibold">
-                <HeartHandshake size={16} className="text-[#D71921] shrink-0" />
+              <div className="flex items-center gap-2 text-[var(--text)] font-semibold">
+                <HeartHandshake size={16} className="text-[var(--accent-text)] shrink-0" />
                 <span>Founded by Muhammad Hashir</span>
               </div>
-              <span className="hidden sm:inline text-white/30 text-xs select-none" aria-hidden="true">
+              <span className="hidden sm:inline text-[var(--muted)] text-xs select-none" aria-hidden="true">
                 &bull;
               </span>
               <span>
@@ -102,7 +102,7 @@ export const MissionSection = React.memo(function MissionSection() {
                   href="https://shsvirtualacademy.pro"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#D71921] font-semibold hover:underline hover:text-[#ff3842] transition-colors"
+                  className="text-[var(--accent-text)] font-semibold hover:underline transition-colors"
                 >
                   SHS Virtual Academy
                 </a>

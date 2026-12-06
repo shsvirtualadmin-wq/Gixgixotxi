@@ -133,7 +133,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
             />
             <div>
               <div className="flex items-center gap-2 flex-wrap mb-1">
-                <h1 className="font-dot text-2xl sm:text-3xl font-bold text-white">
+                <h1 className="font-dot text-2xl sm:text-3xl font-bold text-[var(--text)]">
                   {displayName}
                 </h1>
                 <UserBadges
@@ -150,7 +150,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
                   showLabels
                 />
               </div>
-              <p className="text-xs sm:text-sm text-white/65">
+              <p className="text-xs sm:text-sm text-[var(--muted)]">
                 Verified Boardly Examiner · {tests.length} Published Grand Line Test
                 {tests.length === 1 ? '' : 's'}
               </p>
@@ -161,14 +161,14 @@ export const CaptainPublicProfilePage: React.FC = () => {
             to="/examiner/apply"
             className="btn-secondary px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
-            <Award size={14} className="text-[#D71921]" />
+            <Award size={14} className="text-[var(--accent-text)]" />
             <span>Become an Examiner</span>
           </Link>
         </section>
 
         <section className="glass-panel p-6 sm:p-8">
-          <h2 className="font-dot text-xl font-bold text-white mb-4 flex items-center gap-2">
-            <Trophy size={18} className="text-[#D71921]" />
+          <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-4 flex items-center gap-2">
+            <Trophy size={18} className="text-[var(--accent-text)]" />
             <span>Published Grand Line Tests</span>
           </h2>
 
@@ -176,11 +176,11 @@ export const CaptainPublicProfilePage: React.FC = () => {
             <LineLoader context="dashboard" variant="section" />
           ) : tests.length === 0 ? (
             <div className="glass-card p-8 text-center">
-              <BookOpen size={24} className="text-white/40 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-white mb-1">
+              <BookOpen size={24} className="text-[var(--muted)] mx-auto mb-2" />
+              <p className="text-sm font-semibold text-[var(--text)] mb-1">
                 No public tests published yet
               </p>
-              <p className="text-xs text-white/60 mb-4">
+              <p className="text-xs text-[var(--muted)] mb-4">
                 Explore other public tests in the Grand Line arena.
               </p>
               <Link to="/grand-line" className="btn-primary px-5 py-2 text-xs font-semibold">
@@ -199,11 +199,11 @@ export const CaptainPublicProfilePage: React.FC = () => {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <span className="text-[11px] font-semibold uppercase text-[#D71921]">
+                        <span className="text-[11px] font-semibold uppercase text-[var(--accent-text)]">
                           {test.subject}
                         </span>
                         {isAttempted && myAttempt && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)]">
                             <CheckCircle2 size={11} />
                             <span>
                               Attempted · {myAttempt.score}/{myAttempt.totalQuestions} ({myAttempt.percentage}%)
@@ -213,19 +213,19 @@ export const CaptainPublicProfilePage: React.FC = () => {
                       </div>
                       <Link
                         to={`/grand-line/test/${buildEntitySlug(test.id, test.title)}`}
-                        className="font-dot text-lg font-bold text-white hover:text-[#D71921] transition-colors mt-1 mb-2 block"
+                        className="font-dot text-lg font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors mt-1 mb-2 block"
                       >
                         {test.title}
                       </Link>
                     </div>
-                    <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-white/60 pt-3 border-t border-white/[0.08]">
+                    <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-[var(--muted)] pt-3 border-t border-[var(--border)]">
                       <span>{test.questionCount || test.questions?.length || 0} MCQs</span>
                       {isAttempted ? (
                         <div className="flex items-center gap-2 flex-wrap">
                           <button
                             type="button"
                             onClick={() => navigate(routes.grandLineTestRun(test.id, 'result'))}
-                            className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text)] font-semibold inline-flex items-center gap-1 cursor-pointer"
                           >
                             <Eye size={12} />
                             <span>View Result</span>
@@ -253,7 +253,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
                         <div className="flex items-center gap-2 flex-wrap">
                           <Link
                             to={`/grand-line/test/${buildEntitySlug(test.id, test.title)}`}
-                            className="text-[#D71921] font-semibold inline-flex items-center gap-1"
+                            className="text-[var(--accent-text)] font-semibold inline-flex items-center gap-1"
                           >
                             <span>View Test</span>
                             <ArrowRight size={12} />
@@ -263,7 +263,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
                             <PdfDownloadButton
                               variant="outline"
                               label="Answer Key"
-                              className="text-xs py-1 px-2.5 h-7 font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                              className="text-xs py-1 px-2.5 h-7 font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                               onDownload={async (onProgress, signal) => {
                                 const { downloadDrillResultPdfByTestId } = await import(
                                   '@/utils/testPdfExporter'

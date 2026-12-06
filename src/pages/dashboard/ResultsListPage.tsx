@@ -390,7 +390,7 @@ export function ResultsListPage() {
                         <PdfDownloadButton
                           variant="outline"
                           label="Answer Key"
-                          className="text-xs py-1.5 px-3 h-8 font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                          className="text-xs py-1.5 px-3 h-8 font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                           onDownload={async (onProgress, signal) => {
                             if (!glAtt.testId) return;
                             const { downloadDrillResultPdfByTestId } = await import(

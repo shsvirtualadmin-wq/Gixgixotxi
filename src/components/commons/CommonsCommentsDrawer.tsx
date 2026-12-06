@@ -163,7 +163,7 @@ export function CommonsCommentsDrawer({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center sm:items-center overlay-blur bg-black/60 backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex flex-col justify-end sm:justify-center sm:items-center overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md p-0 sm:p-4 animate-in fade-in duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}

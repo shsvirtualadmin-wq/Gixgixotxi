@@ -635,8 +635,8 @@ export function AdminApplicationsPage() {
       />
 
       {bannerNotice && (
-        <div className="p-3.5 rounded-[16px] bg-emerald-500/12 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 size={16} className="shrink-0 text-emerald-400" />
+        <div className="p-3.5 rounded-[16px] bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 size={16} className="shrink-0" />
           <span>{bannerNotice}</span>
         </div>
       )}
@@ -757,11 +757,11 @@ export function AdminApplicationsPage() {
                     </Pill>
                   </div>
 
-                  <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed space-y-2">
+                  <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] text-xs text-[var(--text-muted)] leading-relaxed space-y-2">
                     {(app as any).subjects && Array.isArray((app as any).subjects) && (app as any).subjects.length > 0 && (
                       <div>
                         <MonoLabel className="block mb-1">Subjects &amp; Class Level</MonoLabel>
-                        <p className="text-[var(--text)]/90">
+                        <p className="text-[var(--text-primary)]">
                           {((app as any).subjects as string[]).join(', ')}
                           {(app as any).classLevel ? ` · ${(app as any).classLevel}` : ''}
                         </p>
@@ -769,25 +769,25 @@ export function AdminApplicationsPage() {
                     )}
                     <div>
                       <MonoLabel className="block mb-1">Short Intro</MonoLabel>
-                      <p className="text-[var(--text)]/90 whitespace-pre-wrap">{app.pitch}</p>
+                      <p className="text-[var(--text-primary)] whitespace-pre-wrap">{app.pitch}</p>
                     </div>
                     {(app as any).sampleQuizIdea && (
                       <div>
                         <MonoLabel className="block mb-1">Sample Live Quiz Idea</MonoLabel>
-                        <p className="text-[var(--text)]/90 whitespace-pre-wrap">{(app as any).sampleQuizIdea}</p>
+                        <p className="text-[var(--text-primary)] whitespace-pre-wrap">{(app as any).sampleQuizIdea}</p>
                       </div>
                     )}
                   </div>
 
                   {isRejected && app.rejectionReason && (
-                    <div className="p-3 rounded-[14px] bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+                    <div className="p-3 rounded-[14px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)]">
                       <span className="font-semibold">Rejection note: </span>
                       <span>{app.rejectionReason}</span>
                     </div>
                   )}
 
                   {isPending && (
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.08]">
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
                       <AdminButton
                         variant="danger"
                         disabled={isBusy}
@@ -932,14 +932,14 @@ export function AdminApplicationsPage() {
                   </div>
 
                   {statementText && (
-                    <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.07] text-xs text-[var(--text-muted)] leading-relaxed">
+                    <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] text-xs text-[var(--text-muted)] leading-relaxed">
                       <MonoLabel className="block mb-1">Candidate Statement</MonoLabel>
-                      <p className="line-clamp-3 text-[var(--text)]/90">{statementText}</p>
+                      <p className="line-clamp-3 text-[var(--text-primary)]">{statementText}</p>
                     </div>
                   )}
 
                   {isRejected && app.rejectionReason && (
-                    <div className="p-3 rounded-[14px] bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+                    <div className="p-3 rounded-[14px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)]">
                       <span className="font-semibold">Rejection note: </span>
                       <span>{app.rejectionReason}</span>
                     </div>
@@ -948,17 +948,17 @@ export function AdminApplicationsPage() {
                   {isCaptain && isApproved && (
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      className="p-3.5 rounded-[16px] bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-3.5 rounded-[16px] bg-[var(--warning-bg)] border border-[var(--warning-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text)]">
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--text-primary)]">
                           <KobanIcon size={16} />
                           <span>Monthly allotment: 5,000 Kobans</span>
                         </div>
                         <p className="text-[11px] font-mono text-[var(--text-muted)]">
                           Status for {currentMonthLabel} (PKT):{' '}
                           {capAllotment?.granted ? (
-                            <span className="text-emerald-400 font-bold">
+                            <span className="text-[var(--success)] font-bold">
                               Granted on{' '}
                               {capAllotment.date?.toLocaleDateString('en-US', {
                                 month: 'short',
@@ -967,7 +967,7 @@ export function AdminApplicationsPage() {
                               })}
                             </span>
                           ) : (
-                            <span className="text-amber-400 font-bold">Pending</span>
+                            <span className="text-[var(--warning)] font-bold">Pending</span>
                           )}
                         </p>
                       </div>
@@ -990,7 +990,7 @@ export function AdminApplicationsPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.08] flex-wrap">
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--border)] flex-wrap">
                     <AdminButton
                       variant="pill"
                       onClick={(e) => {
@@ -1178,60 +1178,60 @@ export function AdminApplicationsPage() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34]">
+                <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                   <MonoLabel className="block mb-1">Email</MonoLabel>
-                  <span className="font-mono text-[#f5f5f7] break-all">{app.email || '—'}</span>
+                  <span className="font-mono text-[var(--text-primary)] break-all">{app.email || '—'}</span>
                 </div>
-                <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34]">
+                <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                   <MonoLabel className="block mb-1">Phone / WhatsApp</MonoLabel>
-                  <span className="font-mono text-[#f5f5f7]">{app.phone || '—'}</span>
+                  <span className="font-mono text-[var(--text-primary)]">{app.phone || '—'}</span>
                 </div>
-                <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34]">
+                <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                   <MonoLabel className="block mb-1">
                     {isCaptain ? 'University / College' : 'College / Institution'}
                   </MonoLabel>
-                  <span className="text-[#f5f5f7]">{institutionLabel || '—'}</span>
+                  <span className="text-[var(--text-primary)]">{institutionLabel || '—'}</span>
                 </div>
-                <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34]">
+                <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                   <MonoLabel className="block mb-1">City</MonoLabel>
-                  <span className="text-[#f5f5f7]">{app.city || '—'}</span>
+                  <span className="text-[var(--text-primary)]">{app.city || '—'}</span>
                 </div>
                 {isCaptain && capApp.semester && (
-                  <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34]">
+                  <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                     <MonoLabel className="block mb-1">Class / Year</MonoLabel>
-                    <span className="text-[#f5f5f7]">{capApp.semester}</span>
+                    <span className="text-[var(--text-primary)]">{capApp.semester}</span>
                   </div>
                 )}
                 {socialLabel && (
-                  <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34]">
+                  <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)]">
                     <MonoLabel className="block mb-1">Social / Instagram</MonoLabel>
-                    <span className="font-mono text-[#f5f5f7] break-all">{socialLabel}</span>
+                    <span className="font-mono text-[var(--text-primary)] break-all">{socialLabel}</span>
                   </div>
                 )}
                 {isCaptain && capApp.expectedReach && (
-                  <div className="p-3 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34] sm:col-span-2">
+                  <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] sm:col-span-2">
                     <MonoLabel className="block mb-1">Expected Reach</MonoLabel>
-                    <span className="text-[#f5f5f7]">{capApp.expectedReach}</span>
+                    <span className="text-[var(--text-primary)]">{capApp.expectedReach}</span>
                   </div>
                 )}
               </div>
 
-              <div className="p-4 rounded-[14px] bg-[#1e1e21] border border-[#2f2f34] text-xs space-y-1.5">
+              <div className="p-4 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] text-xs space-y-1.5">
                 <MonoLabel>Candidate Statement</MonoLabel>
-                <p className="text-[#f5f5f7] leading-relaxed whitespace-pre-wrap">
+                <p className="text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">
                   {statementText || 'No statement provided.'}
                 </p>
               </div>
 
               {isRejected && app.rejectionReason && (
-                <div className="p-3 rounded-[14px] bg-red-500/12 border border-red-500/35 text-xs text-red-300">
+                <div className="p-3 rounded-[14px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)]">
                   <span className="font-semibold">Rejection reason: </span>
                   <span>{app.rejectionReason}</span>
                 </div>
               )}
 
               {isApproved && app.approvedBy && (
-                <div className="p-3 rounded-[14px] bg-emerald-500/12 border border-emerald-500/35 text-xs text-emerald-300">
+                <div className="p-3 rounded-[14px] bg-[var(--success-bg)] border border-[var(--success-border)] text-xs text-[var(--success)]">
                   Approved by <span className="font-mono">{app.approvedBy}</span>
                 </div>
               )}
@@ -1272,23 +1272,23 @@ export function AdminApplicationsPage() {
         }
       >
         <div className="space-y-4">
-          <p className="text-[13px] text-[#d4d4dc] leading-relaxed">
-            This will grant <strong className="text-[#FFD66B] font-mono">5,000 Kobans</strong> to each approved Nakama Captain who has not yet received their monthly allowance for {currentMonthLabel}.
+          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+            This will grant <strong className="text-[var(--warning)] font-mono">5,000 Kobans</strong> to each approved Nakama Captain who has not yet received their monthly allowance for {currentMonthLabel}.
           </p>
 
-          <div className="p-3 rounded-[16px] bg-[#1e1e21] border border-[#2f2f34] max-h-52 overflow-y-auto divide-y divide-[#2c2c30]">
+          <div className="p-3 rounded-[16px] bg-[var(--surface-raised)] border border-[var(--border)] max-h-52 overflow-y-auto divide-y divide-[var(--border)]">
             <MonoLabel className="block pb-1.5">
               Captains to Credit ({pendingCaptainsForMonth.length})
             </MonoLabel>
             {pendingCaptainsForMonth.length === 0 ? (
-              <p className="text-xs text-emerald-400 py-2">
+              <p className="text-xs text-[var(--success)] py-2">
                 All approved captains have already received their {currentMonthLabel} allotment!
               </p>
             ) : (
               pendingCaptainsForMonth.map((c) => (
                 <div key={c.id} className="py-2 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-[#f5f5f7]">{c.name}</span>
-                  <span className="font-mono text-[#FFD66B] font-bold">+5,000</span>
+                  <span className="font-semibold text-[var(--text-primary)]">{c.name}</span>
+                  <span className="font-mono text-[var(--warning)] font-bold">+5,000</span>
                 </div>
               ))
             )}
@@ -1326,9 +1326,9 @@ export function AdminApplicationsPage() {
         }
       >
         <div data-testid="application-reject-modal" className="space-y-3.5">
-          <p className="text-[13px] text-[#d4d4dc] leading-relaxed">
+          <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
             Rejecting application for{' '}
-            <strong className="text-[#f5f5f7]">
+            <strong className="text-[var(--text-primary)]">
               {rejectTarget?.name || rejectTarget?.email}
             </strong>
             . Provide a short note to include in their notification.
@@ -1347,7 +1347,7 @@ export function AdminApplicationsPage() {
                 if (rejectReasonError) setRejectReasonError(null);
               }}
               placeholder="Explain why this application was not approved…"
-              className="w-full p-3 rounded-[14px] bg-[#1e1e21] border border-[#3a3a3a] text-[13px] text-[#f5f5f7] focus:outline-none focus:border-[#E8353B]"
+              className="w-full p-3 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-[13px] text-[var(--text-primary)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--accent)]"
             />
           </Field>
         </div>

@@ -518,8 +518,8 @@ export function GrandLineTestRunnerPage() {
           <div
             className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto border ${
               isScheduled
-                ? 'bg-amber-500/15 border-amber-500/30 text-amber-400'
-                : 'bg-zinc-500/15 border-zinc-500/30 text-zinc-300'
+                ? 'bg-[var(--warning-bg)] border-[var(--warning-border)] text-[var(--warning)]'
+                : 'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text-muted)]'
             }`}
           >
             {isScheduled ? <Calendar size={28} /> : <Clock size={28} />}
@@ -529,8 +529,8 @@ export function GrandLineTestRunnerPage() {
             <span
               className={`inline-block text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                 isScheduled
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                  : 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30'
+                  ? 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)]'
+                  : 'bg-[var(--surface-raised)] text-[var(--text-muted)] border-[var(--border)]'
               }`}
             >
               {isScheduled ? 'Scheduled' : 'Ended'}
@@ -588,12 +588,12 @@ export function GrandLineTestRunnerPage() {
     return (
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-lg w-full rounded-2xl bg-[var(--card)] border border-[var(--border)] p-6 sm:p-8 text-center space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] flex items-center justify-center mx-auto">
             <FileCheck2 size={28} />
           </div>
 
           <div className="space-y-2">
-            <span className="inline-block text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            <span className="inline-block text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
               Attempted
             </span>
             <h1 className="text-lg sm:text-xl font-bold text-[var(--text)]">
@@ -671,7 +671,7 @@ export function GrandLineTestRunnerPage() {
                   <PdfDownloadButton
                     variant="outline"
                     label="Download Answer Key"
-                    className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                    className="w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                     onDownload={async (onProgress, signal) => {
                       const { downloadDrillResultPdfByTestId } = await import(
                         '@/utils/testPdfExporter'
@@ -735,11 +735,11 @@ export function GrandLineTestRunnerPage() {
         <div className="max-w-3xl mx-auto space-y-6">
           {/* Score Summary Card */}
           <div className="rounded-2xl bg-[var(--card)] border border-[var(--border)] p-6 sm:p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center mx-auto mb-3">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--warning-bg)] text-[var(--warning)] flex items-center justify-center mx-auto mb-3">
               <Trophy size={28} />
             </div>
             <div className="flex items-center justify-center gap-2 flex-wrap mb-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
                 <CheckCircle2 size={12} />
                 Attempted
               </span>
@@ -789,7 +789,7 @@ export function GrandLineTestRunnerPage() {
                 <PdfDownloadButton
                   variant="outline"
                   label="Download Answer Key"
-                  className="border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                  className="border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                   onDownload={async (onProgress, signal) => {
                     if (!scoreResult) return;
                     const { exportDrillResultToPdf } = await import('@/utils/testPdfExporter');
@@ -816,7 +816,7 @@ export function GrandLineTestRunnerPage() {
 
               <Link
                 to="/grand-line/leaderboard"
-                className="px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-semibold hover:bg-amber-500/25 flex items-center gap-1.5"
+                className="px-4 py-2.5 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] text-xs font-semibold hover:opacity-90 flex items-center gap-1.5"
               >
                 <Trophy size={14} />
                 <span>View Leaderboard</span>
@@ -865,11 +865,11 @@ export function GrandLineTestRunnerPage() {
                       Q{idx + 1}.
                     </span>
                     {isCorrect ? (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-500">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--success)]">
                         <CheckCircle2 size={13} /> Correct
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-500">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--danger)]">
                         <XCircle size={13} /> {userChoice === -1 ? 'Wrong (Skipped)' : 'Wrong'}
                       </span>
                     )}
@@ -883,9 +883,9 @@ export function GrandLineTestRunnerPage() {
                       const isUserOpt = optIdx === userChoice;
                       let cls = 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)]';
                       if (isRightOpt) {
-                        cls = 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400 font-semibold';
+                        cls = 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)] font-semibold';
                       } else if (isUserOpt && !isRightOpt) {
-                        cls = 'border-red-500/50 bg-red-500/10 text-red-400';
+                        cls = 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]';
                       }
                       return (
                         <div
@@ -900,12 +900,12 @@ export function GrandLineTestRunnerPage() {
                             <MathText text={opt} />
                           </div>
                           {isRightOpt && (
-                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 shrink-0">
+                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] shrink-0">
                               Correct
                             </span>
                           )}
                           {isUserOpt && !isRightOpt && (
-                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 shrink-0">
+                            <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] shrink-0">
                               Your Answer
                             </span>
                           )}
@@ -935,7 +935,7 @@ export function GrandLineTestRunnerPage() {
     return (
       <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl bg-[var(--card)] border border-[var(--border)] p-6 text-center">
-          <AlertCircle size={32} className="mx-auto text-amber-500 mb-3" />
+          <AlertCircle size={32} className="mx-auto text-[var(--warning)] mb-3" />
           <h1 className="text-base font-bold text-[var(--text)]">Test Not Available</h1>
           <p className="text-xs text-[var(--muted)] mt-1">
             {loadError || 'This test has no questions yet.'}
@@ -999,8 +999,8 @@ export function GrandLineTestRunnerPage() {
 
           <div className="flex items-center gap-3 shrink-0">
             <div className="px-3 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center gap-1.5 text-xs font-mono font-bold tabular-nums">
-              <Clock size={14} className={timeLeftSec < 60 ? 'text-red-500 animate-pulse' : 'text-[var(--muted)]'} />
-              <span className={timeLeftSec < 60 ? 'text-red-500' : 'text-[var(--text)]'}>
+              <Clock size={14} className={timeLeftSec < 60 ? 'text-[var(--danger)] animate-pulse' : 'text-[var(--muted)]'} />
+              <span className={timeLeftSec < 60 ? 'text-[var(--danger)]' : 'text-[var(--text)]'}>
                 {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
               </span>
             </div>

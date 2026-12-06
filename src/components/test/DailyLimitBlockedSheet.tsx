@@ -87,7 +87,7 @@ export function DailyLimitBlockedSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overlay-blur bg-black/60 backdrop-blur-md p-3 pb-[calc(14px+env(safe-area-inset-bottom,0px))] sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md p-3 pb-[calc(14px+env(safe-area-inset-bottom,0px))] sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div

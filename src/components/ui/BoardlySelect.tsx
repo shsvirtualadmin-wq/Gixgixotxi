@@ -242,19 +242,19 @@ export const BoardlySelect: React.FC<BoardlySelectProps> = ({
             aria-label={ariaLabel || 'Options'}
             style={menuStyle}
             onKeyDown={handleKeyDown}
-            className={`rounded-[20px] bg-[#16161B] text-[#F5F5F7] border border-white/12 shadow-[0_18px_48px_rgba(0,0,0,0.55)] overflow-y-auto overscroll-contain p-1.5 backdrop-blur-xl ${
+            className={`rounded-[20px] bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border)] shadow-[var(--shadow-lg)] overflow-y-auto overscroll-contain p-1.5 backdrop-blur-xl ${
               flippedUp ? 'origin-bottom' : 'origin-top'
             }`}
           >
             {groups.map((group, gIdx) => (
-              <div key={group.id} className={gIdx > 0 ? 'mt-1.5 pt-1.5 border-t border-white/8' : ''}>
+              <div key={group.id} className={gIdx > 0 ? 'mt-1.5 pt-1.5 border-t border-[var(--border)]' : ''}>
                 {group.label && (
                   <div className="px-2.5 pt-1 pb-1.5 flex items-center justify-between gap-2 select-none">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-zinc-400">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.07em] text-[var(--text-muted)]">
                       {group.label}
                     </span>
                     {group.subtitle && (
-                      <span className="text-[10px] font-medium text-zinc-500">
+                      <span className="text-[10px] font-medium text-[var(--text-muted)]">
                         {group.subtitle}
                       </span>
                     )}
@@ -278,10 +278,10 @@ export const BoardlySelect: React.FC<BoardlySelectProps> = ({
                         onClick={() => selectOption(opt)}
                         className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-[13px] text-[14px] font-medium text-left transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#D71921] text-white font-semibold'
+                            ? 'bg-[var(--accent)] text-white font-semibold'
                             : isHighlighted
-                            ? 'bg-white/10 text-white'
-                            : 'text-zinc-200 hover:bg-white/8'
+                            ? 'bg-[var(--surface-hover)] text-[var(--text-primary)]'
+                            : 'text-[var(--text-primary)] hover:bg-[var(--surface-hover)]'
                         }`}
                       >
                         <span className="flex items-center gap-2.5 min-w-0">

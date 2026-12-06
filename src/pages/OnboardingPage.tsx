@@ -99,7 +99,7 @@ export function OnboardingPage() {
       <div className="w-full max-w-lg pt-4 px-4 flex justify-between items-center text-xs text-[var(--muted)] font-heading">
         <Link
           to="/dashboard"
-          className="inline-flex items-center gap-1.5 hover:text-white transition-colors"
+          className="inline-flex items-center gap-1.5 hover:text-[var(--text)] transition-colors"
         >
           <ArrowLeft size={14} />
           <span>Return to Cockpit</span>
@@ -110,15 +110,15 @@ export function OnboardingPage() {
       {/* Timeout notice if profile fetch is slow or failed */}
       {(timeoutExceeded || profileError) && !profile && (
         <div className="w-full max-w-lg mt-3 px-4">
-          <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 text-xs flex items-center justify-between gap-3">
+          <div className="p-3 rounded-xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] text-xs flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <AlertCircle size={15} className="text-amber-400 shrink-0" />
+              <AlertCircle size={15} className="text-[var(--warning)] shrink-0" />
               <span>Could not load your saved profile. You can proceed to set your subjects below.</span>
             </div>
             <button
               type="button"
               onClick={retryFetch}
-              className="text-[11px] px-2.5 py-1 rounded bg-amber-600/60 hover:bg-amber-600 text-white font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+              className="text-[11px] px-2.5 py-1 rounded bg-[var(--warning)] hover:opacity-90 text-[var(--bg)] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
             >
               <RefreshCw size={11} />
               Retry

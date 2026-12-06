@@ -72,23 +72,23 @@ const SEAL_META: Record<
   pro: {
     label: 'Boardly Pro',
     shortLabel: 'PRO',
-    pillBg: 'rgba(52, 232, 176, 0.14)',
-    pillBorder: 'rgba(52, 232, 176, 0.42)',
-    pillText: '#0a8f8a',
+    pillBg: 'var(--seal-pro-bg)',
+    pillBorder: 'var(--seal-pro-border)',
+    pillText: 'var(--seal-pro-text)',
   },
   plus: {
     label: 'Boardly Plus',
     shortLabel: 'PLUS',
-    pillBg: 'rgba(255, 107, 176, 0.14)',
-    pillBorder: 'rgba(255, 107, 176, 0.45)',
-    pillText: '#d63384',
+    pillBg: 'var(--seal-plus-bg)',
+    pillBorder: 'var(--seal-plus-border)',
+    pillText: 'var(--seal-plus-text)',
   },
   max: {
     label: 'Boardly Max',
     shortLabel: 'MAX',
-    pillBg: 'rgba(111, 107, 255, 0.16)',
-    pillBorder: 'rgba(111, 107, 255, 0.45)',
-    pillText: '#6f6bff',
+    pillBg: 'var(--seal-max-bg)',
+    pillBorder: 'var(--seal-max-border)',
+    pillText: 'var(--seal-max-text)',
   },
 };
 

@@ -113,7 +113,7 @@ export const ExaminerBadge: React.FC<ExaminerBadgeProps> = React.memo(function E
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border border-[#1a6dff]/35 bg-[#1a6dff]/12 px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-[#1a6dff] dark:text-[#6ba6ff] shrink-0 select-none ${className}`.trim()}
+      className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--examiner-border)] bg-[var(--examiner-bg)] px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-[var(--examiner-text)] shrink-0 select-none ${className}`.trim()}
       title="Boardly Examiner"
       data-examiner-badge="true"
     >

@@ -90,7 +90,7 @@ export const HeroSection = React.memo(function HeroSection() {
             </div>
 
             {/* Feature bullets row with even spacing */}
-            <div className="mt-8 pt-5 border-t border-white/10 flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 w-full">
+            <div className="mt-8 pt-5 border-t border-[var(--border)] flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 w-full">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0" />
                 <span className="text-xs text-[var(--muted)] font-medium">Comprehensive MCQ Banks</span>

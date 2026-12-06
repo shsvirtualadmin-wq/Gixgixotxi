@@ -241,12 +241,12 @@ export const McqsHubPage: React.FC = () => {
             <BookOpen size={13} />
             <span>Public Question Bank · Chapter-Wise Practice</span>
           </div>
-          <h1 className="font-dot text-3xl sm:text-5xl font-bold tracking-tight text-white mb-4">
+          <h1 className="font-dot text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] mb-4">
             {isSubjectsRoute
               ? 'Explore All Subjects & Chapters'
               : 'Practice MCQs by Subject, University & Chapter'}
           </h1>
-          <p className="text-sm sm:text-base text-white/75 max-w-3xl leading-relaxed">
+          <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-3xl leading-relaxed">
             Explore Boardly’s structured question bank for Pakistani Class 11 (HSSC-I) and Class 12 (HSSC-II) board exams alongside MDCAT, NUST NET, FAST, UET ECAT, and GIKI admission tests. Every chapter includes sample questions with full KaTeX mathematical and scientific explanations.
           </p>
         </section>
@@ -255,39 +255,39 @@ export const McqsHubPage: React.FC = () => {
         <section className="mb-10">
           <div className="flex items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
-              <GraduationCap size={20} className="text-[#D71921]" />
-              <h2 className="font-dot text-xl sm:text-2xl font-bold text-white">
+              <GraduationCap size={20} className="text-[var(--accent-text)]" />
+              <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
                 University Entrance Test Tracks
               </h2>
             </div>
-            <span className="text-xs text-white/55">Direct university syllabus links</span>
+            <span className="text-xs text-[var(--muted)]">Direct university syllabus links</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {UNIVERSITY_TRACKS.map((uni) => (
               <div
                 key={uni.slug}
-                className="glass-panel p-5 flex flex-col justify-between gap-4 border border-white/10 hover:border-white/20 transition-all"
+                className="glass-panel p-5 flex flex-col justify-between gap-4 border border-[var(--border)] hover:border-[var(--border-strong)] transition-all"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <Link
                       to={`/mcqs/${uni.slug}`}
-                      className="font-dot text-lg font-bold text-white hover:text-[#D71921] transition-colors"
+                      className="font-dot text-lg font-bold text-[var(--text)] hover:text-[var(--accent-text)] transition-colors"
                     >
                       {uni.name}
                     </Link>
-                    <span className="glass-pill px-2.5 py-0.5 text-[10px] font-semibold text-[#D71921]">
+                    <span className="glass-pill px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
                       {uni.badge}
                     </span>
                   </div>
-                  <p className="text-xs text-white/65 mb-3">{uni.fullName}</p>
+                  <p className="text-xs text-[var(--muted)] mb-3">{uni.fullName}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {uni.subjects.map((s) => (
                       <Link
                         key={s.slug}
                         to={`/mcqs/${uni.slug}/${s.slug}`}
-                        className="px-2.5 py-1 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 text-[11px] text-white/80 hover:text-white transition-colors"
+                        className="px-2.5 py-1 rounded-lg bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
                       >
                         {s.name}
                       </Link>
@@ -296,7 +296,7 @@ export const McqsHubPage: React.FC = () => {
                 </div>
                 <Link
                   to={`/mcqs/${uni.slug}`}
-                  className="text-xs font-semibold text-[#D71921] hover:underline inline-flex items-center gap-1"
+                  className="text-xs font-semibold text-[var(--accent-text)] hover:underline inline-flex items-center gap-1"
                 >
                   <span>Open {uni.name} Question Bank</span>
                   <ArrowRight size={13} />
@@ -311,38 +311,38 @@ export const McqsHubPage: React.FC = () => {
           {SUBJECT_DEFS.map((subj, idx) => (
             <React.Fragment key={subj.slug}>
               <article
-                className="glass-panel p-6 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:border-white/25"
+                className="glass-panel p-6 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:border-[var(--border-strong)]"
               >
               <div>
                 <div className="flex items-center justify-between gap-3 mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#D71921]/10 border border-[#D71921]/30 flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex items-center justify-center">
                       {subj.icon}
                     </div>
                     <div>
-                      <h2 className="font-dot text-2xl font-bold text-white">
+                      <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
                         <Link
                           to={`${baseSubjectPrefix}/${subj.slug}`}
-                          className="hover:text-[#D71921] transition-colors"
+                          className="hover:text-[var(--accent-text)] transition-colors"
                         >
                           {subj.name} MCQs
                         </Link>
                       </h2>
-                      <p className="text-[11px] font-mono text-white/50">{subj.boards}</p>
+                      <p className="text-[11px] font-mono text-[var(--muted)]">{subj.boards}</p>
                     </div>
                   </div>
-                  <span className="glass-pill px-3 py-1 text-xs font-semibold text-white/80">
+                  <span className="glass-pill px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
                     {subj.chapterCount} Chapters
                   </span>
                 </div>
 
-                <p className="text-xs sm:text-sm text-white/70 leading-relaxed mb-5">
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed mb-5">
                   {subj.description}
                 </p>
 
                 {/* Sample Chapter Quick Links */}
                 <div className="space-y-2 mb-4">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-white/45">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted)]">
                     Popular Chapters
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -350,7 +350,7 @@ export const McqsHubPage: React.FC = () => {
                       <Link
                         key={ch.slug}
                         to={`/mcqs/${subj.slug}/${ch.slug}`}
-                        className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-xs text-white/80 hover:text-white transition-colors"
+                        className="px-3 py-1.5 rounded-lg bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
                       >
                         {ch.title}
                       </Link>
@@ -359,10 +359,10 @@ export const McqsHubPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+              <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
                 <Link
                   to={`/study-material/subject/${subj.slug}`}
-                  className="text-xs text-white/60 hover:text-white transition-colors"
+                  className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                 >
                   View {subj.name} Notes &amp; PDFs →
                 </Link>

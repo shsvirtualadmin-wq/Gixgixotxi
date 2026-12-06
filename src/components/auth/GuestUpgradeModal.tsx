@@ -174,27 +174,27 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
         </div>
 
         {successMsg ? (
-          <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center gap-3 text-xs sm:text-sm text-emerald-400 font-medium">
+          <div className="p-4 rounded-2xl bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center gap-3 text-xs sm:text-sm text-[var(--success)] font-medium">
             <CheckCircle2 size={20} className="shrink-0" />
             <span>{successMsg}</span>
           </div>
         ) : (
           <>
             {errorMsg && (
-              <div className="p-3.5 rounded-2xl bg-[#260B0B] border border-[#EF4444] space-y-2.5 text-xs text-white">
+              <div className="p-3.5 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] space-y-2.5 text-xs text-[var(--danger)]">
                 <div className="flex items-start gap-2.5">
-                  <AlertCircle size={16} className="text-[#EF4444] shrink-0 mt-0.5" />
-                  <span className="leading-relaxed text-[#FEE2E2]">{errorMsg}</span>
+                  <AlertCircle size={16} className="text-[var(--danger)] shrink-0 mt-0.5" />
+                  <span className="leading-relaxed text-[var(--danger)]">{errorMsg}</span>
                 </div>
                 {existingConflict && (
-                  <div className="pt-2 border-t border-[#EF4444]/30 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-[#FCA5A5]">
+                  <div className="pt-2 border-t border-[var(--danger-border)] flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-[var(--danger)]">
                       {t('auth.alreadyHaveAccountPrompt')}
                     </span>
                     <button
                       type="button"
                       onClick={handleSwitchToLogin}
-                      className="px-3 py-1.5 rounded-xl bg-[#EF4444] hover:bg-[#DC2626] text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                      className="px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white font-semibold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                     >
                       <LogIn size={13} />
                       <span>{t('auth.logInInstead')}</span>
@@ -244,7 +244,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
                   {t('settings.displayName')}
                 </label>
                 <div className="relative">
-                  <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[#374151] pointer-events-none">
+                  <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none">
                     <User size={16} />
                   </div>
                   <input
@@ -263,7 +263,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
                   {t('auth.email')}
                 </label>
                 <div className="relative">
-                  <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[#374151] pointer-events-none">
+                  <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none">
                     <Mail size={16} />
                   </div>
                   <input
@@ -284,7 +284,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
                   {t('auth.password')}
                 </label>
                 <div className="relative">
-                  <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[#374151] pointer-events-none">
+                  <div className="absolute start-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] pointer-events-none">
                     <Lock size={16} />
                   </div>
                   <input
@@ -299,7 +299,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[#374151] hover:text-black p-1 cursor-pointer"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] p-1 cursor-pointer"
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>

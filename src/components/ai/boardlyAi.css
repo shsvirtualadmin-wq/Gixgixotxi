@@ -1,17 +1,17 @@
 /* Boardly AI — Strictly scoped stylesheet (.bai-root) matching Boardly_AI.html */
 
 .bai-root {
-  --bg: #f2f2f0;
+  --bg: #f5f6f8;
   --card: #ffffff;
-  --ink: #111111;
-  --mut: #6b6b66;
-  --line: #e1e1dd;
-  --in: #ecece9;
-  --dot: #d6d6d0;
-  --red: #d71921;
-  --k: #111111;
+  --ink: #111318;
+  --mut: #4b505d;
+  --line: rgba(17, 19, 24, 0.14);
+  --in: #eceff4;
+  --dot: #d6d9e0;
+  --red: #c9141d;
+  --k: #111318;
   --kt: #ffffff;
-  --ac: #d71921;
+  --ac: #c9141d;
 
   position: fixed;
   inset: 0;
@@ -25,28 +25,32 @@
 
 :root.dark .bai-root,
 :root[data-theme="dark"] .bai-root {
-  --bg: #0d0d0d;
-  --card: #1a1a19;
-  --ink: #f2f2f0;
-  --mut: #a3a39d;
-  --line: #2d2d2b;
-  --in: #262625;
-  --dot: #232322;
-  --k: #f2f2f0;
-  --kt: #111111;
+  --bg: #09090d;
+  --card: #13131a;
+  --ink: #f5f5f7;
+  --mut: #b0b4c0;
+  --line: rgba(255, 255, 255, 0.14);
+  --in: #1c1c26;
+  --dot: #23232e;
+  --red: #d71921;
+  --k: #f5f5f7;
+  --kt: #111318;
+  --ac: #d71921;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.light) .bai-root {
-    --bg: #0d0d0d;
-    --card: #1a1a19;
-    --ink: #f2f2f0;
-    --mut: #a3a39d;
-    --line: #2d2d2b;
-    --in: #262625;
-    --dot: #232322;
-    --k: #f2f2f0;
-    --kt: #111111;
+    --bg: #09090d;
+    --card: #13131a;
+    --ink: #f5f5f7;
+    --mut: #b0b4c0;
+    --line: rgba(255, 255, 255, 0.14);
+    --in: #1c1c26;
+    --dot: #23232e;
+    --red: #d71921;
+    --k: #f5f5f7;
+    --kt: #111318;
+    --ac: #d71921;
   }
 }
 

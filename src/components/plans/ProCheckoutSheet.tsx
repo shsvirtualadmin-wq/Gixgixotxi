@@ -622,8 +622,8 @@ export function ProCheckoutSheet({
           <div
             className="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
             style={{
-              backgroundColor: 'rgba(16, 185, 129, 0.14)',
-              color: '#10b981',
+              backgroundColor: 'var(--success-bg)',
+              color: 'var(--success)',
             }}
           >
             <CheckCircle2 className="h-7 w-7" />
@@ -633,7 +633,7 @@ export function ProCheckoutSheet({
             <div className="space-y-2">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold"
-                style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}
+                style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 {t('plans.instantActivation')}
@@ -989,7 +989,7 @@ export function ProCheckoutSheet({
               ) : (
                 <span
                   className="inline-flex h-[48px] shrink-0 items-center gap-1 rounded-full px-4 text-[13px] font-semibold"
-                  style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}
+                  style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
                 >
                   <Check className="h-4 w-4" />
                   {t('plans.applied')}
@@ -1084,7 +1084,7 @@ export function ProCheckoutSheet({
                         </span>
                         <span
                           className="rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                          style={{ backgroundColor: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}
+                          style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
                         >
                           {t('plans.instant')}
                         </span>
@@ -1279,7 +1279,7 @@ export function ProCheckoutSheet({
                             style={{
                               backgroundColor: 'var(--bg)',
                               border: '1px solid var(--border)',
-                              color: copiedField === 'accountNumber' ? '#10b981' : 'var(--text)',
+                              color: copiedField === 'accountNumber' ? 'var(--success)' : 'var(--text)',
                             }}
                           >
                             {copiedField === 'accountNumber' ? (
@@ -1312,7 +1312,7 @@ export function ProCheckoutSheet({
                             style={{
                               backgroundColor: 'var(--bg)',
                               border: '1px solid var(--border)',
-                              color: copiedField === 'accountTitle' ? '#10b981' : 'var(--text)',
+                              color: copiedField === 'accountTitle' ? 'var(--success)' : 'var(--text)',
                             }}
                           >
                             {copiedField === 'accountTitle' ? (

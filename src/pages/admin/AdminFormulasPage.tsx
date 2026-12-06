@@ -1238,7 +1238,7 @@ export const AdminFormulasPage: React.FC = () => {
                       {
                         id: 'edit-cat',
                         label: `Edit category (${selectedCategory.name})`,
-                        icon: <Edit3 className="w-4 h-4 text-[#a1a1aa]" />,
+                        icon: <Edit3 className="w-4 h-4 text-[var(--text-muted)]" />,
                         onSelect: () => openEditCategoryModal(selectedCategory),
                       },
                     ]
@@ -1246,13 +1246,13 @@ export const AdminFormulasPage: React.FC = () => {
                 {
                   id: 'add-cat',
                   label: 'Add category',
-                  icon: <Plus className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <Plus className="w-4 h-4 text-[var(--text-muted)]" />,
                   onSelect: () => openAddCategoryModal(),
                 },
                 {
                   id: 'manage-cats',
                   label: 'Reorder / Manage categories',
-                  icon: <Layers className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <Layers className="w-4 h-4 text-[var(--text-muted)]" />,
                   onSelect: () => {
                     setCategorySheetMode('manage');
                     setCategorySheetOpen(true);
@@ -1263,7 +1263,7 @@ export const AdminFormulasPage: React.FC = () => {
                       {
                         id: 'export-cat-csv',
                         label: `Export category CSV (${selectedCategory.name})`,
-                        icon: <FileSpreadsheet className="w-4 h-4 text-[#a1a1aa]" />,
+                        icon: <FileSpreadsheet className="w-4 h-4 text-[var(--text-muted)]" />,
                         onSelect: () =>
                           downloadFormulaCsvExport({
                             categoryId: selectedCategory.id,
@@ -1275,7 +1275,7 @@ export const AdminFormulasPage: React.FC = () => {
                 {
                   id: 'refresh-fb',
                   label: 'Refresh',
-                  icon: <RefreshCw className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <RefreshCw className="w-4 h-4 text-[var(--text-muted)]" />,
                   onSelect: () => {
                     loadOverview(true);
                     if (selectedChapter?.id) loadChapterFormulas(selectedChapter.id, true);

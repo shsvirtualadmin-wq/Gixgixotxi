@@ -58,11 +58,11 @@ export function CommonsReportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overlay-blur bg-black/60 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md animate-fade-in">
       <div className="w-full max-w-md rounded-[28px] glass-panel p-6 space-y-4 text-[var(--text)]">
         <div className="flex items-center justify-between pb-2 border-b border-[var(--glass-border)]">
           <div className="flex items-center gap-2">
-            <Flag size={16} className="text-[#D71921]" />
+            <Flag size={16} className="text-[var(--accent)]" />
             <h3 className="text-sm font-bold text-[var(--text)] font-dot uppercase">{t('commons.reportTitle')}</h3>
           </div>
           <button
@@ -76,7 +76,7 @@ export function CommonsReportModal({
 
         {submitted ? (
           <div className="py-8 text-center space-y-2">
-            <CheckCircle2 size={32} className="mx-auto text-emerald-500" />
+            <CheckCircle2 size={32} className="mx-auto text-[var(--success)]" />
             <p className="text-sm font-semibold text-[var(--text)]">{t('commons.reportSubmittedTitle')}</p>
             <p className="text-xs text-[var(--text-muted)]">
               {t('commons.reportSubmittedDesc')}
@@ -89,7 +89,7 @@ export function CommonsReportModal({
             </p>
 
             {error && (
-              <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/40 text-xs text-red-500">
+              <div className="p-2.5 rounded-xl bg-[var(--danger-soft)] border border-[var(--danger)]/40 text-xs text-[var(--danger)]">
                 {error}
               </div>
             )}
@@ -110,7 +110,7 @@ export function CommonsReportModal({
                     key={opt.id}
                     className={`flex items-center gap-2.5 p-2.5 rounded-[16px] text-xs cursor-pointer transition-colors ${
                       reason === opt.id
-                        ? 'glass-row border-[#D71921] text-[var(--text)] font-medium'
+                        ? 'glass-row border-[var(--accent)] text-[var(--text)] font-medium'
                         : 'glass-row text-[var(--text-muted)] hover:text-[var(--text)]'
                     }`}
                   >

@@ -267,7 +267,7 @@ export function GrandLinePage() {
               placeholder="Search tests or captains..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/12 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
             />
           </div>
 
@@ -280,7 +280,7 @@ export function GrandLinePage() {
                 className={`px-3.5 py-1.5 rounded-full text-xs font-mono capitalize transition-all cursor-pointer shrink-0 ${
                   subjectFilter === subj
                     ? 'bg-[#D71921] text-white font-bold shadow-[0_2px_12px_rgba(215,25,33,0.3)]'
-                    : 'glass-pill text-[var(--muted)] hover:text-white'
+                    : 'glass-pill text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
                 {subj}
@@ -292,15 +292,15 @@ export function GrandLinePage() {
         {/* ── Test List (Dedicated Captain Tests Section) ── */}
         <div className="max-w-[1400px] mx-auto space-y-4">
           {bannerError && (
-            <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/40 text-red-300 text-xs flex items-center justify-between gap-2">
+            <div className="p-3.5 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <AlertCircle size={15} className="shrink-0 text-red-400" />
+                <AlertCircle size={15} className="shrink-0 text-[var(--danger)]" />
                 <span>{bannerError}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setBannerError(null)}
-                className="text-red-200 hover:text-white underline font-semibold shrink-0 cursor-pointer"
+                className="text-[var(--danger)] hover:opacity-80 underline font-semibold shrink-0 cursor-pointer"
               >
                 Dismiss
               </button>
@@ -374,7 +374,7 @@ export function GrandLinePage() {
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#D71921]/15 border border-[#D71921]/30 text-[#D71921] whitespace-nowrap">
                           {test.subject}
                         </span>
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/10 text-[var(--muted)] whitespace-nowrap">
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--muted)] whitespace-nowrap">
                           {`${test.questionCount} ${test.questionCount === 1 ? 'Question' : 'Questions'}`}
                         </span>
 
@@ -387,7 +387,7 @@ export function GrandLinePage() {
                         />
 
                         {isAttempted && myAttempt && (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-400 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] whitespace-nowrap">
                             <CheckCircle2 size={11} className="shrink-0" />
                             <span>
                               {`Attempted · ${myAttempt.score}/${myAttempt.totalQuestions} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
@@ -407,7 +407,7 @@ export function GrandLinePage() {
 
                       {/* Row 3: Schedule & Author Metadata */}
                       {effectiveStatus === 'scheduled' && test.startAt && (
-                        <p className="text-xs text-amber-300/90 flex items-center gap-1.5 flex-wrap">
+                        <p className="text-xs text-[var(--warning)] flex items-center gap-1.5 flex-wrap">
                           <Calendar size={12} className="shrink-0" />
                           <span>
                             Starts on <strong>{formatPktDateTime(test.startAt)}</strong>
@@ -499,7 +499,7 @@ export function GrandLinePage() {
                             <PdfDownloadButton
                               variant="outline"
                               label="Answer Key"
-                              className="text-xs py-1 px-2.5 h-8 font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                              className="text-xs py-1 px-2.5 h-8 font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                               onDownload={async (onProgress, signal) => {
                                 const { downloadDrillResultPdfByTestId } = await import(
                                   '@/utils/testPdfExporter'
@@ -531,7 +531,7 @@ export function GrandLinePage() {
                           )}
 
                           {effectiveStatus === 'scheduled' && (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-amber-500/12 text-amber-300 border border-amber-500/30 tabular-nums">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] tabular-nums">
                               <Clock size={12} />
                               <span>
                                 {countdownLabel ||
@@ -543,7 +543,7 @@ export function GrandLinePage() {
                           )}
 
                           {effectiveStatus === 'ended' && (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-zinc-500/15 text-zinc-300 border border-zinc-500/30">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--surface-raised)] text-[var(--text-muted)] border border-[var(--border)]">
                               <span>Ended</span>
                             </span>
                           )}
@@ -552,7 +552,7 @@ export function GrandLinePage() {
                             <PdfDownloadButton
                               variant="outline"
                               label="Download PDF (Key)"
-                              className="text-xs py-1 px-2.5 h-8 font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                              className="text-xs py-1 px-2.5 h-8 font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                               onDownload={async (onProgress, signal) => {
                                 const { downloadDrillResultPdfByTestId } = await import(
                                   '@/utils/testPdfExporter'
@@ -582,7 +582,7 @@ export function GrandLinePage() {
         <AdSlot slotId="grandline_mid" wrapperClassName="max-w-[1400px] mx-auto my-6 sm:my-8" />
 
         {/* ── Test Leaderboard Section ── */}
-        <div className="max-w-[1400px] mx-auto pt-8 border-t border-white/10 space-y-6">
+        <div className="max-w-[1400px] mx-auto pt-8 border-t border-[var(--border)] space-y-6">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -657,7 +657,7 @@ export function GrandLinePage() {
                             ? 'bg-slate-300 text-black'
                             : rank === 3
                             ? 'bg-amber-600 text-white'
-                            : 'bg-white/[0.05] text-[var(--muted)] border border-white/10'
+                            : 'bg-[var(--surface-raised)] text-[var(--text-muted)] border border-[var(--border)]'
                         }`}
                       >
                         {rank}

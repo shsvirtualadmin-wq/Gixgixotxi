@@ -77,7 +77,7 @@ export function CaptainLeaderboardPage() {
 
       {/* Hero Header */}
       <div className="glass-panel p-8 sm:p-10 rounded-[32px] text-center flex flex-col items-center gap-3">
-        <div className="w-13 h-13 rounded-full bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.3)]">
+        <div className="w-13 h-13 rounded-full bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shadow-sm">
           <Trophy size={26} />
         </div>
 
@@ -102,8 +102,8 @@ export function CaptainLeaderboardPage() {
                 onClick={() => setSelectedCampus(camp)}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                   active
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                    : 'glass-pill text-[var(--muted)] hover:text-white'
+                    ? 'bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)] shadow-sm'
+                    : 'glass-pill text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
                 {camp}
@@ -127,15 +127,15 @@ export function CaptainLeaderboardPage() {
           filtered.map((cap, idx) => {
             const rank = cap.rank ?? idx + 1;
             const isTop3 = rank <= 3;
-            const rankColor = rank === 1 ? '#FBBF24' : rank === 2 ? '#E2E8F0' : rank === 3 ? '#FB923C' : 'var(--text-faint)';
+            const rankColor = rank === 1 ? 'var(--warning)' : rank === 2 ? 'var(--text-secondary)' : rank === 3 ? 'var(--accent-text)' : 'var(--text-muted)';
 
             return (
               <div
                 key={cap.id}
                 className={`flex items-center justify-between p-3.5 sm:p-4 rounded-2xl transition-all duration-200 ${
                   isTop3
-                    ? 'glass-row border-amber-500/30 bg-amber-500/[0.06]'
-                    : 'glass-row hover:bg-white/[0.04]'
+                    ? 'glass-row border-[var(--warning-border)] bg-[var(--warning-bg)]'
+                    : 'glass-row hover:bg-[var(--surface-hover)]'
                 }`}
               >
                 {/* Left: Rank & Examiner details */}
@@ -162,7 +162,7 @@ export function CaptainLeaderboardPage() {
 
                 {/* Right: Activations & Points */}
                 <div className="text-right shrink-0 pl-3">
-                  <p className="font-dot text-sm sm:text-base font-extrabold text-amber-400">
+                  <p className="font-dot text-sm sm:text-base font-extrabold text-[var(--warning)]">
                     {cap.points?.toLocaleString() ?? 0} pts
                   </p>
                   <p className="text-[11px] text-[var(--muted)]">

@@ -64,7 +64,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
 
           {/* Heading */}
           <h2
-            className="font-dot font-extrabold text-white tracking-tight leading-tight mb-3 sm:mb-4"
+            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3 sm:mb-4"
             style={{
               fontFamily: 'var(--font-dot)',
               letterSpacing: '0.01em',
@@ -91,17 +91,17 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               transition: 'opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
               transitionDelay: '0ms',
             }}
-            className="lg:col-span-2 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-white/22"
+            className="lg:col-span-2 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-[var(--border-strong)]"
           >
             <div className="space-y-4 sm:space-y-5">
               {/* Floating Icon Tile */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-white shrink-0 animate-float-1">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-[var(--text)] shrink-0 animate-float-1">
                 <Calculator size={20} />
               </div>
 
               <div>
                 <h3
-                  className="text-lg sm:text-xl font-bold text-white tracking-tight mb-2 font-heading"
+                  className="text-lg sm:text-xl font-bold text-[var(--text)] tracking-tight mb-2 font-heading"
                   style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
                 >
                   KaTeX Derivation Engine
@@ -116,7 +116,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
                 <div className="text-xs font-medium text-[var(--muted)]">
                   Sample solution step:
                 </div>
-                <div className="py-2 overflow-x-auto text-center text-white max-w-full min-h-[44px] flex items-center justify-center">
+                <div className="py-2 overflow-x-auto text-center text-[var(--text)] max-w-full min-h-[44px] flex items-center justify-center">
                   {isVisible ? (
                     <Suspense
                       fallback={
@@ -140,7 +140,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             </div>
 
             {/* Pinned Footer with Red-Dot Caption */}
-            <div className="mt-6 pt-4 border-t border-white/10 min-h-[44px] flex items-center gap-2 text-xs text-[var(--muted)]">
+            <div className="mt-6 pt-4 border-t border-[var(--border)] min-h-[44px] flex items-center gap-2 text-xs text-[var(--muted)]">
               <span
                 className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
                 aria-hidden="true"
@@ -157,17 +157,17 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               transition: 'opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
               transitionDelay: '90ms',
             }}
-            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-white/22 active:scale-[0.98] transition-all duration-300 ease-out"
+            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-[var(--border-strong)] active:scale-[0.98] transition-all duration-300 ease-out"
           >
             <div className="space-y-4 sm:space-y-5">
               {/* Floating Icon Tile */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-white shrink-0 animate-float-2">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-[var(--text)] shrink-0 animate-float-2">
                 <MessageSquare size={20} />
               </div>
 
               <div>
                 <h3
-                  className="text-lg sm:text-xl font-bold text-white tracking-tight mb-2 font-heading"
+                  className="text-lg sm:text-xl font-bold text-[var(--text)] tracking-tight mb-2 font-heading"
                   style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
                 >
                   Boardly Commons
@@ -178,18 +178,18 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               </div>
 
               {/* Callout with red left accent line */}
-              <div className="p-3.5 sm:p-4 rounded-[18px] glass-row !border-l-[3px] !border-l-[#D71921] text-white">
-                <span className="text-xs font-medium text-white/90 leading-relaxed block">
+              <div className="p-3.5 sm:p-4 rounded-[18px] glass-row !border-l-[3px] !border-l-[#D71921] text-[var(--text)]">
+                <span className="text-xs font-medium text-[var(--text)] leading-relaxed block">
                   Open note sharing and peer learning built for every student.
                 </span>
               </div>
             </div>
 
             {/* Pinned Footer Link */}
-            <div className="mt-6 pt-4 border-t border-white/10 min-h-[44px] flex items-center">
+            <div className="mt-6 pt-4 border-t border-[var(--border)] min-h-[44px] flex items-center">
               <Link
                 to="/commons/about"
-                className="group/link inline-flex items-center gap-1.5 text-xs font-semibold text-[#D71921] hover:text-[#ff3842] transition-colors duration-200"
+                className="group/link inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:underline transition-colors duration-200"
               >
                 <span>Learn more about Commons</span>
                 <span
@@ -210,17 +210,17 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               transition: 'opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
               transitionDelay: '180ms',
             }}
-            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-white/22"
+            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-[var(--border-strong)]"
           >
             <div className="space-y-4 sm:space-y-5">
               {/* Floating Icon Tile */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-white shrink-0 animate-float-3">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-[var(--text)] shrink-0 animate-float-3">
                 <Cpu size={20} />
               </div>
 
               <div>
                 <h3
-                  className="text-lg sm:text-xl font-bold text-white tracking-tight mb-2 font-heading"
+                  className="text-lg sm:text-xl font-bold text-[var(--text)] tracking-tight mb-2 font-heading"
                   style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
                 >
                   Boardly AI Mentor
@@ -232,7 +232,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             </div>
 
             {/* Pinned Footer */}
-            <div className="mt-6 pt-4 border-t border-white/10 min-h-[44px] flex items-center text-xs text-[var(--muted)]">
+            <div className="mt-6 pt-4 border-t border-[var(--border)] min-h-[44px] flex items-center text-xs text-[var(--muted)]">
               Powered by step-by-step academic guidance.
             </div>
           </div>
@@ -245,17 +245,17 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               transition: 'opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
               transitionDelay: '270ms',
             }}
-            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-white/22 active:scale-[0.98] transition-all duration-300 ease-out"
+            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-[var(--border-strong)] active:scale-[0.98] transition-all duration-300 ease-out"
           >
             <div className="space-y-4 sm:space-y-5">
               {/* Floating Icon Tile */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-white shrink-0 animate-float-1">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-[var(--text)] shrink-0 animate-float-1">
                 <Users size={20} />
               </div>
 
               <div>
                 <h3
-                  className="text-lg sm:text-xl font-bold text-white tracking-tight mb-2 font-heading"
+                  className="text-lg sm:text-xl font-bold text-[var(--text)] tracking-tight mb-2 font-heading"
                   style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
                 >
                   Formula Vault
@@ -267,10 +267,10 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             </div>
 
             {/* Pinned Footer Link */}
-            <div className="mt-6 pt-4 border-t border-white/10 min-h-[44px] flex items-center">
+            <div className="mt-6 pt-4 border-t border-[var(--border)] min-h-[44px] flex items-center">
               <Link
                 to="/formulas"
-                className="group/link inline-flex items-center gap-1.5 text-xs font-semibold text-[#D71921] hover:text-[#ff3842] transition-colors duration-200"
+                className="group/link inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent-text)] hover:underline transition-colors duration-200"
               >
                 <span>Explore Formula Vault</span>
                 <span
@@ -291,17 +291,17 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               transition: 'opacity 500ms cubic-bezier(0.16, 1, 0.3, 1), transform 500ms cubic-bezier(0.16, 1, 0.3, 1)',
               transitionDelay: '360ms',
             }}
-            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-white/22"
+            className="lg:col-span-1 h-full flex flex-col justify-between rounded-[26px] sm:rounded-[32px] lg:rounded-[36px] p-6 sm:p-8 lg:p-9 glass-card hover:-translate-y-1.5 hover:border-[var(--border-strong)]"
           >
             <div className="space-y-4 sm:space-y-5">
               {/* Floating Icon Tile */}
-              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-white shrink-0 animate-float-2">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-[var(--text)] shrink-0 animate-float-2">
                 <Flame size={20} />
               </div>
 
               <div>
                 <h3
-                  className="text-lg sm:text-xl font-bold text-white tracking-tight mb-2 font-heading"
+                  className="text-lg sm:text-xl font-bold text-[var(--text)] tracking-tight mb-2 font-heading"
                   style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
                 >
                   PKT Midnight Resets
@@ -313,7 +313,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             </div>
 
             {/* Pinned Footer */}
-            <div className="mt-6 pt-4 border-t border-white/10 min-h-[44px] flex items-center text-xs text-[var(--muted)]">
+            <div className="mt-6 pt-4 border-t border-[var(--border)] min-h-[44px] flex items-center text-xs text-[var(--muted)]">
               Keep your streak alive during late-night study sessions.
             </div>
           </div>

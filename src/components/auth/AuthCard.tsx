@@ -826,7 +826,7 @@ export function AuthCard({
             <span>{t('auth.backToSignIn')}</span>
           </button>
           <span
-            className="px-3 py-1 rounded-full text-[11px] uppercase bg-white/[0.06] border border-white/[0.15] text-[var(--text-muted)]"
+            className="px-3 py-1 rounded-full text-[11px] uppercase bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text-muted)]"
             style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
           >
             {t('auth.guestMode')}
@@ -887,13 +887,13 @@ export function AuthCard({
                 </span>
               )}
               {guestCheckState.status === 'available' && (
-                <span className="text-[11px] font-mono font-bold text-emerald-500 inline-flex items-center gap-1">
+                <span className="text-[11px] font-mono font-bold text-[var(--success)] inline-flex items-center gap-1">
                   <CheckCircle2 size={13} />
                   <span>{t('auth.available')}</span>
                 </span>
               )}
               {(guestCheckState.status === 'taken' || guestCheckState.status === 'invalid') && (
-                <span className="text-[11px] font-mono font-bold text-[#D71921] inline-flex items-center gap-1">
+                <span className="text-[11px] font-mono font-bold text-[var(--danger)] inline-flex items-center gap-1">
                   <AlertCircle size={13} />
                   <span>{guestCheckState.status === 'taken' ? t('auth.taken') : t('auth.invalid')}</span>
                 </span>
@@ -991,7 +991,7 @@ export function AuthCard({
           Boardly
         </span>
         <span
-          className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.06] border border-white/[0.15] text-[10px] uppercase tracking-[0.14em] text-[var(--text-primary)]"
+          className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] uppercase tracking-[0.14em] text-[var(--text-primary)]"
           style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
         >
           <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shadow-[0_0_8px_#D71921]" />
@@ -1057,8 +1057,8 @@ export function AuthCard({
         <div
           className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
             addAccountReason === 'session_expired'
-              ? 'border-[#D71921]/35 bg-[#D71921]/10'
-              : 'border-white/[0.12] bg-white/[0.04]'
+              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)]'
+              : 'border-[var(--border)] bg-[var(--surface-raised)]'
           }`}
         >
           <div className="min-w-0 text-start">
@@ -1077,7 +1077,7 @@ export function AuthCard({
             <button
               type="button"
               onClick={onCancelAddAccount}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:bg-white/[0.08] transition-colors shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors shrink-0 cursor-pointer"
             >
               <ArrowLeft size={14} className="rtl-mirror" />
               <span>{t('common.back')}</span>
@@ -1107,7 +1107,7 @@ export function AuthCard({
 
       {/* Saved accounts still signed in on this device (e.g. after logging out of one account) */}
       {!isAddAccountFlow && mode === 'signin' && !user && savedAccounts.length > 0 && (
-        <div className="space-y-2 rounded-2xl border border-white/[0.1] bg-white/[0.03] p-3 text-start">
+        <div className="space-y-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-start">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] px-1">
             {t('auth.savedAccountsDevice')}
           </p>
@@ -1122,7 +1122,7 @@ export function AuthCard({
               return (
                 <div
                   key={acc.uid}
-                  className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 hover:bg-white/[0.06] transition-colors"
+                  className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 hover:bg-[var(--surface-hover)] transition-colors"
                 >
                   <button
                     type="button"
@@ -1226,7 +1226,7 @@ export function AuthCard({
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-2.5 rounded-2xl border border-white/[0.14] bg-white/[0.04] px-3.5 py-2.5 text-xs text-[var(--text)] text-start"
+          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] px-3.5 py-2.5 text-xs text-[var(--text)] text-start"
         >
           <p className="leading-relaxed font-medium flex-1">
             {reauthPrompt.message ||
@@ -1240,7 +1240,7 @@ export function AuthCard({
                 type="button"
                 disabled={passkeyLoading}
                 onClick={handlePasskeySignIn}
-                className="py-1 px-2.5 rounded-xl bg-white/[0.1] hover:bg-white/[0.16] text-[var(--text)] font-semibold text-[11px] transition-colors cursor-pointer disabled:opacity-60"
+                className="py-1 px-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-hover)] text-[var(--text)] font-semibold text-[11px] transition-colors cursor-pointer disabled:opacity-60"
               >
                 {t('common.retry') || 'Retry'}
               </button>

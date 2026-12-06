@@ -593,9 +593,9 @@ export function AdminPaymentsPage() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 right-4 sm:right-6 z-50 max-w-sm rounded-[18px] bg-[#161616] border border-[#E8353B]/50 px-4 py-3 text-xs text-[#f5f5f7] flex items-center gap-2.5 shadow-2xl"
+          className="fixed bottom-24 right-4 sm:right-6 z-50 max-w-sm rounded-[18px] bg-[var(--surface)] border border-[var(--danger-border)] px-4 py-3 text-xs text-[var(--text-primary)] flex items-center gap-2.5 shadow-[var(--shadow-lg)]"
         >
-          <AlertCircle size={15} className="text-[#E8353B] shrink-0" />
+          <AlertCircle size={15} className="text-[var(--danger)] shrink-0" />
           <span className="font-medium leading-snug">{toastError}</span>
         </div>
       )}
@@ -661,8 +661,8 @@ export function AdminPaymentsPage() {
       />
 
       {bannerNotice && (
-        <GlassCard variant="glass" padding="sm" className="text-xs text-emerald-300 flex items-center gap-2.5 border-emerald-500/40">
-          <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+        <GlassCard variant="glass" padding="sm" className="text-xs bg-[var(--success-bg)] text-[var(--success)] flex items-center gap-2.5 border-[var(--success-border)]">
+          <CheckCircle2 size={16} className="text-[var(--success)] shrink-0" />
           <span>{bannerNotice}</span>
         </GlassCard>
       )}
@@ -792,8 +792,8 @@ export function AdminPaymentsPage() {
                       <span
                         className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
                           isPlusReq
-                            ? 'border-amber-500/50 bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                            : 'border-[#D71921]/45 bg-[#D71921]/15 text-[#ff6b72]'
+                            ? 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
+                            : 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
                         }`}
                       >
                         {isCrewReq
@@ -807,13 +807,13 @@ export function AdminPaymentsPage() {
                               : 'Pro Pass · Monthly (30d)'}
                       </span>
                       {reqAny.couponCode && (
-                        <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-bold inline-flex items-center gap-1">
+                        <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)] font-bold inline-flex items-center gap-1">
                           <Tag size={10} />
                           <span>Coupon: {reqAny.couponCode}</span>
                         </span>
                       )}
                       {hasPriceMismatch && (
-                        <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-amber-500/60 bg-amber-500/15 text-amber-600 dark:text-amber-300 font-bold inline-flex items-center gap-1">
+                        <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-bold inline-flex items-center gap-1">
                           <AlertCircle size={10} />
                           <span>Expected PKR {expectedPkr?.toLocaleString()}</span>
                         </span>
@@ -821,10 +821,10 @@ export function AdminPaymentsPage() {
                       <span
                         className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
                           req.status === 'approved'
-                            ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400'
+                            ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
                             : req.status === 'rejected'
-                              ? 'border-[#D71921]/50 bg-[#D71921]/15 text-[#ff6b72]'
-                              : 'border-amber-500/50 bg-amber-500/10 text-amber-400'
+                              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
+                              : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
                         }`}
                       >
                         {req.status}
@@ -848,7 +848,7 @@ export function AdminPaymentsPage() {
                           title="Copy TID"
                         >
                           {copiedId === req.id ? (
-                            <Check size={12} className="text-emerald-400" />
+                            <Check size={12} className="text-[var(--success)]" />
                           ) : (
                             <Copy size={12} />
                           )}
@@ -864,7 +864,7 @@ export function AdminPaymentsPage() {
                           href={req.screenshotUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[#ff6b72] hover:underline flex items-center gap-1"
+                          className="text-[var(--danger)] hover:underline flex items-center gap-1"
                         >
                           <ExternalLink size={11} />
                           <span>Receipt</span>
@@ -872,7 +872,7 @@ export function AdminPaymentsPage() {
                       )}
                     </div>
                     {req.rejectionReason && (
-                      <p className="text-xs text-[#ff6b72] mt-1">
+                      <p className="text-xs text-[var(--danger)] mt-1">
                         Rejection reason: {req.rejectionReason}
                       </p>
                     )}
@@ -967,16 +967,16 @@ export function AdminPaymentsPage() {
                     <span className="font-heading font-bold text-sm text-[var(--text)]">
                       {req.userName || 'Student'}
                     </span>
-                    <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[#FFD66B]/40 bg-[#FFD66B]/10 text-[#FFD66B] font-bold">
+                    <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-bold">
                       Koban Top-Up
                     </span>
                     <span
                       className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold ${
                         req.status === 'approved'
-                          ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400'
+                          ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
                           : req.status === 'rejected'
-                            ? 'border-[#D71921]/50 bg-[#D71921]/15 text-[#ff6b72]'
-                            : 'border-amber-500/50 bg-amber-500/10 text-amber-400'
+                            ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
+                            : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
                       }`}
                     >
                       {req.status}
@@ -997,7 +997,7 @@ export function AdminPaymentsPage() {
                         title="Copy TRX"
                       >
                         {copiedId === req.id ? (
-                          <Check size={12} className="text-emerald-400" />
+                          <Check size={12} className="text-[var(--success)]" />
                         ) : (
                           <Copy size={12} />
                         )}
@@ -1006,7 +1006,7 @@ export function AdminPaymentsPage() {
 
                     <div className="text-[var(--text-muted)] tabular-nums">
                       Amount:{' '}
-                      <strong className="text-[#FFD66B]">
+                      <strong className="text-[var(--warning)]">
                         {req.amount.toLocaleString()} Kobans
                       </strong>{' '}
                       (PKR {req.pkrAmount})
@@ -1014,7 +1014,7 @@ export function AdminPaymentsPage() {
                   </div>
 
                   {req.rejectionReason && (
-                    <p className="text-xs text-[#ff6b72] mt-1">
+                    <p className="text-xs text-[var(--danger)] mt-1">
                       Rejection reason: {req.rejectionReason}
                     </p>
                   )}
@@ -1247,7 +1247,7 @@ export function AdminPaymentsPage() {
                               title={`Copy ${c.code}`}
                             >
                               {copiedId === `coupon_${c.code}` ? (
-                                <Check size={13} className="text-emerald-400" />
+                                <Check size={13} className="text-[var(--success)]" />
                               ) : (
                                 <Copy size={13} />
                               )}
@@ -1258,13 +1258,13 @@ export function AdminPaymentsPage() {
                               data-coupon-status={c.code}
                               className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase border ${
                                 c.active
-                                  ? 'bg-emerald-500/12 border-emerald-500/40 text-emerald-300'
-                                  : 'bg-zinc-500/12 border-zinc-500/35 text-zinc-400'
+                                  ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]'
+                                  : 'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text-muted)]'
                               }`}
                             >
                               <span
                                 className={`w-1.5 h-1.5 rounded-full ${
-                                  c.active ? 'bg-emerald-400' : 'bg-zinc-400'
+                                  c.active ? 'bg-[var(--success)]' : 'bg-[var(--text-muted)]'
                                 }`}
                               />
                               <span>{c.active ? 'ACTIVE' : 'DISABLED'}</span>
@@ -1276,8 +1276,8 @@ export function AdminPaymentsPage() {
                                 data-coupon-badge={c.code}
                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase border ${
                                   isOneYearPro
-                                    ? 'bg-[#D71921]/18 border-[#D71921]/50 text-[#ff6b72]'
-                                    : 'bg-white/8 border-white/20 text-[var(--text)]'
+                                    ? 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]'
+                                    : 'bg-[var(--surface-raised)] border-[var(--border)] text-[var(--text-primary)]'
                                 }`}
                               >
                                 {badgeLabel}
@@ -1375,7 +1375,7 @@ export function AdminPaymentsPage() {
                           [r.id]: !prev[r.id],
                         }))
                       }
-                      className="px-4 sm:px-5 py-3.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap text-xs cursor-pointer hover:bg-white/[0.03]"
+                      className="px-4 sm:px-5 py-3.5 min-h-[56px] flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap text-xs cursor-pointer hover:bg-[var(--surface-hover)]"
                       title={r.fullDate}
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -1389,7 +1389,7 @@ export function AdminPaymentsPage() {
                             <span className="font-heading font-semibold text-xs sm:text-[13px] text-[var(--text)] truncate">
                               {r.userDisplay}
                             </span>
-                            <span className="font-mono font-bold text-[11px] px-2.5 py-0.5 rounded-full bg-[#D71921]/15 border border-[#D71921]/40 text-[#ff6b72]">
+                            <span className="font-mono font-bold text-[11px] px-2.5 py-0.5 rounded-full bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)]">
                               {r.code}
                             </span>
                           </div>
@@ -1466,7 +1466,7 @@ export function AdminPaymentsPage() {
               aria-label="Filter by payment method"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value)}
-              className="w-full min-h-[44px] rounded-[14px] bg-[#1e1e21] border border-[#3a3a3a] px-3.5 text-xs font-mono text-[#f5f5f7] focus:outline-none focus:border-[#E8353B]"
+              className="w-full min-h-[44px] rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] px-3.5 text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
             >
               <option value="all">All Methods</option>
               {PAYMENT_METHODS_LIST.map((m) => (
@@ -1514,7 +1514,7 @@ export function AdminPaymentsPage() {
             rows={3}
             value={planRejectReason}
             onChange={(e) => setPlanRejectReason(e.target.value)}
-            className="w-full p-3.5 rounded-[14px] bg-[#1e1e21] border border-[#3a3a3a] text-xs text-[#f5f5f7] focus:outline-none focus:border-[#E8353B]"
+            className="w-full p-3.5 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
           />
         </Field>
       </AdminOverlay>
@@ -1556,22 +1556,22 @@ export function AdminPaymentsPage() {
       >
         {kobanApproveTarget && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-[16px] bg-[#1e1e21] border border-[#2f2f34] space-y-1.5 text-xs font-mono">
-              <div className="flex justify-between text-[#a1a1aa]">
+            <div className="p-3.5 rounded-[16px] bg-[var(--surface-raised)] border border-[var(--border)] space-y-1.5 text-xs font-mono">
+              <div className="flex justify-between text-[var(--text-muted)]">
                 <span>Student:</span>
-                <span className="text-[#f5f5f7] font-bold">
+                <span className="text-[var(--text-primary)] font-bold">
                   {kobanApproveTarget.userName}
                 </span>
               </div>
-              <div className="flex justify-between text-[#a1a1aa]">
+              <div className="flex justify-between text-[var(--text-muted)]">
                 <span>Transaction ID:</span>
-                <span className="text-[#f5f5f7] font-bold">
+                <span className="text-[var(--text-primary)] font-bold">
                   {kobanApproveTarget.transactionId}
                 </span>
               </div>
-              <div className="flex justify-between text-[#a1a1aa]">
+              <div className="flex justify-between text-[var(--text-muted)]">
                 <span>Payment Method:</span>
-                <span className="text-[#f5f5f7]">
+                <span className="text-[var(--text-primary)]">
                   {formatPaymentMethodLabel(kobanApproveTarget.paymentMethod)}
                 </span>
               </div>
@@ -1587,7 +1587,7 @@ export function AdminPaymentsPage() {
                 step="10"
                 value={kobanEditableAmount}
                 onChange={(e) => setKobanEditableAmount(Number(e.target.value))}
-                className="w-full min-h-[44px] rounded-[14px] bg-[#1e1e21] border border-[#3a3a3a] px-4 py-2.5 text-sm font-mono font-bold tabular-nums text-[#FFD66B] focus:outline-none focus:border-[#E8353B]"
+                className="w-full min-h-[44px] rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] px-4 py-2.5 text-sm font-mono font-bold tabular-nums text-[var(--warning)] focus:outline-none focus:border-[var(--accent)]"
               />
             </Field>
           </div>
@@ -1630,7 +1630,7 @@ export function AdminPaymentsPage() {
             rows={3}
             value={kobanRejectReason}
             onChange={(e) => setKobanRejectReason(e.target.value)}
-            className="w-full p-3.5 rounded-[14px] bg-[#1e1e21] border border-[#3a3a3a] text-xs text-[#f5f5f7] focus:outline-none focus:border-[#E8353B]"
+            className="w-full p-3.5 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
           />
         </Field>
       </AdminOverlay>

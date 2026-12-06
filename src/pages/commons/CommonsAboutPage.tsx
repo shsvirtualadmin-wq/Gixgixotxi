@@ -93,7 +93,7 @@ export function CommonsAboutPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
               {/* Pillar 1 */}
               <div className="glass-card rounded-[28px] p-6 sm:p-7 flex items-start gap-4 justify-between flex-col sm:flex-row">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 text-[#D71921] flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-sm">
                   <Share2 size={24} />
                 </div>
                 <div className="space-y-2 flex-1">
@@ -108,7 +108,7 @@ export function CommonsAboutPage() {
 
               {/* Pillar 2 */}
               <div className="glass-card rounded-[28px] p-6 sm:p-7 flex items-start gap-4 justify-between flex-col sm:flex-row">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 text-[#D71921] flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-sm">
                   <EyeOff size={24} />
                 </div>
                 <div className="space-y-2 flex-1">
@@ -123,7 +123,7 @@ export function CommonsAboutPage() {
 
               {/* Pillar 3 */}
               <div className="glass-card rounded-[28px] p-6 sm:p-7 flex items-start gap-4 justify-between flex-col sm:flex-row">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 text-[#D71921] flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-sm">
                   <MessageCircle size={24} />
                 </div>
                 <div className="space-y-2 flex-1">
@@ -138,7 +138,7 @@ export function CommonsAboutPage() {
 
               {/* Pillar 4 */}
               <div className="glass-card rounded-[28px] p-6 sm:p-7 flex items-start gap-4 justify-between flex-col sm:flex-row">
-                <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 text-[#D71921] flex items-center justify-center shrink-0 shadow-sm">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-sm">
                   <Users size={24} />
                 </div>
                 <div className="space-y-2 flex-1">
@@ -168,7 +168,7 @@ export function CommonsAboutPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="glass-row p-5 flex items-start gap-3.5">
-                <CheckCircle2 size={19} className="text-emerald-500 shrink-0 mt-0.5" />
+                <CheckCircle2 size={19} className="text-[var(--success)] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-semibold text-[var(--text)]">1. Be Respectful</div>
                   <div className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
@@ -178,7 +178,7 @@ export function CommonsAboutPage() {
               </div>
 
               <div className="glass-row p-5 flex items-start gap-3.5">
-                <CheckCircle2 size={19} className="text-emerald-500 shrink-0 mt-0.5" />
+                <CheckCircle2 size={19} className="text-[var(--success)] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-semibold text-[var(--text)]">2. Stay On Topic</div>
                   <div className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
@@ -188,7 +188,7 @@ export function CommonsAboutPage() {
               </div>
 
               <div className="glass-row p-5 flex items-start gap-3.5">
-                <AlertCircle size={19} className="text-amber-500 shrink-0 mt-0.5" />
+                <AlertCircle size={19} className="text-[var(--warning)] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-semibold text-[var(--text)]">3. No Spam</div>
                   <div className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
@@ -198,7 +198,7 @@ export function CommonsAboutPage() {
               </div>
 
               <div className="glass-row p-5 flex items-start gap-3.5">
-                <AlertCircle size={19} className="text-red-500 shrink-0 mt-0.5" />
+                <AlertCircle size={19} className="text-[var(--danger)] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-semibold text-[var(--text)]">4. No Bullying or Harassment</div>
                   <div className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
@@ -208,7 +208,7 @@ export function CommonsAboutPage() {
               </div>
 
               <div className="glass-row p-5 flex items-start gap-3.5 sm:col-span-2">
-                <AlertCircle size={19} className="text-amber-500 shrink-0 mt-0.5" />
+                <AlertCircle size={19} className="text-[var(--warning)] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-sm font-semibold text-[var(--text)]">5. No Sharing Personal Details</div>
                   <div className="text-xs text-[var(--muted)] mt-1.5 leading-relaxed">
@@ -218,9 +218,9 @@ export function CommonsAboutPage() {
               </div>
             </div>
 
-            <div className="pt-3 text-xs text-[var(--muted)] flex items-center justify-between flex-wrap gap-2 border-t border-white/[0.08]">
+            <div className="pt-3 text-xs text-[var(--muted)] flex items-center justify-between flex-wrap gap-2 border-t border-[var(--border)]">
               <span>Any post or comment violating rules can be reported and will be promptly reviewed.</span>
-              <Link to="/commons/guidelines" className="text-[#D71921] font-semibold hover:underline">
+              <Link to="/commons/guidelines" className="text-[var(--accent-text)] font-semibold hover:underline">
                 View Academic Guidelines &rarr;
               </Link>
             </div>

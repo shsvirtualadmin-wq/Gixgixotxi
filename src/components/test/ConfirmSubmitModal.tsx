@@ -51,7 +51,7 @@ export function ConfirmSubmitModal({
       {/* Backdrop */}
       <div
         onClick={() => !submitting && onClose()}
-        className="overlay-blur bg-black/60 backdrop-blur-md"
+        className="overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md"
         style={{
           position: 'absolute',
           inset: 0,

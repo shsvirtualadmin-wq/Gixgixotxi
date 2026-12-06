@@ -428,10 +428,8 @@ export function AdminLayout() {
           <span
             className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
               isSuperAdmin
-                ? glassEnabled
-                  ? 'border-[#E8353B]/45 bg-[#E8353B]/14 text-[#ff6f75]'
-                  : 'border-[var(--red)]/40 bg-[var(--red)]/10 text-[var(--red)]'
-                : 'border-amber-500/40 bg-amber-500/10 text-amber-500 dark:text-amber-400'
+                ? 'border-[var(--accent-red-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
             }`}
           >
             {isSuperAdmin ? 'Super Admin' : 'Admin'}
@@ -470,21 +468,17 @@ export function AdminLayout() {
                       size={16}
                       className={
                         isActive
-                          ? glassEnabled
-                            ? 'text-[#E8353B]'
-                            : 'text-[#D71921]'
+                          ? 'text-[var(--accent-text)]'
                           : 'text-[var(--muted)]'
                       }
                     />
                     <span className="flex-1 whitespace-nowrap">{label}</span>
                     {locked && (
-                      <Lock size={12} className="text-amber-400 shrink-0" aria-label="Locked" />
+                      <Lock size={12} className="text-[var(--warning)] shrink-0" aria-label="Locked" />
                     )}
                     {badgeCount > 0 && (
                       <span
-                        className={`px-1.5 py-0.5 rounded-full text-white text-[10px] font-mono font-bold leading-none shrink-0 ag-tabular ${
-                          glassEnabled ? 'bg-[#E8353B]' : 'bg-[var(--red)]'
-                        }`}
+                        className="px-1.5 py-0.5 rounded-full text-white text-[10px] font-mono font-bold leading-none shrink-0 ag-tabular bg-[var(--accent)]"
                       >
                         {badgeCount}
                       </span>
@@ -510,7 +504,7 @@ export function AdminLayout() {
             }`}
           >
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[#E8353B]/15 border border-[#E8353B]/35 flex items-center justify-center text-[12px] font-bold text-[#ff7379] shrink-0">
+              <div className="w-8 h-8 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[12px] font-bold text-[var(--accent-text)] shrink-0">
                 {userInitial}
               </div>
               <div className="min-w-0 flex-1">
@@ -524,10 +518,8 @@ export function AdminLayout() {
                   <span
                     className={`inline-block text-[10px] font-mono uppercase px-1.5 py-0.5 rounded-full border ${
                       isSuperAdmin
-                        ? glassEnabled
-                          ? 'border-[#E8353B]/40 text-[#ff7076]'
-                          : 'border-[var(--accent)]/40 text-[var(--accent)]'
-                        : 'border-amber-600/40 text-amber-700 dark:text-amber-400'
+                        ? 'border-[var(--accent-red-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
                     }`}
                   >
                     {isSuperAdmin ? 'Super Admin' : 'Admin (Limited)'}
@@ -632,7 +624,7 @@ export function AdminLayout() {
         {!isAdmin && !isSuperAdmin ? (
           <div className="flex items-center justify-center py-12 px-4">
             <div className="max-w-[480px] w-full p-6 sm:p-8 rounded-[24px] ag-glass-card text-center">
-              <div className="w-14 h-14 rounded-full bg-[#E8353B]/14 border border-[#E8353B]/35 text-[#ff6f75] flex items-center justify-center mx-auto mb-5">
+              <div className="w-14 h-14 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)] flex items-center justify-center mx-auto mb-5">
                 <ShieldAlert size={28} />
               </div>
               <h1 className="text-[22px] font-bold text-[var(--text)] mb-3">
@@ -690,21 +682,21 @@ export function AdminLayout() {
           <Link
             to="/dashboard"
             onClick={() => setIsMoreOpen(false)}
-            className="ag-overlay-item border border-[#2f2f35] bg-[#1e1e23] rounded-[16px] justify-between"
+            className="ag-overlay-item border border-[var(--border)] bg-[var(--surface-raised)] rounded-[16px] justify-between"
           >
             <span className="flex items-center gap-3 min-w-0">
-              <ExternalLink size={18} className="text-[#E8353B] shrink-0" />
+              <ExternalLink size={18} className="text-[var(--accent-text)] shrink-0" />
               <span className="font-bold text-[14.5px]">Student view</span>
             </span>
-            <ChevronRight size={17} className="text-[#8e8e98] shrink-0" />
+            <ChevronRight size={17} className="text-[var(--text-muted)] shrink-0" />
           </Link>
 
           {/* Primary More Sections (Users, Payments & Coupons, Ads, Announcements, Access Requests, Superadmin Area) */}
           <div className="space-y-1.5">
-            <div className="px-1 ag-mono-label text-[10px] text-[#8e8e98]">
+            <div className="px-1 ag-mono-label text-[10px] text-[var(--text-muted)]">
               Admin sections
             </div>
-            <div className="rounded-[18px] border border-[#2f2f35] bg-[#1c1c20] overflow-hidden divide-y divide-[#2a2a30]">
+            <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface-raised)] overflow-hidden divide-y divide-[var(--border)]">
               {visibleMoreMainNav.map((item) => {
                 const { to, label, icon: Icon } = item;
                 const locked = isNavItemLocked(item);
@@ -724,22 +716,22 @@ export function AdminLayout() {
                     onMouseEnter={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
                     onTouchStart={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
                     onClick={() => setIsMoreOpen(false)}
-                    className={`min-h-[52px] px-4 flex items-center justify-between gap-3 text-[14.5px] transition-colors hover:bg-[#26262c] ${
+                    className={`min-h-[52px] px-4 flex items-center justify-between gap-3 text-[14.5px] transition-colors hover:bg-[var(--surface-hover)] ${
                       locked ? 'opacity-55' : ''
-                    } ${active ? 'text-[#ff6a70] font-bold' : 'text-[#f5f5f7] font-semibold'}`}
+                    } ${active ? 'text-[var(--accent-text)] font-bold' : 'text-[var(--text-primary)] font-semibold'}`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <Icon size={18} className={active ? 'text-[#E8353B] shrink-0' : 'text-[#a1a1aa] shrink-0'} />
+                      <Icon size={18} className={active ? 'text-[var(--accent-text)] shrink-0' : 'text-[var(--text-muted)] shrink-0'} />
                       <span className="truncate">{displayLabel}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {locked && <Lock size={14} className="text-amber-400" />}
+                      {locked && <Lock size={14} className="text-[var(--warning)]" />}
                       {badgeCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[#E8353B] text-white text-[11px] font-mono font-bold leading-none ag-tabular">
+                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-white text-[11px] font-mono font-bold leading-none ag-tabular">
                           {badgeCount}
                         </span>
                       )}
-                      <ChevronRight size={17} className="text-[#787882]" />
+                      <ChevronRight size={17} className="text-[var(--text-muted)]" />
                     </div>
                   </Link>
                 );
@@ -750,10 +742,10 @@ export function AdminLayout() {
           {/* Secondary Admin Tools */}
           {visibleSecondaryNav.length > 0 && (
             <div className="space-y-1.5">
-              <div className="px-1 ag-mono-label text-[10px] text-[#8e8e98]">
+              <div className="px-1 ag-mono-label text-[10px] text-[var(--text-muted)]">
                 More tools
               </div>
-              <div className="rounded-[18px] border border-[#2f2f35] bg-[#1c1c20] overflow-hidden divide-y divide-[#2a2a30]">
+              <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface-raised)] overflow-hidden divide-y divide-[var(--border)]">
                 {visibleSecondaryNav.map((item) => {
                   const { to, label, icon: Icon } = item;
                   const locked = isNavItemLocked(item);
@@ -767,22 +759,22 @@ export function AdminLayout() {
                       onMouseEnter={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
                       onTouchStart={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
                       onClick={() => setIsMoreOpen(false)}
-                      className={`min-h-[48px] px-4 flex items-center justify-between gap-3 text-[14px] transition-colors hover:bg-[#26262c] ${
+                      className={`min-h-[48px] px-4 flex items-center justify-between gap-3 text-[14px] transition-colors hover:bg-[var(--surface-hover)] ${
                         locked ? 'opacity-55' : ''
-                      } ${active ? 'text-[#ff6a70] font-bold' : 'text-[#e4e4ec] font-medium'}`}
+                      } ${active ? 'text-[var(--accent-text)] font-bold' : 'text-[var(--text-primary)] font-medium'}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <Icon size={17} className={active ? 'text-[#E8353B] shrink-0' : 'text-[#9a9aa4] shrink-0'} />
+                        <Icon size={17} className={active ? 'text-[var(--accent-text)] shrink-0' : 'text-[var(--text-muted)] shrink-0'} />
                         <span className="truncate">{label}</span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        {locked && <Lock size={13} className="text-amber-400" />}
+                        {locked && <Lock size={13} className="text-[var(--warning)]" />}
                         {badgeCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#E8353B] text-white text-[11px] font-mono font-bold leading-none ag-tabular">
+                          <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-white text-[11px] font-mono font-bold leading-none ag-tabular">
                             {badgeCount}
                           </span>
                         )}
-                        <ChevronRight size={16} className="text-[#787882]" />
+                        <ChevronRight size={16} className="text-[var(--text-muted)]" />
                       </div>
                     </Link>
                   );
@@ -799,10 +791,10 @@ export function AdminLayout() {
               className="ag-ios-btn ag-ios-btn--secondary w-full !justify-between !px-4 !min-h-[50px]"
             >
               <span className="flex items-center gap-3">
-                <Layers size={18} className={glassEnabled ? 'text-[#E8353B]' : 'text-[#a1a1aa]'} />
+                <Layers size={18} className={glassEnabled ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'} />
                 <span>Admin appearance</span>
               </span>
-              <span className="px-2.5 py-1 rounded-full bg-[#E8353B]/18 border border-[#E8353B]/45 text-[#ff7379] text-[11px] font-mono font-bold uppercase">
+              <span className="px-2.5 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)] text-[11px] font-mono font-bold uppercase">
                 {glassEnabled ? 'New' : 'Classic'}
               </span>
             </button>

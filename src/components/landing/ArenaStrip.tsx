@@ -78,7 +78,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
 
                 {/* Pixel heading */}
                 <h2
-                  className="font-dot font-extrabold text-white tracking-tight leading-tight"
+                  className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight"
                   style={{
                     fontFamily: 'var(--font-dot)',
                     letterSpacing: '0.01em',
@@ -110,9 +110,9 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
               <div className="w-full">
                 {/* Inner floating glass panel with very slow subtle idle float */}
                 <div className="glass-card animate-float-2 p-5 sm:p-6 rounded-[28px] sm:rounded-[32px] flex flex-col gap-3.5">
-                  <div className="flex items-center justify-between text-xs pb-3 border-b border-white/10">
+                  <div className="flex items-center justify-between text-xs pb-3 border-b border-[var(--border)]">
                     <span
-                      className="font-semibold text-white flex items-center gap-2 font-heading tracking-tight"
+                      className="font-semibold text-[var(--text)] flex items-center gap-2 font-heading tracking-tight"
                       style={{ fontFamily: 'var(--font-heading)' }}
                     >
                       <span className="w-2 h-2 rounded-full bg-[#D71921] shrink-0" />
@@ -138,11 +138,11 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                           className="glass-row px-3.5 py-3 rounded-[14px] transition-colors flex items-center justify-between text-xs"
                         >
                           <div className="flex items-center gap-3">
-                            <span className="font-doto font-bold text-sm text-white/90 w-6 text-left shrink-0">
+                            <span className="font-doto font-bold text-sm text-[var(--text)] w-6 text-left shrink-0">
                               {String(idx + 1).padStart(2, '0')}
                             </span>
                             <div
-                              className="font-semibold text-white truncate max-w-[140px] sm:max-w-[180px]"
+                              className="font-semibold text-[var(--text)] truncate max-w-[140px] sm:max-w-[180px]"
                               style={{ fontFamily: 'var(--font-heading)' }}
                             >
                               {student.name}
@@ -150,7 +150,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                           </div>
 
                           <div className="text-right shrink-0">
-                            <div className="font-doto font-bold text-sm text-white">
+                            <div className="font-doto font-bold text-sm text-[var(--text)]">
                               {student.score} pts
                             </div>
                           </div>
@@ -159,10 +159,10 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                     </div>
                   ) : (
                     <div className="glass-row py-6 px-4 rounded-[20px] sm:rounded-[24px] text-center space-y-2.5">
-                      <div className="icon-tile w-11 h-11 rounded-[16px] mx-auto flex items-center justify-center text-[#D71921] animate-float-1">
+                      <div className="icon-tile w-11 h-11 rounded-[16px] mx-auto flex items-center justify-center text-[var(--accent-text)] animate-float-1">
                         <Trophy size={19} />
                       </div>
-                      <div className="text-xs font-semibold text-white font-heading">
+                      <div className="text-xs font-semibold text-[var(--text)] font-heading">
                         No attempts yet. Be the first.
                       </div>
                       <p className="text-[11px] text-[var(--muted)] max-w-xs mx-auto leading-relaxed">

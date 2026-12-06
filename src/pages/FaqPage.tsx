@@ -68,10 +68,10 @@ export const FaqPage: React.FC = () => {
             <HelpCircle size={13} />
             <span>Got Questions?</span>
           </div>
-          <h1 className="font-dot text-3xl sm:text-4xl font-bold text-white mb-3">
+          <h1 className="font-dot text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
             Frequently Asked Questions
           </h1>
-          <p className="text-sm sm:text-base text-white/70 leading-relaxed">
+          <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
             Everything you need to know about practicing on Boardly, downloading notes in Commons, competing on Grand Line, and paying locally.
           </p>
         </div>
@@ -87,18 +87,18 @@ export const FaqPage: React.FC = () => {
                   className="w-full flex items-center justify-between gap-4 p-5 sm:p-6 text-left cursor-pointer"
                   aria-expanded={isOpen}
                 >
-                  <span className="font-semibold text-sm sm:text-base text-white">
+                  <span className="font-semibold text-sm sm:text-base text-[var(--text)]">
                     {item.q}
                   </span>
                   <ChevronDown
                     size={18}
-                    className={`text-white/60 shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-[#D71921]' : ''
+                    className={`text-[var(--muted)] shrink-0 transition-transform duration-200 ${
+                      isOpen ? 'rotate-180 text-[var(--accent-text)]' : ''
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-5 sm:px-6 pb-6 pt-0 text-sm text-white/70 leading-relaxed border-t border-white/[0.06]">
+                  <div className="px-5 sm:px-6 pb-6 pt-0 text-sm text-[var(--text-secondary)] leading-relaxed border-t border-[var(--border)]">
                     <p className="pt-4">{item.a}</p>
                   </div>
                 )}
@@ -109,10 +109,10 @@ export const FaqPage: React.FC = () => {
 
         <div className="glass-panel p-7 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
-            <h2 className="font-dot text-xl font-bold text-white mb-1">
+            <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-1">
               Still have a question?
             </h2>
-            <p className="text-xs sm:text-sm text-white/65">
+            <p className="text-xs sm:text-sm text-[var(--muted)]">
               Our support team is happy to help with accounts, syllabus coverage, or local billing.
             </p>
           </div>

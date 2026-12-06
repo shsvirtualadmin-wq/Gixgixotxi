@@ -77,7 +77,7 @@ export const FaqSection = React.memo(function FaqSection() {
 
           {/* Heading in pixel font */}
           <h2
-            className="font-dot font-extrabold text-white tracking-tight leading-tight mb-3.5"
+            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3.5"
             style={{
               fontFamily: 'var(--font-dot)',
               letterSpacing: '0.01em',
@@ -107,7 +107,7 @@ export const FaqSection = React.memo(function FaqSection() {
                 className={`group rounded-[24px] sm:rounded-[28px] transition-all duration-300 ease-out hover:-translate-y-0.5 active:scale-[0.99] ${
                   isOpen
                     ? 'glass-card-highlight'
-                    : 'glass-card hover:border-white/20'
+                    : 'glass-card hover:border-[var(--border-strong)]'
                 } ${
                   isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
                 }`}
@@ -122,10 +122,10 @@ export const FaqSection = React.memo(function FaqSection() {
                   aria-expanded={isOpen}
                   aria-controls={answerId}
                   onClick={() => toggle(idx)}
-                  className="w-full text-left flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer rounded-[24px] sm:rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D71921] focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+                  className="w-full text-left flex items-center justify-between gap-4 p-5 sm:p-6 cursor-pointer rounded-[24px] sm:rounded-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D71921] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)]"
                 >
                   <span
-                    className="text-[15px] sm:text-[16px] font-semibold text-white/95 leading-snug tracking-[-0.015em]"
+                    className="text-[15px] sm:text-[16px] font-semibold text-[var(--text)] leading-snug tracking-[-0.015em]"
                     style={{ fontFamily: 'var(--font-heading)' }}
                   >
                     {faq.q}
@@ -136,7 +136,7 @@ export const FaqSection = React.memo(function FaqSection() {
                     className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border transition-all duration-300 ${
                       isOpen
                         ? 'bg-[var(--accent-red-soft)] border-[var(--accent-red-border)] text-[var(--text-primary)]'
-                        : 'icon-tile text-white/70 group-hover:text-white group-hover:border-white/25'
+                        : 'icon-tile text-[var(--muted)] group-hover:text-[var(--text)] group-hover:border-[var(--border-strong)]'
                     }`}
                     aria-hidden="true"
                   >
@@ -160,7 +160,7 @@ export const FaqSection = React.memo(function FaqSection() {
                   <div className="overflow-hidden">
                     <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-0">
                       <div
-                        className="pt-3 border-t border-white/[0.08] text-sm sm:text-[14.5px] text-[var(--muted)] leading-relaxed"
+                        className="pt-3 border-t border-[var(--border)] text-sm sm:text-[14.5px] text-[var(--muted)] leading-relaxed"
                         style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.01em' }}
                       >
                         {faq.a}
@@ -175,7 +175,7 @@ export const FaqSection = React.memo(function FaqSection() {
 
         {/* Thin soft gradient divider line fading at edges */}
         <div
-          className="w-full max-w-[960px] mx-auto mt-14 sm:mt-20 h-[1px] bg-gradient-to-r from-transparent via-white/12 to-transparent"
+          className="w-full max-w-[960px] mx-auto mt-14 sm:mt-20 h-[1px] bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent"
           aria-hidden="true"
         />
       </div>

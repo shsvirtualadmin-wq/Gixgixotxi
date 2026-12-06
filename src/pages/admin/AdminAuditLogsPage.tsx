@@ -273,14 +273,14 @@ export function AdminAuditLogsPage() {
         <div
           className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-heading flex items-center gap-2.5 ${
             bannerNotice.type === 'success'
-              ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-300'
-              : 'bg-red-950/40 border-red-500/50 text-red-300'
+              ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]'
+              : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]'
           }`}
         >
           {bannerNotice.type === 'success' ? (
-            <CheckCircle2 size={16} className="shrink-0 text-emerald-400" />
+            <CheckCircle2 size={16} className="shrink-0" />
           ) : (
-            <AlertCircle size={16} className="shrink-0 text-red-400" />
+            <AlertCircle size={16} className="shrink-0" />
           )}
           <span className="break-words">{bannerNotice.text}</span>
         </div>
@@ -410,10 +410,10 @@ export function AdminAuditLogsPage() {
                       <span
                         className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold inline-flex items-center gap-1 ${
                           isSent
-                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
+                            ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
                             : isFailed
-                            ? 'border-red-500/40 bg-red-500/10 text-red-400'
-                            : 'border-amber-500/40 bg-amber-500/10 text-amber-400'
+                            ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
+                            : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
                         }`}
                       >
                         {isSent ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
@@ -430,7 +430,7 @@ export function AdminAuditLogsPage() {
 
                       <span className="text-xs font-mono text-[var(--muted)]">
                         To: <strong className="text-[var(--text)]">{item.recipientMasked}</strong>{' '}
-                        <span className="opacity-60">(#{item.recipientHash})</span>
+                        <span className="opacity-70">(#{item.recipientHash})</span>
                       </span>
                     </div>
 
@@ -447,7 +447,7 @@ export function AdminAuditLogsPage() {
                     </div>
 
                     {item.error && (
-                      <p className="text-xs text-red-400 font-mono pt-0.5 m-0">
+                      <p className="text-xs text-[var(--danger)] font-mono pt-0.5 m-0">
                         Error: {item.error}
                       </p>
                     )}

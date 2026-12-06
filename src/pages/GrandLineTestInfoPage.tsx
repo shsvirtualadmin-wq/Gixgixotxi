@@ -131,7 +131,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
           <div className="glass-panel p-8 h-64 animate-pulse" />
           <div className="glass-panel p-8 space-y-3">
             {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-14 rounded-xl bg-white/5 animate-pulse" />
+              <div key={i} className="h-14 rounded-xl bg-[var(--surface-raised)] animate-pulse" />
             ))}
           </div>
         </div>
@@ -144,8 +144,8 @@ export const GrandLineTestInfoPage: React.FC = () => {
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 flex items-center justify-center">
         <div className="glass-panel p-8 max-w-md w-full text-center">
           <AlertTriangle size={28} className="text-[#D71921] mx-auto mb-3" />
-          <h1 className="font-dot text-xl font-bold text-white mb-2">Could not load Grand Line drill</h1>
-          <p className="text-xs text-white/65 mb-6">{loadError}</p>
+          <h1 className="font-dot text-xl font-bold text-[var(--text)] mb-2">Could not load Grand Line drill</h1>
+          <p className="text-xs text-[var(--muted)] mb-6">{loadError}</p>
           <div className="flex items-center justify-center gap-3">
             <button
               type="button"
@@ -236,7 +236,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
                 showCountdown={true}
               />
               {myAttempt && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]">
                   <CheckCircle2 size={13} />
                   <span>
                     {`Attempted · ${myAttempt.score}/${myAttempt.totalQuestions} (${computeScorePercentage(myAttempt.score, myAttempt.totalQuestions, myAttempt.percentage)}%)`}
@@ -263,23 +263,23 @@ export const GrandLineTestInfoPage: React.FC = () => {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
-                className="glass-pill px-3 py-1.5 text-xs text-white/75 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="glass-pill px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)] inline-flex items-center gap-1.5 cursor-pointer"
               >
-                {copied ? <Check size={13} className="text-emerald-400" /> : <Share2 size={13} />}
+                {copied ? <Check size={13} className="text-[var(--success)]" /> : <Share2 size={13} />}
                 <span>{copied ? 'Link Copied' : 'Share Test'}</span>
               </button>
             </div>
           </div>
 
-          <h1 className="font-dot text-2xl sm:text-4xl font-bold text-white mb-3">
+          <h1 className="font-dot text-2xl sm:text-4xl font-bold text-[var(--text)] mb-3">
             {test.title}
           </h1>
 
-          <p className="text-sm text-white/70 mb-6">
+          <p className="text-sm text-[var(--muted)] mb-6">
             Published by Nakama Captain{' '}
             <Link
               to={`/captains/${encodeURIComponent(test.creatorUid)}`}
-              className="text-white font-semibold hover:text-[#D71921] underline underline-offset-2"
+              className="text-[var(--text)] font-semibold hover:text-[#D71921] underline underline-offset-2"
             >
               {creatorName}
             </Link>{' '}
@@ -289,35 +289,35 @@ export const GrandLineTestInfoPage: React.FC = () => {
           {/* Info Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
             <div className="glass-card p-4">
-              <div className="flex items-center gap-1.5 text-xs text-white/50 mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
                 <BookOpen size={13} className="text-[#D71921]" />
                 <span>Subject / Syllabus</span>
               </div>
-              <p className="text-sm font-bold text-white">{test.subject || 'Multi-Subject'}</p>
+              <p className="text-sm font-bold text-[var(--text)]">{test.subject || 'Multi-Subject'}</p>
             </div>
 
             <div className="glass-card p-4">
-              <div className="flex items-center gap-1.5 text-xs text-white/50 mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
                 <Award size={13} className="text-[#D71921]" />
                 <span>Questions</span>
               </div>
-              <p className="text-sm font-bold text-white">{qCount} MCQs</p>
+              <p className="text-sm font-bold text-[var(--text)]">{qCount} MCQs</p>
             </div>
 
             <div className="glass-card p-4">
-              <div className="flex items-center gap-1.5 text-xs text-white/50 mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
                 <Clock size={13} className="text-[#D71921]" />
                 <span>Est. Duration</span>
               </div>
-              <p className="text-sm font-bold text-white">{Math.round(estMinutes)} Mins</p>
+              <p className="text-sm font-bold text-[var(--text)]">{Math.round(estMinutes)} Mins</p>
             </div>
 
             <div className="glass-card p-4">
-              <div className="flex items-center gap-1.5 text-xs text-white/50 mb-1">
+              <div className="flex items-center gap-1.5 text-xs text-[var(--muted)] mb-1">
                 <User size={13} className="text-[#D71921]" />
                 <span>Captain Author</span>
               </div>
-              <p className="text-sm font-bold text-white truncate">{creatorName}</p>
+              <p className="text-sm font-bold text-[var(--text)] truncate">{creatorName}</p>
             </div>
           </div>
 
@@ -355,7 +355,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
                   <PdfDownloadButton
                     label="Download Answer Key"
                     variant="outline"
-                    className="px-5 py-3 text-xs sm:text-sm font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                    className="px-5 py-3 text-xs sm:text-sm font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                     onDownload={async (onProgress, signal) => {
                       const { downloadDrillResultPdfByTestId } = await import(
                         '@/utils/testPdfExporter'
@@ -387,14 +387,14 @@ export const GrandLineTestInfoPage: React.FC = () => {
                 )}
 
                 {effectiveStatus === 'scheduled' && (
-                  <div className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-amber-500/12 border border-amber-500/30 text-amber-200 flex items-center gap-3">
-                    <Calendar size={18} className="text-amber-400 shrink-0" />
+                  <div className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] flex items-center gap-3">
+                    <Calendar size={18} className="text-[var(--warning)] shrink-0" />
                     <div className="text-xs sm:text-sm">
                       <span className="font-bold block">
                         Starts on {formatPktDateTime(test.startAt) || 'scheduled time'}
                       </span>
                       {countdownLabel && (
-                        <span className="text-xs text-amber-300/90 tabular-nums">
+                        <span className="text-xs text-[var(--warning)] tabular-nums">
                           {countdownLabel}
                         </span>
                       )}
@@ -403,14 +403,14 @@ export const GrandLineTestInfoPage: React.FC = () => {
                 )}
 
                 {effectiveStatus === 'ended' && (
-                  <div className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-zinc-500/15 border border-zinc-500/30 text-zinc-200 flex items-center gap-3">
-                    <Clock size={18} className="text-zinc-400 shrink-0" />
+                  <div className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)] flex items-center gap-3">
+                    <Clock size={18} className="text-[var(--text-muted)] shrink-0" />
                     <div className="text-xs sm:text-sm">
                       <span className="font-bold block">
                         This test has ended
                         {test.endAt ? ` (${formatPktDateTime(test.endAt)})` : ''}
                       </span>
-                      <span className="text-xs text-white/60">
+                      <span className="text-xs text-[var(--muted)]">
                         New attempts are closed. Standings and leaderboard remain visible below.
                       </span>
                     </div>
@@ -421,7 +421,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
                   <PdfDownloadButton
                     label="Download Answer Key"
                     variant="secondary"
-                    className="px-5 py-3 text-xs sm:text-sm font-semibold border-emerald-500/50 text-emerald-400 hover:bg-emerald-500/10"
+                    className="px-5 py-3 text-xs sm:text-sm font-semibold border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--success-bg)]"
                     onDownload={async (onProgress, signal) => {
                       const { downloadDrillResultPdfByTestId } = await import(
                         '@/utils/testPdfExporter'
@@ -449,7 +449,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
             </Link>
           </div>
           {myAttempt && (
-            <p className="text-xs text-white/60 mt-3">
+            <p className="text-xs text-[var(--muted)] mt-3">
               Each Grand Line test can only be attempted once.
             </p>
           )}
@@ -459,25 +459,25 @@ export const GrandLineTestInfoPage: React.FC = () => {
         <section className="glass-panel p-5 sm:p-8 overflow-hidden">
           <div className="flex items-center justify-between gap-2 mb-5">
             <div className="min-w-0">
-              <h2 className="font-dot text-lg sm:text-xl font-bold text-white truncate">
+              <h2 className="font-dot text-lg sm:text-xl font-bold text-[var(--text)] truncate">
                 Top Scorers on This Test
               </h2>
-              <p className="text-xs text-white/60">
+              <p className="text-xs text-[var(--muted)]">
                 Real-time rankings from verified Grand Line test attempts.
               </p>
             </div>
-            <span className="glass-pill px-3 py-1 text-xs text-white/70 shrink-0">
+            <span className="glass-pill px-3 py-1 text-xs text-[var(--muted)] shrink-0">
               {`${leaderboard.length} ${leaderboard.length === 1 ? 'Attempt' : 'Attempts'}`}
             </span>
           </div>
 
           {leaderboard.length === 0 ? (
             <div className="glass-card p-8 text-center">
-              <Trophy size={24} className="text-white/40 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-white mb-1">
+              <Trophy size={24} className="text-[var(--muted)] mx-auto mb-2" />
+              <p className="text-sm font-semibold text-[var(--text)] mb-1">
                 No attempts yet. Be the first.
               </p>
-              <p className="text-xs text-white/55">
+              <p className="text-xs text-[var(--muted)]">
                 Sign in and complete this test to claim the #1 spot on the leaderboard.
               </p>
             </div>
@@ -499,18 +499,18 @@ export const GrandLineTestInfoPage: React.FC = () => {
                     className={`glass-row flex items-center justify-between gap-2 sm:gap-3 p-3 sm:p-3.5 rounded-xl border ${
                       isCurrentUser
                         ? 'border-[#D71921]/60 bg-[#D71921]/10'
-                        : 'border-white/10'
+                        : 'border-[var(--border)]'
                     }`}
                   >
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
                       <span
                         className={`font-dot text-xs sm:text-sm font-bold w-6 sm:w-7 shrink-0 tabular-nums ${
                           entry.rank === 1
-                            ? 'text-amber-400'
+                            ? 'text-[var(--warning)]'
                             : entry.rank === 2
-                            ? 'text-zinc-300'
+                            ? 'text-[var(--text-secondary)]'
                             : entry.rank === 3
-                            ? 'text-amber-600'
+                            ? 'text-amber-700 dark:text-amber-500'
                             : 'text-[#D71921]'
                         }`}
                       >
@@ -524,7 +524,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-white truncate">
+                          <p className="text-xs sm:text-sm font-bold text-[var(--text)] truncate">
                             {displayName}
                           </p>
                           {isCurrentUser && (
@@ -533,13 +533,13 @@ export const GrandLineTestInfoPage: React.FC = () => {
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-white/55 truncate">
+                        <p className="text-[11px] text-[var(--muted)] truncate">
                           {`${formatTimeTaken(entry.timeTakenSeconds)} · ${displayPercentage}% accuracy`}
                         </p>
                       </div>
                     </div>
                     <div className="text-right shrink-0 tabular-nums">
-                      <span className="text-xs sm:text-sm font-bold text-white block">
+                      <span className="text-xs sm:text-sm font-bold text-[var(--text)] block">
                         {`${entry.score}/${entry.totalQuestions}`}
                       </span>
                       <span className="block text-[10px] font-semibold text-[#D71921]">

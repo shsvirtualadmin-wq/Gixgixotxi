@@ -202,11 +202,11 @@ export const AdminAccessRequestsPage: React.FC = () => {
         className="flex flex-col items-center justify-center py-12 px-4 text-center max-w-lg mx-auto pb-24"
       >
         <GlassCard variant="hero" padding="lg" className="w-full flex flex-col items-center space-y-5">
-          <div className="w-16 h-16 rounded-3xl bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400">
+          <div className="w-16 h-16 rounded-3xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)]">
             <Lock size={28} />
           </div>
           <div className="space-y-2">
-            <MonoLabel className="text-amber-400">Super Admin Only · audit.view</MonoLabel>
+            <MonoLabel className="text-[var(--warning)]">Super Admin Only · audit.view</MonoLabel>
             <DotHeading as="h1" size="page">
               Access Requests &amp; Grants
             </DotHeading>
@@ -504,7 +504,7 @@ export const AdminAccessRequestsPage: React.FC = () => {
                           <span>{new Date(reqItem.createdAt).toLocaleString('en-GB')}</span>
                         </div>
 
-                        <div className="p-3 rounded-[14px] bg-black/25 border border-white/[0.08] text-xs text-[var(--text)]">
+                        <div className="p-3 rounded-[14px] bg-[var(--surface-raised)] border border-[var(--border)] text-xs text-[var(--text-primary)]">
                           <span className="text-[var(--text-muted)] font-semibold">Reason: </span>
                           {reqItem.reason}
                         </div>
@@ -512,7 +512,7 @@ export const AdminAccessRequestsPage: React.FC = () => {
                     </div>
 
                     {/* Duration Picker + Approve / Deny Controls */}
-                    <div className="pt-3 border-t border-white/[0.08] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="pt-3 border-t border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                       <div className="space-y-1.5">
                         <MonoLabel className="block">Grant Duration</MonoLabel>
                         <div className="inline-flex items-center gap-1.5 flex-wrap">
@@ -544,7 +544,7 @@ export const AdminAccessRequestsPage: React.FC = () => {
                           onChange={(e) =>
                             setDenyNotes((prev) => ({ ...prev, [reqItem.id]: e.target.value }))
                           }
-                          className="min-h-[40px] px-3 py-2 rounded-[14px] bg-black/30 border border-white/12 text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[#E8353B]"
+                          className="min-h-[40px] px-3 py-2 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--accent)]"
                         />
 
                         <div className="flex items-center gap-2">
@@ -729,7 +729,7 @@ export const AdminAccessRequestsPage: React.FC = () => {
                         &bull; Reason: &ldquo;{item.reason}&rdquo;
                       </div>
                       {item.decisionNote && (
-                        <div className="text-[11px] text-amber-300">
+                        <div className="text-[11px] text-[var(--warning)]">
                           Note: {item.decisionNote}
                         </div>
                       )}
@@ -761,7 +761,7 @@ export const AdminAccessRequestsPage: React.FC = () => {
       {/* Migration Verification Summary Card */}
       {migratedAdmins.length > 0 && (
         <GlassCard variant="glass" padding="md" className="space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-400">
+          <div className="flex items-center gap-2 text-xs font-bold text-[var(--success)]">
             <UserCheck size={15} />
             <span>Role Migration Verified (Existing Admins → Super Admin)</span>
           </div>
@@ -771,12 +771,12 @@ export const AdminAccessRequestsPage: React.FC = () => {
                 key={acc.uid}
                 className="p-2.5 rounded-xl ag-flat-card text-xs space-y-0.5"
               >
-                <div className="font-bold text-[var(--text)] truncate">
+                <div className="font-bold text-[var(--text-primary)] truncate">
                   {acc.email || acc.displayName || acc.uid}
                 </div>
                 <div className="text-[10px] font-mono text-[var(--text-muted)]">
                   ID: {acc.uid} &bull; Role:{' '}
-                  <span className="text-emerald-400">{acc.newRole}</span>
+                  <span className="text-[var(--success)]">{acc.newRole}</span>
                 </div>
               </div>
             ))}

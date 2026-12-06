@@ -21,25 +21,25 @@ import { BOARDLY_EXAMINERS_NAME, BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } fr
 
 const PERKS_AND_POWERS = [
   {
-    icon: <FileSpreadsheet className="text-emerald-400" size={24} />,
+    icon: <FileSpreadsheet className="text-[var(--success)]" size={24} />,
     title: 'Grand Line Live Quiz Creator',
     desc: `Create timed MCQ quizzes with custom questions, timer, and start time, publish them on ${GRAND_LINE_NAME}, go LIVE, and end sessions from your Examiner Panel.`,
     glow: 'rgba(16, 185, 129, 0.25)',
   },
   {
-    icon: <Sparkles className="text-[#FFD66B]" size={24} />,
+    icon: <Sparkles className="text-[var(--warning)]" size={24} />,
     title: 'Earn up to 5,000 Kobans / Month',
     desc: 'Approved Boardly Examiners receive monthly Koban grants of up to 5,000 Kobans per month (enforced server-side) for hosting high-quality live quizzes on Grand Line.',
     glow: 'rgba(232, 163, 23, 0.25)',
   },
   {
-    icon: <Trophy className="text-yellow-400" size={24} />,
+    icon: <Trophy className="text-[var(--warning)]" size={24} />,
     title: 'Live Participants & Leaderboard',
     desc: 'Watch live participant submissions, real-time rankings, and accuracy stats as students across Pakistan compete in your Grand Line quizzes.',
     glow: 'rgba(234, 179, 8, 0.25)',
   },
   {
-    icon: <Award className="text-amber-400" size={24} />,
+    icon: <Award className="text-[var(--warning)]" size={24} />,
     title: 'Verified Boardly Examiner Badge',
     desc: 'Stand out across Boardly with the official Examiner Seal next to your name across profiles, Commons posts, and live quiz leaderboards.',
     glow: 'rgba(251, 191, 36, 0.25)',
@@ -51,7 +51,7 @@ const PERKS_AND_POWERS = [
     glow: 'rgba(215, 25, 33, 0.25)',
   },
   {
-    icon: <Flame className="text-orange-400" size={24} />,
+    icon: <Flame className="text-orange-600 dark:text-orange-400" size={24} />,
     title: 'Community Recognition',
     desc: 'Build your reputation as a top subject mentor across Matric, FSc, MDCAT, NET, FAST, and ECAT live quiz arenas.',
     glow: 'rgba(249, 115, 22, 0.25)',
@@ -107,12 +107,12 @@ export function NakamaCaptainsPage() {
             </div>
 
             <h1
-              className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.1] font-dot"
+              className="text-3xl sm:text-5xl lg:text-6xl font-black text-[var(--text)] tracking-tight leading-[1.1] font-dot"
               style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
             >
-              Become a <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D71921] via-red-500 to-amber-400">{BOARDLY_EXAMINER_SINGULAR}</span>.
+              Become a <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#D71921] via-red-500 to-amber-500">{BOARDLY_EXAMINER_SINGULAR}</span>.
               <br />
-              <span className="text-white/90">Create live quizzes. Earn Kobans.</span>
+              <span className="text-[var(--text)]">Create live quizzes. Earn Kobans.</span>
             </h1>
 
             <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed max-w-2xl mx-auto">
@@ -146,18 +146,18 @@ export function NakamaCaptainsPage() {
               <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/10 rounded-full blur-2xl pointer-events-none" />
 
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
-                <div className="shrink-0 flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl bg-black/70 border border-red-500/35 shadow-inner">
+                <div className="shrink-0 flex flex-col items-center justify-center p-3 sm:p-4 rounded-2xl bg-[var(--surface-raised)] border border-[var(--danger-border)] shadow-inner">
                   <ShieldCheck size={34} className="text-[#D71921]" />
-                  <span className="text-[10px] uppercase font-mono tracking-widest text-white/60 mt-1">
+                  <span className="text-[10px] uppercase font-mono tracking-widest text-[var(--muted)] mt-1">
                     EXAMINER
                   </span>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-xs font-mono uppercase tracking-wider text-red-400 font-semibold">
+                  <div className="text-xs font-mono uppercase tracking-wider text-[var(--danger)] font-semibold">
                     Verified Grand Line Quiz Host
                   </div>
-                  <p className="text-sm text-white/90 leading-relaxed">
+                  <p className="text-sm text-[var(--text)] leading-relaxed">
                     A Boardly Examiner creates and hosts LIVE quizzes on {GRAND_LINE_NAME} for students across Boardly and earns monthly Koban grants of up to 5,000 Kobans/month to redeem for Boardly plans.
                   </p>
                 </div>
@@ -170,7 +170,7 @@ export function NakamaCaptainsPage() {
             <div className="text-center space-y-2">
               <div className="section-chip section-chip-red">Examiner Perks</div>
               <h2
-                className="text-2xl sm:text-4xl font-bold text-white tracking-tight font-dot"
+                className="text-2xl sm:text-4xl font-bold text-[var(--text)] tracking-tight font-dot"
                 style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
               >
                 What You Get as a {BOARDLY_EXAMINER_SINGULAR}
@@ -188,7 +188,7 @@ export function NakamaCaptainsPage() {
                 >
                   <div className="space-y-3.5">
                     <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center border border-white/10 bg-white/[0.05]"
+                      className="w-12 h-12 rounded-2xl flex items-center justify-center border border-[var(--border)] bg-[var(--surface-raised)]"
                       style={{
                         boxShadow: `0 0 20px -3px ${perk.glow}`,
                       }}
@@ -197,7 +197,7 @@ export function NakamaCaptainsPage() {
                     </div>
 
                     <h3
-                      className="text-base sm:text-lg font-bold text-white"
+                      className="text-base sm:text-lg font-bold text-[var(--text)]"
                       style={{ fontFamily: 'var(--font-heading)' }}
                     >
                       {perk.title}
@@ -217,7 +217,7 @@ export function NakamaCaptainsPage() {
             <div className="text-center space-y-2">
               <div className="section-chip">Clear Pathway</div>
               <h2
-                className="text-2xl sm:text-4xl font-bold text-white tracking-tight font-dot"
+                className="text-2xl sm:text-4xl font-bold text-[var(--text)] tracking-tight font-dot"
                 style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
               >
                 How It Works in 4 Steps
@@ -239,7 +239,7 @@ export function NakamaCaptainsPage() {
                   >
                     {step.step}
                   </span>
-                  <h3 className="text-base font-bold text-white font-heading">
+                  <h3 className="text-base font-bold text-[var(--text)] font-heading">
                     {step.title}
                   </h3>
                   <p className="text-xs text-[var(--muted)] leading-relaxed">
@@ -252,22 +252,22 @@ export function NakamaCaptainsPage() {
 
           {/* ── Section E: Your Journey (Leadership & Paid Internship) ── */}
           <section className="max-w-3xl mx-auto">
-            <div className="glass-card p-8 sm:p-10 rounded-[30px] border-amber-500/35 shadow-[0_20px_50px_rgba(245,158,11,0.15)] relative overflow-hidden text-center sm:text-left space-y-6">
+            <div className="glass-card p-8 sm:p-10 rounded-[30px] border-[var(--warning-border)] shadow-[0_20px_50px_rgba(245,158,11,0.12)] relative overflow-hidden text-center sm:text-left space-y-6">
               <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-                <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center shrink-0">
+                <div className="w-14 h-14 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] flex items-center justify-center shrink-0">
                   <GraduationCap size={30} />
                 </div>
                 <div className="space-y-2">
-                  <span className="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold">
+                  <span className="text-xs font-mono uppercase tracking-wider text-[var(--warning)] font-bold">
                     Official Recognition &amp; Growth
                   </span>
                   <h3
-                    className="text-xl sm:text-2xl font-bold text-white font-dot"
+                    className="text-xl sm:text-2xl font-bold text-[var(--text)] font-dot"
                     style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
                   >
                     Your Journey as a {BOARDLY_EXAMINER_SINGULAR}
                   </h3>
-                  <p className="text-sm text-white/80 leading-relaxed">
+                  <p className="text-sm text-[var(--muted)] leading-relaxed">
                     Active Boardly Examiners earn monthly Koban grants of up to 5,000 Kobans/month and receive official recognition for hosting high-impact live quizzes on {GRAND_LINE_NAME}.
                   </p>
                 </div>
@@ -275,14 +275,14 @@ export function NakamaCaptainsPage() {
 
               <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="p-4 rounded-2xl glass-row flex items-center gap-3">
-                  <CheckCircle2 size={18} className="text-amber-400 shrink-0" />
-                  <span className="text-xs font-semibold text-white/90">
+                  <CheckCircle2 size={18} className="text-[var(--warning)] shrink-0" />
+                  <span className="text-xs font-semibold text-[var(--text)]">
                     Up to 5,000 Kobans / Month in Grants
                   </span>
                 </div>
                 <div className="p-4 rounded-2xl glass-row flex items-center gap-3">
-                  <Briefcase size={18} className="text-amber-400 shrink-0" />
-                  <span className="text-xs font-semibold text-white/90">
+                  <Briefcase size={18} className="text-[var(--warning)] shrink-0" />
+                  <span className="text-xs font-semibold text-[var(--text)]">
                     Official SHS Virtual Academy Recognition
                   </span>
                 </div>
@@ -293,7 +293,7 @@ export function NakamaCaptainsPage() {
           {/* ── Section F: Bottom Apply Now CTA ── */}
           <section className="text-center p-8 sm:p-12 rounded-[32px] glass-panel space-y-6 max-w-3xl mx-auto">
             <h2
-              className="text-2xl sm:text-4xl font-extrabold text-white font-dot"
+              className="text-2xl sm:text-4xl font-extrabold text-[var(--text)] font-dot"
               style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
             >
               Ready to Host Live Quizzes?

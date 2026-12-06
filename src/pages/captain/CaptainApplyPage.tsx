@@ -270,9 +270,9 @@ export function CaptainApplyPage() {
 
       {/* Not logged in notice */}
       {!profileLoading && !user && (
-        <div className="glass-card p-6 mb-6 rounded-[24px] border-amber-500/35 bg-amber-500/5">
+        <div className="glass-card p-6 mb-6 rounded-[24px] border-[var(--warning-border)] bg-[var(--warning-bg)]">
           <div className="flex items-start gap-4">
-            <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-500 shrink-0 mt-0.5">
+            <div className="w-10 h-10 rounded-full bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shrink-0 mt-0.5">
               <AlertCircle size={20} />
             </div>
             <div className="flex-1">
@@ -305,10 +305,10 @@ export function CaptainApplyPage() {
           <div
             className={`w-16 h-16 rounded-full border flex items-center justify-center mb-3 ${
               existingApp.status === 'approved'
-                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-400'
+                ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]'
                 : existingApp.status === 'rejected'
-                ? 'bg-red-500/12 border-red-500/35 text-red-400'
-                : 'bg-amber-500/12 border-amber-500/35 text-amber-400'
+                ? 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]'
+                : 'bg-[var(--warning-bg)] border-[var(--warning-border)] text-[var(--warning)]'
             }`}
           >
             {existingApp.status === 'approved' ? (
@@ -335,10 +335,10 @@ export function CaptainApplyPage() {
             <span
               className={`glass-pill px-3.5 py-1 text-xs font-semibold uppercase tracking-wider ${
                 existingApp.status === 'approved'
-                  ? 'text-emerald-400 border-emerald-500/40 bg-emerald-500/15'
+                  ? 'text-[var(--success)] border-[var(--success-border)] bg-[var(--success-bg)]'
                   : existingApp.status === 'rejected'
-                  ? 'text-red-400 border-red-500/40 bg-red-500/15'
-                  : 'text-amber-300 border-amber-500/40 bg-amber-500/15'
+                  ? 'text-[var(--danger)] border-[var(--danger-border)] bg-[var(--danger-bg)]'
+                  : 'text-[var(--warning)] border-[var(--warning-border)] bg-[var(--warning-bg)]'
               }`}
             >
               Status: {existingApp.status}
@@ -359,7 +359,7 @@ export function CaptainApplyPage() {
               {existingApp.subjects.map((s) => (
                 <span
                   key={s}
-                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/[0.06] border border-white/10 text-[var(--text)]"
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)]"
                 >
                   {s}
                 </span>
@@ -418,10 +418,10 @@ export function CaptainApplyPage() {
           </div>
 
           {error && (
-            <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-[var(--text)] flex items-start gap-2.5 my-3">
-              <AlertCircle size={16} className="text-[var(--red)] shrink-0 mt-0.5" />
+            <div className="p-4 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-start gap-2.5 my-3">
+              <AlertCircle size={16} className="text-[var(--danger)] shrink-0 mt-0.5" />
               <div className="flex-1 break-words">
-                <span className="font-bold text-[var(--red)]">Error: </span>
+                <span className="font-bold text-[var(--danger)]">Error: </span>
                 {error}
               </div>
             </div>
@@ -449,8 +449,8 @@ export function CaptainApplyPage() {
                     if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
                   }}
                   placeholder="e.g. Ayesha Khan"
-                  className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.name ? 'border-[var(--red)]' : 'border-white/12'
+                  className={`w-full rounded-2xl bg-[var(--input-bg)] border px-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
+                    fieldErrors.name ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                   }`}
                   style={{ height: '50px' }}
                 />
@@ -478,7 +478,7 @@ export function CaptainApplyPage() {
                         className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#D71921] border-[#D71921] text-white'
-                            : 'bg-white/[0.04] border-white/12 text-[var(--muted)] hover:text-[var(--text)]'
+                            : 'bg-[var(--input-bg)] border-[var(--input-border)] text-[var(--muted)] hover:text-[var(--text)]'
                         }`}
                       >
                         {subj}
@@ -494,7 +494,7 @@ export function CaptainApplyPage() {
                     if (fieldErrors.subjects) setFieldErrors((p) => ({ ...p, subjects: undefined }));
                   }}
                   placeholder="Optional: add another subject (e.g. Organic Chemistry)"
-                  className="w-full rounded-2xl bg-white/[0.04] border border-white/12 px-4 text-xs text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
+                  className="w-full rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] px-4 text-xs text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
                   style={{ height: '42px' }}
                 />
                 {fieldErrors.subjects && (
@@ -517,13 +517,13 @@ export function CaptainApplyPage() {
                     if (fieldErrors.classLevel)
                       setFieldErrors((p) => ({ ...p, classLevel: undefined }));
                   }}
-                  className={`w-full rounded-2xl bg-white/[0.04] border px-4 text-sm text-[var(--text)] focus:outline-none ${
-                    fieldErrors.classLevel ? 'border-[var(--red)]' : 'border-white/12'
+                  className={`w-full rounded-2xl bg-[var(--input-bg)] border px-4 text-sm text-[var(--text)] focus:outline-none ${
+                    fieldErrors.classLevel ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                   }`}
                   style={{ height: '50px' }}
                 >
                   {CLASS_LEVEL_CHOICES.map((lvl) => (
-                    <option key={lvl} value={lvl} className="bg-[#121216] text-white">
+                    <option key={lvl} value={lvl} className="bg-[var(--surface)] text-[var(--text-primary)]">
                       {lvl}
                     </option>
                   ))}
@@ -552,8 +552,8 @@ export function CaptainApplyPage() {
                       setFieldErrors((p) => ({ ...p, shortIntro: undefined }));
                   }}
                   placeholder="Tell us about your academic background, strong subjects, and why you want to host live quizzes on Grand Line..."
-                  className={`w-full rounded-2xl bg-white/[0.04] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.shortIntro ? 'border-[var(--red)]' : 'border-white/12'
+                  className={`w-full rounded-2xl bg-[var(--input-bg)] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
+                    fieldErrors.shortIntro ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                   }`}
                 />
                 {fieldErrors.shortIntro && (
@@ -580,8 +580,8 @@ export function CaptainApplyPage() {
                       setFieldErrors((p) => ({ ...p, sampleQuizIdea: undefined }));
                   }}
                   placeholder="e.g. 25-MCQ timed Physics Electrostatics & Capacitors sprint for NET/MDCAT with step-by-step explanations..."
-                  className={`w-full rounded-2xl bg-white/[0.04] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
-                    fieldErrors.sampleQuizIdea ? 'border-[var(--red)]' : 'border-white/12'
+                  className={`w-full rounded-2xl bg-[var(--input-bg)] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
+                    fieldErrors.sampleQuizIdea ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                   }`}
                 />
                 {fieldErrors.sampleQuizIdea && (

@@ -45,21 +45,21 @@ const PAID_TIERS: Array<{
 }> = [
   {
     tier: 'pro',
-    borderColor: '#34e8b0',
-    checkColor: '#34e8b0',
-    buttonGradient: 'linear-gradient(135deg, #34e8b0, #0a8f8a)',
+    borderColor: 'var(--seal-pro-border)',
+    checkColor: 'var(--seal-pro-text)',
+    buttonGradient: 'linear-gradient(135deg, #0d9488, #0f766e)',
   },
   {
     tier: 'plus',
-    borderColor: '#ff6bb0',
-    checkColor: '#ff6bb0',
-    buttonGradient: 'linear-gradient(135deg, #ff6bb0, #b81fd6)',
+    borderColor: 'var(--seal-plus-border)',
+    checkColor: 'var(--seal-plus-text)',
+    buttonGradient: 'linear-gradient(135deg, #db2777, #9333ea)',
   },
   {
     tier: 'max',
-    borderColor: '#6f6bff',
-    checkColor: '#8b85ff',
-    buttonGradient: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
+    borderColor: 'var(--seal-max-border)',
+    checkColor: 'var(--seal-max-text)',
+    buttonGradient: 'linear-gradient(135deg, #2563eb, #4f46e5 55%, #7c3aed)',
   },
 ];
 
@@ -249,7 +249,7 @@ export function PricingPage() {
                   {pillText && (
                     <span
                       className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
-                      style={{ background: isCurrent ? buttonGradient : '#ff6bb0' }}
+                      style={{ background: isCurrent ? buttonGradient : '#be185d' }}
                     >
                       {pillText}
                     </span>
@@ -346,20 +346,20 @@ export function PricingPage() {
                   <tr className="border-b border-[var(--border)]">
                     <th className="p-4 sm:p-5 font-bold text-[var(--text)]">Limit / Feature</th>
                     <th className="p-4 sm:p-5 font-bold text-[var(--muted)] text-center">Free</th>
-                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: '#0a8f8a' }}>
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: 'var(--seal-pro-text)' }}>
                       Pro (PKR {catalog.pro_monthly.price_pkr})
                     </th>
-                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: '#d63384' }}>
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: 'var(--seal-plus-text)' }}>
                       Plus (PKR {catalog.plus_monthly.price_pkr})
                     </th>
-                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: '#6f6bff' }}>
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: 'var(--seal-max-text)' }}>
                       Max (PKR {catalog.max_monthly.price_pkr})
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
                   {comparisonRows.map((row) => (
-                    <tr key={row.feature} className="hover:bg-white/[0.02] transition-colors">
+                    <tr key={row.feature} className="hover:bg-[var(--surface-hover)] transition-colors">
                       <td className="p-4 sm:p-5 text-[var(--text)] font-medium">{row.feature}</td>
                       <td className="p-4 sm:p-5 text-center text-[var(--muted)] tabular-nums">
                         {row.free}

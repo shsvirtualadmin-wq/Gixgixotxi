@@ -77,7 +77,7 @@ export function AdminDiagnosticBanner({
               <span className="font-dot text-sm sm:text-base font-extrabold tracking-tight text-[var(--text)]">
                 Diagnostic Alert
               </span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#D71921]/20 border border-[#D71921]/45 font-mono text-[#ff6b72]">
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[var(--danger-bg)] border border-[var(--danger-border)] font-mono text-[var(--danger)]">
                 {errorCode}
               </span>
             </div>
@@ -119,7 +119,7 @@ export function AdminDiagnosticBanner({
         <div className="mt-4 pt-3.5 space-y-3">
           <div className="nothing-dot-divider mb-3" />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="p-3 rounded-2xl bg-black/25 border border-white/10">
+            <div className="p-3 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)]">
               <span className="text-[var(--text-muted)] font-mono uppercase text-[10px] block">
                 Collection / Endpoint
               </span>
@@ -128,7 +128,7 @@ export function AdminDiagnosticBanner({
               </span>
             </div>
 
-            <div className="p-3 rounded-2xl bg-black/25 border border-white/10">
+            <div className="p-3 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)]">
               <span className="text-[var(--text-muted)] font-mono uppercase text-[10px] block">
                 Current Auth Email
               </span>
@@ -137,7 +137,7 @@ export function AdminDiagnosticBanner({
               </span>
             </div>
 
-            <div className="p-3 rounded-2xl bg-black/25 border border-white/10">
+            <div className="p-3 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)]">
               <span className="text-[var(--text-muted)] font-mono uppercase text-[10px] block">
                 Current Auth UID
               </span>
@@ -150,18 +150,18 @@ export function AdminDiagnosticBanner({
           {(errorCode.includes('permission-denied') ||
             errorCode === 'role_not_found' ||
             errorCode === 'email_not_verified') && (
-            <div className="text-xs bg-black/30 p-3 rounded-2xl border border-[#D71921]/30 text-[var(--text-secondary)]">
+            <div className="text-xs bg-[var(--surface-raised)] p-3 rounded-2xl border border-[var(--danger-border)] text-[var(--text-secondary)]">
               <strong className="text-[var(--text)]">Authorization Notice:</strong> Account{' '}
               <code className="font-mono text-[var(--text)]">
                 {currentUser?.email || 'unauthenticated'}
               </code>{' '}
-              returned reason <code className="font-mono text-[#ff6b72]">{errorCode}</code> on{' '}
+              returned reason <code className="font-mono text-[var(--danger)]">{errorCode}</code> on{' '}
               <code className="font-mono text-[var(--text)]">/{targetCollection}</code>.
             </div>
           )}
 
           {errorCode.includes('deadline-exceeded') && (
-            <div className="text-xs bg-black/30 p-3 rounded-2xl border border-[#D71921]/30 text-[var(--text-secondary)]">
+            <div className="text-xs bg-[var(--surface-raised)] p-3 rounded-2xl border border-[var(--danger-border)] text-[var(--text-secondary)]">
               <strong className="text-[var(--text)]">Timeout:</strong> Query exceeded the client
               timeout. Try refreshing or checking network connectivity.
             </div>

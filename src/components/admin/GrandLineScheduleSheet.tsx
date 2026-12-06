@@ -340,32 +340,32 @@ export const GrandLineScheduleSheet: React.FC<{
       value: 'auto',
       label: 'Automatic (follow schedule)',
       desc: 'Follows Start/End times in PKT. If no schedule is set, uses existing status.',
-      icon: <Sparkles size={15} className="text-amber-400 shrink-0" />,
+      icon: <Sparkles size={15} className="text-[var(--warning)] shrink-0" />,
     },
     {
       value: 'forceLive',
       label: 'Make Live now',
       desc: 'Immediately opens the test for students regardless of schedule.',
-      icon: <Play size={15} className="text-emerald-400 shrink-0" />,
+      icon: <Play size={15} className="text-[var(--success)] shrink-0" />,
     },
     {
       value: 'forceEnded',
       label: 'End now',
       desc: 'Immediately closes new attempts regardless of schedule.',
-      icon: <Square size={15} className="text-red-400 shrink-0" />,
+      icon: <Square size={15} className="text-[var(--danger)] shrink-0" />,
     },
     {
       value: 'draft',
       label: 'Draft (hide)',
       desc: 'Hides this test completely from all students.',
-      icon: <EyeOff size={15} className="text-purple-400 shrink-0" />,
+      icon: <EyeOff size={15} className="text-purple-700 dark:text-purple-400 shrink-0" />,
     },
   ];
 
   return createPortal(
     <div
       data-admin-sheet="grand-line-schedule"
-      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
+      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-[var(--overlay-scrim)] backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gl-schedule-sheet-title"
@@ -373,11 +373,11 @@ export const GrandLineScheduleSheet: React.FC<{
         if (e.target === e.currentTarget && !saving) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[#161616] border border-[#3a3a3a] shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden text-[#f4f4f6]">
+      <div className="w-full sm:max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden text-[var(--text-primary)]">
         {/* Pinned Header */}
         <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-4 border-b border-[var(--border)] shrink-0">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#ef4444]/15 text-[#dc2626] dark:text-[#f87171] border border-[#ef4444]/30 mb-1.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)] mb-1.5">
               <Calendar size={11} />
               <span>Schedule &amp; Status • PKT (UTC+5)</span>
             </div>
@@ -746,21 +746,21 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
   return createPortal(
     <div
       data-admin-sheet="grand-line-schedule"
-      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/80 p-0 sm:p-4"
+      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-[var(--overlay-scrim)] backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] bg-[#161616] border border-[#3a3a3a] p-5 shadow-[0_24px_64px_rgba(0,0,0,0.85)] text-[#f4f4f6] space-y-4">
+      <div className="w-full sm:max-w-md rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-lg)] text-[var(--text-primary)] space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div
               className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
                 isEnding
-                  ? 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30'
-                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                  ? 'bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)]'
+                  : 'bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]'
               }`}
             >
               {isEnding ? <Square size={18} /> : <Play size={18} />}

@@ -102,27 +102,27 @@ function getStatusBadgeStyle(status: ReturnType<typeof getCouponStatusLabel>): {
   switch (status) {
     case 'Active':
       return {
-        bg: 'rgba(16, 185, 129, 0.14)',
-        text: '#34d399',
-        dot: '#10b981',
+        bg: 'var(--success-bg)',
+        text: 'var(--success)',
+        dot: 'var(--success)',
       };
     case 'Paused':
       return {
-        bg: 'rgba(245, 158, 11, 0.14)',
-        text: '#fbbf24',
-        dot: '#f59e0b',
+        bg: 'var(--warning-bg)',
+        text: 'var(--warning)',
+        dot: 'var(--warning)',
       };
     case 'Expired':
       return {
-        bg: 'rgba(239, 68, 68, 0.14)',
-        text: '#f87171',
-        dot: '#ef4444',
+        bg: 'var(--danger-bg)',
+        text: 'var(--danger)',
+        dot: 'var(--danger)',
       };
     case 'Fully claimed':
       return {
-        bg: 'rgba(148, 163, 184, 0.16)',
-        text: '#cbd5e1',
-        dot: '#94a3b8',
+        bg: 'var(--surface-raised)',
+        text: 'var(--text-muted)',
+        dot: 'var(--text-muted)',
       };
   }
 }
@@ -543,7 +543,7 @@ export function AdminCouponStudioPage() {
                 }}
               />
               {!isCodeFormatValid && (
-                <p className="text-[12px] text-red-400">
+                <p className="text-[12px] text-[var(--danger)]">
                   Use 3–20 characters: letters, numbers, hyphen (-), or underscore (_).
                 </p>
               )}
@@ -788,9 +788,9 @@ export function AdminCouponStudioPage() {
                 role="alert"
                 className="flex items-start gap-2.5 rounded-[16px] px-4 py-3 text-[13px]"
                 style={{
-                  backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                  border: '1px solid rgba(239, 68, 68, 0.32)',
-                  color: '#fca5a5',
+                  backgroundColor: 'var(--danger-bg)',
+                  border: '1px solid var(--danger-border)',
+                  color: 'var(--danger)',
                 }}
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -803,9 +803,9 @@ export function AdminCouponStudioPage() {
                 role="status"
                 className="flex flex-col gap-3 rounded-[16px] px-4 py-3.5 text-[13px] sm:flex-row sm:items-center sm:justify-between"
                 style={{
-                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
-                  color: '#6ee7b7',
+                  backgroundColor: 'var(--success-bg)',
+                  border: '1px solid var(--success-border)',
+                  color: 'var(--success)',
                 }}
               >
                 <div className="flex items-center gap-2">
@@ -822,16 +822,24 @@ export function AdminCouponStudioPage() {
                       setTestCodeInput(createdBanner.code);
                       setActiveTab('test');
                     }}
-                    className="cs-press rounded-full px-3 py-1 text-[12px] font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: 'rgba(16, 185, 129, 0.25)' }}
+                    className="cs-press rounded-full px-3 py-1 text-[12px] font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      border: '1px solid var(--success-border)',
+                      color: 'var(--success)',
+                    }}
                   >
                     Test checkout
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('coupons')}
-                    className="cs-press rounded-full px-3 py-1 text-[12px] font-semibold text-white cursor-pointer"
-                    style={{ backgroundColor: 'rgba(255, 255, 255, 0.12)' }}
+                    className="cs-press rounded-full px-3 py-1 text-[12px] font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      border: '1px solid var(--border)',
+                      color: 'var(--text-primary)',
+                    }}
                   >
                     View list
                   </button>
@@ -861,14 +869,14 @@ export function AdminCouponStudioPage() {
                   className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                   style={{
                     backgroundColor: activeOnCreate
-                      ? 'rgba(16, 185, 129, 0.14)'
-                      : 'rgba(245, 158, 11, 0.14)',
-                    color: activeOnCreate ? '#34d399' : '#fbbf24',
+                      ? 'var(--success-bg)'
+                      : 'var(--warning-bg)',
+                    color: activeOnCreate ? 'var(--success)' : 'var(--warning)',
                   }}
                 >
                   <span
                     className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: activeOnCreate ? '#10b981' : '#f59e0b' }}
+                    style={{ backgroundColor: activeOnCreate ? 'var(--success)' : 'var(--warning)' }}
                   />
                   {activeOnCreate ? 'Active' : 'Paused'}
                 </span>
@@ -941,7 +949,7 @@ export function AdminCouponStudioPage() {
                           <span className="font-semibold" style={{ color: 'var(--text)' }}>
                             PKR {sample.bd.finalPkr.toLocaleString()}
                           </span>
-                          <span className="block text-[11px] text-amber-400">
+                          <span className="block text-[11px] text-[var(--warning)]">
                             {sample.bd.finalKobans.toLocaleString()} Kobans
                           </span>
                         </>
@@ -950,7 +958,7 @@ export function AdminCouponStudioPage() {
                           <span className="font-semibold" style={{ color: 'var(--text)' }}>
                             PKR {sample.base.basePkr.toLocaleString()}
                           </span>
-                          <span className="block text-[11px] text-emerald-400">
+                          <span className="block text-[11px] text-[var(--success)]">
                             +{sample.bd.bonusKobans.toLocaleString()} bonus Kobans
                           </span>
                         </>
@@ -1016,11 +1024,11 @@ export function AdminCouponStudioPage() {
             <div
               role="alert"
               className="mx-5 mt-4 flex items-center justify-between gap-2.5 rounded-[14px] px-4 py-3 text-[13px]"
-              style={{
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                border: '1px solid rgba(239, 68, 68, 0.3)',
-                color: '#fca5a5',
-              }}
+                style={{
+                  backgroundColor: 'var(--danger-bg)',
+                  border: '1px solid var(--danger-border)',
+                  color: 'var(--danger)',
+                }}
             >
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1145,7 +1153,7 @@ export function AdminCouponStudioPage() {
                               >
                                 {copiedCode === c.code ? (
                                   <>
-                                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                    <Check className="h-3.5 w-3.5 text-[var(--success)]" />
                                     <span>Copied</span>
                                   </>
                                 ) : (
@@ -1251,7 +1259,7 @@ export function AdminCouponStudioPage() {
                         >
                           {copiedCode === c.code ? (
                             <>
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check className="h-3.5 w-3.5 text-[var(--success)]" />
                               <span>Copied</span>
                             </>
                           ) : (
@@ -1326,8 +1334,8 @@ export function AdminCouponStudioPage() {
               <span
                 className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
                 style={{
-                  backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                  color: '#34d399',
+                  backgroundColor: 'var(--success-bg)',
+                  color: 'var(--success)',
                 }}
               >
                 Read-only · writes nothing
@@ -1442,9 +1450,9 @@ export function AdminCouponStudioPage() {
                   <div
                     className="flex items-center justify-between gap-2 rounded-[16px] px-4 py-3 text-[13px] font-semibold"
                     style={{
-                      backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                      border: '1px solid rgba(16, 185, 129, 0.3)',
-                      color: '#34d399',
+                      backgroundColor: 'var(--success-bg)',
+                      border: '1px solid var(--success-border)',
+                      color: 'var(--success)',
                     }}
                   >
                     <span className="inline-flex items-center gap-2">
@@ -1486,7 +1494,7 @@ export function AdminCouponStudioPage() {
                       style={{ borderTop: '1px solid var(--border)' }}
                     >
                       <span style={{ color: 'var(--text-muted)' }}>Kobans equivalent</span>
-                      <span className="font-semibold text-amber-400">
+                      <span className="font-semibold text-[var(--warning)]">
                         {testResult.breakdown.discountKobans > 0 && (
                           <span className="mr-1.5 text-[12px] font-normal line-through" style={{ color: 'var(--text-muted)' }}>
                             {testResult.breakdown.originalKobans.toLocaleString()}
@@ -1501,7 +1509,7 @@ export function AdminCouponStudioPage() {
                         style={{ borderTop: '1px solid var(--border)' }}
                       >
                         <span style={{ color: 'var(--text-muted)' }}>Bonus Kobans</span>
-                        <span className="font-semibold text-emerald-400">
+                        <span className="font-semibold text-[var(--success)]">
                           +{testResult.breakdown.bonusKobans.toLocaleString()} Kobans
                         </span>
                       </div>
@@ -1511,7 +1519,7 @@ export function AdminCouponStudioPage() {
                       style={{ borderTop: '1px solid var(--border)' }}
                     >
                       <span style={{ color: 'var(--text-muted)' }}>Submit button preview</span>
-                      <span className="font-semibold text-[#D71921] tabular-nums">
+                      <span className="font-semibold text-[var(--accent-text)] tabular-nums">
                         {testResult.breakdown.isFreeActivation
                           ? `Activate Free (${testResult.coupon.code})`
                           : `Submit payment · PKR ${testResult.breakdown.finalPkr.toLocaleString()}`}
@@ -1524,11 +1532,11 @@ export function AdminCouponStudioPage() {
                   role="alert"
                   className="rounded-[16px] p-4 space-y-2"
                   style={{
-                    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                    border: '1px solid rgba(239, 68, 68, 0.32)',
+                    backgroundColor: 'var(--danger-bg)',
+                    border: '1px solid var(--danger-border)',
                   }}
                 >
-                  <div className="flex items-center gap-2 text-[14px] font-semibold text-red-400">
+                  <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--danger)]">
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{testResult.error}</span>
                   </div>

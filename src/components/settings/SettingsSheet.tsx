@@ -132,7 +132,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     >
       {/* Dimmed Scrim */}
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px] transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />

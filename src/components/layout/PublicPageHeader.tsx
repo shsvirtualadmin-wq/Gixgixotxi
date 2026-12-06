@@ -44,7 +44,7 @@ const ROUTE_TITLE_MAP: Record<string, string> = {
 export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => {
   const location = useLocation();
   const { authStatus } = useAuth();
-  const { theme, toggle } = useTheme();
+  const { resolvedTheme, toggle } = useTheme();
   const homeUrl = useHomeUrl();
   const handleBack = useSmartBack();
   const signInUrl = buildLoginRedirectUrl(location.pathname, location.search, location.hash);
@@ -65,7 +65,7 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
       ? NAKAMA_CAPTAINS_NAME
       : 'Boardly');
 
-  const isDark = theme === 'dark';
+  const isDark = resolvedTheme === 'dark';
 
   const pillElement = (
     <header

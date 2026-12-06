@@ -67,21 +67,21 @@ export function KobansPage() {
       name: BOARDLY_PLANS.pro.name,
       priceKobans: BOARDLY_PLANS.pro.priceKobansMonthly,
       description: `${BOARDLY_PLANS.pro.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.pro.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDF downloads/hour.`,
-      badgeClass: 'border-cyan-500/40 bg-cyan-950/40 text-cyan-400',
+      badgeClass: 'border-[var(--seal-pro-border)] bg-[var(--seal-pro-bg)] text-[var(--seal-pro-text)]',
     },
     {
       tier: 'plus' as const,
       name: BOARDLY_PLANS.plus.name,
       priceKobans: BOARDLY_PLANS.plus.priceKobansMonthly,
       description: `${BOARDLY_PLANS.plus.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.plus.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts/day.`,
-      badgeClass: 'border-purple-500/40 bg-purple-950/40 text-purple-400',
+      badgeClass: 'border-[var(--seal-plus-border)] bg-[var(--seal-plus-bg)] text-[var(--seal-plus-text)]',
     },
     {
       tier: 'max' as const,
       name: BOARDLY_PLANS.max.name,
       priceKobans: BOARDLY_PLANS.max.priceKobansMonthly,
       description: `${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.max.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDF downloads/hour.`,
-      badgeClass: 'border-amber-500/40 bg-amber-950/40 text-amber-400',
+      badgeClass: 'border-[var(--seal-max-border)] bg-[var(--seal-max-bg)] text-[var(--seal-max-text)]',
     },
   ];
 
@@ -104,7 +104,7 @@ export function KobansPage() {
           </div>
 
           <div className="space-y-3">
-            <div className="section-chip border-[#E8A317]/40 bg-[#E8A317]/15 text-[#FFD66B]">
+            <div className="section-chip border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]">
               <span>Official In-App Credit</span>
               <span>•</span>
               <span>10 Kobans = PKR 1</span>
@@ -186,7 +186,7 @@ export function KobansPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="glass-card p-6 rounded-[24px] space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#E8A317]/15 border border-[#E8A317]/40 flex items-center justify-center text-[#FFD66B]">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)]">
                 <KobanIcon size={22} />
               </div>
               <h3 className="font-heading font-bold text-base text-[var(--text)]">Fixed 10:1 Ratio</h3>
@@ -196,7 +196,7 @@ export function KobansPage() {
             </div>
 
             <div className="glass-card p-6 rounded-[24px] space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-cyan-950/40 border border-cyan-500/40 flex items-center justify-center text-cyan-400">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--seal-pro-bg)] border border-[var(--seal-pro-border)] flex items-center justify-center text-[var(--seal-pro-text)]">
                 <ShieldCheck size={22} />
               </div>
               <h3 className="font-heading font-bold text-base text-[var(--text)]">Merit-First Integrity</h3>
@@ -206,7 +206,7 @@ export function KobansPage() {
             </div>
 
             <div className="glass-card p-6 rounded-[24px] space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-purple-950/40 border border-purple-500/40 flex items-center justify-center text-purple-400">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--seal-plus-bg)] border border-[var(--seal-plus-border)] flex items-center justify-center text-[var(--seal-plus-text)]">
                 <Lock size={22} />
               </div>
               <h3 className="font-heading font-bold text-base text-[var(--text)]">No Expiry &amp; Secure Ledger</h3>
@@ -305,9 +305,9 @@ export function KobansPage() {
                   >
                     Monthly Plan
                   </span>
-                  <KobanAmount value={plan.priceKobans} iconSize={14} className="text-xs text-[#FFD66B]" />
+                  <KobanAmount value={plan.priceKobans} iconSize={14} className="text-xs text-[var(--warning)]" />
                 </div>
-                <div className="h-28 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col items-center justify-center gap-2">
+                <div className="h-28 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex flex-col items-center justify-center gap-2">
                   <PlanSeal tier={plan.tier} size={36} showLabel />
                 </div>
                 <div>
@@ -325,7 +325,7 @@ export function KobansPage() {
         <div className="boardly-container max-w-4xl mx-auto px-4 sm:px-6">
           <div className="glass-card p-6 sm:p-8 rounded-[28px] border-[#E8A317]/35 shadow-[0_20px_50px_rgba(232,163,23,0.12)] flex flex-col sm:flex-row items-center justify-between gap-6">
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-[#E8A317]/15 border border-[#E8A317]/35 flex items-center justify-center text-[#FFD66B] shrink-0">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shrink-0">
                 <Award size={26} />
               </div>
               <div className="space-y-1">
@@ -336,7 +336,7 @@ export function KobansPage() {
                   >
                     Boardly Examiner Monthly Allotment
                   </h3>
-                  <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-[#E8A317]/15 border border-[#E8A317]/40 text-[#FFD66B]">
+                  <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)]">
                     5,000 Kobans / mo
                   </span>
                 </div>
@@ -382,7 +382,7 @@ export function KobansPage() {
                   <button
                     type="button"
                     onClick={() => toggleFaq(idx)}
-                    className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-white/[0.04] transition-colors"
+                    className="w-full p-4 sm:p-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     <span className="font-heading font-bold text-sm sm:text-base text-[var(--text)]">
                       {faq.q}
@@ -393,7 +393,7 @@ export function KobansPage() {
                   </button>
 
                   {isOpen && (
-                    <div className="px-4 sm:px-5 pb-5 pt-1 text-xs sm:text-sm text-[var(--muted)] leading-relaxed border-t border-white/10 animate-in fade-in">
+                    <div className="px-4 sm:px-5 pb-5 pt-1 text-xs sm:text-sm text-[var(--muted)] leading-relaxed border-t border-[var(--border)] animate-in fade-in">
                       {faq.a}
                     </div>
                   )}
@@ -408,8 +408,8 @@ export function KobansPage() {
               <span>Need help with a payment? Contact <a href="mailto:support@boardly.cfd" className="text-[var(--text)] font-bold hover:underline">support@boardly.cfd</a></span>
             </div>
             <div className="flex items-center gap-2">
-              <Phone size={14} className="text-emerald-400 shrink-0" />
-              <span>WhatsApp: <a href="https://wa.me/923058969050" target="_blank" rel="noopener noreferrer" className="text-emerald-400 font-bold hover:underline">0305 8969050</a></span>
+              <Phone size={14} className="text-[var(--success)] shrink-0" />
+              <span>WhatsApp: <a href="https://wa.me/923058969050" target="_blank" rel="noopener noreferrer" className="text-[var(--success)] font-bold hover:underline">0305 8969050</a></span>
             </div>
           </div>
         </div>

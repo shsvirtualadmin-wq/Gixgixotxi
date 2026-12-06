@@ -132,16 +132,16 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
 
   return (
     <div
-      className={`cw-card my-6 max-w-lg mx-auto text-center space-y-4 p-6 rounded-3xl border border-white/10 ${className}`}
+      className={`cw-card my-6 max-w-lg mx-auto text-center space-y-4 p-6 rounded-3xl border border-[var(--border)] ${className}`}
       style={{
-        backgroundColor: 'var(--cw-surface, rgba(22, 22, 26, 0.72))',
+        backgroundColor: 'var(--cw-surface, var(--surface))',
       }}
     >
       <div
         className="w-12 h-12 rounded-full mx-auto flex items-center justify-center"
         style={{
-          backgroundColor: 'color-mix(in srgb, var(--cw-red, #D71921) 16%, transparent)',
-          color: 'var(--cw-red-text, #ff4d5c)',
+          backgroundColor: 'var(--danger-bg)',
+          color: 'var(--danger)',
         }}
       >
         <Mail size={22} />
@@ -150,13 +150,13 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
       <div className="space-y-1.5">
         <h2
           className="cw-font-doto text-xl font-extrabold tracking-tight"
-          style={{ color: 'var(--cw-text, #f5f5f7)' }}
+          style={{ color: 'var(--cw-text, var(--text-primary))' }}
         >
           Please verify your email to continue
         </h2>
-        <p className="text-sm leading-relaxed" style={{ color: 'var(--cw-muted, #a1a1aa)' }}>
+        <p className="text-sm leading-relaxed" style={{ color: 'var(--cw-muted, var(--text-muted))' }}>
           Enter the 6-digit verification code sent to{' '}
-          <span className="font-semibold" style={{ color: 'var(--cw-text, #f5f5f7)' }}>
+          <span className="font-semibold" style={{ color: 'var(--cw-text, var(--text-primary))' }}>
             {maskedEmail}
           </span>{' '}
           or request a fresh verification email below.
@@ -167,9 +167,9 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
         <div
           className="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium"
           style={{
-            backgroundColor: 'rgba(61, 220, 132, 0.12)',
-            color: '#3ddc84',
-            border: '1px solid rgba(61, 220, 132, 0.28)',
+            backgroundColor: 'var(--success-bg)',
+            color: 'var(--success)',
+            border: '1px solid var(--success-border)',
           }}
           role="status"
         >
@@ -182,9 +182,9 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
         <div
           className="flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-medium"
           style={{
-            backgroundColor: 'rgba(215, 25, 33, 0.14)',
-            color: 'var(--cw-red-text, #ff4d5c)',
-            border: '1px solid rgba(215, 25, 33, 0.3)',
+            backgroundColor: 'var(--danger-bg)',
+            color: 'var(--danger)',
+            border: '1px solid var(--danger-border)',
           }}
           role="alert"
         >
@@ -205,9 +205,9 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
           aria-label="6-digit verification code"
           className="w-full sm:w-44 h-11 px-4 rounded-full text-center font-mono text-base tracking-[0.25em] font-bold outline-none transition-all"
           style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.06)',
-            color: 'var(--cw-text, #f5f5f7)',
-            border: '1px solid var(--cw-line, rgba(255, 255, 255, 0.16))',
+            backgroundColor: 'var(--input-bg)',
+            color: 'var(--cw-text, var(--text-primary))',
+            border: '1px solid var(--cw-line, var(--input-border))',
           }}
         />
         <button
@@ -240,8 +240,8 @@ export const EmailVerificationRequiredCard: React.FC<EmailVerificationRequiredCa
         <button
           type="button"
           onClick={() => navigate('/verify-email')}
-          className="text-xs font-medium underline opacity-80 hover:opacity-100 transition-opacity cursor-pointer py-1"
-          style={{ color: 'var(--cw-muted, #a1a1aa)' }}
+          className="text-xs font-medium underline opacity-85 hover:opacity-100 transition-opacity cursor-pointer py-1"
+          style={{ color: 'var(--cw-muted, var(--text-muted))' }}
         >
           Open verification screen
         </button>

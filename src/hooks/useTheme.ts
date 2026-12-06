@@ -46,7 +46,7 @@ function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
 
   const metaThemeColor = document.querySelector('meta[name="theme-color"]');
   if (metaThemeColor) {
-    metaThemeColor.setAttribute('content', resolved === 'dark' ? '#050507' : '#f6f6f8');
+    metaThemeColor.setAttribute('content', resolved === 'dark' ? '#09090d' : '#f5f6f8');
   }
 
   return resolved;
@@ -121,6 +121,7 @@ export function useTheme() {
     try {
       localStorage.setItem('boardly-theme', newTheme);
       localStorage.setItem('boardly_theme', newTheme);
+      localStorage.setItem('theme', newTheme);
       window.dispatchEvent(new CustomEvent('boardly-theme-changed', { detail: newTheme }));
     } catch {
       // ignore

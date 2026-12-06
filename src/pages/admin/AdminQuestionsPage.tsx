@@ -1737,7 +1737,7 @@ export const AdminQuestionsPage: React.FC = () => {
                       {
                         id: 'edit-uni',
                         label: `Edit university (${selectedUniversity.name})`,
-                        icon: <Edit3 className="w-4 h-4 text-[#a1a1aa]" />,
+                        icon: <Edit3 className="w-4 h-4 text-[var(--text-muted)]" />,
                         onSelect: () => openEditUniversityModal(selectedUniversity, false),
                       },
                       ...(!selectedUniversity.logo_url
@@ -1769,27 +1769,27 @@ export const AdminQuestionsPage: React.FC = () => {
                 {
                   id: 'add-uni',
                   label: 'Add university',
-                  icon: <Building2 className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <Building2 className="w-4 h-4 text-[var(--text-muted)]" />,
                   onSelect: () => openAddUniversityModal(),
                 },
                 {
                   id: 'export-json',
                   label: 'Export backup (JSON)',
-                  icon: <Download className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <Download className="w-4 h-4 text-[var(--text-muted)]" />,
                   href: getUniversityMcqExportUrl('json'),
                   download: true,
                 },
                 {
                   id: 'export-csv',
                   label: 'Export current university (CSV)',
-                  icon: <FileSpreadsheet className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <FileSpreadsheet className="w-4 h-4 text-[var(--text-muted)]" />,
                   href: getUniversityMcqExportUrl('csv', selectedUniId),
                   download: true,
                 },
                 {
                   id: 'refresh-qb',
                   label: 'Refresh',
-                  icon: <RefreshCw className="w-4 h-4 text-[#a1a1aa]" />,
+                  icon: <RefreshCw className="w-4 h-4 text-[var(--text-muted)]" />,
                   onSelect: () => {
                     loadInitialData(true);
                     loadUniversityMcqs(true, true);

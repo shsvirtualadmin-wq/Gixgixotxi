@@ -73,7 +73,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
 
           {/* Heading in pixel font */}
           <h2
-            className="font-dot font-extrabold text-white tracking-tight leading-tight mb-4"
+            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-4"
             style={{
               fontFamily: 'var(--font-dot)',
               letterSpacing: '0.01em',
@@ -94,7 +94,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
         <div className="relative">
           {/* Subtly connected connector line behind the row at the height of the numbers */}
           <div
-            className="hidden md:block absolute top-[58px] left-[10%] right-[10%] h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent pointer-events-none z-0"
+            className="hidden md:block absolute top-[58px] left-[10%] right-[10%] h-[1px] bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent pointer-events-none z-0"
             aria-hidden="true"
           />
 
@@ -116,7 +116,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
                     {/* Top row: Big dot-matrix number, icon tile top-right */}
                     <div className="flex items-center justify-between mb-5">
                       <span
-                        className="font-doto text-[34px] sm:text-[38px] leading-none font-bold text-white/95"
+                        className="font-doto text-[34px] sm:text-[38px] leading-none font-bold text-[var(--text)]"
                       >
                         {item.step}
                       </span>
@@ -128,7 +128,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
                     </div>
 
                     <h3
-                      className="text-lg sm:text-[19px] font-bold text-white mb-2.5 font-heading tracking-tight leading-snug"
+                      className="text-lg sm:text-[19px] font-bold text-[var(--text)] mb-2.5 font-heading tracking-tight leading-snug"
                     >
                       {item.title}
                     </h3>
@@ -140,7 +140,7 @@ export const HowItWorks = React.memo(function HowItWorks() {
                   {/* Step X of 3 footer pinned to the bottom, separated by a thin soft gradient line */}
                   <div className="mt-auto pt-6">
                     <div
-                      className="h-[1px] w-full bg-gradient-to-r from-transparent via-white/12 to-transparent mb-3.5"
+                      className="h-[1px] w-full bg-gradient-to-r from-transparent via-[var(--border-strong)] to-transparent mb-3.5"
                       aria-hidden="true"
                     />
                     <div

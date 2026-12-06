@@ -857,9 +857,9 @@ export function UserOverrideDrawer({
       data-admin-glass-portal={glassEnabled ? '1' : '0'}
       className="fixed inset-0 z-[10010] flex items-end md:items-stretch md:justify-end"
     >
-      {/* Solid dark backdrop */}
+      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80"
+        className="fixed inset-0 bg-[var(--overlay)]"
         onClick={() => !saving && onClose()}
       />
 
@@ -965,7 +965,7 @@ export function UserOverrideDrawer({
           {verifiedNotice && (
             <div
               data-testid="user-override-success"
-              className="p-3 rounded-[12px] bg-[var(--card-2)] border border-emerald-500/50 text-emerald-400 text-[12px] font-heading flex items-start gap-2"
+              className="p-3 rounded-[12px] bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] text-[12px] font-heading flex items-start gap-2"
             >
               <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
               <span>{verifiedNotice}</span>
@@ -1007,8 +1007,8 @@ export function UserOverrideDrawer({
                 <span
                   className={`px-2 py-0.5 rounded-full border text-[11px] font-medium ${
                     isSuspended
-                      ? 'border-[var(--red)] text-[var(--red)]'
-                      : 'border-emerald-500/40 text-emerald-400'
+                      ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
+                      : 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
                   }`}
                 >
                   {isSuspended ? 'Suspended' : 'Active'}
@@ -1232,7 +1232,7 @@ export function UserOverrideDrawer({
                   </span>
                   <span
                     className={`text-[11px] font-heading font-semibold ${
-                      plan === 'plus' ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--red)]'
+                      plan === 'plus' ? 'text-[var(--warning)]' : 'text-[var(--accent-text)]'
                     }`}
                   >
                     {selectedPlan.endsWith('_annual')
@@ -1331,7 +1331,7 @@ export function UserOverrideDrawer({
                 System role
               </h3>
               {!isSuperAdmin && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-heading text-amber-400">
+                <span className="inline-flex items-center gap-1 text-[11px] font-heading text-[var(--warning)]">
                   <Lock size={11} />
                   <span>Super Admin only</span>
                 </span>
@@ -1350,12 +1350,12 @@ export function UserOverrideDrawer({
                     className={`py-2.5 px-3 rounded-[12px] border text-[12px] font-heading font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                       isSelected
                         ? opt.key === 'super_admin'
-                          ? 'border-[#D71921] bg-[#D71921] text-white'
+                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                           : 'border-[var(--text)] bg-[var(--text)] text-[var(--bg)]'
                         : 'border-[var(--border)] bg-transparent text-[var(--muted)] hover:text-[var(--text)]'
                     } ${!canChangeRole ? 'opacity-70' : ''}`}
                   >
-                    {!canChangeRole && <Lock size={11} className="text-amber-400 shrink-0" />}
+                    {!canChangeRole && <Lock size={11} className="text-[var(--warning)] shrink-0" />}
                     <span>{opt.label}</span>
                   </button>
                 );
@@ -1442,9 +1442,9 @@ export function UserOverrideDrawer({
                 <span
                   className={`text-[11px] font-mono px-2.5 py-0.5 rounded-full border ${
                     twoFactorStatus.badgeLabel === 'Recovery pending'
-                      ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 font-semibold'
+                      ? 'bg-[var(--warning-bg)] text-[var(--warning)] border-[var(--warning-border)] font-semibold'
                       : twoFactorStatus.badgeLabel !== 'Off'
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-semibold'
+                      ? 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-border)] font-semibold'
                       : 'border-[var(--border)] text-[var(--muted)]'
                   }`}
                 >
@@ -1460,7 +1460,7 @@ export function UserOverrideDrawer({
                     </span>
                     <span
                       className={`font-mono font-bold text-[12px] ${
-                        twoFactorStatus.totpEnabled ? 'text-emerald-400' : 'text-[var(--muted)]'
+                        twoFactorStatus.totpEnabled ? 'text-[var(--success)]' : 'text-[var(--muted)]'
                       }`}
                     >
                       {twoFactorStatus.totpEnabled ? 'On' : 'Off'}
@@ -1472,7 +1472,7 @@ export function UserOverrideDrawer({
                     </span>
                     <span
                       className={`font-mono font-bold text-[12px] ${
-                        twoFactorStatus.email2faEnabled ? 'text-emerald-400' : 'text-[var(--muted)]'
+                        twoFactorStatus.email2faEnabled ? 'text-[var(--success)]' : 'text-[var(--muted)]'
                       }`}
                     >
                       {twoFactorStatus.email2faEnabled ? 'On' : 'Off'}
@@ -1501,7 +1501,7 @@ export function UserOverrideDrawer({
                   <span
                     className={`font-mono ${
                       twoFactorStatus.recoveryPending
-                        ? 'text-amber-400 font-semibold'
+                        ? 'text-[var(--warning)] font-semibold'
                         : 'text-[var(--muted)]'
                     }`}
                   >
@@ -1523,9 +1523,9 @@ export function UserOverrideDrawer({
                       <button
                         type="button"
                         onClick={() => open2faActionModal('reset')}
-                        className="w-full py-2 px-3 rounded-[10px] border border-[var(--red)]/50 text-[var(--red)] hover:bg-[var(--card)] text-[12px] font-heading font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                        className="w-full py-2 px-3 rounded-[10px] border border-[var(--danger-border)] text-[var(--danger)] hover:bg-[var(--card)] text-[12px] font-heading font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                       >
-                        {!canResetSecurity && <Lock size={12} className="text-amber-400" />}
+                        {!canResetSecurity && <Lock size={12} className="text-[var(--warning)]" />}
                         <span>Reset two-step verification</span>
                       </button>
 
@@ -1534,14 +1534,14 @@ export function UserOverrideDrawer({
                           <button
                             type="button"
                             onClick={() => open2faActionModal('approve_recovery')}
-                            className="py-2 px-2.5 rounded-[10px] border border-emerald-500/40 text-emerald-400 hover:bg-[var(--card)] text-[11px] font-heading font-semibold transition-colors cursor-pointer"
+                            className="py-2 px-2.5 rounded-[10px] border border-[var(--success-border)] text-[var(--success)] hover:bg-[var(--card)] text-[11px] font-heading font-semibold transition-colors cursor-pointer"
                           >
                             Approve recovery
                           </button>
                           <button
                             type="button"
                             onClick={() => open2faActionModal('cancel_recovery')}
-                            className="py-2 px-2.5 rounded-[10px] border border-amber-500/40 text-amber-400 hover:bg-[var(--card)] text-[11px] font-heading font-semibold transition-colors cursor-pointer"
+                            className="py-2 px-2.5 rounded-[10px] border border-[var(--warning-border)] text-[var(--warning)] hover:bg-[var(--card)] text-[11px] font-heading font-semibold transition-colors cursor-pointer"
                           >
                             Cancel recovery
                           </button>
@@ -1554,7 +1554,7 @@ export function UserOverrideDrawer({
                           onClick={() => open2faActionModal('enable_email_2fa')}
                           className="w-full py-2 px-3 rounded-[10px] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--card)] text-[12px] font-heading font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                         >
-                          {!canResetSecurity && <Lock size={12} className="text-amber-400" />}
+                          {!canResetSecurity && <Lock size={12} className="text-[var(--warning)]" />}
                           <span>Turn on email code verification</span>
                         </button>
                       )}
@@ -1616,15 +1616,15 @@ export function UserOverrideDrawer({
                 onClick={handleInitiateSuspend}
                 className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-[12px] border border-[var(--border)] hover:bg-[var(--surface-hover)] text-[13px] font-heading font-semibold text-[var(--text)] transition-colors cursor-pointer"
               >
-                {!canSuspendUser && <Lock size={13} className="text-amber-400" />}
+                {!canSuspendUser && <Lock size={13} className="text-[var(--warning)]" />}
                 <span>{isSuspended ? 'Unsuspend account' : 'Suspend account'}</span>
               </button>
             </div>
 
             {/* Separated Permanent Delete Account */}
-            <div className="p-3.5 rounded-[14px] bg-red-500/[0.04] border border-[var(--red)]/30 space-y-2.5">
+            <div className="p-3.5 rounded-[14px] bg-[var(--danger-bg)] border border-[var(--danger-border)] space-y-2.5">
               <div>
-                <div className="text-[12px] font-bold text-[var(--red)]">
+                <div className="text-[12px] font-bold text-[var(--danger)]">
                   Permanent account deletion
                 </div>
                 <p className="text-[11px] text-[var(--muted)]">
@@ -1635,9 +1635,9 @@ export function UserOverrideDrawer({
                 type="button"
                 data-testid="delete-account-permanently-btn"
                 onClick={handleInitiateDelete}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-[12px] border border-[var(--red)]/50 text-[var(--red)] hover:bg-red-500/10 text-[13px] font-heading font-semibold transition-colors cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-[12px] border border-[var(--danger-border)] text-[var(--danger)] hover:bg-[var(--surface)] text-[13px] font-heading font-semibold transition-colors cursor-pointer"
               >
-                {canDeleteUser ? <Trash2 size={14} /> : <Lock size={13} className="text-amber-400" />}
+                {canDeleteUser ? <Trash2 size={14} /> : <Lock size={13} className="text-[var(--warning)]" />}
                 <span>Delete account permanently</span>
               </button>
             </div>
@@ -1694,7 +1694,7 @@ export function UserOverrideDrawer({
             onClick={() => !submitting2faAction && setPending2faAction(null)}
           />
           <div className="ag-overlay-panel w-full max-w-[420px] rounded-[24px] p-5 space-y-4">
-            <h3 className="font-bold text-[16px] text-[#f5f5f7]">
+            <h3 className="font-bold text-[16px] text-[var(--text-primary)]">
               {pending2faAction === 'reset' && 'Reset two-step verification?'}
               {pending2faAction === 'approve_recovery' && 'Approve pending recovery now?'}
               {pending2faAction === 'cancel_recovery' && 'Cancel pending recovery request?'}
@@ -1702,7 +1702,7 @@ export function UserOverrideDrawer({
             </h3>
 
             {admin2faModalError && (
-              <div className="p-2.5 rounded-[10px] bg-red-500/10 border border-red-500/30 text-[12px] font-heading text-red-400">
+              <div className="p-2.5 rounded-[10px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[12px] font-heading text-[var(--danger)]">
                 {admin2faModalError}
               </div>
             )}
@@ -1795,15 +1795,15 @@ export function UserOverrideDrawer({
           <div className="ag-overlay-panel w-full max-w-[400px] rounded-[24px] p-5 space-y-4">
             {confirmAction === 'role' && (
               <>
-                <h3 className="font-bold text-[16px] text-[#f5f5f7]">
+                <h3 className="font-bold text-[16px] text-[var(--text-primary)]">
                   Change role to{' '}
                   {SYSTEM_ROLE_SELECTOR_ORDER.find((r) => r.key === pendingRole)?.label ||
                     pendingRole}
                   ?
                 </h3>
-                <p className="text-[13px] text-[#b4b4be] leading-relaxed">
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
                   You are about to select the role{' '}
-                  <strong className="text-[#f5f5f7]">
+                  <strong className="text-[var(--text-primary)]">
                     {SYSTEM_ROLE_SELECTOR_ORDER.find((r) => r.key === pendingRole)?.label ||
                       pendingRole}
                   </strong>{' '}
@@ -1831,10 +1831,10 @@ export function UserOverrideDrawer({
 
             {confirmAction === 'suspend' && (
               <>
-                <h3 className="font-bold text-[16px] text-[#f5f5f7]">
+                <h3 className="font-bold text-[16px] text-[var(--text-primary)]">
                   {isSuspended ? 'Unsuspend account?' : 'Suspend account?'}
                 </h3>
-                <p className="text-[13px] text-[#b4b4be] leading-relaxed">
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
                   {isSuspended
                     ? `This will mark ${displayName} for unsuspension. Click Save changes to apply.`
                     : `This will mark ${displayName} for suspension. Click Save changes to apply.`}
@@ -1861,12 +1861,12 @@ export function UserOverrideDrawer({
 
             {confirmAction === 'delete' && (
               <>
-                <h3 className="font-bold text-[16px] text-[#ff7379]">
+                <h3 className="font-bold text-[16px] text-[var(--danger)]">
                   Delete user account permanently?
                 </h3>
-                <p className="text-[13px] text-[#b4b4be] leading-relaxed">
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
                   This action is irreversible. All profile data and permissions for{' '}
-                  <strong className="text-[#f5f5f7]">{displayName}</strong> will be permanently
+                  <strong className="text-[var(--text-primary)]">{displayName}</strong> will be permanently
                   erased.
                 </p>
                 <div className="flex items-center justify-end gap-2.5 pt-2">

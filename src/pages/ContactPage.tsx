@@ -189,7 +189,7 @@ export function ContactPage() {
           <div className="lg:col-span-5 space-y-4">
             {/* Phone & WhatsApp Card */}
             <div className="glass-card p-6 space-y-3 rounded-[24px]">
-              <div className="w-10 h-10 rounded-2xl bg-white/[0.05] border border-white/10 text-[var(--red)] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--red)] flex items-center justify-center">
                 <MessageCircle size={20} />
               </div>
               <div>
@@ -214,7 +214,7 @@ export function ContactPage() {
                     href="https://wa.me/923058969050"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full bg-[#10b981] hover:bg-[#059669] text-white transition-colors shadow-sm"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full bg-[#047857] hover:bg-[#065f46] text-white transition-colors shadow-sm"
                   >
                     <span>Open WhatsApp</span>
                   </a>
@@ -231,7 +231,7 @@ export function ContactPage() {
 
             {/* Email Card */}
             <div className="glass-card p-6 space-y-3 rounded-[24px]">
-              <div className="w-10 h-10 rounded-2xl bg-white/[0.05] border border-white/10 text-[var(--text)] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center">
                 <Mail size={20} />
               </div>
               <div>
@@ -258,7 +258,7 @@ export function ContactPage() {
 
             {/* Operating Hours Card */}
             <div className="glass-card p-6 space-y-3 rounded-[24px]">
-              <div className="w-10 h-10 rounded-2xl bg-white/[0.05] border border-white/10 text-[var(--muted)] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--muted)] flex items-center justify-center">
                 <Clock size={20} />
               </div>
               <div>
@@ -292,7 +292,7 @@ export function ContactPage() {
 
               {submittedSuccess && (
                 <div className="p-6 rounded-[24px] glass-row text-center space-y-2">
-                  <CheckCircle2 size={32} className="text-[#10b981] mx-auto" />
+                  <CheckCircle2 size={32} className="text-[var(--success)] mx-auto" />
                   <h3 className="text-base font-bold text-[var(--text)]">Message Sent Successfully!</h3>
                   <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
                     Thank you. We received your inquiry and our support team will reply to your email address shortly.
@@ -322,7 +322,7 @@ export function ContactPage() {
                       href="https://wa.me/923058969050"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full bg-[#10b981] text-white"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full bg-[#047857] hover:bg-[#065f46] text-white"
                     >
                       Chat on WhatsApp (0305 8969050)
                     </a>
@@ -331,8 +331,8 @@ export function ContactPage() {
               )}
 
               {serverError && (
-                <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-red-300 flex items-start gap-2.5">
-                  <AlertCircle size={16} className="shrink-0 mt-0.5 text-red-400" />
+                <div className="p-4 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-start gap-2.5">
+                  <AlertCircle size={16} className="shrink-0 mt-0.5 text-[var(--danger)]" />
                   <span>{serverError}</span>
                 </div>
               )}
@@ -367,8 +367,8 @@ export function ContactPage() {
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       placeholder="e.g. Ayesha Khan"
-                      className={`w-full rounded-2xl px-4 py-3 bg-white/[0.04] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
-                        fieldErrors.name ? 'border-[var(--red)]' : 'border-white/12'
+                      className={`w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
+                        fieldErrors.name ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                       }`}
                       style={{ height: '52px' }}
                     />
@@ -392,8 +392,8 @@ export function ContactPage() {
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         placeholder="student@example.com"
-                        className={`w-full rounded-2xl px-4 py-3 bg-white/[0.04] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
-                          fieldErrors.email ? 'border-[var(--red)]' : 'border-white/12'
+                        className={`w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
+                          fieldErrors.email ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                         }`}
                         style={{ height: '52px' }}
                       />
@@ -415,7 +415,7 @@ export function ContactPage() {
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         placeholder="0300 1234567"
-                        className="w-full rounded-2xl px-4 py-3 bg-white/[0.04] border border-white/12 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors"
+                        className="w-full rounded-2xl px-4 py-3 bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors"
                         style={{ height: '52px' }}
                       />
                     </div>
@@ -436,8 +436,8 @@ export function ContactPage() {
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                       placeholder="Describe your inquiry, payment slip reference, or technical question..."
                       maxLength={2000}
-                      className={`w-full rounded-2xl p-4 bg-white/[0.04] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
-                        fieldErrors.message ? 'border-[var(--red)]' : 'border-white/12'
+                      className={`w-full rounded-2xl p-4 bg-[var(--input-bg)] border text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none transition-colors ${
+                        fieldErrors.message ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                       }`}
                     />
                     <div className="flex justify-between items-center text-[11px] text-[var(--muted)] mt-1">

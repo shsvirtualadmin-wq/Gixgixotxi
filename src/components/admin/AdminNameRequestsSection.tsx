@@ -140,17 +140,17 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
           <span className="text-[11px] font-mono text-[var(--muted)] uppercase font-semibold">Total Requests</span>
           <span className="text-xl font-bold font-heading text-[var(--text)]">{requests.length}</span>
         </div>
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-amber-400 uppercase font-semibold">Pending Review</span>
-          <span className="text-xl font-bold font-heading text-amber-400">{pendingCount}</span>
+        <div className="p-4 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex flex-col gap-1">
+          <span className="text-[11px] font-mono text-[var(--warning)] uppercase font-semibold">Pending Review</span>
+          <span className="text-xl font-bold font-heading text-[var(--warning)]">{pendingCount}</span>
         </div>
-        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-emerald-400 uppercase font-semibold">Approved</span>
-          <span className="text-xl font-bold font-heading text-emerald-400">{approvedCount}</span>
+        <div className="p-4 rounded-2xl bg-[var(--success-bg)] border border-[var(--success-border)] flex flex-col gap-1">
+          <span className="text-[11px] font-mono text-[var(--success)] uppercase font-semibold">Approved</span>
+          <span className="text-xl font-bold font-heading text-[var(--success)]">{approvedCount}</span>
         </div>
-        <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-red-400 uppercase font-semibold">Rejected</span>
-          <span className="text-xl font-bold font-heading text-red-400">{rejectedCount}</span>
+        <div className="p-4 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex flex-col gap-1">
+          <span className="text-[11px] font-mono text-[var(--danger)] uppercase font-semibold">Rejected</span>
+          <span className="text-xl font-bold font-heading text-[var(--danger)]">{rejectedCount}</span>
         </div>
       </div>
 
@@ -158,8 +158,8 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
         <div
           className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-heading ${
             feedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-red-500/10 border-red-500/30 text-red-300'
+              ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]'
+              : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -169,7 +169,7 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-[var(--muted)] hover:text-white cursor-pointer ml-3"
+            className="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer ml-3"
           >
             <X size={14} />
           </button>
@@ -321,19 +321,19 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
                       {/* Status */}
                       <td className="py-3.5 px-4">
                         {isPending && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 border border-amber-500/40 text-amber-400">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)]">
                             <Clock size={10} />
                             <span>PENDING</span>
                           </span>
                         )}
                         {isApproved && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-500/15 border border-emerald-500/40 text-emerald-400">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)]">
                             <Check size={10} />
                             <span>APPROVED</span>
                           </span>
                         )}
                         {isRejected && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-red-500/15 border border-red-500/40 text-red-400">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)]">
                             <X size={10} />
                             <span>REJECTED</span>
                           </span>
@@ -372,7 +372,7 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
                               type="button"
                               disabled={isProcessing}
                               onClick={() => handleReject(req)}
-                              className="px-3 py-1.5 rounded-xl bg-[var(--card-2)] hover:bg-red-950/40 border border-[var(--border)] hover:border-red-500/40 text-[var(--muted)] hover:text-red-400 font-heading font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                              className="px-3 py-1.5 rounded-xl bg-[var(--card-2)] hover:bg-[var(--danger-bg)] border border-[var(--border)] hover:border-[var(--danger-border)] text-[var(--muted)] hover:text-[var(--danger)] font-heading font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
                             >
                               <X size={13} />
                               <span>Reject</span>

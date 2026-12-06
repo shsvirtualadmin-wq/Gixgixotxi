@@ -155,12 +155,12 @@ export function showApiToast(
   }
   const borderClass =
     kind === 'error'
-      ? 'border-[#D71921]/60 bg-[#140c0d] text-red-200'
+      ? 'border-[var(--danger-border)] bg-[var(--surface)] text-[var(--danger)]'
       : kind === 'success'
-      ? 'border-emerald-500/50 bg-[#0b1512] text-emerald-200'
-      : 'border-white/20 bg-[#141417] text-zinc-100';
+      ? 'border-[var(--success-border)] bg-[var(--surface)] text-[var(--success)]'
+      : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-primary)]';
 
-  toast.className = `pointer-events-auto flex items-start justify-between gap-3 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-sans transition-all duration-200 ${borderClass}`;
+  toast.className = `pointer-events-auto flex items-start justify-between gap-3 px-4 py-3 rounded-xl border shadow-[var(--shadow-lg)] text-xs sm:text-sm font-sans transition-all duration-200 ${borderClass}`;
 
   const textSpan = document.createElement('span');
   textSpan.className = 'leading-snug break-words flex-1';

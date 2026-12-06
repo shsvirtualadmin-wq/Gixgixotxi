@@ -984,7 +984,7 @@ export function PracticePage() {
 
         {/* ── TARGET TRACK PICKER BOTTOM-SHEET / POPUP MODAL ── */}
         {trackPickerOpen && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-black/60 backdrop-blur-md animate-in fade-in">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md animate-in fade-in">
             <div
               onClick={(e) => e.stopPropagation()}
               className="relative w-full max-w-xl max-h-[85vh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)]"
@@ -1052,7 +1052,7 @@ export function PracticePage() {
                         <span
                           className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                             criteria.hasNegativeMarking
-                              ? 'border-red-500/40 bg-red-500/10 text-red-500'
+                              ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
                               : 'glass-pill text-[var(--muted)]'
                           }`}
                         >
@@ -1097,7 +1097,7 @@ export function PracticePage() {
 
         {/* ── STEP-BY-STEP TARGETED CHAPTER DRILL POPUP MODAL ── */}
         {drillModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-black/60 backdrop-blur-md animate-in fade-in">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md animate-in fade-in">
             <div
               onClick={(e) => e.stopPropagation()}
               className="relative w-full max-w-xl max-h-[90vh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)]"

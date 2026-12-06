@@ -49,7 +49,7 @@ export const AiMentorPickerModal: React.FC<AiMentorPickerModalProps> = ({
       aria-label="Choose AI Mentor"
     >
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-[2px]"
+        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px]"
         onClick={onClose}
         aria-hidden="true"
       />

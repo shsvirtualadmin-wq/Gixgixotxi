@@ -334,8 +334,8 @@ export function AdminAnnouncementsPage() {
 
       {/* ── Success and Error Banners ── */}
       {successMsg && (
-        <div className="p-3.5 rounded-[16px] bg-emerald-500/12 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-2.5">
-          <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+        <div className="p-3.5 rounded-[16px] bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] text-xs font-semibold flex items-center gap-2.5">
+          <CheckCircle2 size={16} className="shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
@@ -348,9 +348,9 @@ export function AdminAnnouncementsPage() {
           retrying={loading}
         />
       ) : errorMsg ? (
-        <div className="p-3.5 rounded-[16px] bg-red-500/12 border border-red-500/40 text-red-300 text-xs flex items-center justify-between gap-2.5 flex-wrap">
+        <div className="p-3.5 rounded-[16px] bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-xs flex items-center justify-between gap-2.5 flex-wrap">
           <div className="flex items-center gap-2.5">
-            <AlertTriangle size={16} className="text-red-400 shrink-0" />
+            <AlertTriangle size={16} className="shrink-0" />
             <span>{errorMsg}</span>
           </div>
           <AdminButton
@@ -367,13 +367,13 @@ export function AdminAnnouncementsPage() {
         <GlassCard
           variant="glass"
           padding="sm"
-          className="border-amber-500/35 flex items-center justify-between gap-3 flex-wrap"
+          className="border-[var(--warning-border)] bg-[var(--warning-bg)] flex items-center justify-between gap-3 flex-wrap"
         >
-          <div className="flex items-center gap-2.5 text-xs text-amber-200">
-            <Lock size={16} className="text-amber-400 shrink-0" />
+          <div className="flex items-center gap-2.5 text-xs text-[var(--warning)]">
+            <Lock size={16} className="shrink-0" />
             <span>
               Broadcasting announcements requires approval from the Super Admin{' '}
-              <span className="font-mono text-[11px] opacity-80">(announcements.manage)</span>.
+              <span className="font-mono text-[11px] opacity-90">(announcements.manage)</span>.
             </span>
           </div>
           <AdminButton
@@ -390,7 +390,7 @@ export function AdminAnnouncementsPage() {
       {/* ── Pinned Welcome to Boardly Announcement Editor ── */}
       <GlassCard variant="glass" padding="lg" className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] flex items-center justify-center shrink-0">
             <Pin size={19} />
           </div>
           <div>
@@ -417,7 +417,7 @@ export function AdminAnnouncementsPage() {
               }}
               placeholder="Welcome to Boardly"
               maxLength={120}
-              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[14px] bg-black/30 border border-white/12 text-[var(--text)] text-sm outline-none focus:border-[#E8353B]"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-primary)] placeholder:text-[var(--placeholder)] text-sm outline-none focus:border-[var(--accent)]"
             />
           </Field>
 
@@ -431,13 +431,13 @@ export function AdminAnnouncementsPage() {
               placeholder="Write the welcome announcement message here..."
               rows={5}
               maxLength={2500}
-              className="w-full px-3.5 py-2.5 rounded-[14px] bg-black/30 border border-white/12 text-[var(--text)] text-sm outline-none focus:border-[#E8353B] resize-y"
+              className="w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-primary)] placeholder:text-[var(--placeholder)] text-sm outline-none focus:border-[var(--accent)] resize-y"
             />
           </Field>
 
           <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
             <span className="text-xs text-[var(--text-muted)] flex items-center gap-1.5">
-              <Shield size={13} className="text-[#E8353B]" />
+              <Shield size={13} className="text-[var(--accent)]" />
               <span>Pinned welcome notice for all students</span>
             </span>
 
@@ -486,7 +486,7 @@ export function AdminAnnouncementsPage() {
               }}
               placeholder="e.g. Platform update: New chemistry practice sets added"
               maxLength={120}
-              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[14px] bg-black/30 border border-white/12 text-[var(--text)] text-sm outline-none focus:border-[#E8353B]"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-primary)] placeholder:text-[var(--placeholder)] text-sm outline-none focus:border-[var(--accent)]"
             />
           </Field>
 
@@ -505,7 +505,7 @@ export function AdminAnnouncementsPage() {
               placeholder="Write the full announcement message here..."
               rows={4}
               maxLength={2000}
-              className="w-full px-3.5 py-2.5 rounded-[14px] bg-black/30 border border-white/12 text-[var(--text)] text-sm outline-none focus:border-[#E8353B] resize-y"
+              className="w-full px-3.5 py-2.5 rounded-[14px] bg-[var(--input-bg)] border border-[var(--input-border)] text-[var(--text-primary)] placeholder:text-[var(--placeholder)] text-sm outline-none focus:border-[var(--accent)] resize-y"
             />
           </Field>
 

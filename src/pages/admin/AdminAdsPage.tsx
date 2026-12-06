@@ -441,16 +441,16 @@ export function AdminAdsPage() {
 
       {/* Feedback Banners */}
       {savedNotice && (
-        <div className="rounded-[16px] border border-emerald-500/40 bg-emerald-500/12 px-4 py-3 text-xs sm:text-sm font-semibold text-emerald-300 flex items-center gap-2">
-          <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="rounded-[16px] border border-[var(--success-border)] bg-[var(--success-bg)] px-4 py-3 text-xs sm:text-sm font-semibold text-[var(--success)] flex items-center gap-2">
+          <Check className="h-4 w-4 shrink-0" />
           <span>{savedNotice} — live settings will refresh for visitors within 60 seconds.</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="rounded-[16px] border border-red-500/40 bg-red-500/12 px-4 py-3 text-xs sm:text-sm font-medium text-red-300 flex items-center justify-between gap-2">
+        <div className="rounded-[16px] border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-xs sm:text-sm font-medium text-[var(--danger)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+            <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
           <AdminButton
@@ -1303,9 +1303,9 @@ export function AdminAdsPage() {
       >
         {previewSlotConfig && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#2c2c30]">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#d4d4dc]">
-                <Smartphone className="h-4 w-4 text-[#E8353B]" />
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-secondary)]">
+                <Smartphone className="h-4 w-4 text-[var(--accent)]" />
                 <span>View as</span>
               </span>
               <Segmented
@@ -1321,9 +1321,9 @@ export function AdminAdsPage() {
             </div>
 
             <div className="flex justify-center">
-              <div className="w-[375px] max-w-full rounded-[28px] border-2 border-[#3a3a3a] bg-[#0e0e10] p-4 space-y-3 shadow-inner">
-                <div className="h-1.5 w-16 rounded-full bg-[#3a3a3a] mx-auto mb-2" />
-                <div className="rounded-xl bg-[#1c1c20] h-14 flex items-center justify-center text-[11px] text-[#9c9ca6]">
+              <div className="w-[375px] max-w-full rounded-[28px] border-2 border-[var(--border-strong)] bg-[var(--bg)] p-4 space-y-3 shadow-inner">
+                <div className="h-1.5 w-16 rounded-full bg-[var(--border-strong)] mx-auto mb-2" />
+                <div className="rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] h-14 flex items-center justify-center text-[11px] text-[var(--text-muted)]">
                   Content above slot
                 </div>
                 <AdSlot
@@ -1334,7 +1334,7 @@ export function AdminAdsPage() {
                   previewAs={previewViewer}
                   compact
                 />
-                <div className="rounded-xl bg-[#1c1c20] h-14 flex items-center justify-center text-[11px] text-[#9c9ca6]">
+                <div className="rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] h-14 flex items-center justify-center text-[11px] text-[var(--text-muted)]">
                   Content below slot
                 </div>
               </div>

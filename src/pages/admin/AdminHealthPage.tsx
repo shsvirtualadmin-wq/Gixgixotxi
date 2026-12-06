@@ -310,7 +310,7 @@ function withStepTimeout<T>(promise: Promise<T>, ms: number, stepLabel: string):
 function renderStatusBadge(status: HealthStatus) {
   if (status === 'RUNNING') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-amber-500/15 text-amber-400 border border-amber-500/30">
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)]">
         <Loader2 size={11} className="animate-spin shrink-0" />
         <span>RUNNING</span>
       </span>
@@ -318,14 +318,14 @@ function renderStatusBadge(status: HealthStatus) {
   }
   if (status === 'PENDING') {
     return (
-      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-white/5 text-[#888888] border border-white/10">
+      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-[var(--surface-raised)] text-[var(--text-muted)] border border-[var(--border)]">
         QUEUED
       </span>
     );
   }
   if (status === 'WARN') {
     return (
-      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-amber-500/15 text-amber-400 border border-amber-500/30">
+      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)]">
         WARN
       </span>
     );
@@ -334,8 +334,8 @@ function renderStatusBadge(status: HealthStatus) {
     <span
       className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap ${
         status === 'PASS'
-          ? 'bg-[#10b981]/10 text-[#10b981] border border-[#10b981]/30'
-          : 'bg-[#D71921]/10 text-[#D71921] border border-[#D71921]/30'
+          ? 'bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]'
+          : 'bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)]'
       }`}
     >
       {status}
@@ -822,12 +822,12 @@ export function AdminHealthPage() {
     : 'PASS';
 
   const overallStatusColor = running
-    ? 'text-amber-400'
+    ? 'text-[var(--warning)]'
     : failCount > 0
-    ? 'text-[#D71921]'
+    ? 'text-[var(--danger)]'
     : warnCount > 0
-    ? 'text-amber-400'
-    : 'text-[#10b981]';
+    ? 'text-[var(--warning)]'
+    : 'text-[var(--success)]';
 
   const handleCopyReport = () => {
     const lines = [
@@ -854,24 +854,24 @@ export function AdminHealthPage() {
   return (
     <div data-admin-page="health" className="space-y-6 max-w-5xl mx-auto pb-16">
       {/* ── Top Header Bar ─────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#222222]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
         <div className="min-w-0">
           <Link
             to="/admin"
-            className="inline-flex items-center gap-1.5 text-xs text-[#888888] hover:text-white mb-2 transition-colors font-heading"
+            className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] mb-2 transition-colors font-heading"
           >
             <ArrowLeft size={14} />
             <span>Return to Admin Portal</span>
           </Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white font-heading">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] font-heading">
               Platform Health &amp; Verification
             </h1>
-            <span className="text-[11px] font-heading font-semibold px-2.5 py-0.5 rounded-full border border-[#D71921] text-[#D71921] bg-[rgba(215,25,33,0.1)] whitespace-nowrap shrink-0">
+            <span className="text-[11px] font-heading font-semibold px-2.5 py-0.5 rounded-full border border-[var(--danger-border)] text-[var(--danger)] bg-[var(--danger-bg)] whitespace-nowrap shrink-0">
               Superadmin Only
             </span>
           </div>
-          <p className="text-xs text-[#888888] mt-1 font-heading">
+          <p className="text-xs text-[var(--text-muted)] mt-1 font-heading">
             Live diagnostic suite verifying plan resolvers, test limits, and crew capacity enforcement.
           </p>
         </div>
@@ -882,9 +882,9 @@ export function AdminHealthPage() {
             type="button"
             onClick={handleCopyReport}
             disabled={running || results.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] border border-[#2A2A2A] bg-[#141414] hover:bg-[#1E1E1E] text-white text-xs font-heading font-semibold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-xs font-heading font-semibold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
-            {copied ? <Check size={14} className="text-[#10b981]" /> : <Copy size={14} />}
+            {copied ? <Check size={14} className="text-[var(--success)]" /> : <Copy size={14} />}
             <span>{copied ? 'Copied' : 'Copy report'}</span>
           </button>
 
@@ -892,7 +892,7 @@ export function AdminHealthPage() {
             type="button"
             onClick={() => void runAllChecks()}
             disabled={running}
-            className="relative overflow-hidden inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[12px] bg-[#D71921] hover:bg-[#b0141a] text-white text-xs font-heading font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-lg shadow-red-950/40 min-w-[140px] whitespace-nowrap"
+            className="relative overflow-hidden inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-heading font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-lg shadow-red-950/30 min-w-[140px] whitespace-nowrap"
           >
             <Play size={14} className="shrink-0" />
             <span>{running ? `Running (${completedCount}/${totalChecks})` : 'Run again'}</span>
@@ -901,10 +901,10 @@ export function AdminHealthPage() {
         </div>
       </div>
 
-      {/* ── Summary KPI Metric Cards (Nothing OS #0D0D0D style) ───────────── */}
+      {/* ── Summary KPI Metric Cards ───────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-[18px] bg-[#0D0D0D] border border-[#222222] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[#888888] tracking-wider block mb-1.5 whitespace-nowrap truncate">
+        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
+          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
             Overall Status
           </span>
           <span
@@ -914,33 +914,33 @@ export function AdminHealthPage() {
           </span>
         </div>
 
-        <div className="p-4 rounded-[18px] bg-[#0D0D0D] border border-[#222222] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[#888888] tracking-wider block mb-1.5 whitespace-nowrap truncate">
+        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
+          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
             Tests Passed
           </span>
-          <span className="font-dot text-lg sm:text-xl font-bold text-white whitespace-nowrap tabular-nums leading-none inline-block">
+          <span className="font-dot text-lg sm:text-xl font-bold text-[var(--text-primary)] whitespace-nowrap tabular-nums leading-none inline-block">
             {passCount} / {totalChecks}
           </span>
         </div>
 
-        <div className="p-4 rounded-[18px] bg-[#0D0D0D] border border-[#222222] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[#888888] tracking-wider block mb-1.5 whitespace-nowrap truncate">
+        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
+          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
             Failures
           </span>
           <span
             className={`font-dot text-lg sm:text-xl font-bold whitespace-nowrap tabular-nums leading-none inline-block ${
-              failCount > 0 ? 'text-[#D71921]' : 'text-[#666666]'
+              failCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]'
             }`}
           >
             {failCount}
           </span>
         </div>
 
-        <div className="p-4 rounded-[18px] bg-[#0D0D0D] border border-[#222222] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[#888888] tracking-wider block mb-1.5 whitespace-nowrap truncate">
+        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
+          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
             Total Elapsed
           </span>
-          <span className="font-dot text-lg sm:text-xl font-bold text-white whitespace-nowrap tabular-nums leading-none inline-block">
+          <span className="font-dot text-lg sm:text-xl font-bold text-[var(--text-primary)] whitespace-nowrap tabular-nums leading-none inline-block">
             {formatElapsed(totalTimeMs)}
           </span>
         </div>
@@ -948,23 +948,23 @@ export function AdminHealthPage() {
 
       {/* ── Live Progress Strip while suite is executing ─────────────────── */}
       {running && (
-        <div className="rounded-[16px] bg-[#0D0D0D] border border-[#222222] px-4 py-3 space-y-2">
+        <div className="rounded-[16px] bg-[var(--surface)] border border-[var(--border)] px-4 py-3 space-y-2">
           <div className="flex items-center justify-between gap-3 text-xs font-heading">
             <div className="flex items-center gap-2 min-w-0">
-              <Loader2 size={14} className="animate-spin text-amber-400 shrink-0" />
-              <span className="text-white font-semibold truncate">
+              <Loader2 size={14} className="animate-spin text-[var(--warning)] shrink-0" />
+              <span className="text-[var(--text-primary)] font-semibold truncate">
                 {activeChecks.length > 0
                   ? `Running ${activeChecks.length} diagnostic ${activeChecks.length === 1 ? 'check' : 'checks'}: ${activeChecks.map((c) => c.title.split(' (')[0]).join(' · ')}`
                   : 'Finalizing health verification suite...'}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-[#888888] whitespace-nowrap tabular-nums shrink-0">
+            <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap tabular-nums shrink-0">
               {completedCount}/{totalChecks} ({progressPct}%)
             </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-[#1C1C1C] overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[var(--surface-raised)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[#10b981] transition-all duration-200"
+              className="h-full rounded-full bg-[var(--success)] transition-all duration-200"
               style={{ width: `${Math.max(6, progressPct)}%` }}
             />
           </div>
@@ -978,7 +978,7 @@ export function AdminHealthPage() {
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Shield size={16} className="text-[var(--accent)] shrink-0" />
-              <h2 className="text-sm font-bold text-[var(--text)] font-heading truncate">
+              <h2 className="text-sm font-bold text-[var(--text-primary)] font-heading truncate">
                 (a) Plan Resolver Logic Suite (Pure Logic)
               </h2>
             </div>
@@ -995,16 +995,16 @@ export function AdminHealthPage() {
                   <div className="space-y-0.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       {renderStatusBadge(item.status)}
-                      <span className="text-xs font-semibold text-white font-heading">
+                      <span className="text-xs font-semibold text-[var(--text-primary)] font-heading">
                         {item.title}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#AAAAAA] leading-relaxed pl-0 sm:pl-1">
+                    <p className="text-[12px] text-[var(--text-muted)] leading-relaxed pl-0 sm:pl-1">
                       {item.message}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <span className="text-[11px] font-mono text-[#666666] whitespace-nowrap tabular-nums">
+                    <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap tabular-nums">
                       {item.status === 'PENDING' ? '—' : formatElapsed(item.timeMs)}
                     </span>
                   </div>
@@ -1018,7 +1018,7 @@ export function AdminHealthPage() {
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Layers size={16} className="text-[var(--accent)] shrink-0" />
-              <h2 className="text-sm font-bold text-[var(--text)] font-heading truncate">
+              <h2 className="text-sm font-bold text-[var(--text-primary)] font-heading truncate">
                 (b) Daily Starter Limit &amp; Atomic Blocking Suite
               </h2>
             </div>
@@ -1035,16 +1035,16 @@ export function AdminHealthPage() {
                   <div className="space-y-0.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       {renderStatusBadge(item.status)}
-                      <span className="text-xs font-semibold text-white font-heading">
+                      <span className="text-xs font-semibold text-[var(--text-primary)] font-heading">
                         {item.title}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#AAAAAA] leading-relaxed pl-0 sm:pl-1 break-words whitespace-normal">
+                    <p className="text-[12px] text-[var(--text-muted)] leading-relaxed pl-0 sm:pl-1 break-words whitespace-normal">
                       {item.message}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <span className="text-[11px] font-mono text-[#666666] whitespace-nowrap tabular-nums">
+                    <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap tabular-nums">
                       {item.status === 'PENDING'
                         ? '—'
                         : item.status === 'RUNNING' && item.timeMs === 0
@@ -1062,7 +1062,7 @@ export function AdminHealthPage() {
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Users size={16} className="text-[var(--accent)] shrink-0" />
-              <h2 className="text-sm font-bold text-[var(--text)] font-heading truncate">
+              <h2 className="text-sm font-bold text-[var(--text-primary)] font-heading truncate">
                 (c) Study Crew Lifecycle &amp; 30-Member Cap Suite
               </h2>
             </div>
@@ -1079,16 +1079,16 @@ export function AdminHealthPage() {
                   <div className="space-y-0.5 min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       {renderStatusBadge(item.status)}
-                      <span className="text-xs font-semibold text-white font-heading">
+                      <span className="text-xs font-semibold text-[var(--text-primary)] font-heading">
                         {item.title}
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#AAAAAA] leading-relaxed pl-0 sm:pl-1">
+                    <p className="text-[12px] text-[var(--text-muted)] leading-relaxed pl-0 sm:pl-1">
                       {item.message}
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <span className="text-[11px] font-mono text-[#666666] whitespace-nowrap tabular-nums">
+                    <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap tabular-nums">
                       {item.status === 'PENDING'
                         ? '—'
                         : item.status === 'RUNNING' && item.timeMs === 0

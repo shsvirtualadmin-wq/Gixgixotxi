@@ -105,7 +105,7 @@ export function VerifyEmailPage() {
           className="w-full rounded-[28px] border border-[var(--border)] p-7 sm:p-8 flex flex-col items-center text-center gap-5"
           style={{ backgroundColor: 'var(--card)' }}
         >
-          <div className="w-14 h-14 rounded-full bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[#3ddc84]">
+          <div className="w-14 h-14 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-center text-[var(--success)]">
             <CheckCircle2 size={28} />
           </div>
           <div>
@@ -140,8 +140,8 @@ export function VerifyEmailPage() {
           style={{ backgroundColor: 'var(--card)' }}
         >
           {linkError && (
-            <div className="w-full p-3.5 rounded-2xl bg-[#260B0B] border border-[#EF4444] flex items-center gap-2.5 text-xs text-[#FEE2E2] text-left">
-              <AlertCircle size={16} className="text-[#EF4444] shrink-0" />
+            <div className="w-full p-3.5 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex items-center gap-2.5 text-xs text-[var(--danger)] text-left">
+              <AlertCircle size={16} className="text-[var(--danger)] shrink-0" />
               <span className="flex-1 font-medium">{linkError}</span>
             </div>
           )}

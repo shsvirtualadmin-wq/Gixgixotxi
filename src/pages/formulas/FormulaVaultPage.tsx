@@ -1573,7 +1573,7 @@ export const FormulaVaultPage: React.FC = () => {
       {pdfLimitDialog &&
         createPortal(
           <div
-            className="fixed inset-0 z-[10070] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-[10070] flex items-end sm:items-center justify-center bg-[var(--overlay-scrim)] backdrop-blur-[2px] p-4"
             role="dialog"
             aria-modal="true"
             aria-label={pdfLimitDialog.headline}
@@ -1842,7 +1842,7 @@ export const FormulaVaultPage: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 bottom-24 sm:bottom-8 -translate-x-1/2 z-[10002] bg-[#111111] text-white px-4 py-2.5 rounded-full text-[13.5px] font-medium max-w-[90vw] text-center shadow-lg pointer-events-none"
+          className="fixed left-1/2 bottom-24 sm:bottom-8 -translate-x-1/2 z-[10002] bg-[var(--surface-raised)] border border-[var(--border-strong)] text-[var(--text)] px-4 py-2.5 rounded-full text-[13.5px] font-medium max-w-[90vw] text-center shadow-lg pointer-events-none"
         >
           {toast}
         </div>

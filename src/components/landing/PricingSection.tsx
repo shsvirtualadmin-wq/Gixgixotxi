@@ -14,21 +14,21 @@ const PAID_CARD_STYLES: Array<{
 }> = [
   {
     tier: 'pro',
-    borderColor: '#34e8b0',
-    checkColor: '#34e8b0',
-    buttonGradient: 'linear-gradient(135deg, #34e8b0, #0a8f8a)',
+    borderColor: 'var(--seal-pro-border)',
+    checkColor: 'var(--seal-pro-text)',
+    buttonGradient: 'linear-gradient(135deg, #0d9488, #0f766e)',
   },
   {
     tier: 'plus',
-    borderColor: '#ff6bb0',
-    checkColor: '#ff6bb0',
-    buttonGradient: 'linear-gradient(135deg, #ff6bb0, #b81fd6)',
+    borderColor: 'var(--seal-plus-border)',
+    checkColor: 'var(--seal-plus-text)',
+    buttonGradient: 'linear-gradient(135deg, #db2777, #9333ea)',
   },
   {
     tier: 'max',
-    borderColor: '#6f6bff',
-    checkColor: '#8b85ff',
-    buttonGradient: 'linear-gradient(135deg, #5ee7ff, #4f46e5 55%, #a855f7)',
+    borderColor: 'var(--seal-max-border)',
+    checkColor: 'var(--seal-max-text)',
+    buttonGradient: 'linear-gradient(135deg, #2563eb, #4f46e5 55%, #7c3aed)',
   },
 ];
 
@@ -133,8 +133,7 @@ export const PricingSection = React.memo(function PricingSection() {
                   className="flex items-start gap-2.5 py-0.5 text-[13.5px] leading-snug text-[var(--text)]"
                 >
                   <Check
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: '#8ea0bf' }}
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted)]"
                     strokeWidth={2.8}
                   />
                   <span>{feat}</span>
@@ -146,8 +145,7 @@ export const PricingSection = React.memo(function PricingSection() {
                   className="flex items-start gap-2.5 py-0.5 text-[13.5px] leading-snug text-[var(--muted)]"
                 >
                   <X
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: '#6b7a96' }}
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--muted)]"
                     strokeWidth={2.8}
                   />
                   <span>{ex}</span>
@@ -177,7 +175,7 @@ export const PricingSection = React.memo(function PricingSection() {
                 {spec.tag && (
                   <span
                     className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
-                    style={{ backgroundColor: '#ff6bb0' }}
+                    style={{ backgroundColor: '#be185d' }}
                   >
                     {spec.tag}
                   </span>

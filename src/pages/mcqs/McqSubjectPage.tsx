@@ -191,10 +191,10 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                 <GraduationCap size={13} />
                 <span>{uni.fullName}</span>
               </div>
-              <h1 className="font-dot text-3xl sm:text-5xl font-bold text-white mb-3">
+              <h1 className="font-dot text-3xl sm:text-5xl font-bold text-[var(--text)] mb-3">
                 {uni.name} MCQs &amp; Subject Bank
               </h1>
-              <p className="text-sm sm:text-base text-white/75 max-w-2xl leading-relaxed">
+              <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 {uni.description} Select any subject or chapter below to open its dedicated {uni.name} practice page.
               </p>
             </div>
@@ -209,7 +209,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                 }}
                 className="btn-secondary px-4 py-3 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
               >
-                {copied ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} />}
+                {copied ? <Check size={14} className="text-[var(--success)]" /> : <Share2 size={14} />}
                 <span>{copied ? 'Link Copied' : 'Share'}</span>
               </button>
               <Link
@@ -240,19 +240,19 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <h2 className="font-dot text-2xl font-bold text-white">
+                      <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
                         <Link
                           to={`/mcqs/${uniKey}/${sMeta.canonicalSlug}`}
-                          className="hover:text-[#D71921] transition-colors"
+                          className="hover:text-[var(--accent-text)] transition-colors"
                         >
                           {uni.name} {sMeta.name}
                         </Link>
                       </h2>
-                      <span className="glass-pill px-3 py-1 text-xs font-semibold text-white/75">
+                      <span className="glass-pill px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
                         {chapters.length} Chapters
                       </span>
                     </div>
-                    <p className="text-xs text-white/65 mb-4">
+                    <p className="text-xs text-[var(--muted)] mb-4">
                       High-yield {sMeta.name} chapters and past paper topics tested in {uni.name}.
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -262,7 +262,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                           <Link
                             key={chSlug}
                             to={`/mcqs/${uniKey}/${sMeta.canonicalSlug}/${chSlug}`}
-                            className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.09] border border-white/10 text-xs text-white/80 hover:text-white transition-colors"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
                           >
                             {ch}
                           </Link>
@@ -271,10 +271,10 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-4 border-t border-white/10 flex items-center justify-between">
+                  <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
                     <Link
                       to={`/study-material/subject/${sMeta.canonicalSlug}`}
-                      className="text-xs text-white/60 hover:text-white transition-colors"
+                      className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                     >
                       {sMeta.name} Notes &amp; PDFs →
                     </Link>
@@ -386,10 +386,10 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                   : 'Class 11 & 12 Syllabus + Entrance Prep'}
               </span>
             </div>
-            <h1 className="font-dot text-3xl sm:text-5xl font-bold text-white mb-3">
+            <h1 className="font-dot text-3xl sm:text-5xl font-bold text-[var(--text)] mb-3">
               {uniMeta ? `${uniMeta.name} ${subjectName}` : subjectName} Chapters &amp; MCQs
             </h1>
-            <p className="text-sm sm:text-base text-white/75 max-w-2xl leading-relaxed">
+            <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-2xl leading-relaxed">
               Select any chapter below to read its syllabus overview and practice interactive sample MCQs with instant KaTeX solutions—no sign-in required for sample practice.
             </p>
           </div>
@@ -404,7 +404,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
               }}
               className="btn-secondary px-4 py-3 text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
             >
-              {copied ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} />}
+              {copied ? <Check size={14} className="text-[var(--success)]" /> : <Share2 size={14} />}
               <span>{copied ? 'Link Copied' : 'Share'}</span>
             </button>
             <button
@@ -436,14 +436,14 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             <section className="glass-panel p-6 sm:p-8">
               <div className="flex items-center justify-between mb-5">
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D71921]">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
                     Part I · HSSC-I
                   </span>
-                  <h2 className="font-dot text-2xl font-bold text-white">
+                  <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
                     Class 11 {subjectName}
                   </h2>
                 </div>
-                <span className="glass-pill px-3 py-1 text-xs text-white/70">
+                <span className="glass-pill px-3 py-1 text-xs text-[var(--muted)]">
                   {class11Chapters.length} Chapters
                 </span>
               </div>
@@ -458,14 +458,14 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                       className="glass-row flex items-center justify-between gap-3 p-3.5 rounded-xl group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-dot text-xs font-bold text-[#D71921] w-6 shrink-0">
+                        <span className="font-dot text-xs font-bold text-[var(--accent-text)] w-6 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="text-xs sm:text-sm font-medium text-white group-hover:text-[#D71921] transition-colors truncate">
+                        <span className="text-xs sm:text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors truncate">
                           {ch}
                         </span>
                       </div>
-                      <span className="text-[11px] text-white/50 group-hover:text-white inline-flex items-center gap-1 shrink-0">
+                      <span className="text-[11px] text-[var(--muted)] group-hover:text-[var(--text)] inline-flex items-center gap-1 shrink-0">
                         <span>Practice</span>
                         <ArrowRight size={12} />
                       </span>
@@ -479,14 +479,14 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             <section className="glass-panel p-6 sm:p-8">
               <div className="flex items-center justify-between mb-5">
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D71921]">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
                     Part II · HSSC-II
                   </span>
-                  <h2 className="font-dot text-2xl font-bold text-white">
+                  <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
                     Class 12 {subjectName}
                   </h2>
                 </div>
-                <span className="glass-pill px-3 py-1 text-xs text-white/70">
+                <span className="glass-pill px-3 py-1 text-xs text-[var(--muted)]">
                   {class12Chapters.length} Chapters
                 </span>
               </div>
@@ -501,14 +501,14 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                       className="glass-row flex items-center justify-between gap-3 p-3.5 rounded-xl group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <span className="font-dot text-xs font-bold text-[#D71921] w-6 shrink-0">
+                        <span className="font-dot text-xs font-bold text-[var(--accent-text)] w-6 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="text-xs sm:text-sm font-medium text-white group-hover:text-[#D71921] transition-colors truncate">
+                        <span className="text-xs sm:text-sm font-medium text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors truncate">
                           {ch}
                         </span>
                       </div>
-                      <span className="text-[11px] text-white/50 group-hover:text-white inline-flex items-center gap-1 shrink-0">
+                      <span className="text-[11px] text-[var(--muted)] group-hover:text-[var(--text)] inline-flex items-center gap-1 shrink-0">
                         <span>Practice</span>
                         <ArrowRight size={12} />
                       </span>
@@ -523,7 +523,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
         {/* Core Entrance Test Topic Clusters */}
         {generalTopics.length > 0 && (
           <section className="glass-panel p-6 sm:p-8 mb-10">
-            <h2 className="font-dot text-xl font-bold text-white mb-4">
+            <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-4">
               Core Entrance Exam Topic Clusters ({subjectName})
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
@@ -533,10 +533,10 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
                   to={`${chapterLinkPrefix}/${topic.slug}`}
                   className="glass-card-interactive p-4 flex items-center justify-between gap-2"
                 >
-                  <span className="text-xs sm:text-sm font-semibold text-white truncate">
+                  <span className="text-xs sm:text-sm font-semibold text-[var(--text)] truncate">
                     {topic.name}
                   </span>
-                  <ArrowRight size={14} className="text-[#D71921] shrink-0" />
+                  <ArrowRight size={14} className="text-[var(--accent-text)] shrink-0" />
                 </Link>
               ))}
             </div>
@@ -552,17 +552,17 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             className="glass-card-interactive p-6 flex items-center justify-between gap-4"
           >
             <div className="flex items-center gap-3">
-              <FolderOpen size={20} className="text-[#D71921] shrink-0" />
+              <FolderOpen size={20} className="text-[var(--accent-text)] shrink-0" />
               <div>
-                <h3 className="font-dot text-base font-bold text-white">
+                <h3 className="font-dot text-base font-bold text-[var(--text)]">
                   {subjectName} Notes &amp; Past Papers
                 </h3>
-                <p className="text-xs text-white/60">
+                <p className="text-xs text-[var(--muted)]">
                   Browse student-shared PDFs and formula sheets
                 </p>
               </div>
             </div>
-            <ArrowRight size={16} className="text-white/50" />
+            <ArrowRight size={16} className="text-[var(--muted)]" />
           </Link>
 
           <Link
@@ -570,17 +570,17 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
             className="glass-card-interactive p-6 flex items-center justify-between gap-4"
           >
             <div className="flex items-center gap-3">
-              <MessageSquare size={20} className="text-[#D71921] shrink-0" />
+              <MessageSquare size={20} className="text-[var(--accent-text)] shrink-0" />
               <div>
-                <h3 className="font-dot text-base font-bold text-white">
+                <h3 className="font-dot text-base font-bold text-[var(--text)]">
                   {subjectName} Community Discussions
                 </h3>
-                <p className="text-xs text-white/60">
+                <p className="text-xs text-[var(--muted)]">
                   Ask doubts and view solved problems in Commons
                 </p>
               </div>
             </div>
-            <ArrowRight size={16} className="text-white/50" />
+            <ArrowRight size={16} className="text-[var(--muted)]" />
           </Link>
         </div>
       </div>

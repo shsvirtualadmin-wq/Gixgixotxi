@@ -1061,7 +1061,7 @@ export function AmbassadorDashboardPage() {
                                         setOpenOverflowTestId(null);
                                         openSchedule();
                                       }}
-                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-white/5 transition-colors cursor-pointer"
+                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                                       style={{ color: 'var(--cw-text)' }}
                                     >
                                       <Calendar size={14} className="text-[#ef4444] shrink-0" />
@@ -1106,7 +1106,7 @@ export function AmbassadorDashboardPage() {
                                         setOpenOverflowTestId(null);
                                         void handleTogglePublish(t);
                                       }}
-                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-white/5 transition-colors cursor-pointer disabled:opacity-50"
+                                      className="w-full min-h-[38px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center gap-2 hover:bg-[var(--surface-hover)] transition-colors cursor-pointer disabled:opacity-50"
                                       style={{ color: 'var(--cw-text)' }}
                                     >
                                       {isPublished ? (
@@ -1398,9 +1398,9 @@ export function AmbassadorDashboardPage() {
                 </div>
 
                 {/* Progress bar */}
-                <div className="w-full h-2.5 rounded-full overflow-hidden bg-white/[0.08]">
+                <div className="w-full h-2.5 rounded-full overflow-hidden bg-[var(--surface-raised)] border border-[var(--border)]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#D71921] to-amber-400 transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-[#D71921] to-amber-500 transition-all"
                     style={{
                       width: `${Math.min(100, Math.round((grantsUsedThisMonth / Math.max(1, grantsMonthlyCap)) * 100))}%`,
                     }}
@@ -1416,7 +1416,7 @@ export function AmbassadorDashboardPage() {
                   </div>
                   <div className="ncd-stat-tile">
                     <span className="text-[11px]" style={{ color: 'var(--cw-muted)' }}>Earned This Month</span>
-                    <p className="ncd-font-doto text-lg mt-1 tabular-nums text-emerald-400">
+                    <p className="ncd-font-doto text-lg mt-1 tabular-nums text-[var(--success)]">
                       +{grantsUsedThisMonth.toLocaleString()} Kobans
                     </p>
                   </div>
@@ -1475,7 +1475,7 @@ export function AmbassadorDashboardPage() {
                             </span>
                           </p>
                         </div>
-                        <span className="ncd-font-doto text-sm sm:text-base text-emerald-400 shrink-0 whitespace-nowrap tabular-nums">
+                        <span className="ncd-font-doto text-sm sm:text-base text-[var(--success)] shrink-0 whitespace-nowrap tabular-nums">
                           +{g.amount.toLocaleString()}
                         </span>
                       </div>

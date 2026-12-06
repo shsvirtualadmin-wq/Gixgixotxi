@@ -25,13 +25,13 @@ export const GonePage: React.FC<GonePageProps> = ({
       />
 
       <div className="glass-panel max-w-lg w-full p-8 sm:p-10 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/35 flex items-center justify-center text-[#D71921] mx-auto mb-4">
+        <div className="w-12 h-12 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex items-center justify-center text-[var(--danger)] mx-auto mb-4">
           <Trash2 size={22} />
         </div>
 
         <div className="section-chip-red mx-auto mb-3">410 Gone</div>
-        <h1 className="font-dot text-2xl sm:text-3xl font-bold text-white mb-3">{title}</h1>
-        <p className="text-sm text-white/70 leading-relaxed mb-8">{message}</p>
+        <h1 className="font-dot text-2xl sm:text-3xl font-bold text-[var(--text)] mb-3">{title}</h1>
+        <p className="text-sm text-[var(--muted)] leading-relaxed mb-8">{message}</p>
 
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link to={commonsTarget} className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2">

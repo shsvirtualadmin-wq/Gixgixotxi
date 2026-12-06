@@ -172,14 +172,14 @@ export function AdminCommonsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <div className="flex items-center gap-2 text-red-500 font-mono text-xs uppercase">
+          <div className="flex items-center gap-2 text-[var(--accent-text)] font-mono text-xs uppercase">
             <Shield size={16} />
             <span>{isSuperAdmin ? 'Superadmin Moderation Queue' : 'Admin Moderation Queue'}</span>
           </div>
-          <h1 className="text-2xl font-bold font-mono tracking-tight text-white mt-1">
+          <h1 className="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)] mt-1">
             COMMONS MODERATION
           </h1>
-          <p className="text-xs text-neutral-400">
+          <p className="text-xs text-[var(--text-muted)]">
             Review reported study posts, manage auto-hidden content, and delete inappropriate posts.
           </p>
         </div>
@@ -187,7 +187,7 @@ export function AdminCommonsPage() {
         <button
           onClick={loadModerationQueue}
           disabled={loading}
-          className="flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 transition-colors cursor-pointer"
+          className="flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <RefreshCw size={14} />
           <span>Refresh</span>
@@ -195,12 +195,12 @@ export function AdminCommonsPage() {
       </div>
 
       {queueError && (
-        <div className="p-4 rounded-2xl bg-red-950/25 border border-red-500/35 text-xs text-red-200 flex items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-center justify-between gap-3">
           <span>{queueError}</span>
           <button
             type="button"
             onClick={loadModerationQueue}
-            className="px-3.5 py-1.5 rounded-xl bg-[#D71921] text-white font-bold hover:bg-[#b8141b] transition-colors cursor-pointer shrink-0"
+            className="px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-white font-bold hover:bg-[var(--accent-hover)] transition-colors cursor-pointer shrink-0"
           >
             Retry
           </button>
@@ -208,27 +208,27 @@ export function AdminCommonsPage() {
       )}
 
       {actionNotice && (
-        <div className="p-3 rounded-xl bg-neutral-900 border border-neutral-700 text-xs text-neutral-200">
+        <div className="p-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-xs text-[var(--text-primary)]">
           {actionNotice}
         </div>
       )}
 
       {/* Flagged Items */}
       <div className="space-y-4">
-        <h2 className="text-sm font-bold text-neutral-200 font-mono flex items-center gap-2">
-          <AlertTriangle size={16} className="text-amber-500" />
+        <h2 className="text-sm font-bold text-[var(--text-primary)] font-mono flex items-center gap-2">
+          <AlertTriangle size={16} className="text-[var(--warning)]" />
           <span>FLAGGED POSTS ({flaggedPosts.length})</span>
         </h2>
 
         {loading ? (
-          <div className="p-6 rounded-2xl border border-neutral-800 bg-[#0c0c0e]">
+          <div className="p-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
             <LineLoader context="admin" message="Loading flagged posts..." />
           </div>
         ) : flaggedPosts.length === 0 ? (
-          <div className="p-8 rounded-2xl border border-neutral-800 bg-[#0c0c0e] text-center space-y-2">
-            <CheckCircle2 size={28} className="mx-auto text-emerald-500" />
-            <p className="text-xs font-semibold text-neutral-200">Moderation Queue Clear</p>
-            <p className="text-[11px] text-neutral-500">
+          <div className="p-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-center space-y-2">
+            <CheckCircle2 size={28} className="mx-auto text-[var(--success)]" />
+            <p className="text-xs font-semibold text-[var(--text-primary)]">Moderation Queue Clear</p>
+            <p className="text-[11px] text-[var(--text-muted)]">
               No flagged or reported posts requiring action at this time.
             </p>
           </div>
@@ -237,25 +237,25 @@ export function AdminCommonsPage() {
             {flaggedPosts.map((post) => (
               <div
                 key={post.id}
-                className="p-4 rounded-xl border border-neutral-800 bg-[#0c0c0e] space-y-3"
+                className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="font-bold text-neutral-100">{post.title}</span>
+                      <span className="font-bold text-[var(--text-primary)]">{post.title}</span>
                       {post.isHidden && (
-                        <span className="text-[10px] font-mono bg-red-950/60 border border-red-800 text-red-400 px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] font-mono bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] px-1.5 py-0.5 rounded">
                           HIDDEN
                         </span>
                       )}
-                      <span className="text-[10px] font-mono bg-amber-950/40 border border-amber-800 text-amber-400 px-1.5 py-0.5 rounded">
+                      <span className="text-[10px] font-mono bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] px-1.5 py-0.5 rounded">
                         {post.reportCount} Reports
                       </span>
                     </div>
-                    <p className="text-xs text-neutral-400 mt-1 line-clamp-2">
+                    <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">
                       {post.description}
                     </p>
-                    <div className="flex items-center gap-2 text-[11px] text-neutral-500 mt-2 font-mono">
+                    <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] mt-2 font-mono">
                       <span>Subject: {post.subject}</span>
                       <span>·</span>
                       <span>Category: {post.target}</span>
@@ -268,7 +268,7 @@ export function AdminCommonsPage() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       onClick={() => handleToggleHide(post)}
-                      className="p-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold transition-colors flex items-center gap-1"
+                      className="p-2 rounded-lg bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
                       title={post.isHidden ? 'Unhide post' : 'Hide post'}
                     >
                       {post.isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
@@ -276,7 +276,7 @@ export function AdminCommonsPage() {
                     </button>
                     <button
                       onClick={() => handleBanAuthor(post)}
-                      className="p-2 rounded-lg bg-amber-950/40 hover:bg-amber-950 text-amber-400 border border-amber-800/60 text-xs font-semibold transition-colors flex items-center gap-1"
+                      className="p-2 rounded-lg bg-[var(--warning-bg)] hover:opacity-90 text-[var(--warning)] border border-[var(--warning-border)] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
                       title={
                         canBanAuthor || hasPermission('users.suspend', post.id)
                           ? 'Ban author from posting'
@@ -292,7 +292,7 @@ export function AdminCommonsPage() {
                     </button>
                     <button
                       onClick={() => handleDeletePost(post)}
-                      className="p-2 rounded-lg bg-red-950/40 hover:bg-red-950 text-red-400 border border-red-800/60 text-xs font-semibold transition-colors flex items-center gap-1"
+                      className="p-2 rounded-lg bg-[var(--danger-bg)] hover:opacity-90 text-[var(--danger)] border border-[var(--danger-border)] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
                       title="Permanently delete post"
                     >
                       <Trash2 size={14} />

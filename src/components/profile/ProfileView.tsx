@@ -2709,7 +2709,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 {editError && (
                   <div
                     role="alert"
-                    className="p-3 rounded-2xl bg-[#D71921]/10 border border-[#D71921]/35 text-[#ff5a62] dark:text-[#ff6b72] text-[13px] font-medium flex items-start gap-2"
+                    className="p-3 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-[13px] font-medium flex items-start gap-2"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{editError}</span>
@@ -2776,12 +2776,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       placeholder={t('profile.yourNamePlaceholder')}
                       className={`w-full min-h-[46px] px-4 rounded-full bg-[var(--bg)] border text-[15px] text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none text-start ${
                         !displayNameCheck.valid
-                          ? 'border-[#D71921]'
+                          ? 'border-[var(--danger)]'
                           : 'border-[var(--border)]'
                       }`}
                     />
                     {!displayNameCheck.valid && displayNameCheck.error && (
-                      <p className="mt-1.5 text-[12px] text-[#ff5a62] leading-snug">
+                      <p className="mt-1.5 text-[12px] text-[var(--danger)] leading-snug">
                         {displayNameCheck.error}
                       </p>
                     )}
@@ -2798,7 +2798,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       dir="ltr"
                       className={`min-h-[46px] px-4 rounded-full bg-[var(--bg)] border flex items-center ${
                         !usernameCheck.valid
-                          ? 'border-[#D71921]'
+                          ? 'border-[var(--danger)]'
                           : 'border-[var(--border)]'
                       }`}
                     >
@@ -2819,7 +2819,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       />
                     </div>
                     {!usernameCheck.valid && usernameCheck.error && (
-                      <p className="mt-1.5 text-[12px] text-[#ff5a62] leading-snug">
+                      <p className="mt-1.5 text-[12px] text-[var(--danger)] leading-snug">
                         {usernameCheck.error}
                       </p>
                     )}
@@ -2878,7 +2878,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <span
                       className={`font-inter-num ltr-nums text-[11px] font-medium ${
                         editBio.length >= 150
-                          ? 'text-[#ff5a62]'
+                          ? 'text-[var(--danger)]'
                           : 'text-[var(--text-muted)]'
                       }`}
                     >
@@ -2928,9 +2928,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(120px+env(safe-area-inset-bottom,0px))] lg:bottom-[calc(100px+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-[10070] px-4 py-2.5 rounded-full bg-[#16161B] text-white border border-white/15 shadow-2xl flex items-center gap-2 text-[13px] font-semibold"
+          className="fixed bottom-[calc(120px+env(safe-area-inset-bottom,0px))] lg:bottom-[calc(100px+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-[10070] px-4 py-2.5 rounded-full bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] flex items-center gap-2 text-[13px] font-semibold"
         >
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" strokeWidth={2.5} />
+          <Check className="w-4 h-4 text-[var(--success)] shrink-0" strokeWidth={2.5} />
           <span>{t('profile.profileSaved')}</span>
         </div>
       )}

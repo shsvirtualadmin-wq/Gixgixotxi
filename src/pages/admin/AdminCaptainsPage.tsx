@@ -218,12 +218,12 @@ export function AdminCaptainsPage() {
       </div>
 
       {errorNotice && (
-        <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/35 text-red-400 text-xs font-sans flex items-center justify-between gap-2 animate-fadeIn">
+        <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-xs font-sans flex items-center justify-between gap-2 animate-fadeIn">
           <span>{errorNotice}</span>
           <button
             type="button"
             onClick={() => setErrorNotice(null)}
-            className="p-1 rounded-lg hover:bg-red-500/15 cursor-pointer"
+            className="p-1 rounded-lg hover:bg-[var(--danger-bg)] cursor-pointer"
             aria-label="Dismiss error"
           >
             <X size={14} />
@@ -552,20 +552,20 @@ export function AdminCaptainsPage() {
       >
         <div className="space-y-4">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shrink-0">
               <KobanIcon size={24} />
             </div>
-            <p className="text-xs text-[var(--muted)] leading-relaxed">
-              This will grant <strong className="text-amber-300 font-mono">5,000 Kobans</strong> to each approved Boardly Examiner who has not yet received their monthly allowance for {currentMonthLabel}.
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+              This will grant <strong className="text-[var(--warning)] font-mono">5,000 Kobans</strong> to each approved Boardly Examiner who has not yet received their monthly allowance for {currentMonthLabel}.
             </p>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[#101010] border border-[#2c2c2c] max-h-48 overflow-y-auto divide-y divide-[#262626]">
-            <span className="text-[10px] uppercase font-mono text-[var(--muted)] block pb-1">
+          <div className="p-3 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] max-h-48 overflow-y-auto divide-y divide-[var(--border)]">
+            <span className="text-[10px] uppercase font-mono text-[var(--text-muted)] block pb-1">
               Examiners to Credit ({pendingCaptainsCount}):
             </span>
             {pendingCaptainsCount === 0 ? (
-              <p className="text-xs text-emerald-400 font-semibold py-2">
+              <p className="text-xs text-[var(--success)] font-semibold py-2">
                 All approved examiners have already received their {currentMonthLabel} allotment!
               </p>
             ) : (
@@ -573,8 +573,8 @@ export function AdminCaptainsPage() {
                 .filter((c) => !allotmentStatuses[c.captainUid]?.granted)
                 .map((c) => (
                   <div key={c.captainUid} className="py-2 flex items-center justify-between text-xs">
-                    <span className="font-sans font-semibold text-white">{c.captainName}</span>
-                    <span className="font-mono text-amber-300 font-bold">+5,000</span>
+                    <span className="font-sans font-semibold text-[var(--text-primary)]">{c.captainName}</span>
+                    <span className="font-mono text-[var(--warning)] font-bold">+5,000</span>
                   </div>
                 ))
             )}
@@ -600,21 +600,21 @@ export function AdminCaptainsPage() {
         }
       >
         {selectedCaptain && (
-          <div className="divide-y divide-[#262626] max-h-72 overflow-y-auto">
+          <div className="divide-y divide-[var(--border)] max-h-72 overflow-y-auto">
             {selectedCaptain.referredStudents.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[var(--muted)]">
+              <div className="p-8 text-center text-xs text-[var(--text-muted)]">
                 No students have used this captain's referral code yet.
               </div>
             ) : (
               selectedCaptain.referredStudents.map((st, i) => (
                 <div key={i} className="py-2.5 flex items-center justify-between text-xs">
                   <div>
-                    <div className="font-sans font-semibold text-white">
+                    <div className="font-sans font-semibold text-[var(--text-primary)]">
                       {st.studentName || 'Student'}
                     </div>
-                    <div className="text-[10px] text-[var(--muted)] font-mono">{st.studentEmail}</div>
+                    <div className="text-[10px] text-[var(--text-muted)] font-mono">{st.studentEmail}</div>
                   </div>
-                  <span className="text-[10px] text-[var(--muted)] font-mono">
+                  <span className="text-[10px] text-[var(--text-muted)] font-mono">
                     {st.dateJoined ? new Date(st.dateJoined).toLocaleDateString() : 'Active'}
                   </span>
                 </div>

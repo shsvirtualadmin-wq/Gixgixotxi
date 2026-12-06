@@ -228,7 +228,7 @@ export function CommonsSearchModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-12 px-3 sm:px-4 overlay-blur bg-black/65 backdrop-blur-md animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-3 sm:pt-12 px-3 sm:px-4 overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md animate-in fade-in duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -237,8 +237,8 @@ export function CommonsSearchModal({
         {/* Glass Pill Search Bar with Red Focus Ring + Cancel */}
         <div className="p-4 sm:p-5 space-y-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex-1 flex items-center gap-2.5 px-4 min-h-[50px] rounded-full bg-white/[0.07] border border-white/[0.18] transition-all">
-              <Search size={18} className="text-[#D71921] shrink-0" />
+            <div className="flex-1 flex items-center gap-2.5 px-4 min-h-[50px] rounded-full bg-[var(--input-bg)] border border-[var(--border)] transition-all">
+              <Search size={18} className="text-[var(--accent)] shrink-0" />
               <input
                 ref={inputRef}
                 type="text"
@@ -256,7 +256,7 @@ export function CommonsSearchModal({
                     setDebouncedQuery('');
                     inputRef.current?.focus();
                   }}
-                  className="w-7 h-7 rounded-full bg-white/[0.08] flex items-center justify-center text-muted hover:text-primary transition-colors cursor-pointer"
+                  className="w-7 h-7 rounded-full bg-[var(--surface-raised)] flex items-center justify-center text-muted hover:text-primary transition-colors cursor-pointer"
                   title={t('common.clear')}
                   aria-label={t('common.clear')}
                 >

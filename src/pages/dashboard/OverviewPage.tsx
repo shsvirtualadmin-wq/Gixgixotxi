@@ -1919,7 +1919,7 @@ export function OverviewPage() {
           {/* CONFIRM FINISH & SUBMIT DIALOG (Shows Unanswered Count) */}
           {confirmSubmitOpen && (
             <div
-              className="fixed inset-0 z-[120] bg-black/75 flex items-center justify-center p-4"
+              className="fixed inset-0 z-[120] bg-[var(--overlay-scrim)] backdrop-blur-sm flex items-center justify-center p-4"
               role="dialog"
               aria-modal="true"
               aria-label={t('test.confirmSubmitTitle')}
@@ -1945,19 +1945,19 @@ export function OverviewPage() {
                 <div className="grid grid-cols-3 gap-2.5 text-center">
                   <div className="cockpit-subrow p-3">
                     <div className="text-[10px] uppercase text-[var(--text-muted)]">{t('test.answered')}</div>
-                    <div className="text-base font-bold text-emerald-500 tabular-nums ltr-nums">
+                    <div className="text-base font-bold text-[var(--success)] tabular-nums ltr-nums">
                       {formatNumber(answeredCount)}
                     </div>
                   </div>
                   <div className="cockpit-subrow p-3">
                     <div className="text-[10px] uppercase text-[var(--text-muted)]">{t('test.unanswered')}</div>
-                    <div className="text-base font-bold text-[var(--accent)] tabular-nums ltr-nums">
+                    <div className="text-base font-bold text-[var(--accent-text)] tabular-nums ltr-nums">
                       {formatNumber(unansweredCount)}
                     </div>
                   </div>
                   <div className="cockpit-subrow p-3">
                     <div className="text-[10px] uppercase text-[var(--text-muted)]">{t('test.flagged')}</div>
-                    <div className="text-base font-bold text-amber-500 tabular-nums ltr-nums">
+                    <div className="text-base font-bold text-[var(--warning)] tabular-nums ltr-nums">
                       {formatNumber(flaggedCount)}
                     </div>
                   </div>
@@ -1992,7 +1992,7 @@ export function OverviewPage() {
           {/* CONFIRM EXIT / ABANDON DIALOG (Triggered by X or Browser Back) */}
           {confirmExitOpen && (
             <div
-              className="fixed inset-0 z-[120] bg-black/75 flex items-center justify-center p-4"
+              className="fixed inset-0 z-[120] bg-[var(--overlay-scrim)] backdrop-blur-sm flex items-center justify-center p-4"
               role="dialog"
               aria-modal="true"
               aria-label={t('test.exitConfirmTitle')}

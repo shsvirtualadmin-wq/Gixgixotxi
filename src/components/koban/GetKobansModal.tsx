@@ -175,7 +175,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
         {successRequestId ? (
           /* SUCCESS STATE */
           <div className="py-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto animate-in zoom-in-75">
+            <div className="w-16 h-16 rounded-full bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)] flex items-center justify-center mx-auto animate-in zoom-in-75">
               <CheckCircle2 size={36} />
             </div>
             <div className="space-y-1">
@@ -201,7 +201,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
               </div>
               <div className="flex justify-between text-[var(--muted)]">
                 <span>{t('kobans.statusLabel')}</span>
-                <span className="text-amber-400 font-bold">{t('kobans.pendingVerification')}</span>
+                <span className="text-[var(--warning)] font-bold">{t('kobans.pendingVerification')}</span>
               </div>
             </div>
 
@@ -263,7 +263,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
                     step="10"
                     value={amount || ''}
                     onChange={(e) => handleAmountChange(Number(e.target.value))}
-                    className="w-full bg-transparent font-mono font-bold text-lg text-[#FFD66B] focus:outline-none placeholder-neutral-600 ltr-nums"
+                    className="w-full bg-transparent font-mono font-bold text-lg text-[var(--warning)] focus:outline-none placeholder:text-[var(--placeholder)] ltr-nums"
                     placeholder="500"
                   />
                 </div>
@@ -327,10 +327,10 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopy(activeMethod.number, 'num')}
-                    className="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-white transition-colors"
+                    className="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                     title={t('common.copy')}
                   >
-                    {copiedKey === 'num' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    {copiedKey === 'num' ? <Check size={14} className="text-[var(--success)]" /> : <Copy size={14} />}
                   </button>
                 </div>
 
@@ -342,10 +342,10 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleCopy(activeMethod.accountTitle, 'title')}
-                    className="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-white transition-colors"
+                    className="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                     title={t('common.copy')}
                   >
-                    {copiedKey === 'title' ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    {copiedKey === 'title' ? <Check size={14} className="text-[var(--success)]" /> : <Copy size={14} />}
                   </button>
                 </div>
               </div>
@@ -371,7 +371,7 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
 
             {/* Error Message */}
             {error && (
-              <div className="p-3 rounded-xl bg-red-950/40 border border-red-500 text-red-300 text-xs flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-xs flex items-center gap-2">
                 <AlertCircle size={15} className="shrink-0" />
                 <span>{error}</span>
               </div>
@@ -395,10 +395,10 @@ export const GetKobansModal: React.FC<GetKobansModalProps> = ({
                       <span
                         className={`uppercase font-bold shrink-0 ${
                           req.status === 'approved'
-                            ? 'text-emerald-400'
+                            ? 'text-[var(--success)]'
                             : req.status === 'rejected'
-                            ? 'text-red-400'
-                            : 'text-amber-400'
+                            ? 'text-[var(--danger)]'
+                            : 'text-[var(--warning)]'
                         }`}
                       >
                         {req.status === 'approved'

@@ -332,7 +332,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           >
             <div
               onClick={closeSignInModal}
-              className={`fixed inset-0 z-0 bg-black/55 backdrop-blur-md glass-backdrop cursor-pointer transition-opacity duration-250 ${
+              className={`fixed inset-0 z-0 bg-[var(--overlay-scrim)] backdrop-blur-md glass-backdrop cursor-pointer transition-opacity duration-250 ${
                 isClosing ? 'opacity-0' : 'opacity-100'
               }`}
               aria-hidden="true"
@@ -367,7 +367,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
               {/* Top Header Row: COMMONS label with red dot + circular glass close button */}
               <div className="flex items-center justify-between gap-3 mb-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/[0.14]">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[var(--surface-raised)] border border-[var(--border)]">
                   <span
                     className="w-2 h-2 rounded-full bg-[#D71921] shadow-[0_0_10px_#D71921]"
                     aria-hidden="true"
@@ -454,13 +454,13 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                           </span>
                         )}
                         {guestCheck.status === 'available' && (
-                          <span className="text-[11px] font-mono font-bold text-emerald-400 inline-flex items-center gap-1">
+                          <span className="text-[11px] font-mono font-bold text-[var(--success)] inline-flex items-center gap-1">
                             <CheckCircle2 size={12} />
                             <span>{t('auth.available')}</span>
                           </span>
                         )}
                         {(guestCheck.status === 'taken' || guestCheck.status === 'invalid') && (
-                          <span className="text-[11px] font-mono font-bold text-[#EF4444] inline-flex items-center gap-1">
+                          <span className="text-[11px] font-mono font-bold text-[var(--danger)] inline-flex items-center gap-1">
                             <AlertCircle size={12} />
                             <span>{guestCheck.status === 'taken' ? t('auth.taken') : t('auth.invalid')}</span>
                           </span>
@@ -481,13 +481,13 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                           autoFocus
                           autoComplete="off"
                           dir="ltr"
-                          className="w-full h-12 ps-9 pe-4 rounded-full bg-white/[0.06] border border-white/[0.18] font-mono text-sm text-[var(--text-primary)] focus:outline-none"
+                          className="w-full h-12 ps-9 pe-4 rounded-full bg-[var(--input-bg)] border border-[var(--input-border)] font-mono text-sm text-[var(--text-primary)] placeholder:text-[var(--placeholder)] focus:outline-none"
                         />
                       </div>
 
                       {(guestCheck.status === 'taken' || guestCheck.status === 'invalid') &&
                         guestCheck.reason && (
-                          <p className="text-xs text-[#EF4444] font-medium">
+                          <p className="text-xs text-[var(--danger)] font-medium">
                             {guestCheck.reason}
                           </p>
                         )}
@@ -496,7 +496,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       </p>
                     </div>
 
-                    <div className="p-3 rounded-2xl bg-white/[0.05] border border-white/[0.14] text-[11px] text-[var(--text-muted)] leading-relaxed">
+                    <div className="p-3 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[11px] text-[var(--text-muted)] leading-relaxed">
                       {t('auth.guestStaySignedIn')}
                     </div>
 
@@ -636,7 +636,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       <button
                         type="button"
                         onClick={closeSignInModal}
-                        className="w-full min-h-[48px] px-4 rounded-full text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                        className="w-full min-h-[48px] px-4 rounded-full text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                       >
                         {t('common.cancel')}
                       </button>

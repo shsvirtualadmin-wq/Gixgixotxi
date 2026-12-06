@@ -612,17 +612,17 @@ export function AdminKobansPage() {
   if (!canGrantKobans) {
     return (
       <div className="max-w-xl mx-auto py-12 px-4">
-        <div className="p-6 rounded-2xl border border-amber-500/30 bg-amber-500/5 space-y-4 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center mx-auto">
+        <div className="p-6 rounded-2xl border border-[var(--warning-border)] bg-[var(--warning-bg)] space-y-4 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--surface)] border border-[var(--warning-border)] text-[var(--warning)] flex items-center justify-center mx-auto">
             <Lock size={22} />
           </div>
           <div className="space-y-1.5">
-            <h1 className="text-lg font-extrabold text-[var(--text)]">
+            <h1 className="text-lg font-extrabold text-[var(--text-primary)]">
               Kobans &amp; Coupons Locked
             </h1>
-            <p className="text-xs text-[var(--muted)] leading-relaxed">
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
               Granting Kobans, coupons, or modifying student wallet balances requires the{' '}
-              <span className="font-mono font-bold text-amber-300">coupons.grant</span> permission.
+              <span className="font-mono font-bold text-[var(--warning)]">coupons.grant</span> permission.
               No student wallet records are loaded until access is granted by the Super Admin.
             </p>
           </div>
@@ -1607,28 +1607,28 @@ export function AdminKobansPage() {
       >
         {approveTarget && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-2xl bg-[#101010] border border-[#2c2c2c] space-y-1.5 text-xs font-mono">
+            <div className="p-3.5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] space-y-1.5 text-xs font-mono">
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Student:</span>
-                <span className="text-white font-bold text-right">
+                <span className="text-[var(--text-primary)] font-bold text-right">
                   {approveTarget.userName}
                 </span>
               </div>
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Email:</span>
-                <span className="text-white break-all text-right">
+                <span className="text-[var(--text-primary)] break-all text-right">
                   {approveTarget.userEmail}
                 </span>
               </div>
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Transaction ID:</span>
-                <span className="text-white font-bold text-right">
+                <span className="text-[var(--text-primary)] font-bold text-right">
                   {approveTarget.transactionId}
                 </span>
               </div>
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Method:</span>
-                <span className="text-white text-right">
+                <span className="text-[var(--text-primary)] text-right">
                   {formatPaymentMethodLabel(approveTarget.paymentMethod)}
                 </span>
               </div>
@@ -1746,28 +1746,28 @@ export function AdminKobansPage() {
               </div>
               <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">
                 {adjustMode === 'grant' ? 'Add' : 'Deduct'}{' '}
-                <strong className="text-white font-mono">{parsedAmountNum.toLocaleString()} Kobans</strong>{' '}
+                <strong className="text-[var(--text-primary)] font-mono">{parsedAmountNum.toLocaleString()} Kobans</strong>{' '}
                 {adjustMode === 'grant' ? 'to' : 'from'}{' '}
-                <strong className="text-white">{selectedUser.name || 'Student'}</strong> ({selectedUser.email || selectedUser.uid}).
+                <strong className="text-[var(--text-primary)]">{selectedUser.name || 'Student'}</strong> ({selectedUser.email || selectedUser.uid}).
               </p>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#101010] border border-[#2c2c2c] space-y-2 text-xs font-mono">
+            <div className="p-3.5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] space-y-2 text-xs font-mono">
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Student:</span>
-                <span className="font-bold text-white text-right">
+                <span className="font-bold text-[var(--text-primary)] text-right">
                   {selectedUser.name || selectedUser.displayName}
                 </span>
               </div>
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Email:</span>
-                <span className="text-white break-all text-right">
+                <span className="text-[var(--text-primary)] break-all text-right">
                   {selectedUser.email || selectedUser.uid}
                 </span>
               </div>
               <div className="flex justify-between gap-2 text-[var(--text-muted)]">
                 <span>Current Balance:</span>
-                <span className="text-white font-bold tabular-nums">
+                <span className="text-[var(--text-primary)] font-bold tabular-nums">
                   {currentBalanceNum.toLocaleString()} Kobans
                 </span>
               </div>
@@ -1775,14 +1775,14 @@ export function AdminKobansPage() {
                 <span>Adjustment:</span>
                 <span
                   className={`font-bold tabular-nums ${
-                    adjustMode === 'grant' ? 'text-emerald-400' : 'text-red-400'
+                    adjustMode === 'grant' ? 'text-[var(--success)]' : 'text-[var(--danger)]'
                   }`}
                 >
                   {adjustMode === 'grant' ? '+' : '-'}
                   {parsedAmountNum.toLocaleString()} Kobans
                 </span>
               </div>
-              <div className="flex justify-between gap-2 pt-2 border-t border-[#2c2c2c] text-white">
+              <div className="flex justify-between gap-2 pt-2 border-t border-[var(--border)] text-[var(--text-primary)]">
                 <span>New Balance Preview:</span>
                 <span className="font-extrabold tabular-nums">
                   {previewNewBalance.toLocaleString()} Kobans
@@ -1790,7 +1790,7 @@ export function AdminKobansPage() {
               </div>
               <div className="flex justify-between gap-2 pt-1 text-[var(--text-muted)]">
                 <span>Reason:</span>
-                <span className="text-white text-right break-words">
+                <span className="text-[var(--text-primary)] text-right break-words">
                   {adjustReason.trim()}
                 </span>
               </div>

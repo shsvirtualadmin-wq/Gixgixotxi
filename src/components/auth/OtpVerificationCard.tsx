@@ -468,9 +468,9 @@ export function OtpVerificationCard({
       {errorMsg && (
         <div
           role="alert"
-          className="w-full p-3.5 rounded-2xl bg-[#260B0B] border border-[#EF4444] flex items-center gap-2.5 text-xs text-[#FEE2E2] text-left"
+          className="w-full p-3.5 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex items-center gap-2.5 text-xs text-[var(--danger)] text-left"
         >
-          <AlertCircle size={16} className="text-[#EF4444] shrink-0" />
+          <AlertCircle size={16} className="text-[var(--danger)] shrink-0" />
           <span className="flex-1 font-medium">{errorMsg}</span>
         </div>
       )}
@@ -478,9 +478,9 @@ export function OtpVerificationCard({
       {successMsg && (
         <div
           role="status"
-          className="w-full p-3.5 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center gap-2 text-xs text-[var(--text)]"
+          className="w-full p-3.5 rounded-2xl bg-[var(--success-bg)] border border-[var(--success-border)] flex items-center justify-center gap-2 text-xs text-[var(--success)]"
         >
-          <CheckCircle2 size={16} className="text-[#3ddc84] shrink-0" />
+          <CheckCircle2 size={16} className="text-[var(--success)] shrink-0" />
           <span className="font-medium">{successMsg}</span>
         </div>
       )}
@@ -591,7 +591,7 @@ export function OtpVerificationCard({
           <div className="pt-3 border-t border-[var(--border)] w-full text-left space-y-2.5">
             {recoveryMode === 'scheduled' && recoveryDisableAt ? (
               <div className="p-3.5 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] space-y-2 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-amber-400">
+                <div className="flex items-center gap-2 font-semibold text-[var(--warning)]">
                   <Clock size={14} />
                   <span>24-Hour Recovery Scheduled</span>
                 </div>
@@ -606,7 +606,7 @@ export function OtpVerificationCard({
                   type="button"
                   disabled={recoveryLoading}
                   onClick={handleCancel24hRecovery}
-                  className="text-xs font-semibold text-[#EF4444] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[var(--danger)] hover:underline cursor-pointer"
                 >
                   Cancel recovery request
                 </button>

@@ -2059,10 +2059,10 @@ export function AdminOverviewPage() {
             onClick={() => setIsConfirmSeedOpen(false)}
           />
           <div className="ag-overlay-panel w-full max-w-[420px] rounded-[24px] p-6 space-y-4">
-            <h3 className="font-bold text-[17px] text-[#f5f5f7]">
+            <h3 className="font-bold text-[17px] text-[var(--text-primary)]">
               Seed balanced question pool?
             </h3>
-            <p className="text-[13px] text-[#b4b4be] leading-relaxed">
+            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
               This will add missing standard entrance test questions so every subject has at least 125 MCQs. Existing questions are never modified or overwritten.
             </p>
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -2095,12 +2095,12 @@ export function AdminOverviewPage() {
             onClick={() => setPendingRewardsMode(null)}
           />
           <div className="ag-overlay-panel w-full max-w-[420px] rounded-[24px] p-6 space-y-4">
-            <h3 className="font-bold text-[17px] text-[#f5f5f7]">
+            <h3 className="font-bold text-[17px] text-[var(--text-primary)]">
               Change Boardly Rewards mode?
             </h3>
-            <p className="text-[13px] text-[#b4b4be] leading-relaxed">
+            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
               Are you sure you want to set Boardly Rewards mode to{' '}
-              <strong className="text-[#f5f5f7] font-bold">
+              <strong className="text-[var(--text-primary)] font-bold">
                 {pendingRewardsMode === 'everyone'
                   ? 'Everyone (Live)'
                   : pendingRewardsMode === 'admin_only'

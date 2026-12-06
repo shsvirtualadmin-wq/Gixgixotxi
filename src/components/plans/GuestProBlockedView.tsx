@@ -29,7 +29,7 @@ export const GuestProBlockedView: React.FC<GuestProBlockedViewProps> = ({
     return (
       <>
         <div
-          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150"
+          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-[var(--overlay-scrim)] backdrop-blur-sm animate-in fade-in duration-150"
           role="dialog"
           aria-modal="true"
           onClick={onClose}
@@ -49,7 +49,7 @@ export const GuestProBlockedView: React.FC<GuestProBlockedViewProps> = ({
               </button>
             )}
 
-            <div className="w-12 h-12 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/30 text-[#D71921] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/30 text-[var(--accent)] flex items-center justify-center mx-auto">
               <Lock size={22} />
             </div>
 
@@ -86,7 +86,7 @@ export const GuestProBlockedView: React.FC<GuestProBlockedViewProps> = ({
   return (
     <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">
       <div className="w-full max-w-md rounded-[28px] border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9 text-center space-y-5">
-        <div className="w-12 h-12 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/30 text-[#D71921] flex items-center justify-center mx-auto">
+        <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] border border-[var(--accent)]/30 text-[var(--accent)] flex items-center justify-center mx-auto">
           <Lock size={22} />
         </div>
 
