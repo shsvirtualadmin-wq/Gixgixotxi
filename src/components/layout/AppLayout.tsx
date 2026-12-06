@@ -58,11 +58,6 @@ export function AppLayout({ children }: AppLayoutProps) {
     pathname === '/saved' ||
     pathname === '/guidelines' ||
     pathname === '/search';
-  const isStoreMainRoute =
-    pathname === '/store' ||
-    pathname === '/store/get-kobans' ||
-    pathname === '/dashboard/store';
-  const isCrewOverviewRoute = pathname === '/crew';
   const isAiRoute =
     pathname === '/dashboard/ai' || pathname.startsWith('/dashboard/ai/');
   const searchParams = new URLSearchParams(location.search);
@@ -71,16 +66,14 @@ export function AppLayout({ children }: AppLayoutProps) {
     ((pathname === '/dashboard/messages' || pathname === '/messages') &&
       Boolean(searchParams.get('uid') || searchParams.get('conversationId')));
 
-  const hideTopBar =
-    isProfileRoute || isSettingsRoute || isStoreMainRoute || isInsideChatRoute;
+  const hideTopBar = isProfileRoute || isSettingsRoute || isInsideChatRoute;
 
   const showTopBar = !hideTopBar;
 
   const isFullBleedMain =
-    isSettingsRoute || isStoreMainRoute || isCommonsFeedRoute || pathname === '/rewards';
+    isSettingsRoute || isCommonsFeedRoute || pathname === '/rewards';
 
-  const hasDockedBottomNav =
-    !isCrewOverviewRoute && !isSettingsRoute && !isAiRoute && !isInsideChatRoute;
+  const hasDockedBottomNav = !isSettingsRoute && !isAiRoute && !isInsideChatRoute;
 
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
@@ -116,7 +109,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     </main>
   );
 
-  const showDesktopNavSidebar = !isCrewOverviewRoute && !isInsideChatRoute;
+  const showDesktopNavSidebar = !isInsideChatRoute;
 
   return (
     <div
@@ -161,7 +154,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         )}
       </div>
 
-      {!isCrewOverviewRoute && <DashboardBottomNav />}
+      <DashboardBottomNav />
     </div>
   );
 }

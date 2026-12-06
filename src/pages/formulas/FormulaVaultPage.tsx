@@ -12,10 +12,12 @@ import {
   Check,
   Download,
   Flag,
+  Lock,
   Maximize2,
   Share2,
   Bookmark,
 } from 'lucide-react';
+import { BOARDLY_PLANS } from '@/lib/planTier';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   D1FormulaCategoryRow,
@@ -432,6 +434,12 @@ export const FormulaVaultPage: React.FC = () => {
   const [serverPlanTier, setServerPlanTier] = useState<FormulaPdfPlanTier | null>(null);
   const [quotaTick, setQuotaTick] = useState(0);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfLimitDialog, setPdfLimitDialog] = useState<{
+    headline: string;
+    message: string;
+    targetHash: string;
+    canUpgrade: boolean;
+  } | null>(null);
 
   // Download sheet modal state
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -952,11 +960,31 @@ export const FormulaVaultPage: React.FC = () => {
       }
       const freshQuota = computePdfQuotaStatus(effectiveQuotaPlanTier, quotaTimestamps, Date.now());
       if (freshQuota.limit <= 0) {
-        showToast('PDF downloads require Pro, Plus, or Max.');
+        setPdfLimitDialog({
+          headline: 'PDF downloads are locked on Free',
+          message: `Your Free plan includes 0 PDF downloads/hour. Upgrade to Pro (${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour}/hr), Plus (${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour}/hr), or Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr) to download formula sheets as PDF.`,
+          targetHash: '/dashboard/plan#boardly-pro-card',
+          canUpgrade: true,
+        });
         return false;
       }
       if (freshQuota.left <= 0) {
-        showToast(`Hourly limit reached. Next download in ${freshQuota.nextInMin} min.`);
+        const tierSpec = BOARDLY_PLANS[effectiveQuotaPlanTier];
+        const upgradeHint =
+          effectiveQuotaPlanTier === 'pro'
+            ? `Upgrade to Plus (${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour}/hr) or Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr).`
+            : effectiveQuotaPlanTier === 'plus'
+              ? `Upgrade to Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr).`
+              : '';
+        setPdfLimitDialog({
+          headline: 'Hourly PDF limit reached',
+          message: `You have used ${freshQuota.limit}/${freshQuota.limit} PDF downloads this hour on ${tierSpec.name}. Next download available in ${freshQuota.nextInMin} min. ${upgradeHint}`.trim(),
+          targetHash:
+            effectiveQuotaPlanTier === 'pro'
+              ? '/dashboard/plan#boardly-plus-card'
+              : '/dashboard/plan#boardly-max-card',
+          canUpgrade: effectiveQuotaPlanTier !== 'max',
+        });
         return false;
       }
 
@@ -1254,7 +1282,11 @@ export const FormulaVaultPage: React.FC = () => {
                     type="button"
                     className="fl-red"
                     disabled={downloadingPdf || scopedFormulas.length === 0}
-                    aria-label={`Download ${activeScopeName} formula sheet as PDF`}
+                    aria-label={
+                      quotaStatus.limit > 0
+                        ? `Download ${activeScopeName} formula sheet as PDF`
+                        : 'PDF downloads are locked on Free. Click to upgrade.'
+                    }
                     onClick={() =>
                       void executePdfDownload(
                         scopedFormulas,
@@ -1264,13 +1296,17 @@ export const FormulaVaultPage: React.FC = () => {
                       )
                     }
                   >
-                    <Download className="w-[18px] h-[18px] shrink-0" />
+                    {quotaStatus.limit <= 0 ? (
+                      <Lock className="w-[17px] h-[17px] shrink-0" />
+                    ) : (
+                      <Download className="w-[18px] h-[18px] shrink-0" />
+                    )}
                     <span className="truncate">
                       {downloadingPdf
                         ? 'Preparing PDF…'
                         : quotaStatus.limit > 0
-                        ? `Download ${activeScopeName} PDF`
-                        : 'Download PDF · Pro or Plus'}
+                          ? `Download ${activeScopeName} PDF`
+                          : 'Download PDF · Locked (Pro+)'}
                     </span>
                   </button>
                   <div className="fl-muted text-center">{quotaText}</div>
@@ -1508,11 +1544,17 @@ export const FormulaVaultPage: React.FC = () => {
                   if (ok) setSheetOpen(false);
                 }}
               >
-                <Download className="w-[18px] h-[18px] shrink-0" />
+                {quotaStatus.limit <= 0 ? (
+                  <Lock className="w-[17px] h-[17px] shrink-0" />
+                ) : (
+                  <Download className="w-[18px] h-[18px] shrink-0" />
+                )}
                 <span className="truncate">
                   {downloadingPdf
                     ? 'Preparing PDF…'
-                    : `Download ${sheetSelection.title} PDF (${sheetSelection.list.length})`}
+                    : quotaStatus.limit <= 0
+                      ? 'Download PDF · Locked (Pro+)'
+                      : `Download ${sheetSelection.title} PDF (${sheetSelection.list.length})`}
                 </span>
               </button>
 
@@ -1523,6 +1565,62 @@ export const FormulaVaultPage: React.FC = () => {
               >
                 Close
               </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {pdfLimitDialog &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10070] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={pdfLimitDialog.headline}
+            onClick={() => setPdfLimitDialog(null)}
+          >
+            <div
+              className="w-full max-w-[420px] rounded-2xl border border-[var(--border)] bg-[var(--card,var(--surface))] p-5 text-[var(--text)] shadow-2xl space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 shrink-0 text-[var(--accent)]" />
+                  <h3 className="text-[15px] font-bold">{pdfLimitDialog.headline}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPdfLimitDialog(null)}
+                  aria-label="Close"
+                  className="rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <p className="text-[13.5px] leading-relaxed text-[var(--text-muted)]">
+                {pdfLimitDialog.message}
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setPdfLimitDialog(null)}
+                  className="min-h-[40px] rounded-xl border border-[var(--border)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-2)] cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dest = pdfLimitDialog.targetHash;
+                    setPdfLimitDialog(null);
+                    setSheetOpen(false);
+                    navigate(dest);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-white cursor-pointer hover:opacity-95"
+                >
+                  {pdfLimitDialog.canUpgrade ? 'Upgrade' : 'View Plans'}
+                </button>
+              </div>
             </div>
           </div>,
           document.body

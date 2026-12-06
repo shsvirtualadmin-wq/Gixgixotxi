@@ -129,10 +129,7 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   '/dashboard/streaks': '/dashboard',
   '/dashboard/history': '/dashboard',
   '/dashboard/results': '/dashboard',
-  '/dashboard/store': '/dashboard',
-  '/dashboard/locker': '/dashboard',
   '/dashboard/arena': '/dashboard',
-  '/dashboard/crew': '/dashboard',
   '/dashboard/captain': '/dashboard',
   '/dashboard/ambassador': '/dashboard',
   '/dashboard/formulas': '/dashboard',
@@ -147,22 +144,16 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   '/practice': '/dashboard',
   '/results': '/dashboard',
   '/messages': '/dashboard',
-  '/locker': '/dashboard',
   '/notifications': '/dashboard',
   '/bookmarks': '/dashboard',
   '/saved': '/commons',
-  '/crew/my': '/crew',
-  '/crew/dashboard': '/crew',
-  '/crew/apply': '/crew',
   '/captain/apply': '/captains',
   '/captains/apply': '/captains',
   '/captain/leaderboard': '/captains',
   '/captains/leaderboard': '/captains',
 
-  // Store & Kobans
-  '/store/get-kobans': '/store',
-  '/kobans': '/store',
-  '/store': '/dashboard',
+  // Kobans & Rewards
+  '/kobans': '/dashboard/plan',
   '/rewards': '/dashboard',
 
   // Commons & Material Library & Formula Vault
@@ -313,9 +304,6 @@ export function getStaticParentRoute(pathname: string): string | null {
   if (/^\/test\/[^/]+\/result$/.test(path)) return '/dashboard/results';
   if (path.startsWith('/test/')) return '/dashboard/practice';
 
-  if (path.startsWith('/dashboard/store/')) return '/dashboard/store';
-  if (path.startsWith('/store/')) return '/store';
-
   if (path.startsWith('/dashboard/bookmarks/')) return '/dashboard/bookmarks';
   if (path.startsWith('/bookmarks/')) return '/bookmarks';
 
@@ -327,7 +315,6 @@ export function getStaticParentRoute(pathname: string): string | null {
   if (path.startsWith('/grand-line/') || path.startsWith('/tests/')) return '/grand-line';
 
   if (path.startsWith('/captains/')) return '/captains';
-  if (path.startsWith('/crew/') || path.startsWith('/join/')) return '/crew';
 
   if (path.startsWith('/verify/')) return '/verify';
 

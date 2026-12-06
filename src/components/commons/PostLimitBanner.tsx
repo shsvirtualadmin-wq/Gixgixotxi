@@ -1,10 +1,10 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Crown, Infinity as InfinityIcon } from 'lucide-react';
 import {
   POST_LIMITS,
   type DailyPostQuotaStatus,
 } from '@/config/postLimits';
+import { BOARDLY_PLANS } from '@/lib/planTier';
 import { BoardlyAd } from '@/components/BoardlyAd';
 import { useShowAds } from '@/hooks/useShowAds';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -28,96 +28,75 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
   const { showAds } = useShowAds();
   const { t, formatNumber } = useLanguage();
 
-  const handleUpgrade = (target: 'pro' | 'plus') => {
+  const handleUpgrade = (target: 'pro' | 'plus' | 'max') => {
     onBeforeNavigate?.();
-    navigate(
-      target === 'plus'
-        ? '/dashboard/plan#boardly-plus-card'
-        : '/dashboard/plan#boardly-pro-card'
-    );
+    navigate(`/dashboard/plan#boardly-${target}-card`);
   };
 
-  // Plus & Superadmin: Unlimited posts
-  if (quota.isUnlimited) {
-    if (variant === 'inline') {
-      return (
-        <span
-          className={`inline-flex items-center gap-1 text-[11.5px] font-semibold text-amber-500 ${className}`}
-          title={t('commons.unlimitedPosts')}
-        >
-          <InfinityIcon className="w-3.5 h-3.5 shrink-0" />
-          <span>{t('commons.unlimitedPosts')}</span>
-        </span>
-      );
-    }
-
-    return (
-      <div
-        className={`flex items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] ${className}`}
-      >
-        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text)]">
-          <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-          <span>Boardly Plus</span>
-        </div>
-        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-500">
-          <InfinityIcon className="w-3.5 h-3.5" />
-          <span>{t('commons.unlimitedPosts')}</span>
-        </span>
-      </div>
-    );
-  }
-
-  const limit = quota.limit ?? POST_LIMITS.free;
+  const limit = quota.limit ?? POST_LIMITS[quota.plan] ?? POST_LIMITS.free;
   const remaining = quota.remaining ?? Math.max(0, limit - quota.usedToday);
-  const planLabel = quota.plan === 'pro' ? 'Boardly Pro' : t('common.free');
-  const upgradeTarget: 'pro' | 'plus' = quota.upgradeTarget ?? 'pro';
+  const planLabel = BOARDLY_PLANS[quota.plan].name;
+  const upgradeTarget: 'pro' | 'plus' | 'max' | null = quota.upgradeTarget;
 
-  // Limit Reached: show clear plan-aware cap, exact midnight PKT reset time, and BoardlyAd (only when ads are enabled)
+  // Limit Reached: always show exact numeric cap, reset countdown, and an Upgrade button (when below Max)
   if (quota.limitReached) {
-    const reachedHeadline = t('commons.dailyPostLimitReached', {
-      used: formatNumber(quota.usedToday),
-      limit: formatNumber(limit),
-      plan: planLabel,
+    const reachedHeadline = `Daily post limit reached (${formatNumber(quota.usedToday)}/${formatNumber(limit)} posts on ${planLabel})`;
+    const resetText = t('test.resetsIn', {
+      time: `${quota.resetCountdown} (${quota.resetTimeLabel})`,
     });
-    const resetText = t('test.resetsIn', { time: `${quota.resetCountdown} (${quota.resetTimeLabel})` });
+    const upgradeDesc =
+      upgradeTarget === 'pro'
+        ? `Upgrade to Pro (${POST_LIMITS.pro}/day), Plus (${POST_LIMITS.plus}/day), or Max (${POST_LIMITS.max}/day) for more daily posts.`
+        : upgradeTarget === 'plus'
+          ? `Upgrade to Plus (${POST_LIMITS.plus}/day) or Max (${POST_LIMITS.max}/day) for more daily posts.`
+          : upgradeTarget === 'max'
+            ? `Upgrade to Max (${POST_LIMITS.max}/day) for the highest daily post limit.`
+            : 'Your daily post limit resets automatically at 12:00 AM PKT.';
 
-    if (!showAds) {
+    if (!showAds || !upgradeTarget) {
       return (
         <div
           role="alert"
-          className={`my-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-xs text-[var(--text)] space-y-1 ${className}`}
+          className={`my-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3 text-xs text-[var(--text)] flex flex-wrap items-center justify-between gap-3 ${className}`}
         >
-          <div className="font-bold">{reachedHeadline}</div>
-          <div className="text-[var(--text-muted)]">{resetText}</div>
+          <div className="space-y-0.5 min-w-0">
+            <div className="font-bold">{reachedHeadline}</div>
+            <div className="text-[var(--text-muted)]">
+              {upgradeDesc} {resetText}
+            </div>
+          </div>
+          {upgradeTarget && (
+            <button
+              type="button"
+              onClick={() => handleUpgrade(upgradeTarget)}
+              className="shrink-0 rounded-xl bg-[var(--accent)] px-3.5 py-2 text-xs font-bold text-white cursor-pointer hover:opacity-95"
+            >
+              Upgrade
+            </button>
+          )}
         </div>
       );
     }
 
     const upgradeLabel =
-      upgradeTarget === 'plus'
-        ? t('commons.upgradePlusUnlimited')
-        : t('commons.upgradeProPosts', { limit: formatNumber(POST_LIMITS.pro) });
+      upgradeTarget === 'max'
+        ? `Upgrade to Max (${POST_LIMITS.max}/day)`
+        : upgradeTarget === 'plus'
+          ? `Upgrade to Plus (${POST_LIMITS.plus}/day)`
+          : `Upgrade to Pro (${POST_LIMITS.pro}/day)`;
 
     return (
       <div role="alert" className={`my-2 ${className}`}>
         <BoardlyAd
           variant="banner"
-          accent={upgradeTarget === 'plus' ? 'indigo-blue' : 'teal-purple'}
-          illustrationId="crew-together"
-          chip={upgradeTarget === 'plus' ? 'BOARDLY PLUS' : t('commons.dailyLimitReached')}
+          accent={upgradeTarget === 'pro' ? 'teal-purple' : 'indigo-blue'}
+          illustrationId="girl-laptop"
+          chip={t('commons.dailyLimitReached')}
           headline={reachedHeadline}
-          description={t('test.dailyLimitDesc')}
+          description={upgradeDesc}
           metaNote={resetText}
           ctaLabel={upgradeLabel}
           onAction={() => handleUpgrade(upgradeTarget)}
-          secondaryAction={
-            quota.plan === 'free'
-              ? {
-                  label: t('commons.upgradePlusUnlimited'),
-                  onClick: () => handleUpgrade('plus'),
-                }
-              : undefined
-          }
           dismissible={false}
           infoText={t('settings.resetsAtMidnight')}
         />
@@ -125,7 +104,7 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
     );
   }
 
-  const isLow = remaining <= 3;
+  const isLow = remaining <= 2;
 
   // Under limit — inline variant (Profile composer)
   if (variant === 'inline') {
@@ -142,7 +121,7 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
           })}{' '}
           · {planLabel}
         </span>
-        {isLow && (
+        {isLow && upgradeTarget && (
           <button
             type="button"
             onClick={() => handleUpgrade(upgradeTarget)}
@@ -175,7 +154,7 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
       </div>
       <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)]">
         <span>{t('commons.resetsLabel', { time: quota.resetTimeLabel })}</span>
-        {isLow && (
+        {isLow && upgradeTarget && (
           <button
             type="button"
             onClick={() => handleUpgrade(upgradeTarget)}

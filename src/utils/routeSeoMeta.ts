@@ -455,7 +455,7 @@ export function resolveStaticOrPatternRouteMeta(
         'Challenge fellow students in real-time MCQ battles and timed subject arenas on Boardly.',
     },
     '/kobans': {
-      title: 'Kobans & Student Rewards — Boardly Store',
+      title: 'Kobans & Student Rewards — Boardly',
       description:
         'Earn Kobans by practicing MCQs, maintaining study streaks, and contributing notes on Boardly.',
     },
@@ -465,34 +465,29 @@ export function resolveStaticOrPatternRouteMeta(
         'Earn up to 7,550 Kobans every 30 days with the Boardly daily check-in, unlock MCQ practice milestones, and invite classmates for +5,000 Kobans.',
     },
     '/captains': {
-      title: 'Nakama Captains Program — Lead Your Campus Crew | Boardly',
+      title: 'Boardly Examiners Program — Lead Your Campus | Boardly',
       description:
-        'Apply to become a verified Boardly Campus Captain, create drills for your college, and lead your study crew.',
+        'Apply to become a verified Boardly Examiner, create drills for your college, and publish Grand Line mock exams.',
     },
     '/captains/apply': {
-      title: 'Apply to Become a Campus Captain — Boardly',
+      title: 'Apply to Become a Boardly Examiner — Boardly',
       description:
-        'Submit your application to become a verified Boardly Captain at your college or academy.',
+        'Submit your application to become a verified Boardly Examiner at your college or academy.',
     },
     '/captains/leaderboard': {
-      title: 'Campus Captains Leaderboard — Boardly',
+      title: 'Boardly Examiners Leaderboard — Boardly',
       description:
-        'View the top-performing Boardly Campus Captains and study crews across Pakistan.',
-    },
-    '/crew': {
-      title: 'Study Crews — Learn & Compete Together | Boardly',
-      description:
-        'Join or create a Campus Study Crew on Boardly to practice together, share resources, and climb the crew rankings.',
+        'View the top-performing Boardly Examiners across Pakistan.',
     },
     '/login': {
       title: 'Sign In to Your Account — Boardly',
       description:
-        'Sign in to Boardly to track your MCQ accuracy, save study materials, and join your campus crew.',
+        'Sign in to Boardly to track your MCQ accuracy, save study materials, and practice with Boardly Commons.',
     },
     '/signup': {
       title: 'Create Free Student Account — Boardly',
       description:
-        'Join Boardly for free to practice Class 11 & 12 board and university entrance exam MCQs, download notes, and study with your crew.',
+        'Join Boardly for free to practice Class 11 & 12 board and university entrance exam MCQs, download notes, and learn with peers.',
     },
     '/forgot-password': {
       title: 'Reset Your Password — Boardly',
@@ -507,11 +502,6 @@ export function resolveStaticOrPatternRouteMeta(
       title: 'My Test Results & Performance Analytics — Boardly',
       description:
         'Review your completed MCQ drills, accuracy breakdown, and downloadable PDF answer keys on Boardly.',
-    },
-    '/store': {
-      title: 'Koban Store — Avatars, Frames & Profile Banners | Boardly',
-      description:
-        'Redeem your earned Kobans for custom student avatars, frames, and profile banners in the Boardly Store.',
     },
     '/bookmarks': {
       title: 'Bookmarks — Saved Formulas & Posts | Boardly',

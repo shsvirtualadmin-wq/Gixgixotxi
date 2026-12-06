@@ -843,14 +843,14 @@ export function RewardsPage() {
             </div>
           </div>
 
-          {/* Two Buttons: "Spend in Store" (Red Glass) & "Practice MCQs" (Clear Glass) */}
+          {/* Two Buttons: "Redeem on Plans" (Red Glass) & "Practice MCQs" (Clear Glass) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full pt-1">
             <Link
-              to="/store"
+              to="/dashboard/plan"
               {...getJellyHandlers()}
               className="rw-jelly-btn rw-btn-red-glass h-12 min-h-[48px] rounded-full inline-flex items-center justify-center gap-2 px-5 text-xs sm:text-sm font-heading font-bold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rw-red)]"
             >
-              <span>{t('rewards.spendInStore')}</span>
+              <span>Redeem on Plans</span>
               <ArrowRight size={15} className="rtl-mirror" />
             </Link>
 

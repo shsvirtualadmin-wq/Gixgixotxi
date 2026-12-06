@@ -13,7 +13,7 @@ import {
   Clock,
   ArrowRight,
 } from 'lucide-react';
-import { MAX_CREW_MEMBERS, FREE_DAILY_TESTS } from '@/constants/limits';
+import { FREE_DAILY_TESTS } from '@/constants/limits';
 import { PLANS } from '@/config/plans';
 
 const REAL_FEATURES = [
@@ -55,11 +55,11 @@ const REAL_FEATURES = [
   {
     num: '05',
     icon: <Users size={22} />,
-    title: 'Study Crew & Campus Squads',
-    badge: 'Collaborative Prep',
-    desc: `Form collaborative study squads of up to ${MAX_CREW_MEMBERS} classmates with private 6-character invite codes. Compare test solve times, maintain squad leaderboards, and coordinate practice routines.`,
-    link: '/crew',
-    linkText: 'Explore Study Crew',
+    title: 'Boardly Commons & Peer Notes',
+    badge: 'Student Community',
+    desc: 'Share handwritten notes, solved past papers, and subject doubts with classmates across Pakistan. Post up to 50 times/day and message peers directly.',
+    link: '/commons',
+    linkText: 'Explore Commons',
     highlight: true,
   },
   {
@@ -96,7 +96,7 @@ export function FeaturesPage() {
     <>
       <PageMeta
         title="Features — Boardly Practice & Learning Engine"
-        description="Explore the authentic capabilities built into Boardly: timed practice sprints, negative marking simulations, KaTeX derivations, in-app notifications, and Study Crews."
+        description="Explore the authentic capabilities built into Boardly: timed practice sprints, negative marking simulations, KaTeX derivations, Boardly Commons, and Formula Vault."
       />
 
       <div className="pt-4 sm:pt-6 pb-20 boardly-container page-enter space-y-16 sm:space-y-24">
@@ -229,8 +229,8 @@ export function FeaturesPage() {
               <Link to="/signup" className="btn-primary">
                 Start Practicing Free
               </Link>
-              <Link to="/crew" className="btn-secondary">
-                Explore Study Crew
+              <Link to="/pricing" className="btn-secondary">
+                Compare Plans
               </Link>
             </div>
           </div>

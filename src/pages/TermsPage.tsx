@@ -37,7 +37,7 @@ export const TermsPage: React.FC = () => {
     <div className="min-h-screen pt-24 pb-16 px-4 sm:px-6 max-w-6xl mx-auto">
       <PageMeta
         title="Terms of Service | Boardly"
-        description="Read the Terms of Service for Boardly covering registered and guest accounts, two-step verification, Commons, Study Crews, Kobans, Boardly Pro, and exam prep tools."
+        description="Read the Terms of Service for Boardly covering registered and guest accounts, two-step verification, Commons, Kobans, Boardly plans, and exam prep tools."
         canonicalPath="/terms"
       />
       <div className="text-center max-w-3xl mx-auto mb-12">
@@ -52,7 +52,7 @@ export const TermsPage: React.FC = () => {
         </h1>
         <p className="text-[var(--muted)] text-base sm:text-lg leading-relaxed">
           Plain-language rules for using Boardly&apos;s practice tests, Grand Line national mocks,
-          Boardly Commons, Study Crews, Kobans rewards, and Boardly Pro.
+          Boardly Commons, Kobans rewards, and Boardly plans.
         </p>
       </div>
 
@@ -319,9 +319,10 @@ export const TermsPage: React.FC = () => {
             <ul className="list-disc pl-5 space-y-2.5">
               <li>
                 <strong>Practice Tests &amp; University MCQ Banks:</strong> Boardly provides timed
-                practice tests, subject drills, and Grand Line competitive mocks. Free accounts have
-                daily practice limits (such as 2 practice tests, 3 Arena mocks, and 5 Boardy AI
-                derivations per day), while Boardly Pro unlocks unlimited daily access.
+                practice tests, subject drills, and Grand Line competitive mocks. Every plan has
+                clear numeric allowances: Free (10 tests/day, 30 AI credits/month), Pro (30
+                tests/day, 300 AI credits/month), Plus (60 tests/day, 800 AI credits/month), and
+                Max (120 tests/day, 2,000 AI credits/month).
               </li>
               <li>
                 <strong>Daily Streaks &amp; Zenryu Dragon Egg Companion:</strong> Daily study
@@ -339,7 +340,7 @@ export const TermsPage: React.FC = () => {
 
           <section id="commons-community" className="scroll-mt-28 space-y-4">
             <h2 className="font-dot text-2xl text-[var(--text)]">
-              6. Boardly Commons, Study Crews &amp; Direct Chat
+              6. Boardly Commons, Examiners &amp; Direct Chat
             </h2>
             <ul className="list-disc pl-5 space-y-2.5">
               <li>
@@ -357,10 +358,8 @@ export const TermsPage: React.FC = () => {
                 allow you to delete your own comment.
               </li>
               <li>
-                <strong>Nakama Captains &amp; Study Crews:</strong> Students can apply to become
-                Nakama Captains or join campus Study Crews (up to 30 members per standard squad).
-                Captains and administrators can manage crew membership, review join requests, and
-                publish crew practice tests.
+                <strong>Boardly Examiners:</strong> Students and educators can apply to become
+                verified Boardly Examiners to create and publish public Grand Line practice tests.
               </li>
               <li>
                 <strong>Direct Messages &amp; Chat Requests:</strong> Direct messaging requires

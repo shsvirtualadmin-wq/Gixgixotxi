@@ -5,7 +5,12 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  FileDown,
+  FileText,
+  Lock,
+  MessageSquare,
   Palette,
+  PenSquare,
   RefreshCw,
   Sparkles,
   X,
@@ -18,6 +23,21 @@ import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useWallet } from '@/hooks/useWallet';
 import { useAiCredits } from '@/hooks/useAiCredits';
+import { useDailyPostQuota } from '@/hooks/useDailyPostQuota';
+import {
+  DAILY_TEST_LIMITS,
+  HOURLY_PDF_LIMITS,
+} from '@/constants/limits';
+import {
+  fetchDailyUsageFromServer,
+  getLocalDailyTestsUsed,
+  syncLocalDailyTestsUsed,
+} from '@/services/testLimits';
+import { getDailyChatQuotaStatus } from '@/utils/chatDailyLimit';
+import {
+  fetchFormulaPdfQuota,
+  getLocalPdfDownloadTimestamps,
+} from '@/services/formulaVaultService';
 import {
   buildPlanComparisonRows,
   buildPlansCatalog,
@@ -112,6 +132,15 @@ export function PlansBillingPage() {
   const { t, formatPKR, formatNumber } = useLanguage();
   const { kobanBalance, balanceLoaded, refreshWallet } = useWallet();
   const aiCredits = useAiCredits();
+  const { quota: postQuota } = useDailyPostQuota(!isGuest && Boolean(user?.uid));
+
+  const [testsUsedToday, setTestsUsedToday] = useState<number>(() =>
+    getLocalDailyTestsUsed(user?.uid)
+  );
+  const [pdfsUsedThisHour, setPdfsUsedThisHour] = useState<number>(() =>
+    getLocalPdfDownloadTimestamps(user?.uid).length
+  );
+  const [pdfNextInMin, setPdfNextInMin] = useState<number>(0);
 
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
@@ -226,6 +255,33 @@ export function PlansBillingPage() {
         ? 'pro'
         : 'free';
 
+  useEffect(() => {
+    if (!user?.uid || isGuest) return;
+    let active = true;
+    setTestsUsedToday(getLocalDailyTestsUsed(user.uid));
+    setPdfsUsedThisHour(getLocalPdfDownloadTimestamps(user.uid).length);
+
+    void fetchDailyUsageFromServer(user.uid)
+      .then((usage) => {
+        if (!active || !usage) return;
+        const merged = syncLocalDailyTestsUsed(user.uid, usage.testsStarted, usage.dateKey);
+        setTestsUsedToday(merged);
+      })
+      .catch(() => {});
+
+    void fetchFormulaPdfQuota(currentPersonalTier)
+      .then((pdfQ) => {
+        if (!active || !pdfQ) return;
+        setPdfsUsedThisHour(pdfQ.used);
+        setPdfNextInMin(pdfQ.nextInMin || 0);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, isGuest, currentPersonalTier]);
+
   const handleBack = () => {
     navigateToParentRoute(navigate, location.pathname);
   };
@@ -258,10 +314,6 @@ export function PlansBillingPage() {
     ''
   );
 
-  const aiPlanLabel = aiCredits.unlimited
-    ? t('plans.superadmin')
-    : formatPlanLabel(aiCredits.plan, { freeLabel: t('plans.free') });
-
   const currentMonthlyCredits =
     currentPersonalTier === 'max'
       ? plansConfig.max.aiCreditsPerMonth
@@ -270,6 +322,27 @@ export function PlansBillingPage() {
         : currentPersonalTier === 'pro'
           ? plansConfig.pro.aiCreditsPerMonth
           : plansConfig.free.aiCreditsPerMonth;
+
+  const aiCreditsLimit = aiCredits.unlimited ? currentMonthlyCredits : aiCredits.limit;
+  const aiCreditsRemaining = aiCredits.unlimited
+    ? currentMonthlyCredits
+    : Math.max(0, Math.min(aiCreditsLimit, aiCredits.remaining));
+
+  const dailyTestsLimit = DAILY_TEST_LIMITS[currentPersonalTier];
+  const dailyTestsLeft = Math.max(0, dailyTestsLimit - testsUsedToday);
+
+  const dailyPostsLimit = postQuota.limit ?? BOARDLY_PLANS[currentPersonalTier].limits.commonsPostsPerDay;
+  const dailyPostsLeft = Math.max(0, postQuota.remaining ?? dailyPostsLimit - postQuota.usedToday);
+
+  const chatQuotaStatus = getDailyChatQuotaStatus({
+    uid: user?.uid,
+    plan: currentPersonalTier,
+  });
+  const dailyChatLimit = chatQuotaStatus.limit;
+  const dailyChatLeft = chatQuotaStatus.remaining;
+
+  const hourlyPdfLimit = HOURLY_PDF_LIMITS[currentPersonalTier];
+  const hourlyPdfLeft = hourlyPdfLimit > 0 ? Math.max(0, hourlyPdfLimit - pdfsUsedThisHour) : 0;
 
   const paidTiers: PaidPlanTier[] = ['pro', 'plus', 'max'];
 
@@ -424,7 +497,7 @@ export function PlansBillingPage() {
                   <CheckCircle2 className="h-4 w-4 text-[#8b85ff] shrink-0" />
                   <span>
                     {planStatus.isSuperAdmin
-                      ? t('plans.activeUnlimited')
+                      ? `${BOARDLY_PLANS.max.name} (Admin)`
                       : t('plans.activeUntilOnly', {
                           date: planStatus.expiryFormatted || t('plans.active'),
                         })}
@@ -470,95 +543,169 @@ export function PlansBillingPage() {
         </section>
       )}
 
-      {/* 1B. AI MENTOR CREDITS */}
-      <section className="mb-6" data-testid="plans-ai-credits-card">
+      {/* 1B. YOUR USAGE CARD (AI credits, tests, posts, messages, PDFs left) */}
+      <section className="mb-6" data-testid="plans-usage-card">
         <h2
           className="mb-2 ps-4 text-[14px] font-medium leading-snug"
           style={{ color: 'var(--text-muted)' }}
         >
-          AI Mentor Credits
+          Your Usage
         </h2>
         <div
-          className="rounded-[28px] p-5"
+          className="rounded-[28px] p-5 space-y-4"
           style={{
             backgroundColor: 'var(--card)',
             border: '1px solid var(--border)',
             boxShadow: 'var(--settings-card-shadow)',
           }}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Sparkles
-                  className="h-4 w-4 shrink-0"
-                  style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }}
-                />
-                <span className="text-[16px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
-                  {aiCredits.unlimited
-                    ? t('plans.unlimitedCredits')
-                    : t('plans.creditsLeftOf', {
-                        remaining: formatNumber(aiCredits.remaining),
-                        limit: formatNumber(aiCredits.limit),
-                      })}
-                </span>
-                <span
-                  className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              {currentPersonalTier !== 'free' && (
+                <PlanSeal tier={currentPersonalTier} size={18} />
+              )}
+              <span className="text-[15px] font-semibold" style={{ color: 'var(--text)' }}>
+                {BOARDLY_PLANS[currentPersonalTier].name} quotas
+              </span>
+            </div>
+            <span
+              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style={{
+                backgroundColor: TIER_VISUAL[currentPersonalTier].chipBg,
+                border: `1px solid ${TIER_VISUAL[currentPersonalTier].chipBorder}`,
+                color: TIER_VISUAL[currentPersonalTier].accentText,
+              }}
+            >
+              {BOARDLY_PLANS[currentPersonalTier].limits.historyDays} days history
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              {
+                key: 'credits',
+                label: 'AI Mentor credits',
+                cadence: `This month · Resets ${aiCredits.resetCountdown}`,
+                left: aiCreditsRemaining,
+                limit: aiCreditsLimit,
+                icon: <Sparkles className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
+                locked: false,
+              },
+              {
+                key: 'tests',
+                label: 'Practice tests',
+                cadence: 'Today · Resets 12:00 AM PKT',
+                left: dailyTestsLeft,
+                limit: dailyTestsLimit,
+                icon: <FileText className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
+                locked: false,
+              },
+              {
+                key: 'posts',
+                label: 'Commons posts',
+                cadence: `Today · Resets ${postQuota.resetTimeLabel}`,
+                left: dailyPostsLeft,
+                limit: dailyPostsLimit,
+                icon: <PenSquare className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
+                locked: false,
+              },
+              {
+                key: 'messages',
+                label: 'Chat messages',
+                cadence: 'Today · Resets 12:00 AM PKT',
+                left: dailyChatLeft,
+                limit: dailyChatLimit,
+                icon: <MessageSquare className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
+                locked: false,
+              },
+              {
+                key: 'pdfs',
+                label: 'PDF downloads',
+                cadence:
+                  hourlyPdfLimit === 0
+                    ? 'Locked on Free · Upgrade to Pro, Plus, or Max'
+                    : hourlyPdfLeft === 0 && pdfNextInMin > 0
+                      ? `This hour · Next in ${pdfNextInMin} min`
+                      : 'This hour · Rolling 60-min window',
+                left: hourlyPdfLeft,
+                limit: hourlyPdfLimit,
+                icon:
+                  hourlyPdfLimit === 0 ? (
+                    <Lock className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                  ) : (
+                    <FileDown className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />
+                  ),
+                locked: hourlyPdfLimit === 0,
+              },
+            ].map((item) => {
+              const pct =
+                item.limit > 0
+                  ? Math.max(0, Math.min(100, Math.round((item.left / item.limit) * 100)))
+                  : 0;
+              return (
+                <div
+                  key={item.key}
+                  className={`rounded-2xl p-3.5 ${item.key === 'pdfs' ? 'sm:col-span-2' : ''}`}
                   style={{
                     backgroundColor: 'var(--bg)',
                     border: '1px solid var(--border)',
-                    color: 'var(--text-muted)',
                   }}
                 >
-                  {aiPlanLabel}
-                </span>
-              </div>
-              <p className="mt-1 text-[13px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                {aiCredits.unlimited
-                  ? t('plans.aiSuperadminUnlocked')
-                  : `${formatNumber(currentMonthlyCredits)} AI credits/month · Resets ${aiCredits.resetCountdown}`}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/dashboard/ai')}
-              className="shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-semibold cursor-pointer"
-              style={{
-                backgroundColor: 'var(--bg)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
-            >
-              {t('plans.openAi')}
-            </button>
-          </div>
-          <div
-            className="mt-3.5 h-2 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: 'var(--bg)' }}
-          >
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{
-                width: `${
-                  aiCredits.unlimited
-                    ? 100
-                    : Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          Math.round((aiCredits.remaining / Math.max(1, aiCredits.limit)) * 100)
-                        )
-                      )
-                }%`,
-                background:
-                  currentPersonalTier === 'max'
-                    ? 'linear-gradient(90deg, #5ee7ff, #4f46e5, #a855f7)'
-                    : currentPersonalTier === 'plus'
-                      ? 'linear-gradient(90deg, #ff6bb0, #b81fd6)'
-                      : currentPersonalTier === 'pro'
-                        ? 'linear-gradient(90deg, #34e8b0, #0a8f8a)'
-                        : 'var(--accent)',
-              }}
-            />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold" style={{ color: 'var(--text)' }}>
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </span>
+                    {item.locked ? (
+                      <button
+                        type="button"
+                        onClick={() => openCheckout(activePlanIdForTier('pro'))}
+                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white cursor-pointer"
+                        style={TIER_VISUAL.pro.btnStyle}
+                      >
+                        <Lock className="h-3 w-3" />
+                        <span>Upgrade</span>
+                      </button>
+                    ) : (
+                      <span
+                        className="text-[13.5px] font-bold tabular-nums ltr-nums"
+                        style={{
+                          color: item.left === 0 ? 'var(--danger)' : 'var(--text)',
+                        }}
+                      >
+                        {formatNumber(item.left)} / {formatNumber(item.limit)} left
+                      </span>
+                    )}
+                  </div>
+                  <div
+                    className="mt-2 h-1.5 w-full overflow-hidden rounded-full"
+                    style={{ backgroundColor: 'var(--card)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${pct}%`,
+                        background:
+                          item.locked
+                            ? 'var(--border)'
+                            : item.left === 0
+                              ? 'var(--danger)'
+                              : currentPersonalTier === 'max'
+                                ? 'linear-gradient(90deg, #5ee7ff, #4f46e5, #a855f7)'
+                                : currentPersonalTier === 'plus'
+                                  ? 'linear-gradient(90deg, #ff6bb0, #b81fd6)'
+                                  : currentPersonalTier === 'pro'
+                                    ? 'linear-gradient(90deg, #34e8b0, #0a8f8a)'
+                                    : 'var(--accent)',
+                      }}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    {item.cadence}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -661,10 +808,24 @@ export function PlansBillingPage() {
               className="relative flex flex-col rounded-[22px] px-5 pt-7 pb-6 text-center"
               style={{
                 backgroundColor: 'var(--card)',
-                border: '1.5px solid var(--border)',
+                border:
+                  currentPersonalTier === 'free'
+                    ? '2px solid var(--text)'
+                    : '1.5px solid var(--border)',
                 boxShadow: 'var(--settings-card-shadow)',
               }}
             >
+              {currentPersonalTier === 'free' && (
+                <span
+                  className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold shadow-sm"
+                  style={{
+                    backgroundColor: 'var(--text)',
+                    color: 'var(--card)',
+                  }}
+                >
+                  Current plan
+                </span>
+              )}
               <h3 className="text-[26px] font-bold leading-tight" style={{ color: 'var(--text)' }}>
                 {basePlans.free.name}
               </h3>
@@ -700,7 +861,7 @@ export function PlansBillingPage() {
                   opacity: currentPlan === 'free' ? 0.9 : 0.65,
                 }}
               >
-                {currentPlan === 'free' ? t('plans.currentPlan') : basePlans.free.ctaLabel}
+                {currentPersonalTier === 'free' ? 'Current plan' : basePlans.free.ctaLabel}
               </button>
 
               <ul className="space-y-2 text-start">
@@ -752,10 +913,18 @@ export function PlansBillingPage() {
               });
 
               const isCurrentTier = currentPersonalTier === tier && !planStatus.isSuperAdmin;
+              const isCurrentOrSuperAdminMax =
+                isCurrentTier || (planStatus.isSuperAdmin && tier === 'max');
               const isIncludedInHigher =
                 (currentPersonalTier === 'max' && tier !== 'max') ||
                 (currentPersonalTier === 'plus' && tier === 'pro') ||
-                planStatus.isSuperAdmin;
+                (planStatus.isSuperAdmin && tier !== 'max');
+
+              const topPillText = isCurrentOrSuperAdminMax
+                ? spec.tag
+                  ? `Current plan · ${spec.tag}`
+                  : 'Current plan'
+                : spec.tag || null;
 
               return (
                 <div
@@ -765,16 +934,21 @@ export function PlansBillingPage() {
                   className="relative flex flex-col rounded-[22px] px-5 pt-7 pb-6 text-center"
                   style={{
                     backgroundColor: 'var(--card)',
-                    border: `1.5px solid ${visual.borderColor}`,
+                    border: `${isCurrentOrSuperAdminMax ? '2px' : '1.5px'} solid ${visual.borderColor}`,
                     boxShadow: 'var(--settings-card-shadow)',
                   }}
                 >
-                  {spec.tag && (
+                  {topPillText && (
                     <span
                       className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white shadow-sm"
-                      style={{ backgroundColor: '#ff6bb0' }}
+                      style={{
+                        background:
+                          isCurrentOrSuperAdminMax && visual.btnStyle?.background
+                            ? String(visual.btnStyle.background)
+                            : '#ff6bb0',
+                      }}
                     >
-                      {spec.tag}
+                      {topPillText}
                     </span>
                   )}
 

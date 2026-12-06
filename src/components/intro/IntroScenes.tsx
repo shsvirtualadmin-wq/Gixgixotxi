@@ -34,7 +34,7 @@ export const INTRO_SCENES: IntroSceneSpec[] = [
   { id: 'vault', title: 'Formula Vault', startMs: 20900, durationMs: 4200 },
   { id: 'mentor', title: 'AI Mentor', startMs: 25100, durationMs: 4300 },
   { id: 'weak', title: 'Find your weak chapters', startMs: 29400, durationMs: 4200 },
-  { id: 'crew', title: 'Study Crew', startMs: 33600, durationMs: 4300 },
+  { id: 'crew', title: 'Live Leaderboards', startMs: 33600, durationMs: 4300 },
   { id: 'commons', title: 'Commons and Study Material', startMs: 37900, durationMs: 4000 },
   { id: 'grandline', title: 'Grand Line and Nakama Captain', startMs: 41900, durationMs: 4200 },
   { id: 'kobans', title: 'Kobans', startMs: 46100, durationMs: 4000 },
@@ -345,7 +345,7 @@ const SceneProblem: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               AI Mentor
             </div>
             <div className="rounded-xl bg-white/[0.04] border border-white/8 px-2.5 py-2">
-              Study Crew
+              Live Leaderboards
             </div>
           </div>
         </div>
@@ -993,7 +993,7 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           className="space-y-3"
         >
           <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
-            Study Crew
+            Live Leaderboards
           </div>
           <h2
             style={DOT_FONT}
@@ -1001,10 +1001,10 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               isVertical ? 'text-[24px]' : 'text-[26px] sm:text-[30px]'
             }`}
           >
-            Up to 30 classmates, live ranks
+            Climb the weekly study ranks
           </h2>
           <p className="text-[13px] text-white/65 leading-relaxed">
-            Stay consistent together with a live crew leaderboard.
+            Stay consistent every day with real-time national and board rankings.
           </p>
         </div>
       }
@@ -1013,10 +1013,10 @@ const SceneStudyCrew: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           <div className="flex items-center justify-between text-[11px] text-white/55 pb-2 border-b border-white/10">
             <span className="inline-flex items-center gap-1.5 font-semibold text-white">
               <Users className="w-3.5 h-3.5 text-[#D71921]" aria-hidden="true" />
-              Class 12 Pre-Eng Crew
+              Class 12 Pre-Eng Board Ranks
             </span>
             <span style={MONO_FONT} className="tabular-nums text-white/55">
-              24 / 30 members
+              Weekly Sprint
             </span>
           </div>
 
@@ -1376,7 +1376,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             <span className="text-[11px] text-white/55">Ad-free</span>
           </div>
           <p className="text-[12px] text-white/70 leading-relaxed">
-            Unlimited tests, weak-chapter analytics, 50 AI Mentor credits daily.
+            30 tests/day, 300 AI Mentor credits/month, and 2 PDF downloads/hour.
           </p>
         </div>
 

@@ -14,7 +14,7 @@ import {
 import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText } from './CommonsMathText';
 import { CommonsPostCardV2 } from './CommonsPostCardV2';
-import { UserTierBadge } from '@/components/ui/PlusBadge';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import {
   buildBoardlyAiChatUrl,
@@ -953,11 +953,11 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
                       <span className="cm-sr-t">
                         <b className="inline-flex items-center gap-1.5 flex-wrap">
                           <CommonsMathText text={person.name} highlightTerms={highlightTokens} />
-                          <UserTierBadge
+                          <UserBadges
+                            user={person as any}
                             plusBadgeId={person.plusBadge}
                             proBadgeDesign={person.proBadge}
-                            size="sm"
-                            listMode
+                            size={14}
                           />
                         </b>
                         {person.subtitle && (

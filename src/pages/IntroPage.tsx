@@ -84,7 +84,7 @@ export const IntroPage: React.FC = () => {
     <div className="min-h-[100dvh] w-full bg-[#060608] text-white flex flex-col items-center justify-center px-4 py-6 sm:px-6 sm:py-10">
       <PageMeta
         title="Boardly in 60 Seconds — Intro Video"
-        description="Watch how Boardly brings FBISE, MDCAT, and TCAT/UET Taxila MCQ practice, Formula Vault, AI Mentor, Study Crew, Commons, and Grand Line together."
+        description="Watch how Boardly brings FBISE, MDCAT, and TCAT/UET Taxila MCQ practice, Formula Vault, AI Mentor, Commons, and Grand Line together."
         canonicalPath="/intro"
       />
 

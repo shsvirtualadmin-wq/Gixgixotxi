@@ -1761,31 +1761,6 @@ export function AdminOverviewPage() {
             </Link>
           </GlassCard>
 
-          {/* Store Pricing Control */}
-          <GlassCard variant="glass" padding="md" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-[#E8353B]/12 border border-[#E8353B]/30 flex items-center justify-center text-[#E8353B] shrink-0">
-                <KobanIcon size={20} decorative />
-              </div>
-              <div>
-                <h2 className="font-heading font-semibold text-[15px] text-[var(--text)] flex items-center gap-2 flex-wrap">
-                  <DotHeading as="div" size="section">Store Pricing &amp; Cosmetics Manager</DotHeading>
-                  <Pill tone="accent">Super Admin</Pill>
-                </h2>
-                <p className="text-[12px] text-[var(--muted)] mt-0.5">
-                  Bulk update Koban prices with batched writes, preview before applying, toggle active items, and audit price history.
-                </p>
-              </div>
-            </div>
-            <Link
-              to="/admin/pricing"
-              className="px-4 py-2.5 rounded-xl bg-[#E8353B] hover:bg-[#D4292F] text-white font-heading font-bold text-xs flex items-center gap-2 shadow-sm transition-all shrink-0 cursor-pointer whitespace-nowrap"
-            >
-              <span>Open Store Pricing</span>
-              <ArrowRight size={14} />
-            </Link>
-          </GlassCard>
-
           {/* Boardly Rewards Mode Switch */}
           <GlassCard
             variant="glass"

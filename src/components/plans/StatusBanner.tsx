@@ -12,7 +12,7 @@ import { formatPlanLabel } from '@/lib/planTier';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 
 export interface StatusBannerProps {
-  planId: 'free' | 'pro' | 'plus' | 'max' | 'crew';
+  planId: 'free' | 'pro' | 'plus' | 'max';
   planExpiresAtRaw?: unknown;
   planStatus?: UnifiedPlanStatusResult;
   pendingProRequest?: PaymentRequest | null;
@@ -96,7 +96,7 @@ export function StatusBanner({
 
   const statusPillText =
     planStatus?.state === 'active' && planStatus.expiryFormatted
-      ? planStatus.expiryFormatted.startsWith('Active') || planStatus.expiryFormatted === 'Unlimited'
+      ? planStatus.expiryFormatted.startsWith('Active')
         ? planStatus.timeLeftLabel || planStatus.expiryFormatted
         : planStatus.timeLeftLabel
           ? t('plans.activeUntilWithTime', {

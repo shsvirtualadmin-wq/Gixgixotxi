@@ -19,6 +19,7 @@ interface ChatInfoViewProps {
   partnerName: string;
   partnerUsername?: string | null;
   partnerPhotoUrl?: string | null;
+  partnerBadge?: React.ReactNode;
   settings: ChatUserSettings;
   sharedImages: LocalMediaItem[];
   sharedFiles: LocalMediaItem[];
@@ -37,6 +38,7 @@ export const ChatInfoView: React.FC<ChatInfoViewProps> = ({
   partnerName,
   partnerUsername,
   partnerPhotoUrl,
+  partnerBadge,
   settings,
   sharedImages,
   sharedFiles,
@@ -126,7 +128,10 @@ export const ChatInfoView: React.FC<ChatInfoViewProps> = ({
                 getNameInitial(displayName)
               )}
             </span>
-            <b>{displayName}</b>
+            <b className="inline-flex items-center justify-center gap-1.5 flex-wrap">
+              <span>{displayName}</span>
+              {partnerBadge}
+            </b>
             {partnerUsername ? <small>@{partnerUsername.replace(/^@/, '')}</small> : null}
             {settings.statusEmoji ? <div className="msg-ist">{settings.statusEmoji}</div> : null}
           </div>

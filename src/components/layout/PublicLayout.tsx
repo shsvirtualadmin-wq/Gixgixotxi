@@ -72,8 +72,6 @@ export function PublicLayout() {
   // Signed-out session (or cold unauthenticated session still resolving) -> PublicLayout
   // While session is loading, omit the red marketing Footer so it never flashes for signed-in users,
   // while still rendering the actual route content / skeleton so the screen is NEVER black.
-  const isStoreMainPage =
-    pathname === '/store' || pathname === '/store/get-kobans';
   const isCommonsFeed =
     pathname === '/commons' ||
     pathname.startsWith('/commons/') ||
@@ -83,7 +81,7 @@ export function PublicLayout() {
   return (
     <div
       className={`relative min-h-[100dvh] flex flex-col${
-        isStoreMainPage || isCommonsFeed ? ' antialiased overflow-x-clip' : ''
+        isCommonsFeed ? ' antialiased overflow-x-clip' : ''
       }`}
       style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}
     >
@@ -93,12 +91,12 @@ export function PublicLayout() {
         variant="strip"
         slotKey="public_top_strip"
       />
-      {isStoreMainPage || isCommonsFeed ? (
+      {isCommonsFeed ? (
         <main
           className="flex-1 w-full flex flex-col"
           style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)' }}
         >
-          {isCommonsFeed && <AppHeader />}
+          <AppHeader />
           <BoardlySuspenseBoundary variant="page">
             <Outlet />
           </BoardlySuspenseBoundary>

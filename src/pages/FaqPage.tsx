@@ -27,7 +27,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can I study effectively on my smartphone?',
-    a: 'Yes. Every test runner, KaTeX formula derivation, Commons feed, and Study Crew dashboard is engineered for smooth mobile and desktop performance.',
+    a: 'Yes. Every test runner, KaTeX formula derivation, Commons feed, and Formula Vault page is engineered for smooth mobile and desktop performance.',
   },
   {
     q: 'What are Grand Line public tests and Nakama Captains?',

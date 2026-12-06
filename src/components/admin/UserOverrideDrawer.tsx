@@ -1067,17 +1067,6 @@ export function UserOverrideDrawer({
                   <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => {
-                        onClose();
-                        navigate('/admin/crews');
-                      }}
-                      className="flex-1 py-1.5 px-2 rounded-lg bg-[var(--card)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] text-[11px] text-[var(--text)] font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <ExternalLink size={12} />
-                      <span>View Crew</span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={async () => {
                         setRemovingFromCrew(true);
                         try {
@@ -1106,19 +1095,8 @@ export function UserOverrideDrawer({
                   </div>
                 </div>
               ) : (
-                <div className="text-[11px] text-[var(--text-muted)] flex items-center justify-between">
-                  <span>Not enrolled in any study crew.</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      navigate('/admin/crews');
-                    }}
-                    className="text-[var(--accent)] hover:underline flex items-center gap-1 text-[11px] cursor-pointer"
-                  >
-                    <span>Browse Crews</span>
-                    <ExternalLink size={10} />
-                  </button>
+                <div className="text-[11px] text-[var(--text-muted)]">
+                  <span>No legacy squad record.</span>
                 </div>
               )}
             </div>

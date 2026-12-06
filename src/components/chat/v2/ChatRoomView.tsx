@@ -9,6 +9,7 @@ import { useWallet } from '@/hooks/useWallet';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { useChatUserProfiles } from '@/hooks/useChatUserProfiles';
 import { DailyChatLimitError, getDailyChatQuotaStatus } from '@/utils/chatDailyLimit';
+import { BOARDLY_PLANS } from '@/lib/planTier';
 import {
   CHAT_MESSAGES_PAGE_SIZE,
   checkChatPermission,
@@ -34,7 +35,7 @@ import { saveUserStickerRecord, type ChatMessageMedia } from '@/services/userSti
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
 import { UserBadges } from '@/components/ui/UserBadges';
-import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
+import { GifStudioSheet } from './GifStudioSheet';
 import { ChatIcon } from './ChatIcons';
 import { ChatInfoView } from './ChatInfoView';
 import {
@@ -1284,6 +1285,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     </>
   );
 
+  const liveChatQuota = !effectivePlan.isSuperAdmin
+    ? getDailyChatQuotaStatus({
+        uid: currentUid,
+        plan: effectivePlan.plan,
+      })
+    : null;
+
   const composerGateSlot = settings.blocked ? (
     <div className="msg-blk-bar">
       <span>You blocked {displayName}.</span>
@@ -1296,6 +1304,18 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       >
         Unblock
       </button>
+    </div>
+  ) : liveChatQuota?.limitReached ? (
+    <div className="msg-blk-bar" role="alert">
+      <span>
+        Daily chat limit reached ({liveChatQuota.usedToday}/{liveChatQuota.limit} messages/day on{' '}
+        {BOARDLY_PLANS[liveChatQuota.plan].name}). Resets at 12:00 AM PKT.
+      </span>
+      {liveChatQuota.plan !== 'max' && (
+        <button type="button" onClick={handleRequireUpgrade}>
+          Upgrade
+        </button>
+      )}
     </div>
   ) : !canChat && !permLoading ? (
     <div className="msg-gate-card">
@@ -1394,6 +1414,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         partnerName={partnerName}
         partnerUsername={partnerUsername}
         partnerPhotoUrl={partnerPhotoUrl}
+        partnerBadge={
+          <UserBadges
+            user={resolvedPartner as any}
+            plusBadgeId={resolvedPartner?.plusBadge ?? null}
+            proBadgeDesign={resolvedPartner?.proBadge ?? null}
+            size={15}
+          />
+        }
         settings={settings}
         sharedImages={sharedImages}
         sharedFiles={sharedFiles}

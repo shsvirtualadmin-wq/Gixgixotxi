@@ -976,7 +976,7 @@ export function OverviewPage() {
           <button
             type="button"
             className="db-ch"
-            onClick={() => navigate('/dashboard/store')}
+            onClick={() => navigate('/dashboard/plan')}
             aria-label="Koban balance"
           >
             <span className="db-kb db-d" aria-hidden="true">

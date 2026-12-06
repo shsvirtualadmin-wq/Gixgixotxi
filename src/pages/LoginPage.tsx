@@ -253,7 +253,7 @@ export function LoginPage() {
             ? 'Add Account — Boardly'
             : 'Sign In to Boardly — Entrance Exam & Board Test Preparation'
         }
-        description="Sign in to your Boardly account to practice timed MCQs, download study material, join Study Crews, and participate in Boardly Commons."
+        description="Sign in to your Boardly account to practice timed MCQs, browse Formula Vault, download study material, and participate in Boardly Commons."
         canonicalPath="/login"
       />
       {showRedirectLoader ? (

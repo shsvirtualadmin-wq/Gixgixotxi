@@ -42,7 +42,7 @@ const PRIVACY_APPROACH_CARDS = [
   {
     icon: Sparkles,
     title: 'Built for Pakistani students',
-    body: 'We collect only the study progress, test attempts, and account details needed to run your mock tests, rewards, and Study Crews — never sold to third-party brokers.',
+    body: 'We collect only the study progress, test attempts, and account details needed to run your mock tests, Commons posts, and rewards — never sold to third-party brokers.',
   },
 ];
 

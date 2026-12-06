@@ -91,6 +91,16 @@ export function PricingPage() {
     return <GuestProBlockedView variant="page" />;
   }
 
+  const activeTier = user
+    ? planStatus.isPersonalMax || planStatus.isSuperAdmin
+      ? 'max'
+      : planStatus.isPersonalPlus
+        ? 'plus'
+        : planStatus.isPersonalPro
+          ? 'pro'
+          : 'free'
+    : null;
+
   const isPurchaseLocked = Boolean(
     user && (planStatus.state === 'pending' || planStatus.isPersonalMax)
   );
@@ -128,12 +138,23 @@ export function PricingPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 max-w-7xl mx-auto items-stretch">
             {/* Free Tier Card */}
             <div
-              className="rounded-[22px] p-6 flex flex-col text-center"
+              className="relative rounded-[22px] p-6 flex flex-col text-center"
               style={{
                 backgroundColor: 'var(--card)',
-                border: '1.5px solid var(--border)',
+                border:
+                  activeTier === 'free'
+                    ? '2px solid var(--text)'
+                    : '1.5px solid var(--border)',
               }}
             >
+              {activeTier === 'free' && (
+                <span
+                  className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold shadow-sm"
+                  style={{ backgroundColor: 'var(--text)', color: 'var(--card)' }}
+                >
+                  Current plan
+                </span>
+              )}
               <div className="flex-1 flex flex-col">
                 <div className="h-[96px] flex items-center justify-center mb-1.5">
                   <span
@@ -161,11 +182,15 @@ export function PricingPage() {
                 <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)]">&nbsp;</div>
 
                 <Link
-                  to={user ? '/dashboard' : '/signup'}
+                  to={user ? '/dashboard/plan' : '/signup'}
                   className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
                   style={{ border: '1.5px solid var(--border)' }}
                 >
-                  {user ? 'Current Free Plan' : basePlans.free.ctaLabel}
+                  {activeTier === 'free'
+                    ? 'Current plan'
+                    : user
+                      ? 'Included in your plan'
+                      : basePlans.free.ctaLabel}
                 </Link>
 
                 <ul className="space-y-1.5 text-left">
@@ -205,6 +230,12 @@ export function PricingPage() {
               const monthly = catalog[`${tier}_monthly` as const];
               const annual = catalog[`${tier}_annual` as const];
               const hashTarget = `/dashboard/plan#boardly-${tier}-card`;
+              const isCurrent = activeTier === tier;
+              const pillText = isCurrent
+                ? spec.tag
+                  ? `Current plan · ${spec.tag}`
+                  : 'Current plan'
+                : spec.tag || null;
 
               return (
                 <div
@@ -212,15 +243,15 @@ export function PricingPage() {
                   className="relative rounded-[22px] p-6 flex flex-col text-center"
                   style={{
                     backgroundColor: 'var(--card)',
-                    border: `1.5px solid ${borderColor}`,
+                    border: `${isCurrent ? '2px' : '1.5px'} solid ${borderColor}`,
                   }}
                 >
-                  {spec.tag && (
+                  {pillText && (
                     <span
                       className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-3.5 py-1 text-[12px] font-bold text-white"
-                      style={{ backgroundColor: '#ff6bb0' }}
+                      style={{ background: isCurrent ? buttonGradient : '#ff6bb0' }}
                     >
-                      {spec.tag}
+                      {pillText}
                     </span>
                   )}
 
@@ -253,7 +284,7 @@ export function PricingPage() {
                         className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95"
                         style={{ background: buttonGradient }}
                       >
-                        {spec.ctaLabel}
+                        {isCurrent ? 'Current plan · Manage' : spec.ctaLabel}
                       </Link>
                     ) : (
                       <button

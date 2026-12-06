@@ -396,8 +396,8 @@ export const routes = {
 
   rewards: () => '/rewards',
 
-  store: (subpath?: 'get-kobans'): string => {
-    return subpath ? `/store/${subpath}` : '/store';
+  store: (): string => {
+    return '/dashboard/plan';
   },
 };
 
@@ -635,16 +635,16 @@ export function resolveNotificationDestination(notif: NotificationRouteParams): 
     return '/dashboard/rewards';
   }
 
-  // 6. Crew / Nakama Captain notifications
+  // 6. Examiner notifications
   if (type === 'crew' || type === 'captain') {
     if (notif.link && notif.link !== '/dashboard/commons') {
       const mapped = mapLegacyNotificationPath(notif.link);
       if (mapped) return mapped;
     }
-    if (combinedText.includes('captain')) {
-      return '/dashboard/captain';
+    if (combinedText.includes('captain') || combinedText.includes('examiner')) {
+      return '/dashboard/examiner';
     }
-    return '/dashboard/crew';
+    return '/dashboard';
   }
 
   // 7. System or legacy fallback
@@ -653,11 +653,8 @@ export function resolveNotificationDestination(notif: NotificationRouteParams): 
     if (mapped) return mapped;
   }
 
-  if (combinedText.includes('captain') && !combinedText.includes('allotment')) {
-    return '/dashboard/captain';
-  }
-  if (combinedText.includes('crew')) {
-    return '/dashboard/crew';
+  if ((combinedText.includes('captain') || combinedText.includes('examiner')) && !combinedText.includes('allotment')) {
+    return '/dashboard/examiner';
   }
   if (combinedText.includes('koban') || combinedText.includes('allotment') || combinedText.includes('reward')) {
     return '/dashboard/rewards';

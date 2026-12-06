@@ -130,7 +130,7 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
                 onClick={() => onUpgrade(targetTier)}
                 className="min-h-[40px] rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
-                View Plans
+                Upgrade
               </button>
             </div>
           </div>

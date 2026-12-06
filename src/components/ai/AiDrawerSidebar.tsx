@@ -78,8 +78,8 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
     : Math.max(0, Math.min(100, (creditsLeft / Math.max(1, dailyLimit)) * 100));
 
   const planLabel =
-    isUnlimited
-      ? 'Unlimited'
+    plan === 'max' || isUnlimited
+      ? 'Max plan'
       : plan === 'plus'
         ? 'Plus plan'
         : plan === 'pro'
@@ -206,16 +206,16 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
 
         <div className="bai-cc-box">
           <div className="bai-cct">
-            <small>TODAY’S CREDITS</small>
-            {plan !== 'plus' && !isUnlimited && (
+            <small>MONTHLY CREDITS</small>
+            {plan !== 'max' && !isUnlimited && (
               <button type="button" onClick={onUpgrade}>
                 Upgrade
               </button>
             )}
           </div>
           <div className="bai-ccn">
-            <b className="bai-d">{isUnlimited ? '∞' : creditsLeft}</b>
-            <span>{isUnlimited ? 'unlimited' : `of ${dailyLimit} left`}</span>
+            <b className="bai-d">{isUnlimited ? dailyLimit : creditsLeft}</b>
+            <span>{`of ${dailyLimit} left`}</span>
           </div>
           <i className="bai-cc-bar" style={{ '--w': `${pct}%` } as React.CSSProperties} />
         </div>

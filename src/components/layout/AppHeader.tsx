@@ -175,9 +175,6 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
     if (path.startsWith('/dashboard/streak')) {
       return 'Study Streaks';
     }
-    if (path.startsWith('/dashboard/crew') || path.startsWith('/crew')) {
-      return 'Study Crew';
-    }
     if (path.startsWith('/dashboard/notifications') || path === '/notifications') {
       return 'Notifications';
     }

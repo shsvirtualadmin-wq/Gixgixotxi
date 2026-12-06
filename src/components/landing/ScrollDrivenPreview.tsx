@@ -28,9 +28,9 @@ const PREVIEWS: PreviewItem[] = [
   },
   {
     screen: 1,
-    title: 'Study Crew & Squads',
+    title: 'Commons & Study Notes',
     subtitle: 'Learn & Grow Together',
-    desc: 'Join study squads, compare solve times, coordinate practice drills, and stay accountable with squad mates.',
+    desc: 'Share revision notes, ask exam questions, bookmark solved explanations, and connect with peers preparing for the same boards.',
     icon: Users,
   },
   {
@@ -444,17 +444,17 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                     </div>
                   </div>
 
-                  {/* Widget 3: Squad-Wide Pro Benefit */}
+                  {/* Widget 3: Transparent Plan Quotas */}
                   <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card-highlight flex items-center gap-3 animate-float-3 transition-transform">
                     <div className="w-9 h-9 rounded-full bg-[#D71921] text-white flex items-center justify-center shrink-0 shadow-md">
                       <Zap size={18} />
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs sm:text-[13px] font-bold text-white">
-                        1 Pro Member Unlocks Squad-Wide Pro
+                        Clear Plans Built for Real Prep
                       </div>
                       <div className="text-[11px] text-white/70">
-                        Study squad peers gain full unlimited access automatically
+                        Up to 120 tests/day, 2,000 AI credits/mo, and 10 PDFs/hr on Max
                       </div>
                     </div>
                   </div>

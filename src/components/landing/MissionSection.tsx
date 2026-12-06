@@ -73,7 +73,7 @@ export const MissionSection = React.memo(function MissionSection() {
                   Good practice and learning tools should not be a privilege for a few students.
                 </p>
                 <p>
-                  This is why Boardly has a free tier that is enough for students, very low prices for anything extra, and free, unlimited sharing of study material in Commons.
+                  This is why Boardly has a free tier that is enough for students, very low prices for anything extra, and free, open sharing of study material in Commons.
                 </p>
                 <p>
                   Boardly Commons exists so students can learn together and help each other.

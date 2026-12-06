@@ -21,8 +21,8 @@ const STEPS = [
   },
   {
     num: '03',
-    title: 'Learn Together in Boardly Commons & Study Crews',
-    desc: 'Read peer-shared notes, solved past papers, and formula sheets in Boardly Commons, join a campus Study Crew to maintain your PKT midnight streak, and compete on Grand Line public tests.',
+    title: 'Learn Together in Boardly Commons',
+    desc: 'Read peer-shared notes, solved past papers, and formula sheets in Boardly Commons, keep your PKT midnight streak alive, and compete on Grand Line public tests.',
     link: '/commons',
     linkLabel: 'Explore Boardly Commons →',
   },
@@ -85,11 +85,11 @@ export const HowItWorksPage: React.FC = () => {
             </p>
           </Link>
 
-          <Link to="/crew" className="glass-card-interactive p-6 block">
+          <Link to="/formulas" className="glass-card-interactive p-6 block">
             <Users size={20} className="text-[#D71921] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-white mb-1.5">Study Crews &amp; Squads</h3>
+            <h3 className="font-dot text-lg font-bold text-white mb-1.5">Formula Vault</h3>
             <p className="text-xs text-white/65 leading-relaxed">
-              Team up with classmates, track daily study streaks, and climb campus leaderboards.
+              Browse chapter-wise Physics, Chemistry, and Maths formulas rendered cleanly in KaTeX.
             </p>
           </Link>
 

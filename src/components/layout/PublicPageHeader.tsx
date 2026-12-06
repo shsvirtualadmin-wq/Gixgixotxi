@@ -23,10 +23,7 @@ const ROUTE_TITLE_MAP: Record<string, string> = {
   '/guidelines': 'Community Guidelines',
   '/commons/guidelines': 'Community Guidelines',
   '/material': 'Study Material Library',
-  '/crew': 'Study Crew',
   '/rewards': 'Rewards',
-  '/store': 'Boardly Store',
-  '/store/get-kobans': 'Get Kobans',
   '/captains': NAKAMA_CAPTAINS_NAME,
   '/nakama-captains': NAKAMA_CAPTAINS_NAME,
   '/captains/leaderboard': 'Captain Standings',
@@ -66,10 +63,6 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
       ? 'Grand Line Challenge'
       : location.pathname.startsWith('/captains/')
       ? NAKAMA_CAPTAINS_NAME
-      : location.pathname.startsWith('/crew/')
-      ? 'Study Crew'
-      : location.pathname.startsWith('/store/')
-      ? 'Boardly Store'
       : 'Boardly');
 
   const isDark = theme === 'dark';

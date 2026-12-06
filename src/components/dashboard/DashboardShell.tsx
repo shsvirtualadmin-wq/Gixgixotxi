@@ -102,11 +102,6 @@ export function DashboardShell() {
     location.pathname.startsWith('/dashboard/messages/') ||
     location.pathname === '/messages' ||
     location.pathname.startsWith('/messages/');
-  const isCrewRoute =
-    location.pathname === '/dashboard/crew' ||
-    location.pathname.startsWith('/dashboard/crew/') ||
-    location.pathname === '/crew/my' ||
-    location.pathname === '/crew/dashboard';
   const isNotificationsRoute =
     location.pathname === '/dashboard/notifications' ||
     location.pathname === '/notifications';
@@ -142,8 +137,6 @@ export function DashboardShell() {
   const getPublicEquivalentForLoggedOut = (pathname: string): string | null => {
     const lower = pathname.toLowerCase();
     if (
-      lower === '/dashboard/store' ||
-      lower.startsWith('/dashboard/store/') ||
       lower === '/dashboard/commons' ||
       lower.startsWith('/dashboard/commons/') ||
       lower === '/dashboard/formulas' ||
@@ -273,7 +266,6 @@ export function DashboardShell() {
         isStreakRoute ||
         isOverviewRoute ||
         isMessagesRoute ||
-        isCrewRoute ||
         isNotificationsRoute
           ? 'max-w-none p-0'
           : isProfileRoute

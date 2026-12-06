@@ -288,20 +288,19 @@ export const PrivacyPage: React.FC = () => {
                   </tr>
                   <tr>
                     <td className="p-3 align-top">
-                      <strong className="text-[var(--text)]">Commons, Crews &amp; Chat</strong>
+                      <strong className="text-[var(--text)]">Commons &amp; Chat</strong>
                       <br />
-                      Commons posts, comments, likes, saves, uploaded PDFs/images, reports, Study
-                      Crew memberships/applications, follows, direct chat requests, and chat
-                      messages.
+                      Commons posts, comments, likes, saves, uploaded PDFs/images, reports,
+                      follows, direct chat requests, and chat messages.
                     </td>
                     <td className="p-3 align-top">
-                      Enable peer-to-peer note sharing, campus Study Crews, Nakama Captain programs,
+                      Enable peer-to-peer note sharing, Boardly Examiner programs,
                       and student messaging.
                     </td>
                     <td className="p-3 align-top">
                       Boardly community &amp; messaging records (`commons_posts`, `commons_post_comments`, `commons_post_likes`,
                       `commons_post_saves`, `commons_post_reports`, `notifications`,
-                      uploaded files, `crews`, `crew_requests`, `applications`,
+                      uploaded files, `applications`,
                       `follows`, `chatRequests`, `conversations` &amp; `messages`).
                     </td>
                     <td className="p-3 align-top">
@@ -472,9 +471,8 @@ export const PrivacyPage: React.FC = () => {
             <ul className="list-disc pl-5 space-y-2.5">
               <li>
                 <strong>What Other Students Can See:</strong> Your display name, `@username`,
-                equipped store avatar (or deterministic matrix avatar generated from your user ID),
-                equipped profile cosmetics, role badge, target university, public Commons
-                posts/comments, Study Crew membership, and leaderboard/Grand Line mock rankings are
+                profile avatar, plan seal, examiner badge, target university, public Commons
+                posts/comments, and leaderboard/Grand Line mock rankings are
                 visible to other users. Your email address, Google/Gmail profile photo, password,
                 2FA settings, and private payment TIDs are <strong>never</strong> shown publicly.
               </li>

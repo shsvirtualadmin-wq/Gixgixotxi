@@ -441,7 +441,7 @@ export const MaterialLibraryPage: React.FC = () => {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => navigate('/store')}
+              onClick={() => navigate('/dashboard/plan')}
               className="press-scale h-9 px-3 rounded-full bg-amber-500/15 border border-amber-400/40 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-200 font-inter-num cursor-pointer"
             >
               <Coins className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300 shrink-0" />

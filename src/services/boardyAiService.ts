@@ -136,7 +136,7 @@ export async function getBoardyExplanation(
     const { remaining, used } = getRemainingDailyAiTokens(uid);
     if (remaining <= 0) {
       return {
-        explanation: `You've used all ${FREE_DAILY_AI_TOKENS} daily Boardy AI explanations for today. Upgrade to Pro or join a Study Crew to get unlimited AI derivations.`,
+        explanation: `You've used all ${FREE_DAILY_AI_TOKENS} free Boardy AI explanations for today. Upgrade to Pro (300 credits/month), Plus (800/month), or Max (2,000/month) for higher monthly AI limits.`,
         cached: false,
         status: 'limit_reached',
         tokensUsed: used,

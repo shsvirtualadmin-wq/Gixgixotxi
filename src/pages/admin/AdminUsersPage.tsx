@@ -60,9 +60,7 @@ import {
 import type { UserProfile, UserTwoFactorBadgeLabel, UserTwoFactorSummary } from '@/types';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
-import { ProBadge } from '@/components/ui/ProBadge';
-import { PlusBadge } from '@/components/ui/PlusBadge';
-import { resolveSafePlusBadgeId } from '@/lib/plusBadgeDesigns';
+import { UserBadges } from '@/components/ui/UserBadges';
 import { getPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import {
   computeUsersPagination,
@@ -461,25 +459,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
     u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
   );
   const resolvedTier = isGuestUser ? 'free' : getPlan(u);
-  const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus';
-  const plusBadgeHidden = (u as any).plus_badge_visible === false;
-  const rawPlusDesign =
-    (u as any).plus_badge_id ??
-    (u as any).plus_badge_design ??
-    (u as any).plusBadge ??
-    (typeof (u as any).proBadgeDesign === 'string' &&
-    String((u as any).proBadgeDesign).toLowerCase().startsWith('plus:')
-      ? (u as any).proBadgeDesign
-      : null);
-  const plusBadgeDesign = resolveSafePlusBadgeId(rawPlusDesign, {
-    entitled: resolvedTier === 'plus',
-    visible: !plusBadgeHidden,
-    fallbackToDefault: true,
-  });
-  const proBadgeDesign =
-    resolvedTier === 'pro'
-      ? (u as any).proBadgeDesign || (u as any).proBadge || 'ember'
-      : null;
+  const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus' || resolvedTier === 'max';
   const studentId = formatStudentId(u);
   const emailOrHandle = resolveEmailOrHandle(u, isGuestUser, isSuperAdmin);
   const qSolved = extractProfileSolvedCount(u as unknown as Record<string, unknown>);
@@ -520,15 +500,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
               >
                 {name}
               </p>
-              {resolvedTier === 'plus' && plusBadgeDesign !== null ? (
-                <span className="inline-flex items-center shrink-0">
-                  <PlusBadge id={plusBadgeDesign} size="sm" listMode />
-                </span>
-              ) : resolvedTier === 'pro' && proBadgeDesign ? (
-                <span className="inline-flex items-center shrink-0">
-                  <ProBadge design={proBadgeDesign} size="sm" listMode />
-                </span>
-              ) : null}
+              <UserBadges user={u as any} size={14} />
               {isGuestUser && (
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
                   Guest
@@ -537,14 +509,11 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
             </div>
             {isPaidUser && (
               <p className="text-[10px] font-mono text-[var(--muted)] leading-tight mt-0.5">
-                {resolvedTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro'}
-                {resolvedTier === 'plus'
-                  ? plusBadgeHidden
-                    ? ' (badge hidden)'
-                    : ''
-                  : (u as any).proBadgeVisible === false
-                  ? ' (badge hidden)'
-                  : ''}
+                {resolvedTier === 'max'
+                  ? 'Boardly Max'
+                  : resolvedTier === 'plus'
+                    ? 'Boardly Plus'
+                    : 'Boardly Pro'}
               </p>
             )}
             <div className="flex items-center gap-2 mt-0.5 min-w-0">
@@ -690,25 +659,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
     u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
   );
   const resolvedTier = isGuestUser ? 'free' : getPlan(u);
-  const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus';
-  const plusBadgeHidden = (u as any).plus_badge_visible === false;
-  const rawPlusDesign =
-    (u as any).plus_badge_id ??
-    (u as any).plus_badge_design ??
-    (u as any).plusBadge ??
-    (typeof (u as any).proBadgeDesign === 'string' &&
-    String((u as any).proBadgeDesign).toLowerCase().startsWith('plus:')
-      ? (u as any).proBadgeDesign
-      : null);
-  const plusBadgeDesign = resolveSafePlusBadgeId(rawPlusDesign, {
-    entitled: resolvedTier === 'plus',
-    visible: !plusBadgeHidden,
-    fallbackToDefault: true,
-  });
-  const proBadgeId =
-    resolvedTier === 'pro'
-      ? (u as any).proBadgeDesign || (u as any).proBadge || 'ember'
-      : null;
+  const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus' || resolvedTier === 'max';
   const studentId = formatStudentId(u);
   const emailOrHandle = resolveEmailOrHandle(u, isGuestUser, isSuperAdmin);
   const qSolved = extractProfileSolvedCount(u as unknown as Record<string, unknown>);
@@ -757,15 +708,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
               >
                 {name}
               </span>
-              {resolvedTier === 'plus' && plusBadgeDesign !== null ? (
-                <span className="inline-flex items-center shrink-0">
-                  <PlusBadge id={plusBadgeDesign} size="sm" listMode />
-                </span>
-              ) : resolvedTier === 'pro' && proBadgeId ? (
-                <span className="inline-flex items-center shrink-0">
-                  <ProBadge design={proBadgeId} size="sm" listMode />
-                </span>
-              ) : null}
+              <UserBadges user={u as any} size={14} />
               {isGuestUser && (
                 <span className="font-mono text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
                   Guest
@@ -774,14 +717,11 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
             </div>
             {isPaidUser && (
               <span className="text-[10px] font-mono text-[var(--muted)] block leading-tight mt-0.5 truncate">
-                {resolvedTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro'}
-                {resolvedTier === 'plus'
-                  ? plusBadgeHidden
-                    ? ' (badge hidden)'
-                    : ''
-                  : (u as any).proBadgeVisible === false
-                  ? ' (badge hidden)'
-                  : ''}
+                {resolvedTier === 'max'
+                  ? 'Boardly Max'
+                  : resolvedTier === 'plus'
+                    ? 'Boardly Plus'
+                    : 'Boardly Pro'}
               </span>
             )}
           </div>

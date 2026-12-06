@@ -143,7 +143,7 @@ export function Footer() {
             </ul>
           </div>
 
-          {/* Platform -> /features, /commons, /commons/about, /crew, /store, /kobans, /pricing, /captains, /grand-line, /how-it-works, /contact */}
+          {/* Platform -> /features, /commons, /commons/about, /kobans, /pricing, /examiners, /grand-line, /how-it-works, /contact */}
           <div className="min-w-0">
             <h4
               className="text-xs sm:text-sm font-bold uppercase tracking-wider text-white mb-4 sm:mb-5 font-heading drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"

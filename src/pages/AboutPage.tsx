@@ -101,15 +101,15 @@ export const AboutPage: React.FC = () => {
             <Users size={20} className="text-[#D71921] mb-3" />
             <h3 className="font-dot text-lg font-bold text-white mb-2">Open Student Commons</h3>
             <p className="text-xs text-white/65 leading-relaxed">
-              Free, unlimited peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—openly readable by everyone.
+              Open peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—freely readable by everyone.
             </p>
           </div>
 
           <div className="glass-card p-6">
             <Award size={20} className="text-[#D71921] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-white mb-2">Nakama Captains &amp; Grand Line</h3>
+            <h3 className="font-dot text-lg font-bold text-white mb-2">Boardly Examiners &amp; Grand Line</h3>
             <p className="text-xs text-white/65 leading-relaxed">
-              Campus student leaders publish public mock exams on Grand Line with live standings and lead Study Crews to keep peers accountable.
+              Verified student leaders publish public mock exams on Grand Line with live standings to keep peers sharp and accountable.
             </p>
           </div>
         </section>

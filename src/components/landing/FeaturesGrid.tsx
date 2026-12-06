@@ -180,7 +180,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
               {/* Callout with red left accent line */}
               <div className="p-3.5 sm:p-4 rounded-[18px] glass-row !border-l-[3px] !border-l-[#D71921] text-white">
                 <span className="text-xs font-medium text-white/90 leading-relaxed block">
-                  Free, unlimited sharing and peer learning for everyone.
+                  Open note sharing and peer learning built for every student.
                 </span>
               </div>
             </div>
@@ -237,7 +237,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             </div>
           </div>
 
-          {/* Card 4: Study Squads (Interactive: contains link) */}
+          {/* Card 4: Formula Vault (Interactive: contains link) */}
           <div
             style={{
               opacity: isVisible ? 1 : 0,
@@ -258,10 +258,10 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
                   className="text-lg sm:text-xl font-bold text-white tracking-tight mb-2 font-heading"
                   style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
                 >
-                  Study Squads
+                  Formula Vault
                 </h3>
                 <p className="text-sm text-[var(--muted)] leading-[1.65]">
-                  Form collaborative study squads of up to 30 classmates with private 6-character room codes. Compare solve times, coordinate drills, and track streaks.
+                  Browse Physics, Chemistry, and Maths formula sheets organized by chapter with crisp KaTeX rendering and printable PDF exports on paid plans.
                 </p>
               </div>
             </div>
@@ -269,10 +269,10 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             {/* Pinned Footer Link */}
             <div className="mt-6 pt-4 border-t border-white/10 min-h-[44px] flex items-center">
               <Link
-                to="/crew"
+                to="/formulas"
                 className="group/link inline-flex items-center gap-1.5 text-xs font-semibold text-[#D71921] hover:text-[#ff3842] transition-colors duration-200"
               >
-                <span>Learn more about Study Squads</span>
+                <span>Explore Formula Vault</span>
                 <span
                   aria-hidden="true"
                   className="inline-block transition-transform duration-200 group-hover/link:translate-x-1"

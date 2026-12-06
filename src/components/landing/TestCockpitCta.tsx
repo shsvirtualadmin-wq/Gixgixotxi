@@ -35,8 +35,8 @@ export const TestCockpitCta = React.memo(function TestCockpitCta() {
             <Link to="/signup" className="btn-primary">
               Start Practicing Free
             </Link>
-            <Link to="/crew" className="btn-secondary">
-              Explore Study Crew
+            <Link to="/pricing" className="btn-secondary">
+              View Plans
             </Link>
           </div>
         </div>

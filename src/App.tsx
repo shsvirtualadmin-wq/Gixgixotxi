@@ -407,11 +407,6 @@ function AppInner() {
               <Route path="bookmarks/*" element={<BookmarksPage />} />
               <Route path="menu" element={<Navigate to="/settings" replace />} />
               <Route path="contact" element={<Navigate to="/contact" replace />} />
-              {/* Removed features redirect safely */}
-              <Route path="crew" element={<Navigate to="/dashboard" replace />} />
-              <Route path="store" element={<Navigate to="/dashboard/plan" replace />} />
-              <Route path="store/*" element={<Navigate to="/dashboard/plan" replace />} />
-              <Route path="locker" element={<Navigate to="/profile" replace />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
 
@@ -445,16 +440,6 @@ function AppInner() {
           <Route path="/plans" element={<Navigate to="/dashboard/plan" replace />} />
           <Route path="/commons/contact" element={<Navigate to="/contact" replace />} />
 
-          {/* Removed Crew / Store / Locker redirects */}
-          <Route path="/crew" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/crew/*" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/crews" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/join" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/join/*" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/store" element={<Navigate to="/dashboard/plan" replace />} />
-          <Route path="/store/*" element={<Navigate to="/dashboard/plan" replace />} />
-          <Route path="/locker" element={<Navigate to="/profile" replace />} />
-
           {/* Auth routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
@@ -469,7 +454,6 @@ function AppInner() {
           <Route path="/captain" element={<Navigate to="/dashboard/examiner" replace />} />
           <Route path="/captain/dashboard" element={<Navigate to="/dashboard/examiner" replace />} />
           <Route path="/nakama-captain" element={<Navigate to="/examiners" replace />} />
-          <Route path="/crew-ambassador" element={<Navigate to="/examiners" replace />} />
           <Route path="/ambassador" element={<Navigate to="/examiners" replace />} />
 
           {/* Public & Session-Aware Routes */}
