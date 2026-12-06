@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boardly plans</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0d1b3e;--card:#131f42;--fg:#ffffff;--mut:#9fb0cc;--bd:rgba(255,255,255,.1);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f1f5fb;--card:#ffffff;--fg:#0d1b3e;--mut:#5b6b88;--bd:rgba(13,27,62,.12)}}
+:root[data-theme="light"]{--bg:#f1f5fb;--card:#ffffff;--fg:#0d1b3e;--mut:#5b6b88;--bd:rgba(13,27,62,.12)}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px 16px 32px}
+h1{font-size:22px;margin:0 0 4px;text-align:center}
+.sub{color:var(--mut);font-size:14px;margin:0 0 22px;text-align:center}
+.plan{background:var(--card);border:1.5px solid var(--bd);border-radius:22px;padding:26px 20px 22px;margin:0 auto 22px;max-width:440px;text-align:center;position:relative}
+.plan.pro{border-color:#34e8b0}.plan.plus{border-color:#ff6bb0}.plan.max{border-color:#6f6bff}
+.tag{position:absolute;top:-13px;left:50%;transform:translateX(-50%);padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;background:#ff6bb0}
+.sealbox{height:100px;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.plan h2{font-size:26px;margin:0}
+.plan .tl{font-weight:700;margin:6px 0 2px;font-size:16px}
+.plan .ds{color:var(--mut);font-size:14px;margin:0 0 14px}
+.price{font-size:14px;color:var(--mut)}
+.price b{font-size:46px;color:var(--fg);letter-spacing:-.02em;margin:0 3px}
+.annual{font-size:13px;color:var(--mut);margin:2px 0 16px}
+.btn{display:block;width:100%;padding:15px;border-radius:14px;font-weight:700;font-size:16px;border:0;color:#fff;margin-bottom:18px}
+.free .btn{background:transparent;border:1.5px solid var(--bd);color:var(--fg)}
+.pro .btn{background:linear-gradient(135deg,#34e8b0,#0a8f8a)}
+.plus .btn{background:linear-gradient(135deg,#ff6bb0,#b81fd6)}
+.max .btn{background:linear-gradient(135deg,#5ee7ff,#4f46e5 55%,#a855f7)}
+ul{list-style:none;margin:0;padding:0;text-align:left}
+li{display:flex;gap:12px;padding:8px 0;font-size:15px;line-height:1.35}
+li svg{flex:none;width:18px;height:18px;margin-top:2px}
+.free li svg{color:#8ea0bf}.pro li svg{color:#34e8b0}.plus li svg{color:#ff6bb0}.max li svg{color:#8b85ff}
+li.no{color:var(--mut)}
+li.no svg{color:#6b7a96}
+/* seal */
+.seal{--s:84px;position:relative;display:inline-block;width:var(--s);height:var(--s);border-radius:50%;vertical-align:middle;flex:none;isolation:isolate}
+.seal::before{content:"";position:absolute;inset:-14%;border-radius:50%;background:radial-gradient(circle,var(--glow) 0%,transparent 68%);z-index:-1;animation:breathe 2.6s ease-in-out infinite}
+.seal .ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--ring));animation:spin var(--spin,8s) linear infinite}
+.seal .disc{position:absolute;inset:7%;border-radius:50%;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 calc(var(--s)*.02) rgba(255,255,255,.35)}
+.seal .shine{position:absolute;inset:7%;border-radius:50%;overflow:hidden;pointer-events:none}
+.seal .shine::before{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);animation:sweep var(--sweep,3.2s) ease-in-out infinite}
+.seal svg{position:absolute;left:27%;top:27%;width:46%;height:46%;color:var(--glyph,#fff);overflow:visible}
+.seal .orbit{position:absolute;inset:-12%;animation:spin 3.6s linear infinite}
+.seal .orbit::before{content:"";position:absolute;top:0;left:50%;width:calc(var(--s)*.12);height:calc(var(--s)*.12);margin-left:calc(var(--s)*-.06);border-radius:50%;background:#fff;box-shadow:0 0 calc(var(--s)*.12) calc(var(--s)*.04) #7aa2ff}
+
+.seal.pro{--c1:#34e8b0;--c2:#0a8f8a;--glow:rgba(52,232,176,.55);--ring:from 0deg,#b9ffe9,#0a8f8a,#34e8b0,#b9ffe9;--spin:12s}
+.seal.plus{--c1:#ff6bb0;--c2:#b81fd6;--glow:rgba(255,107,176,.55);--ring:from 0deg,#ffd0e8,#b81fd6,#ff6bb0,#ffd0e8;--spin:6s;--sweep:2.8s}
+.seal.max{--c1:#5ee7ff;--c2:#a855f7;--glow:rgba(110,120,255,.7);--ring:from 0deg,#d6fbff,#4f46e5,#a855f7,#5ee7ff,#d6fbff;--spin:3.2s;--sweep:2.2s}
+.seal.max .disc{background:linear-gradient(135deg,#5ee7ff,#4f46e5 50%,#a855f7);background-size:220% 220%;animation:shift 4s ease-in-out infinite}
+
+.seal.pro .p{animation:bob 2s ease-in-out infinite}
+.seal.plus .c1{animation:climb 1.8s ease-in-out infinite}
+.seal.plus .c2{animation:climb 1.8s ease-in-out .4s infinite}
+.seal.max svg{left:22%;top:19%;width:56%;height:56%}
+.seal.max .star{animation:none;transform:none}
+.seal.max .m1{animation:climb 1.8s ease-in-out infinite}
+.seal.max .m2{animation:climb 1.8s ease-in-out .3s infinite}
+.seal.max .m3{animation:climb 1.8s ease-in-out .6s infinite}
+.seal.max .shine{display:none}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shift{0%,100%{background-position:0% 0%}50%{background-position:100% 100%}}
+@keyframes breathe{0%,100%{opacity:.5;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
+@keyframes bob{0%,100%{transform:translateY(1.2px)}50%{transform:translateY(-1.8px)}}
+@keyframes climb{0%,100%{opacity:.3}35%{opacity:1}70%{opacity:.3}}
+@keyframes sweep{0%{transform:translateX(-130%) skewX(-20deg)}55%,100%{transform:translateX(260%) skewX(-20deg)}}
+@keyframes pulse{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.18) rotate(18deg)}}
+@media (prefers-reduced-motion:reduce){.seal,.seal *,.seal::before{animation:none!important}}
+
+</style>
+</head>
+<body>
+<h1>Choose your plan</h1>
+<p class="sub">Four plans. Every limit is a real number.</p>
+<div id="plans"></div>
+<script>
+var CHECK='<svg viewBox="0 0 24 24"><path d="M5 12.5 L10 17.5 L19 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+var CROSS='<svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+var P=[
+ {k:'free',n:'Free',t:'Starter access',d:'Try Boardly, no card required',p:0,a:'',b:'Start for Free',f:[
+  '30 AI credits a month','10 tests a day','Core chapters of every subject','3 posts and 50 chat messages a day','Your last 7 days of history','Notes and formula sheets to read online','Community support',['No PDF downloads']]},
+ {k:'pro',n:'Pro',t:'Serious prep',d:'Everything open, every chapter',p:199,a:'PKR 1,990 a year',b:'Get Pro',f:[
+  '300 AI credits a month','30 tests a day','Every chapter of every subject','10 posts and 200 chat messages a day','2 PDF downloads an hour','Your last 30 days of history','A weekly study plan','Notes and formula sheets to read online','Pro seal next to your name','Standard support']},
+ {k:'plus',n:'Plus',t:'Faster progress',d:'More practice, smarter review',p:399,a:'PKR 3,990 a year',b:'Get Plus',tag:'Best value',f:[
+  '800 AI credits a month','60 tests a day','Every chapter of every subject','25 posts and 500 chat messages a day','5 PDF downloads an hour','Your last 90 days of history','A study plan built from your results','Mistake review, 200 saved questions','Downloadable formula sheets','Plus seal next to your name','Priority support']},
+ {k:'max',n:'Max',t:'Maximum edge',d:'For the last stretch before your exam',p:699,a:'PKR 6,990 a year',b:'Get Max',f:[
+  '2,000 AI credits a month','120 tests a day','Every chapter of every subject','50 posts and 1,000 chat messages a day','10 PDF downloads an hour','Your last 12 months of history','A study plan updated after every test','Mistake review, 500 saved questions','Downloadable formula sheets','Max seal next to your name','Priority support, fastest replies']}
+];
+document.getElementById('plans').innerHTML=P.map(function(x){
+  var seal=x.k==='free'?'':'<div class="sealbox"><span data-seal="'+x.k+'" data-s="76"></span></div>';
+  return '<div class="plan '+x.k+'">'+(x.tag?'<span class="tag">'+x.tag+'</span>':'')+seal+
+   '<h2>'+x.n+'</h2><div class="tl">'+x.t+'</div><p class="ds">'+x.d+'</p>'+
+   '<div class="price">PKR<b>'+x.p+'</b>/mo</div><div class="annual">'+(x.a||'&nbsp;')+'</div>'+
+   '<button class="btn">'+x.b+'</button><ul>'+
+   x.f.map(function(i){return Array.isArray(i)?'<li class="no">'+CROSS+'<span>'+i[0]+'</span></li>':'<li>'+CHECK+'<span>'+i+'</span></li>'}).join('')+
+   '</ul></div>';
+}).join('');
+var G={
+ pro:'<svg viewBox="0 0 24 24"><path class="p" d="M4.5 15.5 L12 8 L19.5 15.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ plus:'<svg viewBox="0 0 24 24"><path class="c2" d="M5 11 L12 4 L19 11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path class="c1" d="M5 20 L12 13 L19 20" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ max:'<svg viewBox="0 0 24 24"><path class="star" d="M12 0.8 L13.12 3.66 L16.19 3.84 L13.81 5.79 L14.59 8.76 L12 7.1 L9.41 8.76 L10.19 5.79 L7.81 3.84 L10.88 3.66 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path class="m3" d="M6 15.5 L12 11 L18 15.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path class="m2" d="M6 19.5 L12 15 L18 19.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path class="m1" d="M6 23.5 L12 19 L18 23.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+document.querySelectorAll('[data-seal]').forEach(function(el){
+  var t=el.getAttribute('data-seal'), s=el.getAttribute('data-s');
+  var h='<span class="seal '+t+'" style="--s:'+s+'px"><i class="ring"></i><i class="disc"></i>'+G[t]+'<i class="shine"></i>'+(t==='max'?'<i class="orbit"></i>':'')+'</span>';
+  el.outerHTML=h;
+});
+
+</script>
+</body>
+</html>

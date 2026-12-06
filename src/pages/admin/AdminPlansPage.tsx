@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Sparkles,
   Crown,
+  Flame,
   Save,
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
   Zap,
   RefreshCw,
-  Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -16,18 +16,13 @@ import {
   savePlansConfig,
 } from '@/hooks/usePlansConfig';
 import {
+  BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
   computeAnnualPrice,
   computeProToPlusCreditDays,
   type PlansConfigDoc,
 } from '@/lib/planTier';
 import { logAdminAction } from '@/services/adminService';
-import {
-  DEFAULT_CREW_PRICING,
-  fetchCrewPricing,
-  updateCrewPricing,
-  type CrewPricingConfig,
-} from '@/config/crewPricing';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import {
@@ -46,29 +41,52 @@ import {
   type AishaAdminStats,
 } from '@/services/aiMentorsService';
 
+function deriveDailyCredits(monthlyCredits: number): number {
+  if (monthlyCredits <= 0) return 0;
+  return Math.max(1, Math.round(monthlyCredits / 30));
+}
+
 export function AdminPlansPage() {
   const { user } = useAuth();
   const { enabled: glassEnabled } = useAdminGlassFlag();
   const { config, loading } = usePlansConfig();
 
-  const [freeCredits, setFreeCredits] = useState<string>(String(DEFAULT_PLANS_CONFIG.free.aiCreditsPerDay));
-  const [proPricePkr, setProPricePkr] = useState<string>(String(DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly));
-  const [proPriceKobans, setProPriceKobans] = useState<string>(String(DEFAULT_PLANS_CONFIG.pro.priceKobansMonthly));
-  const [proCredits, setProCredits] = useState<string>(String(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay));
+  const [freeCreditsMonthly, setFreeCreditsMonthly] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.free.aiCreditsPerMonth)
+  );
 
-  const [plusPricePkr, setPlusPricePkr] = useState<string>(String(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly));
-  const [plusPriceKobans, setPlusPriceKobans] = useState<string>(String(DEFAULT_PLANS_CONFIG.plus.priceKobansMonthly));
-  const [plusCredits, setPlusCredits] = useState<string>(String(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay));
+  const [proPricePkr, setProPricePkr] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly)
+  );
+  const [proPriceKobans, setProPriceKobans] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.pro.priceKobansMonthly)
+  );
+  const [proCreditsMonthly, setProCreditsMonthly] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerMonth)
+  );
+
+  const [plusPricePkr, setPlusPricePkr] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly)
+  );
+  const [plusPriceKobans, setPlusPriceKobans] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.plus.priceKobansMonthly)
+  );
+  const [plusCreditsMonthly, setPlusCreditsMonthly] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerMonth)
+  );
+
+  const [maxPricePkr, setMaxPricePkr] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.max.pricePkrMonthly)
+  );
+  const [maxPriceKobans, setMaxPriceKobans] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.max.priceKobansMonthly)
+  );
+  const [maxCreditsMonthly, setMaxCreditsMonthly] = useState<string>(
+    String(DEFAULT_PLANS_CONFIG.max.aiCreditsPerMonth)
+  );
 
   const [annualDiscountPct, setAnnualDiscountPct] = useState<string>(
     String(DEFAULT_PLANS_CONFIG.annualDiscountPercent)
-  );
-  const [crewConfig, setCrewConfig] = useState<CrewPricingConfig>(DEFAULT_CREW_PRICING);
-  const [crewFreeLimit, setCrewFreeLimit] = useState<string>(
-    String(DEFAULT_CREW_PRICING.freeMemberLimit)
-  );
-  const [crewLargePricePkr, setCrewLargePricePkr] = useState<string>(
-    String(DEFAULT_CREW_PRICING.largeCrewPricePKR)
   );
 
   const [aishaAnimationsEnabled, setAishaAnimationsEnabled] = useState<boolean>(
@@ -86,13 +104,16 @@ export function AdminPlansPage() {
 
   useEffect(() => {
     if (!dirty) {
-      setFreeCredits(String(config.free.aiCreditsPerDay));
+      setFreeCreditsMonthly(String(config.free.aiCreditsPerMonth));
       setProPricePkr(String(config.pro.pricePkrMonthly));
       setProPriceKobans(String(config.pro.priceKobansMonthly));
-      setProCredits(String(config.pro.aiCreditsPerDay));
+      setProCreditsMonthly(String(config.pro.aiCreditsPerMonth));
       setPlusPricePkr(String(config.plus.pricePkrMonthly));
       setPlusPriceKobans(String(config.plus.priceKobansMonthly));
-      setPlusCredits(String(config.plus.aiCreditsPerDay));
+      setPlusCreditsMonthly(String(config.plus.aiCreditsPerMonth));
+      setMaxPricePkr(String(config.max.pricePkrMonthly));
+      setMaxPriceKobans(String(config.max.priceKobansMonthly));
+      setMaxCreditsMonthly(String(config.max.aiCreditsPerMonth));
       setAnnualDiscountPct(String(config.annualDiscountPercent));
       setAishaAnimationsEnabled(config.aishaAnimationsEnabled !== false);
     }
@@ -110,11 +131,6 @@ export function AdminPlansPage() {
 
   useEffect(() => {
     void refreshAishaStats();
-    void fetchCrewPricing().then((cfg) => {
-      setCrewConfig(cfg);
-      setCrewFreeLimit(String(cfg.freeMemberLimit));
-      setCrewLargePricePkr(String(cfg.largeCrewPricePKR));
-    });
   }, []);
 
   const handleToggleAishaAnimations = async () => {
@@ -125,9 +141,10 @@ export function AdminPlansPage() {
     setError(null);
     try {
       const nextConfig: PlansConfigDoc = {
-        free: { aiCreditsPerDay: config.free.aiCreditsPerDay },
+        free: { ...config.free },
         pro: { ...config.pro },
         plus: { ...config.plus },
+        max: { ...config.max },
         annualDiscountPercent: config.annualDiscountPercent,
         kobansPerPkr: config.kobansPerPkr || DEFAULT_PLANS_CONFIG.kobansPerPkr,
         aishaAnimationsEnabled: nextEnabled,
@@ -152,45 +169,50 @@ export function AdminPlansPage() {
   };
 
   const parsed = useMemo(() => {
-    const fCred = Math.max(0, Math.round(Number(freeCredits) || 0));
+    const fCred = Math.max(0, Math.round(Number(freeCreditsMonthly) || 0));
     const pPkr = Math.max(1, Math.round(Number(proPricePkr) || 0));
     const pKob = Math.max(1, Math.round(Number(proPriceKobans) || 0));
-    const pCred = Math.max(1, Math.round(Number(proCredits) || 0));
+    const pCred = Math.max(1, Math.round(Number(proCreditsMonthly) || 0));
     const plPkr = Math.max(1, Math.round(Number(plusPricePkr) || 0));
     const plKob = Math.max(1, Math.round(Number(plusPriceKobans) || 0));
-    const plCred = Math.max(1, Math.round(Number(plusCredits) || 0));
+    const plCred = Math.max(1, Math.round(Number(plusCreditsMonthly) || 0));
+    const mxPkr = Math.max(1, Math.round(Number(maxPricePkr) || 0));
+    const mxKob = Math.max(1, Math.round(Number(maxPriceKobans) || 0));
+    const mxCred = Math.max(1, Math.round(Number(maxCreditsMonthly) || 0));
     const disc = Math.max(0, Math.min(90, Math.round(Number(annualDiscountPct) || 0)));
-    const crewFree = Math.max(2, Math.min(10, Math.round(Number(crewFreeLimit) || 5)));
-    const crewPrice = Math.max(1, Math.round(Number(crewLargePricePkr) || 499));
 
     return {
-      freeCredits: fCred,
+      freeCreditsMonthly: fCred,
       proPricePkr: pPkr,
       proPriceKobans: pKob,
-      proCredits: pCred,
+      proCreditsMonthly: pCred,
       proAnnualPkr: computeAnnualPrice(pPkr, disc),
       proAnnualKobans: computeAnnualPrice(pKob, disc),
       plusPricePkr: plPkr,
       plusPriceKobans: plKob,
-      plusCredits: plCred,
+      plusCreditsMonthly: plCred,
       plusAnnualPkr: computeAnnualPrice(plPkr, disc),
       plusAnnualKobans: computeAnnualPrice(plKob, disc),
+      maxPricePkr: mxPkr,
+      maxPriceKobans: mxKob,
+      maxCreditsMonthly: mxCred,
+      maxAnnualPkr: computeAnnualPrice(mxPkr, disc),
+      maxAnnualKobans: computeAnnualPrice(mxKob, disc),
       annualDiscountPct: disc,
       sampleProToPlusDays: computeProToPlusCreditDays(15, pPkr, plPkr),
-      crewFreeLimit: crewFree,
-      crewLargePricePkr: crewPrice,
     };
   }, [
-    freeCredits,
+    freeCreditsMonthly,
     proPricePkr,
     proPriceKobans,
-    proCredits,
+    proCreditsMonthly,
     plusPricePkr,
     plusPriceKobans,
-    plusCredits,
+    plusCreditsMonthly,
+    maxPricePkr,
+    maxPriceKobans,
+    maxCreditsMonthly,
     annualDiscountPct,
-    crewFreeLimit,
-    crewLargePricePkr,
   ]);
 
   const warnings = useMemo(() => {
@@ -198,11 +220,17 @@ export function AdminPlansPage() {
     if (parsed.plusPricePkr < parsed.proPricePkr) {
       list.push('Plus monthly PKR price is lower than Pro. Double-check before saving.');
     }
-    if (parsed.plusCredits < parsed.proCredits) {
-      list.push('Plus AI credits/day is lower than Pro. Plus should normally exceed Pro.');
+    if (parsed.maxPricePkr < parsed.plusPricePkr) {
+      list.push('Max monthly PKR price is lower than Plus. Double-check before saving.');
     }
-    if (parsed.proCredits < parsed.freeCredits) {
-      list.push('Pro AI credits/day is lower than Free.');
+    if (parsed.proCreditsMonthly < parsed.freeCreditsMonthly) {
+      list.push('Pro monthly AI credits is lower than Free.');
+    }
+    if (parsed.plusCreditsMonthly < parsed.proCreditsMonthly) {
+      list.push('Plus monthly AI credits is lower than Pro. Plus should normally exceed Pro.');
+    }
+    if (parsed.maxCreditsMonthly < parsed.plusCreditsMonthly) {
+      list.push('Max monthly AI credits is lower than Plus. Max should normally exceed Plus.');
     }
     return list;
   }, [parsed]);
@@ -214,8 +242,10 @@ export function AdminPlansPage() {
     if (
       parsed.proPricePkr <= 0 ||
       parsed.plusPricePkr <= 0 ||
+      parsed.maxPricePkr <= 0 ||
       parsed.proPriceKobans <= 0 ||
-      parsed.plusPriceKobans <= 0
+      parsed.plusPriceKobans <= 0 ||
+      parsed.maxPriceKobans <= 0
     ) {
       setError('All PKR and Koban prices must be positive whole numbers.');
       return;
@@ -223,17 +253,32 @@ export function AdminPlansPage() {
 
     const nextConfig: PlansConfigDoc = {
       free: {
-        aiCreditsPerDay: parsed.freeCredits,
+        aiCreditsPerMonth: parsed.freeCreditsMonthly,
+        aiCreditsPerDay: deriveDailyCredits(parsed.freeCreditsMonthly),
       },
       pro: {
         pricePkrMonthly: parsed.proPricePkr,
+        pricePkrAnnual: parsed.proAnnualPkr,
         priceKobansMonthly: parsed.proPriceKobans,
-        aiCreditsPerDay: parsed.proCredits,
+        priceKobansAnnual: parsed.proAnnualKobans,
+        aiCreditsPerMonth: parsed.proCreditsMonthly,
+        aiCreditsPerDay: deriveDailyCredits(parsed.proCreditsMonthly),
       },
       plus: {
         pricePkrMonthly: parsed.plusPricePkr,
+        pricePkrAnnual: parsed.plusAnnualPkr,
         priceKobansMonthly: parsed.plusPriceKobans,
-        aiCreditsPerDay: parsed.plusCredits,
+        priceKobansAnnual: parsed.plusAnnualKobans,
+        aiCreditsPerMonth: parsed.plusCreditsMonthly,
+        aiCreditsPerDay: deriveDailyCredits(parsed.plusCreditsMonthly),
+      },
+      max: {
+        pricePkrMonthly: parsed.maxPricePkr,
+        pricePkrAnnual: parsed.maxAnnualPkr,
+        priceKobansMonthly: parsed.maxPriceKobans,
+        priceKobansAnnual: parsed.maxAnnualKobans,
+        aiCreditsPerMonth: parsed.maxCreditsMonthly,
+        aiCreditsPerDay: deriveDailyCredits(parsed.maxCreditsMonthly),
       },
       annualDiscountPercent: parsed.annualDiscountPct,
       kobansPerPkr: config.kobansPerPkr || DEFAULT_PLANS_CONFIG.kobansPerPkr,
@@ -244,18 +289,13 @@ export function AdminPlansPage() {
     setSaving(true);
     try {
       await savePlansConfig(nextConfig, user?.email || 'superadmin');
-      const updatedCrew = await updateCrewPricing(user?.email || 'superadmin', {
-        freeMemberLimit: parsed.crewFreeLimit,
-        largeCrewPricePKR: parsed.crewLargePricePkr,
-      });
-      setCrewConfig(updatedCrew);
       await logAdminAction(
         user?.email || 'superadmin',
         'update_plans_config',
-        { previous: config, next: nextConfig, crewPricing: updatedCrew }
+        { previous: config, next: nextConfig }
       ).catch(() => {});
       setDirty(false);
-      setNotice('Plan & Crew Pass settings saved. Billing, Crew limits, and checkout are now live.');
+      setNotice('Plan settings saved. Free, Pro, Plus, and Max pricing & AI limits are now live.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save plan settings.');
     } finally {
@@ -269,31 +309,33 @@ export function AdminPlansPage() {
   };
 
   const handleDiscardChanges = () => {
-    setFreeCredits(String(config.free.aiCreditsPerDay));
+    setFreeCreditsMonthly(String(config.free.aiCreditsPerMonth));
     setProPricePkr(String(config.pro.pricePkrMonthly));
     setProPriceKobans(String(config.pro.priceKobansMonthly));
-    setProCredits(String(config.pro.aiCreditsPerDay));
+    setProCreditsMonthly(String(config.pro.aiCreditsPerMonth));
     setPlusPricePkr(String(config.plus.pricePkrMonthly));
     setPlusPriceKobans(String(config.plus.priceKobansMonthly));
-    setPlusCredits(String(config.plus.aiCreditsPerDay));
+    setPlusCreditsMonthly(String(config.plus.aiCreditsPerMonth));
+    setMaxPricePkr(String(config.max.pricePkrMonthly));
+    setMaxPriceKobans(String(config.max.priceKobansMonthly));
+    setMaxCreditsMonthly(String(config.max.aiCreditsPerMonth));
     setAnnualDiscountPct(String(config.annualDiscountPercent));
-    setCrewFreeLimit(String(crewConfig.freeMemberLimit));
-    setCrewLargePricePkr(String(crewConfig.largeCrewPricePKR));
     setDirty(false);
     setError(null);
     setNotice(null);
   };
 
   const handleResetDefaults = () => {
-    setFreeCredits(String(DEFAULT_PLANS_CONFIG.free.aiCreditsPerDay));
+    setFreeCreditsMonthly(String(DEFAULT_PLANS_CONFIG.free.aiCreditsPerMonth));
     setProPricePkr(String(DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly));
     setProPriceKobans(String(DEFAULT_PLANS_CONFIG.pro.priceKobansMonthly));
-    setProCredits(String(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay));
+    setProCreditsMonthly(String(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerMonth));
     setPlusPricePkr(String(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly));
-    setCrewFreeLimit(String(DEFAULT_CREW_PRICING.freeMemberLimit));
-    setCrewLargePricePkr(String(DEFAULT_CREW_PRICING.largeCrewPricePKR));
     setPlusPriceKobans(String(DEFAULT_PLANS_CONFIG.plus.priceKobansMonthly));
-    setPlusCredits(String(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay));
+    setPlusCreditsMonthly(String(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerMonth));
+    setMaxPricePkr(String(DEFAULT_PLANS_CONFIG.max.pricePkrMonthly));
+    setMaxPriceKobans(String(DEFAULT_PLANS_CONFIG.max.priceKobansMonthly));
+    setMaxCreditsMonthly(String(DEFAULT_PLANS_CONFIG.max.aiCreditsPerMonth));
     setAnnualDiscountPct(String(DEFAULT_PLANS_CONFIG.annualDiscountPercent));
     setDirty(true);
     setConfirmResetOpen(false);
@@ -302,7 +344,7 @@ export function AdminPlansPage() {
   };
 
   return (
-    <div data-admin-page="plans" className="space-y-6 max-w-5xl pb-28 md:pb-24">
+    <div data-admin-page="plans" className="space-y-6 max-w-6xl pb-28 md:pb-24">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
         <div>
@@ -316,7 +358,7 @@ export function AdminPlansPage() {
             Plans &amp; Pricing
           </DotHeading>
           <p className="font-heading text-xs sm:text-sm text-[var(--muted)] mt-1">
-            Single source of truth for Free, Boardly Pro, and Boardly Plus pricing, Koban costs, annual discount, and daily AI Mentor allowances.
+            Single source of truth for Free, Boardly Pro, Boardly Plus, and Boardly Max pricing, Koban costs, annual savings, and monthly AI credit allowances.
           </p>
         </div>
 
@@ -362,7 +404,7 @@ export function AdminPlansPage() {
       )}
 
       <form onSubmit={handleSave} className="space-y-5">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {/* FREE CARD */}
           <GlassCard variant="glass" padding="md" className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
@@ -372,23 +414,25 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-heading font-bold text-sm text-[var(--text)]">Free</h2>
-                  <p className="text-[11px] font-mono text-[var(--muted)]">Quick &amp; Balanced only</p>
+                  <p className="text-[11px] font-mono text-[var(--muted)]">
+                    {BOARDLY_PLANS.free.limits.testsPerDay} tests/day &middot; No PDFs
+                  </p>
                 </div>
               </div>
               <Pill tone="neutral">Tier 0</Pill>
             </div>
 
-            <Field label="AI Mentor Credits / Day">
+            <Field label="AI Credits / Month">
               {loading ? (
                 <Skeleton className="h-10 w-full rounded-xl" />
               ) : (
                 <input
                   type="number"
                   min={0}
-                  max={500}
-                  value={freeCredits}
+                  max={50000}
+                  value={freeCreditsMonthly}
                   onChange={(e) => {
-                    setFreeCredits(e.target.value);
+                    setFreeCreditsMonthly(e.target.value);
                     setDirty(true);
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
@@ -398,7 +442,11 @@ export function AdminPlansPage() {
 
             <div className="mt-auto pt-3 border-t border-[var(--border)] text-[11px] font-mono text-[var(--muted)] space-y-1">
               <div>PKR 0 / month &middot; Always free</div>
-              <div>Deep &amp; Max thinking: Locked</div>
+              <div>
+                {BOARDLY_PLANS.free.limits.commonsPostsPerDay} posts &middot;{' '}
+                {BOARDLY_PLANS.free.limits.chatMessagesPerDay} chat msgs/day
+              </div>
+              <div>{BOARDLY_PLANS.free.limits.historyLabel} history</div>
             </div>
           </GlassCard>
 
@@ -411,7 +459,10 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Pro</h2>
-                  <p className="text-[11px] font-mono text-[var(--muted)]">Popular &middot; Deep &amp; Max</p>
+                  <p className="text-[11px] font-mono text-[var(--muted)]">
+                    {BOARDLY_PLANS.pro.limits.testsPerDay} tests/day &middot;{' '}
+                    {BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDFs/hr
+                  </p>
                 </div>
               </div>
               <Pill tone="accent">Tier 1</Pill>
@@ -454,17 +505,17 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="AI Mentor Credits / Day">
+              <Field label="AI Credits / Month">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
                     type="number"
                     min={1}
-                    max={5000}
-                    value={proCredits}
+                    max={100000}
+                    value={proCreditsMonthly}
                     onChange={(e) => {
-                      setProCredits(e.target.value);
+                      setProCreditsMonthly(e.target.value);
                       setDirty(true);
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
@@ -497,7 +548,9 @@ export function AdminPlansPage() {
                 </span>
                 <div>
                   <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Plus</h2>
-                  <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400">Best value &middot; 2&times; AI</p>
+                  <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
+                    Best value &middot; {BOARDLY_PLANS.plus.limits.testsPerDay} tests/day
+                  </p>
                 </div>
               </div>
               <Pill tone="warning">Tier 2</Pill>
@@ -540,17 +593,17 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="AI Mentor Credits / Day">
+              <Field label="AI Credits / Month">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
                     type="number"
                     min={1}
-                    max={5000}
-                    value={plusCredits}
+                    max={100000}
+                    value={plusCreditsMonthly}
                     onChange={(e) => {
-                      setPlusCredits(e.target.value);
+                      setPlusCreditsMonthly(e.target.value);
                       setDirty(true);
                     }}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:border-amber-500"
@@ -569,6 +622,95 @@ export function AdminPlansPage() {
                 <strong className="text-[var(--text)] inline-flex items-center gap-1">
                   <KobanIcon size={12} />
                   {parsed.plusAnnualKobans.toLocaleString()}
+                </strong>
+              </div>
+            </div>
+          </GlassCard>
+
+          {/* MAX CARD */}
+          <GlassCard variant="glass" padding="md" className="border-violet-500/45 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-violet-500/15 border border-violet-500/40 flex items-center justify-center text-violet-500">
+                  <Flame size={16} />
+                </span>
+                <div>
+                  <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Max</h2>
+                  <p className="text-[11px] font-mono text-violet-600 dark:text-violet-400">
+                    {BOARDLY_PLANS.max.limits.testsPerDay} tests/day &middot;{' '}
+                    {BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDFs/hr
+                  </p>
+                </div>
+              </div>
+              <Pill tone="accent">Tier 3</Pill>
+            </div>
+
+            <div className="space-y-3">
+              <Field label="Monthly Price (PKR)">
+                {loading ? (
+                  <Skeleton className="h-10 w-full rounded-xl" />
+                ) : (
+                  <input
+                    type="number"
+                    min={1}
+                    max={100000}
+                    value={maxPricePkr}
+                    onChange={(e) => {
+                      setMaxPricePkr(e.target.value);
+                      setDirty(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:border-violet-500"
+                  />
+                )}
+              </Field>
+
+              <Field label="Monthly Price (Kobans)">
+                {loading ? (
+                  <Skeleton className="h-10 w-full rounded-xl" />
+                ) : (
+                  <input
+                    type="number"
+                    min={1}
+                    max={1000000}
+                    value={maxPriceKobans}
+                    onChange={(e) => {
+                      setMaxPriceKobans(e.target.value);
+                      setDirty(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:border-violet-500"
+                  />
+                )}
+              </Field>
+
+              <Field label="AI Credits / Month">
+                {loading ? (
+                  <Skeleton className="h-10 w-full rounded-xl" />
+                ) : (
+                  <input
+                    type="number"
+                    min={1}
+                    max={250000}
+                    value={maxCreditsMonthly}
+                    onChange={(e) => {
+                      setMaxCreditsMonthly(e.target.value);
+                      setDirty(true);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:border-violet-500"
+                  />
+                )}
+              </Field>
+            </div>
+
+            <div className="mt-auto pt-3 border-t border-[var(--border)] text-[11px] font-mono text-[var(--muted)] space-y-1">
+              <div className="flex items-center justify-between">
+                <span>Annual ({parsed.annualDiscountPct}% off):</span>
+                <strong className="text-[var(--text)]">PKR {parsed.maxAnnualPkr.toLocaleString()}</strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Annual Kobans:</span>
+                <strong className="text-[var(--text)] inline-flex items-center gap-1">
+                  <KobanIcon size={12} />
+                  {parsed.maxAnnualKobans.toLocaleString()}
                 </strong>
               </div>
             </div>
@@ -592,7 +734,8 @@ export function AdminPlansPage() {
                   className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
                 />
                 <span className="text-xs font-heading text-[var(--muted)]">
-                  Saves {parsed.annualDiscountPct}% off 12 monthly payments on Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr) and Plus (PKR {parsed.plusAnnualPkr.toLocaleString()}/yr).
+                  Default 17% = 2 months free: Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Plus (PKR{' '}
+                  {parsed.plusAnnualPkr.toLocaleString()}/yr), Max (PKR {parsed.maxAnnualPkr.toLocaleString()}/yr).
                 </span>
               </div>
             </Field>
@@ -610,52 +753,6 @@ export function AdminPlansPage() {
               .
             </p>
           </div>
-        </GlassCard>
-
-        {/* Crew Pass Pricing (>5 Members up to 10) */}
-        <GlassCard variant="glass" padding="md" className="space-y-4">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <Users size={16} className="text-[#E8353B]" />
-              <h2 className="font-heading font-bold text-sm text-[var(--text)]">
-                Nakama Crew Pass Pricing
-              </h2>
-            </div>
-            <Pill tone="accent">
-              Free ≤{parsed.crewFreeLimit} · PKR {parsed.crewLargePricePkr.toLocaleString()}/mo
-            </Pill>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Field label="Free Member Limit (1–10)">
-              <input
-                type="number"
-                min={2}
-                max={10}
-                value={crewFreeLimit}
-                onChange={(e) => {
-                  setCrewFreeLimit(e.target.value);
-                  setDirty(true);
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
-              />
-            </Field>
-            <Field label="Large Crew (>5 up to 10 members) PKR / month">
-              <input
-                type="number"
-                min={1}
-                value={crewLargePricePkr}
-                onChange={(e) => {
-                  setCrewLargePricePkr(e.target.value);
-                  setDirty(true);
-                }}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
-              />
-            </Field>
-          </div>
-          <p className="text-xs text-[var(--muted)]">
-            Synced with the Crew creation flow and the student Plans page (`config/crewPricing`). Crews up to {parsed.crewFreeLimit} members stay free; larger crews up to 10 members cost PKR {parsed.crewLargePricePkr.toLocaleString()}/month.
-          </p>
         </GlassCard>
 
         {/* Aisha Animations Instant Switch + Today's Usage & Cost Control */}
@@ -779,7 +876,7 @@ export function AdminPlansPage() {
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={handleResetDefaults}
         title="Reset plan settings to defaults?"
-        description="This will load the built-in default PKR prices, Koban costs, annual discount, and daily AI credit allowances into the form. You can review them before clicking Save."
+        description="This will load the built-in default PKR prices, Koban costs, annual discount, and monthly AI credit allowances for Free, Pro, Plus, and Max. You can review them before clicking Save."
         confirmLabel="Load defaults"
         danger
       />

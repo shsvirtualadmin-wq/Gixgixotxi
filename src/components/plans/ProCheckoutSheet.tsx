@@ -27,7 +27,7 @@ import {
   evaluatePlanPurchaseEligibility,
   type ProPlanId,
 } from '@/config/plans';
-import { getPlanTierFromPlanId } from '@/lib/planTier';
+import { getPlanTierFromPlanId, type PaidPlanTier } from '@/lib/planTier';
 import {
   PAYMENT_METHODS_LIST,
   PAYMENT_METHODS_PAIR_LABEL,
@@ -108,7 +108,7 @@ export function ProCheckoutSheet({
 
   const [completedState, setCompletedState] = useState<{
     mode: 'kobans' | 'pkr';
-    planTier: 'pro' | 'plus';
+    planTier: PaidPlanTier;
     planName: string;
     durationDays: number;
     extraCreditDays?: number;
@@ -261,9 +261,18 @@ export function ProCheckoutSheet({
   );
   const selectedTier = getPlanTierFromPlanId(plan.id);
   const isPlusCheckout = selectedTier === 'plus';
-  const tierPlanPair: [ProPlanId, ProPlanId] = isPlusCheckout
-    ? ['plus_monthly', 'plus_annual']
-    : ['pro_monthly', 'pro_annual'];
+  const isMaxCheckout = selectedTier === 'max';
+  const selectedTierLabel = isMaxCheckout
+    ? 'Boardly Max'
+    : isPlusCheckout
+      ? 'Boardly Plus'
+      : 'Boardly Pro';
+  const selectedTierShortLabel = isMaxCheckout ? 'Max' : isPlusCheckout ? 'Plus' : 'Pro';
+  const tierPlanPair: [ProPlanId, ProPlanId] = isMaxCheckout
+    ? ['max_monthly', 'max_annual']
+    : isPlusCheckout
+      ? ['plus_monthly', 'plus_annual']
+      : ['pro_monthly', 'pro_annual'];
 
   const eligibility = useMemo(
     () => evaluatePlanPurchaseEligibility(planStatus, plan.id, plansConfig),
@@ -287,11 +296,13 @@ export function ProCheckoutSheet({
       (appliedCoupon.isFreeActivation || (effectivePkr === 0 && effectiveKobans === 0))
   );
 
-  const currentPersonalTier = planStatus.isPersonalPlus
-    ? 'plus'
-    : planStatus.isPersonalPro
-      ? 'pro'
-      : 'free';
+  const currentPersonalTier = planStatus.isPersonalMax
+    ? 'max'
+    : planStatus.isPersonalPlus
+      ? 'plus'
+      : planStatus.isPersonalPro
+        ? 'pro'
+        : 'free';
 
   const expiryPreview = useMemo(
     () =>
@@ -455,7 +466,7 @@ export function ProCheckoutSheet({
           mapPlanActivationError(
             err,
             t('plans.activationFailed', {
-              tier: isPlusCheckout ? 'Boardly Plus' : 'Boardly Pro',
+              tier: selectedTierLabel,
             })
           )
         );
@@ -525,14 +536,14 @@ export function ProCheckoutSheet({
             <Sparkles className="h-4 w-4 shrink-0" />
             <span>
               {t('plans.activateFreePass', {
-                tier: isPlusCheckout ? 'Plus' : 'Pro',
+                tier: selectedTierShortLabel,
                 code: appliedCoupon?.code || '',
               })}
             </span>
           </>
         ) : paymentOption === 'kobans' ? (
           <>
-            {isPlusCheckout ? (
+            {isPlusCheckout || isMaxCheckout ? (
               <Sparkles className="h-4 w-4 shrink-0" />
             ) : (
               <Zap className="h-4 w-4 shrink-0" />
@@ -583,7 +594,12 @@ export function ProCheckoutSheet({
               </span>
               <h3 className="text-[20px] font-semibold" style={{ color: 'var(--text)' }}>
                 {t('plans.activatedUntil', {
-                  tier: completedState.planTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro',
+                  tier:
+                    completedState.planTier === 'max'
+                      ? 'Boardly Max'
+                      : completedState.planTier === 'plus'
+                        ? 'Boardly Plus'
+                        : 'Boardly Pro',
                   date: completedState.newExpiryLabel || t('plans.activeMembership'),
                 })}
               </h3>
@@ -600,7 +616,11 @@ export function ProCheckoutSheet({
                   : t('plans.planNowActive', {
                       planName:
                         completedState.planName ||
-                        (completedState.planTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro'),
+                        (completedState.planTier === 'max'
+                          ? 'Boardly Max'
+                          : completedState.planTier === 'plus'
+                            ? 'Boardly Plus'
+                            : 'Boardly Pro'),
                       days: formatNumber(completedState.durationDays ?? 0),
                     })}
               </p>

@@ -24,14 +24,27 @@ export const KOBANS_PER_PKR = 10;
 export const PLUS_ALREADY_INCLUDES_PRO_MSG = 'You already have Plus, which includes Pro.';
 export const MAX_ALREADY_INCLUDES_LOWER_MSG = 'You already have Boardly Max, our highest tier.';
 
+export const DEFAULT_ANNUAL_MONTHS_BILLED = 10; // 2 months free on annual plans
+export const DEFAULT_ANNUAL_DISCOUNT_PERCENT = 17; // ~16.67% savings (10 months for 12)
+
 export interface PlanLimitsSpec {
-  aiCreditsPerDay: number;
   aiCreditsPerMonth: number;
+  /** Derived daily equivalent retained for backward compatibility with legacy daily callers. */
+  aiCreditsPerDay: number;
+  testsPerDay: number;
+  /** Alias for testsPerDay retained for backward compatibility. */
   practiceTestsPerDay: number;
+  /** Alias for testsPerDay retained for backward compatibility. */
   grandLineMocksPerDay: number;
   commonsPostsPerDay: number;
   chatMessagesPerDay: number;
   pdfDownloadsPerHour: number;
+  historyDays: number;
+  historyLabel: string;
+  savedQuestionsLimit: number;
+  downloadableFormulaSheets: boolean;
+  studyPlanLabel: string | null;
+  supportLabel: string;
   adFree: boolean;
   aiThinkingDepth: 'Quick & Balanced' | 'Deep Thinking' | 'Deep & Max Thinking' | 'Priority Deep & Max';
 }
@@ -41,10 +54,16 @@ export interface BoardlyPlanSpec {
   name: string;
   shortName: string;
   tagline: string;
+  description: string;
+  ctaLabel: string;
+  tag?: string;
   pricePkrMonthly: number;
+  pricePkrAnnual: number;
   priceKobansMonthly: number;
+  priceKobansAnnual: number;
   limits: PlanLimitsSpec;
   highlights: string[];
+  excluded?: string[];
 }
 
 export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
@@ -52,129 +71,192 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
     tier: 'free',
     name: 'Free',
     shortName: 'Free',
-    tagline: 'Essential daily exam practice and Commons study access.',
+    tagline: 'Starter access',
+    description: 'Try Boardly, no card required',
+    ctaLabel: 'Start for Free',
     pricePkrMonthly: 0,
+    pricePkrAnnual: 0,
     priceKobansMonthly: 0,
+    priceKobansAnnual: 0,
     limits: {
-      aiCreditsPerDay: 5,
-      aiCreditsPerMonth: 150,
-      practiceTestsPerDay: 2,
-      grandLineMocksPerDay: 3,
-      commonsPostsPerDay: 10,
-      chatMessagesPerDay: 40,
-      pdfDownloadsPerHour: 10,
+      aiCreditsPerMonth: 30,
+      aiCreditsPerDay: 1,
+      testsPerDay: 10,
+      practiceTestsPerDay: 10,
+      grandLineMocksPerDay: 10,
+      commonsPostsPerDay: 3,
+      chatMessagesPerDay: 50,
+      pdfDownloadsPerHour: 0,
+      historyDays: 7,
+      historyLabel: '7 days',
+      savedQuestionsLimit: 0,
+      downloadableFormulaSheets: false,
+      studyPlanLabel: null,
+      supportLabel: 'Community support',
       adFree: false,
       aiThinkingDepth: 'Quick & Balanced',
     },
     highlights: [
-      '5 AI Mentor credits / day (150 / month)',
-      '2 Practice Tests / day',
-      '3 Grand Line Mocks / day',
-      '10 Commons posts / day',
-      '40 Chat messages / day',
-      '10 PDF downloads / hour',
+      '30 AI credits a month',
+      '10 tests a day',
+      'Core chapters of every subject',
+      '3 posts and 50 chat messages a day',
+      'Your last 7 days of history',
+      'Notes and formula sheets to read online',
+      'Community support',
     ],
+    excluded: ['No PDF downloads'],
   },
   pro: {
     tier: 'pro',
     name: 'Boardly Pro',
     shortName: 'Pro',
-    tagline: 'Built for consistent daily drilling, AI walkthroughs, and ad-free focus.',
+    tagline: 'Serious prep',
+    description: 'Everything open, every chapter',
+    ctaLabel: 'Get Pro',
     pricePkrMonthly: 199,
-    priceKobansMonthly: 1990,
+    pricePkrAnnual: 1990,
+    priceKobansMonthly: 199 * KOBANS_PER_PKR,
+    priceKobansAnnual: 1990 * KOBANS_PER_PKR,
     limits: {
-      aiCreditsPerDay: 50,
-      aiCreditsPerMonth: 1500,
-      practiceTestsPerDay: 15,
-      grandLineMocksPerDay: 15,
-      commonsPostsPerDay: 30,
+      aiCreditsPerMonth: 300,
+      aiCreditsPerDay: 10,
+      testsPerDay: 30,
+      practiceTestsPerDay: 30,
+      grandLineMocksPerDay: 30,
+      commonsPostsPerDay: 10,
       chatMessagesPerDay: 200,
-      pdfDownloadsPerHour: 30,
+      pdfDownloadsPerHour: 2,
+      historyDays: 30,
+      historyLabel: '30 days',
+      savedQuestionsLimit: 0,
+      downloadableFormulaSheets: false,
+      studyPlanLabel: 'A weekly study plan',
+      supportLabel: 'Standard support',
       adFree: true,
       aiThinkingDepth: 'Deep Thinking',
     },
     highlights: [
-      '50 AI Mentor credits / day (1,500 / month)',
-      '15 Practice Tests / day',
-      '15 Grand Line Mocks / day',
-      '30 Commons posts / day',
-      '200 Chat messages / day',
-      '30 PDF downloads / hour',
-      'Ad-free experience & Pro Plan Seal',
+      '300 AI credits a month',
+      '30 tests a day',
+      'Every chapter of every subject',
+      '10 posts and 200 chat messages a day',
+      '2 PDF downloads an hour',
+      'Your last 30 days of history',
+      'A weekly study plan',
+      'Notes and formula sheets to read online',
+      'Pro seal next to your name',
+      'Standard support',
     ],
   },
   plus: {
     tier: 'plus',
     name: 'Boardly Plus',
     shortName: 'Plus',
-    tagline: 'High-volume mock preparation with extended AI mentorship and analytics.',
+    tagline: 'Faster progress',
+    description: 'More practice, smarter review',
+    ctaLabel: 'Get Plus',
+    tag: 'Best value',
     pricePkrMonthly: 399,
-    priceKobansMonthly: 3990,
+    pricePkrAnnual: 3990,
+    priceKobansMonthly: 399 * KOBANS_PER_PKR,
+    priceKobansAnnual: 3990 * KOBANS_PER_PKR,
     limits: {
-      aiCreditsPerDay: 120,
-      aiCreditsPerMonth: 3600,
-      practiceTestsPerDay: 40,
-      grandLineMocksPerDay: 40,
-      commonsPostsPerDay: 75,
+      aiCreditsPerMonth: 800,
+      aiCreditsPerDay: 27,
+      testsPerDay: 60,
+      practiceTestsPerDay: 60,
+      grandLineMocksPerDay: 60,
+      commonsPostsPerDay: 25,
       chatMessagesPerDay: 500,
-      pdfDownloadsPerHour: 60,
+      pdfDownloadsPerHour: 5,
+      historyDays: 90,
+      historyLabel: '90 days',
+      savedQuestionsLimit: 200,
+      downloadableFormulaSheets: true,
+      studyPlanLabel: 'A study plan built from your results',
+      supportLabel: 'Priority support',
       adFree: true,
       aiThinkingDepth: 'Deep & Max Thinking',
     },
     highlights: [
-      '120 AI Mentor credits / day (3,600 / month)',
-      '40 Practice Tests / day',
-      '40 Grand Line Mocks / day',
-      '75 Commons posts / day',
-      '500 Chat messages / day',
-      '60 PDF downloads / hour',
-      'Ad-free experience & Plus Plan Seal',
+      '800 AI credits a month',
+      '60 tests a day',
+      'Every chapter of every subject',
+      '25 posts and 500 chat messages a day',
+      '5 PDF downloads an hour',
+      'Your last 90 days of history',
+      'A study plan built from your results',
+      'Mistake review, 200 saved questions',
+      'Downloadable formula sheets',
+      'Plus seal next to your name',
+      'Priority support',
     ],
   },
   max: {
     tier: 'max',
     name: 'Boardly Max',
     shortName: 'Max',
-    tagline: 'Maximum daily capacity for intensive MDCAT, NET, ECAT & FSc prep.',
-    pricePkrMonthly: 799,
-    priceKobansMonthly: 7990,
+    tagline: 'Maximum edge',
+    description: 'For the last stretch before your exam',
+    ctaLabel: 'Get Max',
+    pricePkrMonthly: 699,
+    pricePkrAnnual: 6990,
+    priceKobansMonthly: 699 * KOBANS_PER_PKR,
+    priceKobansAnnual: 6990 * KOBANS_PER_PKR,
     limits: {
-      aiCreditsPerDay: 300,
-      aiCreditsPerMonth: 9000,
-      practiceTestsPerDay: 100,
-      grandLineMocksPerDay: 100,
-      commonsPostsPerDay: 150,
-      chatMessagesPerDay: 1500,
-      pdfDownloadsPerHour: 150,
+      aiCreditsPerMonth: 2000,
+      aiCreditsPerDay: 67,
+      testsPerDay: 120,
+      practiceTestsPerDay: 120,
+      grandLineMocksPerDay: 120,
+      commonsPostsPerDay: 50,
+      chatMessagesPerDay: 1000,
+      pdfDownloadsPerHour: 10,
+      historyDays: 365,
+      historyLabel: '12 months',
+      savedQuestionsLimit: 500,
+      downloadableFormulaSheets: true,
+      studyPlanLabel: 'A study plan updated after every test',
+      supportLabel: 'Priority support, fastest replies',
       adFree: true,
       aiThinkingDepth: 'Priority Deep & Max',
     },
     highlights: [
-      '300 AI Mentor credits / day (9,000 / month)',
-      '100 Practice Tests / day',
-      '100 Grand Line Mocks / day',
-      '150 Commons posts / day',
-      '1,500 Chat messages / day',
-      '150 PDF downloads / hour',
-      'Priority AI responses, Ad-free & Max Plan Seal',
+      '2,000 AI credits a month',
+      '120 tests a day',
+      'Every chapter of every subject',
+      '50 posts and 1,000 chat messages a day',
+      '10 PDF downloads an hour',
+      'Your last 12 months of history',
+      'A study plan updated after every test',
+      'Mistake review, 500 saved questions',
+      'Downloadable formula sheets',
+      'Max seal next to your name',
+      'Priority support, fastest replies',
     ],
   },
 };
 
 export interface PlanTierPricingConfig {
   pricePkrMonthly: number;
+  pricePkrAnnual: number;
   priceKobansMonthly: number;
+  priceKobansAnnual: number;
+  aiCreditsPerMonth: number;
+  /** Derived daily equivalent kept for backward compatibility with legacy callers. */
   aiCreditsPerDay: number;
 }
 
 export interface PlansConfigDoc {
   free: {
+    aiCreditsPerMonth: number;
     aiCreditsPerDay: number;
   };
   pro: PlanTierPricingConfig;
   plus: PlanTierPricingConfig;
   max: PlanTierPricingConfig;
-  annualDiscountPercent: number; // e.g. 25 means -25% off 12 * monthly
+  annualDiscountPercent: number; // default 17 (~2 months free: 10x monthly)
   kobansPerPkr: number; // default 10
   aishaAnimationsEnabled?: boolean;
   updatedAt?: string | null;
@@ -183,24 +265,34 @@ export interface PlansConfigDoc {
 
 export const DEFAULT_PLANS_CONFIG: PlansConfigDoc = {
   free: {
+    aiCreditsPerMonth: BOARDLY_PLANS.free.limits.aiCreditsPerMonth,
     aiCreditsPerDay: BOARDLY_PLANS.free.limits.aiCreditsPerDay,
   },
   pro: {
     pricePkrMonthly: BOARDLY_PLANS.pro.pricePkrMonthly,
+    pricePkrAnnual: BOARDLY_PLANS.pro.pricePkrAnnual,
     priceKobansMonthly: BOARDLY_PLANS.pro.priceKobansMonthly,
+    priceKobansAnnual: BOARDLY_PLANS.pro.priceKobansAnnual,
+    aiCreditsPerMonth: BOARDLY_PLANS.pro.limits.aiCreditsPerMonth,
     aiCreditsPerDay: BOARDLY_PLANS.pro.limits.aiCreditsPerDay,
   },
   plus: {
     pricePkrMonthly: BOARDLY_PLANS.plus.pricePkrMonthly,
+    pricePkrAnnual: BOARDLY_PLANS.plus.pricePkrAnnual,
     priceKobansMonthly: BOARDLY_PLANS.plus.priceKobansMonthly,
+    priceKobansAnnual: BOARDLY_PLANS.plus.priceKobansAnnual,
+    aiCreditsPerMonth: BOARDLY_PLANS.plus.limits.aiCreditsPerMonth,
     aiCreditsPerDay: BOARDLY_PLANS.plus.limits.aiCreditsPerDay,
   },
   max: {
     pricePkrMonthly: BOARDLY_PLANS.max.pricePkrMonthly,
+    pricePkrAnnual: BOARDLY_PLANS.max.pricePkrAnnual,
     priceKobansMonthly: BOARDLY_PLANS.max.priceKobansMonthly,
+    priceKobansAnnual: BOARDLY_PLANS.max.priceKobansAnnual,
+    aiCreditsPerMonth: BOARDLY_PLANS.max.limits.aiCreditsPerMonth,
     aiCreditsPerDay: BOARDLY_PLANS.max.limits.aiCreditsPerDay,
   },
-  annualDiscountPercent: 25,
+  annualDiscountPercent: DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   kobansPerPkr: KOBANS_PER_PKR,
   aishaAnimationsEnabled: true,
   updatedAt: null,
@@ -628,10 +720,22 @@ export function getEffectiveUserPlan(
 }
 
 /**
- * Computes annual price from monthly price and discount percentage (default 25%).
+ * Computes annual price from monthly price.
+ * Defaults to 10× monthly (2 months free: PKR 1,990 / 3,990 / 6,990) when no custom
+ * discount percentage is specified or when using DEFAULT_ANNUAL_DISCOUNT_PERCENT (17%).
  */
-export function computeAnnualPrice(monthlyPrice: number, discountPercent: number = 25): number {
+export function computeAnnualPrice(
+  monthlyPrice: number,
+  discountPercent?: number
+): number {
   const safeMonthly = Math.max(0, Number(monthlyPrice) || 0);
+  if (
+    discountPercent === undefined ||
+    discountPercent === null ||
+    Math.round(Number(discountPercent)) === DEFAULT_ANNUAL_DISCOUNT_PERCENT
+  ) {
+    return Math.round(safeMonthly * DEFAULT_ANNUAL_MONTHS_BILLED);
+  }
   const safeDiscount = Math.min(90, Math.max(0, Number(discountPercent) || 0));
   return Math.round(safeMonthly * 12 * (1 - safeDiscount / 100));
 }
@@ -646,6 +750,27 @@ export function computeProToPlusCreditDays(
   const plusP = Math.max(1, Number(plusMonthlyPrice) || 1);
   if (days <= 0 || proP <= 0) return 0;
   return Math.floor((days * proP) / plusP);
+}
+
+export function getMonthlyAiCreditsForPlan(
+  plan: PlanTier | string | null | undefined,
+  config?: Partial<PlansConfigDoc> | null
+): number {
+  const tier = normalizePlanTier(plan);
+  if (tier === 'max') {
+    const val = Number(config?.max?.aiCreditsPerMonth);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.max.aiCreditsPerMonth;
+  }
+  if (tier === 'plus') {
+    const val = Number(config?.plus?.aiCreditsPerMonth);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.plus.aiCreditsPerMonth;
+  }
+  if (tier === 'pro') {
+    const val = Number(config?.pro?.aiCreditsPerMonth);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.pro.aiCreditsPerMonth;
+  }
+  const val = Number(config?.free?.aiCreditsPerMonth);
+  return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_PLANS_CONFIG.free.aiCreditsPerMonth;
 }
 
 export function getDailyAiCreditsForPlan(
@@ -701,12 +826,24 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     raw.pro?.pricePkrMonthly ?? raw.pro?.pricePkr ?? raw.proPricePkrMonthly,
     DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly
   );
+  const proAnnualPkr = posInt(
+    raw.pro?.pricePkrAnnual ?? raw.proPricePkrAnnual,
+    computeAnnualPrice(proMonthlyPkr, annualDiscountPercent)
+  );
   const proMonthlyKobans = posInt(
     raw.pro?.priceKobansMonthly ?? raw.pro?.priceKobans ?? raw.proPriceKobansMonthly,
     proMonthlyPkr * kobansPerPkr
   );
-  const proAiCredits = posInt(
-    raw.pro?.aiCreditsPerDay ?? raw.proAiCreditsPerDay,
+  const proAnnualKobans = posInt(
+    raw.pro?.priceKobansAnnual ?? raw.proPriceKobansAnnual,
+    proAnnualPkr * kobansPerPkr
+  );
+  const proAiMonthly = posInt(
+    raw.pro?.aiCreditsPerMonth ?? raw.proAiCreditsPerMonth,
+    DEFAULT_PLANS_CONFIG.pro.aiCreditsPerMonth
+  );
+  const proAiDaily = posInt(
+    raw.pro?.aiCreditsPerMonth ? Math.max(1, Math.ceil(proAiMonthly / 30)) : raw.pro?.aiCreditsPerDay ?? raw.proAiCreditsPerDay,
     DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay
   );
 
@@ -714,12 +851,24 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     raw.plus?.pricePkrMonthly ?? raw.plus?.pricePkr ?? raw.plusPricePkrMonthly,
     DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly
   );
+  const plusAnnualPkr = posInt(
+    raw.plus?.pricePkrAnnual ?? raw.plusPricePkrAnnual,
+    computeAnnualPrice(plusMonthlyPkr, annualDiscountPercent)
+  );
   const plusMonthlyKobans = posInt(
     raw.plus?.priceKobansMonthly ?? raw.plus?.priceKobans ?? raw.plusPriceKobansMonthly,
     plusMonthlyPkr * kobansPerPkr
   );
-  const plusAiCredits = posInt(
-    raw.plus?.aiCreditsPerDay ?? raw.plusAiCreditsPerDay,
+  const plusAnnualKobans = posInt(
+    raw.plus?.priceKobansAnnual ?? raw.plusPriceKobansAnnual,
+    plusAnnualPkr * kobansPerPkr
+  );
+  const plusAiMonthly = posInt(
+    raw.plus?.aiCreditsPerMonth ?? raw.plusAiCreditsPerMonth,
+    DEFAULT_PLANS_CONFIG.plus.aiCreditsPerMonth
+  );
+  const plusAiDaily = posInt(
+    raw.plus?.aiCreditsPerMonth ? Math.max(1, Math.ceil(plusAiMonthly / 30)) : raw.plus?.aiCreditsPerDay ?? raw.plusAiCreditsPerDay,
     DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay
   );
 
@@ -727,17 +876,33 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     raw.max?.pricePkrMonthly ?? raw.max?.pricePkr ?? raw.maxPricePkrMonthly,
     DEFAULT_PLANS_CONFIG.max.pricePkrMonthly
   );
+  const maxAnnualPkr = posInt(
+    raw.max?.pricePkrAnnual ?? raw.maxPricePkrAnnual,
+    computeAnnualPrice(maxMonthlyPkr, annualDiscountPercent)
+  );
   const maxMonthlyKobans = posInt(
     raw.max?.priceKobansMonthly ?? raw.max?.priceKobans ?? raw.maxPriceKobansMonthly,
     maxMonthlyPkr * kobansPerPkr
   );
-  const maxAiCredits = posInt(
-    raw.max?.aiCreditsPerDay ?? raw.maxAiCreditsPerDay,
+  const maxAnnualKobans = posInt(
+    raw.max?.priceKobansAnnual ?? raw.maxPriceKobansAnnual,
+    maxAnnualPkr * kobansPerPkr
+  );
+  const maxAiMonthly = posInt(
+    raw.max?.aiCreditsPerMonth ?? raw.maxAiCreditsPerMonth,
+    DEFAULT_PLANS_CONFIG.max.aiCreditsPerMonth
+  );
+  const maxAiDaily = posInt(
+    raw.max?.aiCreditsPerMonth ? Math.max(1, Math.ceil(maxAiMonthly / 30)) : raw.max?.aiCreditsPerDay ?? raw.maxAiCreditsPerDay,
     DEFAULT_PLANS_CONFIG.max.aiCreditsPerDay
   );
 
-  const freeAiCredits = posInt(
-    raw.free?.aiCreditsPerDay ?? raw.freeAiCreditsPerDay,
+  const freeAiMonthly = posInt(
+    raw.free?.aiCreditsPerMonth ?? raw.freeAiCreditsPerMonth,
+    DEFAULT_PLANS_CONFIG.free.aiCreditsPerMonth
+  );
+  const freeAiDaily = posInt(
+    raw.free?.aiCreditsPerMonth ? Math.max(1, Math.ceil(freeAiMonthly / 30)) : raw.free?.aiCreditsPerDay ?? raw.freeAiCreditsPerDay,
     DEFAULT_PLANS_CONFIG.free.aiCreditsPerDay
   );
 
@@ -745,21 +910,33 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     typeof raw.aishaAnimationsEnabled === 'boolean' ? raw.aishaAnimationsEnabled : true;
 
   return {
-    free: { aiCreditsPerDay: freeAiCredits },
+    free: {
+      aiCreditsPerMonth: freeAiMonthly,
+      aiCreditsPerDay: freeAiDaily,
+    },
     pro: {
       pricePkrMonthly: proMonthlyPkr,
+      pricePkrAnnual: proAnnualPkr,
       priceKobansMonthly: proMonthlyKobans,
-      aiCreditsPerDay: proAiCredits,
+      priceKobansAnnual: proAnnualKobans,
+      aiCreditsPerMonth: proAiMonthly,
+      aiCreditsPerDay: proAiDaily,
     },
     plus: {
       pricePkrMonthly: plusMonthlyPkr,
+      pricePkrAnnual: plusAnnualPkr,
       priceKobansMonthly: plusMonthlyKobans,
-      aiCreditsPerDay: plusAiCredits,
+      priceKobansAnnual: plusAnnualKobans,
+      aiCreditsPerMonth: plusAiMonthly,
+      aiCreditsPerDay: plusAiDaily,
     },
     max: {
       pricePkrMonthly: maxMonthlyPkr,
+      pricePkrAnnual: maxAnnualPkr,
       priceKobansMonthly: maxMonthlyKobans,
-      aiCreditsPerDay: maxAiCredits,
+      priceKobansAnnual: maxAnnualKobans,
+      aiCreditsPerMonth: maxAiMonthly,
+      aiCreditsPerDay: maxAiDaily,
     },
     annualDiscountPercent,
     kobansPerPkr,

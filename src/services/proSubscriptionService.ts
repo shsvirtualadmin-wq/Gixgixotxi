@@ -29,7 +29,10 @@ import {
 import {
   getBillingFromPlanId,
   getPlanTierFromPlanId,
+  MAX_ALREADY_INCLUDES_LOWER_MSG,
   PLUS_ALREADY_INCLUDES_PRO_MSG,
+  type PaidPlanTier,
+  type PlanTier,
 } from '@/lib/planTier';
 import { fetchPlansConfigOnce } from '@/hooks/usePlansConfig';
 import { clearPlanCache, forceRefreshPaymentRequests } from '@/hooks/useEffectivePlan';
@@ -44,7 +47,7 @@ export interface ProKobanPurchaseResult {
   success: boolean;
   alreadyProcessed: boolean;
   planId: ProPlanId;
-  planTier: 'pro' | 'plus';
+  planTier: PaidPlanTier;
   planName: string;
   durationDays: number;
   extraCreditDays: number;
@@ -169,12 +172,12 @@ export function calculateProPurchaseOutcome(params: {
   planId: string;
   currentBalance: number;
   currentExpiryRaw: unknown;
-  currentPlanTier?: 'free' | 'pro' | 'plus';
+  currentPlanTier?: PlanTier;
   plansConfig?: Partial<PlansConfigDoc> | null;
   nowMs?: number;
 }): {
   planId: ProPlanId;
-  planTier: 'pro' | 'plus';
+  planTier: PaidPlanTier;
   planName: string;
   durationDays: number;
   extraCreditDays: number;
@@ -195,6 +198,16 @@ export function calculateProPurchaseOutcome(params: {
   const plan = getProPlanById(params.planId, params.plansConfig);
   const targetTier = getPlanTierFromPlanId(plan.id);
   const currentTier = params.currentPlanTier || 'free';
+
+  if (currentTier === 'max' && targetTier !== 'max') {
+    const err = new Error(MAX_ALREADY_INCLUDES_LOWER_MSG) as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = 'MAX_ALREADY_INCLUDES_LOWER';
+    err.status = 409;
+    throw err;
+  }
 
   if (currentTier === 'plus' && targetTier === 'pro') {
     const err = new Error(PLUS_ALREADY_INCLUDES_PRO_MSG) as Error & { code?: string; status?: number };
@@ -266,7 +279,7 @@ export interface ValidatedCouponInfo {
   maxRedemptions: number | null;
   redemptionCount: number;
   planId: ProPlanId;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   planName: string;
   originalPkr: number;
   discountPkr: number;
@@ -342,6 +355,10 @@ export function mapPlanActivationError(
 
   if (code === 'PLUS_ALREADY_INCLUDES_PRO') {
     return PLUS_ALREADY_INCLUDES_PRO_MSG;
+  }
+
+  if (code === 'MAX_ALREADY_INCLUDES_LOWER') {
+    return MAX_ALREADY_INCLUDES_LOWER_MSG;
   }
 
   if (
@@ -456,7 +473,7 @@ export async function redeemProCoupon(params: {
   idempotentReplay?: boolean;
   redemptionId?: string;
   planId: ProPlanId;
-  planTier?: 'pro' | 'plus';
+  planTier?: PaidPlanTier;
   planName: string;
   durationDays: number;
   newExpiryMs?: number;
@@ -485,7 +502,7 @@ export async function redeemProCoupon(params: {
   const plansConfig = await fetchPlansConfigOnce();
   const plan = getProPlanById(params.planId, plansConfig);
   const billing: 'monthly' | 'annual' = params.billing || getBillingFromPlanId(plan.id);
-  const safeIdempotencyKey = sanitizeIdempotencyKey(params.idempotencyKey);
+  const safeIdempotencyKey = sanitizeIdempotencyKey(params.idempotencyKey || '');
 
   let resp: Response;
   try {
@@ -565,15 +582,18 @@ export async function redeemProCoupon(params: {
         parsed.isPremium = true;
         parsed.isPro = resolvedTier === 'pro';
         parsed.isPlus = resolvedTier === 'plus';
+        parsed.isMax = resolvedTier === 'max';
         parsed.planId = resolvedPlanId;
         parsed.proPlanId = resolvedTier === 'pro' ? resolvedPlanId : null;
         parsed.plusPlanId = resolvedTier === 'plus' ? resolvedPlanId : null;
+        parsed.maxPlanId = resolvedTier === 'max' ? resolvedPlanId : null;
         parsed.premiumSource = 'coupon';
         parsed.planStartedAt = startedAtIso;
         parsed.planExpiresAt = resolvedExpiryIso;
         parsed.premiumExpiresAt = resolvedExpiryMs;
         parsed.proUntil = resolvedTier === 'pro' ? resolvedExpiryIso : null;
         parsed.plusUntil = resolvedTier === 'plus' ? resolvedExpiryIso : null;
+        parsed.maxUntil = resolvedTier === 'max' ? resolvedExpiryIso : null;
         window.localStorage.setItem(lsKey, JSON.stringify(parsed));
       }
     }
@@ -805,13 +825,18 @@ export async function purchaseProWithKobans(params: {
           parsed.plan = resolvedTier;
           parsed.planTier = resolvedTier;
           parsed.isPremium = true;
+          parsed.isPro = resolvedTier === 'pro';
           parsed.isPlus = resolvedTier === 'plus';
+          parsed.isMax = resolvedTier === 'max';
           parsed.proPlanId = result.planId;
           parsed.premiumSource = 'kobans';
           parsed.planExpiresAt = result.newExpiryIso;
           parsed.premiumExpiresAt = result.newExpiryMs;
           if (resolvedTier === 'plus') {
             parsed.plusUntil = result.newExpiryIso;
+          }
+          if (resolvedTier === 'max') {
+            parsed.maxUntil = result.newExpiryIso;
           }
           parsed.kobans = result.balanceAfter;
           window.localStorage.setItem(lsKey, JSON.stringify(parsed));
@@ -830,7 +855,18 @@ export async function purchaseProWithKobans(params: {
     forceRefreshUserProfile(uid).catch(() => {});
 
     // Create in-app notification for student
-    const planTitle = resolvedTier === 'plus' ? 'Boardly Plus Activated!' : 'Boardly Pro Activated!';
+    const planTitle =
+      resolvedTier === 'max'
+        ? 'Boardly Max Activated!'
+        : resolvedTier === 'plus'
+          ? 'Boardly Plus Activated!'
+          : 'Boardly Pro Activated!';
+    const monthlyCredits =
+      resolvedTier === 'max'
+        ? plansConfig.max.aiCreditsPerMonth
+        : resolvedTier === 'plus'
+          ? plansConfig.plus.aiCreditsPerMonth
+          : plansConfig.pro.aiCreditsPerMonth;
     const creditNote =
       result.extraCreditDays > 0
         ? ` Includes +${result.extraCreditDays} bonus days credited from your remaining Pro pass.`
@@ -842,9 +878,7 @@ export async function purchaseProWithKobans(params: {
           userId: uid,
           type: 'system',
           title: planTitle,
-          message: `${result.planName} is now active until ${result.newExpiryLabel}.${creditNote} Enjoy unlimited mock tests, full analytics, and ${
-            resolvedTier === 'plus' ? plansConfig.plus.aiCreditsPerDay : plansConfig.pro.aiCreditsPerDay
-          } AI Mentor credits/day!`,
+          message: `${result.planName} is now active until ${result.newExpiryLabel}.${creditNote} Enjoy full access and ${monthlyCredits.toLocaleString()} AI credits/month!`,
           link: '/dashboard/plan',
           read: false,
           createdAt: serverTimestamp(),
@@ -930,12 +964,16 @@ export function validateProPaymentRequestInput(params: {
         r.status === 'pending' &&
         (r.requestType === 'pro_pass' ||
           r.requestType === 'plus_pass' ||
+          r.requestType === 'max_pass' ||
           r.plan === 'pro' ||
           r.plan === 'pro_monthly' ||
           r.plan === 'pro_annual' ||
           r.plan === 'plus' ||
           r.plan === 'plus_monthly' ||
-          r.plan === 'plus_annual')
+          r.plan === 'plus_annual' ||
+          r.plan === 'max' ||
+          r.plan === 'max_monthly' ||
+          r.plan === 'max_annual')
     )
   ) {
     const err = new Error(
@@ -1024,13 +1062,16 @@ export async function submitProPaymentRequest(params: {
       planTier: userData?.planTier,
       isPro: userData?.isPro,
       isPlus: userData?.isPlus,
+      isMax: userData?.isMax,
       isPremium: userData?.isPremium,
       proPlanId: userData?.proPlanId,
       plusPlanId: userData?.plusPlanId,
+      maxPlanId: userData?.maxPlanId,
       planStartedAt: userData?.planStartedAt,
       updatedAt: userData?.updatedAt,
       proUntil: userData?.proUntil,
       plusUntil: userData?.plusUntil,
+      maxUntil: userData?.maxUntil,
       planExpiresAt: userData?.planExpiresAt,
       premiumExpiresAt: userData?.premiumExpiresAt,
       pendingRequests: existingStudentReqs,
@@ -1045,9 +1086,11 @@ export async function submitProPaymentRequest(params: {
       err.code =
         currentStatus.state === 'pending'
           ? 'PAYMENT_PENDING_VERIFICATION'
-          : currentStatus.isPersonalPlus && planTier === 'pro'
-            ? 'PLUS_ALREADY_INCLUDES_PRO'
-            : 'PRO_ALREADY_ACTIVE';
+          : currentStatus.isPersonalMax && planTier !== 'max'
+            ? 'MAX_ALREADY_INCLUDES_LOWER'
+            : currentStatus.isPersonalPlus && planTier === 'pro'
+              ? 'PLUS_ALREADY_INCLUDES_PRO'
+              : 'PRO_ALREADY_ACTIVE';
       err.status = 409;
       throw err;
     }
@@ -1128,7 +1171,8 @@ export async function submitProPaymentRequest(params: {
         userId: params.uid,
         userEmail: params.userEmail || userData?.email || '',
         userName: params.userName || userData?.displayName || userData?.name || 'Student',
-        requestType: planTier === 'plus' ? 'plus_pass' : 'pro_pass',
+        requestType:
+          planTier === 'max' ? 'max_pass' : planTier === 'plus' ? 'plus_pass' : 'pro_pass',
         plan: plan.id,
         planId: plan.id,
         planTier,

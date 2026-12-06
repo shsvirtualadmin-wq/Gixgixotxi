@@ -67,6 +67,8 @@ const TEST_CHECKOUT_ITEMS: Array<{ value: string; label: string }> = [
   { value: 'pro_annual', label: 'Boardly Pro — Annual' },
   { value: 'plus_monthly', label: 'Boardly Plus — Monthly' },
   { value: 'plus_annual', label: 'Boardly Plus — Annual' },
+  { value: 'max_monthly', label: 'Boardly Max — Monthly' },
+  { value: 'max_annual', label: 'Boardly Max — Annual' },
   { value: 'kobans_500', label: '500 Kobans pack' },
   { value: 'kobans_1000', label: '1,000 Kobans pack' },
   { value: 'kobans_2500', label: '2,500 Kobans pack' },

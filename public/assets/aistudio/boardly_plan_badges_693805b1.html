@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boardly plan badges</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0d1b3e;--card:#131f42;--fg:#ffffff;--mut:#94a3b8;--bd:rgba(255,255,255,.08);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f1f5fb;--card:#ffffff;--fg:#0d1b3e;--mut:#5b6b88;--bd:rgba(13,27,62,.1)}}
+:root[data-theme="light"]{--bg:#f1f5fb;--card:#ffffff;--fg:#0d1b3e;--mut:#5b6b88;--bd:rgba(13,27,62,.1)}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:18px;margin-bottom:14px}
+.lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 14px}
+.trio{display:flex;justify-content:space-around;text-align:center;padding:10px 0 4px}
+.trio b{display:block;margin-top:14px;font-size:15px}
+.trio span.t{display:block;font-size:12px;color:var(--mut);margin-top:2px}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0}
+.avatar{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;flex:none}
+.name{font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:9px}
+.sizes{display:flex;justify-content:space-around;align-items:flex-end;text-align:center;font-size:12px;color:var(--mut)}
+.sizes div{display:flex;flex-direction:column;align-items:center;gap:8px}
+
+/* seal */
+.seal{--s:84px;position:relative;display:inline-block;width:var(--s);height:var(--s);border-radius:50%;vertical-align:middle;flex:none;isolation:isolate}
+.seal::before{content:"";position:absolute;inset:-14%;border-radius:50%;background:radial-gradient(circle,var(--glow) 0%,transparent 68%);z-index:-1;animation:breathe 2.6s ease-in-out infinite}
+.seal .ring{position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--ring));animation:spin var(--spin,8s) linear infinite}
+.seal .disc{position:absolute;inset:7%;border-radius:50%;background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:inset 0 0 0 calc(var(--s)*.02) rgba(255,255,255,.35)}
+.seal .shine{position:absolute;inset:7%;border-radius:50%;overflow:hidden;pointer-events:none}
+.seal .shine::before{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);animation:sweep var(--sweep,3.2s) ease-in-out infinite}
+.seal svg{position:absolute;left:27%;top:27%;width:46%;height:46%;color:var(--glyph,#fff);overflow:visible}
+.seal .orbit{position:absolute;inset:-12%;animation:spin 3.6s linear infinite}
+.seal .orbit::before{content:"";position:absolute;top:0;left:50%;width:calc(var(--s)*.12);height:calc(var(--s)*.12);margin-left:calc(var(--s)*-.06);border-radius:50%;background:#fff;box-shadow:0 0 calc(var(--s)*.12) calc(var(--s)*.04) #7aa2ff}
+
+.seal.pro{--c1:#34e8b0;--c2:#0a8f8a;--glow:rgba(52,232,176,.55);--ring:from 0deg,#b9ffe9,#0a8f8a,#34e8b0,#b9ffe9;--spin:12s}
+.seal.plus{--c1:#ff6bb0;--c2:#b81fd6;--glow:rgba(255,107,176,.55);--ring:from 0deg,#ffd0e8,#b81fd6,#ff6bb0,#ffd0e8;--spin:6s;--sweep:2.8s}
+.seal.max{--c1:#5ee7ff;--c2:#a855f7;--glow:rgba(110,120,255,.7);--ring:from 0deg,#d6fbff,#4f46e5,#a855f7,#5ee7ff,#d6fbff;--spin:3.2s;--sweep:2.2s}
+.seal.max .disc{background:linear-gradient(135deg,#5ee7ff,#4f46e5 50%,#a855f7);background-size:220% 220%;animation:shift 4s ease-in-out infinite}
+
+.seal.pro .p{animation:bob 2s ease-in-out infinite}
+.seal.plus .c1{animation:climb 1.8s ease-in-out infinite}
+.seal.plus .c2{animation:climb 1.8s ease-in-out .4s infinite}
+.seal.max svg{left:22%;top:19%;width:56%;height:56%}
+.seal.max .star{animation:none;transform:none}
+.seal.max .m1{animation:climb 1.8s ease-in-out infinite}
+.seal.max .m2{animation:climb 1.8s ease-in-out .3s infinite}
+.seal.max .m3{animation:climb 1.8s ease-in-out .6s infinite}
+.seal.max .shine{display:none}
+
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shift{0%,100%{background-position:0% 0%}50%{background-position:100% 100%}}
+@keyframes breathe{0%,100%{opacity:.5;transform:scale(.9)}50%{opacity:1;transform:scale(1.08)}}
+@keyframes bob{0%,100%{transform:translateY(1.2px)}50%{transform:translateY(-1.8px)}}
+@keyframes climb{0%,100%{opacity:.3}35%{opacity:1}70%{opacity:.3}}
+@keyframes sweep{0%{transform:translateX(-130%) skewX(-20deg)}55%,100%{transform:translateX(260%) skewX(-20deg)}}
+@keyframes pulse{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.18) rotate(18deg)}}
+@media (prefers-reduced-motion:reduce){.seal,.seal *,.seal::before{animation:none!important}}
+</style>
+</head>
+<body>
+<h1>Boardly plan badges</h1>
+<p class="sub">Round seals with new colors and motion. Each tier moves a bit more than the one below.</p>
+
+<div class="card">
+  <div class="trio">
+    <div><span data-seal="pro" data-s="84"></span><b>Pro</b><span class="t">mint, slow glow</span></div>
+    <div><span data-seal="plus" data-s="84"></span><b>Plus</b><span class="t">pink, climbing</span></div>
+    <div><span data-seal="max" data-s="84"></span><b>Max</b><span class="t">electric indigo, 3 arrows + star</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <p class="lbl">Next to a name</p>
+  <div class="row"><div class="avatar" style="background:#1a6dff">A</div><span class="name">Ayesha Khan <span data-seal="pro" data-s="22"></span></span></div>
+  <div class="row"><div class="avatar" style="background:#7c3aed">H</div><span class="name">Hamza Ali <span data-seal="plus" data-s="22"></span></span></div>
+  <div class="row"><div class="avatar" style="background:#4f46e5">S</div><span class="name">Sara Malik <span data-seal="max" data-s="22"></span></span></div>
+</div>
+
+<div class="card">
+  <p class="lbl">Small sizes</p>
+  <div class="sizes">
+    <div><span data-seal="pro" data-s="40"></span><span data-seal="plus" data-s="40"></span><span data-seal="max" data-s="40"></span>40</div>
+    <div><span data-seal="pro" data-s="28"></span><span data-seal="plus" data-s="28"></span><span data-seal="max" data-s="28"></span>28</div>
+    <div><span data-seal="pro" data-s="18"></span><span data-seal="plus" data-s="18"></span><span data-seal="max" data-s="18"></span>18</div>
+  </div>
+</div>
+
+<script>
+var G={
+ pro:'<svg viewBox="0 0 24 24"><path class="p" d="M4.5 15.5 L12 8 L19.5 15.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ plus:'<svg viewBox="0 0 24 24"><path class="c2" d="M5 11 L12 4 L19 11" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path class="c1" d="M5 20 L12 13 L19 20" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ max:'<svg viewBox="0 0 24 24"><path class="star" d="M12 0.8 L13.12 3.66 L16.19 3.84 L13.81 5.79 L14.59 8.76 L12 7.1 L9.41 8.76 L10.19 5.79 L7.81 3.84 L10.88 3.66 Z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path class="m3" d="M6 15.5 L12 11 L18 15.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path class="m2" d="M6 19.5 L12 15 L18 19.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path class="m1" d="M6 23.5 L12 19 L18 23.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+};
+document.querySelectorAll('[data-seal]').forEach(function(el){
+  var t=el.getAttribute('data-seal'), s=el.getAttribute('data-s');
+  var h='<span class="seal '+t+'" style="--s:'+s+'px"><i class="ring"></i><i class="disc"></i>'+G[t]+'<i class="shine"></i>'+(t==='max'?'<i class="orbit"></i>':'')+'</span>';
+  el.outerHTML=h;
+});
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 
-export type UserRole = 'student' | 'crew' | 'captain' | 'ambassador' | 'admin' | 'super_admin' | 'superadmin';
-export type UserPlan = 'free' | 'pro' | 'plus';
+export type UserRole = 'student' | 'crew' | 'captain' | 'examiner' | 'ambassador' | 'admin' | 'super_admin' | 'superadmin';
+export type UserPlan = 'free' | 'pro' | 'plus' | 'max' | 'premium';
 
 export interface UserProfile {
   uid: string;
@@ -20,11 +20,14 @@ export interface UserProfile {
   status?: string;
   isPro?: boolean;
   isPlus?: boolean;
+  isMax?: boolean;
   isPremium?: boolean;
   proPlanId?: string | null;
   plusPlanId?: string | null;
+  maxPlanId?: string | null;
   proUntil?: Timestamp | string | null;
   plusUntil?: Timestamp | string | null;
+  maxUntil?: Timestamp | string | null;
   planExpiresAt?: Timestamp | null;
   premiumExpiresAt?: Timestamp | null;
   premiumSource?: string | null;
@@ -402,12 +405,12 @@ export interface PaymentRequest {
   userEmail?: string;
   displayName?: string;
   userName?: string;
-  requestType?: 'pro_pass' | 'plus_pass' | 'koban_topup' | 'large_crew';
+  requestType?: 'pro_pass' | 'plus_pass' | 'max_pass' | 'koban_topup' | 'large_crew';
   amount: number;
   amount_pkr?: number;
   expectedAmountPkr?: number;
-  plan: 'pro' | 'pro_monthly' | 'pro_annual' | 'plus' | 'plus_monthly' | 'plus_annual' | 'large_crew' | string;
-  planTier?: 'pro' | 'plus';
+  plan: 'pro' | 'pro_monthly' | 'pro_annual' | 'plus' | 'plus_monthly' | 'plus_annual' | 'max' | 'max_monthly' | 'max_annual' | 'large_crew' | string;
+  planTier?: 'pro' | 'plus' | 'max';
   billing?: 'monthly' | 'annual';
   planName?: string;
   proToPlusCreditDays?: number;

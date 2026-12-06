@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Boardly badge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#0d1b3e;--card:#131f42;--fg:#ffffff;--mut:#94a3b8;--bd:rgba(255,255,255,.08);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f1f5fb;--card:#ffffff;--fg:#0d1b3e;--mut:#5b6b88;--bd:rgba(13,27,62,.1)}}
+:root[data-theme="light"]{--bg:#f1f5fb;--card:#ffffff;--fg:#0d1b3e;--mut:#5b6b88;--bd:rgba(13,27,62,.1)}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px;min-height:100%}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:20px;margin-bottom:14px}
+.hero{display:flex;justify-content:center;padding:28px 0}
+.hero svg{width:150px;height:150px;filter:drop-shadow(0 10px 24px rgba(26,109,255,.45))}
+.lbl{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:0 0 12px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0}
+.name{font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:6px}
+.name small{font-weight:400;color:var(--mut);font-size:13px}
+.avatar{width:40px;height:40px;border-radius:50%;background:#1a6dff;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+.b{display:inline-block;vertical-align:middle}
+.sizes{display:flex;align-items:flex-end;gap:22px}
+.sizes div{text-align:center;font-size:12px;color:var(--mut)}
+.sizes svg{display:block;margin:0 auto 6px}
+p.note{color:var(--mut);font-size:13px;line-height:1.5;margin:0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4b93ff"/>
+      <stop offset=".55" stop-color="#1a6dff"/>
+      <stop offset="1" stop-color="#0d2a6e"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="clipHex"><path d="M50 7 L87 28.5 V71.5 L50 93 L13 71.5 V28.5 Z" stroke-linejoin="round"/></clipPath>
+    <symbol id="badge" viewBox="0 0 100 100">
+      <path d="M50 7 L87 28.5 V71.5 L50 93 L13 71.5 V28.5 Z" fill="url(#bg)" stroke="#0d1b3e" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M50 7 L87 28.5 V71.5 L50 93 L13 71.5 V28.5 Z" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-linejoin="round"/>
+      <g clip-path="url(#clipHex)"><ellipse cx="50" cy="22" rx="46" ry="30" fill="url(#gloss)"/></g>
+      <path d="M33 51 L45 63 L68 37" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+  </defs>
+</svg>
+
+<h1>Boardly badge</h1>
+<p class="sub">One badge for the whole site. Shown next to a Captain's name.</p>
+
+<div class="card hero"><svg viewBox="0 0 100 100" role="img" aria-label="Boardly badge"><use href="#badge"/></svg></div>
+
+<div class="card">
+  <p class="lbl">Next to a name</p>
+  <div class="row"><div class="avatar">A</div><span class="name">Ayesha Khan <svg class="b" width="20" height="20" viewBox="0 0 100 100"><use href="#badge"/></svg> <small>Captain</small></span></div>
+  <div class="row"><div class="avatar" style="background:#22c55e">H</div><span class="name">Hamza Ali <svg class="b" width="20" height="20" viewBox="0 0 100 100"><use href="#badge"/></svg></span></div>
+</div>
+
+<div class="card">
+  <p class="lbl">Sizes</p>
+  <div class="sizes">
+    <div><svg width="64" height="64" viewBox="0 0 100 100"><use href="#badge"/></svg>64</div>
+    <div><svg width="40" height="40" viewBox="0 0 100 100"><use href="#badge"/></svg>40</div>
+    <div><svg width="24" height="24" viewBox="0 0 100 100"><use href="#badge"/></svg>24</div>
+    <div><svg width="16" height="16" viewBox="0 0 100 100"><use href="#badge"/></svg>16</div>
+  </div>
+</div>
+
+<div class="card">
+  <p class="lbl">Design</p>
+  <p class="note">Rounded hexagon, blue gradient (#4b93ff to #0d2a6e), thin white rim, soft gloss on top, bold white checkmark. No gold, no tiers, no per-user variants. The checkmark stays readable down to 16px.</p>
+</div>
+</body>
+</html>

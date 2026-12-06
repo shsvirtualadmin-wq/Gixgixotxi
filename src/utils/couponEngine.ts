@@ -60,12 +60,15 @@ export interface CouponAppliesOption {
 
 export const COUPON_APPLIES_OPTIONS: CouponAppliesOption[] = [
   { value: 'any', label: 'Any purchase', category: 'global' },
-  { value: 'monthly', label: 'Monthly plans (Pro & Plus)', category: 'plans' },
-  { value: 'annual', label: 'Annual plans (Pro & Plus)', category: 'plans' },
+  { value: 'monthly', label: 'Monthly plans (Pro, Plus & Max)', category: 'plans' },
+  { value: 'annual', label: 'Annual plans (Pro, Plus & Max)', category: 'plans' },
   { value: 'pro_monthly', label: 'Boardly Pro — Monthly', category: 'plans' },
   { value: 'pro_annual', label: 'Boardly Pro — Annual', category: 'plans' },
   { value: 'plus_monthly', label: 'Boardly Plus — Monthly', category: 'plans' },
   { value: 'plus_annual', label: 'Boardly Plus — Annual', category: 'plans' },
+  { value: 'max', label: 'Boardly Max (Monthly & Annual)', category: 'plans' },
+  { value: 'max_monthly', label: 'Boardly Max — Monthly', category: 'plans' },
+  { value: 'max_annual', label: 'Boardly Max — Annual', category: 'plans' },
   { value: 'kobans', label: 'Any Kobans pack', category: 'kobans' },
   { value: 'kobans_500', label: '500 Kobans pack', category: 'kobans' },
   { value: 'kobans_1000', label: '1,000 Kobans pack', category: 'kobans' },
@@ -308,16 +311,29 @@ export function doesCouponApplyToItem(appliesToRaw: string, itemKeyRaw: string):
   if (scope === item) return true;
 
   if (scope === 'monthly') {
-    return item === 'monthly' || item === 'pro_monthly' || item === 'plus_monthly';
+    return (
+      item === 'monthly' ||
+      item === 'pro_monthly' ||
+      item === 'plus_monthly' ||
+      item === 'max_monthly'
+    );
   }
   if (scope === 'annual') {
-    return item === 'annual' || item === 'pro_annual' || item === 'plus_annual';
+    return (
+      item === 'annual' ||
+      item === 'pro_annual' ||
+      item === 'plus_annual' ||
+      item === 'max_annual'
+    );
   }
   if (scope === 'pro') {
     return item === 'pro_monthly' || item === 'pro_annual';
   }
   if (scope === 'plus') {
     return item === 'plus_monthly' || item === 'plus_annual';
+  }
+  if (scope === 'max') {
+    return item === 'max' || item === 'max_monthly' || item === 'max_annual';
   }
   if (scope === 'kobans') {
     return item === 'kobans' || item.startsWith('kobans_');
@@ -343,9 +359,24 @@ export function resolveCheckoutItemPricing(
     itemKey === 'pro_monthly' ||
     itemKey === 'pro_annual' ||
     itemKey === 'plus_monthly' ||
-    itemKey === 'plus_annual'
+    itemKey === 'plus_annual' ||
+    itemKey === 'max_monthly' ||
+    itemKey === 'max_annual'
   ) {
     const plan = catalog[itemKey];
+    return {
+      itemKey: plan.id,
+      label: plan.name,
+      basePkr: plan.price_pkr,
+      baseKobans: plan.price_kobans,
+      kobansPerPkr,
+      planId: plan.id,
+      durationDays: plan.duration_days,
+    };
+  }
+
+  if (itemKey === 'max') {
+    const plan = catalog.max_monthly;
     return {
       itemKey: plan.id,
       label: plan.name,

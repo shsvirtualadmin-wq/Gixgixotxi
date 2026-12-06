@@ -73,6 +73,7 @@ export interface ProPlanConfig {
   price_kobans: number;
   regular_price_pkr?: number;
   regular_price_kobans?: number;
+  ai_credits_per_month: number;
   ai_credits_per_day: number;
   cadenceLabel: string;
   description: string;
@@ -87,9 +88,11 @@ export interface BasePlanDisplayConfig {
   duration_days: number;
   price_pkr: number;
   price_kobans: number;
+  ai_credits_per_month: number;
   cadenceLabel: string;
   description: string;
   features: string[];
+  excluded?: string[];
 }
 
 export interface PlansCatalog {
@@ -105,6 +108,37 @@ export interface PlansCatalog {
 export const ANNUAL_SAVINGS_PERCENT = DEFAULT_PLANS_CONFIG.annualDiscountPercent;
 export const ANNUAL_SAVINGS_BADGE = `Save ${ANNUAL_SAVINGS_PERCENT}%`;
 
+function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
+  const spec = BOARDLY_PLANS[tier];
+  const l = spec.limits;
+  const rows: string[] = [
+    `${monthlyAiCredits.toLocaleString()} AI credits a month`,
+    `${l.testsPerDay} tests a day`,
+    tier === 'free' ? 'Core chapters of every subject' : 'Every chapter of every subject',
+    `${l.commonsPostsPerDay} posts and ${l.chatMessagesPerDay.toLocaleString()} chat messages a day`,
+  ];
+  if (l.pdfDownloadsPerHour > 0) {
+    rows.push(`${l.pdfDownloadsPerHour} PDF downloads an hour`);
+  }
+  rows.push(`Your last ${l.historyLabel} of history`);
+  if (l.studyPlanLabel) {
+    rows.push(l.studyPlanLabel);
+  }
+  if (l.savedQuestionsLimit > 0) {
+    rows.push(`Mistake review, ${l.savedQuestionsLimit.toLocaleString()} saved questions`);
+  }
+  rows.push(
+    l.downloadableFormulaSheets
+      ? 'Downloadable formula sheets'
+      : 'Notes and formula sheets to read online'
+  );
+  if (tier !== 'free') {
+    rows.push(`${spec.shortName} seal next to your name`);
+  }
+  rows.push(l.supportLabel);
+  return rows;
+}
+
 export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): PlansCatalog {
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
   const discount = cfg.annualDiscountPercent;
@@ -113,42 +147,42 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
   const proMonthlyPkr = cfg.pro.pricePkrMonthly;
   const proMonthlyKobans = cfg.pro.priceKobansMonthly;
   const proAnnualRegularPkr = proMonthlyPkr * 12;
-  const proAnnualPkr = computeAnnualPrice(proMonthlyPkr, discount);
+  const proAnnualPkr = cfg.pro.pricePkrAnnual;
   const proAnnualRegularKobans = proMonthlyKobans * 12;
-  const proAnnualKobans = computeAnnualPrice(proMonthlyKobans, discount);
+  const proAnnualKobans = cfg.pro.priceKobansAnnual;
 
   const plusMonthlyPkr = cfg.plus.pricePkrMonthly;
   const plusMonthlyKobans = cfg.plus.priceKobansMonthly;
   const plusAnnualRegularPkr = plusMonthlyPkr * 12;
-  const plusAnnualPkr = computeAnnualPrice(plusMonthlyPkr, discount);
+  const plusAnnualPkr = cfg.plus.pricePkrAnnual;
   const plusAnnualRegularKobans = plusMonthlyKobans * 12;
-  const plusAnnualKobans = computeAnnualPrice(plusMonthlyKobans, discount);
+  const plusAnnualKobans = cfg.plus.priceKobansAnnual;
 
   const maxMonthlyPkr = cfg.max.pricePkrMonthly;
   const maxMonthlyKobans = cfg.max.priceKobansMonthly;
   const maxAnnualRegularPkr = maxMonthlyPkr * 12;
-  const maxAnnualPkr = computeAnnualPrice(maxMonthlyPkr, discount);
+  const maxAnnualPkr = cfg.max.pricePkrAnnual;
   const maxAnnualRegularKobans = maxMonthlyKobans * 12;
-  const maxAnnualKobans = computeAnnualPrice(maxMonthlyKobans, discount);
+  const maxAnnualKobans = cfg.max.priceKobansAnnual;
+
+  const freeFeatures = buildTierFeatures('free', cfg.free.aiCreditsPerMonth);
+  const proFeatures = buildTierFeatures('pro', cfg.pro.aiCreditsPerMonth);
+  const plusFeatures = buildTierFeatures('plus', cfg.plus.aiCreditsPerMonth);
+  const maxFeatures = buildTierFeatures('max', cfg.max.aiCreditsPerMonth);
 
   return {
     free: {
       id: 'free',
-      name: 'Free',
-      shortName: 'Free',
+      name: BOARDLY_PLANS.free.name,
+      shortName: BOARDLY_PLANS.free.shortName,
       duration_days: 0,
-      price_pkr: 0,
-      price_kobans: 0,
-      cadenceLabel: '/ forever',
-      description: BOARDLY_PLANS.free.tagline,
-      features: [
-        `${cfg.free.aiCreditsPerDay} AI Mentor credits per day (${(cfg.free.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.free.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.free.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.free.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.free.limits.chatMessagesPerDay} Chat messages per day`,
-        `${BOARDLY_PLANS.free.limits.pdfDownloadsPerHour} PDF downloads per hour`,
-      ],
+      price_pkr: BOARDLY_PLANS.free.pricePkrMonthly,
+      price_kobans: BOARDLY_PLANS.free.priceKobansMonthly,
+      ai_credits_per_month: cfg.free.aiCreditsPerMonth,
+      cadenceLabel: '/ mo',
+      description: BOARDLY_PLANS.free.description,
+      features: freeFeatures,
+      excluded: BOARDLY_PLANS.free.excluded,
     },
     pro_monthly: {
       id: 'pro_monthly',
@@ -159,19 +193,11 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 30,
       price_pkr: proMonthlyPkr,
       price_kobans: proMonthlyKobans,
+      ai_credits_per_month: cfg.pro.aiCreditsPerMonth,
       ai_credits_per_day: cfg.pro.aiCreditsPerDay,
-      cadenceLabel: '/ month',
-      description: BOARDLY_PLANS.pro.tagline,
-      badge: 'POPULAR',
-      features: [
-        `${cfg.pro.aiCreditsPerDay} AI Mentor credits per day (${(cfg.pro.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.pro.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} Chat messages per day`,
-        `${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDF downloads per hour`,
-        'Ad-free experience & Pro Plan Seal',
-      ],
+      cadenceLabel: '/ mo',
+      description: BOARDLY_PLANS.pro.description,
+      features: proFeatures,
     },
     pro_annual: {
       id: 'pro_annual',
@@ -184,18 +210,12 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       price_kobans: proAnnualKobans,
       regular_price_pkr: proAnnualRegularPkr,
       regular_price_kobans: proAnnualRegularKobans,
+      ai_credits_per_month: cfg.pro.aiCreditsPerMonth,
       ai_credits_per_day: cfg.pro.aiCreditsPerDay,
       cadenceLabel: '/ year',
       description: `365 days of Boardly Pro (${savingsBadge} vs monthly).`,
-      badge: `Popular · ${savingsBadge}`,
-      features: [
-        `${cfg.pro.aiCreditsPerDay} AI Mentor credits per day (${(cfg.pro.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.pro.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} Chat messages per day`,
-        'Ad-free experience & Pro Plan Seal',
-      ],
+      badge: savingsBadge,
+      features: proFeatures,
     },
     plus_monthly: {
       id: 'plus_monthly',
@@ -206,19 +226,12 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 30,
       price_pkr: plusMonthlyPkr,
       price_kobans: plusMonthlyKobans,
+      ai_credits_per_month: cfg.plus.aiCreditsPerMonth,
       ai_credits_per_day: cfg.plus.aiCreditsPerDay,
-      cadenceLabel: '/ month',
-      description: BOARDLY_PLANS.plus.tagline,
-      badge: 'BEST VALUE',
-      features: [
-        `${cfg.plus.aiCreditsPerDay} AI Mentor credits per day (${(cfg.plus.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.plus.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} Chat messages per day`,
-        `${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour} PDF downloads per hour`,
-        'Ad-free experience & Plus Plan Seal',
-      ],
+      cadenceLabel: '/ mo',
+      description: BOARDLY_PLANS.plus.description,
+      badge: BOARDLY_PLANS.plus.tag,
+      features: plusFeatures,
     },
     plus_annual: {
       id: 'plus_annual',
@@ -231,18 +244,12 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       price_kobans: plusAnnualKobans,
       regular_price_pkr: plusAnnualRegularPkr,
       regular_price_kobans: plusAnnualRegularKobans,
+      ai_credits_per_month: cfg.plus.aiCreditsPerMonth,
       ai_credits_per_day: cfg.plus.aiCreditsPerDay,
       cadenceLabel: '/ year',
       description: `365 days of Boardly Plus (${savingsBadge} vs monthly).`,
       badge: `Best value · ${savingsBadge}`,
-      features: [
-        `${cfg.plus.aiCreditsPerDay} AI Mentor credits per day (${(cfg.plus.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.plus.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} Chat messages per day`,
-        'Ad-free experience & Plus Plan Seal',
-      ],
+      features: plusFeatures,
     },
     max_monthly: {
       id: 'max_monthly',
@@ -253,19 +260,11 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       duration_days: 30,
       price_pkr: maxMonthlyPkr,
       price_kobans: maxMonthlyKobans,
+      ai_credits_per_month: cfg.max.aiCreditsPerMonth,
       ai_credits_per_day: cfg.max.aiCreditsPerDay,
-      cadenceLabel: '/ month',
-      description: BOARDLY_PLANS.max.tagline,
-      badge: 'MAX CAPACITY',
-      features: [
-        `${cfg.max.aiCreditsPerDay} AI Mentor credits per day (${(cfg.max.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.max.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.max.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} Chat messages per day`,
-        `${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDF downloads per hour`,
-        'Priority AI models, Ad-free & Max Plan Seal',
-      ],
+      cadenceLabel: '/ mo',
+      description: BOARDLY_PLANS.max.description,
+      features: maxFeatures,
     },
     max_annual: {
       id: 'max_annual',
@@ -278,18 +277,12 @@ export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): P
       price_kobans: maxAnnualKobans,
       regular_price_pkr: maxAnnualRegularPkr,
       regular_price_kobans: maxAnnualRegularKobans,
+      ai_credits_per_month: cfg.max.aiCreditsPerMonth,
       ai_credits_per_day: cfg.max.aiCreditsPerDay,
       cadenceLabel: '/ year',
       description: `365 days of Boardly Max (${savingsBadge} vs monthly).`,
       badge: `Max · ${savingsBadge}`,
-      features: [
-        `${cfg.max.aiCreditsPerDay} AI Mentor credits per day (${(cfg.max.aiCreditsPerDay * 30).toLocaleString()} / month)`,
-        `${BOARDLY_PLANS.max.limits.practiceTestsPerDay} Practice Tests per day`,
-        `${BOARDLY_PLANS.max.limits.grandLineMocksPerDay} Grand Line Mocks per day`,
-        `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} Commons posts per day`,
-        `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} Chat messages per day`,
-        'Priority AI models, Ad-free & Max Plan Seal',
-      ],
+      features: maxFeatures,
     },
   };
 }
@@ -319,46 +312,56 @@ export function buildPlanComparisonRows(
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
   return [
     {
-      feature: 'AI Mentor Credits',
-      free: `${cfg.free.aiCreditsPerDay} / day (${(cfg.free.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
-      pro: `${cfg.pro.aiCreditsPerDay} / day (${(cfg.pro.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
-      plus: `${cfg.plus.aiCreditsPerDay} / day (${(cfg.plus.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
-      max: `${cfg.max.aiCreditsPerDay} / day (${(cfg.max.aiCreditsPerDay * 30).toLocaleString()}/mo)`,
+      feature: 'AI Credits / Month',
+      free: `${cfg.free.aiCreditsPerMonth.toLocaleString()} / month`,
+      pro: `${cfg.pro.aiCreditsPerMonth.toLocaleString()} / month`,
+      plus: `${cfg.plus.aiCreditsPerMonth.toLocaleString()} / month`,
+      max: `${cfg.max.aiCreditsPerMonth.toLocaleString()} / month`,
     },
     {
-      feature: 'Daily Practice Tests',
-      free: `${BOARDLY_PLANS.free.limits.practiceTestsPerDay} / day`,
-      pro: `${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} / day`,
-      plus: `${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} / day`,
-      max: `${BOARDLY_PLANS.max.limits.practiceTestsPerDay} / day`,
+      feature: 'Tests / Day',
+      free: `${BOARDLY_PLANS.free.limits.testsPerDay} / day`,
+      pro: `${BOARDLY_PLANS.pro.limits.testsPerDay} / day`,
+      plus: `${BOARDLY_PLANS.plus.limits.testsPerDay} / day`,
+      max: `${BOARDLY_PLANS.max.limits.testsPerDay} / day`,
     },
     {
-      feature: 'Grand Line Mocks',
-      free: `${BOARDLY_PLANS.free.limits.grandLineMocksPerDay} / day`,
-      pro: `${BOARDLY_PLANS.pro.limits.grandLineMocksPerDay} / day`,
-      plus: `${BOARDLY_PLANS.plus.limits.grandLineMocksPerDay} / day`,
-      max: `${BOARDLY_PLANS.max.limits.grandLineMocksPerDay} / day`,
-    },
-    {
-      feature: 'Commons Posts',
+      feature: 'Commons Posts / Day',
       free: `${BOARDLY_PLANS.free.limits.commonsPostsPerDay} / day`,
       pro: `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} / day`,
       plus: `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} / day`,
       max: `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} / day`,
     },
     {
-      feature: 'Chat Messages',
+      feature: 'Chat Messages / Day',
       free: `${BOARDLY_PLANS.free.limits.chatMessagesPerDay} / day`,
       pro: `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} / day`,
       plus: `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} / day`,
       max: `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} / day`,
     },
     {
-      feature: 'PDF Downloads',
-      free: `${BOARDLY_PLANS.free.limits.pdfDownloadsPerHour} / hour`,
+      feature: 'PDF Downloads / Hour',
+      free:
+        BOARDLY_PLANS.free.limits.pdfDownloadsPerHour > 0
+          ? `${BOARDLY_PLANS.free.limits.pdfDownloadsPerHour} / hour`
+          : 'No PDF downloads',
       pro: `${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} / hour`,
       plus: `${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour} / hour`,
       max: `${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} / hour`,
+    },
+    {
+      feature: 'History',
+      free: BOARDLY_PLANS.free.limits.historyLabel,
+      pro: BOARDLY_PLANS.pro.limits.historyLabel,
+      plus: BOARDLY_PLANS.plus.limits.historyLabel,
+      max: BOARDLY_PLANS.max.limits.historyLabel,
+    },
+    {
+      feature: 'Saved Questions',
+      free: '—',
+      pro: '—',
+      plus: `${BOARDLY_PLANS.plus.limits.savedQuestionsLimit.toLocaleString()} saved`,
+      max: `${BOARDLY_PLANS.max.limits.savedQuestionsLimit.toLocaleString()} saved`,
     },
     {
       feature: 'Plan Seal',
@@ -366,13 +369,6 @@ export function buildPlanComparisonRows(
       pro: 'Pro Seal',
       plus: 'Plus Seal',
       max: 'Max Seal',
-    },
-    {
-      feature: 'Ad-free Experience',
-      free: 'Ad-supported',
-      pro: 'Ad-free',
-      plus: 'Ad-free',
-      max: 'Ad-free + Priority AI',
     },
   ];
 }
@@ -385,16 +381,16 @@ export const PRO_HIGHLIGHT_BULLETS: ReadonlyArray<{
   description: string;
 }> = [
   {
-    title: 'High-Capacity Daily Mock Tests',
-    description: 'Scale from 15 to 100 timed MDCAT, NUST NET, FAST, ECAT & FSc tests every day.',
+    title: 'High-Capacity Daily Tests',
+    description: `Scale from ${BOARDLY_PLANS.pro.limits.testsPerDay} to ${BOARDLY_PLANS.max.limits.testsPerDay} timed MDCAT, NUST NET, FAST, ECAT & FSc tests every day.`,
   },
   {
-    title: 'Up to 300 Daily AI Mentor Credits',
+    title: `Up to ${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} Monthly AI Credits`,
     description: 'Get instant KaTeX formula walkthroughs and trap analysis from Boardly AI Mentors.',
   },
   {
     title: 'Pay with Kobans or PKR',
-    description: 'Redeem earned Kobans (10 Kobans = PKR 1) instantly or pay via JazzCash / Opay.',
+    description: `Redeem earned Kobans (${KOBANS_PER_PKR} Kobans = PKR 1) instantly or pay via JazzCash / Opay.`,
   },
   {
     title: 'Official Plan Seal & Ad-Free Focus',
@@ -1115,17 +1111,17 @@ export function getProStatusSummary(
       ? `${tierLabel} active until ${unified.expiryFormatted} (${unified.timeLeftLabel})`
       : null;
 
-  let statusBannerText = `Free · ${BOARDLY_PLANS.free.limits.practiceTestsPerDay} practice tests & ${BOARDLY_PLANS.free.limits.aiCreditsPerDay} AI credits / day`;
+  let statusBannerText = `Free · ${BOARDLY_PLANS.free.limits.testsPerDay} tests/day & ${BOARDLY_PLANS.free.limits.aiCreditsPerMonth} AI credits/mo`;
   if (unified.isSuperAdmin) {
     statusBannerText = 'Administrator · Boardly Max tier active';
   } else if (statusText) {
     statusBannerText = statusText;
   } else if (unified.isPersonalMax) {
-    statusBannerText = `Boardly Max active · ${BOARDLY_PLANS.max.limits.practiceTestsPerDay} tests & ${BOARDLY_PLANS.max.limits.aiCreditsPerDay} AI credits / day`;
+    statusBannerText = `Boardly Max active · ${BOARDLY_PLANS.max.limits.testsPerDay} tests/day & ${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} AI credits/mo`;
   } else if (unified.isPersonalPlus) {
-    statusBannerText = `Boardly Plus active · ${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} tests & ${BOARDLY_PLANS.plus.limits.aiCreditsPerDay} AI credits / day`;
+    statusBannerText = `Boardly Plus active · ${BOARDLY_PLANS.plus.limits.testsPerDay} tests/day & ${BOARDLY_PLANS.plus.limits.aiCreditsPerMonth.toLocaleString()} AI credits/mo`;
   } else if (unified.isPersonalPro) {
-    statusBannerText = `Boardly Pro active · ${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} tests & ${BOARDLY_PLANS.pro.limits.aiCreditsPerDay} AI credits / day`;
+    statusBannerText = `Boardly Pro active · ${BOARDLY_PLANS.pro.limits.testsPerDay} tests/day & ${BOARDLY_PLANS.pro.limits.aiCreditsPerMonth.toLocaleString()} AI credits/mo`;
   }
 
   return {

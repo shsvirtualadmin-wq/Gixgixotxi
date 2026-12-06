@@ -18,7 +18,7 @@ export interface LiveSavedAccountInfo {
   displayName?: string;
   username?: string | null;
   role?: string | null;
-  planTier?: 'free' | 'pro' | 'plus' | null;
+  planTier?: 'free' | 'pro' | 'plus' | 'max' | null;
   isSuperAdmin?: boolean;
   photoURL?: string | null;
   equippedAvatar?: string | null;

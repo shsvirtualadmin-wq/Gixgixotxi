@@ -418,7 +418,7 @@ export function notifyProRequestReceived(params: {
   studentName?: string;
   studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: 'pro' | 'plus' | 'max';
   durationDays: number;
   pkrAmount: number;
   paymentMethod: string;
@@ -436,7 +436,7 @@ export function notifyProActivated(params: {
   studentName?: string;
   studentEmail?: string;
   planName: string;
-  planTier?: 'pro' | 'plus';
+  planTier?: 'pro' | 'plus' | 'max';
   durationDays: number;
   expiresAtLabel: string;
   wasExtension?: boolean;

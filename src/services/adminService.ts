@@ -2522,9 +2522,10 @@ export async function fetchUsersPaginated(options?: {
             role: mergedRole,
             plan: mergedPlan,
             planTier: mergedPlan,
-            isPremium: mergedPlan === 'pro' || mergedPlan === 'plus',
+            isPremium: mergedPlan !== 'free',
             isPro: mergedPlan === 'pro',
             isPlus: mergedPlan === 'plus',
+            isMax: mergedPlan === 'max',
             planExpiresAt: existing.planExpiresAt || d1u.planExpiresAt || null,
             suspended: existing.suspended ?? d1u.suspended ?? false,
             // Only fall back to D1 createdAt in display if Firestore document has no real timestamp
@@ -3611,8 +3612,10 @@ export async function updateUserOverride(
     isPremium: finalPlan !== 'free',
     isPro: finalPlan === 'pro',
     isPlus: finalPlan === 'plus',
+    isMax: finalPlan === 'max',
     proUntil: finalPlan === 'pro' ? finalExpTimestamp : null,
     plusUntil: finalPlan === 'plus' ? finalExpTimestamp : null,
+    maxUntil: finalPlan === 'max' ? finalExpTimestamp : null,
     planExpiresAt: finalExpTimestamp,
     suspended: Boolean(serverUser?.suspended ?? updates.suspended ?? previous.suspended),
   };
@@ -3653,11 +3656,13 @@ export async function bulkUpdateUsersPlan(
         isPremium: targetPlan !== 'free',
         isPro: targetPlan === 'pro',
         isPlus: targetPlan === 'plus',
+        isMax: targetPlan === 'max',
         premiumSource: targetPlan === 'free' ? null : 'admin_bulk_override',
         planExpiresAt: expTimestamp,
         premiumExpiresAt: expTimestamp,
         proUntil: targetPlan === 'pro' ? expTimestamp : null,
         plusUntil: targetPlan === 'plus' ? expTimestamp : null,
+        maxUntil: targetPlan === 'max' ? expTimestamp : null,
       };
       await updateUserOverride(
         adminEmail,

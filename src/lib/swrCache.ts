@@ -36,7 +36,7 @@ export interface OptimisticUserSnapshot {
   shortId?: string;
   role: 'student' | 'teacher' | 'admin' | 'superadmin' | 'crew' | 'captain' | 'ambassador';
   customRole?: string | null;
-  plan: 'free' | 'pro' | 'plus' | 'premium';
+  plan: 'free' | 'pro' | 'plus' | 'max' | 'premium';
   isGuest?: boolean;
   avatar?: string | null;
   frame?: string | null;
@@ -275,7 +275,7 @@ export function clearOptimisticUserSnapshot(uid?: string | null): void {
 
 export interface UserBadgePlanCache {
   uid: string;
-  plan?: 'free' | 'pro' | 'plus';
+  plan?: 'free' | 'pro' | 'plus' | 'max' | 'premium';
   equippedPlusBadge?: number | null;
   plusVisible?: boolean;
   equippedProBadge?: string | null;
