@@ -1051,7 +1051,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
             <SettingsRow
               icon={<Sparkles />}
               label={t('plans.upgradeToPlus')}
-              subtitle={t('plans.aiCreditsPerDay', { count: plansConfig.plus.aiCreditsPerDay })}
+              subtitle={`${formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month`}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
             />
@@ -1059,7 +1059,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
             <SettingsRow
               icon={<Crown />}
               label="Upgrade to Boardly Max"
-              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.max.limits.aiCreditsPerDay })}
+              subtitle={`${formatNumber(plansConfig.max.aiCreditsPerMonth)} AI credits/month`}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
             />
@@ -1305,31 +1305,32 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
       >
         <SettingsGroup
           label="AI Mentors"
-          helperText={t('settings.resetsAtMidnight')}
+          helperText="Resets monthly on the 1st at 00:00 PKT"
         >
-          <SettingsProgressRow
-            label={t('settings.aiCreditsRemaining')}
-            percentRemaining={Math.max(
-              0,
-              Math.min(
-                100,
-                Math.round(
-                  (Math.min(aiCredits.remaining, BOARDLY_PLANS[planTier].limits.aiCreditsPerDay) /
-                    Math.max(1, BOARDLY_PLANS[planTier].limits.aiCreditsPerDay)) *
-                    100
-                )
-              )
-            )}
-            rightText={`${formatNumber(
-              Math.min(aiCredits.remaining, BOARDLY_PLANS[planTier].limits.aiCreditsPerDay)
-            )} / ${formatNumber(BOARDLY_PLANS[planTier].limits.aiCreditsPerDay)}`}
-            resetsText={t('test.resetsIn', { time: aiCredits.resetCountdown })}
-          />
+          {(() => {
+            const monthlyLimit =
+              aiCredits.limit > 0
+                ? aiCredits.limit
+                : plansConfig[planTier]?.aiCreditsPerMonth ??
+                  BOARDLY_PLANS[planTier].limits.aiCreditsPerMonth;
+            const remainingMonthly = Math.max(0, Math.min(aiCredits.remaining, monthlyLimit));
+            return (
+              <SettingsProgressRow
+                label={t('settings.aiCreditsRemaining')}
+                percentRemaining={Math.max(
+                  0,
+                  Math.min(100, Math.round((remainingMonthly / Math.max(1, monthlyLimit)) * 100))
+                )}
+                rightText={`${formatNumber(remainingMonthly)} / ${formatNumber(monthlyLimit)}`}
+                resetsText={t('test.resetsIn', { time: aiCredits.resetCountdown })}
+              />
+            );
+          })()}
           {planTier === 'free' && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
-              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.pro.limits.aiCreditsPerDay })}
+              subtitle={`${formatNumber(plansConfig.pro.aiCreditsPerMonth)} AI credits/month`}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-pro-card')}
             />
@@ -1338,7 +1339,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
             <SettingsRow
               icon={<Sparkles />}
               label={t('plans.upgradeToPlus')}
-              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.plus.limits.aiCreditsPerDay })}
+              subtitle={`${formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month`}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
             />
@@ -1347,7 +1348,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
             <SettingsRow
               icon={<Crown />}
               label="Upgrade to Boardly Max"
-              subtitle={t('plans.aiCreditsPerDay', { count: BOARDLY_PLANS.max.limits.aiCreditsPerDay })}
+              subtitle={`${formatNumber(plansConfig.max.aiCreditsPerMonth)} AI credits/month`}
               tone="accent"
               onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
             />
@@ -1618,7 +1619,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           icon={<Crown />}
           label={
             planStatus.isSuperAdmin
-              ? `${formatPlanLabel('max')} · ${formatNumber(BOARDLY_PLANS.max.limits.aiCreditsPerDay)} AI/day`
+              ? `${formatPlanLabel('max')} · ${formatNumber(plansConfig.max.aiCreditsPerMonth)} AI credits/month`
               : `${formatPlanLabel('max')} · ${t('plans.activeUntil', { date: planStatus.expiryFormatted || t('common.active') })}`
           }
           onClick={() => navigateTo('/dashboard/plan')}

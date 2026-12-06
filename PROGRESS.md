@@ -6,7 +6,7 @@ Mark each item done (`[x]`) **only after user confirmation** that it works on bo
 - [x] **1. New changes not showing**: check for a stale deploy, cache, service worker, or old build; confirm the latest code is running.
 - [x] **2. Chat messages, credits and streaks not working**: check whether logic skips admin users and verify it works for normal users.
 - [x] **3. Profile posts show encoded text**: decode before display or save as plain text.
-- [ ] **4. Anonymous posts**: add a clear "Anonymous" label on the user's own profile view.
+- [x] **4. Anonymous posts**: add a clear "Anonymous" label on the user's own profile view.
 - [ ] **5. Label "broadly max 67"**: locate where it renders, explain what it is, and ask whether to fix, relabel, or remove.
 - [ ] **6. "AI temporarily unavailable" for non-admin accounts**: check role/permission checks, credit checks, Firestore/Storage rules, Cloud Function auth, and API key usage; find the real error in logs.
 - [ ] **7. Friend request fails ("Request failed")**: check network response, Firestore security rules, missing fields, and self-request checks.

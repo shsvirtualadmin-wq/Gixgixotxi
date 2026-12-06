@@ -257,6 +257,16 @@ function formatRelativeDate(timestamp: number): string {
   return formatRelativeTimePkt(timestamp);
 }
 
+function parseIsAnonymous(raw: any): boolean {
+  const val = raw?.isAnonymous ?? raw?.is_anonymous ?? raw?.anonymous;
+  if (val === true || val === 1) return true;
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    return normalized === '1' || normalized === 'true';
+  }
+  return false;
+}
+
 function normalizeServerPost(raw: any): ProfilePostItem {
   const createdMs = resolveCreatedAtMs(raw).ms ?? 0;
 
@@ -272,7 +282,7 @@ function normalizeServerPost(raw: any): ProfilePostItem {
     }
   }
 
-  const isAnon = Boolean(raw.isAnonymous || raw.is_anonymous || raw.anonymous);
+  const isAnon = parseIsAnonymous(raw);
 
   return {
     id: String(raw.id || ''),
@@ -402,7 +412,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
       const filtered = rawList
         .filter((r: any) => {
           const aid = String(r.authorUid || r.authorId || r.author_uid || r.author_id || '');
-          const isAnon = Boolean(r.isAnonymous || r.is_anonymous || r.anonymous);
+          const isAnon = parseIsAnonymous(r);
           if (isAnon) {
             // Anonymous posts are strictly only shown on the user's own profile (when verified by server)
             return Boolean(isOwnProfile && viewerUid && viewerUid === targetUid);
@@ -1035,6 +1045,11 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
             const isLong = shouldCollapsePost(bodyText);
             const isExpanded = Boolean(expandedPostIds[post.id]);
             const isAnonOwnPost = Boolean(post.isAnonymous && isOwnProfile);
+            const anonVisibilityNote = (() => {
+              const full = t('profile.anonOnlyYouSee');
+              const prefix = `${t('commons.anonymous')} · `;
+              return full.startsWith(prefix) ? full.slice(prefix.length) : full;
+            })();
             const resolvedPostAuthor = isAnonOwnPost
               ? t('commons.anonymous')
               : getDisplayName({
@@ -1050,13 +1065,32 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
             return (
               <article
                 key={post.id}
-                className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] p-4 sm:p-5 transition-all"
+                className={`rounded-[24px] bg-[var(--card)] shadow-[var(--settings-card-shadow)] p-4 sm:p-5 transition-all ${
+                  isAnonOwnPost
+                    ? 'border border-dashed border-[var(--accent)]/50'
+                    : 'border border-[var(--border)]'
+                }`}
               >
+                {isAnonOwnPost && (
+                  <div
+                    data-testid="profile-anonymous-post-badge"
+                    className="mb-3 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[var(--accent)]/10 border border-[var(--accent)]/25 text-[12px]"
+                  >
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent)]">
+                      <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('commons.anonymous')}</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-[var(--text-muted)] text-end">
+                      {anonVisibilityNote}
+                    </span>
+                  </div>
+                )}
+
                 {/* Post Author Row */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-3 min-w-0">
                     {isAnonOwnPost ? (
-                      <div className="w-10 h-10 rounded-full bg-[var(--bg)] border border-[var(--border)] flex items-center justify-center shrink-0 text-[var(--text-muted)]">
+                      <div className="w-10 h-10 rounded-full bg-[var(--accent)]/10 border border-[var(--accent)]/30 flex items-center justify-center shrink-0 text-[var(--accent)]">
                         <EyeOff className="w-4 h-4" />
                       </div>
                     ) : (
@@ -1073,11 +1107,6 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                         <span className="text-[15px] font-semibold text-[var(--text)] truncate">
                           {resolvedPostAuthor}
                         </span>
-                        {isAnonOwnPost && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--bg)] border border-[var(--border)] text-[var(--text-muted)]">
-                            {t('profile.anonOnlyYouSee')}
-                          </span>
-                        )}
                         {!isAnonOwnPost && (
                           <UserBadges
                             planTier={
