@@ -30,6 +30,12 @@ import {
   type AppNotification,
 } from '@/services/notificationService';
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME } from '@/constants/superAdmin';
+import type { PlanTier } from '@/lib/planTier';
+import {
+  DailyChatLimitError,
+  getDailyChatQuotaStatus,
+  recordDailyChatMessageSent,
+} from '@/utils/chatDailyLimit';
 import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
 import type { ChatMessageMedia } from '@/services/userStickersService';
 import { formatChatPreview, type MediaPreviewKind } from '@/utils/chatMediaPreview';
@@ -1950,6 +1956,8 @@ export async function sendMessage(
   options?: {
     media?: ChatMessageMedia | null;
     replyTo?: { id: string; text: string; senderName?: string; senderIsMe?: boolean } | null;
+    planTier?: PlanTier | string | null;
+    isSuperAdmin?: boolean;
   }
 ): Promise<string> {
   let recipientId: string | undefined;
@@ -1985,6 +1993,19 @@ export async function sendMessage(
   }
   if (!recipientId || recipientId === senderId) {
     throw new Error('Valid recipient is required to send a message.');
+  }
+
+  const isSuperAdminSender = Boolean(
+    options?.isSuperAdmin || (SUPER_ADMIN_UID && senderId === SUPER_ADMIN_UID)
+  );
+  if (!isSuperAdminSender) {
+    const chatQuota = getDailyChatQuotaStatus({
+      uid: senderId,
+      plan: options?.planTier ?? 'free',
+    });
+    if (chatQuota.limitReached) {
+      throw new DailyChatLimitError(chatQuota);
+    }
   }
 
   // Fast-path permission check: use cached permission if already verified, otherwise check in parallel
@@ -2096,6 +2117,10 @@ export async function sendMessage(
       })
     ),
   ]);
+
+  if (!isSuperAdminSender) {
+    recordDailyChatMessageSent(senderId, options?.planTier ?? 'free', nowMs);
+  }
 
   // Fire-and-forget post-send tasks (official chatRequest + notification) after message ack
   setTimeout(() => {

@@ -39,10 +39,11 @@ import { MathText } from '@/components/ui/MathText';
 import { repairSplitOrGarbledMcqOptions } from '@/lib/math';
 import { getPKTDateKey } from '@/hooks/usePKTDate';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { FREE_DAILY_TESTS } from '@/constants/limits';
+import { getDailyTestLimitForPlan } from '@/constants/limits';
 import {
   startTestSessionWithLimit,
   fetchDailyUsageFromServer,
+  getLocalDailyTestsUsed,
   DailyTestLimitError,
 } from '@/services/testLimits';
 import { DailyLimitBlockedSheet } from '@/components/test/DailyLimitBlockedSheet';
@@ -161,13 +162,17 @@ export function PracticePage() {
   }, [launchError]);
 
   const effectivePlan = useEffectivePlan();
-  const isPro = effectivePlan.isUnlimited;
-  const testsLeft = isPro ? t('common.unlimited') : formatNumber(Math.max(0, FREE_DAILY_TESTS - todayAttempts));
+  const dailyTestLimit = getDailyTestLimitForPlan(effectivePlan.plan);
+  const testsLeft = formatNumber(Math.max(0, dailyTestLimit - todayAttempts));
 
   // Fetch today's usage from Server + read-only Firestore usage doc (request.auth.uid == user.uid)
   useEffect(() => {
     if (!user) return;
     const dateKey = getPKTDateKey();
+    const localCount = getLocalDailyTestsUsed(user.uid, dateKey);
+    if (localCount > 0) {
+      setTodayAttempts((prev) => Math.max(prev, localCount));
+    }
     Promise.all([
       getDoc(doc(db, 'users', user.uid, 'usage', dateKey)).catch(() => null),
       fetchDailyUsageFromServer(user.uid),
@@ -178,7 +183,7 @@ export function PracticePage() {
         const srvCount = Number(
           serverUsage?.testsStarted ?? serverUsage?.practiceAttempts ?? 0
         );
-        setTodayAttempts(Math.max(fsCount, srvCount));
+        setTodayAttempts(Math.max(fsCount, srvCount, getLocalDailyTestsUsed(user.uid, dateKey)));
       })
       .catch((err) => {
         if (import.meta.env.DEV) {
@@ -410,13 +415,18 @@ export function PracticePage() {
     };
 
     try {
-      await startTestSessionWithLimit({
+      const limitRes = await startTestSessionWithLimit({
         uid: user.uid,
         userEmail: user.email,
-        isUnlimited: Boolean(effectivePlan.isUnlimited || effectivePlan.isSuperAdmin),
+        planTier: effectivePlan.plan,
+        isSuperAdmin: effectivePlan.isSuperAdmin,
         attemptPayload,
         customAttemptId: attemptId,
       });
+
+      if (typeof limitRes.testsStarted === 'number') {
+        setTodayAttempts(limitRes.testsStarted);
+      }
 
       if (timedOut) return;
       if (launchTimeoutRef.current) clearTimeout(launchTimeoutRef.current);
@@ -432,7 +442,8 @@ export function PracticePage() {
         startErr instanceof DailyTestLimitError ||
         (startErr as { code?: string })?.code === 'DAILY_TESTS_LIMIT_EXCEEDED'
       ) {
-        if (!effectivePlan.isUnlimited && !effectivePlan.isSuperAdmin) {
+        if (!effectivePlan.isSuperAdmin) {
+          setTodayAttempts((prev) => Math.max(prev, dailyTestLimit));
           setBlockedSheetOpen(true);
         }
         return;
@@ -1460,9 +1471,11 @@ export function PracticePage() {
 
         {/* ── Daily Limit Blocked Sheet ── */}
         <DailyLimitBlockedSheet
-          isOpen={blockedSheetOpen && !effectivePlan.isUnlimited && !effectivePlan.isSuperAdmin}
+          isOpen={blockedSheetOpen && !effectivePlan.isSuperAdmin}
           onClose={() => setBlockedSheetOpen(false)}
-          testsUsed={todayAttempts >= FREE_DAILY_TESTS ? todayAttempts : FREE_DAILY_TESTS}
+          testsUsed={Math.max(todayAttempts, dailyTestLimit)}
+          dailyLimit={dailyTestLimit}
+          planTier={effectivePlan.plan}
         />
       </div>
     </DashboardErrorBoundary>

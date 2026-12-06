@@ -18,10 +18,11 @@ import {
   Bookmark,
 } from 'lucide-react';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { FREE_DAILY_TESTS } from '@/constants/limits';
+import { getDailyTestLimitForPlan } from '@/constants/limits';
 import {
   startTestSessionWithLimit,
   fetchDailyUsageFromServer,
+  getLocalDailyTestsUsed,
   DailyTestLimitError,
 } from '@/services/testLimits';
 import { sanitizeStudentDisplayName } from '@/utils/privacy';
@@ -294,8 +295,15 @@ export function OverviewPage() {
     };
   }, [isPro, user?.uid, statsVersion]);
 
-  const effectiveTodayTests = Math.max(d1Stats.todayTestsCount, serverTestsStarted);
-  const testsRemainingCount = Math.max(0, FREE_DAILY_TESTS - effectiveTodayTests);
+  const dailyTestLimit = getDailyTestLimitForPlan(planTier);
+  const effectiveTodayTests = Math.max(
+    d1Stats.todayTestsCount,
+    serverTestsStarted,
+    getLocalDailyTestsUsed(user?.uid)
+  );
+  const testsRemainingCount = effectivePlan.isSuperAdmin
+    ? dailyTestLimit
+    : Math.max(0, dailyTestLimit - effectiveTodayTests);
 
   const rawDisplayName = (
     profile?.display_name ||
@@ -360,24 +368,31 @@ export function OverviewPage() {
   }, [safeStreak, didStudyToday]);
 
   const planDisplay = useMemo(() => {
+    if (planTier === 'max') {
+      return {
+        label: 'Boardly Max',
+        color: '#6f6bff',
+        credits: plansConfig.max.aiCreditsPerMonth,
+      };
+    }
     if (planTier === 'plus') {
       return {
         label: 'Boardly Plus',
         color: 'var(--db-amb)',
-        credits: plansConfig.plus.aiCreditsPerDay || 50,
+        credits: plansConfig.plus.aiCreditsPerMonth,
       };
     }
     if (planTier === 'pro') {
       return {
         label: 'Boardly Pro',
         color: 'var(--db-red)',
-        credits: plansConfig.pro.aiCreditsPerDay || 20,
+        credits: plansConfig.pro.aiCreditsPerMonth,
       };
     }
     return {
       label: 'Boardly Free',
       color: 'var(--db-ink)',
-      credits: plansConfig.free.aiCreditsPerDay || 5,
+      credits: plansConfig.free.aiCreditsPerMonth,
     };
   }, [planTier, plansConfig]);
 
@@ -520,10 +535,9 @@ export function OverviewPage() {
   const startUniversityD1Test = useCallback(
     async (uni: D1UniversityRow, subjectFilter: string, topicFilter: string) => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
-      const isUnlimitedUser = Boolean(isPro || effectivePlan.isSuperAdmin);
-      if (!isUnlimitedUser && effectiveTodayTests >= FREE_DAILY_TESTS) {
+      if (!effectivePlan.isSuperAdmin && effectiveTodayTests >= dailyTestLimit) {
         setTestError(
-          `Daily test limit reached (${FREE_DAILY_TESTS}/${FREE_DAILY_TESTS} tests). Upgrade to Boardly Pro or Plus, or join a Study Crew to practice unlimited.`
+          new DailyTestLimitError(effectiveTodayTests, dailyTestLimit, planTier).message
         );
         return;
       }
@@ -535,12 +549,13 @@ export function OverviewPage() {
       setElapsedSeconds(0);
       setTestStage('loading');
       try {
-        // Enforce daily starter limit atomically on the server (/api/usage/daily/start-test)
+        // Enforce per-tier daily test limit (Free 10, Pro 30, Plus 60, Max 120)
         if (user?.uid) {
           const limitRes = await startTestSessionWithLimit({
             uid: user.uid,
             userEmail: user.email,
-            isUnlimited: isUnlimitedUser,
+            planTier,
+            isSuperAdmin: effectivePlan.isSuperAdmin,
             skipAttemptDocWrite: true,
             attemptPayload: {
               mode: 'university_d1',
@@ -585,10 +600,10 @@ export function OverviewPage() {
           err instanceof DailyTestLimitError ||
           err?.code === 'DAILY_TESTS_LIMIT_EXCEEDED'
         ) {
-          setServerTestsStarted(FREE_DAILY_TESTS);
+          setServerTestsStarted(dailyTestLimit);
           setTestError(
             err?.message ||
-              `Daily test limit reached (${FREE_DAILY_TESTS}/${FREE_DAILY_TESTS} tests). Upgrade to Boardly Pro or Plus, or join a Study Crew to practice unlimited.`
+              new DailyTestLimitError(dailyTestLimit, dailyTestLimit, planTier).message
           );
           setTestStage('overview');
           return;
@@ -603,7 +618,7 @@ export function OverviewPage() {
         setLoadingMcqs(false);
       }
     },
-    [effectiveTodayTests, effectivePlan.isSuperAdmin, isPro, user?.email, user?.uid]
+    [dailyTestLimit, effectiveTodayTests, effectivePlan.isSuperAdmin, planTier, user?.email, user?.uid]
   );
 
   const submitUniversityD1Test = useCallback(async () => {
@@ -1050,16 +1065,10 @@ export function OverviewPage() {
             <span className="db-lb">Daily limits</span>
             <div>
               <div className="db-val">
-                {isPro ? 'Unlimited' : `${testsRemainingCount}/${FREE_DAILY_TESTS}`}
+                {`${testsRemainingCount}/${dailyTestLimit}`}
               </div>
               <span className="db-ds">
-                {isPro ? (
-                  'Unlimited tests'
-                ) : (
-                  <>
-                    Resets in <PKTMidnightCountdown />
-                  </>
-                )}
+                Resets in <PKTMidnightCountdown />
               </span>
             </div>
           </div>
@@ -1069,14 +1078,14 @@ export function OverviewPage() {
             className="db-c db-in"
             style={{ '--db-i': 5 } as React.CSSProperties}
             onClick={() => navigate('/dashboard/plans')}
-            aria-label={`Your plan: ${planDisplay.label}, ${planDisplay.credits} AI credits per day. Manage plan`}
+            aria-label={`Your plan: ${planDisplay.label}, ${planDisplay.credits.toLocaleString()} AI credits per month. Manage plan`}
           >
             <span className="db-lb">Your plan</span>
             <div>
               <div className="db-val" style={{ color: planDisplay.color }}>
                 {planDisplay.label}
               </div>
-              <span className="db-ds">{planDisplay.credits} AI credits per day</span>
+              <span className="db-ds">{planDisplay.credits.toLocaleString()} AI credits/month</span>
             </div>
           </button>
         </section>

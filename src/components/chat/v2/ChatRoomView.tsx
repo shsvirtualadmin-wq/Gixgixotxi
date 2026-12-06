@@ -4,9 +4,11 @@ import { addDoc, collection, doc, onSnapshot, serverTimestamp } from 'firebase/f
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useWallet } from '@/hooks/useWallet';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { useChatUserProfiles } from '@/hooks/useChatUserProfiles';
+import { DailyChatLimitError, getDailyChatQuotaStatus } from '@/utils/chatDailyLimit';
 import {
   CHAT_MESSAGES_PAGE_SIZE,
   checkChatPermission,
@@ -81,6 +83,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const navigate = useNavigate();
   const { user, isAdmin, isSuperAdmin } = useAuth();
   const { profile } = useUserProfile();
+  const effectivePlan = useEffectivePlan();
   const { wallet } = useWallet();
 
   const currentUid = user?.uid || '';
@@ -99,8 +102,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   const isPlus = useMemo(() => {
     const plan = String(profile?.plan || '').toLowerCase();
-    return plan === 'plus' || plan === 'pro' || Boolean(isAdmin || isSuperAdmin);
-  }, [profile?.plan, isAdmin, isSuperAdmin]);
+    return (
+      effectivePlan.isPaid ||
+      plan === 'max' ||
+      plan === 'plus' ||
+      plan === 'pro' ||
+      Boolean(isAdmin || isSuperAdmin)
+    );
+  }, [effectivePlan.isPaid, profile?.plan, isAdmin, isSuperAdmin]);
 
   const convId = useMemo(() => {
     if (explicitConvId) return explicitConvId;
@@ -736,6 +745,17 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         return;
       }
 
+      if (!effectivePlan.isSuperAdmin) {
+        const chatQuota = getDailyChatQuotaStatus({
+          uid: currentUid,
+          plan: effectivePlan.plan,
+        });
+        if (chatQuota.limitReached) {
+          showToast(new DailyChatLimitError(chatQuota).message);
+          return;
+        }
+      }
+
       const nowMs = Date.now();
       const tempId = `opt_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -772,6 +792,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
           {
             media: opts?.media || null,
             replyTo: opts?.replyTo || null,
+            planTier: effectivePlan.plan,
+            isSuperAdmin: effectivePlan.isSuperAdmin,
           }
         );
 
@@ -798,6 +820,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       currentUid,
       convId,
       partnerUid,
+      effectivePlan.isSuperAdmin,
+      effectivePlan.plan,
       settings.blocked,
       settings.disappearingMs,
       buildSenderMeta,

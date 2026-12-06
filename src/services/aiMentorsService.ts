@@ -14,26 +14,31 @@ import { auth, db } from '@/lib/firebase';
 import {
   AI_COST_RULES,
   AI_MENTORS,
-  FREE_AI_CREDITS_PER_DAY,
+  FREE_AI_CREDITS_PER_MONTH,
   buildChatTitle,
-  getDailyCreditsLimit,
+  getMonthlyCreditsLimit,
   getPktDateKey,
+  getPktMonthKey,
+  getPktMonthResetInfo,
   getPktResetInfo,
   type AiDepthId,
   type AiMentorId,
   type AiPlan,
   type ApiContentMessage,
 } from '@/utils/aiMentorsLogic';
-import type { PlansConfigDoc } from '@/lib/planTier';
+import { normalizePlanTier, type PlansConfigDoc } from '@/lib/planTier';
 import { readSwrCache, writeSwrCache } from '@/utils/userStateSource';
 
 export interface AiCreditsStatus {
   creditsUsed: number;
   creditsLeft: number;
+  /** Canonical monthly credit cap (Free 30 / Pro 300 / Plus 800 / Max 2000) */
   dailyLimit: number;
+  monthlyLimit: number;
   isUnlimited: boolean;
   isPro: boolean;
   isPlus: boolean;
+  isMax: boolean;
   isPaid: boolean;
   isSuperAdmin: boolean;
   deepMaxUnlocked: boolean;
@@ -144,38 +149,90 @@ export function setSaveChatHistoryPref(uid: string | null | undefined, enabled: 
   }
 }
 
+const AI_MONTHLY_USED_PREFIX = 'boardly_ai_monthly_used_v1:';
+
+export function getLocalMonthlyAiCreditsUsed(
+  uid?: string | null,
+  monthKey: string = getPktMonthKey()
+): number {
+  if (!uid || typeof window === 'undefined') return 0;
+  try {
+    const raw = localStorage.getItem(`${AI_MONTHLY_USED_PREFIX}${uid}:${monthKey}`);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function syncLocalMonthlyAiCreditsUsed(
+  uid: string | null | undefined,
+  used: number,
+  monthKey: string = getPktMonthKey()
+): number {
+  const safeUsed = Math.max(0, Math.floor(Number(used) || 0));
+  if (!uid || typeof window === 'undefined') return safeUsed;
+  try {
+    const prev = getLocalMonthlyAiCreditsUsed(uid, monthKey);
+    const merged = Math.max(prev, safeUsed);
+    localStorage.setItem(`${AI_MONTHLY_USED_PREFIX}${uid}:${monthKey}`, String(merged));
+    return merged;
+  } catch {
+    return safeUsed;
+  }
+}
+
+export function incrementLocalMonthlyAiCreditsUsed(
+  uid: string | null | undefined,
+  delta: number,
+  monthKey: string = getPktMonthKey()
+): number {
+  const safeDelta = Math.max(1, Math.floor(Number(delta) || 1));
+  const next = getLocalMonthlyAiCreditsUsed(uid, monthKey) + safeDelta;
+  return syncLocalMonthlyAiCreditsUsed(uid, next, monthKey);
+}
+
 export function buildFallbackCreditsStatus(opts: {
+  uid?: string | null;
   plan?: AiPlan;
   isPro: boolean;
   isPlus?: boolean;
+  isMax?: boolean;
   isSuperAdmin: boolean;
   source?: 'superadmin' | 'personal' | 'crew' | 'none';
   plansConfig?: PlansConfigDoc | null;
 }): AiCreditsStatus {
-  const reset = getPktResetInfo();
+  const reset = getPktMonthResetInfo();
   const resolvedPlan: AiPlan = opts.isSuperAdmin
-    ? 'plus'
-    : opts.plan === 'plus' || opts.isPlus
-    ? 'plus'
-    : opts.plan === 'pro' || opts.isPro
-    ? 'pro'
-    : 'free';
-  const dailyLimit = getDailyCreditsLimit(resolvedPlan, opts.plansConfig);
+    ? 'max'
+    : opts.plan === 'max' || opts.isMax
+      ? 'max'
+      : opts.plan === 'plus' || opts.isPlus
+        ? 'plus'
+        : opts.plan === 'pro' || opts.isPro
+          ? 'pro'
+          : 'free';
+  const monthlyLimit = getMonthlyCreditsLimit(resolvedPlan, opts.plansConfig);
   const isPaid = resolvedPlan !== 'free' || opts.isSuperAdmin;
-  const isPlus = resolvedPlan === 'plus' || opts.isSuperAdmin;
+  const isPlus = resolvedPlan === 'plus' || resolvedPlan === 'max' || opts.isSuperAdmin;
+  const isMax = resolvedPlan === 'max' || opts.isSuperAdmin;
+  const localUsed = getLocalMonthlyAiCreditsUsed(opts.uid, reset.monthKey);
+  const creditsLeft = opts.isSuperAdmin ? monthlyLimit : Math.max(0, monthlyLimit - localUsed);
   return {
-    creditsUsed: 0,
-    creditsLeft: dailyLimit,
-    dailyLimit,
+    creditsUsed: opts.isSuperAdmin ? 0 : localUsed,
+    creditsLeft,
+    dailyLimit: monthlyLimit,
+    monthlyLimit,
     isUnlimited: opts.isSuperAdmin,
     isPro: isPaid,
     isPlus,
+    isMax,
     isPaid,
     isSuperAdmin: opts.isSuperAdmin,
     deepMaxUnlocked: isPaid,
     plan: resolvedPlan,
     source: opts.isSuperAdmin ? 'superadmin' : opts.source || (isPaid ? 'personal' : 'none'),
-    dateKey: reset.dateKey,
+    dateKey: reset.monthKey,
     resetAt: reset.resetAtIso,
     syncedFromServer: false,
   };
@@ -185,18 +242,19 @@ export function getCachedAiCreditsStatus(uid?: string | null): AiCreditsStatus |
   if (!uid) return null;
   const cached = readSwrCache<AiCreditsStatus>(`${AI_CREDITS_CACHE_PREFIX}${uid}`);
   if (!cached) return null;
-  // Invalidate if PKT date rolled over
-  if (cached.dateKey !== getPktDateKey()) return null;
-  const plan: AiPlan =
-    cached.plan === 'plus' || cached.isPlus
-      ? 'plus'
-      : cached.plan === 'pro' || cached.isPro
-      ? 'pro'
-      : 'free';
+  // Invalidate if PKT month rolled over
+  if (cached.dateKey !== getPktMonthKey()) return null;
+  const plan: AiPlan = normalizePlanTier(
+    cached.plan || (cached.isMax ? 'max' : cached.isPlus ? 'plus' : cached.isPro ? 'pro' : 'free')
+  );
+  const monthlyLimit = Number(cached.monthlyLimit || cached.dailyLimit || getMonthlyCreditsLimit(plan));
   return {
     ...cached,
     plan,
-    isPlus: Boolean(cached.isPlus || plan === 'plus'),
+    dailyLimit: monthlyLimit,
+    monthlyLimit,
+    isMax: Boolean(cached.isMax || plan === 'max' || cached.isSuperAdmin),
+    isPlus: Boolean(cached.isPlus || plan === 'plus' || plan === 'max' || cached.isSuperAdmin),
     isPaid: Boolean(cached.isPaid || cached.isPro || plan !== 'free' || cached.isSuperAdmin),
   };
 }
@@ -217,6 +275,7 @@ export async function fetchAiCreditsStatus(
     plan?: AiPlan;
     isPro: boolean;
     isPlus?: boolean;
+    isMax?: boolean;
     isSuperAdmin: boolean;
     source?: 'superadmin' | 'personal' | 'crew' | 'none';
     plansConfig?: PlansConfigDoc | null;
@@ -230,9 +289,12 @@ export async function fetchAiCreditsStatus(
     }
   }
   const token = await auth.currentUser?.getIdToken().catch(() => null);
+  const targetUid = uid || auth.currentUser?.uid || null;
   if (!token) {
     return buildFallbackCreditsStatus(
-      fallbackOpts || { plan: 'free', isPro: false, isPlus: false, isSuperAdmin: false, source: 'none' }
+      fallbackOpts
+        ? { ...fallbackOpts, uid: targetUid }
+        : { uid: targetUid, plan: 'free', isPro: false, isPlus: false, isMax: false, isSuperAdmin: false, source: 'none' }
     );
   }
 
@@ -248,31 +310,63 @@ export async function fetchAiCreditsStatus(
       throw new Error(`HTTP ${res.status}`);
     }
     const data = await res.json();
+    const clientFallbackTier: AiPlan = fallbackOpts?.isSuperAdmin
+      ? 'max'
+      : fallbackOpts?.plan
+        ? normalizePlanTier(fallbackOpts.plan)
+        : fallbackOpts?.isMax
+          ? 'max'
+          : fallbackOpts?.isPlus
+            ? 'plus'
+            : fallbackOpts?.isPro
+              ? 'pro'
+              : 'free';
+    const serverTier: AiPlan =
+      data.isSuperAdmin === true || data.plan === 'max' || data.isMax === true
+        ? 'max'
+        : data.plan === 'plus' || data.isPlus === true
+          ? 'plus'
+          : data.plan === 'pro' || data.isPro === true
+            ? 'pro'
+            : 'free';
     const resolvedPlan: AiPlan =
-      data.plan === 'plus' || data.isPlus === true || data.isSuperAdmin === true
-        ? 'plus'
-        : data.plan === 'pro' || data.isPro === true
-        ? 'pro'
-        : 'free';
-    const isPaid = resolvedPlan !== 'free' || Boolean(data.isSuperAdmin);
-    const isPlus = resolvedPlan === 'plus' || Boolean(data.isSuperAdmin);
+      getMonthlyCreditsLimit(clientFallbackTier, fallbackOpts?.plansConfig) >
+      getMonthlyCreditsLimit(serverTier, fallbackOpts?.plansConfig)
+        ? clientFallbackTier
+        : serverTier;
+    const isSuperAdmin = Boolean(data.isSuperAdmin || fallbackOpts?.isSuperAdmin);
+    const isPaid = resolvedPlan !== 'free' || isSuperAdmin;
+    const isPlus = resolvedPlan === 'plus' || resolvedPlan === 'max' || isSuperAdmin;
+    const isMax = resolvedPlan === 'max' || isSuperAdmin;
+    const monthReset = getPktMonthResetInfo();
+    const monthlyLimit = getMonthlyCreditsLimit(resolvedPlan, fallbackOpts?.plansConfig);
+    const serverUsed = Math.max(0, Math.floor(Number(data.creditsUsed || 0)));
+    const mergedUsed = isSuperAdmin
+      ? 0
+      : syncLocalMonthlyAiCreditsUsed(targetUid, serverUsed, monthReset.monthKey);
+    const creditsLeft = isSuperAdmin
+      ? monthlyLimit
+      : Math.max(0, monthlyLimit - mergedUsed);
+
     const status: AiCreditsStatus = {
-      creditsUsed: Number(data.creditsUsed || 0),
-      creditsLeft: Number(data.creditsLeft ?? data.dailyLimit ?? FREE_AI_CREDITS_PER_DAY),
-      dailyLimit: Number(data.dailyLimit || getDailyCreditsLimit(resolvedPlan, fallbackOpts?.plansConfig)),
-      isUnlimited: Boolean(data.isUnlimited),
+      creditsUsed: mergedUsed,
+      creditsLeft: Number.isFinite(creditsLeft) ? creditsLeft : FREE_AI_CREDITS_PER_MONTH,
+      dailyLimit: monthlyLimit,
+      monthlyLimit,
+      isUnlimited: isSuperAdmin,
       isPro: isPaid,
       isPlus,
+      isMax,
       isPaid,
-      isSuperAdmin: Boolean(data.isSuperAdmin),
+      isSuperAdmin,
       deepMaxUnlocked: Boolean(data.deepMaxUnlocked ?? isPaid),
       plan: resolvedPlan,
-      source: data.source || 'none',
-      dateKey: String(data.dateKey || getPktDateKey()),
-      resetAt: String(data.resetAt || getPktResetInfo().resetAtIso),
+      source: isSuperAdmin ? 'superadmin' : data.source || fallbackOpts?.source || 'none',
+      dateKey: monthReset.monthKey,
+      resetAt: monthReset.resetAtIso,
       syncedFromServer: true,
     };
-    cacheAiCreditsStatus(uid || auth.currentUser?.uid, status);
+    cacheAiCreditsStatus(targetUid, status);
     return status;
   } finally {
     window.clearTimeout(timeout);

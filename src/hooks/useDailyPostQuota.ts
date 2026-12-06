@@ -27,7 +27,7 @@ export function useDailyPostQuota(enabled: boolean = true): UseDailyPostQuotaRes
   const { plan, isSuperAdmin } = useEffectivePlan();
 
   const uid = user?.uid || null;
-  const effectivePlan = isSuperAdmin ? 'plus' : plan;
+  const effectivePlan = isSuperAdmin ? 'max' : plan;
 
   const [usedState, setUsedState] = useState<{ dateKey: string; usedToday: number }>(() => ({
     dateKey: getDailyPostWindow().dateKey,

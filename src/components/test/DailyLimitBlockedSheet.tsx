@@ -1,28 +1,41 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FREE_DAILY_TESTS } from '@/constants/limits';
+import {
+  DAILY_TEST_LIMITS,
+  FREE_DAILY_TESTS,
+  getDailyTestLimitForPlan,
+} from '@/constants/limits';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
 import { BoardlyAd } from '@/components/BoardlyAd';
+import type { PlanTier } from '@/lib/planTier';
 
 interface DailyLimitBlockedSheetProps {
   isOpen: boolean;
   onClose: () => void;
   testsUsed?: number;
+  dailyLimit?: number;
+  planTier?: PlanTier;
 }
 
 export function DailyLimitBlockedSheet({
   isOpen,
   onClose,
-  testsUsed: _testsUsed = FREE_DAILY_TESTS,
+  testsUsed,
+  dailyLimit,
+  planTier,
 }: DailyLimitBlockedSheetProps) {
   const navigate = useNavigate();
   const effectivePlan = useEffectivePlan();
   const { isGuest } = useAuth();
-  const { t, formatPKR } = useLanguage();
+  const { t } = useLanguage();
   const [countdownText, setCountdownText] = useState('');
+
+  const resolvedTier: PlanTier = planTier ?? effectivePlan.plan;
+  const resolvedLimit = dailyLimit ?? getDailyTestLimitForPlan(resolvedTier);
+  const resolvedUsed = testsUsed ?? resolvedLimit;
 
   // PKT (UTC+5) Midnight Reset Timer
   useEffect(() => {
@@ -47,12 +60,30 @@ export function DailyLimitBlockedSheet({
     return () => clearInterval(interval);
   }, [t]);
 
-  // Superadmin, Pro, and crew-shared unlimited users must NEVER see the blocked sheet
-  if (!isOpen || effectivePlan.isUnlimited || effectivePlan.isSuperAdmin) return null;
+  // Only SuperAdmins bypass daily test limits completely
+  if (!isOpen || effectivePlan.isSuperAdmin) return null;
 
   if (isGuest) {
     return <GuestProBlockedView variant="sheet" onClose={onClose} />;
   }
+
+  const nextUpgradeDesc =
+    resolvedTier === 'free'
+      ? `You have completed ${resolvedUsed}/${resolvedLimit || FREE_DAILY_TESTS} Free tests today. Upgrade to Pro (${DAILY_TEST_LIMITS.pro}/day), Plus (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
+      : resolvedTier === 'pro'
+        ? `You have completed ${resolvedUsed}/${resolvedLimit} Pro tests today. Upgrade to Plus (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
+        : resolvedTier === 'plus'
+          ? `You have completed ${resolvedUsed}/${resolvedLimit} Plus tests today. Upgrade to Max (${DAILY_TEST_LIMITS.max}/day) for the highest daily quota.`
+          : `You have completed ${resolvedUsed}/${resolvedLimit} Max tests today. Your daily quota resets automatically at midnight PKT.`;
+
+  const ctaLabel =
+    resolvedTier === 'free'
+      ? t('plans.upgradeToPro')
+      : resolvedTier === 'pro'
+        ? 'Upgrade to Plus'
+        : resolvedTier === 'plus'
+          ? 'Upgrade to Max'
+          : 'View Plans';
 
   return (
     <div
@@ -69,34 +100,16 @@ export function DailyLimitBlockedSheet({
           illustrationId="boy-laptop"
           chip={t('dashboard.dailyLimits')}
           headline={t('test.dailyLimitTitle')}
-          description={t('test.dailyLimitDesc')}
+          description={nextUpgradeDesc}
           metaNote={countdownText || t('settings.resetsAtMidnight')}
-          ctaLabel={t('plans.upgradeToPro')}
+          ctaLabel={ctaLabel}
           onAction={() => {
             onClose();
             navigate('/dashboard/plans');
           }}
-          secondaryAction={{
-            label: `${t('nav.crew')} (${formatPKR(499)})`,
-            onClick: () => {
-              onClose();
-              navigate('/crew');
-            },
-          }}
           onDismiss={onClose}
           dismissible
           infoText={t('settings.resetsAtMidnight')}
-          footerSlot={
-            effectivePlan.isSuperAdmin ? (
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full py-2 px-3 rounded-lg border border-dashed border-white/50 bg-white/10 text-white text-xs font-mono font-semibold hover:bg-white/20 transition-colors cursor-pointer"
-              >
-                [{t('common.admin')}]
-              </button>
-            ) : undefined
-          }
         />
       </div>
     </div>

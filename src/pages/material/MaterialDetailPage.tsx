@@ -25,6 +25,15 @@ import { fetchCommonsPostById, fetchCommonsPosts } from '@/services/commonsServi
 import { resolveCommonsAttachmentUrl } from '@/services/commonsUploadService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import {
+  getLocalPdfDownloadTimestamps,
+  recordLocalPdfDownloadTimestamp,
+} from '@/services/formulaVaultService';
+import {
+  computePdfQuotaStatus,
+  formatPdfQuotaText,
+} from '@/utils/formulaVaultDisplay';
 import {
   sanitizeStudentDisplayName,
   maskPublicUserText,
@@ -71,6 +80,7 @@ export const MaterialDetailPage: React.FC = () => {
   const materialId = isSubjectRoute ? '' : extractIdFromSlug(rawSlugParam);
   const { user } = useAuth();
   const { requireAuth } = useAuthGate();
+  const effectivePlan = useEffectivePlan();
 
   const [material, setMaterial] = useState<CommonsPost | null>(null);
   const [relatedMaterials, setRelatedMaterials] = useState<CommonsPost[]>([]);
@@ -78,6 +88,7 @@ export const MaterialDetailPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [viewerImage, setViewerImage] = useState<{ url: string; name?: string } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
 
   const loadMaterial = useCallback(async () => {
     if (isSubjectRoute) {
@@ -368,6 +379,34 @@ export const MaterialDetailPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
+                        setDownloadNotice(null);
+                        const isPdf =
+                          String(file.type || '').toLowerCase().includes('pdf') ||
+                          String(file.name || '').toLowerCase().endsWith('.pdf') ||
+                          String(file.url || '').toLowerCase().includes('.pdf');
+                        if (isPdf && !effectivePlan.isSuperAdmin) {
+                          const ts = getLocalPdfDownloadTimestamps(user.uid, Date.now());
+                          const quota = computePdfQuotaStatus(effectivePlan.plan, ts, Date.now());
+                          if (quota.limit <= 0) {
+                            setDownloadNotice(
+                              'PDF downloads are not included on Free. Upgrade to Pro (2/hr), Plus (5/hr), or Max (10/hr).'
+                            );
+                            return;
+                          }
+                          if (quota.left <= 0) {
+                            setDownloadNotice(
+                              `Hourly PDF download limit reached (${quota.limit}/hr). Next download available in ${quota.nextInMin} min.`
+                            );
+                            return;
+                          }
+                          const updatedTs = recordLocalPdfDownloadTimestamp(user.uid, Date.now());
+                          const updatedQuota = computePdfQuotaStatus(
+                            effectivePlan.plan,
+                            updatedTs,
+                            Date.now()
+                          );
+                          setDownloadNotice(formatPdfQuotaText(updatedQuota));
+                        }
                         try {
                           const resolvedUrl = await resolveCommonsAttachmentUrl(file.url);
                           const a = document.createElement('a');
@@ -410,6 +449,19 @@ export const MaterialDetailPage: React.FC = () => {
                 >
                   Open in Commons →
                 </Link>
+              </div>
+            )}
+            {downloadNotice && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-[var(--text)]">
+                <span>{downloadNotice}</span>
+                {effectivePlan.plan === 'free' && (
+                  <Link
+                    to="/dashboard/plans"
+                    className="font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    View Plans →
+                  </Link>
+                )}
               </div>
             )}
           </div>

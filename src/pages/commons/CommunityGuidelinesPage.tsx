@@ -248,7 +248,8 @@ export function CommunityGuidelinesPage() {
               className="text-sm sm:text-base block text-[#FF5A65]"
               style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
             >
-              Free: {POST_LIMITS.free} posts/day · Pro: {POST_LIMITS.pro} posts/day · Plus: Unlimited
+              Free: {POST_LIMITS.free} posts/day · Pro: {POST_LIMITS.pro} posts/day · Plus:{' '}
+              {POST_LIMITS.plus} posts/day · Max: {POST_LIMITS.max} posts/day
             </span>
             <p className="text-xs sm:text-sm leading-relaxed text-[var(--muted)]">
               To keep Commons spam-free, daily post quotas depend on your plan and reset every night at midnight ({POST_LIMIT_RESET_TIME_LABEL}, Pakistan Standard Time).

@@ -378,7 +378,7 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
 });
 
 export const FormulaVaultPage: React.FC = () => {
-  const { user, isGuest, role } = useAuth();
+  const { user, profile, isGuest, isAdmin, isSuperAdmin } = useAuth();
   const effectivePlan = useEffectivePlan();
   const { config: adsConfig } = useAdsConfig();
   const navigate = useNavigate();
@@ -386,7 +386,9 @@ export const FormulaVaultPage: React.FC = () => {
   const { formulaId: routeFormulaId } = useParams<{ formulaId?: string }>();
 
   const isSignedIn = Boolean(user && !isGuest);
+  const role = profile?.role;
   const isAdminUser =
+    Boolean(isAdmin || isSuperAdmin) ||
     role === 'admin' ||
     role === 'superadmin' ||
     effectivePlan.isSuperAdmin ||
@@ -394,10 +396,18 @@ export const FormulaVaultPage: React.FC = () => {
 
   const resolvedPlanTier: FormulaPdfPlanTier = useMemo(() => {
     if (!isSignedIn) return 'free';
-    if (isAdminUser || effectivePlan.isPlus || effectivePlan.planTier === 'plus') return 'plus';
+    if (isAdminUser || effectivePlan.isMax || effectivePlan.planTier === 'max') return 'max';
+    if (effectivePlan.isPlus || effectivePlan.planTier === 'plus') return 'plus';
     if (effectivePlan.isPro || effectivePlan.planTier === 'pro') return 'pro';
     return 'free';
-  }, [isSignedIn, isAdminUser, effectivePlan.isPlus, effectivePlan.isPro, effectivePlan.planTier]);
+  }, [
+    isSignedIn,
+    isAdminUser,
+    effectivePlan.isMax,
+    effectivePlan.isPlus,
+    effectivePlan.isPro,
+    effectivePlan.planTier,
+  ]);
 
   const formulaFeedEveryN = Math.max(2, adsConfig.slots.formula_feed?.everyN || 6);
 
@@ -511,7 +521,7 @@ export const FormulaVaultPage: React.FC = () => {
       setServerPlanTier('free');
       return;
     }
-    void fetchFormulaPdfQuota()
+    void fetchFormulaPdfQuota(resolvedPlanTier)
       .then((q) => {
         setQuotaTimestamps(q.timestamps || []);
         setServerPlanTier(q.planTier);
@@ -521,7 +531,8 @@ export const FormulaVaultPage: React.FC = () => {
 
   const effectiveQuotaPlanTier: FormulaPdfPlanTier = useMemo(() => {
     if (!isSignedIn) return 'free';
-    if (isAdminUser) return 'plus';
+    if (isAdminUser) return 'max';
+    if (serverPlanTier === 'max' || resolvedPlanTier === 'max') return 'max';
     if (serverPlanTier === 'plus' || resolvedPlanTier === 'plus') return 'plus';
     if (serverPlanTier === 'pro' || resolvedPlanTier === 'pro') return 'pro';
     return 'free';
@@ -936,12 +947,12 @@ export const FormulaVaultPage: React.FC = () => {
         return false;
       }
       if (!isSignedIn) {
-        showToast('Sign in with a Pro or Plus plan to download PDFs.');
+        showToast('Sign in with a Pro, Plus, or Max plan to download PDFs.');
         return false;
       }
       const freshQuota = computePdfQuotaStatus(effectiveQuotaPlanTier, quotaTimestamps, Date.now());
       if (freshQuota.limit <= 0) {
-        showToast('PDF downloads are for Pro and Plus plans.');
+        showToast('PDF downloads require Pro, Plus, or Max.');
         return false;
       }
       if (freshQuota.left <= 0) {
@@ -951,11 +962,12 @@ export const FormulaVaultPage: React.FC = () => {
 
       setDownloadingPdf(true);
       try {
-        // Server-enforced rolling-hour quota check & log
+        // Server + plan-enforced rolling-hour quota check & log
         const updatedQuota = await consumeFormulaPdfQuota({
           scope,
           title,
           formula_count: list.length,
+          planTier: effectiveQuotaPlanTier,
         });
         setQuotaTimestamps(updatedQuota.timestamps || []);
         setServerPlanTier(updatedQuota.planTier);

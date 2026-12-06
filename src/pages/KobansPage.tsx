@@ -65,22 +65,22 @@ export function KobansPage() {
     {
       tier: 'pro' as const,
       name: BOARDLY_PLANS.pro.name,
-      priceKobans: BOARDLY_PLANS.pro.kobansMonthly,
-      description: `${BOARDLY_PLANS.pro.limits.aiCreditsPerDay} AI credits/day, ${BOARDLY_PLANS.pro.limits.practiceTestsPerDay} practice tests/day, and ad-free study mode.`,
+      priceKobans: BOARDLY_PLANS.pro.priceKobansMonthly,
+      description: `${BOARDLY_PLANS.pro.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.pro.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDF downloads/hour.`,
       badgeClass: 'border-cyan-500/40 bg-cyan-950/40 text-cyan-400',
     },
     {
       tier: 'plus' as const,
       name: BOARDLY_PLANS.plus.name,
-      priceKobans: BOARDLY_PLANS.plus.kobansMonthly,
-      description: `${BOARDLY_PLANS.plus.limits.aiCreditsPerDay} AI credits/day, ${BOARDLY_PLANS.plus.limits.practiceTestsPerDay} practice tests/day, and ${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts/day.`,
+      priceKobans: BOARDLY_PLANS.plus.priceKobansMonthly,
+      description: `${BOARDLY_PLANS.plus.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.plus.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} Commons posts/day.`,
       badgeClass: 'border-purple-500/40 bg-purple-950/40 text-purple-400',
     },
     {
       tier: 'max' as const,
       name: BOARDLY_PLANS.max.name,
-      priceKobans: BOARDLY_PLANS.max.kobansMonthly,
-      description: `${BOARDLY_PLANS.max.limits.aiCreditsPerDay} AI credits/day, ${BOARDLY_PLANS.max.limits.practiceTestsPerDay} practice tests/day, and highest exam quotas.`,
+      priceKobans: BOARDLY_PLANS.max.priceKobansMonthly,
+      description: `${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${BOARDLY_PLANS.max.limits.testsPerDay} tests/day, and ${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour} PDF downloads/hour.`,
       badgeClass: 'border-amber-500/40 bg-amber-950/40 text-amber-400',
     },
   ];

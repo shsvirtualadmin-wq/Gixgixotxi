@@ -83,9 +83,9 @@ const REAL_FEATURES = [
   {
     num: '08',
     icon: <Clock size={22} />,
-    title: 'Midnight PKT Daily Allowances',
-    badge: 'Predictable Access',
-    desc: `Generous free allowances (${FREE_DAILY_TESTS} tests/day, 3 Arena mocks, 5 AI derivations) refreshing daily at midnight Pakistan Standard Time (UTC+5). Unlimited access available on the Pro plan for PKR ${PLANS.pro_monthly.price_pkr}/month.`,
+    title: 'Clear Plan Allowances',
+    badge: 'Real Numbers',
+    desc: `Start free with ${FREE_DAILY_TESTS} tests/day, 30 AI credits/month, 3 posts/day, and 50 chat messages/day. Scale up anytime with Pro (PKR ${PLANS.pro_monthly.price_pkr}/mo), Plus (PKR ${PLANS.plus_monthly.price_pkr}/mo), or Max (PKR ${PLANS.max_monthly.price_pkr}/mo).`,
     link: '/pricing',
     linkText: 'See Plan Limits',
   },

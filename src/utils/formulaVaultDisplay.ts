@@ -1,3 +1,4 @@
+import { BOARDLY_PLANS, type PlanTier } from '../lib/planTier';
 import type { D1FormulaItemRow } from '../constants/formulaVaultSeed';
 
 /**
@@ -323,12 +324,13 @@ export function sortNormalizedFormulas(
   );
 }
 
-export type FormulaPdfPlanTier = 'free' | 'pro' | 'plus';
+export type FormulaPdfPlanTier = PlanTier;
 
 export const FORMULA_PDF_HOURLY_LIMITS: Record<FormulaPdfPlanTier, number> = {
-  free: 0,
-  pro: 1,
-  plus: 2,
+  free: BOARDLY_PLANS.free.limits.pdfDownloadsPerHour,
+  pro: BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour,
+  plus: BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour,
+  max: BOARDLY_PLANS.max.limits.pdfDownloadsPerHour,
 };
 
 export const FORMULA_PDF_WINDOW_MS = 60 * 60 * 1000;
@@ -369,7 +371,7 @@ export function computePdfQuotaStatus(
 
 export function formatPdfQuotaText(quota: FormulaPdfQuotaStatus): string {
   if (quota.limit === 0) {
-    return 'PDF downloads need Pro or Plus';
+    return 'PDF downloads require Pro, Plus, or Max';
   }
   const plural = quota.limit > 1 ? 's' : '';
   const suffix = quota.nextInMin > 0 ? ` · next in ${quota.nextInMin} min` : '';

@@ -10,7 +10,7 @@ interface AiUpgradeSheetProps {
   reason: string;
   currentPlan?: AiPlan;
   onClose: () => void;
-  onUpgrade: (targetTier: 'pro' | 'plus') => void;
+  onUpgrade: (targetTier: 'pro' | 'plus' | 'max') => void;
 }
 
 export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
@@ -36,41 +36,60 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  // Never show an upgrade sheet to Plus users
-  if (!open || currentPlan === 'plus') return null;
+  // Never show an upgrade sheet to Max users
+  if (!open || currentPlan === 'max') return null;
 
-  const isTargetPlus = currentPlan === 'pro';
-  const monthlyPlan = isTargetPlus ? catalog.plus_monthly : catalog.pro_monthly;
-  const annualPlan = isTargetPlus ? catalog.plus_annual : catalog.pro_annual;
-  const freeToProMultiplier = Math.max(
-    2,
-    Math.round(config.pro.aiCreditsPerDay / Math.max(1, config.free.aiCreditsPerDay))
-  );
-  const proToPlusMultiplier = Math.max(
-    2,
-    Math.round(config.plus.aiCreditsPerDay / Math.max(1, config.pro.aiCreditsPerDay))
-  );
+  const targetTier: 'pro' | 'plus' | 'max' =
+    currentPlan === 'plus' ? 'max' : currentPlan === 'pro' ? 'plus' : 'pro';
+  const monthlyPlan =
+    targetTier === 'max'
+      ? catalog.max_monthly
+      : targetTier === 'plus'
+        ? catalog.plus_monthly
+        : catalog.pro_monthly;
+  const annualPlan =
+    targetTier === 'max'
+      ? catalog.max_annual
+      : targetTier === 'plus'
+        ? catalog.plus_annual
+        : catalog.pro_annual;
 
-  const benefits = isTargetPlus
-    ? [
-        `${config.plus.aiCreditsPerDay} AI Mentor credits every day (${proToPlusMultiplier}× Pro)`,
-        'Everything in Boardly Pro + Deep & Max AI thinking',
-        'Your unused Pro days are credited automatically to Plus',
-      ]
-    : [
-        `${config.pro.aiCreditsPerDay} AI Mentor credits every day (${freeToProMultiplier}× Free)`,
-        'Unlock Deep & Max thinking for tough board & entry-test derivations',
-        `Need even more? Boardly Plus gives ${config.plus.aiCreditsPerDay} credits/day`,
-      ];
+  const targetCredits =
+    targetTier === 'max'
+      ? config.max.aiCreditsPerMonth
+      : targetTier === 'plus'
+        ? config.plus.aiCreditsPerMonth
+        : config.pro.aiCreditsPerMonth;
+
+  const benefits =
+    targetTier === 'max'
+      ? [
+          `${config.max.aiCreditsPerMonth.toLocaleString()} AI Mentor credits every month`,
+          '120 tests/day, 50 posts/day, 1,000 chat messages/day, and 10 PDF downloads/hour',
+          '500 saved questions, 1 year of history, and priority support',
+        ]
+      : targetTier === 'plus'
+        ? [
+            `${config.plus.aiCreditsPerMonth.toLocaleString()} AI Mentor credits every month`,
+            '60 tests/day, 25 posts/day, 500 chat messages/day, and 5 PDF downloads/hour',
+            `Need even more? Boardly Max gives ${config.max.aiCreditsPerMonth.toLocaleString()} credits/month`,
+          ]
+        : [
+            `${config.pro.aiCreditsPerMonth.toLocaleString()} AI Mentor credits every month`,
+            'Unlock Deep & Max thinking plus 30 tests/day and 2 PDF downloads/hour',
+            `Need more? Plus gives ${config.plus.aiCreditsPerMonth.toLocaleString()}/mo and Max gives ${config.max.aiCreditsPerMonth.toLocaleString()}/mo`,
+          ];
 
   const priceSummary = `PKR ${monthlyPlan.price_pkr.toLocaleString()}/month · Or PKR ${annualPlan.price_pkr.toLocaleString()}/year (Annual −${config.annualDiscountPercent}%) · or ${monthlyPlan.price_kobans.toLocaleString()} Kobans`;
+  const targetLabel =
+    targetTier === 'max' ? 'Boardly Max' : targetTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
 
   return (
     <div
       className="fixed inset-0 z-[10060] flex items-end lg:items-center justify-center p-3 pb-[calc(14px+env(safe-area-inset-bottom,0px))] lg:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={isTargetPlus ? 'Upgrade to Boardly Plus' : 'Upgrade to Boardly Pro'}
+      aria-label={`Upgrade to ${targetLabel}`}
     >
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
@@ -81,32 +100,22 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
         {showAds ? (
           <BoardlyAd
             variant="popup"
-            accent={isTargetPlus ? 'indigo-blue' : 'purple-pink'}
-            illustrationId={isTargetPlus ? 'girl-celebrating' : 'girl-laptop'}
-            chip={isTargetPlus ? 'BOARDLY PLUS' : 'AI MENTOR · PRO'}
-            headline={
-              isTargetPlus
-                ? `Get ${config.plus.aiCreditsPerDay} AI Mentor credits/day`
-                : `Upgrade to Boardly Pro`
-            }
+            accent={targetTier === 'pro' ? 'purple-pink' : 'indigo-blue'}
+            illustrationId={targetTier === 'pro' ? 'girl-laptop' : 'girl-celebrating'}
+            chip={targetLabel.toUpperCase()}
+            headline={`Get ${targetCredits.toLocaleString()} AI Mentor credits/month`}
             description={reason}
             highlights={benefits}
             metaNote={priceSummary}
-            ctaLabel={
-              isTargetPlus
-                ? `Upgrade to Plus (${config.plus.aiCreditsPerDay} credits/day)`
-                : 'Upgrade to Pro'
-            }
-            onAction={() => onUpgrade(isTargetPlus ? 'plus' : 'pro')}
+            ctaLabel={`Upgrade to ${targetLabel.replace('Boardly ', '')}`}
+            onAction={() => onUpgrade(targetTier)}
             onDismiss={onClose}
             dismissible
-            infoText="Boardly upgrade prompt shown when AI Mentor credits or Deep/Max thinking limits are reached."
+            infoText="Boardly upgrade prompt shown when monthly AI Mentor credits or Deep/Max thinking limits are reached."
           />
         ) : (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-2xl space-y-3">
-            <h3 className="text-base font-bold">
-              {isTargetPlus ? 'Daily AI Mentor limit reached' : 'Plan limit reached'}
-            </h3>
+            <h3 className="text-base font-bold">Monthly AI Mentor limit reached</h3>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">{reason}</p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -118,7 +127,7 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onUpgrade(isTargetPlus ? 'plus' : 'pro')}
+                onClick={() => onUpgrade(targetTier)}
                 className="min-h-[40px] rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 View Plans

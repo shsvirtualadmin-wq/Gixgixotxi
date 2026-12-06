@@ -7,20 +7,24 @@ import {
   cacheAiCreditsStatus,
   fetchAiCreditsStatus,
   getCachedAiCreditsStatus,
+  incrementLocalMonthlyAiCreditsUsed,
+  syncLocalMonthlyAiCreditsUsed,
   type AiCreditsStatus,
 } from '@/services/aiMentorsService';
-import { getPktResetInfo } from '@/utils/aiMentorsLogic';
+import { getPktMonthKey, getPktMonthResetInfo } from '@/utils/aiMentorsLogic';
 
 export function useAiCredits() {
   const { user, isGuest, isSuperAdmin } = useAuth();
-  const { plan, isPro, isPlus, source } = useEffectivePlan();
+  const { plan, isPro, isPlus, isMax, source } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
 
   const uid = user?.uid || null;
   const fallback = buildFallbackCreditsStatus({
+    uid,
     plan,
     isPro,
     isPlus,
+    isMax,
     isSuperAdmin,
     source,
     plansConfig,
@@ -32,24 +36,27 @@ export function useAiCredits() {
       cached &&
       cached.plan === fallback.plan &&
       cached.isSuperAdmin === fallback.isSuperAdmin &&
-      cached.dailyLimit === fallback.dailyLimit
+      cached.monthlyLimit === fallback.monthlyLimit
     ) {
       return cached;
     }
     return fallback;
   });
   const [loading, setLoading] = useState<boolean>(false);
-  const [resetLabel, setResetLabel] = useState<string>(() => getPktResetInfo().countdownLabel);
+  const [resetLabel, setResetLabel] = useState<string>(
+    () => getPktMonthResetInfo().countdownLabel
+  );
 
-  // Sync live plan or config/plans changes immediately (e.g. when Pro or Plus activates)
+  // Sync live plan or config/plans changes immediately (e.g. when Pro, Plus, or Max activates)
   useEffect(() => {
     setStatus((prev) => {
       if (
         prev.plan === fallback.plan &&
         prev.isPro === fallback.isPro &&
         prev.isPlus === fallback.isPlus &&
+        prev.isMax === fallback.isMax &&
         prev.isSuperAdmin === fallback.isSuperAdmin &&
-        prev.dailyLimit === fallback.dailyLimit
+        prev.monthlyLimit === fallback.monthlyLimit
       ) {
         return prev;
       }
@@ -57,28 +64,31 @@ export function useAiCredits() {
         ...prev,
         isPro: fallback.isPro,
         isPlus: fallback.isPlus,
+        isMax: fallback.isMax,
         isPaid: fallback.isPaid,
         isSuperAdmin: fallback.isSuperAdmin,
         isUnlimited: fallback.isUnlimited,
         deepMaxUnlocked: fallback.deepMaxUnlocked,
         plan: fallback.plan,
         source: fallback.source,
-        dailyLimit: fallback.dailyLimit,
+        dailyLimit: fallback.monthlyLimit,
+        monthlyLimit: fallback.monthlyLimit,
         creditsLeft: fallback.isUnlimited
-          ? fallback.dailyLimit
-          : Math.max(0, fallback.dailyLimit - prev.creditsUsed),
+          ? fallback.monthlyLimit
+          : Math.max(0, fallback.monthlyLimit - prev.creditsUsed),
       };
     });
   }, [
     fallback.plan,
     fallback.isPro,
     fallback.isPlus,
+    fallback.isMax,
     fallback.isPaid,
     fallback.isSuperAdmin,
     fallback.isUnlimited,
     fallback.deepMaxUnlocked,
     fallback.source,
-    fallback.dailyLimit,
+    fallback.monthlyLimit,
   ]);
 
   const refresh = useCallback(async () => {
@@ -89,6 +99,7 @@ export function useAiCredits() {
         plan,
         isPro,
         isPlus,
+        isMax,
         isSuperAdmin,
         source,
         plansConfig,
@@ -99,7 +110,7 @@ export function useAiCredits() {
     } finally {
       setLoading(false);
     }
-  }, [uid, isGuest, plan, isPro, isPlus, isSuperAdmin, source, plansConfig]);
+  }, [uid, isGuest, plan, isPro, isPlus, isMax, isSuperAdmin, source, plansConfig]);
 
   useEffect(() => {
     void refresh();
@@ -122,9 +133,9 @@ export function useAiCredits() {
     };
   }, [refresh]);
 
-  // Keep PKT reset countdown fresh every 60s
+  // Keep monthly PKT reset countdown fresh every 60s
   useEffect(() => {
-    const updateClock = () => setResetLabel(getPktResetInfo().countdownLabel);
+    const updateClock = () => setResetLabel(getPktMonthResetInfo().countdownLabel);
     updateClock();
     const id = window.setInterval(updateClock, 60_000);
     return () => window.clearInterval(id);
@@ -135,32 +146,44 @@ export function useAiCredits() {
       creditsLeft?: number;
       creditsUsed?: number;
       dailyLimit?: number;
+      monthlyLimit?: number;
       isUnlimited?: boolean;
       cost?: number;
       resetAt?: string;
       dateKey?: string;
     }) => {
       setStatus((prev) => {
-        const nextLimit = patch.dailyLimit ?? prev.dailyLimit;
+        const monthKey = getPktMonthKey();
+        const nextLimit = prev.monthlyLimit;
         const nextUnlimited = patch.isUnlimited ?? prev.isUnlimited;
-        const nextLeft =
-          typeof patch.creditsLeft === 'number' && Number.isFinite(patch.creditsLeft)
-            ? Math.max(0, patch.creditsLeft)
-            : nextUnlimited
-            ? nextLimit
-            : Math.max(0, prev.creditsLeft - Math.max(1, Number(patch.cost || 1)));
-        const nextUsed =
-          typeof patch.creditsUsed === 'number' && Number.isFinite(patch.creditsUsed)
-            ? Math.max(0, patch.creditsUsed)
-            : Math.max(0, nextLimit - nextLeft);
+        const cost = Math.max(1, Number(patch.cost || 1));
+
+        let nextUsed: number;
+        if (nextUnlimited) {
+          nextUsed = 0;
+        } else if (
+          typeof patch.creditsUsed === 'number' &&
+          Number.isFinite(patch.creditsUsed) &&
+          patch.creditsUsed > prev.creditsUsed
+        ) {
+          nextUsed = syncLocalMonthlyAiCreditsUsed(uid, patch.creditsUsed, monthKey);
+        } else {
+          nextUsed = incrementLocalMonthlyAiCreditsUsed(uid, cost, monthKey);
+        }
+
+        const nextLeft = nextUnlimited
+          ? nextLimit
+          : Math.max(0, nextLimit - nextUsed);
+
         const next: AiCreditsStatus = {
           ...prev,
           creditsLeft: nextLeft,
           creditsUsed: nextUsed,
           dailyLimit: nextLimit,
+          monthlyLimit: nextLimit,
           isUnlimited: nextUnlimited,
-          resetAt: patch.resetAt ?? prev.resetAt,
-          dateKey: patch.dateKey ?? prev.dateKey,
+          resetAt: prev.resetAt,
+          dateKey: monthKey,
           syncedFromServer: true,
         };
         cacheAiCreditsStatus(uid, next);
@@ -174,11 +197,13 @@ export function useAiCredits() {
     credits: status,
     remaining: status.creditsLeft,
     used: status.creditsUsed,
-    limit: status.dailyLimit,
+    limit: status.monthlyLimit,
+    monthlyLimit: status.monthlyLimit,
     unlimited: status.isUnlimited,
     plan: status.plan,
     isPro: status.isPro,
     isPlus: status.isPlus,
+    isMax: status.isMax,
     isPaid: status.isPaid,
     deepMaxUnlocked: status.deepMaxUnlocked,
     resetCountdown: resetLabel,

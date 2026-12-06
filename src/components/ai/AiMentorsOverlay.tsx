@@ -513,7 +513,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       if (!credits.isUnlimited && credits.creditsLeft < costCheck) {
         setUpgradeSheetState({
           open: true,
-          reason: `You need ${costCheck} credit${costCheck === 1 ? '' : 's'} for this message, and you have ${credits.creditsLeft} left today. Credits reset at 12:00 AM PKT.`,
+          reason: `You need ${costCheck} credit${costCheck === 1 ? '' : 's'} for this message, and you have ${credits.creditsLeft} left this month. Monthly credits refresh on the 1st at 12:00 AM PKT.`,
         });
         return null;
       }

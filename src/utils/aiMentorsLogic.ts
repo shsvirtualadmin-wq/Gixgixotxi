@@ -1,4 +1,5 @@
 import aiConfig from '../../ai-config.json';
+import { BOARDLY_PLANS, normalizePlanTier, type PlanTier } from '../lib/planTier';
 import {
   AISHA_MENTOR_ID,
   BASE_AI_SYSTEM_PROMPT,
@@ -85,7 +86,7 @@ export {
 export type AiDepthId = 0 | 1 | 2 | 3;
 export type AiMentorId = 0 | 1 | 2 | 3 | 4 | 5;
 export type AiMentorSlug = 'noor' | 'zain' | 'sehar' | 'hamza' | 'mahnoor' | 'aisha';
-export type AiPlan = 'free' | 'pro' | 'plus';
+export type AiPlan = PlanTier;
 
 export interface AiDepthConfig {
   id: AiDepthId;
@@ -138,46 +139,74 @@ export const AI_CONFIG = aiConfig;
 export const AI_DEPTHS = aiConfig.DEPTHS as AiDepthConfig[];
 export const AI_MENTORS = aiConfig.MENTORS as AiMentorConfig[];
 export const AISHA_VISUAL_CONFIG = (aiConfig as any).AISHA_VISUAL_CONFIG;
-export const FREE_AI_CREDITS_PER_DAY = aiConfig.FREE_CREDITS_PER_DAY;
-export const PRO_AI_CREDITS_PER_DAY = aiConfig.PRO_CREDITS_PER_DAY;
-export const PLUS_AI_CREDITS_PER_DAY =
-  typeof (aiConfig as any).PLUS_CREDITS_PER_DAY === 'number'
-    ? (aiConfig as any).PLUS_CREDITS_PER_DAY
-    : 100;
+export const FREE_AI_CREDITS_PER_MONTH = BOARDLY_PLANS.free.limits.aiCreditsPerMonth;
+export const PRO_AI_CREDITS_PER_MONTH = BOARDLY_PLANS.pro.limits.aiCreditsPerMonth;
+export const PLUS_AI_CREDITS_PER_MONTH = BOARDLY_PLANS.plus.limits.aiCreditsPerMonth;
+export const MAX_AI_CREDITS_PER_MONTH = BOARDLY_PLANS.max.limits.aiCreditsPerMonth;
+export const FREE_AI_CREDITS_PER_DAY = FREE_AI_CREDITS_PER_MONTH;
+export const PRO_AI_CREDITS_PER_DAY = PRO_AI_CREDITS_PER_MONTH;
+export const PLUS_AI_CREDITS_PER_DAY = PLUS_AI_CREDITS_PER_MONTH;
+export const MAX_AI_CREDITS_PER_DAY = MAX_AI_CREDITS_PER_MONTH;
 export const AI_COST_RULES = aiConfig.COST_RULES;
 
-export function getDailyCreditsLimit(
-  plan: AiPlan,
+export function getMonthlyCreditsLimit(
+  plan: AiPlan | string | null | undefined,
   overrides?: {
-    free?: { aiCreditsPerDay?: number };
-    pro?: { aiCreditsPerDay?: number };
-    plus?: { aiCreditsPerDay?: number };
+    free?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+    pro?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+    plus?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+    max?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
   } | null
 ): number {
-  if (plan === 'plus') {
-    return overrides?.plus?.aiCreditsPerDay ?? PLUS_AI_CREDITS_PER_DAY;
+  const tier = normalizePlanTier(plan);
+  if (tier === 'max') {
+    const val = overrides?.max?.aiCreditsPerMonth;
+    return typeof val === 'number' && val > 0 ? val : MAX_AI_CREDITS_PER_MONTH;
   }
-  if (plan === 'pro') {
-    return overrides?.pro?.aiCreditsPerDay ?? PRO_AI_CREDITS_PER_DAY;
+  if (tier === 'plus') {
+    const val = overrides?.plus?.aiCreditsPerMonth;
+    return typeof val === 'number' && val > 0 ? val : PLUS_AI_CREDITS_PER_MONTH;
   }
-  return overrides?.free?.aiCreditsPerDay ?? FREE_AI_CREDITS_PER_DAY;
+  if (tier === 'pro') {
+    const val = overrides?.pro?.aiCreditsPerMonth;
+    return typeof val === 'number' && val > 0 ? val : PRO_AI_CREDITS_PER_MONTH;
+  }
+  const val = overrides?.free?.aiCreditsPerMonth;
+  return typeof val === 'number' && val > 0 ? val : FREE_AI_CREDITS_PER_MONTH;
+}
+
+/**
+ * Legacy helper name kept for backward compatibility; now returns the canonical monthly AI credit cap
+ * (Free 30 / Pro 300 / Plus 800 / Max 2000) from BOARDLY_PLANS / plansConfig.
+ */
+export function getDailyCreditsLimit(
+  plan: AiPlan | string | null | undefined,
+  overrides?: {
+    free?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+    pro?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+    plus?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+    max?: { aiCreditsPerMonth?: number; aiCreditsPerDay?: number };
+  } | null
+): number {
+  return getMonthlyCreditsLimit(plan, overrides);
 }
 
 export function isDepthAllowedForPlan(depth: number, plan: AiPlan): boolean {
   const cfg = getDepthConfig(depth);
-  return cfg.freeAllowed || plan === 'pro' || plan === 'plus';
+  return cfg.freeAllowed || plan === 'pro' || plan === 'plus' || plan === 'max';
 }
 
 const PLAN_TIER_RANK: Record<AiPlan, number> = {
   free: 0,
   pro: 1,
   plus: 2,
+  max: 3,
 };
 
 export function getMentorRequiredPlan(mentorId: number): AiPlan {
   const mentor = getMentorConfig(mentorId);
   const req = mentor.requiredPlan || (MENTOR_REQUIRED_PLAN as Record<number, AiPlan>)[mentor.id] || 'free';
-  return req === 'plus' ? 'plus' : req === 'pro' ? 'pro' : 'free';
+  return normalizePlanTier(req);
 }
 
 export function isMentorLockedForPlan(
@@ -187,7 +216,7 @@ export function isMentorLockedForPlan(
 ): boolean {
   if (isUnlimited) return false;
   const required = getMentorRequiredPlan(mentorId);
-  return PLAN_TIER_RANK[required] > (PLAN_TIER_RANK[plan] ?? 0);
+  return PLAN_TIER_RANK[required] > (PLAN_TIER_RANK[normalizePlanTier(plan)] ?? 0);
 }
 
 export interface CreditCostInput {
@@ -324,6 +353,47 @@ export function getPktResetInfo(nowMs: number = Date.now()): PktResetInfo {
     msUntilReset,
     hoursLeft,
     minutesLeft,
+    countdownLabel,
+  };
+}
+
+/**
+ * Returns current calendar month key in Asia/Karachi (PKT = UTC+5) as YYYY-MM.
+ */
+export function getPktMonthKey(nowMs: number = Date.now()): string {
+  const pktOffsetMs = 5 * 60 * 60 * 1000;
+  const pktDate = new Date(nowMs + pktOffsetMs);
+  const year = pktDate.getUTCFullYear();
+  const month = String(pktDate.getUTCMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+export interface PktMonthResetInfo {
+  monthKey: string;
+  resetAtMs: number;
+  resetAtIso: string;
+  daysLeft: number;
+  countdownLabel: string;
+}
+
+/**
+ * Computes the 1st of next month at 12:00 AM PKT (UTC+5) for monthly AI credit resets.
+ */
+export function getPktMonthResetInfo(nowMs: number = Date.now()): PktMonthResetInfo {
+  const pktOffsetMs = 5 * 60 * 60 * 1000;
+  const pktNow = new Date(nowMs + pktOffsetMs);
+  const year = pktNow.getUTCFullYear();
+  const month = pktNow.getUTCMonth();
+  const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+  const nextMonthStartUtcMs = Date.UTC(year, month + 1, 1, 0, 0, 0, 0) - pktOffsetMs;
+  const msUntilReset = Math.max(0, nextMonthStartUtcMs - nowMs);
+  const daysLeft = Math.max(1, Math.ceil(msUntilReset / (24 * 60 * 60 * 1000)));
+  const countdownLabel = daysLeft === 1 ? '1 day' : `${daysLeft} days`;
+  return {
+    monthKey,
+    resetAtMs: nextMonthStartUtcMs,
+    resetAtIso: new Date(nextMonthStartUtcMs).toISOString(),
+    daysLeft,
     countdownLabel,
   };
 }

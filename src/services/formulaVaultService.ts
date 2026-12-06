@@ -10,6 +10,7 @@ import {
 } from '../constants/formulaVaultSeed';
 import { auth } from '../lib/firebase';
 import { validateMath } from '../lib/math';
+import { BOARDLY_PLANS, normalizePlanTier, type PlanTier } from '../lib/planTier';
 
 export interface FormulaOfTheDayItem extends D1FormulaItemRow {
   chapter_title: string;
@@ -93,13 +94,58 @@ export interface FormulaItemEnriched extends D1FormulaItemRow {
 }
 
 export interface FormulaPdfQuotaApiResponse {
-  planTier: 'free' | 'pro' | 'plus';
+  planTier: PlanTier;
   limit: number;
   used: number;
   left: number;
   nextInMin: number;
   timestamps: number[];
   windowMs: number;
+}
+
+const LOCAL_PDF_DOWNLOADS_PREFIX = 'boardly_pdf_downloads_v1:';
+const PDF_WINDOW_MS = 60 * 60 * 1000;
+
+export function getLocalPdfDownloadTimestamps(uid?: string | null, nowMs: number = Date.now()): number[] {
+  if (!uid || typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(`${LOCAL_PDF_DOWNLOADS_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(Number)
+      .filter((t) => Number.isFinite(t) && nowMs - t < PDF_WINDOW_MS && t <= nowMs + 60_000)
+      .sort((a, b) => a - b);
+  } catch {
+    return [];
+  }
+}
+
+export function mergeAndStorePdfDownloadTimestamps(
+  uid: string | null | undefined,
+  timestamps: readonly number[],
+  nowMs: number = Date.now()
+): number[] {
+  const existing = getLocalPdfDownloadTimestamps(uid, nowMs);
+  const merged = Array.from(new Set([...existing, ...timestamps.map(Number)]))
+    .filter((t) => Number.isFinite(t) && nowMs - t < PDF_WINDOW_MS && t <= nowMs + 60_000)
+    .sort((a, b) => a - b);
+  if (uid && typeof window !== 'undefined') {
+    try {
+      localStorage.setItem(`${LOCAL_PDF_DOWNLOADS_PREFIX}${uid}`, JSON.stringify(merged));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return merged;
+}
+
+export function recordLocalPdfDownloadTimestamp(
+  uid: string | null | undefined,
+  nowMs: number = Date.now()
+): number[] {
+  return mergeAndStorePdfDownloadTimestamps(uid, [nowMs], nowMs);
 }
 
 export interface ParsedFormulaImportRow {
@@ -335,29 +381,60 @@ export async function fetchFormulaItems(options?: {
   return items;
 }
 
-export async function fetchFormulaPdfQuota(): Promise<FormulaPdfQuotaApiResponse> {
+export async function fetchFormulaPdfQuota(
+  clientPlanTier?: PlanTier
+): Promise<FormulaPdfQuotaApiResponse> {
+  const uid = auth.currentUser?.uid || null;
+  const nowMs = Date.now();
+  const localTimestamps = getLocalPdfDownloadTimestamps(uid, nowMs);
   const headers = await getAuthHeaders();
   const res = await fetch('/api/formulas/pdf-quota', { headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
+    const fallbackTier: PlanTier = clientPlanTier ? normalizePlanTier(clientPlanTier) : 'free';
+    const limit = BOARDLY_PLANS[fallbackTier].limits.pdfDownloadsPerHour;
+    const used = localTimestamps.length;
+    const left = Math.max(0, limit - used);
+    const nextInMin =
+      limit > 0 && left === 0 && localTimestamps.length > 0
+        ? Math.max(1, Math.ceil((localTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
+        : 0;
     return {
-      planTier: 'free',
-      limit: 0,
-      used: 0,
-      left: 0,
-      nextInMin: 0,
-      timestamps: [],
-      windowMs: 60 * 60 * 1000,
+      planTier: fallbackTier,
+      limit,
+      used,
+      left,
+      nextInMin,
+      timestamps: localTimestamps,
+      windowMs: PDF_WINDOW_MS,
     };
   }
+  const serverTier = normalizePlanTier(data.planTier);
+  const resolvedTier: PlanTier =
+    clientPlanTier &&
+    BOARDLY_PLANS[normalizePlanTier(clientPlanTier)].limits.pdfDownloadsPerHour >
+      BOARDLY_PLANS[serverTier].limits.pdfDownloadsPerHour
+      ? normalizePlanTier(clientPlanTier)
+      : serverTier;
+  const serverTimestamps = Array.isArray(data.timestamps)
+    ? data.timestamps.map(Number).filter(Number.isFinite)
+    : [];
+  const mergedTimestamps = mergeAndStorePdfDownloadTimestamps(uid, serverTimestamps, nowMs);
+  const limit = BOARDLY_PLANS[resolvedTier].limits.pdfDownloadsPerHour;
+  const used = mergedTimestamps.length;
+  const left = Math.max(0, limit - used);
+  const nextInMin =
+    limit > 0 && left === 0 && mergedTimestamps.length > 0
+      ? Math.max(1, Math.ceil((mergedTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
+      : 0;
   return {
-    planTier: data.planTier === 'plus' || data.planTier === 'pro' ? data.planTier : 'free',
-    limit: Number(data.limit || 0),
-    used: Number(data.used || 0),
-    left: Number(data.left || 0),
-    nextInMin: Number(data.nextInMin || 0),
-    timestamps: Array.isArray(data.timestamps) ? data.timestamps.map(Number).filter(Number.isFinite) : [],
-    windowMs: Number(data.windowMs || 60 * 60 * 1000),
+    planTier: resolvedTier,
+    limit,
+    used,
+    left,
+    nextInMin,
+    timestamps: mergedTimestamps,
+    windowMs: Number(data.windowMs || PDF_WINDOW_MS),
   };
 }
 
@@ -365,7 +442,48 @@ export async function consumeFormulaPdfQuota(payload: {
   scope: string;
   title: string;
   formula_count: number;
+  planTier?: PlanTier;
 }): Promise<FormulaPdfQuotaApiResponse> {
+  const uid = auth.currentUser?.uid || null;
+  const nowMs = Date.now();
+  const clientTier = payload.planTier ? normalizePlanTier(payload.planTier) : undefined;
+  if (clientTier) {
+    const clientLimit = BOARDLY_PLANS[clientTier].limits.pdfDownloadsPerHour;
+    const localTs = getLocalPdfDownloadTimestamps(uid, nowMs);
+    if (clientLimit <= 0) {
+      const err: any = new Error('PDF downloads require Pro, Plus, or Max.');
+      err.code = 'PLAN_REQUIRED';
+      err.quota = {
+        planTier: clientTier,
+        limit: 0,
+        used: localTs.length,
+        left: 0,
+        nextInMin: 0,
+        timestamps: localTs,
+        windowMs: PDF_WINDOW_MS,
+      };
+      throw err;
+    }
+    if (localTs.length >= clientLimit) {
+      const nextInMin = Math.max(1, Math.ceil((localTs[0] + PDF_WINDOW_MS - nowMs) / 60_000));
+      const err: any = new Error(
+        `Hourly PDF limit reached (${clientLimit}/hour). Next download in ${nextInMin} min.`
+      );
+      err.code = 'QUOTA_EXCEEDED';
+      err.nextInMin = nextInMin;
+      err.quota = {
+        planTier: clientTier,
+        limit: clientLimit,
+        used: localTs.length,
+        left: 0,
+        nextInMin,
+        timestamps: localTs,
+        windowMs: PDF_WINDOW_MS,
+      };
+      throw err;
+    }
+  }
+
   const headers = await getAuthHeaders();
   const res = await fetch('/api/formulas/pdf-quota/consume', {
     method: 'POST',
@@ -373,29 +491,83 @@ export async function consumeFormulaPdfQuota(payload: {
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
+  const serverTier = normalizePlanTier(data?.planTier);
+  const effectiveTier: PlanTier =
+    clientTier &&
+    BOARDLY_PLANS[clientTier].limits.pdfDownloadsPerHour >
+      BOARDLY_PLANS[serverTier].limits.pdfDownloadsPerHour
+      ? clientTier
+      : serverTier;
+  const effectiveLimit = BOARDLY_PLANS[effectiveTier].limits.pdfDownloadsPerHour;
+
   if (!res.ok || !data?.success) {
+    // If legacy server rejected using older lower limits (e.g. Pro=1 or Plus=2) while user's
+    // BOARDLY_PLANS limit (Pro=2, Plus=5, Max=10) still allows this download, honor BOARDLY_PLANS.
+    const localTs = getLocalPdfDownloadTimestamps(uid, nowMs);
+    if (
+      res.status === 429 &&
+      clientTier &&
+      effectiveLimit > 0 &&
+      localTs.length < effectiveLimit
+    ) {
+      const updatedTs = recordLocalPdfDownloadTimestamp(uid, nowMs);
+      const left = Math.max(0, effectiveLimit - updatedTs.length);
+      const nextInMin =
+        left === 0 && updatedTs.length > 0
+          ? Math.max(1, Math.ceil((updatedTs[0] + PDF_WINDOW_MS - nowMs) / 60_000))
+          : 0;
+      return {
+        planTier: effectiveTier,
+        limit: effectiveLimit,
+        used: updatedTs.length,
+        left,
+        nextInMin,
+        timestamps: updatedTs,
+        windowMs: PDF_WINDOW_MS,
+      };
+    }
+
     const err: any = new Error(data?.error || 'Unable to authorize PDF download.');
-    err.code = data?.code || (res.status === 429 ? 'QUOTA_EXCEEDED' : res.status === 403 ? 'PLAN_REQUIRED' : 'ERROR');
+    err.code =
+      data?.code || (res.status === 429 ? 'QUOTA_EXCEEDED' : res.status === 403 ? 'PLAN_REQUIRED' : 'ERROR');
     err.nextInMin = Number(data?.nextInMin || 0);
+    const ts = Array.isArray(data?.timestamps)
+      ? mergeAndStorePdfDownloadTimestamps(uid, data.timestamps, nowMs)
+      : localTs;
     err.quota = {
-      planTier: data?.planTier === 'plus' || data?.planTier === 'pro' ? data.planTier : 'free',
-      limit: Number(data?.limit || 0),
-      used: Number(data?.used || 0),
-      left: Number(data?.left || 0),
+      planTier: effectiveTier,
+      limit: effectiveLimit,
+      used: ts.length,
+      left: Math.max(0, effectiveLimit - ts.length),
       nextInMin: Number(data?.nextInMin || 0),
-      timestamps: Array.isArray(data?.timestamps) ? data.timestamps.map(Number).filter(Number.isFinite) : [],
-      windowMs: Number(data?.windowMs || 60 * 60 * 1000),
+      timestamps: ts,
+      windowMs: Number(data?.windowMs || PDF_WINDOW_MS),
     };
     throw err;
   }
+
+  const serverTimestamps = Array.isArray(data.timestamps)
+    ? data.timestamps.map(Number).filter(Number.isFinite)
+    : [];
+  const mergedTimestamps = mergeAndStorePdfDownloadTimestamps(
+    uid,
+    serverTimestamps.length > 0 ? serverTimestamps : [nowMs],
+    nowMs
+  );
+  const used = mergedTimestamps.length;
+  const left = Math.max(0, effectiveLimit - used);
+  const nextInMin =
+    effectiveLimit > 0 && left === 0 && mergedTimestamps.length > 0
+      ? Math.max(1, Math.ceil((mergedTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
+      : 0;
   return {
-    planTier: data.planTier === 'plus' || data.planTier === 'pro' ? data.planTier : 'free',
-    limit: Number(data.limit || 0),
-    used: Number(data.used || 0),
-    left: Number(data.left || 0),
-    nextInMin: Number(data.nextInMin || 0),
-    timestamps: Array.isArray(data.timestamps) ? data.timestamps.map(Number).filter(Number.isFinite) : [],
-    windowMs: Number(data.windowMs || 60 * 60 * 1000),
+    planTier: effectiveTier,
+    limit: effectiveLimit,
+    used,
+    left,
+    nextInMin,
+    timestamps: mergedTimestamps,
+    windowMs: Number(data.windowMs || PDF_WINDOW_MS),
   };
 }
 

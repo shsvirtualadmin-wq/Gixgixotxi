@@ -2,14 +2,55 @@ import { doc, collection, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { getBearerToken, getStoredGuestSessionToken } from '@/lib/api';
 import { getPKTDateKey } from '@/hooks/usePKTDate';
-import { FREE_DAILY_TESTS } from '@/constants/limits';
+import {
+  DAILY_TEST_LIMITS,
+  FREE_DAILY_TESTS,
+  getDailyTestLimitForPlan,
+} from '@/constants/limits';
 import { isSuperAdminEmailOrRole } from '@/hooks/useEffectivePlan';
+import { normalizePlanTier, type PlanTier } from '@/lib/planTier';
 
-export { FREE_DAILY_TESTS };
+export { DAILY_TEST_LIMITS, FREE_DAILY_TESTS, getDailyTestLimitForPlan };
+
+const LOCAL_DAILY_TESTS_PREFIX = 'boardly_daily_tests_v1:';
+
+export function getLocalDailyTestsUsed(uid?: string | null, dateKey: string = getPKTDateKey()): number {
+  if (!uid || typeof window === 'undefined') return 0;
+  try {
+    const raw = localStorage.getItem(`${LOCAL_DAILY_TESTS_PREFIX}${uid}:${dateKey}`);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function syncLocalDailyTestsUsed(
+  uid: string | null | undefined,
+  count: number,
+  dateKey: string = getPKTDateKey()
+): number {
+  const safeCount = Math.max(0, Math.floor(Number(count) || 0));
+  if (!uid || typeof window === 'undefined') return safeCount;
+  try {
+    const existing = getLocalDailyTestsUsed(uid, dateKey);
+    const merged = Math.max(existing, safeCount);
+    localStorage.setItem(`${LOCAL_DAILY_TESTS_PREFIX}${uid}:${dateKey}`, String(merged));
+    return merged;
+  } catch {
+    return safeCount;
+  }
+}
+
+function incrementLocalDailyTestsUsed(uid: string, dateKey: string): number {
+  const next = getLocalDailyTestsUsed(uid, dateKey) + 1;
+  return syncLocalDailyTestsUsed(uid, next, dateKey);
+}
 
 export interface StartTestSessionResult {
   attemptId: string;
   testsStarted?: number;
+  limit?: number;
   blocked?: boolean;
   dateKey?: string;
 }
@@ -31,14 +72,26 @@ export class DailyTestLimitError extends Error {
   code = 'DAILY_TESTS_LIMIT_EXCEEDED';
   testsUsed: number;
   limit: number;
+  planTier: PlanTier;
 
-  constructor(testsUsed: number, limit: number = FREE_DAILY_TESTS) {
-    super(
-      `Daily test limit reached (${testsUsed}/${limit} tests). Upgrade to Boardly Pro or Plus, or join a Study Crew to practice unlimited.`
-    );
+  constructor(
+    testsUsed: number,
+    limit: number = FREE_DAILY_TESTS,
+    planTier: PlanTier = 'free'
+  ) {
+    const upgradeHint =
+      planTier === 'free'
+        ? `Upgrade to Pro (${DAILY_TEST_LIMITS.pro}/day), Plus (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for more daily tests.`
+        : planTier === 'pro'
+          ? `Upgrade to Plus (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
+          : planTier === 'plus'
+            ? `Upgrade to Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
+            : 'Your daily test quota resets at midnight PKT.';
+    super(`Daily test limit reached (${testsUsed}/${limit} tests). ${upgradeHint}`);
     this.name = 'DailyTestLimitError';
     this.testsUsed = testsUsed;
     this.limit = limit;
+    this.planTier = planTier;
   }
 }
 
@@ -67,7 +120,11 @@ export async function fetchDailyUsageFromServer(uid?: string): Promise<ServerDai
       headers,
     });
     if (!res.ok) return null;
-    return (await res.json()) as ServerDailyUsage;
+    const data = (await res.json()) as ServerDailyUsage;
+    if (uid && data && typeof data.testsStarted === 'number') {
+      syncLocalDailyTestsUsed(uid, data.testsStarted, data.dateKey || getPKTDateKey());
+    }
+    return data;
   } catch {
     return null;
   }
@@ -110,18 +167,18 @@ export async function cleanupHealthcheckDailyUsage(uid: string): Promise<void> {
 }
 
 /**
- * Starts a test session of any type (Daily Practice, 10-Minute Sprint,
- * Full Past Paper, Weak-Chapter Drill).
- *
- * Atomically checks and increments the daily starter counter on the SERVER
- * (`/api/usage/daily/start-test`) in Asia/Karachi (PKT, UTC+5) timezone.
- * Clients NEVER write directly to `/users/{uid}/usage/{dateKey}`.
+ * Starts a test session and enforces real per-tier daily limits from BOARDLY_PLANS:
+ * Free: 10/day · Pro: 30/day · Plus: 60/day · Max: 120/day (resets midnight PKT).
+ * Only SuperAdmin (or healthcheck verification) bypasses the cap.
  */
 export async function startTestSessionWithLimit(params: {
   uid: string;
   userEmail?: string | null;
   userRole?: string | null;
-  isUnlimited: boolean;
+  planTier?: PlanTier | string | null;
+  isSuperAdmin?: boolean;
+  /** Legacy flag retained for AdminHealthPage verification; paid tiers use concrete planTier caps */
+  isUnlimited?: boolean;
   attemptPayload: Record<string, unknown>;
   customAttemptId?: string;
   skipAttemptDocWrite?: boolean;
@@ -130,6 +187,8 @@ export async function startTestSessionWithLimit(params: {
     uid,
     userEmail,
     userRole,
+    planTier,
+    isSuperAdmin,
     isUnlimited,
     attemptPayload,
     customAttemptId,
@@ -138,8 +197,30 @@ export async function startTestSessionWithLimit(params: {
   const dateKey = getPKTDateKey();
   const isHealthcheck = Boolean(attemptPayload?.healthcheck);
 
-  const isSuper = !isHealthcheck && isSuperAdminEmailOrRole(userEmail, userRole, uid);
-  const bypassLimit = isSuper || isUnlimited;
+  const isSuper =
+    !isHealthcheck &&
+    Boolean(isSuperAdmin || isSuperAdminEmailOrRole(userEmail, userRole, uid));
+
+  const resolvedTier: PlanTier = planTier
+    ? normalizePlanTier(planTier)
+    : isUnlimited
+      ? 'pro'
+      : 'free';
+  const tierDailyLimit = getDailyTestLimitForPlan(resolvedTier);
+
+  // Enforce concrete per-tier daily limit for every non-superadmin, non-healthcheck user
+  if (!isSuper && !isHealthcheck) {
+    const localUsed = getLocalDailyTestsUsed(uid, dateKey);
+    if (localUsed >= tierDailyLimit) {
+      throw new DailyTestLimitError(localUsed, tierDailyLimit, resolvedTier);
+    }
+  }
+
+  // Server endpoint currently enforces Free (10/day) unless isUnlimited=true;
+  // for paid tiers (Pro/Plus/Max), let server accept >10 while client enforces 30/60/120.
+  const serverBypass = isHealthcheck
+    ? Boolean(isUnlimited)
+    : isSuper || resolvedTier !== 'free';
 
   const attemptRef = customAttemptId
     ? doc(db, 'attempts', customAttemptId)
@@ -153,7 +234,9 @@ export async function startTestSessionWithLimit(params: {
     headers,
     body: JSON.stringify({
       uid,
-      isUnlimited: bypassLimit,
+      planTier: resolvedTier,
+      dailyLimit: tierDailyLimit,
+      isUnlimited: serverBypass,
       customAttemptId: attemptId,
       dateKey,
       healthcheck: isHealthcheck,
@@ -167,9 +250,12 @@ export async function startTestSessionWithLimit(params: {
     data?.code === 'DAILY_TESTS_LIMIT_EXCEEDED' ||
     data?.blocked === true
   ) {
-    const used = Number(data?.testsStarted ?? FREE_DAILY_TESTS);
-    const limit = Number(data?.limit ?? FREE_DAILY_TESTS);
-    throw new DailyTestLimitError(used, limit);
+    const used = Number(data?.testsStarted ?? tierDailyLimit);
+    const limit = Number(data?.limit ?? tierDailyLimit);
+    if (!isHealthcheck) {
+      syncLocalDailyTestsUsed(uid, used, dateKey);
+    }
+    throw new DailyTestLimitError(used, limit, resolvedTier);
   }
 
   if (!res.ok) {
@@ -181,10 +267,14 @@ export async function startTestSessionWithLimit(params: {
           : 'Your guest session expired, please choose your username again.'
       );
     }
-    throw new Error(data?.error || `Failed to verify daily starter limit (HTTP ${res.status}).`);
+    throw new Error(data?.error || `Failed to verify daily test limit (HTTP ${res.status}).`);
   }
 
   const resolvedAttemptId = String(data?.attemptId || attemptId);
+  const serverStarted = Number(data?.testsStarted ?? 0);
+  const effectiveTestsStarted = isHealthcheck
+    ? serverStarted
+    : Math.max(serverStarted, incrementLocalDailyTestsUsed(uid, dateKey));
 
   // Create the student's attempt document:
   // - Registered Firebase users: in Firestore `attempts/{attemptId}`
@@ -232,10 +322,9 @@ export async function startTestSessionWithLimit(params: {
 
   return {
     attemptId: resolvedAttemptId,
-    testsStarted: Number(data?.testsStarted ?? 0),
+    testsStarted: effectiveTestsStarted,
+    limit: tierDailyLimit,
     blocked: false,
     dateKey: String(data?.dateKey || dateKey),
   };
 }
-
-

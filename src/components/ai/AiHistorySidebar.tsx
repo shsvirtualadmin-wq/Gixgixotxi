@@ -38,7 +38,7 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
   isPlus = false,
   dailyLimit,
   isSuperAdmin,
-  planSource,
+  planSource: _planSource,
   onSelectMentor,
   onSelectChat,
   onDeleteChat,
@@ -64,27 +64,34 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
   }, [chats, search]);
 
   const resolvedPlan: AiPlan = isSuperAdmin
-    ? 'plus'
-    : plan === 'plus' || isPlus
-    ? 'plus'
-    : plan === 'pro' || isPro
-    ? 'pro'
-    : 'free';
+    ? 'max'
+    : plan === 'max'
+      ? 'max'
+      : plan === 'plus' || isPlus
+        ? 'plus'
+        : plan === 'pro' || isPro
+          ? 'pro'
+          : 'free';
 
   const effectiveLimit =
-    dailyLimit ?? (resolvedPlan === 'plus' ? 100 : resolvedPlan === 'pro' ? 50 : 5);
+    dailyLimit ??
+    (resolvedPlan === 'max'
+      ? 2000
+      : resolvedPlan === 'plus'
+        ? 800
+        : resolvedPlan === 'pro'
+          ? 300
+          : 30);
 
   const planBadgeLabel = isSuperAdmin
-    ? 'Superadmin · Unlimited'
-    : planSource === 'crew'
-    ? resolvedPlan === 'plus'
-      ? `Crew Plus · ${effectiveLimit}/day`
-      : `Crew Pro · ${effectiveLimit}/day`
-    : resolvedPlan === 'plus'
-    ? `Boardly Plus · ${effectiveLimit}/day`
-    : resolvedPlan === 'pro'
-    ? `Boardly Pro · ${effectiveLimit}/day`
-    : `Free Plan · ${effectiveLimit}/day`;
+    ? 'Boardly Max · Admin'
+    : resolvedPlan === 'max'
+      ? `Boardly Max · ${effectiveLimit.toLocaleString()}/mo`
+      : resolvedPlan === 'plus'
+        ? `Boardly Plus · ${effectiveLimit.toLocaleString()}/mo`
+        : resolvedPlan === 'pro'
+          ? `Boardly Pro · ${effectiveLimit.toLocaleString()}/mo`
+          : `Free Plan · ${effectiveLimit}/mo`;
 
   return (
     <div

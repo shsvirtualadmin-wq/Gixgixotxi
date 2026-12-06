@@ -24,6 +24,7 @@ import {
   type AiMentorId,
   type AiPlan,
 } from '@/utils/aiMentorsLogic';
+import { BOARDLY_PLANS } from '@/lib/planTier';
 import {
   prepareImageAttachment,
   preparePdfAttachment,
@@ -78,8 +79,8 @@ export const AiComposer: React.FC<AiComposerProps> = ({
   isPro,
   plan = 'free',
   resetCountdown,
-  proDailyLimit = 50,
-  plusDailyLimit = 100,
+  proDailyLimit = BOARDLY_PLANS.pro.limits.aiCreditsPerMonth,
+  plusDailyLimit = BOARDLY_PLANS.plus.limits.aiCreditsPerMonth,
   aishaVisualEnabled = true,
   onSend,
   onOpenMentorPicker,
@@ -215,26 +216,35 @@ export const AiComposer: React.FC<AiComposerProps> = ({
     const trimmed = text.trim();
     if (sending || (!trimmed && attachments.length === 0)) return;
     if (!isUnlimited && creditsLeft < costEstimate.total) {
-      if (plan === 'plus') {
+      const maxMonthlyLimit = BOARDLY_PLANS.max.limits.aiCreditsPerMonth;
+      if (plan === 'max') {
         showTempNote(
           creditsLeft === 0
-            ? `You've used all ${dailyLimit} daily AI Mentor credits. Resets in ${resetCountdown || 'at midnight PKT'}.`
-            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left today. Resets in ${resetCountdown || 'at midnight PKT'}.`
+            ? `You've used all ${dailyLimit.toLocaleString()} monthly AI Mentor credits. Resets in ${resetCountdown || 'next month'}.`
+            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month. Resets in ${resetCountdown || 'next month'}.`
+        );
+        return;
+      }
+      if (plan === 'plus') {
+        onOpenUpgrade(
+          creditsLeft === 0
+            ? `You have used all ${dailyLimit.toLocaleString()} Plus credits this month. Upgrade to Max for ${maxMonthlyLimit.toLocaleString()} credits/month.`
+            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month. Upgrade to Max for ${maxMonthlyLimit.toLocaleString()} credits/month.`
         );
         return;
       }
       if (plan === 'pro') {
         onOpenUpgrade(
           creditsLeft === 0
-            ? `You have used all ${dailyLimit} Pro credits today. Upgrade to Plus for ${plusDailyLimit} credits/day.`
-            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left today. Upgrade to Plus for ${plusDailyLimit} credits/day.`
+            ? `You have used all ${dailyLimit.toLocaleString()} Pro credits this month. Upgrade to Plus (${plusDailyLimit.toLocaleString()}/month) or Max (${maxMonthlyLimit.toLocaleString()}/month).`
+            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month. Upgrade to Plus (${plusDailyLimit.toLocaleString()}/month).`
         );
         return;
       }
       onOpenUpgrade(
         creditsLeft === 0
-          ? `You have used all ${dailyLimit} Free credits today. Upgrade to Pro (${proDailyLimit}/day) or Plus (${plusDailyLimit}/day).`
-          : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left today.`
+          ? `You have used all ${dailyLimit} Free credits this month. Upgrade to Pro (${proDailyLimit}/mo), Plus (${plusDailyLimit}/mo), or Max (${maxMonthlyLimit.toLocaleString()}/mo).`
+          : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month.`
       );
       return;
     }
@@ -820,16 +830,16 @@ export const AiComposer: React.FC<AiComposerProps> = ({
               style={{ color: 'var(--text-muted)' }}
             >
               <span className="truncate tabular-nums">
-                {creditsLeft === 0 && plan === 'plus'
-                  ? `0/${dailyLimit} credits left · Resets in ${resetCountdown || 'midnight PKT'}`
-                  : `${creditsLeft}/${dailyLimit} credits left · This message ≈ ${costEstimate.total} credit${costEstimate.total === 1 ? '' : 's'}`}
+                {creditsLeft === 0 && plan === 'max'
+                  ? `0/${dailyLimit.toLocaleString()} credits left · Resets in ${resetCountdown || 'next month'}`
+                  : `${creditsLeft.toLocaleString()}/${dailyLimit.toLocaleString()} credits/mo left · This message ≈ ${costEstimate.total} credit${costEstimate.total === 1 ? '' : 's'}`}
               </span>
               {!isPro && (
                 <button
                   type="button"
                   onClick={() =>
                     onOpenUpgrade(
-                      `Upgrade to Boardly Pro for ${proDailyLimit} AI Mentor credits/day and Deep & Max thinking.`
+                      `Upgrade to Boardly Pro for ${proDailyLimit.toLocaleString()} AI Mentor credits/month and Deep & Max thinking.`
                     )
                   }
                   className="shrink-0 font-semibold cursor-pointer hover:underline"
@@ -838,18 +848,32 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                   Upgrade
                 </button>
               )}
-              {plan === 'pro' && creditsLeft <= 10 && (
+              {plan === 'pro' && creditsLeft <= 30 && (
                 <button
                   type="button"
                   onClick={() =>
                     onOpenUpgrade(
-                      `Upgrade to Boardly Plus for ${plusDailyLimit} AI Mentor credits/day (2× Pro).`
+                      `Upgrade to Boardly Plus for ${plusDailyLimit.toLocaleString()} AI Mentor credits/month.`
                     )
                   }
                   className="shrink-0 font-semibold cursor-pointer hover:underline"
-                  style={{ color: '#d97706' }}
+                  style={{ color: '#ff6bb0' }}
                 >
-                  Get {plusDailyLimit}/day
+                  Get {plusDailyLimit}/mo
+                </button>
+              )}
+              {plan === 'plus' && creditsLeft <= 50 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenUpgrade(
+                      `Upgrade to Boardly Max for ${BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()} AI Mentor credits/month.`
+                    )
+                  }
+                  className="shrink-0 font-semibold cursor-pointer hover:underline"
+                  style={{ color: '#6f6bff' }}
+                >
+                  Get {BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()}/mo
                 </button>
               )}
             </div>
