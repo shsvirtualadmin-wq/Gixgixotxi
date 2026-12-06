@@ -59,6 +59,7 @@ export async function submitNameRequest(params: {
 
   notifyApplicationSubmitted({
     applicationId: requestRef.id,
+    studentUid: params.uid,
     programName: `Reserved Display Name ("${cleanRequested}")`,
     applicantName: params.currentDisplayName || cleanRequested,
     applicantEmail: params.userEmail || undefined,
@@ -171,10 +172,28 @@ export async function approveNameRequest(
     console.warn('[nameRequestService] sync public profile error:', err);
   }
 
+  let targetEmail: string | undefined;
+  try {
+    const reqSnap = await getDoc(requestRef);
+    const reqEmail = reqSnap.exists() ? (reqSnap.data() as any)?.userEmail : undefined;
+    if (typeof reqEmail === 'string' && reqEmail.includes('@')) {
+      targetEmail = reqEmail.trim().toLowerCase();
+    } else {
+      const userSnap = await getDoc(userRef);
+      const uEmail = userSnap.exists() ? (userSnap.data() as any)?.email : undefined;
+      if (typeof uEmail === 'string' && uEmail.includes('@')) {
+        targetEmail = uEmail.trim().toLowerCase();
+      }
+    }
+  } catch {
+    // Server will still resolve from studentUid
+  }
+
   notifyApplicationDecision({
     applicationId: requestId,
     studentUid: uid,
     applicantName: approvedName,
+    studentEmail: targetEmail,
     programName: `Display Name Request ("${approvedName}")`,
     decision: 'approved',
     codeOrBadge: approvedName,

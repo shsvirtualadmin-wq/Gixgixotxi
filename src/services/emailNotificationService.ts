@@ -164,7 +164,19 @@ export function triggerTransactionalEmail(
             headers,
             body: JSON.stringify(payload),
           });
-          if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
+          if (res.ok) {
+            const resData = await res.json().catch(() => null);
+            if (resData && resData.ok === false) {
+              console.warn(`[emailNotificationService] Dispatch reported failure for ${eventType}:`, resData);
+            }
+            break;
+          }
+          if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+            const errData = await res.json().catch(() => ({}));
+            console.warn(
+              `[emailNotificationService] Rejected (${res.status}) sending ${eventType}:`,
+              errData?.error || res.statusText
+            );
             break;
           }
         } catch (err) {
@@ -347,6 +359,7 @@ export function notifyTestCompleted(params: {
  */
 export function notifyApplicationSubmitted(params: {
   applicationId: string;
+  studentUid?: string;
   programName: string;
   applicantName: string;
   applicantEmail?: string;
@@ -419,8 +432,10 @@ export function notifyProRequestReceived(params: {
   studentUid: string;
   studentName?: string;
   studentEmail?: string;
+  planId?: string;
   planName: string;
   planTier?: 'pro' | 'plus' | 'max';
+  billingCycle?: 'monthly' | 'annual';
   durationDays: number;
   originalPkr?: number;
   discountPkr?: number;
@@ -439,10 +454,12 @@ export function notifyProActivated(params: {
   studentUid: string;
   studentName?: string;
   studentEmail?: string;
+  planId?: string;
   planName: string;
   planTier?: 'pro' | 'plus' | 'max';
   billingCycle?: 'monthly' | 'annual' | 'custom';
   durationDays: number;
+  activatedOn?: string | number;
   expiresAtLabel: string;
   wasExtension?: boolean;
   previousExpiryLabel?: string | null;
@@ -464,6 +481,7 @@ export function notifyPlanReceipt(params: {
   receiptNo: string;
   studentUid: string;
   studentEmail?: string;
+  planId?: string;
   planTier: 'pro' | 'plus' | 'max';
   billingCycle?: 'monthly' | 'annual';
   planName?: string;
@@ -485,9 +503,11 @@ export function notifyCouponPassActivated(params: {
   studentUid: string;
   studentName?: string;
   studentEmail?: string;
+  planId?: string;
   planTier: 'pro' | 'plus' | 'max';
   billingCycle?: 'monthly' | 'annual';
   couponCode: string;
+  activatedOn?: string | number;
   validUntil: string;
 }): void {
   triggerTransactionalEmail('coupon_pass_activated', params.activationId, params);
@@ -501,6 +521,7 @@ export function notifyProRequestRejected(params: {
   studentUid: string;
   studentName?: string;
   studentEmail?: string;
+  planId?: string;
   planName: string;
   planTier?: 'pro' | 'plus' | 'max';
   pkrAmount: number;

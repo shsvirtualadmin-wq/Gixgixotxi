@@ -23,7 +23,7 @@ import {
   PAYMENT_METHODS_PAIR_LABEL,
   formatPaymentMethodLabel,
 } from '../constants/branding';
-import { REFUND_POLICY_TEXT, type PaidPlanTier } from '../config/plans';
+import { REFUND_POLICY_TEXT, type PaidPlanTier, type PlansConfigDoc } from '../config/plans';
 import {
   email01VerifyEmail,
   email02Welcome,
@@ -36,6 +36,8 @@ import {
   email12ExaminerApproved,
   email13ExaminerDeclined,
   getPlanEmailStyle,
+  resolvePaidPlanTier,
+  resolvePlanBillingCycle,
 } from './emails';
 
 export type EmailEventType =
@@ -1963,20 +1965,18 @@ export function buildFirebaseEmailVerificationEmail(params: {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function resolvePaidTierFromParams(
-  planTier?: PaidPlanTier | string,
-  planName?: string
+  ...candidates: Array<PaidPlanTier | string | undefined | null>
 ): PaidPlanTier {
-  const raw = String(planTier || planName || 'pro').toLowerCase();
-  if (raw.includes('max')) return 'max';
-  if (raw.includes('plus')) return 'plus';
-  return 'pro';
+  return resolvePaidPlanTier(...candidates);
 }
 
 export function buildProRequestReceivedStudentEmail(params: {
   studentName: string;
   studentEmail?: string;
   planName: string;
-  planTier?: PaidPlanTier;
+  planId?: string;
+  planTier?: PaidPlanTier | string;
+  billingCycle?: 'monthly' | 'annual' | string;
   durationDays: number;
   amountPkr?: number;
   pkrAmount?: number;
@@ -1986,12 +1986,18 @@ export function buildProRequestReceivedStudentEmail(params: {
   paymentMethod: string;
   transactionId: string;
   submittedAt?: Date | string | number;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
-  const style = getPlanEmailStyle(tier);
-  const isAnnual =
-    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
+  const style = getPlanEmailStyle(tier, params.plansConfig);
+  const cycle = resolvePlanBillingCycle({
+    billingCycle: params.billingCycle,
+    planId: params.planId,
+    planName: params.planName,
+    durationDays: params.durationDays,
+  });
+  const isAnnual = cycle === 'annual';
   const defaultPkr = isAnnual ? style.annualPricePkr : style.monthlyPricePkr;
   const pkr = Number(params.pkrAmount ?? params.amountPkr ?? defaultPkr);
   const methodDisplay = formatPaymentMethodLabel(params.paymentMethod);
@@ -2008,6 +2014,7 @@ export function buildProRequestReceivedStudentEmail(params: {
     discountPkr: params.discountPkr,
     totalPkr: pkr,
     date: params.submittedAt,
+    plansConfig: params.plansConfig,
     appUrl: params.appUrl,
   });
 }
@@ -2018,21 +2025,29 @@ export function buildProRequestReceivedAdminEmail(params: {
   studentName: string;
   studentEmail: string;
   planName: string;
-  planTier?: PaidPlanTier;
+  planId?: string;
+  planTier?: PaidPlanTier | string;
+  billingCycle?: 'monthly' | 'annual' | string;
   durationDays: number;
   amountPkr?: number;
   pkrAmount?: number;
   paymentMethod: string;
   transactionId: string;
   submittedAt?: Date | string | number;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
   const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
   const timeStr = formatPktDateTime(params.submittedAt);
-  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
-  const style = getPlanEmailStyle(tier);
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
+  const style = getPlanEmailStyle(tier, params.plansConfig);
   const isAnnual =
-    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
+    resolvePlanBillingCycle({
+      billingCycle: params.billingCycle,
+      planId: params.planId,
+      planName: params.planName,
+      durationDays: params.durationDays,
+    }) === 'annual';
   const pkr = Number(
     params.pkrAmount ?? params.amountPkr ?? (isAnnual ? style.annualPricePkr : style.monthlyPricePkr)
   );
@@ -2097,14 +2112,16 @@ export function buildProActivatedStudentEmail(params: {
   studentName: string;
   studentEmail?: string;
   planName: string;
-  planTier?: PaidPlanTier;
+  planId?: string;
+  planTier?: PaidPlanTier | string;
+  billingCycle?: 'monthly' | 'annual' | 'custom' | string;
   durationDays: number;
   expiryFormatted?: string;
   expiresAtLabel?: string;
   wasExtension?: boolean;
   previousExpiryLabel?: string | null;
   paymentMethod?: string;
-  paidWith?: 'kobans' | 'pkr';
+  paidWith?: 'kobans' | 'pkr' | 'admin';
   amountPkr?: number;
   pkrAmount?: number;
   kobansSpent?: number;
@@ -2112,20 +2129,30 @@ export function buildProActivatedStudentEmail(params: {
   newBalance?: number;
   transactionId?: string;
   activatedAt?: Date | string | number;
+  activatedOn?: Date | string | number;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
-  const isAnnual =
-    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
+  const billingCycle = resolvePlanBillingCycle({
+    billingCycle: params.billingCycle,
+    planId: params.planId,
+    planName: params.planName,
+    durationDays: params.durationDays,
+  });
   const expiryLabel = params.expiresAtLabel || params.expiryFormatted || 'Active';
 
   return email06PlanActivated({
     plan: tier,
-    billingCycle: isAnnual ? 'annual' : 'monthly',
+    planId: params.planId,
+    planName: params.planName,
+    billingCycle,
+    durationDays: params.durationDays,
     studentName: params.studentName,
     studentEmail: params.studentEmail,
-    activatedOn: params.activatedAt,
+    activatedOn: params.activatedOn ?? params.activatedAt,
     validUntil: expiryLabel,
+    plansConfig: params.plansConfig,
     appUrl: params.appUrl,
   });
 }
@@ -2135,12 +2162,14 @@ export function buildProActivatedAdminEmail(params: {
   studentName: string;
   studentEmail?: string;
   planName: string;
-  planTier?: PaidPlanTier;
+  planId?: string;
+  planTier?: PaidPlanTier | string;
+  billingCycle?: 'monthly' | 'annual' | 'custom' | string;
   durationDays: number;
   expiryFormatted?: string;
   expiresAtLabel?: string;
   paymentMethod?: string;
-  paidWith?: 'kobans' | 'pkr';
+  paidWith?: 'kobans' | 'pkr' | 'admin';
   amountPkr?: number;
   pkrAmount?: number;
   kobansSpent?: number;
@@ -2149,15 +2178,21 @@ export function buildProActivatedAdminEmail(params: {
   transactionId?: string;
   adminEmail?: string;
   activatedAt?: Date | string | number;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
   const appUrl = (params.appUrl || 'https://boardly.cfd').replace(/\/+$/, '');
   const timeStr = formatPktDateTime(params.activatedAt);
   const expiryLabel = params.expiresAtLabel || params.expiryFormatted || 'Active';
-  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
-  const style = getPlanEmailStyle(tier);
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
+  const style = getPlanEmailStyle(tier, params.plansConfig);
   const isAnnual =
-    params.durationDays >= 300 || String(params.planName || '').toLowerCase().includes('annual');
+    resolvePlanBillingCycle({
+      billingCycle: params.billingCycle,
+      planId: params.planId,
+      planName: params.planName,
+      durationDays: params.durationDays,
+    }) === 'annual';
   const isKobanPayment =
     params.paidWith === 'kobans' ||
     (typeof params.kobansSpent === 'number' && params.kobansSpent > 0);
@@ -2180,7 +2215,9 @@ export function buildProActivatedAdminEmail(params: {
   );
   const methodLabel = isKobanPayment
     ? 'Kobans Wallet'
-    : formatPaymentMethodLabel(params.paymentMethod || 'jazzcash');
+    : params.paidWith === 'admin'
+      ? 'Admin Grant'
+      : formatPaymentMethodLabel(params.paymentMethod || 'jazzcash');
   const txId = params.transactionId || `${tier}_${Date.now()}`;
 
   const subject = isKobanPayment
@@ -2280,7 +2317,8 @@ export function buildProRequestRejectedStudentEmail(params: {
   studentName: string;
   studentEmail?: string;
   planName: string;
-  planTier?: PaidPlanTier;
+  planId?: string;
+  planTier?: PaidPlanTier | string;
   amountPkr?: number;
   pkrAmount?: number;
   paymentMethod?: string;
@@ -2288,10 +2326,11 @@ export function buildProRequestRejectedStudentEmail(params: {
   transactionId?: string;
   reason: string;
   rejectedAt?: Date | string | number;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
-  const tier = resolvePaidTierFromParams(params.planTier, params.planName);
-  const style = getPlanEmailStyle(tier);
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
+  const style = getPlanEmailStyle(tier, params.plansConfig);
   const pkr = Number(params.pkrAmount ?? params.amountPkr ?? style.monthlyPricePkr);
 
   return email05PaymentFailed({
@@ -2307,17 +2346,22 @@ export function buildProRequestRejectedStudentEmail(params: {
 export function buildPlanExpiryReminderEmail(params: {
   studentName: string;
   studentEmail?: string;
-  planTier: PaidPlanTier;
+  planTier: PaidPlanTier | string;
+  planId?: string;
+  planName?: string;
   expiresAtLabel: string;
   daysLeft: number;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
   return email09PlanExpiring({
-    plan: params.planTier,
+    plan: tier,
     daysLeft: params.daysLeft,
     expiresOn: params.expiresAtLabel,
     studentName: params.studentName,
     studentEmail: params.studentEmail,
+    plansConfig: params.plansConfig,
     appUrl: params.appUrl,
   });
 }
@@ -2325,15 +2369,20 @@ export function buildPlanExpiryReminderEmail(params: {
 export function buildPlanExpiredEmail(params: {
   studentName: string;
   studentEmail?: string;
-  planTier: PaidPlanTier;
+  planTier: PaidPlanTier | string;
+  planId?: string;
+  planName?: string;
   expiredAtLabel: string;
+  plansConfig?: Partial<PlansConfigDoc> | null;
   appUrl?: string;
 }): RenderedEmailTemplate {
+  const tier = resolvePaidTierFromParams(params.planTier, params.planId, params.planName);
   return email10PlanEnded({
-    plan: params.planTier,
+    plan: tier,
     endedOn: params.expiredAtLabel,
     studentName: params.studentName,
     studentEmail: params.studentEmail,
+    plansConfig: params.plansConfig,
     appUrl: params.appUrl,
   });
 }

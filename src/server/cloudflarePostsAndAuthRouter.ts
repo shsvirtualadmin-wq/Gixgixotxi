@@ -61,6 +61,11 @@ import {
   type ProBadgeDesignId,
 } from '../lib/proBadgeDesigns';
 import {
+  resolveUserEmailRecipient,
+  normalizeValidEmail,
+  logEmailDispatch,
+} from '../lib/emailRecipientResolver';
+import {
   resolvePlusBadgeId,
   resolveSafePlusBadgeId,
 } from '../lib/plusBadgeDesigns';
@@ -98,6 +103,8 @@ import {
   email16ContactInquiryAdmin,
   email17ContactAutoreply,
   formatEmailPktDate,
+  resolvePaidPlanTier,
+  resolvePlanBillingCycle,
   sanitizeHeaderText,
   type BoardlyEmailOutput,
 } from '../lib/emails';
@@ -11076,9 +11083,23 @@ ${postSitemaps}
           const validUntilLabel =
             txResult?.newExpiryLabel ||
             (txResult?.newExpiryMs ? formatEmailPktDate(txResult.newExpiryMs) : formatEmailPktDate(Date.now() + 30 * 86400 * 1000));
-          const passEmail = email08CouponPass({
-            plan: txResult?.planTier || resolvedPlan.tier,
+          const resolvedCouponTier = resolvePaidPlanTier(
+            txResult?.planTier,
+            txResult?.planId,
+            resolvedPlan.tier,
+            resolvedPlan.planId
+          );
+          const resolvedCouponCycle = resolvePlanBillingCycle({
             billingCycle: txResult?.billing || resolvedPlan.billing,
+            planId: txResult?.planId || resolvedPlan.planId,
+            planName: txResult?.planName || resolvedPlan.name,
+            durationDays: txResult?.durationDays,
+          });
+          const passEmail = email08CouponPass({
+            plan: resolvedCouponTier,
+            planId: txResult?.planId || resolvedPlan.planId,
+            planName: txResult?.planName || resolvedPlan.name,
+            billingCycle: resolvedCouponCycle === 'annual' ? 'annual' : 'monthly',
             couponCode: cleanCode,
             studentName: verifiedName || 'Student',
             studentEmail: roleEmail,
@@ -11540,14 +11561,16 @@ ${postSitemaps}
       const validUntilLabel = finalExpiresIso
         ? formatEmailPktDate(finalExpiresIso)
         : formatEmailPktDate(Date.now() + 30 * 86400 * 1000);
+      const resolvedGrantTier = resolvePaidPlanTier(finalPlan, finalPlanId, body.planTier, body.planId);
       const grantEmail = email06PlanActivated({
-        plan: finalPlan,
+        plan: resolvedGrantTier,
+        planId: finalPlanId || undefined,
         billingCycle: finalBillingCycle || 'monthly',
         studentName: String(
           d1UserRow?.username_display || d1UserRow?.display_name || body.displayName || 'Student'
         ).trim(),
         studentEmail: targetEmailForGrant,
-        activatedOn: new Date(),
+        activatedOn: new Date(nowMs),
         validUntil: validUntilLabel,
       });
       void dispatchBoardlyResendEmail({
@@ -12186,10 +12209,19 @@ ${postSitemaps}
 
     const resendApiKey = String(process.env.RESEND_API_KEY || '').trim();
     if (!resendApiKey) {
+      logEmailDispatch({
+        channel: 'express-send-email',
+        eventType: params.idempotencyKey || 'transactional',
+        recipientRole: params.replyTo && cleanTo === SUPPORT_ADMIN_EMAIL ? 'admin' : 'student',
+        to: cleanTo,
+        replyTo: params.replyTo,
+        status: 'skipped',
+        error: 'RESEND_API_KEY not configured in local dev',
+      });
       return { ok: true, skipped: true, error: 'RESEND_API_KEY not configured in local dev' };
     }
 
-    const fromAddress = process.env.CONTACT_FROM || 'Boardly <noreply@boardly.cfd>';
+    const fromAddress = process.env.CONTACT_FROM || process.env.EMAIL_FROM || 'Boardly <noreply@boardly.cfd>';
     const cleanReplyTo = params.replyTo ? sanitizeHeaderText(params.replyTo) : undefined;
     try {
       const response = await fetch('https://api.resend.com/emails', {
@@ -12209,11 +12241,40 @@ ${postSitemaps}
       });
       const data = (await response.json().catch(() => ({}))) as Record<string, any>;
       if (!response.ok) {
-        return { ok: false, error: data?.message || data?.error || `Resend HTTP ${response.status}` };
+        const errMsg = data?.message || data?.error || `Resend HTTP ${response.status}`;
+        logEmailDispatch({
+          channel: 'express-send-email',
+          eventType: params.idempotencyKey || 'transactional',
+          recipientRole: cleanTo === SUPPORT_ADMIN_EMAIL ? 'admin' : 'student',
+          to: cleanTo,
+          replyTo: cleanReplyTo,
+          status: 'failed',
+          error: errMsg,
+        });
+        return { ok: false, error: errMsg };
       }
+      logEmailDispatch({
+        channel: 'express-send-email',
+        eventType: params.idempotencyKey || 'transactional',
+        recipientRole: cleanTo === SUPPORT_ADMIN_EMAIL ? 'admin' : 'student',
+        to: cleanTo,
+        replyTo: cleanReplyTo,
+        status: 'sent',
+        messageId: data?.id || null,
+      });
       return { ok: true, id: data?.id };
     } catch (err: any) {
-      return { ok: false, error: err?.message || 'Email dispatch failed' };
+      const errMsg = err?.message || 'Email dispatch failed';
+      logEmailDispatch({
+        channel: 'express-send-email',
+        eventType: params.idempotencyKey || 'transactional',
+        recipientRole: cleanTo === SUPPORT_ADMIN_EMAIL ? 'admin' : 'student',
+        to: cleanTo,
+        replyTo: cleanReplyTo,
+        status: 'failed',
+        error: errMsg,
+      });
+      return { ok: false, error: errMsg };
     }
   }
 
@@ -12225,31 +12286,108 @@ ${postSitemaps}
       }
 
       const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
-      const event = String(body.event || '').trim();
-      const payload = (body.payload && typeof body.payload === 'object' ? body.payload : {}) as Record<string, any>;
-      const idempotencyKey = body.idempotencyKey ? String(body.idempotencyKey).trim() : undefined;
+      const event = String(body.eventType || body.event || '').trim();
+      const payload = (
+        body.data && typeof body.data === 'object'
+          ? body.data
+          : body.payload && typeof body.payload === 'object'
+            ? body.payload
+            : {}
+      ) as Record<string, any>;
+      const recordId = String(body.recordId || body.idempotencyKey || Date.now()).trim();
+      const idempotencyKey = body.idempotencyKey
+        ? String(body.idempotencyKey).trim()
+        : `${event}:${recordId}`;
 
       const store = loadD1Store() as any;
       const roleRow = resolveD1Role(store, user);
       const isAdminCaller = ['admin', 'super_admin', 'superadmin'].includes(roleRow.role);
 
-      const userEmail = String(user.email || '').trim().toLowerCase();
-      const targetEmail = String(payload.studentEmail || payload.applicantEmail || payload.to || userEmail)
-        .trim()
-        .toLowerCase();
+      const userEmail = normalizeValidEmail(user.email) || '';
+      const explicitOwnerUid = String(
+        payload.studentUid || payload.applicantUid || payload.userId || ''
+      ).trim();
 
-      // Non-admin callers may only send transactional emails to themselves (or admin notice to support@boardly.cfd)
+      // Lookup authoritative owner email in D1 store for explicitOwnerUid
+      const lookupUid = isAdminCaller ? explicitOwnerUid : user.uid;
+      let serverOwnerEmail: string | null = null;
+      if (lookupUid) {
+        const d1RoleMatch = Array.isArray(store.userRoles)
+          ? store.userRoles.find((r: any) => String(r?.uid || '') === lookupUid)
+          : null;
+        const d1UserMatch = Array.isArray(store.userUsernames)
+          ? store.userUsernames.find((r: any) => String(r?.uid || '') === lookupUid)
+          : null;
+        serverOwnerEmail =
+          normalizeValidEmail(d1RoleMatch?.email) ||
+          normalizeValidEmail(d1UserMatch?.email) ||
+          null;
+      }
+
+      const selfActionEvents = new Set([
+        'welcome_onboarding',
+        'password_changed',
+        'new_login',
+        'pro_request_received',
+        'coupon_pass_activated',
+        'ai_limit_reached',
+        'contact_autoreply',
+      ]);
+
+      const adminInboxEmails = String(
+        process.env.ADMIN_EMAILS ||
+          'admin@boardly.cfd,superadmin@boardly.cfd,shsvirtualadmin@gmail.com,support@boardly.cfd'
+      )
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const resolved = resolveUserEmailRecipient({
+        callerIsAdmin: isAdminCaller,
+        callerUid: user.uid,
+        callerEmail: userEmail,
+        explicitOwnerUid: explicitOwnerUid || null,
+        explicitOwnerEmail:
+          normalizeValidEmail(payload.studentEmail) ||
+          normalizeValidEmail(payload.applicantEmail) ||
+          normalizeValidEmail(payload.to) ||
+          null,
+        serverOwnerEmail,
+        allowAdminSelfFallback: selfActionEvents.has(event),
+        adminInboxEmails,
+      });
+
+      const targetEmail = resolved.recipientEmail || '';
+
+      // Non-admin callers may only send admin-only decision events if they are actually an admin
       const adminOnlyEvents = new Set([
         'examiner_approved',
         'examiner_declined',
         'application_decision',
         'announcement_broadcast',
-        'pro_activated',
-        'plan_receipt',
         'pro_request_rejected',
+        'plan_expiry_reminder',
+        'plan_expired',
       ]);
-      if (adminOnlyEvents.has(event) && !isAdminCaller && targetEmail !== userEmail) {
+      if (adminOnlyEvents.has(event) && !isAdminCaller) {
         return res.status(403).json({ ok: false, error: 'Admin permission required for this email event.' });
+      }
+
+      if (event !== 'announcement_broadcast' && event !== 'contact_inquiry_admin' && !targetEmail) {
+        logEmailDispatch({
+          channel: 'express-send-email',
+          eventType: event,
+          recipientRole: 'student',
+          ownerUid: explicitOwnerUid || user.uid,
+          to: [],
+          status: resolved.source === 'blocked_admin_leakage' ? 'blocked' : 'failed',
+          error: resolved.error || 'Missing target student email (never falling back to admin).',
+        });
+        return res.status(200).json({
+          ok: false,
+          skipped: false,
+          error: resolved.error || 'Missing target student email (never falling back to admin).',
+        });
       }
 
       let built: BoardlyEmailOutput | null = null;
@@ -12266,9 +12404,8 @@ ${postSitemaps}
         }
         case 'password_changed': {
           built = email03bPasswordChanged({
-            studentName: payload.studentName || user.name || 'Student',
             studentEmail: targetEmail,
-            changedAt: payload.changedAt,
+            when: payload.when || payload.changedAt,
             device: payload.device,
             location: payload.location,
           });
@@ -12276,26 +12413,38 @@ ${postSitemaps}
         }
         case 'new_login': {
           built = email03cNewLogin({
-            studentName: payload.studentName || user.name || 'Student',
             studentEmail: targetEmail,
             device: payload.device,
             location: payload.location,
-            loginTime: payload.loginTime,
+            when: payload.when || payload.loginTime,
           });
           break;
         }
         case 'pro_request_received': {
+          const resolvedReqTier = resolvePaidPlanTier(
+            payload.planTier,
+            payload.planId,
+            payload.plan,
+            payload.tier,
+            payload.planName
+          );
+          const resolvedReqCycle = resolvePlanBillingCycle({
+            billingCycle: payload.billingCycle,
+            planId: payload.planId,
+            planName: payload.planName,
+            durationDays: payload.durationDays,
+          });
           built = email04OrderConfirmation({
             studentName: payload.studentName || user.name || 'Student',
             studentEmail: targetEmail,
-            plan: payload.planTier || 'pro',
-            billingCycle: payload.billingCycle || 'monthly',
+            plan: resolvedReqTier,
+            billingCycle: resolvedReqCycle === 'annual' ? 'annual' : 'monthly',
             planName: payload.planName,
-            orderId: String(payload.orderId || payload.referenceId || 'ORDER'),
+            orderId: String(payload.orderId || payload.transactionId || payload.referenceId || recordId),
             paymentMethod: String(payload.paymentMethod || 'Manual Transfer'),
             originalPkr: payload.originalPkr,
             discountPkr: payload.discountPkr,
-            totalPkr: Number(payload.amountPkr ?? 0),
+            totalPkr: Number(payload.pkrAmount ?? payload.amountPkr ?? 0),
           });
           break;
         }
@@ -12303,20 +12452,41 @@ ${postSitemaps}
           built = email05PaymentFailed({
             studentName: payload.studentName || 'Student',
             studentEmail: targetEmail,
-            orderId: String(payload.orderId || payload.referenceId || 'ORDER'),
-            amountPkr: Number(payload.amountPkr ?? 0),
+            orderId: String(payload.orderId || payload.transactionId || payload.referenceId || recordId),
+            amountPkr: Number(payload.pkrAmount ?? payload.amountPkr ?? 0),
             reason: String(payload.reason || 'The payment reference could not be verified.'),
           });
           break;
         }
         case 'pro_activated': {
+          const resolvedActiveTier = resolvePaidPlanTier(
+            payload.planTier,
+            payload.planId,
+            payload.plan,
+            payload.tier,
+            payload.planName
+          );
+          const resolvedActiveCycle = resolvePlanBillingCycle({
+            billingCycle: payload.billingCycle,
+            planId: payload.planId,
+            planName: payload.planName,
+            durationDays: payload.durationDays,
+          });
           built = email06PlanActivated({
-            plan: payload.planTier || 'pro',
-            billingCycle: payload.billingCycle || 'monthly',
+            plan: resolvedActiveTier,
+            planId: payload.planId ? String(payload.planId) : undefined,
+            planName: payload.planName ? String(payload.planName) : undefined,
+            billingCycle: resolvedActiveCycle,
+            durationDays: payload.durationDays !== undefined ? Number(payload.durationDays) : undefined,
             studentName: payload.studentName || 'Student',
             studentEmail: targetEmail,
-            activatedOn: new Date(),
-            validUntil: String(payload.expiresAt || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
+            activatedOn: payload.activatedOn || payload.activatedAt || new Date(),
+            validUntil: String(
+              payload.expiresAtLabel ||
+                payload.validUntil ||
+                payload.expiresAt ||
+                formatEmailPktDate(Date.now() + 30 * 86400 * 1000)
+            ),
           });
           break;
         }
@@ -12325,10 +12495,23 @@ ${postSitemaps}
           if (totalPaidPkr <= 0) {
             return res.status(200).json({ ok: true, skipped: true, reason: 'Zero-amount activations do not send a paid receipt.' });
           }
+          const resolvedReceiptTier = resolvePaidPlanTier(
+            payload.planTier,
+            payload.planId,
+            payload.plan,
+            payload.tier,
+            payload.planName
+          );
+          const resolvedReceiptCycle = resolvePlanBillingCycle({
+            billingCycle: payload.billingCycle,
+            planId: payload.planId,
+            planName: payload.planName,
+            durationDays: payload.durationDays,
+          });
           built = email07Receipt({
             studentEmail: targetEmail,
-            plan: payload.planTier || 'pro',
-            billingCycle: payload.billingCycle || 'monthly',
+            plan: resolvedReceiptTier,
+            billingCycle: resolvedReceiptCycle === 'annual' ? 'annual' : 'monthly',
             planName: payload.planName,
             receiptNo: String(payload.receiptNo || `RC-${Date.now().toString().slice(-5)}`),
             paymentMethod: String(payload.paymentMethod || 'Manual Transfer'),
@@ -12341,31 +12524,61 @@ ${postSitemaps}
           break;
         }
         case 'coupon_pass_activated': {
+          const resolvedPassTier = resolvePaidPlanTier(
+            payload.planTier,
+            payload.planId,
+            payload.plan,
+            payload.tier,
+            payload.planName
+          );
+          const resolvedPassCycle = resolvePlanBillingCycle({
+            billingCycle: payload.billingCycle,
+            planId: payload.planId,
+            planName: payload.planName,
+            durationDays: payload.durationDays,
+          });
           built = email08CouponPass({
-            plan: payload.planTier || 'pro',
-            billingCycle: payload.billingCycle || 'monthly',
+            plan: resolvedPassTier,
+            planId: payload.planId ? String(payload.planId) : undefined,
+            planName: payload.planName ? String(payload.planName) : undefined,
+            billingCycle: resolvedPassCycle === 'annual' ? 'annual' : 'monthly',
+            durationDays: payload.durationDays !== undefined ? Number(payload.durationDays) : undefined,
             couponCode: String(payload.couponCode || ''),
             studentName: payload.studentName || user.name || 'Student',
             studentEmail: targetEmail,
-            activatedOn: new Date(),
+            activatedOn: payload.activatedOn || payload.activatedAt || new Date(),
             validUntil: String(payload.validUntil || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
           });
           break;
         }
         case 'plan_expiry_reminder': {
+          const resolvedExpTier = resolvePaidPlanTier(
+            payload.planTier,
+            payload.planId,
+            payload.plan,
+            payload.tier,
+            payload.planName
+          );
           built = email09PlanExpiring({
-            plan: payload.planTier || 'pro',
-            daysLeft: Number(payload.daysRemaining ?? 3),
-            expiresOn: String(payload.expiresAt || ''),
+            plan: resolvedExpTier,
+            daysLeft: Number(payload.daysRemaining ?? payload.daysLeft ?? 3),
+            expiresOn: String(payload.expiresAtLabel || payload.expiresAt || ''),
             studentName: payload.studentName || 'Student',
             studentEmail: targetEmail,
           });
           break;
         }
         case 'plan_expired': {
+          const resolvedEndedTier = resolvePaidPlanTier(
+            payload.planTier,
+            payload.planId,
+            payload.plan,
+            payload.tier,
+            payload.planName
+          );
           built = email10PlanEnded({
-            plan: payload.planTier || 'pro',
-            endedOn: payload.endedOn,
+            plan: resolvedEndedTier,
+            endedOn: String(payload.expiredAtLabel || payload.endedOn || 'today'),
             studentName: payload.studentName || 'Student',
             studentEmail: targetEmail,
           });
@@ -12373,18 +12586,19 @@ ${postSitemaps}
         }
         case 'ai_limit_reached': {
           const monthKey = String(payload.monthKey || getPktDayString().slice(0, 7));
-          const dedupKey = `ai_limit:${user.uid}:${monthKey}`;
+          const dedupKey = `ai_limit:${resolved.targetOwnerUid || user.uid}:${monthKey}`;
           if (aiLimitMonthlySent.has(dedupKey)) {
             return res.status(200).json({ ok: true, skipped: true, reason: 'Already sent this month.' });
           }
           aiLimitMonthlySent.add(dedupKey);
           built = email11LimitReached({
-            studentName: payload.studentName || user.name || 'Student',
             studentEmail: targetEmail,
-            plan: payload.planTier || 'free',
+            plan: payload.plan || payload.planTier || 'free',
             creditsUsed: payload.creditsUsed,
-            monthlyLimit: payload.monthlyLimit,
-            resetDate: String(payload.resetDate || 'the 1st of next month'),
+            creditsLimit: payload.creditsLimit ?? payload.monthlyLimit,
+            resetDateLabel: String(
+              payload.resetDateLabel || payload.resetDate || 'the 1st of next month'
+            ),
           });
           break;
         }
@@ -12413,7 +12627,7 @@ ${postSitemaps}
             : email13ExaminerDeclined({
                 studentName: payload.applicantName || 'Student',
                 studentEmail: targetEmail,
-                note: String(payload.adminNote || ''),
+                note: String(payload.reason || payload.adminNote || ''),
               });
           break;
         }
@@ -12464,7 +12678,7 @@ ${postSitemaps}
         }
         case 'contact_inquiry_admin': {
           sendTo = SUPPORT_ADMIN_EMAIL;
-          replyTo = String(payload.email || userEmail).trim().toLowerCase();
+          replyTo = normalizeValidEmail(payload.email) || userEmail;
           built = email16ContactInquiryAdmin({
             name: String(payload.name || user.name || 'Student'),
             email: replyTo,

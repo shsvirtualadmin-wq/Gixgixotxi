@@ -122,86 +122,189 @@ export interface PlanEmailStyle {
   tier: PaidPlanTier;
   name: string;
   shortName: string;
+  tagline: string;
+  description: string;
   symbol: string;
   gradientStart: string;
   gradientEnd: string;
   accent: string;
+  textTint: string;
   borderTint: string;
   softBg: string;
   testsPerDay: number;
   aiCreditsPerMonth: number;
   pdfsPerHour: number;
+  commonsPostsPerDay: number;
+  chatMessagesPerDay: number;
+  historyLabel: string;
+  savedQuestionsLimit: number;
+  downloadableFormulaSheets: boolean;
+  studyPlanLabel: string | null;
+  supportLabel: string;
   monthlyPricePkr: number;
   annualPricePkr: number;
+  includedHighlights: string[];
+}
+
+/**
+ * Resolves a paid plan tier ('pro' | 'plus' | 'max') from one or more candidate fields
+ * (e.g., planTier, planId, plan, tier, planName, packageName) in priority order.
+ * Recognizes canonical IDs ('max_annual'), display names ('Boardly Max'), and short names ('max').
+ */
+export function resolvePaidPlanTier(...candidates: unknown[]): PaidPlanTier {
+  for (const candidate of candidates) {
+    const raw = String(candidate ?? '').trim().toLowerCase();
+    if (!raw) continue;
+    if (
+      raw === 'max' ||
+      raw.startsWith('max_') ||
+      raw.startsWith('max ') ||
+      raw === 'boardly_max' ||
+      /\bmax\b/.test(raw)
+    ) {
+      return 'max';
+    }
+    if (
+      raw === 'plus' ||
+      raw.startsWith('plus_') ||
+      raw.startsWith('plus ') ||
+      raw === 'boardly_plus' ||
+      /\bplus\b/.test(raw)
+    ) {
+      return 'plus';
+    }
+    if (
+      raw === 'pro' ||
+      raw.startsWith('pro_') ||
+      raw.startsWith('pro ') ||
+      raw === 'boardly_pro' ||
+      /\bpro\b/.test(raw) ||
+      raw === 'premium'
+    ) {
+      return 'pro';
+    }
+  }
+  return 'pro';
+}
+
+/**
+ * Resolves billing cycle ('monthly' | 'annual' | 'custom') from explicit cycle, planId, planName, or durationDays.
+ */
+export function resolvePlanBillingCycle(params: {
+  billingCycle?: unknown;
+  planId?: unknown;
+  planName?: unknown;
+  durationDays?: unknown;
+}): 'monthly' | 'annual' | 'custom' {
+  const explicit = String(params.billingCycle ?? '').trim().toLowerCase();
+  if (explicit === 'custom') return 'custom';
+  if (explicit === 'annual' || explicit === 'yearly' || explicit === 'year') return 'annual';
+  if (explicit === 'monthly' || explicit === 'month') return 'monthly';
+
+  const planIdRaw = String(params.planId ?? '').trim().toLowerCase();
+  if (planIdRaw.includes('annual') || planIdRaw.includes('year')) return 'annual';
+  if (planIdRaw.includes('custom')) return 'custom';
+  if (planIdRaw.includes('month')) return 'monthly';
+
+  const planNameRaw = String(params.planName ?? '').trim().toLowerCase();
+  if (planNameRaw.includes('annual') || planNameRaw.includes('year')) return 'annual';
+
+  const days = Number(params.durationDays);
+  if (Number.isFinite(days) && days >= 300) return 'annual';
+  return 'monthly';
+}
+
+function buildDynamicPlanEmailHighlights(
+  tier: PaidPlanTier,
+  aiCreditsPerMonth: number
+): string[] {
+  const limits = BOARDLY_PLANS[tier].limits;
+  const items: string[] = [
+    `${limits.testsPerDay.toLocaleString()} timed tests a day across every chapter`,
+    `${aiCreditsPerMonth.toLocaleString()} AI credits a month (${limits.aiThinkingDepth})`,
+    `${limits.pdfDownloadsPerHour.toLocaleString()} PDF download${limits.pdfDownloadsPerHour === 1 ? '' : 's'} an hour`,
+    `${limits.commonsPostsPerDay.toLocaleString()} posts and ${limits.chatMessagesPerDay.toLocaleString()} chat messages a day`,
+    `${limits.historyLabel} of test history${limits.adFree ? ' · Ad-free experience' : ''}`,
+  ];
+  if (limits.studyPlanLabel) {
+    items.push(limits.studyPlanLabel);
+  }
+  if (limits.savedQuestionsLimit > 0) {
+    items.push(
+      `Mistake review (${limits.savedQuestionsLimit.toLocaleString()} saved questions)${limits.downloadableFormulaSheets ? ' & downloadable formula sheets' : ''}`
+    );
+  }
+  items.push(limits.supportLabel);
+  return items;
 }
 
 export function getPlanEmailStyle(
   plan: PaidPlanTier | string,
   rawPlansConfig?: Partial<PlansConfigDoc> | null
 ): PlanEmailStyle {
-  const norm = String(plan || 'pro').trim().toLowerCase();
-  const tier: PaidPlanTier =
-    norm === 'max' || norm.startsWith('max_')
-      ? 'max'
-      : norm === 'plus' || norm.startsWith('plus_')
-        ? 'plus'
-        : 'pro';
+  const tier = resolvePaidPlanTier(plan);
   const cfg = normalizePlansConfig((rawPlansConfig as Record<string, any>) || DEFAULT_PLANS_CONFIG);
   const spec = BOARDLY_PLANS[tier];
+  const tierCfg = cfg[tier];
+  const aiCreditsPerMonth = tierCfg.aiCreditsPerMonth;
+  const includedHighlights = buildDynamicPlanEmailHighlights(tier, aiCreditsPerMonth);
+
+  const sharedLimits = {
+    tier,
+    name: spec.name,
+    shortName: spec.shortName,
+    tagline: spec.tagline,
+    description: spec.description,
+    testsPerDay: spec.limits.testsPerDay,
+    aiCreditsPerMonth,
+    pdfsPerHour: spec.limits.pdfDownloadsPerHour,
+    commonsPostsPerDay: spec.limits.commonsPostsPerDay,
+    chatMessagesPerDay: spec.limits.chatMessagesPerDay,
+    historyLabel: spec.limits.historyLabel,
+    savedQuestionsLimit: spec.limits.savedQuestionsLimit,
+    downloadableFormulaSheets: spec.limits.downloadableFormulaSheets,
+    studyPlanLabel: spec.limits.studyPlanLabel,
+    supportLabel: spec.limits.supportLabel,
+    monthlyPricePkr: tierCfg.pricePkrMonthly,
+    annualPricePkr: tierCfg.pricePkrAnnual,
+    includedHighlights,
+  };
 
   if (tier === 'max') {
     return {
-      tier: 'max',
-      name: spec.name,
-      shortName: spec.shortName,
+      ...sharedLimits,
       symbol: '★',
       gradientStart: '#8b85ff',
       gradientEnd: '#4f46e5',
       accent: '#4f46e5',
+      textTint: '#4338ca',
       borderTint: '#c7d2fe',
       softBg: '#eef2ff',
-      testsPerDay: spec.limits.testsPerDay,
-      aiCreditsPerMonth: cfg.max.aiCreditsPerMonth,
-      pdfsPerHour: spec.limits.pdfDownloadsPerHour,
-      monthlyPricePkr: cfg.max.pricePkrMonthly,
-      annualPricePkr: cfg.max.pricePkrAnnual,
     };
   }
 
   if (tier === 'plus') {
     return {
-      tier: 'plus',
-      name: spec.name,
-      shortName: spec.shortName,
+      ...sharedLimits,
       symbol: '▲▲',
       gradientStart: '#ff8fc3',
       gradientEnd: '#c026d3',
       accent: '#c026d3',
+      textTint: '#a61c63',
       borderTint: '#f5d0fe',
       softBg: '#fdf4ff',
-      testsPerDay: spec.limits.testsPerDay,
-      aiCreditsPerMonth: cfg.plus.aiCreditsPerMonth,
-      pdfsPerHour: spec.limits.pdfDownloadsPerHour,
-      monthlyPricePkr: cfg.plus.pricePkrMonthly,
-      annualPricePkr: cfg.plus.pricePkrAnnual,
     };
   }
 
   return {
-    tier: 'pro',
-    name: spec.name,
-    shortName: spec.shortName,
+    ...sharedLimits,
     symbol: '▲',
     gradientStart: '#4af0bd',
     gradientEnd: '#0a9a8e',
     accent: '#0a9a8e',
+    textTint: '#066e6a',
     borderTint: '#99f6e4',
     softBg: '#f0fdfa',
-    testsPerDay: spec.limits.testsPerDay,
-    aiCreditsPerMonth: cfg.pro.aiCreditsPerMonth,
-    pdfsPerHour: spec.limits.pdfDownloadsPerHour,
-    monthlyPricePkr: cfg.pro.pricePkrMonthly,
-    annualPricePkr: cfg.pro.pricePkrAnnual,
   };
 }
 
@@ -1092,7 +1195,10 @@ export function email05PaymentFailed(params: {
 
 export function email06PlanActivated(params: {
   plan: PaidPlanTier | string;
+  planId?: string;
+  planName?: string;
   billingCycle?: 'monthly' | 'annual' | 'custom' | string;
+  durationDays?: number;
   studentName?: string;
   studentEmail?: string;
   activatedOn?: Date | string | number;
@@ -1101,8 +1207,14 @@ export function email06PlanActivated(params: {
   appUrl?: string;
 }): BoardlyEmailOutput {
   const appUrl = normalizeAppUrl(params.appUrl);
-  const style = getPlanEmailStyle(params.plan, params.plansConfig);
-  const cycleNorm = String(params.billingCycle || 'monthly').toLowerCase();
+  const resolvedTier = resolvePaidPlanTier(params.plan, params.planId, params.planName);
+  const style = getPlanEmailStyle(resolvedTier, params.plansConfig);
+  const cycleNorm = resolvePlanBillingCycle({
+    billingCycle: params.billingCycle,
+    planId: params.planId,
+    planName: params.planName,
+    durationDays: params.durationDays,
+  });
   const billingLabel =
     cycleNorm === 'annual'
       ? 'Annual plan'
@@ -1113,23 +1225,37 @@ export function email06PlanActivated(params: {
     typeof params.activatedOn === 'string' && !params.activatedOn.includes('T')
       ? params.activatedOn
       : formatEmailPktDate(params.activatedOn);
+  const validUntilStr =
+    typeof params.validUntil === 'string' && !params.validUntil.includes('T')
+      ? params.validUntil.trim() || 'Active'
+      : formatEmailPktDate(params.validUntil);
 
-  const subject = `${style.shortName} is active — Boardly`;
-  const preheader = `Your ${style.name} plan is active until ${params.validUntil} (${style.testsPerDay} tests/day, ${style.aiCreditsPerMonth.toLocaleString()} AI credits/month).`;
+  const subject = `${style.name} is active — Boardly`;
+  const preheader = `Your ${style.name} (${billingLabel}) is active until ${validUntilStr} — ${style.testsPerDay.toLocaleString()} tests/day, ${style.aiCreditsPerMonth.toLocaleString()} AI credits/month, ${style.pdfsPerHour.toLocaleString()} PDFs/hour.`;
 
   const bodyHtml = `
     ${renderPlanMetricsBox(style, billingLabel)}
     <div style="margin-top:16px;">
       ${renderInfoTileGrid([
         { label: 'ACTIVATED ON', valueHtml: escapeEmailHtml(activatedOnStr) },
-        { label: 'VALID UNTIL', valueHtml: escapeEmailHtml(params.validUntil) },
+        { label: 'VALID UNTIL', valueHtml: escapeEmailHtml(validUntilStr) },
       ])}
     </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${style.softBg}" style="background-color:${style.softBg};border:1px solid ${style.borderTint};border-radius:12px;border-collapse:separate;margin-top:16px;">
+      <tr>
+        <td style="padding:14px 16px;">
+          <div style="font-family:${FONT_STACK};font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:${style.textTint};line-height:1.3;margin-bottom:8px;">
+            INCLUDED IN ${escapeEmailHtml(style.name.toUpperCase())}
+          </div>
+          ${renderChecklistRows(style.includedHighlights, '#ffffff', style.accent)}
+        </td>
+      </tr>
+    </table>
     <div style="margin-top:18px;">
       ${renderPillButton('Start practicing', `${appUrl}/dashboard/practice`, style.accent)}
     </div>
     <p style="margin:16px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:1.5;color:#64748b;">
-      Your receipt is saved in Plans &amp; billing.
+      Your receipt and plan details are saved in Plans &amp; billing.
     </p>
   `;
 
@@ -1137,30 +1263,29 @@ export function email06PlanActivated(params: {
     preheader,
     headerBgFallback: style.accent,
     headerGradient: `linear-gradient(135deg,${style.gradientStart} 0%,${style.gradientEnd} 100%)`,
-    pillText: 'BILLING',
+    pillText: style.name.toUpperCase(),
     pillColor: style.accent,
-    iconSymbol: '&#127881;',
-    heading: `${style.shortName} is active`,
-    subtitle: 'Everything is unlocked. Time to practice.',
+    iconSymbol: escapeEmailHtml(style.symbol),
+    iconColor: style.accent,
+    heading: `${style.name} is active`,
+    subtitle: `${style.tagline} — ${style.description}.`,
     bodyHtml,
     recipientEmail: params.studentEmail,
     appUrl,
   });
 
   const text = [
-    `${style.shortName} is active — Boardly`,
-    'Everything is unlocked. Time to practice.',
+    `${style.name} is active — Boardly`,
+    `${style.tagline} — ${style.description}.`,
     '',
     `${style.name} (${billingLabel})`,
-    `- ${style.testsPerDay.toLocaleString()} tests a day`,
-    `- ${style.aiCreditsPerMonth.toLocaleString()} AI credits a month`,
-    `- ${style.pdfsPerHour.toLocaleString()} PDFs an hour`,
+    ...style.includedHighlights.map((item) => `- ${item}`),
     '',
     `Activated on: ${activatedOnStr}`,
-    `Valid until: ${params.validUntil}`,
+    `Valid until: ${validUntilStr}`,
     '',
     `Start practicing: ${appUrl}/dashboard/practice`,
-    'Your receipt is saved in Plans & billing.',
+    'Your receipt and plan details are saved in Plans & billing.',
     `Questions? Write to ${SUPPORT_EMAIL}`,
   ].join('\n');
 
@@ -1275,7 +1400,10 @@ export function email07Receipt(params: {
 
 export function email08CouponPass(params: {
   plan: PaidPlanTier | string;
+  planId?: string;
+  planName?: string;
   billingCycle?: 'monthly' | 'annual' | string;
+  durationDays?: number;
   couponCode: string;
   studentName?: string;
   studentEmail?: string;
@@ -1285,17 +1413,30 @@ export function email08CouponPass(params: {
   appUrl?: string;
 }): BoardlyEmailOutput {
   const appUrl = normalizeAppUrl(params.appUrl);
-  const style = getPlanEmailStyle(params.plan, params.plansConfig);
-  const isAnnual = String(params.billingCycle || '').toLowerCase() === 'annual';
-  const billingLabel = isAnnual ? 'Annual pass (100% off coupon)' : 'Monthly pass (100% off coupon)';
+  const resolvedTier = resolvePaidPlanTier(params.plan, params.planId, params.planName);
+  const style = getPlanEmailStyle(resolvedTier, params.plansConfig);
+  const cycleNorm = resolvePlanBillingCycle({
+    billingCycle: params.billingCycle,
+    planId: params.planId,
+    planName: params.planName,
+    durationDays: params.durationDays,
+  });
+  const billingLabel =
+    cycleNorm === 'annual'
+      ? 'Annual pass (100% off coupon)'
+      : 'Monthly pass (100% off coupon)';
   const activatedOnStr =
     typeof params.activatedOn === 'string' && !params.activatedOn.includes('T')
       ? params.activatedOn
       : formatEmailPktDate(params.activatedOn);
+  const validUntilStr =
+    typeof params.validUntil === 'string' && !params.validUntil.includes('T')
+      ? params.validUntil.trim() || 'Active'
+      : formatEmailPktDate(params.validUntil);
   const cleanCode = String(params.couponCode || '').trim().toUpperCase();
 
-  const subject = `Your free ${style.shortName} pass is active — Boardly`;
-  const preheader = `Coupon ${cleanCode} unlocked ${style.name} until ${params.validUntil}.`;
+  const subject = `Your free ${style.name} pass is active — Boardly`;
+  const preheader = `Coupon ${cleanCode} unlocked ${style.name} until ${validUntilStr} (${style.testsPerDay.toLocaleString()} tests/day, ${style.aiCreditsPerMonth.toLocaleString()} AI credits/month).`;
 
   const bodyHtml = `
     ${renderPlanMetricsBox(style, billingLabel)}
@@ -1304,9 +1445,19 @@ export function email08CouponPass(params: {
         { label: 'COUPON CODE', valueHtml: `<span style="font-family:${MONO_STACK};">${escapeEmailHtml(cleanCode)}</span>` },
         { label: 'AMOUNT PAID', valueHtml: 'PKR 0 (100% off)' },
         { label: 'ACTIVATED ON', valueHtml: escapeEmailHtml(activatedOnStr) },
-        { label: 'VALID UNTIL', valueHtml: escapeEmailHtml(params.validUntil) },
+        { label: 'VALID UNTIL', valueHtml: escapeEmailHtml(validUntilStr) },
       ])}
     </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${style.softBg}" style="background-color:${style.softBg};border:1px solid ${style.borderTint};border-radius:12px;border-collapse:separate;margin-top:16px;">
+      <tr>
+        <td style="padding:14px 16px;">
+          <div style="font-family:${FONT_STACK};font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:${style.textTint};line-height:1.3;margin-bottom:8px;">
+            INCLUDED IN ${escapeEmailHtml(style.name.toUpperCase())}
+          </div>
+          ${renderChecklistRows(style.includedHighlights, '#ffffff', style.accent)}
+        </td>
+      </tr>
+    </table>
     <div style="margin-top:18px;">
       ${renderPillButton('Start practicing', `${appUrl}/dashboard/practice`, style.accent)}
     </div>
@@ -1319,29 +1470,28 @@ export function email08CouponPass(params: {
     preheader,
     headerBgFallback: style.accent,
     headerGradient: `linear-gradient(135deg,${style.gradientStart} 0%,${style.gradientEnd} 100%)`,
-    pillText: 'BILLING',
+    pillText: style.name.toUpperCase(),
     pillColor: style.accent,
     iconSymbol: escapeEmailHtml(style.symbol),
-    heading: `${style.shortName} pass is active`,
-    subtitle: `Unlocked free with coupon ${cleanCode}. Time to practice.`,
+    iconColor: style.accent,
+    heading: `${style.name} pass is active`,
+    subtitle: `Unlocked free with coupon ${cleanCode}. ${style.description}.`,
     bodyHtml,
     recipientEmail: params.studentEmail,
     appUrl,
   });
 
   const text = [
-    `${style.shortName} pass is active — Boardly`,
-    `Unlocked free with coupon ${cleanCode}. Time to practice.`,
+    `${style.name} pass is active — Boardly`,
+    `Unlocked free with coupon ${cleanCode}. ${style.description}.`,
     '',
     `${style.name} (${billingLabel})`,
-    `- ${style.testsPerDay.toLocaleString()} tests a day`,
-    `- ${style.aiCreditsPerMonth.toLocaleString()} AI credits a month`,
-    `- ${style.pdfsPerHour.toLocaleString()} PDFs an hour`,
+    ...style.includedHighlights.map((item) => `- ${item}`),
     '',
     `Coupon code: ${cleanCode}`,
     'Amount paid: PKR 0 (100% off)',
     `Activated on: ${activatedOnStr}`,
-    `Valid until: ${params.validUntil}`,
+    `Valid until: ${validUntilStr}`,
     '',
     `Start practicing: ${appUrl}/dashboard/practice`,
     `Questions? Write to ${SUPPORT_EMAIL}`,

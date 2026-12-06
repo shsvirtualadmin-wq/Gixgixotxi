@@ -1,5 +1,6 @@
 import {
   verifyFirebaseIdToken,
+  DEFAULT_OWNER_EMAIL,
   DEFAULT_SUPERADMIN_UIDS,
   DEFAULT_SUPERADMIN_EMAILS,
   parseServiceAccountFromEnv,
@@ -9,6 +10,7 @@ import {
   fromFirestoreDocument,
   toFirestoreValue,
   type RewardsEnv,
+  type VerifiedFirebaseToken,
 } from '../_utils/firestoreRestAdmin';
 import {
   buildKobanPurchaseRequestStudentEmail,
@@ -39,16 +41,65 @@ import {
   type SubjectBreakdownRow,
   type RenderedEmailTemplate,
 } from '../../src/lib/emailTemplates';
+import {
+  email02Welcome,
+  email03bPasswordChanged,
+  email03cNewLogin,
+  email07Receipt,
+  email08CouponPass,
+  email11LimitReached,
+  email12ExaminerApproved,
+  email13ExaminerDeclined,
+  email15Announcement,
+  getPlanEmailStyle,
+  resolvePaidPlanTier,
+  resolvePlanBillingCycle,
+} from '../../src/lib/emails';
+import {
+  resolveCallerIsAdmin,
+  resolveUserEmailRecipient,
+  normalizeValidEmail,
+  logEmailDispatch,
+} from '../../src/lib/emailRecipientResolver';
+import {
+  BOARDLY_PLANS,
+  DEFAULT_PLANS_CONFIG,
+  normalizePlansConfig,
+  type PaidPlanTier,
+  type PlansConfigDoc,
+} from '../../src/lib/planTier';
 
 export interface SendEmailEnv extends RewardsEnv {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
   ADMIN_EMAILS?: string;
+  OWNER_EMAIL?: string;
+  CONTACT_TO_EMAIL?: string;
   APP_URL?: string;
   KOBAN_ALERT_THRESHOLD?: string;
   ENABLE_TEST_START_EMAIL?: string;
   INTERNAL_EMAIL_SECRET?: string;
   DB?: any; // Optional Cloudflare D1 binding
+}
+
+export interface ServerUserInfo {
+  email: string | null;
+  displayName: string | null;
+  role?: string | null;
+  emailPreferences?: {
+    testStarted?: boolean;
+    smallKobanReceipts?: boolean;
+  };
+}
+
+export interface SendEmailDeps {
+  verifyTokenOverride?: (
+    authHeader: string,
+    projectId: string
+  ) => Promise<VerifiedFirebaseToken | null>;
+  fetchUserInfoOverride?: (env: SendEmailEnv, uid: string) => Promise<ServerUserInfo | null>;
+  resendFetchOverride?: (url: string, init: RequestInit) => Promise<Response>;
+  plansConfigOverride?: Partial<PlansConfigDoc> | null;
 }
 
 function getTargetFirebaseProjectId(env: SendEmailEnv): string {
@@ -75,10 +126,45 @@ function fromFirestoreFields(fields?: Record<string, any>): Record<string, any> 
   return fromFirestoreDocument(fields ? { fields } : null) || {};
 }
 
-function isSuperAdminIdentity(_uid?: string | null, email?: string | null, env?: SendEmailEnv): boolean {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const ownerEmail = String((env as any)?.OWNER_EMAIL || '').trim().toLowerCase();
-  return Boolean(ownerEmail && cleanEmail && cleanEmail === ownerEmail);
+let cachedLivePlansConfig: { config: PlansConfigDoc; expiresAtMs: number } | null = null;
+const PLANS_CONFIG_CACHE_TTL_MS = 60_000;
+
+async function fetchServerPlansConfig(
+  env: SendEmailEnv,
+  override?: Partial<PlansConfigDoc> | null
+): Promise<PlansConfigDoc> {
+  if (override) {
+    return normalizePlansConfig(override as Record<string, any>);
+  }
+  const now = Date.now();
+  if (cachedLivePlansConfig && now < cachedLivePlansConfig.expiresAtMs) {
+    return cachedLivePlansConfig.config;
+  }
+  try {
+    const accessToken = await getFirestoreAdminAccessToken(env);
+    if (accessToken) {
+      const projectId = getTargetFirebaseProjectId(env);
+      const dbId = getTargetFirestoreDatabaseId(env);
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(dbId)}/documents/config/plans`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (res.ok) {
+        const docJson = (await res.json()) as { fields?: Record<string, any> };
+        const raw = fromFirestoreFields(docJson.fields);
+        const normalized = normalizePlansConfig(raw);
+        cachedLivePlansConfig = { config: normalized, expiresAtMs: now + PLANS_CONFIG_CACHE_TTL_MS };
+        return normalized;
+      }
+    }
+  } catch {
+    // Non-blocking fallback to default plans config
+  }
+  return DEFAULT_PLANS_CONFIG;
+}
+
+function resolvePaidTier(...candidates: unknown[]): PaidPlanTier {
+  return resolvePaidPlanTier(...candidates);
 }
 
 export interface EmailLogEntry {
@@ -103,6 +189,9 @@ export interface EmailLogEntry {
 }
 
 const VALID_EVENT_TYPES = new Set<TransactionalEmailEventType>([
+  'welcome_onboarding',
+  'password_changed',
+  'new_login',
   'koban_purchase_request',
   'koban_purchase_approved',
   'koban_purchase_rejected',
@@ -112,13 +201,19 @@ const VALID_EVENT_TYPES = new Set<TransactionalEmailEventType>([
   'daily_admin_digest',
   'application_submitted',
   'application_decision',
+  'examiner_approved',
+  'examiner_declined',
   'referral_confirmed',
   'referral_reward_credited',
   'pro_request_received',
   'pro_activated',
+  'plan_receipt',
+  'coupon_pass_activated',
   'pro_request_rejected',
   'plan_expiry_reminder',
   'plan_expired',
+  'ai_limit_reached',
+  'announcement_broadcast',
   'admin_test_email',
 ]);
 
@@ -316,39 +411,82 @@ async function recordEmailLog(env: SendEmailEnv, entry: EmailLogEntry): Promise<
 async function fetchServerUserInfo(
   env: SendEmailEnv,
   uid: string
-): Promise<{
-  email: string | null;
-  displayName: string | null;
-  emailPreferences?: {
-    testStarted?: boolean;
-    smallKobanReceipts?: boolean;
-  };
-} | null> {
-  if (!uid) return null;
+): Promise<ServerUserInfo | null> {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid) return null;
+
+  let email: string | null = null;
+  let displayName: string | null = null;
+  let role: string | null = null;
+  let emailPreferences: ServerUserInfo['emailPreferences'] = undefined;
+
+  // 1. Authoritative lookup from Firestore `users/{uid}` when service account is configured
   try {
     const token = await getFirestoreAdminAccessToken(env);
-    if (!token) return null;
-    const projectId = getTargetFirebaseProjectId(env);
-    const databaseId = getTargetFirestoreDatabaseId(env);
-    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      projectId
-    )}/databases/${encodeURIComponent(databaseId)}/documents/users/${encodeURIComponent(
-      uid
-    )}`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    const data = fromFirestoreFields(json.fields);
-    return {
-      email: typeof data.email === 'string' && data.email.includes('@') ? data.email.trim().toLowerCase() : null,
-      displayName: data.displayName || data.name || data.nickname || null,
-      emailPreferences: data.emailPreferences || undefined,
-    };
+    if (token) {
+      const projectId = getTargetFirebaseProjectId(env);
+      const databaseId = getTargetFirestoreDatabaseId(env);
+      const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        projectId
+      )}/databases/${encodeURIComponent(databaseId)}/documents/users/${encodeURIComponent(
+        cleanUid
+      )}`;
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const data = fromFirestoreFields(json.fields);
+        email = normalizeValidEmail(data.email);
+        displayName = data.displayName || data.name || data.nickname || null;
+        role = typeof data.role === 'string' ? data.role : null;
+        emailPreferences = data.emailPreferences || undefined;
+      }
+    }
   } catch {
-    return null;
+    // Fall through to D1 lookup
   }
+
+  // 2. Fallback lookup from Cloudflare D1 (`user_roles` / `user_usernames`) when Firestore lookup did not yield email or role
+  if ((!email || !role) && env.DB && typeof env.DB.prepare === 'function') {
+    try {
+      const roleRow = await env.DB.prepare(
+        `SELECT email, role, display_name FROM user_roles WHERE uid = ? LIMIT 1`
+      )
+        .bind(cleanUid)
+        .first()
+        .catch(() => null);
+      if (roleRow) {
+        if (!email) email = normalizeValidEmail(roleRow.email);
+        if (!displayName && roleRow.display_name) displayName = String(roleRow.display_name);
+        if (!role && roleRow.role) role = String(roleRow.role);
+      }
+    } catch {
+      // Non-fatal
+    }
+
+    if (!email || !displayName) {
+      try {
+        const userRow = await env.DB.prepare(
+          `SELECT email, display_name, username FROM user_usernames WHERE uid = ? LIMIT 1`
+        )
+          .bind(cleanUid)
+          .first()
+          .catch(() => null);
+        if (userRow) {
+          if (!email) email = normalizeValidEmail(userRow.email);
+          if (!displayName) {
+            displayName = userRow.display_name || userRow.username || null;
+          }
+        }
+      } catch {
+        // Non-fatal
+      }
+    }
+  }
+
+  if (!email && !displayName && !role && !emailPreferences) return null;
+  return { email, displayName, role, emailPreferences };
 }
 
 async function fetchCommittedLedgerBalances(
@@ -392,6 +530,8 @@ async function fetchCommittedLedgerBalances(
 async function dispatchViaResendWithRetry(params: {
   env: SendEmailEnv;
   to: string | string[];
+  replyTo?: string | null;
+  ownerUid?: string | null;
   template: RenderedEmailTemplate;
   idempotencyKey: string;
   eventType: TransactionalEmailEventType;
@@ -399,6 +539,7 @@ async function dispatchViaResendWithRetry(params: {
   recordId: string;
   rawEventData: Record<string, any>;
   forceResend?: boolean;
+  resendFetchOverride?: (url: string, init: RequestInit) => Promise<Response>;
 }): Promise<{
   ok: boolean;
   status: 'sent' | 'failed' | 'skipped';
@@ -406,16 +547,25 @@ async function dispatchViaResendWithRetry(params: {
   error?: string;
   logEntry: EmailLogEntry;
 }> {
-  const recipients = (Array.isArray(params.to) ? params.to : [params.to])
-    .map((e) => String(e || '').trim().toLowerCase())
-    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  const recipients = Array.from(
+    new Set(
+      (Array.isArray(params.to) ? params.to : [params.to])
+        .map((e) => normalizeValidEmail(e))
+        .filter((e): e is string => Boolean(e))
+    )
+  );
 
-  const primaryRecipient = recipients[0] || 'unknown@boardly.cfd';
-  const recipientHash = await hashRecipientEmail(primaryRecipient);
+  const primaryRecipient = recipients[0] || '';
+  const resolvedReplyTo =
+    normalizeValidEmail(params.replyTo) ||
+    (params.recipientRole === 'admin' ? null : 'support@boardly.cfd');
+  const recipientHash = await hashRecipientEmail(primaryRecipient || 'unknown@boardly.cfd');
   const recipientMasked =
-    recipients.length > 1
-      ? `${maskEmailAddress(primaryRecipient)} (+${recipients.length - 1})`
-      : maskEmailAddress(primaryRecipient);
+    recipients.length === 0
+      ? 'none'
+      : recipients.length > 1
+        ? `${maskEmailAddress(primaryRecipient)} (+${recipients.length - 1})`
+        : maskEmailAddress(primaryRecipient);
 
   const logId = `em_${params.idempotencyKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 68)}`;
 
@@ -435,6 +585,16 @@ async function dispatchViaResendWithRetry(params: {
       error: null,
       createdAt: new Date(existingSent.atMs).toISOString(),
     };
+    logEmailDispatch({
+      channel: 'send-email',
+      eventType: params.eventType,
+      recipientRole: params.recipientRole,
+      ownerUid: params.ownerUid,
+      to: recipients,
+      replyTo: resolvedReplyTo,
+      status: 'skipped',
+      messageId: existingSent.messageId,
+    });
     return {
       ok: true,
       status: 'sent',
@@ -444,6 +604,7 @@ async function dispatchViaResendWithRetry(params: {
   }
 
   if (recipients.length === 0) {
+    const errMsg = 'No valid verified recipient email address found.';
     const failedNoRecip: EmailLogEntry = {
       id: logId,
       idempotencyKey: params.idempotencyKey,
@@ -454,15 +615,25 @@ async function dispatchViaResendWithRetry(params: {
       subject: params.template.subject,
       status: 'failed',
       resendMessageId: null,
-      error: 'No valid verified recipient email address found.',
+      error: errMsg,
       createdAt: new Date().toISOString(),
     };
+    logEmailDispatch({
+      channel: 'send-email',
+      eventType: params.eventType,
+      recipientRole: params.recipientRole,
+      ownerUid: params.ownerUid,
+      to: [],
+      replyTo: resolvedReplyTo,
+      status: 'failed',
+      error: errMsg,
+    });
     await recordEmailLog(params.env, failedNoRecip);
     return {
       ok: false,
       status: 'failed',
       messageId: null,
-      error: failedNoRecip.error!,
+      error: errMsg,
       logEntry: failedNoRecip,
     };
   }
@@ -497,6 +668,16 @@ async function dispatchViaResendWithRetry(params: {
       messageId: null,
       atMs: Date.now(),
     });
+    logEmailDispatch({
+      channel: 'send-email',
+      eventType: params.eventType,
+      recipientRole: params.recipientRole,
+      ownerUid: params.ownerUid,
+      to: recipients,
+      replyTo: resolvedReplyTo,
+      status: 'failed',
+      error: errMsg,
+    });
     await recordEmailLog(params.env, failedEntry);
     return {
       ok: false,
@@ -507,6 +688,7 @@ async function dispatchViaResendWithRetry(params: {
     };
   }
 
+  const doFetch = params.resendFetchOverride || fetch;
   let lastError = 'Resend API request failed';
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -514,7 +696,18 @@ async function dispatchViaResendWithRetry(params: {
         await new Promise((r) => setTimeout(r, 600));
       }
 
-      const res = await fetch('https://api.resend.com/emails', {
+      const payload: Record<string, any> = {
+        from: emailFrom,
+        to: recipients,
+        subject: params.template.subject,
+        html: params.template.html,
+        text: params.template.text,
+      };
+      if (resolvedReplyTo) {
+        payload.reply_to = resolvedReplyTo;
+      }
+
+      const res = await doFetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${resendApiKey}`,
@@ -523,14 +716,7 @@ async function dispatchViaResendWithRetry(params: {
             ? `${params.idempotencyKey}_retry_${Date.now()}`
             : params.idempotencyKey.slice(0, 250),
         },
-        body: JSON.stringify({
-          from: emailFrom,
-          to: recipients,
-          subject: params.template.subject,
-          html: params.template.html,
-          text: params.template.text,
-          reply_to: 'admin@boardly.cfd',
-        }),
+        body: JSON.stringify(payload),
       });
 
       const resJson = (await res.json().catch(() => ({}))) as {
@@ -557,6 +743,16 @@ async function dispatchViaResendWithRetry(params: {
           status: 'sent',
           messageId: resJson.id,
           atMs: Date.now(),
+        });
+        logEmailDispatch({
+          channel: 'send-email',
+          eventType: params.eventType,
+          recipientRole: params.recipientRole,
+          ownerUid: params.ownerUid,
+          to: recipients,
+          replyTo: resolvedReplyTo,
+          status: 'sent',
+          messageId: resJson.id,
         });
         await recordEmailLog(params.env, sentEntry);
         return {
@@ -602,6 +798,16 @@ async function dispatchViaResendWithRetry(params: {
     messageId: null,
     atMs: Date.now(),
   });
+  logEmailDispatch({
+    channel: 'send-email',
+    eventType: params.eventType,
+    recipientRole: params.recipientRole,
+    ownerUid: params.ownerUid,
+    to: recipients,
+    replyTo: resolvedReplyTo,
+    status: 'failed',
+    error: lastError,
+  });
   await recordEmailLog(params.env, failedEntry);
 
   return {
@@ -618,7 +824,8 @@ async function dispatchViaResendWithRetry(params: {
  */
 export async function handleSendEmailRequest(
   request: Request,
-  env: SendEmailEnv
+  env: SendEmailEnv,
+  deps?: SendEmailDeps
 ): Promise<Response> {
   const jsonHeaders = {
     'Content-Type': 'application/json',
@@ -628,6 +835,9 @@ export async function handleSendEmailRequest(
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: jsonHeaders });
   }
+
+  const loadUserInfo = deps?.fetchUserInfoOverride || fetchServerUserInfo;
+  const resendFetchOverride = deps?.resendFetchOverride;
 
   // 1. Authenticate caller via Firebase ID Token OR Internal Secret Header
   const authHeader = request.headers.get('Authorization');
@@ -640,7 +850,8 @@ export async function handleSendEmailRequest(
   );
 
   const projectId = getTargetFirebaseProjectId(env);
-  const verifiedUser = authHeader ? await verifyFirebaseIdToken(authHeader, projectId) : null;
+  const verifyToken = deps?.verifyTokenOverride || verifyFirebaseIdToken;
+  const verifiedUser = authHeader ? await verifyToken(authHeader, projectId) : null;
 
   if (!verifiedUser && !isInternalCall) {
     return new Response(
@@ -652,9 +863,30 @@ export async function handleSendEmailRequest(
     );
   }
 
-  const callerIsAdmin =
-    isInternalCall ||
-    (verifiedUser ? isSuperAdminIdentity(verifiedUser.uid, verifiedUser.email) : false);
+  // Determine admin status accurately (claims, OWNER_EMAIL, SUPERADMIN_EMAILS/UIDS, or server user role)
+  let callerIsAdmin = resolveCallerIsAdmin({
+    isInternalCall,
+    caller: verifiedUser,
+    env,
+    defaultOwnerEmail: DEFAULT_OWNER_EMAIL,
+    defaultSuperAdminEmails: DEFAULT_SUPERADMIN_EMAILS,
+    defaultSuperAdminUids: DEFAULT_SUPERADMIN_UIDS,
+  });
+
+  if (!callerIsAdmin && verifiedUser?.uid) {
+    const callerServerProfile = await loadUserInfo(env, verifiedUser.uid);
+    if (callerServerProfile?.role) {
+      callerIsAdmin = resolveCallerIsAdmin({
+        isInternalCall: false,
+        caller: verifiedUser,
+        serverCallerRole: callerServerProfile.role,
+        env,
+        defaultOwnerEmail: DEFAULT_OWNER_EMAIL,
+        defaultSuperAdminEmails: DEFAULT_SUPERADMIN_EMAILS,
+        defaultSuperAdminUids: DEFAULT_SUPERADMIN_UIDS,
+      });
+    }
+  }
 
   const appUrl = (env.APP_URL || 'https://boardly.cfd').replace(/\/+$/, '');
   const adminEmails = parseAdminEmails(env);
@@ -832,6 +1064,7 @@ export async function handleSendEmailRequest(
     const res = await dispatchViaResendWithRetry({
       env,
       to: [adminTarget, ...adminEmails],
+      ownerUid: verifiedUser?.uid || null,
       template: tpl,
       idempotencyKey: `admin_test_email:${recordId}:admin`,
       eventType: 'admin_test_email',
@@ -839,6 +1072,7 @@ export async function handleSendEmailRequest(
       recordId,
       rawEventData: { adminEmail: adminTarget },
       forceResend: true,
+      resendFetchOverride,
     });
 
     return new Response(
@@ -854,7 +1088,7 @@ export async function handleSendEmailRequest(
   }
 
   // 3. Validate Event Type
-  const eventType = String(body.eventType || '') as TransactionalEmailEventType;
+  const eventType = String(body.eventType || body.event || '') as TransactionalEmailEventType;
   if (!VALID_EVENT_TYPES.has(eventType)) {
     return new Response(
       JSON.stringify({
@@ -866,30 +1100,68 @@ export async function handleSendEmailRequest(
   }
 
   const recordId = String(body.recordId || `${Date.now()}`).trim();
-  const data = (body.data && typeof body.data === 'object' ? body.data : {}) as Record<string, any>;
+  const data = (
+    body.data && typeof body.data === 'object'
+      ? body.data
+      : body.payload && typeof body.payload === 'object'
+        ? body.payload
+        : {}
+  ) as Record<string, any>;
   const forceResend = Boolean(body.forceResend && callerIsAdmin);
 
-  // Resolve student's verified email strictly for the actual recipient UID (never fall back to logged-in admin!)
-  const explicitRecipientUid = String(data.studentUid || data.userId || '').trim();
-  const targetStudentUid = callerIsAdmin
-    ? explicitRecipientUid
+  // Events where an admin may genuinely act for their OWN account without targeting another student
+  const subTypeRaw = String(data.subType || '').trim().toLowerCase();
+  const isAdminTargetGrant =
+    eventType === 'koban_receipt' &&
+    (subTypeRaw === 'admin_grant' || subTypeRaw === 'captain_allotment');
+
+  const SELF_ACTION_EVENTS = new Set<TransactionalEmailEventType>([
+    'welcome_onboarding',
+    'password_changed',
+    'new_login',
+    'test_started',
+    'test_completed',
+    'ai_limit_reached',
+    'koban_purchase_request',
+    'pro_request_received',
+    'application_submitted',
+    'coupon_pass_activated',
+    'koban_receipt',
+  ]);
+  const allowAdminSelfFallback = SELF_ACTION_EVENTS.has(eventType) && !isAdminTargetGrant;
+
+  // Resolve target owner UID and email strictly from the event owner (NEVER fall back to admin for another user!)
+  const explicitRecipientUid = String(
+    data.studentUid || data.applicantUid || data.userId || ''
+  ).trim();
+  const lookupUid = callerIsAdmin
+    ? explicitRecipientUid || (allowAdminSelfFallback ? String(verifiedUser?.uid || '') : '')
     : String(verifiedUser?.uid || '');
 
-  const serverStudentProfile = targetStudentUid
-    ? await fetchServerUserInfo(env, targetStudentUid)
-    : null;
+  const serverStudentProfile = lookupUid ? await loadUserInfo(env, lookupUid) : null;
 
-  const explicitStudentEmail =
-    typeof data.studentEmail === 'string' && data.studentEmail.includes('@')
-      ? data.studentEmail.trim().toLowerCase()
-      : null;
+  const explicitRecordEmail =
+    normalizeValidEmail(data.studentEmail) ||
+    normalizeValidEmail(data.applicantEmail) ||
+    null;
 
-  const verifiedStudentEmail = callerIsAdmin
-    ? serverStudentProfile?.email || explicitStudentEmail || null
-    : verifiedUser?.email || serverStudentProfile?.email || null;
+  const recipientResolution = resolveUserEmailRecipient({
+    callerIsAdmin,
+    callerUid: verifiedUser?.uid,
+    callerEmail: verifiedUser?.email,
+    explicitOwnerUid: explicitRecipientUid || null,
+    explicitOwnerEmail: explicitRecordEmail,
+    serverOwnerEmail: serverStudentProfile?.email || null,
+    allowAdminSelfFallback,
+    adminInboxEmails: adminEmails,
+  });
+
+  const targetStudentUid = recipientResolution.targetOwnerUid;
+  const verifiedStudentEmail = recipientResolution.recipientEmail;
 
   const studentDisplayName =
     data.studentName ||
+    data.applicantName ||
     serverStudentProfile?.displayName ||
     (verifiedStudentEmail ? verifiedStudentEmail.split('@')[0] : 'Student');
 
@@ -912,6 +1184,28 @@ export async function handleSendEmailRequest(
     messageId: string | null;
     error?: string;
   }> = [];
+
+  const recordUnresolvedStudentRecipient = () => {
+    const errMsg =
+      recipientResolution.error ||
+      'No verified student email address found for event owner (skipped rather than emailing admin).';
+    logEmailDispatch({
+      channel: 'send-email',
+      eventType,
+      recipientRole: 'student',
+      ownerUid: targetStudentUid || explicitRecipientUid || null,
+      to: [],
+      status: recipientResolution.source === 'blocked_admin_leakage' ? 'blocked' : 'failed',
+      error: errMsg,
+    });
+    results.push({
+      role: 'student',
+      ok: false,
+      status: 'failed',
+      messageId: null,
+      error: errMsg,
+    });
+  };
 
   // ───────────────────────────────────────────────────────────────────────────
   // EVENT 1: KOBAN PURCHASE REQUEST SUBMITTED
@@ -937,6 +1231,7 @@ export async function handleSendEmailRequest(
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `koban_purchase_request:${recordId}:student`,
         eventType,
@@ -944,11 +1239,14 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
 
-    // 1B. To Admins (includes full transaction ID & Review link)
+    // 1B. To Admins (separate admin notice with Reply-To student email)
     const adminTpl = buildKobanPurchaseRequestAdminEmail({
       requestId: recordId,
       studentName: studentDisplayName,
@@ -965,6 +1263,8 @@ export async function handleSendEmailRequest(
     const rAdmin = await dispatchViaResendWithRetry({
       env,
       to: adminEmails,
+      replyTo: verifiedStudentEmail,
+      ownerUid: targetStudentUid,
       template: adminTpl,
       idempotencyKey: `koban_purchase_request:${recordId}:admin`,
       eventType,
@@ -972,6 +1272,7 @@ export async function handleSendEmailRequest(
       recordId,
       rawEventData: data,
       forceResend,
+      resendFetchOverride,
     });
     results.push({ role: 'admin', ...rAdmin });
   }
@@ -1044,6 +1345,7 @@ export async function handleSendEmailRequest(
         const rStudent = await dispatchViaResendWithRetry({
           env,
           to: verifiedStudentEmail,
+          ownerUid: targetStudentUid,
           template: studentTpl,
           idempotencyKey: `${eventType}:${recordId}:student`,
           eventType,
@@ -1051,8 +1353,11 @@ export async function handleSendEmailRequest(
           recordId,
           rawEventData: data,
           forceResend,
+          resendFetchOverride,
         });
         results.push({ role: 'student', ...rStudent });
+      } else {
+        recordUnresolvedStudentRecipient();
       }
 
       // 2B. To Admins (Approved copy summary)
@@ -1072,6 +1377,8 @@ export async function handleSendEmailRequest(
       const rAdmin = await dispatchViaResendWithRetry({
         env,
         to: adminEmails,
+        replyTo: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: adminCopyTpl,
         idempotencyKey: `${eventType}:${recordId}:admin`,
         eventType,
@@ -1079,6 +1386,7 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'admin', ...rAdmin });
     } else {
@@ -1095,6 +1403,7 @@ export async function handleSendEmailRequest(
         const rStudent = await dispatchViaResendWithRetry({
           env,
           to: verifiedStudentEmail,
+          ownerUid: targetStudentUid,
           template: studentTpl,
           idempotencyKey: `${eventType}:${recordId}:student`,
           eventType,
@@ -1102,8 +1411,11 @@ export async function handleSendEmailRequest(
           recordId,
           rawEventData: data,
           forceResend,
+          resendFetchOverride,
         });
         results.push({ role: 'student', ...rStudent });
+      } else {
+        recordUnresolvedStudentRecipient();
       }
 
       const adminCopyTpl = buildKobanPurchaseDecisionAdminCopyEmail({
@@ -1121,6 +1433,8 @@ export async function handleSendEmailRequest(
       const rAdmin = await dispatchViaResendWithRetry({
         env,
         to: adminEmails,
+        replyTo: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: adminCopyTpl,
         idempotencyKey: `${eventType}:${recordId}:admin`,
         eventType,
@@ -1128,6 +1442,7 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'admin', ...rAdmin });
     }
@@ -1188,31 +1503,37 @@ export async function handleSendEmailRequest(
     }
 
     // 3A. To Student (respects smallKobanReceipts preference for daily/milestone claims)
-    if (verifiedStudentEmail && (!isSmallClaim || emailPrefs.smallKobanReceipts)) {
-      const studentTpl = buildKobanReceiptStudentEmail({
-        studentName: studentDisplayName,
-        deltaAmount: sanity.delta,
-        balanceBefore: sanity.balanceBefore,
-        newBalance: sanity.balanceAfter,
-        reason,
-        subType,
-        itemName: data.itemName ? String(data.itemName) : undefined,
-        items,
-        transactionId: txId,
-        appUrl,
-      });
-      const rStudent = await dispatchViaResendWithRetry({
-        env,
-        to: verifiedStudentEmail,
-        template: studentTpl,
-        idempotencyKey: `koban_receipt:${recordId}:student`,
-        eventType,
-        recipientRole: 'student',
-        recordId,
-        rawEventData: data,
-        forceResend,
-      });
-      results.push({ role: 'student', ...rStudent });
+    if (!isSmallClaim || emailPrefs.smallKobanReceipts) {
+      if (verifiedStudentEmail) {
+        const studentTpl = buildKobanReceiptStudentEmail({
+          studentName: studentDisplayName,
+          deltaAmount: sanity.delta,
+          balanceBefore: sanity.balanceBefore,
+          newBalance: sanity.balanceAfter,
+          reason,
+          subType,
+          itemName: data.itemName ? String(data.itemName) : undefined,
+          items,
+          transactionId: txId,
+          appUrl,
+        });
+        const rStudent = await dispatchViaResendWithRetry({
+          env,
+          to: verifiedStudentEmail,
+          ownerUid: targetStudentUid,
+          template: studentTpl,
+          idempotencyKey: `koban_receipt:${recordId}:student`,
+          eventType,
+          recipientRole: 'student',
+          recordId,
+          rawEventData: data,
+          forceResend,
+          resendFetchOverride,
+        });
+        results.push({ role: 'student', ...rStudent });
+      } else {
+        recordUnresolvedStudentRecipient();
+      }
     }
 
     // 3B. To Admins ONLY for store_purchase, admin_grant, or |delta| >= KOBAN_ALERT_THRESHOLD
@@ -1244,6 +1565,8 @@ export async function handleSendEmailRequest(
       const rAdmin = await dispatchViaResendWithRetry({
         env,
         to: adminEmails,
+        replyTo: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: adminAlertTpl,
         idempotencyKey: `koban_receipt:${recordId}:admin`,
         eventType,
@@ -1251,6 +1574,7 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'admin', ...rAdmin });
     }
@@ -1285,6 +1609,7 @@ export async function handleSendEmailRequest(
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: tpl,
         idempotencyKey: `test_started:${recordId}:student`,
         eventType,
@@ -1292,8 +1617,11 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
   }
 
@@ -1328,6 +1656,7 @@ export async function handleSendEmailRequest(
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: tpl,
         idempotencyKey: `test_completed:${recordId}:student`,
         eventType,
@@ -1335,8 +1664,11 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
   }
 
@@ -1374,6 +1706,7 @@ export async function handleSendEmailRequest(
       recordId: pktDateLabel,
       rawEventData: data,
       forceResend,
+      resendFetchOverride,
     });
     results.push({ role: 'admin', ...rAdmin });
   }
@@ -1396,6 +1729,7 @@ export async function handleSendEmailRequest(
       const rApplicant = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: applicantTpl,
         idempotencyKey: `application_submitted:${recordId}:student`,
         eventType,
@@ -1403,15 +1737,19 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rApplicant });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
 
     const adminTpl = buildApplicationSubmittedAdminEmail({
       applicationId: recordId,
+      applicantUid: targetStudentUid || undefined,
       programName,
       applicantName,
-      applicantEmail: verifiedStudentEmail || String(data.applicantEmail || 'Not linked'),
+      applicantEmail: verifiedStudentEmail || 'Not linked',
       applicantPhone: data.applicantPhone ? String(data.applicantPhone) : undefined,
       institution: data.institution ? String(data.institution) : undefined,
       city: data.city ? String(data.city) : undefined,
@@ -1422,6 +1760,8 @@ export async function handleSendEmailRequest(
     const rAdmin = await dispatchViaResendWithRetry({
       env,
       to: adminEmails,
+      replyTo: verifiedStudentEmail,
+      ownerUid: targetStudentUid,
       template: adminTpl,
       idempotencyKey: `application_submitted:${recordId}:admin`,
       eventType,
@@ -1429,14 +1769,19 @@ export async function handleSendEmailRequest(
       recordId,
       rawEventData: data,
       forceResend,
+      resendFetchOverride,
     });
     results.push({ role: 'admin', ...rAdmin });
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 5B: APPLICATION APPROVED OR REJECTED BY ADMIN
+  // EVENT 5B: APPLICATION / EXAMINER APPROVED OR REJECTED BY ADMIN
   // ───────────────────────────────────────────────────────────────────────────
-  else if (eventType === 'application_decision') {
+  else if (
+    eventType === 'application_decision' ||
+    eventType === 'examiner_approved' ||
+    eventType === 'examiner_declined'
+  ) {
     if (!callerIsAdmin) {
       return new Response(
         JSON.stringify({ ok: false, error: 'Only admins can send application decision emails.' }),
@@ -1444,32 +1789,57 @@ export async function handleSendEmailRequest(
       );
     }
 
-    const decision = data.decision === 'rejected' ? 'rejected' : 'approved';
-    const programName = String(data.programName || 'Nakama Campus Captain');
+    const decision: 'approved' | 'rejected' =
+      eventType === 'examiner_approved'
+        ? 'approved'
+        : eventType === 'examiner_declined' || data.decision === 'rejected' || data.decision === 'declined'
+          ? 'rejected'
+          : 'approved';
+    const programName = String(data.programName || 'Boardly Examiner');
     const applicantName = String(data.applicantName || studentDisplayName);
 
     if (verifiedStudentEmail) {
-      const applicantTpl = buildApplicationDecisionApplicantEmail({
-        applicantName,
-        programName,
-        decision,
-        codeOrBadge: data.codeOrBadge ? String(data.codeOrBadge) : undefined,
-        reason: data.reason ? String(data.reason) : undefined,
-        ctaPath: data.ctaPath ? String(data.ctaPath) : undefined,
-        appUrl,
-      });
+      const applicantTpl =
+        eventType === 'examiner_approved'
+          ? email12ExaminerApproved({
+              studentName: applicantName,
+              studentEmail: verifiedStudentEmail,
+              ctaPath: data.ctaPath ? String(data.ctaPath) : '/dashboard/captain',
+              appUrl,
+            })
+          : eventType === 'examiner_declined'
+            ? email13ExaminerDeclined({
+                studentName: applicantName,
+                studentEmail: verifiedStudentEmail,
+                note: data.note ? String(data.note) : data.reason ? String(data.reason) : undefined,
+                appUrl,
+              })
+            : buildApplicationDecisionApplicantEmail({
+                applicantName,
+                studentEmail: verifiedStudentEmail,
+                programName,
+                decision,
+                codeOrBadge: data.codeOrBadge ? String(data.codeOrBadge) : undefined,
+                reason: data.reason ? String(data.reason) : data.note ? String(data.note) : undefined,
+                ctaPath: data.ctaPath ? String(data.ctaPath) : undefined,
+                appUrl,
+              });
       const rApplicant = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: applicantTpl,
-        idempotencyKey: `application_decision:${recordId}_${decision}:student`,
+        idempotencyKey: `${eventType}:${recordId}_${decision}:student`,
         eventType,
         recipientRole: 'student',
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rApplicant });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
   }
 
@@ -1478,27 +1848,35 @@ export async function handleSendEmailRequest(
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'referral_confirmed' || eventType === 'referral_reward_credited') {
     const stage = eventType === 'referral_reward_credited' ? 'credited' : 'confirmed';
-    const referrerUid = String(data.referrerUid || '');
-    const friendUid = String(data.friendUid || verifiedUser?.uid || '');
+    const referrerUid = String(data.referrerUid || '').trim();
+    const friendUid = String(data.friendUid || '').trim();
     const referrerKobans = Math.max(0, Math.floor(Number(data.referrerKobans || 5000)));
     const friendKobans = Math.max(0, Math.floor(Number(data.friendKobans || 1000)));
 
     const [referrerProfile, friendProfile] = await Promise.all([
-      referrerUid ? fetchServerUserInfo(env, referrerUid) : Promise.resolve(null),
-      friendUid ? fetchServerUserInfo(env, friendUid) : Promise.resolve(null),
+      referrerUid ? loadUserInfo(env, referrerUid) : Promise.resolve(null),
+      friendUid ? loadUserInfo(env, friendUid) : Promise.resolve(null),
     ]);
 
+    // Strictly resolve each party from their own UID (never cross-contaminate or fall back to admin)
     const referrerEmail =
       referrerProfile?.email ||
-      (referrerUid === verifiedUser?.uid ? verifiedUser?.email : null);
+      (referrerUid && referrerUid === verifiedUser?.uid ? normalizeValidEmail(verifiedUser?.email) : null) ||
+      (callerIsAdmin && referrerUid && referrerUid !== verifiedUser?.uid
+        ? normalizeValidEmail(data.referrerEmail)
+        : null);
+
     const friendEmail =
       friendProfile?.email ||
-      (friendUid === verifiedUser?.uid ? verifiedUser?.email : verifiedStudentEmail);
+      (friendUid && friendUid === verifiedUser?.uid ? normalizeValidEmail(verifiedUser?.email) : null) ||
+      (callerIsAdmin && friendUid && friendUid !== verifiedUser?.uid
+        ? normalizeValidEmail(data.friendEmail)
+        : null);
 
     const referrerName =
       String(data.referrerName || referrerProfile?.displayName || 'Boardly Classmate');
     const friendName =
-      String(data.friendName || friendProfile?.displayName || studentDisplayName);
+      String(data.friendName || friendProfile?.displayName || 'Boardly Classmate');
 
     let refBalBefore = data.referrerBalanceBefore ?? data.balanceBefore;
     let refBalAfter = data.referrerNewBalance ?? data.newBalance;
@@ -1590,6 +1968,7 @@ export async function handleSendEmailRequest(
       const rRef = await dispatchViaResendWithRetry({
         env,
         to: referrerEmail,
+        ownerUid: referrerUid,
         template: refTpl,
         idempotencyKey: `${eventType}:${recordId}:referrer`,
         eventType,
@@ -1597,11 +1976,12 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'referrer', ...rRef });
     }
 
-    if (friendEmail) {
+    if (friendEmail && friendEmail !== referrerEmail) {
       const friendTpl = buildReferralEventEmail({
         recipientRole: 'friend',
         recipientName: friendName,
@@ -1617,6 +1997,7 @@ export async function handleSendEmailRequest(
       const rFriend = await dispatchViaResendWithRetry({
         env,
         to: friendEmail,
+        ownerUid: friendUid,
         template: friendTpl,
         idempotencyKey: `${eventType}:${recordId}:friend`,
         eventType,
@@ -1624,6 +2005,7 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'friend', ...rFriend });
     }
@@ -1645,6 +2027,8 @@ export async function handleSendEmailRequest(
       const rAdminRef = await dispatchViaResendWithRetry({
         env,
         to: adminEmails,
+        replyTo: referrerEmail || friendEmail,
+        ownerUid: referrerUid || friendUid || null,
         template: adminRefTpl,
         idempotencyKey: `${eventType}:${recordId}:admin`,
         eventType,
@@ -1652,37 +2036,53 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'admin', ...rAdminRef });
     }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 7A: PRO / PLUS PAYMENT REQUEST RECEIVED (PKR via JazzCash / Opay)
+  // EVENT 7A: PRO / PLUS / MAX PAYMENT REQUEST RECEIVED (PKR via JazzCash / Opay)
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'pro_request_received') {
-    const planName = String(data.planName || 'Boardly Pro Pass');
-    const planTier: 'pro' | 'plus' =
-      data.planTier === 'plus' || planName.toLowerCase().includes('plus') ? 'plus' : 'pro';
-    const durationDays = Math.max(1, Number(data.durationDays || 30));
-    const pkrAmount = Math.max(1, Number(data.pkrAmount || (planTier === 'plus' ? 399 : 199)));
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
+    const planStyle = getPlanEmailStyle(planTier, livePlansConfig);
+    const billingCycle = resolvePlanBillingCycle({
+      billingCycle: data.billingCycle,
+      planId: data.planId,
+      planName: data.planName,
+      durationDays: data.durationDays,
+    });
+    const planName = String(data.planName || `${BOARDLY_PLANS[planTier].name} ${billingCycle === 'annual' ? 'Annual' : 'Monthly'}`);
+    const durationDays = Math.max(1, Number(data.durationDays || (billingCycle === 'annual' ? 365 : 30)));
+    const fallbackPkr = billingCycle === 'annual' ? planStyle.annualPricePkr : planStyle.monthlyPricePkr;
+    const pkrAmount = Math.max(0, Number(data.pkrAmount ?? data.amountPkr ?? fallbackPkr));
     const paymentMethod = String(data.paymentMethod || data.method || 'jazzcash');
     const transactionId = String(data.transactionId || data.TID || '');
 
     if (verifiedStudentEmail) {
       const studentTpl = buildProRequestReceivedStudentEmail({
         studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
         planName,
+        planId: data.planId ? String(data.planId) : undefined,
         planTier,
+        billingCycle: billingCycle === 'annual' ? 'annual' : 'monthly',
         durationDays,
+        originalPkr: data.originalPkr !== undefined ? Number(data.originalPkr) : undefined,
+        discountPkr: data.discountPkr !== undefined ? Number(data.discountPkr) : undefined,
         pkrAmount,
         paymentMethod,
         transactionId,
+        plansConfig: livePlansConfig,
         appUrl,
       });
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `pro_request_received:${recordId}:student`,
         eventType,
@@ -1690,8 +2090,11 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
 
     const adminTpl = buildProRequestReceivedAdminEmail({
@@ -1700,16 +2103,21 @@ export async function handleSendEmailRequest(
       studentEmail: verifiedStudentEmail || 'Not linked',
       studentUid: targetStudentUid,
       planName,
+      planId: data.planId ? String(data.planId) : undefined,
       planTier,
+      billingCycle: billingCycle === 'annual' ? 'annual' : 'monthly',
       durationDays,
       pkrAmount,
       paymentMethod,
       transactionId,
+      plansConfig: livePlansConfig,
       appUrl,
     });
     const rAdmin = await dispatchViaResendWithRetry({
       env,
       to: adminEmails,
+      replyTo: verifiedStudentEmail,
+      ownerUid: targetStudentUid,
       template: adminTpl,
       idempotencyKey: `pro_request_received:${recordId}:admin`,
       eventType,
@@ -1717,22 +2125,34 @@ export async function handleSendEmailRequest(
       recordId,
       rawEventData: data,
       forceResend,
+      resendFetchOverride,
     });
     results.push({ role: 'admin', ...rAdmin });
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 7B: PRO / PLUS ACTIVATED OR EXTENDED (Kobans instant checkout OR Admin PKR approval)
+  // EVENT 7B: PRO / PLUS / MAX ACTIVATED OR EXTENDED (Kobans instant OR Admin PKR approval)
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'pro_activated') {
-    const planName = String(data.planName || 'Boardly Pro Pass');
-    const planTier: 'pro' | 'plus' =
-      data.planTier === 'plus' || planName.toLowerCase().includes('plus') ? 'plus' : 'pro';
-    const durationDays = Math.max(1, Number(data.durationDays || 30));
-    const expiresAtLabel = String(data.expiresAtLabel || 'Active');
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
+    const billingCycle = resolvePlanBillingCycle({
+      billingCycle: data.billingCycle,
+      planId: data.planId,
+      planName: data.planName,
+      durationDays: data.durationDays,
+    });
+    const planName = String(
+      data.planName ||
+        `${BOARDLY_PLANS[planTier].name}${billingCycle === 'annual' ? ' Annual' : billingCycle === 'custom' ? '' : ' Monthly'}`
+    );
+    const durationDays = Math.max(1, Number(data.durationDays || (billingCycle === 'annual' ? 365 : 30)));
+    const expiresAtLabel = String(data.expiresAtLabel || data.validUntil || 'Active');
+    const activatedOn = data.activatedOn ?? data.activatedAt ?? new Date();
     const wasExtension = Boolean(data.wasExtension);
     const previousExpiryLabel = data.previousExpiryLabel ? String(data.previousExpiryLabel) : null;
-    const paidWith: 'kobans' | 'pkr' = data.paidWith === 'pkr' ? 'pkr' : 'kobans';
+    const paidWith: 'kobans' | 'pkr' | 'admin' =
+      data.paidWith === 'pkr' ? 'pkr' : data.paidWith === 'admin' ? 'admin' : 'kobans';
     const kobansSpent = data.kobansSpent !== undefined ? Math.max(0, Math.floor(Number(data.kobansSpent))) : undefined;
     const pkrAmount = data.pkrAmount !== undefined ? Math.max(0, Number(data.pkrAmount)) : undefined;
     const transactionId = data.transactionId ? String(data.transactionId) : recordId;
@@ -1773,10 +2193,14 @@ export async function handleSendEmailRequest(
     if (verifiedStudentEmail) {
       const studentTpl = buildProActivatedStudentEmail({
         studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
         planName,
+        planId: data.planId ? String(data.planId) : undefined,
         planTier,
+        billingCycle,
         durationDays,
         expiresAtLabel,
+        activatedOn,
         wasExtension,
         previousExpiryLabel,
         paidWith,
@@ -1785,11 +2209,13 @@ export async function handleSendEmailRequest(
         newBalance: typeof newBalance === 'number' ? newBalance : undefined,
         pkrAmount,
         transactionId,
+        plansConfig: livePlansConfig,
         appUrl,
       });
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `pro_activated:${recordId}:student`,
         eventType,
@@ -1797,8 +2223,11 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
 
     const adminTpl = buildProActivatedAdminEmail({
@@ -1806,7 +2235,9 @@ export async function handleSendEmailRequest(
       studentEmail: verifiedStudentEmail || undefined,
       studentUid: targetStudentUid,
       planName,
+      planId: data.planId ? String(data.planId) : undefined,
       planTier,
+      billingCycle,
       durationDays,
       expiresAtLabel,
       paidWith,
@@ -1816,11 +2247,15 @@ export async function handleSendEmailRequest(
       pkrAmount,
       transactionId,
       adminEmail: data.adminEmail ? String(data.adminEmail) : verifiedUser?.email || undefined,
+      activatedAt: activatedOn,
+      plansConfig: livePlansConfig,
       appUrl,
     });
     const rAdmin = await dispatchViaResendWithRetry({
       env,
       to: adminEmails,
+      replyTo: verifiedStudentEmail,
+      ownerUid: targetStudentUid,
       template: adminTpl,
       idempotencyKey: `pro_activated:${recordId}:admin`,
       eventType,
@@ -1828,12 +2263,13 @@ export async function handleSendEmailRequest(
       recordId,
       rawEventData: data,
       forceResend,
+      resendFetchOverride,
     });
     results.push({ role: 'admin', ...rAdmin });
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 7C: PRO / PLUS PAYMENT REQUEST REJECTED BY ADMIN
+  // EVENT 7C: PRO / PLUS / MAX PAYMENT REQUEST REJECTED BY ADMIN
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'pro_request_rejected') {
     if (!callerIsAdmin) {
@@ -1843,26 +2279,31 @@ export async function handleSendEmailRequest(
       );
     }
 
-    const planName = String(data.planName || 'Boardly Pro Pass');
-    const planTier: 'pro' | 'plus' =
-      data.planTier === 'plus' || planName.toLowerCase().includes('plus') ? 'plus' : 'pro';
-    const pkrAmount = Math.max(1, Number(data.pkrAmount || (planTier === 'plus' ? 399 : 199)));
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
+    const planStyle = getPlanEmailStyle(planTier, livePlansConfig);
+    const planName = String(data.planName || BOARDLY_PLANS[planTier].name);
+    const pkrAmount = Math.max(0, Number(data.pkrAmount ?? data.amountPkr ?? planStyle.monthlyPricePkr));
     const reason = String(data.reason || 'Transaction ID could not be verified.');
     const transactionId = data.transactionId ? String(data.transactionId) : undefined;
 
     if (verifiedStudentEmail) {
       const studentTpl = buildProRequestRejectedStudentEmail({
         studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
         planName,
+        planId: data.planId ? String(data.planId) : undefined,
         planTier,
         pkrAmount,
         reason,
         transactionId,
+        plansConfig: livePlansConfig,
         appUrl,
       });
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `pro_request_rejected:${recordId}:student`,
         eventType,
@@ -1870,13 +2311,16 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 7D: PLAN EXPIRY REMINDER (Pro or Plus expiring soon)
+  // EVENT 7D: PLAN EXPIRY REMINDER
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'plan_expiry_reminder') {
     if (!callerIsAdmin) {
@@ -1885,21 +2329,27 @@ export async function handleSendEmailRequest(
         { status: 403, headers: jsonHeaders }
       );
     }
-    const planTier: 'pro' | 'plus' = data.planTier === 'plus' ? 'plus' : 'pro';
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
     const expiresAtLabel = String(data.expiresAtLabel || 'soon');
     const daysRemaining = Math.max(1, Math.floor(Number(data.daysRemaining || 3)));
 
     if (verifiedStudentEmail) {
       const studentTpl = buildPlanExpiryReminderEmail({
         studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
         planTier,
+        planId: data.planId ? String(data.planId) : undefined,
+        planName: data.planName ? String(data.planName) : undefined,
         expiresAtLabel,
-        daysRemaining,
+        daysLeft: daysRemaining,
+        plansConfig: livePlansConfig,
         appUrl,
       });
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `plan_expiry_reminder:${recordId}:student`,
         eventType,
@@ -1907,13 +2357,16 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
     }
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 7E: PLAN EXPIRED (Pro or Plus expired directly to Free)
+  // EVENT 7E: PLAN EXPIRED
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'plan_expired') {
     if (!callerIsAdmin) {
@@ -1922,19 +2375,25 @@ export async function handleSendEmailRequest(
         { status: 403, headers: jsonHeaders }
       );
     }
-    const planTier: 'pro' | 'plus' = data.planTier === 'plus' ? 'plus' : 'pro';
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
     const expiredAtLabel = String(data.expiredAtLabel || 'today');
 
     if (verifiedStudentEmail) {
       const studentTpl = buildPlanExpiredEmail({
         studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
         planTier,
+        planId: data.planId ? String(data.planId) : undefined,
+        planName: data.planName ? String(data.planName) : undefined,
         expiredAtLabel,
+        plansConfig: livePlansConfig,
         appUrl,
       });
       const rStudent = await dispatchViaResendWithRetry({
         env,
         to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `plan_expired:${recordId}:student`,
         eventType,
@@ -1942,14 +2401,276 @@ export async function handleSendEmailRequest(
         recordId,
         rawEventData: data,
         forceResend,
+        resendFetchOverride,
       });
       results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // EVENT 7F: PLAN RECEIPT (Student-only billing receipt)
+  // ───────────────────────────────────────────────────────────────────────────
+  else if (eventType === 'plan_receipt') {
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
+    const billingCycle = resolvePlanBillingCycle({
+      billingCycle: data.billingCycle,
+      planId: data.planId,
+      planName: data.planName,
+      durationDays: data.durationDays,
+    });
+    if (verifiedStudentEmail) {
+      const studentTpl = email07Receipt({
+        studentEmail: verifiedStudentEmail,
+        plan: planTier,
+        billingCycle: billingCycle === 'annual' ? 'annual' : 'monthly',
+        planName: data.planName ? String(data.planName) : undefined,
+        receiptNo: String(data.receiptNo || recordId),
+        paymentMethod: String(data.paymentMethod || 'Manual Transfer'),
+        originalPkr: data.originalPkr !== undefined ? Number(data.originalPkr) : undefined,
+        discountPkr: data.discountPkr !== undefined ? Number(data.discountPkr) : undefined,
+        totalPaidPkr: Math.max(0, Number(data.totalPaidPkr ?? data.pkrAmount ?? 0)),
+        paidOn: data.paidOn || new Date(),
+        validUntil: String(data.validUntil || 'Active'),
+        plansConfig: livePlansConfig,
+        appUrl,
+      });
+      const rStudent = await dispatchViaResendWithRetry({
+        env,
+        to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
+        template: studentTpl,
+        idempotencyKey: `plan_receipt:${recordId}:student`,
+        eventType,
+        recipientRole: 'student',
+        recordId,
+        rawEventData: data,
+        forceResend,
+        resendFetchOverride,
+      });
+      results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // EVENT 7G: COUPON PASS ACTIVATED (Student-only)
+  // ───────────────────────────────────────────────────────────────────────────
+  else if (eventType === 'coupon_pass_activated') {
+    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
+    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
+    const billingCycle = resolvePlanBillingCycle({
+      billingCycle: data.billingCycle,
+      planId: data.planId,
+      planName: data.planName,
+      durationDays: data.durationDays,
+    });
+    if (verifiedStudentEmail) {
+      const studentTpl = email08CouponPass({
+        plan: planTier,
+        planId: data.planId ? String(data.planId) : undefined,
+        planName: data.planName ? String(data.planName) : undefined,
+        billingCycle: billingCycle === 'annual' ? 'annual' : 'monthly',
+        durationDays: data.durationDays !== undefined ? Number(data.durationDays) : undefined,
+        couponCode: String(data.couponCode || 'PASS'),
+        studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
+        activatedOn: data.activatedOn || data.activatedAt || new Date(),
+        validUntil: String(data.validUntil || 'Active'),
+        plansConfig: livePlansConfig,
+        appUrl,
+      });
+      const rStudent = await dispatchViaResendWithRetry({
+        env,
+        to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
+        template: studentTpl,
+        idempotencyKey: `coupon_pass_activated:${recordId}:student`,
+        eventType,
+        recipientRole: 'student',
+        recordId,
+        rawEventData: data,
+        forceResend,
+        resendFetchOverride,
+      });
+      results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // EVENT 8A: WELCOME ONBOARDING (Student-only)
+  // ───────────────────────────────────────────────────────────────────────────
+  else if (eventType === 'welcome_onboarding') {
+    if (verifiedStudentEmail) {
+      const studentTpl = email02Welcome({
+        studentName: studentDisplayName,
+        studentEmail: verifiedStudentEmail,
+        appUrl,
+      });
+      const rStudent = await dispatchViaResendWithRetry({
+        env,
+        to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
+        template: studentTpl,
+        idempotencyKey: `welcome_onboarding:${recordId}:student`,
+        eventType,
+        recipientRole: 'student',
+        recordId,
+        rawEventData: data,
+        forceResend,
+        resendFetchOverride,
+      });
+      results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // EVENT 8B: PASSWORD CHANGED & NEW LOGIN SECURITY ALERTS (Student-only)
+  // ───────────────────────────────────────────────────────────────────────────
+  else if (eventType === 'password_changed' || eventType === 'new_login') {
+    if (verifiedStudentEmail) {
+      const studentTpl =
+        eventType === 'password_changed'
+          ? email03bPasswordChanged({
+              studentEmail: verifiedStudentEmail,
+              when: data.when || data.changedAt || new Date(),
+              device: data.device ? String(data.device) : undefined,
+              location: data.location ? String(data.location) : undefined,
+              appUrl,
+            })
+          : email03cNewLogin({
+              studentEmail: verifiedStudentEmail,
+              when: data.when || data.loginTime || new Date(),
+              device: data.device ? String(data.device) : undefined,
+              location: data.location ? String(data.location) : undefined,
+              appUrl,
+            });
+      const rStudent = await dispatchViaResendWithRetry({
+        env,
+        to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
+        template: studentTpl,
+        idempotencyKey: `${eventType}:${recordId}:student`,
+        eventType,
+        recipientRole: 'student',
+        recordId,
+        rawEventData: data,
+        forceResend,
+        resendFetchOverride,
+      });
+      results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // EVENT 8C: AI MONTHLY CREDIT LIMIT REACHED (Student-only)
+  // ───────────────────────────────────────────────────────────────────────────
+  else if (eventType === 'ai_limit_reached') {
+    if (verifiedStudentEmail) {
+      const studentTpl = email11LimitReached({
+        plan: data.plan ? String(data.plan) : 'free',
+        creditsUsed: data.creditsUsed !== undefined ? Number(data.creditsUsed) : undefined,
+        creditsLimit: data.creditsLimit !== undefined ? Number(data.creditsLimit) : undefined,
+        resetDateLabel: String(data.resetDateLabel || 'next month'),
+        studentEmail: verifiedStudentEmail,
+        appUrl,
+      });
+      const rStudent = await dispatchViaResendWithRetry({
+        env,
+        to: verifiedStudentEmail,
+        ownerUid: targetStudentUid,
+        template: studentTpl,
+        idempotencyKey: `ai_limit_reached:${recordId}:student`,
+        eventType,
+        recipientRole: 'student',
+        recordId,
+        rawEventData: data,
+        forceResend,
+        resendFetchOverride,
+      });
+      results.push({ role: 'student', ...rStudent });
+    } else {
+      recordUnresolvedStudentRecipient();
+    }
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // EVENT 8D: ADMIN ANNOUNCEMENT BROADCAST (Admin-only to target student list)
+  // ───────────────────────────────────────────────────────────────────────────
+  else if (eventType === 'announcement_broadcast') {
+    if (!callerIsAdmin) {
+      return new Response(
+        JSON.stringify({ ok: false, error: 'Only admins can broadcast announcements.' }),
+        { status: 403, headers: jsonHeaders }
+      );
+    }
+
+    const title = String(data.title || 'Boardly Announcement');
+    const message = String(data.message || '');
+    const explicitRecipients = Array.isArray(data.recipientEmails)
+      ? (data.recipientEmails as unknown[])
+          .map((e) => normalizeValidEmail(e))
+          .filter((e): e is string => Boolean(e))
+      : [];
+
+    const recipientsToSend = Array.from(new Set(explicitRecipients)).slice(0, 50);
+    if (recipientsToSend.length === 0) {
+      logEmailDispatch({
+        channel: 'send-email',
+        eventType,
+        recipientRole: 'student',
+        ownerUid: null,
+        to: [],
+        status: 'skipped',
+        error: 'No student recipientEmails provided for announcement broadcast.',
+      });
+      results.push({
+        role: 'student',
+        ok: true,
+        status: 'skipped',
+        messageId: null,
+        error: 'No student recipientEmails provided for announcement broadcast.',
+      });
+    } else {
+      for (const recipientEmail of recipientsToSend) {
+        const tpl = email15Announcement({
+          title,
+          message,
+          subtitle: data.subtitle ? String(data.subtitle) : undefined,
+          ctaLabel: data.ctaLabel ? String(data.ctaLabel) : undefined,
+          ctaUrl: data.ctaUrl ? String(data.ctaUrl) : undefined,
+          studentEmail: recipientEmail,
+          appUrl,
+        });
+        const rStudent = await dispatchViaResendWithRetry({
+          env,
+          to: recipientEmail,
+          template: tpl,
+          idempotencyKey: `announcement_broadcast:${recordId}:${recipientEmail}`,
+          eventType,
+          recipientRole: 'student',
+          recordId,
+          rawEventData: data,
+          forceResend,
+          resendFetchOverride,
+        });
+        results.push({ role: 'student', ...rStudent });
+      }
     }
   }
 
   return new Response(
     JSON.stringify({
-      ok: results.every((r) => r.ok),
+      ok: results.length > 0 && results.every((r) => r.ok),
       eventType,
       recordId,
       results,

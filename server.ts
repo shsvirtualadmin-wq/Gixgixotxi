@@ -65,6 +65,8 @@ import {
   email16ContactInquiryAdmin,
   email17ContactAutoreply,
   formatEmailPktDate,
+  resolvePaidPlanTier,
+  resolvePlanBillingCycle,
   sanitizeHeaderText,
 } from "./src/lib/emails.js";
 
@@ -8825,19 +8827,30 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         const resendData = (await resendRes.json().catch(() => ({}))) as Record<string, any>;
         const durationMs = Date.now() - startTime;
         if (!resendRes.ok) {
+          const errMsg = resendData?.message || resendData?.error || `Resend HTTP ${resendRes.status}`;
+          console.warn(
+            `[email:dispatch] channel=server-resend to=${cleanTo} replyTo=${cleanReplyTo || 'none'} status=failed error=${JSON.stringify(errMsg)}`
+          );
           return {
             success: false,
             durationMs,
-            error: resendData?.message || resendData?.error || `Resend HTTP ${resendRes.status}`,
+            error: errMsg,
             details: resendData,
           };
         }
+        console.info(
+          `[email:dispatch] channel=server-resend to=${cleanTo} replyTo=${cleanReplyTo || 'none'} status=sent messageId=${resendData?.id || 'none'}`
+        );
         return { success: true, id: resendData?.id, durationMs, details: resendData };
       } catch (err: any) {
+        const errMsg = err?.message || "Resend email dispatch failed.";
+        console.warn(
+          `[email:dispatch] channel=server-resend to=${cleanTo} replyTo=${cleanReplyTo || 'none'} status=failed error=${JSON.stringify(errMsg)}`
+        );
         return {
           success: false,
           durationMs: Date.now() - startTime,
-          error: err?.message || "Resend email dispatch failed.",
+          error: errMsg,
         };
       }
     }
@@ -9575,6 +9588,13 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       const type = String(body.type || 'submit').trim();
       const resendApiKey = process.env.RESEND_API_KEY;
       const fromAddress = process.env.CONTACT_FROM || 'Boardly <noreply@boardly.cfd>';
+
+      if (type === 'approve' || type === 'revoke' || type === 'decline' || type === 'reject') {
+        const auth = await checkIsAdminStrict(req);
+        if (!auth.isAdmin) {
+          return res.status(403).json({ ok: false, error: 'Forbidden: Admin access required.' });
+        }
+      }
 
       if (type === 'approve') {
         const applicantEmail = String(body.to || body.email || '').trim().toLowerCase();
@@ -10833,19 +10853,28 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         }
 
         // Send Plan Activated + Receipt Emails (using unified Boardly templates)
-        const pkgLower = String(packageName || '').toLowerCase();
-        const approvedTier: 'pro' | 'plus' | 'max' = pkgLower.includes('max')
-          ? 'max'
-          : pkgLower.includes('plus')
-            ? 'plus'
-            : 'pro';
-        const approvedCycle: 'monthly' | 'annual' = pkgLower.includes('annual') || pkgLower.includes('year')
-          ? 'annual'
-          : 'monthly';
+        const approvedTier = resolvePaidPlanTier(
+          requestRow.plan_tier,
+          requestRow.plan_id,
+          requestRow.plan,
+          requestRow.tier,
+          packageName,
+          requestRow.course_tier
+        );
+        const approvedCycleRaw = resolvePlanBillingCycle({
+          billingCycle: requestRow.billing_cycle,
+          planId: requestRow.plan_id || requestRow.plan,
+          planName: packageName,
+          durationDays: Math.round(durationMs / (24 * 3600 * 1000)),
+        });
+        const approvedCycle: 'monthly' | 'annual' =
+          approvedCycleRaw === 'annual' ? 'annual' : 'monthly';
         const validUntilLabel = formatEmailPktDate(new Date(Date.now() + durationMs));
         const activatedEmail = email06PlanActivated({
           plan: approvedTier,
-          billingCycle: approvedCycle,
+          planId: requestRow.plan_id ? String(requestRow.plan_id) : undefined,
+          planName: packageName,
+          billingCycle: approvedCycleRaw,
           studentName: requestRow.student_name || 'Student',
           studentEmail,
           activatedOn: new Date(),
@@ -13491,7 +13520,23 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       applications.unshift(newApp);
       fs.writeFileSync(captainsPath, JSON.stringify(applications, null, 2), 'utf8');
 
-      // Forward Examiner application notification to support@boardly.cfd
+      // 1) Send applicant confirmation directly to the student who applied
+      if (newApp.email && newApp.email.includes('@')) {
+        const applicantConfirm = email17ContactAutoreply({
+          name: newApp.studentName,
+          email: newApp.email,
+          message: `Boardly Examiner Application (${newApp.institution}, ${newApp.grade}) — your application has been received and is under review.`,
+        });
+        sendEmailAsync({
+          to: newApp.email,
+          replyTo: "support@boardly.cfd",
+          subject: "Application received: Boardly Examiner — Boardly",
+          html: applicantConfirm.html,
+          text: applicantConfirm.text,
+        });
+      }
+
+      // 2) Forward separate Admin notification to support@boardly.cfd with Reply-To student email
       const examinerAdminNotice = email16ContactInquiryAdmin({
         name: newApp.studentName,
         email: newApp.email,

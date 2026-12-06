@@ -738,6 +738,16 @@ export async function rejectKobanRequest(
   reason: string
 ): Promise<void> {
   const reqRef = doc(db, 'kobanRequests', requestId);
+  let reqData: Record<string, any> = {};
+  try {
+    const reqSnap = await getDoc(reqRef);
+    if (reqSnap.exists()) {
+      reqData = reqSnap.data() as Record<string, any>;
+    }
+  } catch {
+    // Non-fatal; server will still look up targetUserId
+  }
+
   await updateDoc(reqRef, {
     status: 'rejected',
     rejectionReason: reason || 'Transaction could not be verified on mobile banking portal.',
@@ -774,7 +784,10 @@ export async function rejectKobanRequest(
   notifyKobanPurchaseRejected({
     requestId,
     studentUid: targetUserId,
-    kobansAmount: 0,
+    studentName: reqData.userName || reqData.studentName || undefined,
+    studentEmail: reqData.userEmail || reqData.studentEmail || undefined,
+    kobansAmount: Number(reqData.kobansAmount || reqData.amount || 0),
+    transactionId: reqData.transactionId ? String(reqData.transactionId) : undefined,
     reason: reason || 'Transaction could not be verified on mobile banking portal.',
     adminEmail: superadminEmail,
   });

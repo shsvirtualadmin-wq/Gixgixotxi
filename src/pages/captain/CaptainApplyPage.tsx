@@ -224,6 +224,7 @@ export function CaptainApplyPage() {
 
       notifyApplicationSubmitted({
         applicationId: user.uid,
+        studentUid: user.uid,
         programName: 'Boardly Examiner (Grand Line Quiz Host)',
         applicantName: name.trim(),
         applicantEmail: (user.email || '').trim().toLowerCase(),
