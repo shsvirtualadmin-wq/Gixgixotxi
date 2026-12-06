@@ -22,8 +22,16 @@ import {
   injectMetaIntoIndexHtml,
   type ResolvedRouteMeta,
 } from '../utils/routeSeoMeta';
-import { getSharedLocalD1Database } from '../../functions/_utils/firestoreRestAdmin';
-import { getProPlanById, resolveUnifiedPlanStatus } from '../config/plans';
+import {
+  FirestoreRestAdapter,
+  getSharedLocalD1Database,
+  parseServiceAccountFromEnv,
+} from '../../functions/_utils/firestoreRestAdmin';
+import {
+  getProPlanById,
+  resolveCanonicalPaidPlan,
+  resolveUnifiedPlanStatus,
+} from '../config/plans';
 import {
   buildDailyPostQuotaStatus,
   formatPostLimitReachedMessage,
@@ -31,10 +39,22 @@ import {
 } from '../config/postLimits';
 import { FREE_DAILY_TESTS } from '../constants/limits';
 import {
+  MAX_ALREADY_INCLUDES_LOWER_MSG,
+  PLUS_ALREADY_INCLUDES_PRO_MSG,
+  calculatePlanExpiryPkt,
   getEffectiveUserPlan,
+  getPlan,
   normalizePlanTier,
+  normalizePlansConfig,
+  planRank,
   type PlanTier,
 } from '../lib/planTier';
+import {
+  evaluateCouponEligibility,
+  normalizeCouponCode,
+  normalizeCouponDoc,
+  resolveCheckoutItemPricing,
+} from '../utils/couponEngine';
 import {
   DEFAULT_PRO_BADGE_DESIGN,
   normalizeProBadgeDesign,
@@ -10270,34 +10290,29 @@ ${postSitemaps}
         authHeader
       );
 
-      const requestedPlanId = String(body.planId || body.plan || '').toLowerCase();
-      const requestedIsPlus =
-        requestedPlanId.includes('plus') ||
-        String(body.planTier || body.tier || '').toLowerCase() === 'plus';
+      const resolvedRequestedPlan = resolveCanonicalPaidPlan(body);
+      const requestedTier = resolvedRequestedPlan?.tier || 'pro';
+      const currentTier = status.planTier || (status.isMax ? 'max' : status.isPlus ? 'plus' : status.isPro ? 'pro' : 'free');
 
       if (status.state === 'active') {
-        // Block buying Pro when Plus is active
-        if (status.isPlus && !requestedIsPlus) {
+        if (currentTier === 'max' && requestedTier !== 'max') {
+          return res.status(409).json({
+            ok: false,
+            code: 'MAX_ALREADY_INCLUDES_LOWER',
+            state: 'active',
+            serverNowMs,
+            status,
+            error: MAX_ALREADY_INCLUDES_LOWER_MSG,
+          });
+        }
+        if (currentTier === 'plus' && requestedTier === 'pro') {
           return res.status(409).json({
             ok: false,
             code: 'PLUS_ALREADY_INCLUDES_PRO',
             state: 'active',
             serverNowMs,
             status,
-            error: 'You already have Plus, which includes Pro',
-          });
-        }
-        // Allow Pro -> Plus upgrade and Plus -> Plus renewal; block Pro -> Pro duplicate active purchase unless renewing/upgrading
-        if (!requestedIsPlus) {
-          return res.status(409).json({
-            ok: false,
-            code: 'PRO_ALREADY_ACTIVE',
-            state: 'active',
-            serverNowMs,
-            status,
-            error:
-              status.blockReason ||
-              `You already have Boardly Pro (${status.planName}) active until ${status.expiryFormatted}. You can upgrade to Plus or purchase again after your current plan expires.`,
+            error: PLUS_ALREADY_INCLUDES_PRO_MSG,
           });
         }
       }
@@ -10368,7 +10383,9 @@ ${postSitemaps}
       // If client is committing a purchase or payment request, record the atomic lock in D1 store immediately
       if (body.commitLock === true) {
         const lockState = body.lockState === 'active' ? 'active' : 'pending';
-        const durationDays = Number(body.durationDays || (body.planId === 'pro_annual' ? 365 : 30));
+        const resolvedCommitPlan =
+          resolveCanonicalPaidPlan(body)?.plan || getProPlanById(body.planId || body.plan);
+        const durationDays = Number(body.durationDays || resolvedCommitPlan.duration_days);
         const expiresAt =
           lockState === 'active'
             ? Number(body.expiresAtMs || serverNowMs + durationDays * 24 * 60 * 60 * 1000)
@@ -10376,9 +10393,9 @@ ${postSitemaps}
         const lockRecord = {
           uid,
           state: lockState,
-          plan_id: String(body.planId || 'pro_monthly'),
-          plan_name: String(body.planName || 'Boardly Pro, Monthly Pass'),
-          amount_pkr: Number(body.amountPkr || 199),
+          plan_id: resolvedCommitPlan.id,
+          plan_name: String(body.planName || resolvedCommitPlan.name),
+          amount_pkr: Number(body.amountPkr ?? resolvedCommitPlan.price_pkr),
           method: String(body.method || 'koban'),
           tid: String(body.tid || ''),
           started_at: serverNowMs,
@@ -10529,8 +10546,449 @@ ${postSitemaps}
   app.get('/api/inventory/equip', delegateToEconomyWorker);
   app.post('/api/admin/backfill-starter-inventory', delegateToEconomyWorker);
   app.get('/api/admin/backfill-starter-inventory', delegateToEconomyWorker);
-  app.post('/api/plan/activate', delegateToEconomyWorker);
-  app.get('/api/plan/activate', delegateToEconomyWorker);
+  const inFlightPlanActivations = new Set<string>();
+  const completedPlanActivations = new Map<string, Record<string, any>>();
+
+  const handlePlanActivate = async (req: Request, res: Response) => {
+    if (req.method !== 'POST') {
+      return res.status(405).json({
+        ok: false,
+        code: 'METHOD_NOT_ALLOWED',
+        error: `Method ${req.method} not allowed on /api/plan/activate. Use POST.`,
+      });
+    }
+
+    const authHeader = String(req.headers.authorization || '').trim();
+    const rawToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (rawToken.startsWith('guest_') || req.headers['x-guest-session']) {
+      return res.status(403).json({
+        ok: false,
+        code: 'GUEST_FORBIDDEN',
+        error:
+          'Guest accounts cannot perform purchases or redeem coupons. Please create a registered account.',
+      });
+    }
+
+    let verifiedUid: string | null = null;
+    try {
+      const { verifyFirebaseIdToken } = await import('../../functions/_utils/firestoreRestAdmin');
+      const verified = authHeader
+        ? await verifyFirebaseIdToken(authHeader, FIREBASE_PROJECT_ID).catch(() => null)
+        : null;
+      if (verified?.uid) {
+        verifiedUid = verified.uid;
+      } else {
+        const fallback = await verifyFirebaseJwtZeroFirestore(req);
+        if (fallback?.uid) verifiedUid = fallback.uid;
+      }
+    } catch {
+      verifiedUid = null;
+    }
+
+    if (!verifiedUid) {
+      return res.status(401).json({
+        ok: false,
+        code: 'UNAUTHENTICATED',
+        error: 'Please sign in again',
+      });
+    }
+    if (verifiedUid.startsWith('guest_')) {
+      return res.status(403).json({
+        ok: false,
+        code: 'GUEST_FORBIDDEN',
+        error:
+          'Guest accounts cannot perform purchases or redeem coupons. Please create a registered account.',
+      });
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
+    const resolvedPlan = resolveCanonicalPaidPlan(body);
+    if (!resolvedPlan) {
+      return res.status(400).json({
+        ok: false,
+        code: 'BAD_INPUT',
+        error: 'Invalid plan or billing cycle.',
+        details: `Unsupported planId="${String(body.planId ?? body.plan ?? '')}" billing="${String(
+          body.billing ?? body.billingCycle ?? body.cycle ?? ''
+        )}". Expected pro/plus/max with monthly or annual.`,
+      });
+    }
+
+    const cleanCode = normalizeCouponCode(body.couponCode ?? body.code);
+    if (!cleanCode) {
+      return res.status(400).json({
+        ok: false,
+        code: 'INVALID_COUPON',
+        error: 'Invalid coupon',
+      });
+    }
+
+    const rawIdem = String(body.idempotencyKey ?? req.headers['x-idempotency-key'] ?? '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 80);
+    const nowMs = Date.now();
+    const safeIdempotencyKey =
+      rawIdem || `act_${nowMs}_${Math.random().toString(36).slice(2, 10)}`;
+    const uid = verifiedUid;
+    const activationDocKey = `${uid}_${safeIdempotencyKey}`;
+    const inFlightKey = `plan_activate:${activationDocKey}`;
+
+    if (rawIdem && completedPlanActivations.has(inFlightKey)) {
+      return res.status(200).json({
+        ...completedPlanActivations.get(inFlightKey)!,
+        idempotentReplay: true,
+      });
+    }
+    if (inFlightPlanActivations.has(inFlightKey)) {
+      return res.status(409).json({
+        ok: false,
+        code: 'ACTIVATION_IN_PROGRESS',
+        error: 'Activation is already in progress. Please wait a moment.',
+      });
+    }
+
+    const serviceAccount = parseServiceAccountFromEnv({
+      FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
+      GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY,
+      FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
+      FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
+      FIREBASE_PROJECT_ID,
+      FIREBASE_DATABASE_ID: FIRESTORE_DATABASE_ID,
+    });
+
+    if (!serviceAccount) {
+      const details =
+        'FIREBASE_SERVICE_ACCOUNT (or GOOGLE_SERVICE_ACCOUNT_KEY) is not configured on the server; Admin Firestore credentials are required to run the atomic activation transaction (users/{uid}, coupons/{code}/redemptions/{uid}, planActivations).';
+      console.error('[PlanActivation] Missing admin credentials:', {
+        uid,
+        planId: resolvedPlan.planId,
+        billing: resolvedPlan.billing,
+        couponCode: cleanCode,
+        details,
+      });
+      return res.status(503).json({
+        ok: false,
+        code: 'SERVER_CONFIG_ERROR',
+        error: "Couldn't activate. Try again",
+        details,
+      });
+    }
+
+    inFlightPlanActivations.add(inFlightKey);
+    try {
+      const adminAdapter = new FirestoreRestAdapter(
+        serviceAccount,
+        FIREBASE_PROJECT_ID,
+        FIRESTORE_DATABASE_ID
+      );
+
+      class LocalActivationHttpError extends Error {
+        readonly status: number;
+        readonly code: string;
+        constructor(status: number, code: string, message: string) {
+          super(message);
+          this.status = status;
+          this.code = code;
+        }
+      }
+
+      const txResult = await adminAdapter.runTransaction(async (tx) => {
+        if (rawIdem) {
+          const existingActivation = await tx.getDoc(`planActivations/${activationDocKey}`);
+          if (
+            existingActivation &&
+            existingActivation.uid === uid &&
+            existingActivation.responsePayload
+          ) {
+            return {
+              ...(existingActivation.responsePayload as Record<string, any>),
+              idempotentReplay: true,
+            };
+          }
+        }
+
+        const [plansDocRaw, couponDocRaw, userRedemptionDoc, userDoc] = await Promise.all([
+          tx.getDoc('config/plans'),
+          tx.getDoc(`coupons/${cleanCode}`),
+          tx.getDoc(`coupons/${cleanCode}/redemptions/${uid}`),
+          tx.getDoc(`users/${uid}`),
+        ]);
+
+        const plansConfig = normalizePlansConfig(plansDocRaw);
+        const authoritative = resolveCanonicalPaidPlan(
+          { planId: resolvedPlan.planId, billing: resolvedPlan.billing },
+          plansConfig
+        )!;
+        const plan = authoritative.plan;
+        const itemPricing = resolveCheckoutItemPricing(plan.id, plansConfig);
+        const couponDoc = normalizeCouponDoc(cleanCode, couponDocRaw);
+
+        const evaluation = evaluateCouponEligibility({
+          coupon: couponDoc,
+          alreadyRedeemedByUser: Boolean(userRedemptionDoc),
+          itemKey: plan.id,
+          basePkr: itemPricing.basePkr,
+          baseKobans: itemPricing.baseKobans,
+          kobansPerPkr: itemPricing.kobansPerPkr,
+          nowMs,
+        });
+
+        if (!evaluation.valid) {
+          const errorMap: Record<typeof evaluation.code, { status: number; message: string }> = {
+            ALREADY_USED: { status: 409, message: 'Coupon already used' },
+            EXPIRED: { status: 400, message: 'Coupon expired' },
+            FULLY_CLAIMED: { status: 409, message: 'This coupon is fully claimed' },
+            WRONG_ITEM: { status: 400, message: 'Not valid for this item' },
+            INVALID_COUPON: { status: 400, message: 'Invalid coupon' },
+          };
+          const mapped = errorMap[evaluation.code];
+          throw new LocalActivationHttpError(mapped.status, evaluation.code, mapped.message);
+        }
+
+        const { coupon, breakdown } = evaluation;
+        if (!breakdown.isFreeActivation || breakdown.finalPkr !== 0 || breakdown.finalKobans !== 0) {
+          throw new LocalActivationHttpError(
+            400,
+            'PAYMENT_REQUIRED',
+            'This coupon does not cover the full plan price. Choose a payment method to continue.'
+          );
+        }
+
+        const currentTier = getPlan(userDoc, nowMs);
+        const targetTier = authoritative.tier;
+        if (planRank(currentTier) > planRank(targetTier)) {
+          if (currentTier === 'max') {
+            throw new LocalActivationHttpError(
+              409,
+              'MAX_ALREADY_INCLUDES_LOWER',
+              MAX_ALREADY_INCLUDES_LOWER_MSG
+            );
+          }
+          if (currentTier === 'plus' && targetTier === 'pro') {
+            throw new LocalActivationHttpError(
+              409,
+              'PLUS_ALREADY_INCLUDES_PRO',
+              PLUS_ALREADY_INCLUDES_PRO_MSG
+            );
+          }
+        }
+
+        const currentExpiryRaw =
+          targetTier === 'max'
+            ? (userDoc?.maxUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+            : targetTier === 'plus'
+              ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+              : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
+
+        const extension = calculatePlanExpiryPkt({
+          currentTier,
+          targetTier,
+          currentExpiryRaw,
+          purchasedDays: plan.duration_days,
+          nowMs,
+        });
+
+        const totalDurationDays = extension.daysAdded;
+        const nowIso = new Date(nowMs).toISOString();
+        const newExpiryIso = extension.newExpiryIso;
+        const previousExpiryIso = extension.previousExpiryMs
+          ? new Date(extension.previousExpiryMs).toISOString()
+          : null;
+        const nextRedeemedCount = coupon.redeemedCount + 1;
+        const activationId = `act_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
+
+        const responsePayload: Record<string, any> = {
+          ok: true,
+          activated: true,
+          activatedPro: true,
+          activatedPlus: targetTier === 'plus' || targetTier === 'max',
+          activatedMax: targetTier === 'max',
+          idempotentReplay: false,
+          activationId,
+          redemptionId: activationId,
+          planId: plan.id,
+          planTier: targetTier,
+          billing: authoritative.billing,
+          planName: plan.name,
+          durationDays: totalDurationDays,
+          daysAdded: totalDurationDays,
+          proCreditDays: 0,
+          wasExtension: extension.isSameTierExtension,
+          upgradedFromPro: extension.replacesActivePro,
+          replacedProDaysRemaining: extension.replacedProDaysRemaining,
+          previousTier: currentTier,
+          previousExpiryIso,
+          previousExpiryLabel: extension.previousExpiryLabel,
+          startedAtMs: nowMs,
+          startedAtIso: nowIso,
+          newExpiryMs: extension.newExpiryMs,
+          newExpiryIso,
+          newExpiryLabel: extension.newExpiryLabel,
+          originalPkr: breakdown.originalPkr,
+          discountPkr: breakdown.discountPkr,
+          finalPkr: 0,
+          originalKobans: breakdown.originalKobans,
+          discountKobans: breakdown.discountKobans,
+          finalKobans: 0,
+          coupon: {
+            id: coupon.code,
+            code: coupon.code,
+            type: coupon.type,
+            value: coupon.value,
+            appliesTo: coupon.appliesTo,
+            redeemedCount: nextRedeemedCount,
+            redemptionCount: nextRedeemedCount,
+            maxRedemptions: coupon.maxRedemptions,
+          },
+        };
+
+        tx.setDoc(
+          `users/${uid}`,
+          {
+            uid,
+            plan: targetTier,
+            tier: targetTier,
+            planTier: targetTier,
+            isPremium: true,
+            isPro: targetTier === 'pro',
+            isPlus: targetTier === 'plus',
+            isMax: targetTier === 'max',
+            planId: plan.id,
+            proPlanId: targetTier === 'pro' ? plan.id : null,
+            plusPlanId: targetTier === 'plus' ? plan.id : null,
+            maxPlanId: targetTier === 'max' ? plan.id : null,
+            premiumSource: 'coupon',
+            appliedCouponCode: coupon.code,
+            AppliedCouponCode: coupon.code,
+            planStartedAt: nowIso,
+            planExpiresAt: newExpiryIso,
+            premiumExpiresAt: extension.newExpiryMs,
+            proUntil: targetTier === 'pro' ? newExpiryIso : null,
+            plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+            maxUntil: targetTier === 'max' ? newExpiryIso : null,
+            updatedAt: nowIso,
+          },
+          true
+        );
+
+        tx.createDoc(`coupons/${coupon.code}/redemptions/${uid}`, {
+          uid,
+          redeemedAt: nowIso,
+          usedOn: plan.id,
+          paymentId: activationId,
+          discountApplied: breakdown.discountApplied,
+          couponCode: coupon.code,
+          planId: plan.id,
+          planTier: targetTier,
+          billing: authoritative.billing,
+          originalPkr: breakdown.originalPkr,
+          discountPkr: breakdown.discountPkr,
+          finalPkr: 0,
+        });
+
+        tx.setDoc(
+          `coupons/${coupon.code}`,
+          {
+            redeemedCount: nextRedeemedCount,
+            updatedAt: nowIso,
+          },
+          true
+        );
+
+        tx.createDoc(`planActivations/${activationDocKey}`, {
+          id: activationId,
+          idempotencyKey: safeIdempotencyKey,
+          uid,
+          source: 'coupon',
+          planId: plan.id,
+          planTier: targetTier,
+          billing: authoritative.billing,
+          planName: plan.name,
+          couponCode: coupon.code,
+          originalPkr: breakdown.originalPkr,
+          discountPkr: breakdown.discountPkr,
+          finalPkr: 0,
+          durationDays: totalDurationDays,
+          daysAdded: totalDurationDays,
+          proCreditDays: 0,
+          previousTier: currentTier,
+          previousExpiryIso,
+          wasExtension: extension.isSameTierExtension,
+          upgradedFromPro: extension.replacesActivePro,
+          replacedProDaysRemaining: extension.replacedProDaysRemaining,
+          startedAtIso: nowIso,
+          newExpiryMs: extension.newExpiryMs,
+          newExpiryIso,
+          newExpiryLabel: extension.newExpiryLabel,
+          responsePayload,
+          createdAt: nowIso,
+        });
+
+        return responsePayload;
+      });
+
+      if (rawIdem) {
+        completedPlanActivations.set(inFlightKey, txResult);
+      }
+
+      if (txResult?.newExpiryMs) {
+        const store = loadD1Store() as any;
+        const locks = ensureProPurchaseLocksArray(store);
+        const lockPlan = getProPlanById(txResult.planId || resolvedPlan.planId);
+        const lockRecord = {
+          uid,
+          state: 'active',
+          plan_id: lockPlan.id,
+          plan_name: String(txResult.planName || lockPlan.name),
+          amount_pkr: Number(txResult.originalPkr ?? lockPlan.price_pkr),
+          method: 'coupon',
+          tid: '',
+          started_at: nowMs,
+          expires_at: Number(txResult.newExpiryMs),
+          pending_request_id: null,
+          updated_at: nowMs,
+        };
+        const existingIdx = locks.findIndex((l) => l && l.uid === uid);
+        if (existingIdx >= 0) {
+          locks[existingIdx] = lockRecord;
+        } else {
+          locks.push(lockRecord);
+        }
+        saveD1Store(store);
+      }
+
+      return res.status(200).json(txResult);
+    } catch (err: any) {
+      if (typeof err?.status === 'number' && err?.code && err.status < 500) {
+        return res.status(err.status).json({
+          ok: false,
+          code: err.code,
+          error: err.message,
+          message: err.message,
+        });
+      }
+      const errDetail = err?.message || String(err);
+      console.error('[PlanActivation] Atomic activation failed:', {
+        uid,
+        planId: resolvedPlan.planId,
+        billing: resolvedPlan.billing,
+        couponCode: cleanCode,
+        error: errDetail,
+      });
+      return res.status(500).json({
+        ok: false,
+        code: 'ACTIVATION_FAILED',
+        error: "Couldn't activate. Try again",
+        details: errDetail,
+      });
+    } finally {
+      inFlightPlanActivations.delete(inFlightKey);
+    }
+  };
+
+  app.post('/api/plan/activate', handlePlanActivate);
+  app.get('/api/plan/activate', handlePlanActivate);
   app.get('/api/admin/plan-audit', delegateToEconomyWorker);
   app.post('/api/admin/plan-repair-pkig', delegateToEconomyWorker);
   app.get('/api/admin/plan-repair-pkig', delegateToEconomyWorker);

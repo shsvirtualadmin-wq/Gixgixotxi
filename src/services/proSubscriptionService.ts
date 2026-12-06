@@ -20,6 +20,7 @@ import {
 } from '@/utils/couponEngine';
 import {
   getProPlanById,
+  resolveCanonicalPaidPlan,
   calculatePlanExpiryPkt,
   evaluatePlanPurchaseEligibility,
   resolveUnifiedPlanStatus,
@@ -405,6 +406,15 @@ export async function validateProCoupon(params: {
       plansConfig,
     });
   } catch (err: any) {
+    console.error('[PlanActivation] Coupon validation failed:', {
+      code: params.code,
+      planId: plan.id,
+      planTier,
+      billing,
+      errorCode: err?.code,
+      message: err?.message,
+      rawError: err,
+    });
     const friendly = new Error(mapPlanActivationError(err, 'Invalid coupon')) as Error & {
       code?: string;
     };
@@ -470,6 +480,7 @@ export async function redeemProCoupon(params: {
 }): Promise<{
   activatedPro: boolean;
   activatedPlus?: boolean;
+  activatedMax?: boolean;
   idempotentReplay?: boolean;
   redemptionId?: string;
   planId: ProPlanId;
@@ -484,13 +495,21 @@ export async function redeemProCoupon(params: {
   const currentUser = auth.currentUser;
   const uid = params.uid || currentUser?.uid;
   if (!uid || !currentUser) {
+    console.error('[PlanActivation] Missing authenticated user before /api/plan/activate', {
+      planId: params.planId,
+      billing: params.billing,
+      couponCode: params.code,
+    });
     const err = new Error('Please sign in again') as Error & { code?: string; status?: number };
     err.code = 'UNAUTHENTICATED';
     err.status = 401;
     throw err;
   }
 
-  const token = await currentUser.getIdToken().catch(() => null);
+  const token = await currentUser.getIdToken().catch((tokenErr) => {
+    console.error('[PlanActivation] Failed to get Firebase ID token:', tokenErr);
+    return null;
+  });
   if (!token) {
     const err = new Error('Please sign in again') as Error & { code?: string; status?: number };
     err.code = 'UNAUTHENTICATED';
@@ -500,9 +519,33 @@ export async function redeemProCoupon(params: {
 
   const cleanCode = normalizeCouponCode(params.code);
   const plansConfig = await fetchPlansConfigOnce();
-  const plan = getProPlanById(params.planId, plansConfig);
-  const billing: 'monthly' | 'annual' = params.billing || getBillingFromPlanId(plan.id);
+  const canonical = resolveCanonicalPaidPlan(
+    { planId: params.planId, billing: params.billing },
+    plansConfig
+  );
+  if (!canonical) {
+    console.error('[PlanActivation] Invalid planId or billing cycle before request:', {
+      planId: params.planId,
+      billing: params.billing,
+      couponCode: cleanCode,
+    });
+    const err = new Error('Invalid plan or billing cycle.') as Error & {
+      code?: string;
+      status?: number;
+    };
+    err.code = 'BAD_INPUT';
+    err.status = 400;
+    throw err;
+  }
+  const { plan, billing } = canonical;
   const safeIdempotencyKey = sanitizeIdempotencyKey(params.idempotencyKey || '');
+  const requestPayload = {
+    planId: plan.id,
+    planTier: plan.tier,
+    billing,
+    couponCode: cleanCode,
+    idempotencyKey: safeIdempotencyKey,
+  };
 
   let resp: Response;
   try {
@@ -513,25 +556,44 @@ export async function redeemProCoupon(params: {
         Authorization: `Bearer ${token}`,
         'X-Idempotency-Key': safeIdempotencyKey,
       },
-      body: JSON.stringify({
-        planId: plan.id,
-        billing,
-        couponCode: cleanCode,
-        idempotencyKey: safeIdempotencyKey,
-      }),
+      body: JSON.stringify(requestPayload),
     });
-  } catch {
+  } catch (networkErr: any) {
+    console.error('[PlanActivation] Network error calling POST /api/plan/activate:', {
+      requestPayload,
+      message: networkErr?.message || String(networkErr),
+      rawError: networkErr,
+    });
     const err = new Error("Couldn't activate. Try again") as Error & {
       code?: string;
       status?: number;
+      details?: string;
     };
     err.code = 'NETWORK_ERROR';
     err.status = 0;
+    err.details = networkErr?.message || String(networkErr);
     throw err;
   }
 
-  const data = (await resp.json().catch(() => ({}))) as Record<string, any>;
+  const rawText = await resp.text().catch(() => '');
+  let data: Record<string, any> = {};
+  try {
+    data = rawText ? (JSON.parse(rawText) as Record<string, any>) : {};
+  } catch {
+    data = { rawBody: rawText };
+  }
+
   if (!resp.ok || !data?.ok) {
+    console.error('[PlanActivation] POST /api/plan/activate failed:', {
+      status: resp.status,
+      statusText: resp.statusText,
+      url: resp.url || '/api/plan/activate',
+      code: data?.code,
+      serverError: data?.error || data?.message,
+      details: data?.details || data?.reason,
+      requestPayload,
+      responseBody: data,
+    });
     const friendlyMsg = mapPlanActivationError(
       {
         status: resp.status,
@@ -540,9 +602,18 @@ export async function redeemProCoupon(params: {
       },
       "Couldn't activate. Try again"
     );
-    const err = new Error(friendlyMsg) as Error & { code?: string; status?: number };
+    const err = new Error(friendlyMsg) as Error & {
+      code?: string;
+      status?: number;
+      details?: string;
+      serverError?: string;
+      responseBody?: Record<string, any>;
+    };
     err.code = String(data?.code || 'ACTIVATION_FAILED');
     err.status = resp.status;
+    err.serverError = String(data?.error || data?.message || '');
+    err.details = data?.details ? String(data.details) : undefined;
+    err.responseBody = data;
     throw err;
   }
 
@@ -625,7 +696,8 @@ export async function redeemProCoupon(params: {
 
   return {
     activatedPro: true,
-    activatedPlus: resolvedTier === 'plus',
+    activatedPlus: resolvedTier === 'plus' || resolvedTier === 'max',
+    activatedMax: resolvedTier === 'max',
     idempotentReplay: Boolean(data.idempotentReplay),
     redemptionId: String(data.activationId || data.redemptionId || ''),
     planId: resolvedPlanId,
@@ -687,7 +759,7 @@ export async function purchaseProWithKobans(params: {
   }
   if (uid.startsWith('guest_')) {
     const err = new Error(
-      'Guest accounts cannot purchase Boardly Pro or Plus. Please create a registered account to upgrade.'
+      'Guest accounts cannot purchase Boardly Pro, Plus, or Max. Please create a registered account to upgrade.'
     ) as Error & { code?: string; status?: number };
     err.code = 'GUEST_UPGRADE_FORBIDDEN';
     err.status = 403;

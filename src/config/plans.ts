@@ -474,6 +474,84 @@ export function getProPlanById(
 
 export const getPlanById = getProPlanById;
 
+/**
+ * Resolves any supported paid plan input (tier + billing cycle, or full canonical planId)
+ * strictly against the PLANS catalog (pro, plus, max × monthly, annual).
+ * Returns null if the plan tier or billing cycle is unrecognized.
+ */
+export function resolveCanonicalPaidPlan(
+  input: {
+    planId?: unknown;
+    plan?: unknown;
+    planTier?: unknown;
+    tier?: unknown;
+    billing?: unknown;
+    billingCycle?: unknown;
+    cycle?: unknown;
+  },
+  rawConfig?: Partial<PlansConfigDoc> | null
+): {
+  plan: ProPlanConfig;
+  planId: PaidPlanId;
+  tier: PaidPlanTier;
+  billing: 'monthly' | 'annual';
+} | null {
+  const catalog = rawConfig ? buildPlansCatalog(rawConfig) : PLANS;
+  const rawPlanId = String(input.planId ?? input.plan ?? '').trim().toLowerCase();
+  const rawTier = String(input.planTier ?? input.tier ?? '').trim().toLowerCase();
+  const rawBilling = String(input.billing ?? input.billingCycle ?? input.cycle ?? '')
+    .trim()
+    .toLowerCase();
+
+  let requestedBilling: 'monthly' | 'annual' | null = null;
+  if (rawBilling) {
+    if (rawBilling === 'monthly' || rawBilling === 'month') {
+      requestedBilling = 'monthly';
+    } else if (rawBilling === 'annual' || rawBilling === 'yearly' || rawBilling === 'year') {
+      requestedBilling = 'annual';
+    } else {
+      return null;
+    }
+  }
+
+  const validCanonicalIds: readonly PaidPlanId[] = [
+    'pro_monthly',
+    'pro_annual',
+    'plus_monthly',
+    'plus_annual',
+    'max_monthly',
+    'max_annual',
+  ];
+
+  if ((validCanonicalIds as readonly string[]).includes(rawPlanId)) {
+    const matched = catalog[rawPlanId as PaidPlanId];
+    const effectiveBilling = requestedBilling ?? matched.slug;
+    const effectiveId = `${matched.tier}_${effectiveBilling}` as PaidPlanId;
+    const finalPlan = catalog[effectiveId];
+    return {
+      plan: finalPlan,
+      planId: finalPlan.id,
+      tier: finalPlan.tier,
+      billing: finalPlan.slug,
+    };
+  }
+
+  const tierCandidate = rawPlanId || rawTier;
+  if (tierCandidate === 'pro' || tierCandidate === 'plus' || tierCandidate === 'max') {
+    const effectiveBilling = requestedBilling ?? 'monthly';
+    const effectiveId = `${tierCandidate}_${effectiveBilling}` as PaidPlanId;
+    const finalPlan = catalog[effectiveId];
+    return {
+      plan: finalPlan,
+      planId: finalPlan.id,
+      tier: finalPlan.tier,
+      billing: finalPlan.slug,
+    };
+  }
+
+  return null;
+}
+
 export function parseExpiryMillis(expiryRaw: unknown): number | null {
   return parsePlanExpiryMs(expiryRaw);
 }

@@ -1518,7 +1518,7 @@ export const en: TranslationDictionary = {
   'plans.priceAndKobanEquivalent': 'PKR price or instant Kobans redemption',
   'plans.reasonLabel': 'Reason',
   'plans.refreshStatusError': 'Could not refresh plan status.',
-  'plans.refundPolicy': 'All Pro & Plus purchases are final and non-refundable.',
+  'plans.refundPolicy': 'All Pro, Plus & Max purchases are final and non-refundable.',
   'plans.remainingBalance': 'Remaining balance',
   'plans.replacedByPlusNotStacked': 'Replaces your Pro pass (days are not stacked).',
   'plans.replacesProPass': 'Replaces your remaining {{days}}-day Pro pass',

@@ -199,6 +199,13 @@ export function ProCheckoutSheet({
         setAppliedCoupon(revalidated);
         setCouponError(null);
       } catch (err: any) {
+        console.error('[ProCheckoutSheet] Coupon revalidation on plan switch failed:', {
+          nextPlanId,
+          couponCode: appliedCoupon?.code,
+          code: err?.code,
+          message: err?.message,
+          rawError: err,
+        });
         setAppliedCoupon(null);
         setCouponError(mapPlanActivationError(err, t('plans.couponNotValidForItem')));
       } finally {
@@ -241,6 +248,13 @@ export function ProCheckoutSheet({
         setPaymentOption('kobans');
       }
     } catch (err: any) {
+      console.error('[ProCheckoutSheet] Apply coupon failed:', {
+        selectedPlanId,
+        couponCode: clean,
+        code: err?.code,
+        message: err?.message,
+        rawError: err,
+      });
       setAppliedCoupon(null);
       setCouponError(mapPlanActivationError(err, t('plans.invalidCoupon')));
     } finally {
@@ -405,6 +419,18 @@ export function ProCheckoutSheet({
 
         onCloseRef.current();
       } catch (err: any) {
+        console.error('[ProCheckoutSheet] Free coupon plan activation failed:', {
+          planId: plan.id,
+          planTier: plan.tier,
+          billing: plan.slug,
+          couponCode: appliedCoupon.code,
+          status: err?.status,
+          code: err?.code,
+          serverError: err?.serverError || err?.message,
+          details: err?.details,
+          responseBody: err?.responseBody,
+          rawError: err,
+        });
         setErrorMsg(mapPlanActivationError(err, t('plans.couldNotActivate')));
       } finally {
         submitLockRef.current = false;
@@ -462,6 +488,16 @@ export function ProCheckoutSheet({
           newBalance: res.balanceAfter,
         });
       } catch (err: any) {
+        console.error('[ProCheckoutSheet] Kobans plan purchase failed:', {
+          planId: plan.id,
+          planTier: plan.tier,
+          billing: plan.slug,
+          couponCode: appliedCoupon?.code || null,
+          status: err?.status,
+          code: err?.code,
+          message: err?.message,
+          rawError: err,
+        });
         setErrorMsg(
           mapPlanActivationError(
             err,
@@ -512,6 +548,16 @@ export function ProCheckoutSheet({
           planId: plan.id,
         });
       } catch (err: any) {
+        console.error('[ProCheckoutSheet] Manual payment request submission failed:', {
+          planId: plan.id,
+          planTier: plan.tier,
+          billing: plan.slug,
+          couponCode: appliedCoupon?.code || null,
+          status: err?.status,
+          code: err?.code,
+          message: err?.message,
+          rawError: err,
+        });
         setErrorMsg(mapPlanActivationError(err, t('plans.submitPaymentError')));
       } finally {
         submitLockRef.current = false;

@@ -186,7 +186,16 @@ export function normalizeCouponDoc(
   const value = type === 'pct' ? Math.min(100, rawVal) : Math.round(rawVal);
 
   const rawAppliesTo = String(raw.appliesTo ?? 'any').trim().toLowerCase();
-  const appliesTo = rawAppliesTo || 'any';
+  const isLegacyProPlusOnly =
+    rawAppliesTo === 'pro_plus' ||
+    rawAppliesTo === 'pro+plus' ||
+    rawAppliesTo === 'pro,plus' ||
+    rawAppliesTo === 'pro_and_plus';
+  const appliesTo =
+    isLegacyProPlusOnly ||
+    (code === 'EARLY21' && (rawAppliesTo === 'pro' || rawAppliesTo === 'plus'))
+      ? 'any'
+      : rawAppliesTo || 'any';
 
   let maxRedemptions: number | null = null;
   if (raw.maxRedemptions !== null && raw.maxRedemptions !== undefined && raw.maxRedemptions !== '') {
@@ -306,7 +315,18 @@ export function doesCouponApplyToItem(appliesToRaw: string, itemKeyRaw: string):
   const scope = String(appliesToRaw || 'any').trim().toLowerCase();
   const item = String(itemKeyRaw || '').trim().toLowerCase();
 
-  if (!scope || scope === 'any' || scope === 'all') return true;
+  if (
+    !scope ||
+    scope === 'any' ||
+    scope === 'all' ||
+    scope === 'plans' ||
+    scope === 'all_plans' ||
+    scope === 'paid' ||
+    scope === 'paid_plans' ||
+    scope === 'pro_plus_max'
+  ) {
+    return true;
+  }
   if (!item) return false;
   if (scope === item) return true;
 
@@ -327,10 +347,10 @@ export function doesCouponApplyToItem(appliesToRaw: string, itemKeyRaw: string):
     );
   }
   if (scope === 'pro') {
-    return item === 'pro_monthly' || item === 'pro_annual';
+    return item === 'pro' || item === 'pro_monthly' || item === 'pro_annual';
   }
   if (scope === 'plus') {
-    return item === 'plus_monthly' || item === 'plus_annual';
+    return item === 'plus' || item === 'plus_monthly' || item === 'plus_annual';
   }
   if (scope === 'max') {
     return item === 'max' || item === 'max_monthly' || item === 'max_annual';
@@ -375,8 +395,8 @@ export function resolveCheckoutItemPricing(
     };
   }
 
-  if (itemKey === 'max') {
-    const plan = catalog.max_monthly;
+  if (itemKey === 'pro' || itemKey === 'plus' || itemKey === 'max') {
+    const plan = catalog[`${itemKey}_monthly`];
     return {
       itemKey: plan.id,
       label: plan.name,
