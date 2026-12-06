@@ -41,7 +41,7 @@ import {
   type AppLanguage,
 } from '@/i18n';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { useShowAds, setUserAdFreePreference } from '@/hooks/useShowAds';
+import { useShowAds } from '@/hooks/useShowAds';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useWallet } from '@/hooks/useWallet';
 import { useTheme, type ThemeSetting } from '@/hooks/useTheme';
@@ -469,32 +469,9 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     }
   });
 
-  // Ad-free experience preference (single reactive source of truth shared with every ad component)
+  // Ad-free experience is automatically included on Pro, Plus, and Max plans.
   const { adFreeEnabled: effectiveAdFreeEnabled, isPaidMember: isAdFreeEligible } = useShowAds();
-  const adFreeEnabled = isPaid ? effectiveAdFreeEnabled : false;
-
-  const handleToggleAdFree = useCallback(
-    async (nextVal: boolean) => {
-      if (!isPaid || !user?.uid || isGuest) return;
-      // 1. Immediately update shared reactive store + localStorage so every ad hides/shows synchronously
-      setUserAdFreePreference(user.uid, nextVal);
-      // 2. Persist to AuthContext, shared profile cache, and Firestore users/{uid} across reloads/devices
-      try {
-        await updateProfile({ adFreeEnabled: nextVal });
-        await setDoc(
-          doc(db, 'users', user.uid),
-          {
-            adFreeEnabled: nextVal,
-            updatedAt: serverTimestamp(),
-          },
-          { merge: true }
-        );
-      } catch (err) {
-        console.warn('[Boardly Settings] Failed to save adFreeEnabled to Firestore:', err);
-      }
-    },
-    [isPaid, user?.uid, isGuest, updateProfile]
-  );
+  const adFreeEnabled = isPaid && isAdFreeEligible ? effectiveAdFreeEnabled : false;
 
   // Boardly AI Mentors privacy controls
   const [saveAiChatHistory, setSaveAiChatHistory] = useState<boolean>(() =>
@@ -1093,26 +1070,18 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           <SettingsToggleRow
             icon={<Sparkles />}
             label={t('plans.adFree')}
-            subtitle={
-              isPaid
-                ? adFreeEnabled
-                  ? t('common.on')
-                  : t('common.off')
-                : t('plans.freeTier')
-            }
-            checked={isPaid && isAdFreeEligible ? adFreeEnabled : false}
-            disabled={!isPaid}
+            subtitle={isPaid ? 'Included with your plan' : 'Contains ads on Free'}
+            checked={adFreeEnabled}
+            disabled
             isLast={isPaid}
-            onChange={(val) => {
-              void handleToggleAdFree(val);
-            }}
+            onChange={() => {}}
           />
           {!isPaid && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
               tone="accent"
-              onClick={() => navigateTo('/pricing')}
+              onClick={() => navigateTo('/dashboard/plan')}
             />
           )}
         </SettingsGroup>
@@ -1283,26 +1252,18 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           <SettingsToggleRow
             icon={<Sparkles />}
             label={t('plans.adFree')}
-            subtitle={
-              isPaid
-                ? adFreeEnabled
-                  ? t('common.on')
-                  : t('common.off')
-                : t('plans.freeTier')
-            }
-            checked={isPaid && isAdFreeEligible ? adFreeEnabled : false}
-            disabled={!isPaid}
+            subtitle={isPaid ? 'Included with your plan' : 'Contains ads on Free'}
+            checked={adFreeEnabled}
+            disabled
             isLast={isPaid}
-            onChange={(val) => {
-              void handleToggleAdFree(val);
-            }}
+            onChange={() => {}}
           />
           {!isPaid && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
               tone="accent"
-              onClick={() => navigateTo('/pricing')}
+              onClick={() => navigateTo('/dashboard/plan')}
             />
           )}
         </SettingsGroup>
@@ -1915,26 +1876,18 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               <SettingsToggleRow
                 icon={<Sparkles />}
                 label={t('plans.adFree')}
-                subtitle={
-                  isPaid
-                    ? adFreeEnabled
-                      ? t('common.on')
-                      : t('common.off')
-                    : t('plans.freeTier')
-                }
-                checked={isPaid && isAdFreeEligible ? adFreeEnabled : false}
-                disabled={!isPaid}
+                subtitle={isPaid ? 'Included with your plan' : 'Contains ads on Free'}
+                checked={adFreeEnabled}
+                disabled
                 isLast={isPaid}
-                onChange={(val) => {
-                  void handleToggleAdFree(val);
-                }}
+                onChange={() => {}}
               />
               {!isPaid && (
                 <SettingsRow
                   icon={<Crown />}
                   label={t('plans.upgradeToPro')}
                   tone="accent"
-                  onClick={() => navigateTo('/pricing')}
+                  onClick={() => navigateTo('/dashboard/plan')}
                 />
               )}
             </SettingsGroup>

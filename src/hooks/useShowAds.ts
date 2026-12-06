@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import type { PlanTier } from '@/lib/planTier';
+import { BOARDLY_PLANS, type PlanTier } from '@/lib/planTier';
 
 const STORAGE_KEY_PREFIX = 'boardly_ad_free_';
 const AD_FREE_EVENT = 'boardly:ad-free-changed';
@@ -171,7 +171,13 @@ export function useShowAds(): ShowAdsState {
   // Subscribe synchronously to live toggle changes across the app & browser tabs
   useSyncExternalStore(subscribeAdFreeStore, getAdFreeStoreVersion, getAdFreeStoreVersion);
 
-  const { user, profile: authProfile, profileLoading: authProfileLoading, isGuest } = useAuth();
+  const {
+    user,
+    authStatus,
+    profile: authProfile,
+    profileLoading: authProfileLoading,
+    isGuest,
+  } = useAuth();
   const { profile: liveProfile, loading: liveProfileLoading } = useUserProfile();
   const { isPaid, loading: planLoading, plan, source: planSource } = useEffectivePlan();
 
@@ -224,7 +230,7 @@ export function useShowAds(): ShowAdsState {
   const cachedAdFree = uid && isSignedInNonGuest ? readCachedAdFreePreference(uid) : null;
 
   const decision = resolveShowAdsDecision({
-    authProfileLoading,
+    authProfileLoading: authStatus === 'loading' || authProfileLoading,
     liveProfileLoading,
     planLoading,
     isSignedInNonGuest,
@@ -265,40 +271,24 @@ export function resolveShowAdsDecision(input: ResolveShowAdsInput): {
   adFreeEnabled: boolean;
   isPaidAdFree: boolean;
 } {
-  // Wait for auth to finish resolving before showing ANY ads (prevents flashing ads to Pro/Plus users).
-  // For signed-in non-guest users, also wait for live profile and effective plan (including Crew plan).
+  // Wait for auth to finish resolving before showing ANY ads (prevents flashing ads to paid users).
+  // For signed-in non-guest users, also wait for live profile and real current plan.
   const loading = Boolean(
     input.authProfileLoading ||
       (input.isSignedInNonGuest && (input.liveProfileLoading || input.planLoading))
   );
 
-  // Strictly ONLY active Pro or Plus members (never logged-out, never guest, never loading, never free)
+  // Strictly active paid plans (Pro, Plus, Max) are ad-free; Free, guests, and logged-out visitors see ads.
   const isPaidMember = Boolean(
     !loading &&
       input.isSignedInNonGuest &&
       input.isPaid &&
-      (input.plan === 'pro' || input.plan === 'plus')
+      Boolean(BOARDLY_PLANS[input.plan]?.limits.adFree)
   );
 
-  // Resolve Ad-free preference for Pro/Plus:
-  // 1. Immediate live toggle override (same-tick reactivity)
-  // 2. Live Firestore user doc value (synced across devices & full reloads)
-  // 3. Per-UID localStorage cache
-  // 4. Default ON (true) for Pro/Plus members
-  let adFreeEnabled = false;
-  if (isPaidMember) {
-    if (typeof input.inMemoryOverride === 'boolean') {
-      adFreeEnabled = input.inMemoryOverride;
-    } else if (typeof input.firestoreAdFree === 'boolean') {
-      adFreeEnabled = input.firestoreAdFree;
-    } else if (typeof input.cachedAdFree === 'boolean') {
-      adFreeEnabled = input.cachedAdFree;
-    } else {
-      adFreeEnabled = true;
-    }
-  }
-
-  const isPaidAdFree = isPaidMember && adFreeEnabled;
+  // Pro, Plus, and Max are always ad-free based on the user's real current plan.
+  const adFreeEnabled = isPaidMember;
+  const isPaidAdFree = isPaidMember;
   const showAds = !loading && !isPaidAdFree;
 
   return {

@@ -302,26 +302,18 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
         className="shrink-0 px-3.5 py-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] lg:pb-3 space-y-2.5"
         style={{ borderTop: '1px solid var(--border)' }}
       >
-        {showAds && !isSuperAdmin && (resolvedPlan === 'free' || resolvedPlan === 'pro') ? (
+        {showAds && !isSuperAdmin && resolvedPlan === 'free' ? (
           <BoardlyAd
             variant="inline"
-            accent={resolvedPlan === 'pro' ? 'indigo-blue' : 'purple-pink'}
-            illustrationId={resolvedPlan === 'pro' ? 'girl-trophy' : 'girl-laptop'}
-            chip={resolvedPlan === 'pro' ? 'BOARDLY PLUS' : 'AI MENTOR PRO'}
-            headline={
-              resolvedPlan === 'pro'
-                ? 'Double your daily AI credits'
-                : 'Unlock Deep & Max AI Mentor'
-            }
-            description={
-              resolvedPlan === 'pro'
-                ? `${planBadgeLabel} · Upgrade to Plus for 2× daily credits.`
-                : `${planBadgeLabel} · Upgrade to Pro for 50 credits/day.`
-            }
-            ctaLabel={resolvedPlan === 'pro' ? 'Upgrade to Plus' : 'Upgrade to Pro'}
+            accent="purple-pink"
+            illustrationId="girl-laptop"
+            chip="BOARDLY PRO"
+            headline="Go ad-free & unlock Deep AI Mentor"
+            description={`${planBadgeLabel} · Upgrade to Pro for 300 AI credits/month and an ad-free experience.`}
+            ctaLabel="Upgrade to Pro"
             onAction={onUpgradeClick}
             dismissible
-            infoText="Boardly promotion inside AI Mentors. Plus members see no upgrade prompts."
+            infoText="Boardly promotion shown on the Free plan. Pro, Plus, and Max are completely ad-free."
           />
         ) : (
           <div

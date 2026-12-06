@@ -540,7 +540,7 @@ export function AdminAdsPage() {
                     Google AdSense Publisher ID
                   </label>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Format: <code className="font-mono">ca-pub-XXXXXXXXXXXXXXXX</code>. Loaded only for users without Pro/Plus ad-free enabled.
+                    Format: <code className="font-mono">ca-pub-XXXXXXXXXXXXXXXX</code>. Loaded only for Free users and visitors — hidden automatically for Pro, Plus, and Max plans.
                   </p>
                   <input
                     id="ads-publisher-id"

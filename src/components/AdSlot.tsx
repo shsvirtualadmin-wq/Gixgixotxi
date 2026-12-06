@@ -762,10 +762,10 @@ export const AdSlot = memo(function AdSlot({
             className="text-xs font-semibold text-[var(--text-secondary)]"
             style={{ fontFamily: 'var(--font-mono)' }}
           >
-            Hidden: ad-free is on
+            Hidden: ad-free plan
           </span>
           <span className="text-[11px] text-[var(--text-muted)]">
-            Pro / Plus members with ad-free enabled see an empty area here.
+            Pro, Plus, and Max members see no ads here.
           </span>
         </div>
       );

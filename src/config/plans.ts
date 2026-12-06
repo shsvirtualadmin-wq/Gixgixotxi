@@ -134,6 +134,9 @@ function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
       ? 'Downloadable formula sheets'
       : 'Notes and formula sheets to read online'
   );
+  if (l.adFree) {
+    rows.push('Ad-free experience');
+  }
   if (tier !== 'free') {
     rows.push(`${spec.shortName} seal next to your name`);
   }
@@ -373,6 +376,13 @@ export function buildPlanComparisonRows(
       pro: '—',
       plus: `${BOARDLY_PLANS.plus.limits.savedQuestionsLimit.toLocaleString()} saved`,
       max: `${BOARDLY_PLANS.max.limits.savedQuestionsLimit.toLocaleString()} saved`,
+    },
+    {
+      feature: 'Ads',
+      free: 'Contains ads',
+      pro: 'Ad-free experience',
+      plus: 'Ad-free experience',
+      max: 'Ad-free experience',
     },
     {
       feature: 'Plan Seal',

@@ -447,9 +447,9 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
   {
     id: 'ad_free_pro_plus',
     chip: 'AD-FREE STUDY',
-    headline: 'Study completely ad-free on Boardly Pro & Plus',
-    shortHeadline: 'Pro & Plus members can hide all ads anytime in Settings',
-    description: 'Toggle ad-free mode in Settings and focus on pure practice with zero distractions.',
+    headline: 'Study completely ad-free on Pro, Plus & Max',
+    shortHeadline: 'Pro, Plus & Max include an automatic ad-free experience',
+    description: 'Upgrade to Pro, Plus, or Max and focus on pure practice with zero ads.',
     ctaLabel: 'See Plans',
     link: '/pricing',
     accent: 'purple-pink',
