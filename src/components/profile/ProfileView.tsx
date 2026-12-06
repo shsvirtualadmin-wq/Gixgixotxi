@@ -48,8 +48,8 @@ import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { getUserPlanTier } from '@/config/postLimits';
 import { type PlanTier } from '@/lib/planTier';
+import { resolveUserBadges } from '@/lib/userBadges';
 import { useWallet } from '@/hooks/useWallet';
 import {
   PROFILE_STATUS_OPTIONS,
@@ -270,15 +270,25 @@ interface EnrichedProfile extends PublicProfile {
   plus_badge_id?: number | null;
   plan?: string | null;
   planTier?: string | null;
+  planId?: string | null;
   isPro?: boolean;
   isPlus?: boolean;
+  isMax?: boolean;
   isPremium?: boolean;
   proUntil?: any;
   plusUntil?: any;
+  maxUntil?: any;
   planExpiresAt?: any;
   premiumExpiresAt?: any;
   proPlanId?: string | null;
   plusPlanId?: string | null;
+  maxPlanId?: string | null;
+  premiumSource?: string | null;
+  isExaminer?: boolean;
+  isCaptain?: boolean;
+  captainStatus?: string | null;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   kobans?: number;
 }
 
@@ -1051,12 +1061,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           pubData?.nameplate ||
           'none';
 
-        const resolvedRole =
-          (isOwnProfile ? ownProfileRef.current?.role : undefined) ||
-          uData?.role ||
-          pubData?.role ||
-          d1Live?.role ||
-          'student';
+        const pickNonStudentRole = (...candidates: Array<unknown>): string => {
+          const normalized = candidates
+            .map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : ''))
+            .filter(Boolean);
+          const privileged = normalized.find((r) => r !== 'student');
+          return privileged || normalized[0] || 'student';
+        };
+        const resolvedRole = pickNonStudentRole(
+          isOwnProfile ? ownProfileRef.current?.role : undefined,
+          uData?.role,
+          pubData?.role,
+          d1Live?.role
+        );
 
         const resolvedCustomRole =
           uData?.customRole ?? pubData?.customRole ?? d1Live?.customRole ?? undefined;
@@ -1123,17 +1140,50 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           plus_badge_design: resolvedPlusBadgeDesign,
           plus_badge_visible: rawPlusVisible,
           plus_badge_id: resolvedPlusBadgeId,
-          plan: uData?.plan ?? pubData?.plan ?? d1Live?.plan ?? null,
-          planTier: uData?.planTier ?? pubData?.planTier ?? d1Live?.planTier ?? null,
-          isPro: Boolean(uData?.isPro ?? pubData?.isPro),
-          isPlus: Boolean(uData?.isPlus ?? pubData?.isPlus),
-          isPremium: Boolean(uData?.isPremium ?? pubData?.isPremium),
-          proUntil: uData?.proUntil ?? pubData?.proUntil ?? null,
-          plusUntil: uData?.plusUntil ?? pubData?.plusUntil ?? null,
-          planExpiresAt: uData?.planExpiresAt ?? pubData?.planExpiresAt ?? null,
-          premiumExpiresAt: uData?.premiumExpiresAt ?? pubData?.premiumExpiresAt ?? null,
-          proPlanId: uData?.proPlanId ?? pubData?.proPlanId ?? null,
-          plusPlanId: uData?.plusPlanId ?? pubData?.plusPlanId ?? null,
+          plan: uData?.plan ?? d1Live?.plan ?? pubData?.plan ?? null,
+          planTier: uData?.planTier ?? d1Live?.planTier ?? pubData?.planTier ?? null,
+          planId: uData?.planId ?? d1Live?.planId ?? pubData?.planId ?? null,
+          isPro: Boolean(uData?.isPro ?? d1Live?.isPro ?? pubData?.isPro),
+          isPlus: Boolean(uData?.isPlus ?? d1Live?.isPlus ?? pubData?.isPlus),
+          isMax: Boolean(uData?.isMax ?? d1Live?.isMax ?? pubData?.isMax),
+          isPremium: Boolean(uData?.isPremium ?? d1Live?.isPremium ?? pubData?.isPremium),
+          proUntil: uData?.proUntil ?? d1Live?.proUntil ?? pubData?.proUntil ?? null,
+          plusUntil: uData?.plusUntil ?? d1Live?.plusUntil ?? pubData?.plusUntil ?? null,
+          maxUntil: uData?.maxUntil ?? d1Live?.maxUntil ?? pubData?.maxUntil ?? null,
+          planExpiresAt: uData?.planExpiresAt ?? d1Live?.planExpiresAt ?? pubData?.planExpiresAt ?? null,
+          premiumExpiresAt:
+            uData?.premiumExpiresAt ?? d1Live?.premiumExpiresAt ?? pubData?.premiumExpiresAt ?? null,
+          proPlanId: uData?.proPlanId ?? d1Live?.proPlanId ?? pubData?.proPlanId ?? null,
+          plusPlanId: uData?.plusPlanId ?? d1Live?.plusPlanId ?? pubData?.plusPlanId ?? null,
+          maxPlanId: uData?.maxPlanId ?? d1Live?.maxPlanId ?? pubData?.maxPlanId ?? null,
+          premiumSource: uData?.premiumSource ?? d1Live?.premiumSource ?? pubData?.premiumSource ?? null,
+          isExaminer: Boolean(
+            (isOwnProfile && ownProfileRef.current?.isExaminer) ||
+              uData?.isExaminer ||
+              pubData?.isExaminer ||
+              d1Live?.isExaminer
+          ),
+          isCaptain: Boolean(
+            (isOwnProfile && ownProfileRef.current?.isCaptain) ||
+              uData?.isCaptain ||
+              pubData?.isCaptain ||
+              d1Live?.isCaptain
+          ),
+          captainStatus:
+            (isOwnProfile ? ownProfileRef.current?.captainStatus : undefined) ??
+            uData?.captainStatus ??
+            pubData?.captainStatus ??
+            d1Live?.captainStatus ??
+            null,
+          isAdmin: Boolean(
+            (isOwnProfile && (ownProfileRef.current?.role === 'admin' || ownProfileRef.current?.role === 'superadmin')) ||
+              uData?.isAdmin ||
+              pubData?.isAdmin ||
+              d1Live?.isAdmin
+          ),
+          isSuperAdmin: Boolean(
+            uData?.isSuperAdmin || pubData?.isSuperAdmin || d1Live?.isSuperAdmin
+          ),
           kobans: Number(uData?.kobans ?? pubData?.kobans ?? 0),
           stats: {
             streakDays: Number(uData?.streakDays ?? uData?.streak ?? pubData?.stats?.streakDays ?? 0),
@@ -2101,46 +2151,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const levelInfo = computeLevelFromStats(profile.stats || {});
 
-  // Single source of truth for plan tier (shared with postLimits / useEffectivePlan):
-  // - Own profile reads live from useEffectivePlan() (instant updates on plan change, zero stale cache).
-  // - Other profiles resolve via getUserPlanTier() from the same config/helper.
-  const targetPlan: PlanTier = (() => {
-    if (isOwnProfile) {
-      return isGuest ? 'free' : liveEffectivePlan.plan;
-    }
-    const resolved = getUserPlanTier({
-      uid: profile.uid,
-      role: profile.role,
-      plan: profile.plan,
-      planTier: profile.planTier,
-      isPro: profile.isPro,
-      isPlus: profile.isPlus,
-      isPremium: profile.isPremium,
-      proUntil: profile.proUntil,
-      plusUntil: profile.plusUntil,
-      planExpiresAt: profile.planExpiresAt,
-      premiumExpiresAt: profile.premiumExpiresAt,
-      proPlanId: profile.proPlanId,
-      plusPlanId: profile.plusPlanId,
-    });
-    if (resolved !== 'free') return resolved;
-    if (typeof profile.plusBadge === 'number') {
-      return 'plus';
-    }
-    if (profile.proBadge) return 'pro';
-    return 'free';
-  })();
+  // Single source of truth for user badges (shared across every screen):
+  // - Own profile reads live subscriptionPlan / role flags from AuthContext + useEffectivePlan().
+  // - Other profiles resolve strictly from current live profile data via resolveUserBadges().
+  const resolvedHeaderBadges = isOwnProfile
+    ? resolveUserBadges({
+        planTier: isGuest ? 'free' : liveEffectivePlan.subscriptionPlan,
+        isAdmin: !isGuest && Boolean(isAdmin || isSuperAdmin),
+        isExaminer: !isGuest && Boolean(isExaminer),
+        isGuest,
+      })
+    : resolveUserBadges({ user: profile });
 
-  const isTargetPlus = targetPlan === 'plus' || targetPlan === 'max';
+  const targetPlan: PlanTier = resolvedHeaderBadges.planTier ?? 'free';
   const isTargetPro = targetPlan === 'pro' || targetPlan === 'plus' || targetPlan === 'max';
-  const isTargetAdmin =
-    (isOwnProfile && (isAdmin || isSuperAdmin)) ||
-    profile.role === 'admin' ||
-    profile.role === 'superadmin';
-  const isTargetExaminer =
-    (isOwnProfile && Boolean(isExaminer)) ||
-    profile.role === 'examiner' ||
-    profile.role === 'captain';
+  const isTargetAdmin = resolvedHeaderBadges.isAdmin;
+  const isTargetExaminer = resolvedHeaderBadges.isExaminer;
 
   const canonicalShortId = String(
     profile.shortId || profile.studentId || deriveDeterministicShortId(profile.uid)
@@ -2224,6 +2250,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   planTier={targetPlan}
                   isAdmin={isTargetAdmin}
                   isExaminer={isTargetExaminer}
+                  preferExplicitProps
                   size={18}
                   showLabels
                 />
@@ -2595,14 +2622,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                                 {uDisplay}
                               </span>
                               <UserBadges
-                                user={{
-                                  role: u.role,
-                                  planTier: u.planTier || undefined,
-                                  isAdmin: u.role === 'admin' || u.role === 'superadmin',
-                                  isExaminer: u.role === 'examiner' || u.role === 'captain',
-                                }}
-                                plusBadgeId={typeof u.plusBadge === 'number' ? u.plusBadge : null}
-                                proBadgeDesign={u.proBadge || null}
+                                uid={u.uid}
+                                user={u as any}
                                 size={14}
                               />
                             </div>

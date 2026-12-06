@@ -43,6 +43,7 @@ export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge
   if (plan !== undefined) {
     return (
       <UserBadges
+        preferExplicitProps
         planTier={plan}
         isExaminer={false}
         size={SIZE_TO_PX[size]}
@@ -57,7 +58,8 @@ export const PlanBadge: React.FC<PlanBadgeProps> = React.memo(function PlanBadge
 
   return (
     <UserBadges
-      planTier={effectivePlan.plan}
+      preferExplicitProps
+      planTier={effectivePlan.subscriptionPlan}
       isAdmin={Boolean(isAdmin || isSuperAdmin)}
       isExaminer={showExaminerBadge ? isExaminer : false}
       size={SIZE_TO_PX[size]}

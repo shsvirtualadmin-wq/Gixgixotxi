@@ -363,15 +363,6 @@ export const PublicPostDetailPage: React.FC = () => {
     post.authorAvatar ||
     undefined;
   const authorFrame = livePostAuthor?.frame || (post as any).authorFrame || undefined;
-  const authorRole = livePostAuthor?.role || (post as any).authorRole || 'Student';
-  const authorProBadge =
-    livePostAuthor?.proBadge !== undefined
-      ? livePostAuthor.proBadge
-      : post.authorProBadge || post.proBadge;
-  const authorPlusBadge =
-    livePostAuthor?.plusBadge !== undefined
-      ? livePostAuthor.plusBadge
-      : post.authorPlusBadge ?? post.plusBadge ?? null;
   const authorProfileIdentifier =
     livePostAuthor?.username || post.authorUsername || post.authorUid;
 
@@ -657,14 +648,8 @@ export const PublicPostDetailPage: React.FC = () => {
                   )}
                   {!post.isAnonymous && (
                     <UserBadges
-                      user={{
-                        role: authorRole,
-                        isAdmin: authorRole === 'admin' || authorRole === 'superadmin',
-                        isExaminer: authorRole === 'examiner' || authorRole === 'captain',
-                        planTier: (post as any).authorPlanTier,
-                      }}
-                      plusBadgeId={typeof authorPlusBadge === 'number' ? authorPlusBadge : null}
-                      proBadgeDesign={authorProBadge || null}
+                      uid={post.authorUid}
+                      user={livePostAuthor}
                       size={16}
                     />
                   )}
@@ -943,14 +928,6 @@ export const PublicPostDetailPage: React.FC = () => {
                   c.authorAvatar ||
                   undefined;
                 const cFrame = liveCAuthor?.frame || (c as any).authorFrame || undefined;
-                const cProBadge =
-                  liveCAuthor?.proBadge !== undefined
-                    ? liveCAuthor.proBadge
-                    : c.authorProBadge || c.proBadge;
-                const cPlusBadge =
-                  liveCAuthor?.plusBadge !== undefined
-                    ? liveCAuthor.plusBadge
-                    : c.authorPlusBadge ?? c.plusBadge ?? null;
                 const cProfileId = liveCAuthor?.username || c.authorUsername || c.authorUid;
                 const isHighlighted = highlightedCommentId === c.id;
                 const isCommentCopied = copiedCommentId === c.id;
@@ -988,18 +965,8 @@ export const PublicPostDetailPage: React.FC = () => {
                         )}
                         {!c.isAnonymous && (
                           <UserBadges
-                            user={{
-                              role: (c as any).authorRole,
-                              isAdmin:
-                                (c as any).authorRole === 'admin' ||
-                                (c as any).authorRole === 'superadmin',
-                              isExaminer:
-                                (c as any).authorRole === 'examiner' ||
-                                (c as any).authorRole === 'captain',
-                              planTier: (c as any).authorPlanTier,
-                            }}
-                            plusBadgeId={typeof cPlusBadge === 'number' ? cPlusBadge : null}
-                            proBadgeDesign={cProBadge || null}
+                            uid={c.authorUid}
+                            user={liveCAuthor}
                             size={14}
                           />
                         )}

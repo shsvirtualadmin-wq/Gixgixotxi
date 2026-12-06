@@ -1258,9 +1258,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         <b className="inline-flex items-center justify-center gap-1.5 flex-wrap">
           <span>{displayName}</span>
           <UserBadges
+            uid={partnerUid}
             user={resolvedPartner as any}
-            plusBadgeId={resolvedPartner?.plusBadge ?? null}
-            proBadgeDesign={resolvedPartner?.proBadge ?? null}
             size={14}
           />
         </b>
@@ -1437,9 +1436,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         partnerPhotoUrl={partnerPhotoUrl}
         partnerBadge={
           <UserBadges
+            uid={partnerUid}
             user={resolvedPartner as any}
-            plusBadgeId={resolvedPartner?.plusBadge ?? null}
-            proBadgeDesign={resolvedPartner?.proBadge ?? null}
             size={15}
           />
         }
@@ -1512,9 +1510,8 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       title={`${displayName}${muted ? ' 🔇' : ''}`}
       titleBadge={
         <UserBadges
+          uid={partnerUid}
           user={resolvedPartner as any}
-          plusBadgeId={resolvedPartner?.plusBadge ?? null}
-          proBadgeDesign={resolvedPartner?.proBadge ?? null}
           size={14}
         />
       }

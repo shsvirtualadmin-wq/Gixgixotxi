@@ -954,9 +954,8 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
                         <b className="inline-flex items-center gap-1.5 flex-wrap">
                           <CommonsMathText text={person.name} highlightTerms={highlightTokens} />
                           <UserBadges
+                            uid={person.uid}
                             user={person as any}
-                            plusBadgeId={person.plusBadge}
-                            proBadgeDesign={person.proBadge}
                             size={14}
                           />
                         </b>

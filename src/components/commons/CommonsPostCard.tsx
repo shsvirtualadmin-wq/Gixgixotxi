@@ -480,26 +480,8 @@ export const CommonsPostCard = memo(function CommonsPostCard({
                     })}
                   </span>
                   <UserBadges
-                    user={{
-                      role: liveAuthor?.role || (post as any).authorRole,
-                      isAdmin: isSuperAdminAuthor,
-                      isExaminer:
-                        liveAuthor?.role === 'examiner' ||
-                        liveAuthor?.role === 'captain' ||
-                        (post as any).authorRole === 'examiner' ||
-                        (post as any).authorRole === 'captain',
-                      planTier: liveAuthor?.planTier || (post as any).authorPlanTier,
-                    }}
-                    plusBadgeId={
-                      liveAuthor?.plusBadge !== undefined
-                        ? liveAuthor.plusBadge
-                        : post.authorPlusBadge ?? post.plusBadge ?? null
-                    }
-                    proBadgeDesign={
-                      liveAuthor?.proBadge !== undefined
-                        ? liveAuthor.proBadge
-                        : post.authorProBadge ?? post.proBadge ?? null
-                    }
+                    uid={post.authorUid}
+                    user={liveAuthor}
                     size={15}
                   />
                 </div>

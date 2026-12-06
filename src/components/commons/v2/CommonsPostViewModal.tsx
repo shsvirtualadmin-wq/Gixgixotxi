@@ -32,7 +32,6 @@ import { CommonsIcon } from './CommonsIcons';
 import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
 import { CommonsMarkdown } from './CommonsMarkdown';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import {
@@ -227,8 +226,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const [sharesCount, setSharesCount] = useState(0);
   const [resolvedImages, setResolvedImages] = useState<Array<{ url: string; name: string }>>([]);
 
-  const { isAdmin, isSuperAdmin, isExaminer } = useAuth();
-  const { plan: viewerPlan } = useEffectivePlan();
+  const { isAdmin, isSuperAdmin } = useAuth();
   const showAdminDetails = Boolean(isAdmin || isSuperAdmin);
 
   // Lock background feed scrolling while full-screen post view is open
@@ -805,15 +803,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
           <div className="cm-nm inline-flex items-center gap-1.5 flex-wrap">
             <b>{cAuthor}</b>
             {!c.isAnonymous && (
-              <UserBadges
-                planTier={currentUser?.uid && c.authorUid === currentUser.uid ? viewerPlan : null}
-                plusBadgeId={c.authorPlusBadge ?? c.plusBadge ?? null}
-                proBadgeDesign={c.authorProBadge ?? c.proBadge ?? null}
-                role={c.authorRole ?? null}
-                isAdmin={currentUser?.uid && c.authorUid === currentUser.uid ? showAdminDetails : undefined}
-                isExaminer={currentUser?.uid && c.authorUid === currentUser.uid ? isExaminer : undefined}
-                size={18}
-              />
+              <UserBadges uid={c.authorUid} size={18} />
             )}
             {roleLabel && <span className="cm-rl">{roleLabel}</span>}
             <small>{formatRelativeTimePkt(c, nowMs)}</small>
@@ -989,15 +979,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 <b className="inline-flex items-center gap-1.5 flex-wrap">
                   <span>{authorName}</span>
                   {!post.isAnonymous && !isBot && (
-                    <UserBadges
-                      planTier={currentUser?.uid && post.authorUid === currentUser.uid ? viewerPlan : null}
-                      plusBadgeId={post.authorPlusBadge ?? post.plusBadge ?? null}
-                      proBadgeDesign={post.authorProBadge ?? post.proBadge ?? null}
-                      role={post.authorRole ?? null}
-                      isAdmin={currentUser?.uid && post.authorUid === currentUser.uid ? showAdminDetails : undefined}
-                      isExaminer={currentUser?.uid && post.authorUid === currentUser.uid ? isExaminer : undefined}
-                      size={18}
-                    />
+                    <UserBadges uid={post.authorUid} size={18} />
                   )}
                   {isBot && <span className="cm-bot">Bot</span>}
                 </b>

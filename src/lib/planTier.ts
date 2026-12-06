@@ -329,6 +329,7 @@ export interface PlanLikeUser {
   maxUntil?: unknown;
   planExpiresAt?: unknown;
   premiumExpiresAt?: unknown;
+  premiumSource?: string | null;
   effectivePlan?: string | null;
 }
 
@@ -649,6 +650,122 @@ export function getPlan(user: PlanLikeUser | null | undefined, nowMs: number = D
   }
 
   return examinerFloorTier;
+}
+
+/**
+ * Returns the user's actual active subscription plan tier ('free' | 'pro' | 'plus' | 'max')
+ * for badge display and plan-level UI, WITHOUT the synthetic Examiner-to-Pro entitlement floor.
+ *
+ * - Admins / SuperAdmins resolve to 'max' consistently everywhere.
+ * - Guests always resolve to 'free'.
+ * - Examiners without a real active paid subscription resolve to 'free' (even if legacy
+ *   `approveCaptainApplication` set `premiumSource: 'captain_grant'` with no paid expiry).
+ * - Examiners WITH a real active paid plan (Pro / Plus / Max) resolve to their real paid tier.
+ */
+export function getSubscriptionPlan(
+  user: PlanLikeUser | null | undefined,
+  nowMs: number = Date.now()
+): PlanTier {
+  if (!user) return 'free';
+  const isGuest = Boolean(user.isGuest || (user.uid && String(user.uid).startsWith('guest_')));
+  if (isGuest) return 'free';
+
+  if (isSuperAdminUser(user)) {
+    return 'max';
+  }
+
+  const rawPlan = String(user.plan || '').trim().toLowerCase();
+  const rawPlanTier = String(user.planTier || user.tier || '').trim().toLowerCase();
+  const rawPlanId = String(user.maxPlanId || user.plusPlanId || user.proPlanId || user.planId || '')
+    .trim()
+    .toLowerCase();
+  const rawSource = String(user.premiumSource || '').trim().toLowerCase();
+
+  const maxUntilMs = parsePlanExpiryMs(user.maxUntil);
+  const plusUntilMs = parsePlanExpiryMs(user.plusUntil);
+  const proUntilMs = parsePlanExpiryMs(user.proUntil);
+  const planExpMs = parsePlanExpiryMs(user.planExpiresAt);
+  const premExpMs = parsePlanExpiryMs(user.premiumExpiresAt);
+
+  const generalExpCandidates = [planExpMs, premExpMs].filter((v): v is number => v !== null);
+  const generalExpMs = generalExpCandidates.length > 0 ? Math.max(...generalExpCandidates) : null;
+
+  // Active Max check
+  const isMarkedMax =
+    rawPlan === 'max' ||
+    rawPlan === 'max_monthly' ||
+    rawPlan === 'max_annual' ||
+    rawPlanTier === 'max' ||
+    user.isMax === true ||
+    rawPlanId.startsWith('max');
+
+  if (isMarkedMax || (maxUntilMs !== null && maxUntilMs > nowMs)) {
+    const maxEffectiveExp =
+      maxUntilMs !== null && generalExpMs !== null
+        ? Math.max(maxUntilMs, generalExpMs)
+        : maxUntilMs !== null
+          ? maxUntilMs
+          : generalExpMs;
+
+    if (maxEffectiveExp !== null) {
+      return maxEffectiveExp > nowMs ? 'max' : 'free';
+    }
+    return 'max';
+  }
+
+  // Active Plus check
+  const isMarkedPlus =
+    rawPlan === 'plus' ||
+    rawPlan === 'plus_monthly' ||
+    rawPlan === 'plus_annual' ||
+    rawPlanTier === 'plus' ||
+    user.isPlus === true ||
+    rawPlanId.startsWith('plus');
+
+  if (isMarkedPlus || (plusUntilMs !== null && plusUntilMs > nowMs)) {
+    const plusEffectiveExp =
+      plusUntilMs !== null && generalExpMs !== null
+        ? Math.max(plusUntilMs, generalExpMs)
+        : plusUntilMs !== null
+          ? plusUntilMs
+          : generalExpMs;
+
+    if (plusEffectiveExp !== null) {
+      return plusEffectiveExp > nowMs ? 'plus' : 'free';
+    }
+    return 'plus';
+  }
+
+  // Active Pro check
+  const isMarkedPro =
+    rawPlan === 'pro' ||
+    rawPlan === 'pro_monthly' ||
+    rawPlan === 'pro_annual' ||
+    rawPlan === 'premium' ||
+    rawPlanTier === 'pro' ||
+    user.isPro === true ||
+    user.isPremium === true ||
+    rawPlanId.startsWith('pro');
+
+  const proExpCandidates = [proUntilMs, planExpMs, premExpMs].filter((v): v is number => v !== null);
+  const proEffectiveExp = proExpCandidates.length > 0 ? Math.max(...proExpCandidates) : null;
+
+  if (proEffectiveExp !== null && proEffectiveExp > nowMs) {
+    return 'pro';
+  }
+
+  if (isMarkedPro) {
+    // Legacy captain_grant wrote plan:'pro' without any paid expiry — treat as role entitlement only, not a paid badge.
+    if (rawSource === 'captain_grant' && proEffectiveExp === null) {
+      return 'free';
+    }
+    if (proEffectiveExp !== null) {
+      return proEffectiveExp > nowMs ? 'pro' : 'free';
+    }
+    return 'pro';
+  }
+
+  return 'free';
 }
 
 export function hasAtLeast(

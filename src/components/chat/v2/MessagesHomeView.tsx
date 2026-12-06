@@ -581,9 +581,8 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                             {item.muted ? ' 🔇' : ''}
                           </span>
                           <UserBadges
+                            uid={item.partnerUid}
                             user={item as any}
-                            plusBadgeId={item.plusBadge}
-                            proBadgeDesign={item.proBadge}
                             size={14}
                           />
                         </b>
@@ -661,9 +660,8 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                               <b className="inline-flex items-center gap-1.5 min-w-0">
                                 <span className="truncate">{name}</span>
                                 <UserBadges
+                                  uid={req.fromUid}
                                   user={liveProf as any}
-                                  plusBadgeId={liveProf?.plusBadge ?? null}
-                                  proBadgeDesign={liveProf?.proBadge ?? null}
                                   size={14}
                                 />
                               </b>
@@ -742,9 +740,8 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
                               <b className="inline-flex items-center gap-1.5 min-w-0">
                                 <span className="truncate">{name}</span>
                                 <UserBadges
+                                  uid={req.toUid}
                                   user={liveProf as any}
-                                  plusBadgeId={liveProf?.plusBadge ?? null}
-                                  proBadgeDesign={liveProf?.proBadge ?? null}
                                   size={14}
                                 />
                               </b>

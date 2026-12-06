@@ -208,10 +208,6 @@ export function CommonsCommentsDrawer({
           ) : (
             comments.map((comment) => {
               const isLiked = likedCommentIds.has(comment.id);
-              const authorIsSuperAdmin =
-                (comment as any).authorRole === 'superadmin' ||
-                (comment as any).authorRole === 'admin' ||
-                comment.authorUid === 'A5YMRimdHRcmeDWutxtUGt2e4hf2';
 
               return (
                 <div key={comment.id} className="flex gap-2.5 items-start text-xs group">
@@ -270,17 +266,7 @@ export function CommonsCommentsDrawer({
                                 username: (comment as any).authorUsername,
                               })}
                             </button>
-                            <UserBadges
-                              user={{
-                                role: (comment as any).authorRole,
-                                isAdmin: authorIsSuperAdmin,
-                                isExaminer: (comment as any).authorRole === 'examiner' || (comment as any).authorRole === 'captain',
-                                planTier: (comment as any).authorPlanTier,
-                              }}
-                              plusBadgeId={comment.authorPlusBadge ?? comment.plusBadge ?? null}
-                              proBadgeDesign={comment.authorProBadge || comment.proBadge || null}
-                              size={14}
-                            />
+                            <UserBadges uid={comment.authorUid} size={14} />
                           </>
                         )}
                       </div>

@@ -59,6 +59,7 @@ import { formatPaymentMethodLabel } from '@/constants/branding';
 import { calculatePlanExpiryPkt, getProPlanById, buildPlansCatalog } from '@/config/plans';
 import {
   getPlan,
+  getSubscriptionPlan,
   planRank,
   normalizePlanTier,
   getPlanTierFromPlanId,
@@ -566,7 +567,7 @@ function computeUserDirectoryBreakdown(
     }
 
     if (!isGuest) {
-      const resolvedTier = getPlan(u, nowMs);
+      const resolvedTier = getSubscriptionPlan(u, nowMs);
       if (resolvedTier === 'max') {
         maxCount += 1;
         const expMs = parsePlanExpiryMs((u as any).maxUntil ?? u.planExpiresAt ?? u.premiumExpiresAt);
@@ -2370,7 +2371,7 @@ export async function fetchUsersPaginated(options?: {
           const pbEntry = proBadgesByUid[row.uid];
           const plbEntry = plusBadgesByUid[row.uid];
           const actEntry = userActivityByUid[row.uid];
-          const d1Plan = getPlan(row);
+          const d1Plan = getSubscriptionPlan(row);
           const d1ExpMs = Number(row.planExpiresAt || row.plan_expires_at || 0);
           const d1ExpTimestamp = d1ExpMs > 0 ? Timestamp.fromMillis(d1ExpMs) : null;
           const plusDesign =
@@ -2403,9 +2404,10 @@ export async function fetchUsersPaginated(options?: {
             role: row.role || 'student',
             plan: d1Plan,
             planTier: d1Plan,
-            isPremium: d1Plan === 'pro' || d1Plan === 'plus',
+            isPremium: d1Plan !== 'free',
             isPro: d1Plan === 'pro',
             isPlus: d1Plan === 'plus',
+            isMax: d1Plan === 'max',
             ...(d1ExpTimestamp ? { planExpiresAt: d1ExpTimestamp } : {}),
             suspended: Boolean(row.suspended || row.isSuspended),
             isGuest: Boolean(row.isGuest || row.accountType === 'guest'),
@@ -2508,8 +2510,8 @@ export async function fetchUsersPaginated(options?: {
       for (const d1u of d1Users) {
         if (byUid.has(d1u.uid)) {
           const existing = byUid.get(d1u.uid)!;
-          const existingTier = getPlan(existing);
-          const d1Tier = getPlan(d1u);
+          const existingTier = getSubscriptionPlan(existing);
+          const d1Tier = getSubscriptionPlan(d1u);
           const mergedPlan = planRank(d1Tier) > planRank(existingTier) ? d1Tier : existingTier;
           const mergedRole =
             d1u.role && d1u.role !== 'student'
@@ -2572,7 +2574,7 @@ export async function fetchUsersPaginated(options?: {
         user2faMap[u.uid] = resolved2fa;
         const pbEntry = proBadgesByUid[u.uid];
         const plbEntry = plusBadgesByUid[u.uid];
-        const tier = u.isGuest || u.accountType === 'guest' ? 'free' : getPlan(u);
+        const tier = u.isGuest || u.accountType === 'guest' ? 'free' : getSubscriptionPlan(u);
 
         // PRO badge fields (strictly from proBadgesByUid / pro fields)
         const pbDesign = pbEntry?.design || (u as any).proBadgeDesign || 'ember';
@@ -2697,7 +2699,7 @@ export async function fetchUsersPaginated(options?: {
         allMatchingUsers = allMatchingUsers.filter((u) => u.role === options.role);
       }
       if (options?.plan && options.plan !== 'all') {
-        allMatchingUsers = allMatchingUsers.filter((u) => getPlan(u) === options.plan);
+        allMatchingUsers = allMatchingUsers.filter((u) => getSubscriptionPlan(u) === options.plan);
       }
 
       // Enrich every returned user with real solved MCQs & PKT streak across Firestore + D1
@@ -3060,7 +3062,7 @@ export async function searchStudentsForKobans(
           'avatar'
         ) || null,
       shortId: String(data.shortId || pub.shortId || uid.slice(0, 5).toUpperCase()),
-      plan: getPlan(data),
+      plan: getSubscriptionPlan(data),
       role: String(data.role || 'student'),
       status,
       kobans,
@@ -3096,7 +3098,7 @@ export async function searchStudentsForKobans(
             'avatar'
           ) || null,
         shortId: String(pub.shortId || uid.slice(0, 5).toUpperCase()),
-        plan: getPlan(pub),
+        plan: getSubscriptionPlan(pub),
         role: String(pub.role || 'student'),
         status: 'orphan',
         kobans: hasWallet ? walletMap.get(uid)! : 0,
@@ -3190,7 +3192,7 @@ export async function searchStudentsForKobans(
       email,
       avatar: sUser.avatar || null,
       shortId: uid.slice(0, 5).toUpperCase(),
-      plan: getPlan(sUser),
+      plan: getSubscriptionPlan(sUser),
       role: sUser.role || 'student',
       status: userIdsInUsersCollection.has(uid) ? sUser.status : 'orphan',
       kobans: walletMap.get(uid) ?? sUser.kobans ?? 0,
@@ -4869,16 +4871,16 @@ export async function approveCaptainApplication(
     reviewedBy: adminEmail,
   });
 
-  // 2. Update user profile (superAdmin can set role directly; regular admin updates plan & syncs role via API)
+  // 2. Update user profile & mirror Examiner role to publicProfiles (without forging a paid Pro plan)
   if (targetUid) {
     try {
       await setDoc(
         doc(db, 'users', targetUid),
         {
-          role: 'captain',
-          plan: 'pro',
-          isPremium: true,
-          premiumSource: 'captain_grant',
+          role: 'examiner',
+          isExaminer: true,
+          isCaptain: true,
+          captainStatus: 'approved',
           captainCode,
         },
         { merge: true }
@@ -4889,9 +4891,9 @@ export async function approveCaptainApplication(
         await setDoc(
           doc(db, 'users', targetUid),
           {
-            plan: 'pro',
-            isPremium: true,
-            premiumSource: 'captain_grant',
+            isExaminer: true,
+            isCaptain: true,
+            captainStatus: 'approved',
             captainCode,
           },
           { merge: true }
@@ -4899,6 +4901,22 @@ export async function approveCaptainApplication(
       } catch (fallbackErr) {
         console.warn('[AdminService] User profile update fallback warning:', fallbackErr);
       }
+    }
+
+    try {
+      await setDoc(
+        doc(db, 'publicProfiles', targetUid),
+        {
+          uid: targetUid,
+          role: 'examiner',
+          isExaminer: true,
+          isCaptain: true,
+          captainStatus: 'approved',
+        },
+        { merge: true }
+      );
+    } catch {
+      // Non-fatal
     }
 
     // Best-effort custom claim + server role table sync

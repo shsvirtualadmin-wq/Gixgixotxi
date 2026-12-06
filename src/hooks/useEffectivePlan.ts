@@ -13,6 +13,7 @@ import {
 } from '@/config/plans';
 import {
   getPlan,
+  getSubscriptionPlan,
   isExaminerUser,
   normalizePlanTier,
   planRank,
@@ -35,6 +36,8 @@ export interface EffectivePlanResult {
   source: 'superadmin' | 'personal' | 'none';
   plan: PlanTier;
   planTier: PlanTier;
+  /** Actual paid subscription tier for badge display (excludes synthetic Examiner-to-Pro entitlement floor). */
+  subscriptionPlan: PlanTier;
   /** Canonical human-readable plan label ('Boardly Max' | 'Boardly Plus' | 'Boardly Pro' | 'Free') */
   planLabel: string;
   crewPlanTier: PlanTier;
@@ -114,6 +117,7 @@ export interface PlanResolverInput {
   maxUntil?: unknown;
   planExpiresAt?: unknown;
   premiumExpiresAt?: unknown;
+  premiumSource?: string | null;
   pendingRequests?: Array<Record<string, any>> | null;
   plansConfig?: Partial<PlansConfigDoc> | null;
   nowMs?: number;
@@ -140,6 +144,7 @@ export function formatEffectivePlanLabel(tier: PlanTier, isSuperAdmin: boolean):
 
 function makeResult(
   tier: PlanTier,
+  subscriptionTier: PlanTier,
   source: EffectivePlanResult['source'],
   isSuperAdmin: boolean,
   planStatus: UnifiedPlanStatusResult
@@ -157,6 +162,7 @@ function makeResult(
     source,
     plan: tier,
     planTier: tier,
+    subscriptionPlan: subscriptionTier,
     planLabel: formatEffectivePlanLabel(tier, isSuperAdmin),
     crewPlanTier: 'free',
     crewName: undefined,
@@ -249,15 +255,44 @@ export function resolveEffectivePlan(input: PlanResolverInput): EffectivePlanRes
     nowMs,
   });
 
+  const actualSubPlan: PlanTier = isSuper
+    ? 'max'
+    : getSubscriptionPlan(
+        {
+          uid: input.uid,
+          email: input.email,
+          role: 'student',
+          isGuest: input.isGuest,
+          isSuperAdmin: false,
+          isSuperAdminClaim: false,
+          plan: input.plan,
+          planTier: input.planTier,
+          isPro: input.isPro,
+          isPlus: input.isPlus,
+          isMax: input.isMax,
+          isPremium: input.isPremium,
+          proPlanId: input.proPlanId,
+          plusPlanId: input.plusPlanId,
+          maxPlanId: input.maxPlanId,
+          proUntil: input.proUntil,
+          plusUntil: input.plusUntil,
+          maxUntil: input.maxUntil,
+          planExpiresAt: input.planExpiresAt,
+          premiumExpiresAt: input.premiumExpiresAt,
+          premiumSource: input.premiumSource,
+        },
+        nowMs
+      );
+
   if (isSuper) {
-    return makeResult('max', 'superadmin', true, unifiedStatus);
+    return makeResult('max', 'max', 'superadmin', true, unifiedStatus);
   }
 
   if (planRank(personalPlan) >= 1) {
-    return makeResult(personalPlan, 'personal', false, unifiedStatus);
+    return makeResult(personalPlan, actualSubPlan, 'personal', false, unifiedStatus);
   }
 
-  return makeResult('free', 'none', false, unifiedStatus);
+  return makeResult('free', 'free', 'none', false, unifiedStatus);
 }
 
 interface SharedPaymentRequestsEntry {
@@ -466,6 +501,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     maxUntil: rawProfile?.maxUntil,
     planExpiresAt: profile?.planExpiresAt,
     premiumExpiresAt: profile?.premiumExpiresAt,
+    premiumSource: rawProfile?.premiumSource ?? null,
     pendingRequests: paymentEntry?.requests || [],
     plansConfig,
     nowMs,
@@ -534,6 +570,7 @@ export function useEffectivePlan(): EffectivePlanResult {
       source: 'none',
       plan: 'free',
       planTier: 'free',
+      subscriptionPlan: 'free',
       planLabel: 'Free',
       crewPlanTier: 'free',
       loading: true,

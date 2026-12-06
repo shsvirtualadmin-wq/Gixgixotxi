@@ -571,8 +571,7 @@ export const UnifiedChatRoom: React.FC<UnifiedChatRoomProps> = ({
                         <div className="msg-sender-name inline-flex items-center gap-1.5">
                           <span>{entry.senderName}</span>
                           <UserBadges
-                            plusBadgeId={entry.senderPlusBadge}
-                            proBadgeDesign={entry.senderProBadge}
+                            uid={entry.senderId}
                             size={13}
                           />
                         </div>

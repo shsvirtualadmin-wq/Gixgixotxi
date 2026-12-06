@@ -823,6 +823,20 @@ export async function handleNakamaApplicationReview(
 
       await fsStore
         .setDoc(
+          `publicProfiles/${targetUid}`,
+          {
+            uid: targetUid,
+            role: 'examiner',
+            isExaminer: true,
+            isCaptain: true,
+            captainStatus: 'approved',
+          },
+          true
+        )
+        .catch(() => {});
+
+      await fsStore
+        .setDoc(
           `notifications/nakama_captain_approved_${targetUid}`,
           {
             userId: targetUid,

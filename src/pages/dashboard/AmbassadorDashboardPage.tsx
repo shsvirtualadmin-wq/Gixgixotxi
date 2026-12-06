@@ -34,7 +34,7 @@ import {
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { useAuth } from '@/contexts/AuthContext';
-import { getPlan, isExaminerUser } from '@/lib/planTier';
+import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import {
   parseAmbassadorQuestionsCsv,
   createAmbassadorTest,
@@ -111,7 +111,8 @@ function getNcdPressHandlers(disabled?: boolean) {
 }
 
 export function AmbassadorDashboardPage() {
-  const { user, profile, isAdmin, isCaptain } = useAuth();
+  const { user, profile, isAdmin, isSuperAdmin, isCaptain } = useAuth();
+  const { subscriptionPlan: ownSubscriptionPlan } = useEffectivePlan();
   const nowMs = useServerSyncedClock(1000);
 
   // Active tab: My Quizzes | Live Results | Grants
@@ -195,8 +196,6 @@ export function AmbassadorDashboardPage() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [openOverflowTestId]);
-
-  const ownPlanTier = getPlan(profile);
 
   const captainName =
     profile?.displayName || user?.displayName || user?.email?.split('@')[0] || 'Examiner';
@@ -567,8 +566,10 @@ export function AmbassadorDashboardPage() {
                 {captainName}
               </h1>
               <UserBadges
-                planTier={ownPlanTier}
+                planTier={ownSubscriptionPlan}
+                isAdmin={Boolean(isAdmin || isSuperAdmin)}
                 isExaminer={isCaptain}
+                preferExplicitProps
                 size="md"
               />
             </div>
@@ -1314,16 +1315,8 @@ export function AmbassadorDashboardPage() {
                                   {displayName}
                                 </p>
                                 <UserBadges
-                                  planTier={
-                                    isCurrentUser
-                                      ? ownPlanTier
-                                      : getPlan(liveProfile as any)
-                                  }
-                                  isExaminer={
-                                    isCurrentUser
-                                      ? isCaptain
-                                      : isExaminerUser(liveProfile as any)
-                                  }
+                                  uid={uid}
+                                  user={liveProfile as any}
                                   size="sm"
                                 />
                                 {isCurrentUser && (

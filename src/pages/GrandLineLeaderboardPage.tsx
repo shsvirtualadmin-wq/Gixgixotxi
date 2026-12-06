@@ -20,7 +20,6 @@ import {
 } from '@/services/publicProfileService';
 import { isAdminAccount } from '@/constants/superAdmin';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { buildEntitySlug } from '@/utils/privacy';
 import { getDisplayName } from '@/utils/displayName';
 import { readSwrCache, writeSwrCache } from '@/lib/swrCache';
@@ -48,8 +47,7 @@ function getRankBadgeClass(rank: number): string {
 }
 
 export const GrandLineLeaderboardPage: React.FC = () => {
-  const { user, isExaminer: ownIsExaminer } = useAuth();
-  const { planTier: ownPlanTier } = useEffectivePlan();
+  const { user } = useAuth();
   const initialCache = readSwrCache<CachedLeaderboardSnapshot>(LEADERBOARD_SWR_KEY)?.data || null;
 
   const [scorers, setScorers] = useState<GlobalTopScorerEntry[]>(
@@ -290,13 +288,6 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                   liveProfile?.role === 'superadmin' ||
                   liveProfile?.role === 'admin' ||
                   isAdminAccount(uid);
-                const plusBadgeId =
-                  typeof liveProfile?.plusBadge === 'number'
-                    ? liveProfile.plusBadge
-                    : typeof (entry as any).plusBadge === 'number'
-                    ? (entry as any).plusBadge
-                    : null;
-                const proBadgeDesign = liveProfile?.proBadge || (entry as any).proBadge || null;
                 const displayPercentage = computeScorePercentage(
                   entry.score,
                   entry.totalQuestions,
@@ -331,16 +322,8 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                             {displayName}
                           </span>
                           <UserBadges
-                            planTier={isCurrentUser ? ownPlanTier : (liveProfile as any)?.planTier}
+                            uid={uid}
                             user={liveProfile}
-                            isAdmin={isSuperAdminActor}
-                            isExaminer={
-                              isCurrentUser
-                                ? ownIsExaminer
-                                : liveProfile?.role === 'examiner' || liveProfile?.role === 'captain'
-                            }
-                            plusBadgeId={plusBadgeId}
-                            proBadgeDesign={proBadgeDesign}
                             size={15}
                           />
                           {isCurrentUser && (

@@ -12,7 +12,6 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { auth } from '@/lib/firebase';
@@ -337,12 +336,9 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   authorFrame,
   authorProBadge,
   authorPlusBadge,
-  authorPlan,
-  isPro = false,
   onCountChange,
 }) => {
-  const { user, profile: viewerProfile, isGuest, isAdmin: viewerIsAdmin, isSuperAdmin: viewerIsSuperAdmin, isExaminer: viewerIsExaminer } = useAuth();
-  const { plan: viewerPlan } = useEffectivePlan();
+  const { user, profile: viewerProfile, isGuest } = useAuth();
   const { t, formatNumber } = useLanguage();
   const [posts, setPosts] = useState<ProfilePostItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1109,24 +1105,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                         </span>
                         {!isAnonOwnPost && (
                           <UserBadges
-                            planTier={
-                              user?.uid && (post.authorId || targetUid) === user.uid
-                                ? viewerPlan
-                                : authorPlan ?? (isPro ? 'pro' : null)
-                            }
-                            plusBadgeId={post.authorPlusBadge ?? authorPlusBadge ?? null}
-                            proBadgeDesign={post.authorProBadge ?? authorProBadge ?? null}
-                            role={post.authorRole ?? null}
-                            isAdmin={
-                              user?.uid && (post.authorId || targetUid) === user.uid
-                                ? Boolean(viewerIsAdmin || viewerIsSuperAdmin)
-                                : undefined
-                            }
-                            isExaminer={
-                              user?.uid && (post.authorId || targetUid) === user.uid
-                                ? viewerIsExaminer
-                                : undefined
-                            }
+                            uid={post.authorId || targetUid}
                             size={18}
                           />
                         )}
@@ -1280,20 +1259,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                                     {cDisplay}
                                   </span>
                                   <UserBadges
-                                    planTier={user?.uid && c.authorId === user.uid ? viewerPlan : null}
-                                    plusBadgeId={c.authorPlusBadge ?? null}
-                                    proBadgeDesign={c.authorProBadge ?? null}
-                                    role={c.authorRole ?? null}
-                                    isAdmin={
-                                      user?.uid && c.authorId === user.uid
-                                        ? Boolean(viewerIsAdmin || viewerIsSuperAdmin)
-                                        : undefined
-                                    }
-                                    isExaminer={
-                                      user?.uid && c.authorId === user.uid
-                                        ? viewerIsExaminer
-                                        : undefined
-                                    }
+                                    uid={c.authorId}
                                     size={18}
                                   />
                                   {cHandle && (

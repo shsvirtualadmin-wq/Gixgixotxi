@@ -4,7 +4,6 @@ import { Award, Trophy, BookOpen, ArrowRight, CheckCircle2, Eye } from 'lucide-r
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
@@ -26,7 +25,6 @@ export const CaptainPublicProfilePage: React.FC = () => {
   const { username = '' } = useParams<{ username: string }>();
   const navigate = useNavigate();
   const { user, profile, isAdmin } = useAuth();
-  const { planTier: ownPlanTier } = useEffectivePlan();
   const [captainProfile, setCaptainProfile] = useState<Record<string, any> | null>(null);
   const [tests, setTests] = useState<AmbassadorTestDoc[]>([]);
   const [myAttemptsMap, setMyAttemptsMap] = useState<Record<string, AmbassadorTestAttempt>>({});
@@ -137,15 +135,9 @@ export const CaptainPublicProfilePage: React.FC = () => {
                   {displayName}
                 </h1>
                 <UserBadges
-                  planTier={
-                    user?.uid && captainProfile?.uid === user.uid
-                      ? ownPlanTier
-                      : captainProfile?.planTier
-                  }
+                  uid={captainProfile?.uid}
                   user={captainProfile}
                   isExaminer
-                  plusBadgeId={captainProfile?.plusBadge ?? null}
-                  proBadgeDesign={captainProfile?.proBadge ?? null}
                   size={18}
                   showLabels
                 />

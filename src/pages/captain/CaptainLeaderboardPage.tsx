@@ -152,7 +152,11 @@ export function CaptainLeaderboardPage() {
                       <p className="text-sm sm:text-base font-bold text-[var(--text)] truncate">
                         {maskName(cap.studentName)}
                       </p>
-                      <UserBadges isExaminer size="xs" />
+                      <UserBadges
+                        uid={(cap as any).userId || (cap as any).uid || cap.id}
+                        isExaminer
+                        size="xs"
+                      />
                     </div>
                     <p className="text-xs text-[var(--muted)] mt-0.5 truncate">
                       {cap.institution ?? 'University Campus'} {cap.city ? `· ${cap.city}` : ''}

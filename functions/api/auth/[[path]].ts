@@ -4196,10 +4196,7 @@ export async function handleAuthApiRequest(
     const placeholders = uids.map((_, i) => `?${i + 1}`).join(', ');
     const [unameRes, guestRes, roleRes, proBadgesMap, plusBadgesMap] = await Promise.all([
       db
-        .prepare(
-          `SELECT username_lower, username_display, uid, display_name, avatar, frame, role, custom_role, bio, status, accent, updated_at
-           FROM user_usernames WHERE uid IN (${placeholders})`
-        )
+        .prepare(`SELECT * FROM user_usernames WHERE uid IN (${placeholders})`)
         .bind(...uids)
         .all<any>()
         .catch(() => ({ results: [] })),
@@ -4223,10 +4220,125 @@ export async function handleAuthApiRequest(
       resolvePlusBadgesBatch(uids, db, env, nowMs).catch(() => new Map<string, number | null>()),
     ]);
 
+    // Optional 30s-cached server-side Firestore users/{uid} public badge-field read
+    // so non-admin browsers (who cannot read users/{otherUid} directly under Firestore rules)
+    // still receive accurate live plan & Examiner/Admin role data. Never returns private PII.
+    const fsUsersByUid = new Map<string, Record<string, any>>();
+    try {
+      const sa = parseServiceAccountFromEnv(env);
+      if (sa) {
+        const projectId = resolveTargetFirestoreProjectId(env, sa);
+        const dbId = resolveTargetFirestoreDatabaseId(env);
+        const fsStore = new FirestoreRestAdapter(sa, projectId, dbId);
+        const nonGuestUids = uids.filter((id) => !id.startsWith('guest_')).slice(0, 30);
+        const fsDocs = await Promise.all(
+          nonGuestUids.map((id) =>
+            fsStore
+              .getDoc(`users/${id}`)
+              .then((doc) => ({ id, doc }))
+              .catch(() => ({ id, doc: null }))
+          )
+        );
+        for (const item of fsDocs) {
+          if (item.doc) {
+            fsUsersByUid.set(item.id, item.doc);
+          }
+        }
+      }
+    } catch {
+      // Non-fatal fallback to D1/publicProfiles
+    }
+
+    const pickHighestRole = (...candidates: unknown[]): string => {
+      const cleaned = candidates
+        .map((c) => (typeof c === 'string' ? c.trim().toLowerCase() : ''))
+        .filter(Boolean);
+      const privileged = cleaned.find(
+        (r) =>
+          r === 'superadmin' ||
+          r === 'super_admin' ||
+          r === 'admin' ||
+          r === 'examiner' ||
+          r === 'captain' ||
+          r === 'boardly_examiner' ||
+          r === 'nakama_captain' ||
+          r === 'teacher'
+      );
+      return privileged || cleaned[0] || 'student';
+    };
+
     const roleByUid = new Map<string, { role?: string; custom_role?: string | null }>();
     for (const r of roleRes.results || []) {
       if (r?.uid) roleByUid.set(String(r.uid), r);
     }
+
+    const superUids = new Set(
+      (env?.SUPERADMIN_UIDS || DEFAULT_SUPERADMIN_UIDS.join(','))
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    );
+
+    const buildPlanAndRoleExtras = (
+      uidStr: string,
+      uRow?: Record<string, any> | null,
+      fsDoc?: Record<string, any> | null
+    ): Record<string, unknown> => {
+      const extras: Record<string, unknown> = {};
+      const plan = fsDoc?.plan ?? uRow?.plan;
+      const planTier = fsDoc?.planTier ?? fsDoc?.plan_tier ?? uRow?.plan_tier ?? uRow?.planTier;
+      if (plan !== undefined && plan !== null) extras.plan = plan;
+      if (planTier !== undefined && planTier !== null) extras.planTier = planTier;
+      const isPro = fsDoc?.isPro ?? (uRow?.is_pro != null ? Boolean(uRow.is_pro) : undefined);
+      const isPlus = fsDoc?.isPlus ?? (uRow?.is_plus != null ? Boolean(uRow.is_plus) : undefined);
+      const isMax = fsDoc?.isMax ?? (uRow?.is_max != null ? Boolean(uRow.is_max) : undefined);
+      const isPremium =
+        fsDoc?.isPremium ?? (uRow?.is_premium != null ? Boolean(uRow.is_premium) : undefined);
+      if (typeof isPro === 'boolean') extras.isPro = isPro;
+      if (typeof isPlus === 'boolean') extras.isPlus = isPlus;
+      if (typeof isMax === 'boolean') extras.isMax = isMax;
+      if (typeof isPremium === 'boolean') extras.isPremium = isPremium;
+
+      const proPlanId = fsDoc?.proPlanId ?? uRow?.pro_plan_id ?? uRow?.proPlanId;
+      const plusPlanId = fsDoc?.plusPlanId ?? uRow?.plus_plan_id ?? uRow?.plusPlanId;
+      const maxPlanId = fsDoc?.maxPlanId ?? uRow?.max_plan_id ?? uRow?.maxPlanId;
+      const planId = fsDoc?.planId ?? uRow?.plan_id ?? uRow?.planId;
+      if (proPlanId !== undefined) extras.proPlanId = proPlanId;
+      if (plusPlanId !== undefined) extras.plusPlanId = plusPlanId;
+      if (maxPlanId !== undefined) extras.maxPlanId = maxPlanId;
+      if (planId !== undefined) extras.planId = planId;
+
+      const proUntil = fsDoc?.proUntil ?? uRow?.pro_until ?? uRow?.proUntil;
+      const plusUntil = fsDoc?.plusUntil ?? uRow?.plus_until ?? uRow?.plusUntil;
+      const maxUntil = fsDoc?.maxUntil ?? uRow?.max_until ?? uRow?.maxUntil;
+      const planExpiresAt = fsDoc?.planExpiresAt ?? uRow?.plan_expires_at ?? uRow?.planExpiresAt;
+      const premiumExpiresAt =
+        fsDoc?.premiumExpiresAt ?? uRow?.premium_expires_at ?? uRow?.premiumExpiresAt;
+      const premiumSource = fsDoc?.premiumSource ?? uRow?.premium_source ?? uRow?.premiumSource;
+      if (proUntil !== undefined) extras.proUntil = proUntil;
+      if (plusUntil !== undefined) extras.plusUntil = plusUntil;
+      if (maxUntil !== undefined) extras.maxUntil = maxUntil;
+      if (planExpiresAt !== undefined) extras.planExpiresAt = planExpiresAt;
+      if (premiumExpiresAt !== undefined) extras.premiumExpiresAt = premiumExpiresAt;
+      if (premiumSource !== undefined) extras.premiumSource = premiumSource;
+
+      const isExaminer =
+        fsDoc?.isExaminer === true ||
+        fsDoc?.isCaptain === true ||
+        Boolean(uRow?.is_examiner) ||
+        Boolean(uRow?.is_captain);
+      if (isExaminer) {
+        extras.isExaminer = true;
+        extras.isCaptain = true;
+      }
+      const captainStatus = fsDoc?.captainStatus ?? uRow?.captain_status ?? uRow?.captainStatus;
+      if (captainStatus !== undefined && captainStatus !== null) {
+        extras.captainStatus = captainStatus;
+      }
+      if (fsDoc?.isAdmin === true) extras.isAdmin = true;
+      if (fsDoc?.isSuperAdmin === true || superUids.has(uidStr)) extras.isSuperAdmin = true;
+      return extras;
+    };
 
     const profiles: Record<string, any> = {};
     for (const g of guestRes.results || []) {
@@ -4238,9 +4350,10 @@ export async function handleAuthApiRequest(
         displayName: g.display_name || g.username || 'Guest Student',
         avatar: 'avatar-1',
         frame: null,
-        role: rInfo?.role || g.role || 'student',
+        role: rInfo?.role || g.role || 'guest',
         customRole: rInfo?.custom_role ?? null,
         proBadge: null,
+        plusBadge: null,
       };
     }
 
@@ -4248,32 +4361,32 @@ export async function handleAuthApiRequest(
       if (!u?.uid) continue;
       const uidStr = String(u.uid);
       const rInfo = roleByUid.get(uidStr);
-      const superUids = new Set(
-        (env?.SUPERADMIN_UIDS || DEFAULT_SUPERADMIN_UIDS.join(','))
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      );
+      const fsDoc = fsUsersByUid.get(uidStr) || null;
       const isPkigRow = String(u.username_lower || '').toLowerCase() === 'pkig';
-      const trustedRole =
-        rInfo?.role ||
-        u.role ||
-        (superUids.has(uidStr) || isPkigRow ? 'superadmin' : 'student');
-      const uname = u.username_display || u.username || u.username_lower || '';
+      const trustedRole = pickHighestRole(
+        fsDoc?.role,
+        rInfo?.role,
+        u.role,
+        superUids.has(uidStr) || isPkigRow ? 'superadmin' : ''
+      );
+      const uname = u.username_display || u.username || u.username_lower || fsDoc?.username || '';
+      const dispName = u.display_name || fsDoc?.display_name || fsDoc?.displayName || '';
       profiles[uidStr] = {
         uid: uidStr,
         username: uname,
-        display_name: u.display_name || '',
-        displayName: u.display_name || '',
-        avatar: u.avatar || '',
-        frame: u.frame || null,
+        display_name: dispName,
+        displayName: dispName,
+        avatar: u.avatar || fsDoc?.equippedAvatar || fsDoc?.avatar || '',
+        frame: u.frame || fsDoc?.equippedFrame || fsDoc?.frame || null,
         role: trustedRole,
-        customRole: rInfo?.custom_role ?? u.custom_role ?? (isPkigRow ? 'Superadmin' : null),
-        bio: u.bio || '',
-        status: u.status || '',
-        accent: u.accent || '',
+        customRole:
+          rInfo?.custom_role ?? u.custom_role ?? fsDoc?.customRole ?? (isPkigRow ? 'Superadmin' : null),
+        bio: u.bio || fsDoc?.bio || '',
+        status: u.status || fsDoc?.status || '',
+        accent: u.accent || fsDoc?.accent || '',
         proBadge: proBadgesMap.get(uidStr) ?? null,
         plusBadge: plusBadgesMap.get(uidStr) ?? null,
+        ...buildPlanAndRoleExtras(uidStr, u, fsDoc),
       };
     }
 
@@ -4281,11 +4394,28 @@ export async function handleAuthApiRequest(
       if (!profiles[uid]) {
         const badge = proBadgesMap.get(uid) ?? null;
         const pBadge = plusBadgesMap.get(uid) ?? null;
-        if (badge || pBadge !== null) {
+        const rInfo = roleByUid.get(uid);
+        const fsDoc = fsUsersByUid.get(uid) || null;
+        if (badge || pBadge !== null || rInfo || fsDoc) {
+          const trustedRole = pickHighestRole(
+            fsDoc?.role,
+            rInfo?.role,
+            superUids.has(uid) ? 'superadmin' : ''
+          );
           profiles[uid] = {
             uid,
+            ...(fsDoc?.username ? { username: fsDoc.username } : {}),
+            ...(fsDoc?.display_name || fsDoc?.displayName
+              ? {
+                  display_name: fsDoc.display_name || fsDoc.displayName,
+                  displayName: fsDoc.display_name || fsDoc.displayName,
+                }
+              : {}),
+            role: trustedRole,
+            customRole: rInfo?.custom_role ?? fsDoc?.customRole ?? null,
             proBadge: badge,
             plusBadge: pBadge,
+            ...buildPlanAndRoleExtras(uid, null, fsDoc),
           };
         }
       }

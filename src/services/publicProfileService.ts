@@ -19,6 +19,7 @@ import { normalizeFrameId, resolveSafeAvatarUrl } from '@/lib/userAvatarSerializ
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME, isAdminAccount } from '@/constants/superAdmin';
 import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import { resolveUnifiedPlanStatus } from '@/config/plans';
+import { getSubscriptionPlan, isExaminerUser, isSuperAdminUser } from '@/lib/planTier';
 import {
   DEFAULT_PRO_BADGE_DESIGN,
   isValidProBadgeDesign,
@@ -31,7 +32,25 @@ import type { PublicProfile as BasePublicProfile } from '@/types';
 export interface PublicProfile extends BasePublicProfile {
   usernameLower?: string;
   isVerified?: boolean;
+  isExaminer?: boolean;
   isCaptain?: boolean;
+  captainStatus?: string | null;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
+  isPro?: boolean;
+  isPlus?: boolean;
+  isMax?: boolean;
+  isPremium?: boolean;
+  proPlanId?: string | null;
+  plusPlanId?: string | null;
+  maxPlanId?: string | null;
+  planId?: string | null;
+  proUntil?: unknown;
+  plusUntil?: unknown;
+  maxUntil?: unknown;
+  planExpiresAt?: unknown;
+  premiumExpiresAt?: unknown;
+  premiumSource?: string | null;
   board?: string | null;
   grade?: string | number | null;
   targetUniversity?: string | null;
@@ -484,13 +503,58 @@ export function normalizePublicProfileDoc(
   const w = walletData || {};
   const wEquipped = w.equipped || {};
   const botMatch = BOARDLY_BOT_ACCOUNTS.find((b) => b.uid === uid);
-  const trustedD1Role = typeof p.d1Role === 'string' ? p.d1Role.trim().toLowerCase() : '';
-  const fallbackPublicRole =
-    typeof p.role === 'string' && p.role.trim().toLowerCase() === 'teacher' ? 'teacher' : '';
+
+  // Resolve canonical role across uData, d1Role, and publicProfiles without letting
+  // a default 'student' value shadow a higher role ('examiner', 'captain', 'admin', 'superadmin').
+  const pickRole = (...candidates: unknown[]): string => {
+    const cleaned = candidates
+      .map((c) => (typeof c === 'string' ? c.trim().toLowerCase() : ''))
+      .filter(Boolean);
+    const privileged = cleaned.find(
+      (r) =>
+        r === 'superadmin' ||
+        r === 'super_admin' ||
+        r === 'admin' ||
+        r === 'examiner' ||
+        r === 'captain' ||
+        r === 'boardly_examiner' ||
+        r === 'nakama_captain' ||
+        r === 'teacher' ||
+        r === 'bot'
+    );
+    return privileged || cleaned[0] || '';
+  };
+
+  const rawResolvedRole = pickRole(u.role, p.d1Role, p.role);
   const resolvedRole =
-    trustedD1Role ||
-    (uid === SUPER_ADMIN_UID ? 'superadmin' : botMatch ? 'bot' : fallbackPublicRole || 'student');
-  const isSuperAdmin = resolvedRole === 'superadmin' || isAdminAccount(uid);
+    rawResolvedRole ||
+    (uid === SUPER_ADMIN_UID ? 'superadmin' : botMatch ? 'bot' : 'student');
+  const isSuperAdmin =
+    resolvedRole === 'superadmin' ||
+    resolvedRole === 'super_admin' ||
+    u.isSuperAdmin === true ||
+    p.isSuperAdmin === true ||
+    isAdminAccount(uid);
+  const isAdminFlag =
+    isSuperAdmin ||
+    resolvedRole === 'admin' ||
+    u.isAdmin === true ||
+    p.isAdmin === true ||
+    isSuperAdminUser({ role: resolvedRole, isAdmin: u.isAdmin ?? p.isAdmin, isSuperAdmin });
+  const resolvedCaptainStatus =
+    u.captainStatus ?? u.captain_status ?? p.captainStatus ?? p.captain_status ?? null;
+  const resolvedIsExaminer = Boolean(
+    u.isExaminer === true ||
+      p.isExaminer === true ||
+      u.isCaptain === true ||
+      p.isCaptain === true ||
+      isExaminerUser({
+        role: resolvedRole,
+        isExaminer: u.isExaminer ?? p.isExaminer,
+        isCaptain: u.isCaptain ?? p.isCaptain,
+        captainStatus: resolvedCaptainStatus,
+      })
+  );
 
   const shortId =
     u.studentId ||
@@ -638,19 +702,32 @@ export function normalizePublicProfileDoc(
     totalQuestionsSolved: Number(u.totalQuestionsSolved ?? p.stats?.mcqs ?? 0),
   };
 
-  const unifiedPlan = resolveUnifiedPlanStatus({
+  const resolvedPlanInput = {
     uid,
     email: u.email || p.email || null,
     role: resolvedRole,
-    captainStatus: u.captainStatus ?? u.captain_status ?? p.captainStatus ?? p.captain_status ?? null,
-    isGuest: Boolean(u.isGuest || p.isGuest || u.account_type === 'guest' || p.account_type === 'guest' || uid.startsWith('guest_')),
+    isAdmin: isAdminFlag,
+    isSuperAdmin,
+    isExaminer: resolvedIsExaminer,
+    isCaptain: resolvedIsExaminer,
+    captainStatus: resolvedCaptainStatus,
+    isGuest: Boolean(
+      u.isGuest ||
+        p.isGuest ||
+        u.account_type === 'guest' ||
+        p.account_type === 'guest' ||
+        uid.startsWith('guest_')
+    ),
     plan: u.plan ?? p.plan ?? null,
     planTier: u.planTier ?? u.plan_tier ?? p.planTier ?? p.plan_tier ?? null,
     isPremium: u.isPremium ?? u.is_premium ?? p.isPremium ?? p.is_premium ?? null,
     isPro: u.isPro ?? u.is_pro ?? p.isPro ?? p.is_pro ?? null,
     isPlus: u.isPlus ?? u.is_plus ?? p.isPlus ?? p.is_plus ?? null,
+    isMax: u.isMax ?? u.is_max ?? p.isMax ?? p.is_max ?? null,
     proPlanId: u.proPlanId ?? u.pro_plan_id ?? p.proPlanId ?? p.pro_plan_id ?? null,
     plusPlanId: u.plusPlanId ?? u.plus_plan_id ?? p.plusPlanId ?? p.plus_plan_id ?? null,
+    maxPlanId: u.maxPlanId ?? u.max_plan_id ?? p.maxPlanId ?? p.max_plan_id ?? null,
+    planId: u.planId ?? u.plan_id ?? p.planId ?? p.plan_id ?? null,
     planStartedAt: u.planStartedAt ?? u.plan_started_at ?? p.planStartedAt ?? p.plan_started_at,
     updatedAt: u.updatedAt ?? u.updated_at ?? p.updatedAt ?? p.updated_at,
     planExpiresAt:
@@ -664,8 +741,13 @@ export function normalizePublicProfileDoc(
     proUntil: u.proUntil ?? u.pro_until ?? p.proUntil ?? p.pro_until ?? p.verifiedBadges?.proUntil,
     plusUntil:
       u.plusUntil ?? u.plus_until ?? p.plusUntil ?? p.plus_until ?? p.verifiedBadges?.plusUntil,
-    isSuperAdmin,
-  });
+    maxUntil:
+      u.maxUntil ?? u.max_until ?? p.maxUntil ?? p.max_until ?? p.verifiedBadges?.maxUntil,
+    premiumSource: u.premiumSource ?? u.premium_source ?? p.premiumSource ?? p.premium_source ?? null,
+  };
+
+  const unifiedPlan = resolveUnifiedPlanStatus(resolvedPlanInput);
+  const resolvedSubscriptionPlan = botMatch ? 'free' : getSubscriptionPlan(resolvedPlanInput);
 
   return {
     uid,
@@ -684,7 +766,25 @@ export function normalizePublicProfileDoc(
     isVerified: Boolean(
       isSuperAdmin || u.isVerified || p.isVerified || u.verified || p.verified
     ),
-    isCaptain: Boolean(u.isCaptain ?? p.isCaptain),
+    isExaminer: resolvedIsExaminer,
+    isCaptain: resolvedIsExaminer,
+    captainStatus: resolvedCaptainStatus,
+    isAdmin: isAdminFlag,
+    isSuperAdmin,
+    isPro: resolvedSubscriptionPlan === 'pro',
+    isPlus: resolvedSubscriptionPlan === 'plus',
+    isMax: resolvedSubscriptionPlan === 'max',
+    isPremium: resolvedSubscriptionPlan !== 'free',
+    proPlanId: resolvedPlanInput.proPlanId,
+    plusPlanId: resolvedPlanInput.plusPlanId,
+    maxPlanId: resolvedPlanInput.maxPlanId,
+    planId: resolvedPlanInput.planId,
+    proUntil: resolvedPlanInput.proUntil ?? null,
+    plusUntil: resolvedPlanInput.plusUntil ?? null,
+    maxUntil: resolvedPlanInput.maxUntil ?? null,
+    planExpiresAt: resolvedPlanInput.planExpiresAt ?? null,
+    premiumExpiresAt: resolvedPlanInput.premiumExpiresAt ?? null,
+    premiumSource: resolvedPlanInput.premiumSource,
     board: u.board || p.board || botMatch?.board || undefined,
     grade: u.grade || p.grade || u.class || p.class || botMatch?.grade || undefined,
     targetUniversity:
@@ -732,8 +832,8 @@ export function normalizePublicProfileDoc(
         : typeof u.followingCount === 'number'
         ? Math.max(0, u.followingCount)
         : 0,
-    plan: unifiedPlan.planTier,
-    planTier: unifiedPlan.planTier,
+    plan: resolvedSubscriptionPlan,
+    planTier: resolvedSubscriptionPlan,
     plus_badge_design: (() => {
       if (uid.startsWith('guest_') || botMatch) return null;
       if (Object.prototype.hasOwnProperty.call(u, 'plus_badge_design')) {
@@ -890,8 +990,41 @@ async function fetchPublicProfileFromNetwork(uid: string): Promise<PublicProfile
       return dn;
     })();
 
+    const d1PlanFields = d1Data
+      ? {
+          ...(d1Data.plan !== undefined && d1Data.plan !== null ? { plan: d1Data.plan } : {}),
+          ...(d1Data.planTier !== undefined && d1Data.planTier !== null
+            ? { planTier: d1Data.planTier }
+            : {}),
+          ...(typeof d1Data.isPro === 'boolean' ? { isPro: d1Data.isPro } : {}),
+          ...(typeof d1Data.isPlus === 'boolean' ? { isPlus: d1Data.isPlus } : {}),
+          ...(typeof d1Data.isMax === 'boolean' ? { isMax: d1Data.isMax } : {}),
+          ...(typeof d1Data.isPremium === 'boolean' ? { isPremium: d1Data.isPremium } : {}),
+          ...(d1Data.proPlanId !== undefined ? { proPlanId: d1Data.proPlanId } : {}),
+          ...(d1Data.plusPlanId !== undefined ? { plusPlanId: d1Data.plusPlanId } : {}),
+          ...(d1Data.maxPlanId !== undefined ? { maxPlanId: d1Data.maxPlanId } : {}),
+          ...(d1Data.planId !== undefined ? { planId: d1Data.planId } : {}),
+          ...(d1Data.proUntil !== undefined ? { proUntil: d1Data.proUntil } : {}),
+          ...(d1Data.plusUntil !== undefined ? { plusUntil: d1Data.plusUntil } : {}),
+          ...(d1Data.maxUntil !== undefined ? { maxUntil: d1Data.maxUntil } : {}),
+          ...(d1Data.planExpiresAt !== undefined ? { planExpiresAt: d1Data.planExpiresAt } : {}),
+          ...(d1Data.premiumExpiresAt !== undefined
+            ? { premiumExpiresAt: d1Data.premiumExpiresAt }
+            : {}),
+          ...(d1Data.premiumSource !== undefined ? { premiumSource: d1Data.premiumSource } : {}),
+          ...(typeof d1Data.isExaminer === 'boolean' ? { isExaminer: d1Data.isExaminer } : {}),
+          ...(typeof d1Data.isCaptain === 'boolean' ? { isCaptain: d1Data.isCaptain } : {}),
+          ...(d1Data.captainStatus !== undefined ? { captainStatus: d1Data.captainStatus } : {}),
+          ...(typeof d1Data.isAdmin === 'boolean' ? { isAdmin: d1Data.isAdmin } : {}),
+          ...(typeof d1Data.isSuperAdmin === 'boolean'
+            ? { isSuperAdmin: d1Data.isSuperAdmin }
+            : {}),
+        }
+      : {};
+
     const mergedPub = {
       ...(pubData || {}),
+      ...d1PlanFields,
       ...(d1Data
         ? {
             ...(d1Data.username ? { username: d1Data.username } : {}),
@@ -900,7 +1033,7 @@ async function fetchPublicProfileFromNetwork(uid: string): Promise<PublicProfile
               : {}),
             ...(d1Data.avatar ? { avatar: d1Data.avatar, equippedAvatar: d1Data.avatar } : {}),
             ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
-            ...(d1Data.role ? { role: d1Data.role, d1Role: d1Data.role } : {}),
+            ...(d1Data.role ? { d1Role: d1Data.role } : {}),
             ...(d1Data.customRole ? { customRole: d1Data.customRole, d1CustomRole: d1Data.customRole } : {}),
             ...(d1Data.bio !== null && d1Data.bio !== undefined ? { bio: d1Data.bio } : {}),
             ...(d1Data.status !== null && d1Data.status !== undefined ? { status: d1Data.status } : {}),
@@ -1088,8 +1221,48 @@ export async function getPublicProfiles(uids: string[]): Promise<Map<string, Pub
             if (un && dn.toLowerCase() === un) return '';
             return dn;
           })();
+          const d1BatchPlanFields = d1Data
+            ? {
+                ...(d1Data.plan !== undefined && d1Data.plan !== null ? { plan: d1Data.plan } : {}),
+                ...(d1Data.planTier !== undefined && d1Data.planTier !== null
+                  ? { planTier: d1Data.planTier }
+                  : {}),
+                ...(typeof d1Data.isPro === 'boolean' ? { isPro: d1Data.isPro } : {}),
+                ...(typeof d1Data.isPlus === 'boolean' ? { isPlus: d1Data.isPlus } : {}),
+                ...(typeof d1Data.isMax === 'boolean' ? { isMax: d1Data.isMax } : {}),
+                ...(typeof d1Data.isPremium === 'boolean' ? { isPremium: d1Data.isPremium } : {}),
+                ...(d1Data.proPlanId !== undefined ? { proPlanId: d1Data.proPlanId } : {}),
+                ...(d1Data.plusPlanId !== undefined ? { plusPlanId: d1Data.plusPlanId } : {}),
+                ...(d1Data.maxPlanId !== undefined ? { maxPlanId: d1Data.maxPlanId } : {}),
+                ...(d1Data.planId !== undefined ? { planId: d1Data.planId } : {}),
+                ...(d1Data.proUntil !== undefined ? { proUntil: d1Data.proUntil } : {}),
+                ...(d1Data.plusUntil !== undefined ? { plusUntil: d1Data.plusUntil } : {}),
+                ...(d1Data.maxUntil !== undefined ? { maxUntil: d1Data.maxUntil } : {}),
+                ...(d1Data.planExpiresAt !== undefined
+                  ? { planExpiresAt: d1Data.planExpiresAt }
+                  : {}),
+                ...(d1Data.premiumExpiresAt !== undefined
+                  ? { premiumExpiresAt: d1Data.premiumExpiresAt }
+                  : {}),
+                ...(d1Data.premiumSource !== undefined
+                  ? { premiumSource: d1Data.premiumSource }
+                  : {}),
+                ...(typeof d1Data.isExaminer === 'boolean'
+                  ? { isExaminer: d1Data.isExaminer }
+                  : {}),
+                ...(typeof d1Data.isCaptain === 'boolean' ? { isCaptain: d1Data.isCaptain } : {}),
+                ...(d1Data.captainStatus !== undefined
+                  ? { captainStatus: d1Data.captainStatus }
+                  : {}),
+                ...(typeof d1Data.isAdmin === 'boolean' ? { isAdmin: d1Data.isAdmin } : {}),
+                ...(typeof d1Data.isSuperAdmin === 'boolean'
+                  ? { isSuperAdmin: d1Data.isSuperAdmin }
+                  : {}),
+              }
+            : {};
           const mergedPub = {
             ...(pubData || {}),
+            ...d1BatchPlanFields,
             ...(d1Data
               ? {
                   ...(d1Data.username ? { username: d1Data.username } : {}),
@@ -1098,7 +1271,7 @@ export async function getPublicProfiles(uids: string[]): Promise<Map<string, Pub
                     ? { avatar: d1Data.avatar, equippedAvatar: d1Data.avatar }
                     : {}),
                   ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
-                  ...(d1Data.role ? { role: d1Data.role, d1Role: d1Data.role } : {}),
+                  ...(d1Data.role ? { d1Role: d1Data.role } : {}),
                   ...(d1Data.customRole ? { customRole: d1Data.customRole, d1CustomRole: d1Data.customRole } : {}),
                   ...(d1Data.proBadge !== undefined ? { proBadge: d1Data.proBadge } : {}),
                   ...(d1Data.plusBadge !== undefined
@@ -1139,6 +1312,67 @@ export async function getPublicProfiles(uids: string[]): Promise<Map<string, Pub
   }
 
   return result;
+}
+
+// Microtask batch coalescer for component-level live badge/profile requests (zero N+1 queries)
+const pendingBatchQueue = new Map<string, Array<(profile: PublicProfile | null) => void>>();
+let pendingBatchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushPendingProfileBatch(): void {
+  pendingBatchTimer = null;
+  if (pendingBatchQueue.size === 0) return;
+
+  const entries = Array.from(pendingBatchQueue.entries());
+  pendingBatchQueue.clear();
+  const uids = entries.map(([u]) => u);
+
+  void getPublicProfiles(uids)
+    .then((map) => {
+      for (const [uid, resolvers] of entries) {
+        const prof = map.get(uid) ?? null;
+        for (const resolve of resolvers) {
+          resolve(prof);
+        }
+      }
+    })
+    .catch(() => {
+      for (const [, resolvers] of entries) {
+        for (const resolve of resolvers) {
+          resolve(null);
+        }
+      }
+    });
+}
+
+/**
+ * Coalesces concurrent profile lookups from mounted cards/comments/rows within a 12ms window
+ * into ONE batched `getPublicProfiles` call.
+ */
+export function requestPublicProfile(uid: string): Promise<PublicProfile | null> {
+  const cleanUid = String(uid || '').trim();
+  if (!cleanUid || cleanUid === 'anonymous' || cleanUid.startsWith('guest_')) {
+    return Promise.resolve(null);
+  }
+  const cached = getCachedPublicProfile(cleanUid);
+  if (cached) {
+    return Promise.resolve(cached);
+  }
+  const inFlight = inFlightRequests.get(cleanUid);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  return new Promise<PublicProfile | null>((resolve) => {
+    const existing = pendingBatchQueue.get(cleanUid);
+    if (existing) {
+      existing.push(resolve);
+    } else {
+      pendingBatchQueue.set(cleanUid, [resolve]);
+    }
+    if (!pendingBatchTimer) {
+      pendingBatchTimer = setTimeout(flushPendingProfileBatch, 12);
+    }
+  });
 }
 
 const nameToUidCache = new Map<string, string | null>();

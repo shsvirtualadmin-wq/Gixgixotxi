@@ -33,9 +33,9 @@ import {
 } from '@/constants/permissions';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { RequestAccessSheet } from './RequestAccessSheet';
-import { getPlan, parsePlanExpiryMs } from '@/lib/planTier';
+import { getSubscriptionPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import { BOARDLY_PLANS, PLANS } from '@/config/plans';
-import { UserBadges } from '@/components/ui/UserBadges';
+import { UserBadges, isExaminerRoleValue } from '@/components/ui/UserBadges';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { DotHeading, Pill, Skeleton } from '@/components/admin/AdminGlassPrimitives';
 import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
@@ -309,7 +309,7 @@ export function UserOverrideDrawer({
     const initialCanonicalRole = normalizeCanonicalRole(
       user.isExaminer ? 'examiner' : user.role
     );
-    const initialPlan: UserPlan = getPlan(user);
+    const initialPlan: UserPlan = getSubscriptionPlan(user);
     const initialSusp = Boolean(user.suspended || user.isSuspended);
     const rawExp =
       initialPlan === 'max'
@@ -684,7 +684,7 @@ export function UserOverrideDrawer({
       );
       refreshActiveGrants().catch(() => {});
 
-      const resolvedPlan: UserPlan = getPlan(updatedProfile);
+      const resolvedPlan: UserPlan = getSubscriptionPlan(updatedProfile);
       const resolvedRole = normalizeCanonicalRole(
         updatedProfile.isExaminer ? 'examiner' : updatedProfile.role
       );
@@ -941,13 +941,17 @@ export function UserOverrideDrawer({
                     {displayName}
                   </DotHeading>
                   <UserBadges
+                    preferExplicitProps
                     user={{
                       ...(user as any),
                       plan,
                       planTier: plan,
                       role,
-                      isExaminer: role === 'examiner',
+                      isExaminer: isExaminerRoleValue(role),
                     }}
+                    planTier={plan}
+                    role={role}
+                    isExaminer={isExaminerRoleValue(role)}
                     size={16}
                   />
                   <Pill tone="neutral" className="shrink-0">
@@ -1049,7 +1053,7 @@ export function UserOverrideDrawer({
                   className="text-[var(--text)] font-semibold text-right inline-flex items-center gap-1.5"
                 >
                   {(plan === 'pro' || plan === 'plus' || plan === 'max') && (
-                    <PlanSeal plan={plan} size={15} />
+                    <PlanSeal tier={plan} size={15} />
                   )}
                   <span>
                     {formatPlanExpiry(
@@ -1161,7 +1165,7 @@ export function UserOverrideDrawer({
                 >
                   <div className="flex items-center justify-between gap-2 px-0.5">
                     <span className="inline-flex items-center gap-1.5 text-[12px] font-heading font-bold text-[var(--text)]">
-                      <PlanSeal plan={group.tier} size={15} />
+                      <PlanSeal tier={group.tier} size={15} />
                       <span>{BOARDLY_PLANS[group.tier].name}</span>
                     </span>
                     <span className="text-[10px] font-mono text-[var(--text-muted)]">

@@ -229,14 +229,8 @@ export function ArenaDashboardPage() {
                             {item.displayName}
                           </span>
                           <UserBadges
-                            user={{
-                              role: item.role,
-                              planTier: item.planTier,
-                              isAdmin: item.role === 'admin' || item.role === 'superadmin',
-                              isExaminer: item.role === 'examiner' || item.role === 'captain',
-                            }}
-                            plusBadgeId={item.plusBadge}
-                            proBadgeDesign={item.proBadge}
+                            uid={item.uid}
+                            user={item as any}
                             size={14}
                           />
                           {isCurrentUser && (

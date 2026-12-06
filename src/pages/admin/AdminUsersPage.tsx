@@ -62,7 +62,7 @@ import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { UserBadges } from '@/components/ui/UserBadges';
-import { getPlan, parsePlanExpiryMs } from '@/lib/planTier';
+import { getSubscriptionPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import {
   computeUsersPagination,
   extractProfileSolvedCount,
@@ -459,7 +459,7 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
   const isGuestUser = Boolean(
     u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
   );
-  const resolvedTier = isGuestUser ? 'free' : getPlan(u);
+  const resolvedTier = isGuestUser ? 'free' : getSubscriptionPlan(u);
   const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus' || resolvedTier === 'max';
   const studentId = formatStudentId(u);
   const emailOrHandle = resolveEmailOrHandle(u, isGuestUser, isSuperAdmin);
@@ -684,7 +684,7 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
   const isGuestUser = Boolean(
     u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
   );
-  const resolvedTier = isGuestUser ? 'free' : getPlan(u);
+  const resolvedTier = isGuestUser ? 'free' : getSubscriptionPlan(u);
   const isPaidUser = resolvedTier === 'pro' || resolvedTier === 'plus' || resolvedTier === 'max';
   const studentId = formatStudentId(u);
   const emailOrHandle = resolveEmailOrHandle(u, isGuestUser, isSuperAdmin);
@@ -1572,7 +1572,7 @@ export function AdminUsersPage() {
       const isGuestUser = Boolean(
         u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
       );
-      const resolvedTier = isGuestUser ? 'free' : getPlan(u);
+      const resolvedTier = isGuestUser ? 'free' : getSubscriptionPlan(u);
       if (accountTypeFilter === 'guest' && !isGuestUser) return false;
       if (accountTypeFilter === 'registered' && isGuestUser) return false;
       if (accountTypeFilter === 'pro' && resolvedTier !== 'pro') return false;
@@ -1785,7 +1785,7 @@ export function AdminUsersPage() {
       const isGuestUser = Boolean(
         u.isGuest || u.accountType === 'guest' || u.uid?.startsWith('guest_')
       );
-      const tier = isGuestUser ? 'guest' : getPlan(u);
+      const tier = isGuestUser ? 'guest' : getSubscriptionPlan(u);
       const expMs = parsePlanExpiryMs(
         tier === 'max'
           ? (u as any).maxUntil ?? u.planExpiresAt ?? u.premiumExpiresAt

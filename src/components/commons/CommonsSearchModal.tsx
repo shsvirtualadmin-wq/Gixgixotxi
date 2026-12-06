@@ -436,10 +436,6 @@ export function CommonsSearchModal({
                 {postResults.map((post) => {
                   const typeMeta =
                     COMMONS_POST_TYPES[post.type] || COMMONS_POST_TYPES.notes;
-                  const authorIsSuperAdmin =
-                    (post as any).authorRole === 'superadmin' ||
-                    (post as any).authorRole === 'admin' ||
-                    post.authorUid === 'A5YMRimdHRcmeDWutxtUGt2e4hf2';
 
                   const postUrl = `/commons/post/${buildEntitySlug(post.id, post.title)}`;
                   const plainSnippet = stripMarkdown(maskPublicUserText(post.description));
@@ -496,19 +492,7 @@ export function CommonsSearchModal({
                                   post.authorUid
                                 )}
                               </span>
-                              <UserBadges
-                                user={{
-                                  role: (post as any).authorRole,
-                                  isAdmin: authorIsSuperAdmin,
-                                  isExaminer:
-                                    (post as any).authorRole === 'examiner' ||
-                                    (post as any).authorRole === 'captain',
-                                  planTier: (post as any).authorPlanTier,
-                                }}
-                                plusBadgeId={post.authorPlusBadge ?? post.plusBadge ?? null}
-                                proBadgeDesign={post.authorProBadge ?? post.proBadge ?? null}
-                                size={14}
-                              />
+                              <UserBadges uid={post.authorUid} size={14} />
                             </div>
                           )}
                         </div>
@@ -563,14 +547,8 @@ export function CommonsSearchModal({
                           {u.displayName}
                         </span>
                         <UserBadges
-                          user={{
-                            role: u.role,
-                            isAdmin: u.isSuperAdmin || u.role === 'admin' || u.role === 'superadmin',
-                            isExaminer: u.role === 'examiner' || u.role === 'captain',
-                            planTier: (u as any).planTier,
-                          }}
-                          plusBadgeId={typeof u.plusBadge === 'number' ? u.plusBadge : null}
-                          proBadgeDesign={u.proBadge || null}
+                          uid={u.uid}
+                          user={u as any}
                           size={14}
                         />
                       </div>

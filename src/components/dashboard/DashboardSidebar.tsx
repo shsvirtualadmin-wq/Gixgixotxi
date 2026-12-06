@@ -58,7 +58,7 @@ function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
 function DashboardSidebarComponent() {
   const { user, profileLoading, authStatus, isAdmin, isSuperAdmin, isExaminer } = useAuth();
   const { profile } = useUserProfile();
-  const { planTier } = useEffectivePlan();
+  const { subscriptionPlan } = useEffectivePlan();
   const { requireAuth } = useAuthGate();
   const { t } = useLanguage();
   const unreadMessagesCount = useUnreadMessagesCount();
@@ -303,7 +303,8 @@ function DashboardSidebarComponent() {
               <strong className="bds-profile-name truncate">{displayName}</strong>
               {isAuthenticated && (
                 <UserBadges
-                  planTier={planTier}
+                  preferExplicitProps
+                  planTier={subscriptionPlan}
                   isAdmin={isAdmin || isSuperAdmin}
                   isExaminer={isExaminer}
                   size={14}

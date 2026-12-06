@@ -29,9 +29,6 @@ import { CommonsMathText, extractDisplayFormula } from './CommonsMathText';
 import { CommonsMarkdown } from './CommonsMarkdown';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { UserAvatar } from '@/components/ui/UserAvatar';
-import { useAuth } from '@/contexts/AuthContext';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { subscribePublicProfile } from '@/services/publicProfileService';
 
 function isImageAttachment(file: CommonsFileAttachment): boolean {
   return (
@@ -179,43 +176,6 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
     () => extractDisplayFormula(post.description || ''),
     [post.description]
   );
-
-  const { isAdmin: viewerIsAdmin, isSuperAdmin: viewerIsSuperAdmin, isExaminer: viewerIsExaminer } = useAuth();
-  const { plan: viewerPlan } = useEffectivePlan();
-  const [liveBadgeOverride, setLiveBadgeOverride] = useState<{
-    plusBadge?: number | null;
-    proBadge?: string | null;
-    role?: string | null;
-    plan?: string | null;
-  } | null>(null);
-
-  useEffect(() => {
-    setLiveBadgeOverride(null);
-    if (post.isAnonymous || !post.authorUid) return;
-    return subscribePublicProfile(post.authorUid, (updated) => {
-      setLiveBadgeOverride({
-        plusBadge: updated.plusBadge ?? null,
-        proBadge: updated.proBadge ?? null,
-        role: updated.role ?? null,
-        plan: (updated as Record<string, unknown>).plan as string | null | undefined ?? null,
-      });
-    });
-  }, [post.isAnonymous, post.authorUid]);
-
-  const isOwnAuthor = Boolean(!post.isAnonymous && currentUserId && post.authorUid === currentUserId);
-  const resolvedPlusBadgeId = post.isAnonymous
-    ? null
-    : liveBadgeOverride !== null
-    ? liveBadgeOverride.plusBadge ?? null
-    : post.authorPlusBadge ?? post.plusBadge ?? null;
-  const resolvedProBadgeDesign = post.isAnonymous
-    ? null
-    : liveBadgeOverride !== null
-    ? liveBadgeOverride.proBadge ?? null
-    : post.authorProBadge ?? post.proBadge ?? null;
-  const resolvedRole = post.isAnonymous
-    ? null
-    : liveBadgeOverride?.role ?? post.authorRole ?? null;
 
   const authorName = post.isAnonymous
     ? post.anonymousAlias || 'Anonymous Student'
@@ -416,15 +376,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
               {authorName}
             </span>
             {!post.isAnonymous && !isBot && (
-              <UserBadges
-                planTier={isOwnAuthor ? viewerPlan : liveBadgeOverride?.plan ?? null}
-                plusBadgeId={resolvedPlusBadgeId}
-                proBadgeDesign={resolvedProBadgeDesign}
-                role={resolvedRole}
-                isAdmin={isOwnAuthor ? Boolean(viewerIsAdmin || viewerIsSuperAdmin) : undefined}
-                isExaminer={isOwnAuthor ? viewerIsExaminer : undefined}
-                size={18}
-              />
+              <UserBadges uid={post.authorUid} size={18} />
             )}
             {isBot && <span className="cm-bot">Bot</span>}
             {post.isPinned && <span className="cm-bot">Pinned</span>}
