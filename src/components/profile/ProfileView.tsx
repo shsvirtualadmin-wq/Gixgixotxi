@@ -1420,6 +1420,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     wallet.inventoryLoaded,
     previewMode,
     uid,
+    myProBadgeVisible,
   ]);
 
   const handleFollowToggle = async () => {

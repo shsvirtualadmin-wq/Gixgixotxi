@@ -32,7 +32,7 @@ import { saveUserStickerRecord, type ChatMessageMedia } from '@/services/userSti
 import { SUPER_ADMIN_NAME, SUPER_ADMIN_UID } from '@/constants/superAdmin';
 import type { TargetChatUser } from '@/components/chat/DirectMessageModal';
 import { UserBadges } from '@/components/ui/UserBadges';
-import { GifStudioSheet } from './GifStudioSheet';
+import { GifStudioSheet } from '@/components/crew/GifStudioSheet';
 import { ChatIcon } from './ChatIcons';
 import { ChatInfoView } from './ChatInfoView';
 import {
