@@ -107,7 +107,7 @@ export function ProCheckoutSheet({
   const [appliedCoupon, setAppliedCoupon] = useState<ValidatedProCoupon | null>(null);
 
   const [completedState, setCompletedState] = useState<{
-    mode: 'kobans' | 'pkr';
+    mode: 'kobans' | 'pkr' | 'coupon';
     planTier: PaidPlanTier;
     planName: string;
     durationDays: number;
@@ -410,14 +410,28 @@ export function ProCheckoutSheet({
 
         await refreshPlanStatusRef.current().catch(() => {});
 
+        const activatedTier = res.planTier || getPlanTierFromPlanId(res.planId || plan.id);
+        const finalExpiryLabel = res.newExpiryLabel || expiryPreview.newExpiryLabel;
+
+        setCompletedState({
+          mode: 'coupon',
+          planTier: activatedTier,
+          planName: res.planName || plan.name,
+          durationDays: res.durationDays || effectiveDurationDays,
+          extraCreditDays: 0,
+          newExpiryLabel: finalExpiryLabel,
+          wasExtension: Boolean(res.wasExtension),
+          previousExpiryLabel: res.previousExpiryLabel ?? expiryPreview.previousExpiryLabel,
+          pkrAmount: 0,
+          couponCode: res.coupon?.code || appliedCoupon.code,
+        });
+
         onSuccess?.({
           mode: 'kobans',
           planId: res.planId || plan.id,
-          newExpiryLabel: res.newExpiryLabel || expiryPreview.newExpiryLabel,
+          newExpiryLabel: finalExpiryLabel,
           newBalance: safeBalance,
         });
-
-        onCloseRef.current();
       } catch (err: any) {
         console.error('[ProCheckoutSheet] Free coupon plan activation failed:', {
           planId: plan.id,
@@ -629,7 +643,7 @@ export function ProCheckoutSheet({
             <CheckCircle2 className="h-7 w-7" />
           </div>
 
-          {completedState.mode === 'kobans' ? (
+          {completedState.mode === 'kobans' || completedState.mode === 'coupon' ? (
             <div className="space-y-2">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold"
@@ -678,22 +692,44 @@ export function ProCheckoutSheet({
                   border: '1px solid var(--border)',
                 }}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--text-muted)' }}>{t('plans.kobansSpent')}</span>
-                  <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--accent)' }}>
-                    -{formatNumber(completedState.kobansSpent ?? 0)} Kobans
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span style={{ color: 'var(--text-muted)' }}>{t('plans.remainingBalance')}</span>
-                  <span
-                    className="inline-flex items-center gap-1 font-semibold tabular-nums ltr-nums"
-                    style={{ color: 'var(--text)' }}
-                  >
-                    <KobanIcon size={14} decorative />
-                    <span>{formatNumber(completedState.balanceAfter ?? 0)} Kobans</span>
-                  </span>
-                </div>
+                {completedState.mode === 'coupon' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.couponCode')}</span>
+                      <span
+                        className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400"
+                      >
+                        <Tag className="h-3.5 w-3.5" />
+                        <span>{completedState.couponCode || '—'}</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.exactAmount')}</span>
+                      <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--success)' }}>
+                        {formatPKR(0)} (100% off)
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.kobansSpent')}</span>
+                      <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--accent)' }}>
+                        -{formatNumber(completedState.kobansSpent ?? 0)} Kobans
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.remainingBalance')}</span>
+                      <span
+                        className="inline-flex items-center gap-1 font-semibold tabular-nums ltr-nums"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        <KobanIcon size={14} decorative />
+                        <span>{formatNumber(completedState.balanceAfter ?? 0)} Kobans</span>
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           ) : (
@@ -719,7 +755,7 @@ export function ProCheckoutSheet({
           )}
 
           <div className="pt-2">
-            {completedState.mode === 'kobans' ? (
+            {completedState.mode === 'kobans' || completedState.mode === 'coupon' ? (
               <button
                 type="button"
                 onClick={() => {

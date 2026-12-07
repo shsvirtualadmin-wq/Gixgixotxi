@@ -29,11 +29,12 @@ import {
   isLegacyUniform600Collection,
   resolveEffectiveStoreItemPrice,
 } from '../../../src/lib/storeCartPricing';
-import { getPlanById, getProPlanById } from '../../../src/config/plans';
+import { getPlanById, getProPlanById, resolveCanonicalPaidPlan } from '../../../src/config/plans';
 import {
   DEFAULT_PLANS_CONFIG,
   normalizePlansConfig,
   getPlan,
+  planRank,
   getPlanTierFromPlanId,
   getBillingFromPlanId,
   calculatePlanExpiryPkt,
@@ -42,12 +43,15 @@ import {
   formatPktDateLabel,
   parsePlanExpiryMs,
   PLUS_ALREADY_INCLUDES_PRO_MSG,
+  MAX_ALREADY_INCLUDES_LOWER_MSG,
   type PaidPlanId,
   type PlansConfigDoc,
 } from '../../../src/lib/planTier';
 import {
   normalizeCouponCode,
   normalizeCouponDoc,
+  doesCouponApplyToItem,
+  formatCouponBenefitLabel,
   resolveCheckoutItemPricing,
   evaluateCouponEligibility,
   type CouponDoc,
@@ -80,7 +84,20 @@ export interface EconomyEnv extends RewardsEnv {
   DB?: any;
 }
 
-export type CouponAppliesTo = 'all' | 'pro_monthly' | 'pro_annual' | 'plus_monthly' | 'plus_annual';
+export type CouponAppliesTo =
+  | 'any'
+  | 'all'
+  | 'monthly'
+  | 'annual'
+  | 'pro'
+  | 'plus'
+  | 'max'
+  | 'pro_monthly'
+  | 'pro_annual'
+  | 'plus_monthly'
+  | 'plus_annual'
+  | 'max_monthly'
+  | 'max_annual';
 
 export interface NormalizedCoupon {
   id: string;
@@ -89,7 +106,7 @@ export interface NormalizedCoupon {
   type: '1_year_free_pro' | 'percent' | 'fixed_pkr' | 'fixed_kobans' | 'free_pro';
   discountType: '1_year_free_pro' | 'percent' | 'fixed_pkr' | 'fixed_kobans' | 'free_pro';
   appliesTo: CouponAppliesTo;
-  appliesToPlans?: Array<'pro' | 'plus'>;
+  appliesToPlans?: Array<'pro' | 'plus' | 'max'>;
   percentOff: number;
   discountPercent: number;
   amountOffPkr: number;
@@ -501,18 +518,29 @@ function normalizeCouponRecord(raw: Record<string, any>): NormalizedCoupon {
           : `${code} Promo`;
 
   const rawAppliesTo = String(raw.appliesTo ?? raw.applies_to ?? 'all').trim().toLowerCase();
-  const appliesTo: CouponAppliesTo =
-    rawAppliesTo === 'pro_monthly' ||
-    rawAppliesTo === 'pro_annual' ||
-    rawAppliesTo === 'plus_monthly' ||
-    rawAppliesTo === 'plus_annual'
-      ? rawAppliesTo
-      : 'all';
+  const allowedScopes: readonly CouponAppliesTo[] = [
+    'any',
+    'all',
+    'monthly',
+    'annual',
+    'pro',
+    'plus',
+    'max',
+    'pro_monthly',
+    'pro_annual',
+    'plus_monthly',
+    'plus_annual',
+    'max_monthly',
+    'max_annual',
+  ];
+  const appliesTo: CouponAppliesTo = (allowedScopes as readonly string[]).includes(rawAppliesTo)
+    ? (rawAppliesTo as CouponAppliesTo)
+    : 'all';
 
   const rawAppliesToPlans = Array.isArray(raw.appliesToPlans)
     ? raw.appliesToPlans
         .map((p: unknown) => String(p || '').toLowerCase())
-        .filter((p: string): p is 'pro' | 'plus' => p === 'pro' || p === 'plus')
+        .filter((p: string): p is 'pro' | 'plus' | 'max' => p === 'pro' || p === 'plus' || p === 'max')
     : undefined;
 
   return {
@@ -572,8 +600,12 @@ export function computeCouponPricingForPlan(
   }
 
   const finalPkr = Math.max(0, originalPkr - discountPkr);
-  const finalKobans = Math.max(0, originalKobans - discountKobans);
-  const isFreeGrant = finalPkr === 0 || finalKobans === 0 || coupon.percentOff >= 100;
+  const finalKobans =
+    finalPkr === 0 && originalPkr > 0 && coupon.discountType !== 'fixed_kobans'
+      ? 0
+      : Math.max(0, originalKobans - discountKobans);
+  const effectiveDiscountKobans = Math.max(0, originalKobans - finalKobans);
+  const isFreeGrant = finalPkr === 0 && finalKobans === 0;
   const effectiveDurationDays =
     coupon.discountType === '1_year_free_pro'
       ? 365
@@ -586,17 +618,20 @@ export function computeCouponPricingForPlan(
     planTier: plan.tier,
     planName:
       coupon.discountType === '1_year_free_pro'
-        ? plan.tier === 'plus'
-          ? 'Boardly Plus, Annual Pass'
-          : 'Boardly Pro, Annual Pass'
+        ? plan.tier === 'max'
+          ? 'Boardly Max, Annual Pass'
+          : plan.tier === 'plus'
+            ? 'Boardly Plus, Annual Pass'
+            : 'Boardly Pro, Annual Pass'
         : plan.name,
     originalPkr,
     discountPkr,
     finalPkr,
     originalKobans,
-    discountKobans,
+    discountKobans: effectiveDiscountKobans,
     finalKobans,
     isFreeGrant,
+    isFreeActivation: isFreeGrant,
     effectiveDurationDays,
   };
 }
@@ -1003,7 +1038,8 @@ async function validateCouponForUser(
   fsHelper: HybridFirestoreHelper,
   rawCode: string,
   uid: string,
-  planIdRaw?: string | null
+  planIdRaw?: string | null,
+  nowMs: number = Date.now()
 ): Promise<
   | {
       valid: true;
@@ -1016,7 +1052,7 @@ async function validateCouponForUser(
       error: string;
     }
 > {
-  const cleanCode = String(rawCode || '').trim().toUpperCase();
+  const cleanCode = normalizeCouponCode(rawCode);
   if (!cleanCode) {
     return {
       valid: false,
@@ -1025,6 +1061,91 @@ async function validateCouponForUser(
     };
   }
 
+  const plansConfig = await loadPlansConfigServer(fsHelper);
+  const targetPlan = getPlanById(planIdRaw, plansConfig);
+
+  // 1. Authoritative direct doc lookup on Firestore `coupons/{CODE}` & `coupons/{CODE}/redemptions/{uid}`
+  //    (works for non-admin accounts without requiring `list` permission on `coupons`)
+  const [directCouponRaw, directSubdocRedemption] = await Promise.all([
+    fsHelper.getDoc(`coupons/${cleanCode}`).catch(() => null),
+    fsHelper.getDoc(`coupons/${cleanCode}/redemptions/${uid}`).catch(() => null),
+  ]);
+
+  const directCoupon = normalizeFirestoreCouponForActivation(cleanCode, directCouponRaw);
+  if (directCoupon) {
+    const itemPricing = resolveCheckoutItemPricing(targetPlan.id, plansConfig);
+    const evaluation = evaluateCouponEligibility({
+      coupon: directCoupon,
+      alreadyRedeemedByUser: Boolean(directSubdocRedemption),
+      itemKey: targetPlan.id,
+      basePkr: itemPricing.basePkr,
+      baseKobans: itemPricing.baseKobans,
+      kobansPerPkr: itemPricing.kobansPerPkr,
+      nowMs,
+    });
+    if (!evaluation.valid) {
+      const codeMap: Record<typeof evaluation.code, { code: string; message: string }> = {
+        ALREADY_USED: { code: 'ALREADY_USED', message: 'Coupon already used' },
+        EXPIRED: { code: 'COUPON_EXPIRED', message: 'Coupon expired' },
+        FULLY_CLAIMED: { code: 'FULLY_CLAIMED', message: 'This coupon is fully claimed' },
+        WRONG_ITEM: { code: 'WRONG_ITEM', message: 'Not valid for this item' },
+        INVALID_COUPON: { code: 'INVALID_COUPON', message: 'Invalid coupon' },
+      };
+      const mapped = codeMap[evaluation.code];
+      return { valid: false, code: mapped.code, error: mapped.message };
+    }
+
+    const { coupon: validDoc, breakdown } = evaluation;
+    const discountType: NormalizedCoupon['discountType'] =
+      validDoc.type === 'flat'
+        ? 'fixed_pkr'
+        : validDoc.type === 'kob'
+          ? 'fixed_kobans'
+          : 'percent';
+    const normalizedForLegacy: NormalizedCoupon = {
+      id: validDoc.code,
+      code: validDoc.code,
+      label: formatCouponBenefitLabel(validDoc),
+      type: discountType,
+      discountType,
+      appliesTo: (validDoc.appliesTo as CouponAppliesTo) || 'any',
+      percentOff: validDoc.type === 'pct' ? validDoc.value : 0,
+      discountPercent: validDoc.type === 'pct' ? validDoc.value : 0,
+      amountOffPkr: validDoc.type === 'flat' ? validDoc.value : breakdown.discountPkr,
+      amountOffKobans: validDoc.type === 'kob' ? validDoc.value : breakdown.discountKobans,
+      durationMonths: getBillingFromPlanId(targetPlan.id) === 'annual' ? 12 : 1,
+      durationDays: targetPlan.duration_days,
+      maxRedemptions: validDoc.maxRedemptions ?? 1_000_000_000,
+      redeemedCount: validDoc.redeemedCount,
+      redemptionCount: validDoc.redeemedCount,
+      active: validDoc.active,
+      isActive: validDoc.active,
+      expiresAt: validDoc.expiresAt ? new Date(validDoc.expiresAt).toISOString() : null,
+      createdBy: validDoc.createdBy || '',
+      createdAt: validDoc.createdAt ? new Date(validDoc.createdAt).toISOString() : new Date(nowMs).toISOString(),
+      updatedAt: new Date(nowMs).toISOString(),
+    };
+    return {
+      valid: true,
+      coupon: normalizedForLegacy,
+      pricing: {
+        planId: targetPlan.id,
+        planTier: targetPlan.tier,
+        planName: targetPlan.name,
+        originalPkr: breakdown.originalPkr,
+        discountPkr: breakdown.discountPkr,
+        finalPkr: breakdown.finalPkr,
+        originalKobans: breakdown.originalKobans,
+        discountKobans: breakdown.discountKobans,
+        finalKobans: breakdown.finalKobans,
+        isFreeGrant: breakdown.isFreeActivation,
+        isFreeActivation: breakdown.isFreeActivation,
+        effectiveDurationDays: targetPlan.duration_days,
+      },
+    };
+  }
+
+  // 2. Fallback for legacy promo codes (Ads Promo / promoCodes / local seed)
   const allCoupons = await getAllCoupons(fsHelper);
   const coupon = allCoupons.find((c) => c.code === cleanCode);
 
@@ -1046,7 +1167,7 @@ async function validateCouponForUser(
 
   if (coupon.expiresAt) {
     const expMs = new Date(coupon.expiresAt).getTime();
-    if (!Number.isNaN(expMs) && expMs <= Date.now()) {
+    if (!Number.isNaN(expMs) && expMs <= nowMs) {
       return {
         valid: false,
         code: 'COUPON_EXPIRED',
@@ -1059,14 +1180,11 @@ async function validateCouponForUser(
     return {
       valid: false,
       code: 'COUPON_MAX_REDEMPTIONS',
-      error: 'Coupon has reached its maximum uses',
+      error: 'This coupon is fully claimed',
     };
   }
 
-  const [redemptions, directSubdocRedemption] = await Promise.all([
-    getAllRedemptions(fsHelper),
-    fsHelper.getDoc(`coupons/${cleanCode}/redemptions/${uid}`).catch(() => null),
-  ]);
+  const redemptions = await getAllRedemptions(fsHelper);
   const alreadyUsedByUser =
     Boolean(directSubdocRedemption) ||
     redemptions.some((r) => {
@@ -1083,24 +1201,22 @@ async function validateCouponForUser(
     };
   }
 
-  const plansConfig = await loadPlansConfigServer(fsHelper);
-  const targetPlan = getPlanById(planIdRaw, plansConfig);
-  if (coupon.appliesTo && coupon.appliesTo !== 'all' && coupon.appliesTo !== targetPlan.id) {
+  if (coupon.appliesTo && !doesCouponApplyToItem(coupon.appliesTo, targetPlan.id)) {
     return {
       valid: false,
-      code: 'COUPON_PLAN_MISMATCH',
-      error: `Coupon code "${cleanCode}" applies only to ${coupon.appliesTo.replace('_', ' ')}.`,
+      code: 'WRONG_ITEM',
+      error: 'Not valid for this item',
     };
   }
 
   if (
     Array.isArray(coupon.appliesToPlans) &&
     coupon.appliesToPlans.length > 0 &&
-    !coupon.appliesToPlans.includes(targetPlan.tier as 'pro' | 'plus')
+    !coupon.appliesToPlans.includes(targetPlan.tier as 'pro' | 'plus' | 'max')
   ) {
     const allowedLabels = coupon.appliesToPlans
-      .map((t) => (t === 'plus' ? 'Boardly Plus' : 'Boardly Pro'))
-      .join(' and ');
+      .map((t) => (t === 'max' ? 'Boardly Max' : t === 'plus' ? 'Boardly Plus' : 'Boardly Pro'))
+      .join(', ');
     return {
       valid: false,
       code: 'COUPON_PLAN_MISMATCH',
@@ -1228,54 +1344,57 @@ function resolvePlanIdFromBody(
   fallback = 'pro_monthly',
   plansConfig?: PlansConfigDoc
 ): string {
+  const canonical = resolveCanonicalPaidPlan(body, plansConfig);
+  if (canonical) {
+    return canonical.planId;
+  }
+
   const rawPlanId = String(body.planId || '').trim().toLowerCase();
   const rawPlan = String(body.plan || '').trim().toLowerCase();
-  const directCandidates = [rawPlanId, rawPlan];
-  for (const candidate of directCandidates) {
-    if (
-      candidate === 'pro_monthly' ||
-      candidate === 'pro_annual' ||
-      candidate === 'plus_monthly' ||
-      candidate === 'plus_annual'
-    ) {
-      return candidate;
-    }
-  }
   const tierRaw = String(body.tier || body.planTier || rawPlan || '').trim().toLowerCase();
-  let isPlus = tierRaw === 'plus' || rawPlanId.includes('plus') || rawPlan.includes('plus');
   const cycle = String(
-    body.billingCycle || body.cycle || rawPlan || rawPlanId || ''
+    body.billing || body.billingCycle || body.cycle || rawPlan || rawPlanId || ''
   )
     .trim()
     .toLowerCase();
   const isAnnual =
     cycle === 'annual' ||
     cycle === 'yearly' ||
-    cycle === 'pro_annual' ||
-    cycle === 'plus_annual';
+    cycle === 'year' ||
+    cycle.endsWith('_annual');
   const isMonthly =
     cycle === 'monthly' ||
-    cycle === 'pro_monthly' ||
-    cycle === 'plus_monthly';
+    cycle === 'month' ||
+    cycle.endsWith('_monthly');
+
+  let inferredTier: 'pro' | 'plus' | 'max' | null =
+    tierRaw === 'max' || rawPlanId.includes('max') || rawPlan.includes('max')
+      ? 'max'
+      : tierRaw === 'plus' || rawPlanId.includes('plus') || rawPlan.includes('plus')
+        ? 'plus'
+        : tierRaw === 'pro' || rawPlanId.includes('pro') || rawPlan.includes('pro')
+          ? 'pro'
+          : null;
 
   // If caller sent { plan: 'monthly' | 'annual', amount } without explicit tier/planId,
   // infer tier by matching against authoritative server catalog prices (never trust amount for pricing).
   const numericAmount = Number(body.amount);
-  if (!isPlus && Number.isFinite(numericAmount) && numericAmount > 0) {
+  if (!inferredTier && Number.isFinite(numericAmount) && numericAmount > 0) {
     const cfg = plansConfig || DEFAULT_PLANS_CONFIG;
+    const maxPlan = getPlanById(isAnnual ? 'max_annual' : 'max_monthly', cfg);
     const plusPlan = getPlanById(isAnnual ? 'plus_annual' : 'plus_monthly', cfg);
-    if (numericAmount === plusPlan.price_pkr) {
-      isPlus = true;
+    if (numericAmount === maxPlan.price_pkr) {
+      inferredTier = 'max';
+    } else if (numericAmount === plusPlan.price_pkr) {
+      inferredTier = 'plus';
     }
   }
 
-  if (isAnnual) {
-    return isPlus ? 'plus_annual' : 'pro_annual';
+  if (inferredTier) {
+    return `${inferredTier}_${isAnnual ? 'annual' : 'monthly'}`;
   }
-  if (isMonthly) {
-    return isPlus ? 'plus_monthly' : 'pro_monthly';
-  }
-  if (isPlus) return 'plus_monthly';
+  if (isAnnual) return 'pro_annual';
+  if (isMonthly) return 'pro_monthly';
   return fallback;
 }
 
@@ -1327,50 +1446,21 @@ function normalizeFirestoreCouponForActivation(
   };
 }
 
-function resolveCanonicalActivationPlanId(body: Record<string, any>): {
+function resolveCanonicalActivationPlanId(
+  body: Record<string, any>,
+  plansConfig?: PlansConfigDoc
+): {
   planId: PaidPlanId;
+  tier: 'pro' | 'plus' | 'max';
   billing: 'monthly' | 'annual';
 } | null {
-  const rawPlanId = String(body.planId ?? body.plan ?? '').trim().toLowerCase();
-  const rawBilling = String(body.billing ?? body.billingCycle ?? body.cycle ?? '').trim().toLowerCase();
-
-  if (
-    rawPlanId === 'pro_monthly' ||
-    rawPlanId === 'pro_annual' ||
-    rawPlanId === 'plus_monthly' ||
-    rawPlanId === 'plus_annual'
-  ) {
-    const planBilling = rawPlanId.endsWith('_annual') ? 'annual' : 'monthly';
-    if (rawBilling && rawBilling !== 'monthly' && rawBilling !== 'annual' && rawBilling !== 'yearly') {
-      return null;
-    }
-    if (rawBilling) {
-      const requestedBilling: 'monthly' | 'annual' =
-        rawBilling === 'annual' || rawBilling === 'yearly' ? 'annual' : 'monthly';
-      if (requestedBilling !== planBilling) {
-        const tier = rawPlanId.startsWith('plus') ? 'plus' : 'pro';
-        return {
-          planId: `${tier}_${requestedBilling}` as PaidPlanId,
-          billing: requestedBilling,
-        };
-      }
-    }
-    return { planId: rawPlanId, billing: planBilling };
-  }
-
-  if (rawPlanId === 'pro' || rawPlanId === 'plus') {
-    if (rawBilling && rawBilling !== 'monthly' && rawBilling !== 'annual' && rawBilling !== 'yearly') {
-      return null;
-    }
-    const billing: 'monthly' | 'annual' =
-      rawBilling === 'annual' || rawBilling === 'yearly' ? 'annual' : 'monthly';
-    return {
-      planId: `${rawPlanId}_${billing}` as PaidPlanId,
-      billing,
-    };
-  }
-
-  return null;
+  const canonical = resolveCanonicalPaidPlan(body, plansConfig);
+  if (!canonical) return null;
+  return {
+    planId: canonical.planId,
+    tier: canonical.tier,
+    billing: canonical.billing,
+  };
 }
 
 export async function handleEconomyApiRequest(context: {
@@ -1611,18 +1701,29 @@ export async function handleEconomyApiRequest(context: {
         //    (no stacking or converting leftover days from another plan)
         const currentTier = getPlan(userDoc, nowMs);
         const targetTier = getPlanTierFromPlanId(plan.id);
-        if (currentTier === 'plus' && targetTier === 'pro') {
-          throw new PlanActivationHttpError(
-            409,
-            'PLUS_ALREADY_INCLUDES_PRO',
-            PLUS_ALREADY_INCLUDES_PRO_MSG
-          );
+        if (planRank(currentTier) > planRank(targetTier)) {
+          if (currentTier === 'max') {
+            throw new PlanActivationHttpError(
+              409,
+              'MAX_ALREADY_INCLUDES_LOWER',
+              MAX_ALREADY_INCLUDES_LOWER_MSG
+            );
+          }
+          if (currentTier === 'plus' && targetTier === 'pro') {
+            throw new PlanActivationHttpError(
+              409,
+              'PLUS_ALREADY_INCLUDES_PRO',
+              PLUS_ALREADY_INCLUDES_PRO_MSG
+            );
+          }
         }
 
         const currentExpiryRaw =
-          targetTier === 'plus'
-            ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? userDoc?.proUntil ?? null)
-            : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
+          targetTier === 'max'
+            ? (userDoc?.maxUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+            : targetTier === 'plus'
+              ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+              : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
 
         const extension = calculatePlanExpiryPkt({
           currentTier,
@@ -1646,7 +1747,8 @@ export async function handleEconomyApiRequest(context: {
           ok: true,
           activated: true,
           activatedPro: true,
-          activatedPlus: targetTier === 'plus',
+          activatedPlus: targetTier === 'plus' || targetTier === 'max',
+          activatedMax: targetTier === 'max',
           idempotentReplay: false,
           activationId,
           redemptionId: activationId,
@@ -1687,7 +1789,7 @@ export async function handleEconomyApiRequest(context: {
         };
 
         // 5. Execute ALL writes in ONE atomic Firestore transaction:
-        //    (a) Activate subscription on users/{uid}
+        //    (a) Activate subscription on users/{uid} + mirror to publicProfiles/{uid}
         tx.setDoc(
           `users/${uid}`,
           {
@@ -1698,9 +1800,12 @@ export async function handleEconomyApiRequest(context: {
             isPremium: true,
             isPro: targetTier === 'pro',
             isPlus: targetTier === 'plus',
+            isMax: targetTier === 'max',
             planId: plan.id,
+            billingCycle: resolvedPlan.billing,
             proPlanId: targetTier === 'pro' ? plan.id : null,
             plusPlanId: targetTier === 'plus' ? plan.id : null,
+            maxPlanId: targetTier === 'max' ? plan.id : null,
             premiumSource: 'coupon',
             appliedCouponCode: coupon.code,
             AppliedCouponCode: coupon.code,
@@ -1709,6 +1814,30 @@ export async function handleEconomyApiRequest(context: {
             premiumExpiresAt: extension.newExpiryMs,
             proUntil: targetTier === 'pro' ? newExpiryIso : null,
             plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+            maxUntil: targetTier === 'max' ? newExpiryIso : null,
+            updatedAt: nowIso,
+          },
+          true
+        );
+
+        tx.setDoc(
+          `publicProfiles/${uid}`,
+          {
+            uid,
+            plan: targetTier,
+            tier: targetTier,
+            planTier: targetTier,
+            planId: plan.id,
+            billingCycle: resolvedPlan.billing,
+            isPremium: true,
+            isPro: targetTier === 'pro',
+            isPlus: targetTier === 'plus',
+            isMax: targetTier === 'max',
+            planExpiresAt: newExpiryIso,
+            premiumExpiresAt: extension.newExpiryMs,
+            proUntil: targetTier === 'pro' ? newExpiryIso : null,
+            plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+            maxUntil: targetTier === 'max' ? newExpiryIso : null,
             updatedAt: nowIso,
           },
           true
@@ -1938,18 +2067,29 @@ export async function handleEconomyApiRequest(context: {
 
           const currentTier = getPlan(userDoc, nowMs);
           const targetTier = getPlanTierFromPlanId(pricing.planId);
-          if (currentTier === 'plus' && targetTier === 'pro') {
-            throw new PlanActivationHttpError(
-              409,
-              'PLUS_ALREADY_INCLUDES_PRO',
-              PLUS_ALREADY_INCLUDES_PRO_MSG
-            );
+          if (planRank(currentTier) > planRank(targetTier)) {
+            if (currentTier === 'max') {
+              throw new PlanActivationHttpError(
+                409,
+                'MAX_ALREADY_INCLUDES_LOWER',
+                MAX_ALREADY_INCLUDES_LOWER_MSG
+              );
+            }
+            if (currentTier === 'plus' && targetTier === 'pro') {
+              throw new PlanActivationHttpError(
+                409,
+                'PLUS_ALREADY_INCLUDES_PRO',
+                PLUS_ALREADY_INCLUDES_PRO_MSG
+              );
+            }
           }
 
           const currentExpiryRaw =
-            targetTier === 'plus'
-              ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? userDoc?.proUntil ?? null)
-              : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
+            targetTier === 'max'
+              ? (userDoc?.maxUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+              : targetTier === 'plus'
+                ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+                : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
 
           const extension = calculatePlanExpiryPkt({
             currentTier,
@@ -1967,14 +2107,20 @@ export async function handleEconomyApiRequest(context: {
           const currentRedeemedCount = Number(
             couponDocRaw?.redeemedCount ?? couponDocRaw?.redemptionCount ?? coupon.redemptionCount ?? 0
           );
+          if (coupon.maxRedemptions > 0 && currentRedeemedCount >= coupon.maxRedemptions) {
+            throw new PlanActivationHttpError(409, 'FULLY_CLAIMED', 'This coupon is fully claimed');
+          }
           const nextRedeemedCount = currentRedeemedCount + 1;
           const redemptionId = `act_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
+          const resolvedBilling = getBillingFromPlanId(pricing.planId);
 
           const responsePayload: Record<string, any> = {
             ok: true,
             activatedPro: true,
-            activatedPlus: targetTier === 'plus',
+            activatedPlus: targetTier === 'plus' || targetTier === 'max',
+            activatedMax: targetTier === 'max',
             planTier: targetTier,
+            billing: resolvedBilling,
             proCreditDays: 0,
             redemptionId,
             planId: pricing.planId,
@@ -2005,9 +2151,12 @@ export async function handleEconomyApiRequest(context: {
               isPremium: true,
               isPro: targetTier === 'pro',
               isPlus: targetTier === 'plus',
+              isMax: targetTier === 'max',
               planId: pricing.planId,
+              billingCycle: resolvedBilling,
               proPlanId: targetTier === 'pro' ? pricing.planId : null,
               plusPlanId: targetTier === 'plus' ? pricing.planId : null,
+              maxPlanId: targetTier === 'max' ? pricing.planId : null,
               premiumSource: 'coupon',
               appliedCouponCode: coupon.code,
               AppliedCouponCode: coupon.code,
@@ -2016,6 +2165,30 @@ export async function handleEconomyApiRequest(context: {
               premiumExpiresAt: extension.newExpiryMs,
               proUntil: targetTier === 'pro' ? newExpiryIso : null,
               plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+              maxUntil: targetTier === 'max' ? newExpiryIso : null,
+              updatedAt: nowIso,
+            },
+            true
+          );
+
+          tx.setDoc(
+            `publicProfiles/${uid}`,
+            {
+              uid,
+              plan: targetTier,
+              tier: targetTier,
+              planTier: targetTier,
+              planId: pricing.planId,
+              billingCycle: resolvedBilling,
+              isPremium: true,
+              isPro: targetTier === 'pro',
+              isPlus: targetTier === 'plus',
+              isMax: targetTier === 'max',
+              planExpiresAt: newExpiryIso,
+              premiumExpiresAt: extension.newExpiryMs,
+              proUntil: targetTier === 'pro' ? newExpiryIso : null,
+              plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+              maxUntil: targetTier === 'max' ? newExpiryIso : null,
               updatedAt: nowIso,
             },
             true
@@ -2126,63 +2299,68 @@ export async function handleEconomyApiRequest(context: {
     }
 
     const normalizedTid = rawTid.replace(/\s+/g, '');
-    if (normalizedTid.length < 6) {
+    if (normalizedTid.length < 5) {
       return jsonResponse(
         {
           ok: false,
           code: 'INVALID_TID',
-          error: 'Please enter a valid Transaction ID (at least 6 characters).',
+          error: 'Please enter a valid Transaction ID (at least 5 characters).',
         },
         400
       );
     }
 
     const plansConfig = await loadPlansConfigServer(fsHelper);
-    const plan = getPlanById(resolvePlanIdFromBody(body, 'pro_monthly'), plansConfig);
-    const targetTier = plan.tier;
-    const nowMs = Date.now();
-    const userDocForGuard = await fsHelper.getDoc(`users/${verifiedUser.uid}`);
-    const currentTierForGuard = getPlan(userDocForGuard, nowMs);
-    if (currentTierForGuard === 'plus' && targetTier === 'pro') {
+    const hasExplicitPlanInput = Boolean(
+      String(body.planId ?? body.plan ?? body.planTier ?? body.tier ?? body.billing ?? body.billingCycle ?? body.cycle ?? '').trim()
+    );
+    const canonicalPlan = resolveCanonicalPaidPlan(body, plansConfig);
+    if (hasExplicitPlanInput && !canonicalPlan) {
       return jsonResponse(
         {
           ok: false,
-          code: 'PLUS_ALREADY_INCLUDES_PRO',
-          error: PLUS_ALREADY_INCLUDES_PRO_MSG,
+          code: 'BAD_INPUT',
+          error: 'Invalid plan or billing cycle.',
         },
-        409
+        400
       );
     }
-
-    const proCreditDaysPreview = 0;
-    const upgradedFromPro = currentTierForGuard === 'pro' && targetTier === 'plus';
-
-    const couponCode = String(body.couponCode || '').trim().toUpperCase();
-    let finalAmountPkr = plan.price_pkr;
-    let discountPkr = 0;
-    let validatedCoupon: NormalizedCoupon | null = null;
-
-    if (couponCode) {
-      const couponCheck = await validateCouponForUser(
-        fsHelper,
-        couponCode,
-        verifiedUser.uid,
-        plan.id
-      );
-      if (!couponCheck.valid) {
+    const plan = canonicalPlan ? canonicalPlan.plan : getPlanById('pro_monthly', plansConfig);
+    const targetTier = plan.tier;
+    const billing = getBillingFromPlanId(plan.id);
+    const nowMs =
+      typeof nowMsOverride === 'number' && Number.isFinite(nowMsOverride)
+        ? nowMsOverride
+        : Date.now();
+    const userDocForGuard = await fsHelper.getDoc(`users/${verifiedUser.uid}`);
+    const currentTierForGuard = getPlan(userDocForGuard, nowMs);
+    if (planRank(currentTierForGuard) > planRank(targetTier)) {
+      if (currentTierForGuard === 'max') {
         return jsonResponse(
           {
             ok: false,
-            code: couponCheck.code,
-            error: couponCheck.error,
+            code: 'MAX_ALREADY_INCLUDES_LOWER',
+            error: MAX_ALREADY_INCLUDES_LOWER_MSG,
           },
-          400
+          409
         );
       }
-      validatedCoupon = couponCheck.coupon;
-      finalAmountPkr = couponCheck.pricing.finalPkr;
-      discountPkr = couponCheck.pricing.discountPkr;
+      if (currentTierForGuard === 'plus' && targetTier === 'pro') {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'PLUS_ALREADY_INCLUDES_PRO',
+            error: PLUS_ALREADY_INCLUDES_PRO_MSG,
+          },
+          409
+        );
+      }
     }
+
+    const proCreditDaysPreview = 0;
+    const upgradedFromPro =
+      (currentTierForGuard === 'pro' && (targetTier === 'plus' || targetTier === 'max')) ||
+      (currentTierForGuard === 'plus' && targetTier === 'max');
 
     // Check duplicate TID across paymentRequests and kobanRequests server-side
     const [existingPlanReqs, existingKobanReqs] = await Promise.all([
@@ -2191,9 +2369,9 @@ export async function handleEconomyApiRequest(context: {
     ]);
 
     const duplicateInPlans = existingPlanReqs.find((r) => {
-      const t = String(r.data.transactionId || r.data.TID || '').trim();
+      const t = String(r.data.transactionId || r.data.TID || '').trim().toUpperCase();
       const st = String(r.data.status || '').toLowerCase();
-      return t === normalizedTid && st !== 'rejected';
+      return t === normalizedTid.toUpperCase() && st !== 'rejected';
     });
     if (duplicateInPlans) {
       return jsonResponse(
@@ -2207,9 +2385,9 @@ export async function handleEconomyApiRequest(context: {
     }
 
     const duplicateInKobans = existingKobanReqs.find((r) => {
-      const t = String(r.data.transactionId || r.data.TID || '').trim();
+      const t = String(r.data.transactionId || r.data.TID || '').trim().toUpperCase();
       const st = String(r.data.status || '').toLowerCase();
-      return t === normalizedTid && st !== 'rejected';
+      return t === normalizedTid.toUpperCase() && st !== 'rejected';
     });
     if (duplicateInKobans) {
       return jsonResponse(
@@ -2222,20 +2400,223 @@ export async function handleEconomyApiRequest(context: {
       );
     }
 
-    // Also check if user already has a pending payment request
-    const userPending = existingPlanReqs.find((r) => {
-      const rUid = String(r.data.userId || r.data.uid || '');
-      const st = String(r.data.status || '').toLowerCase();
-      const pl = String(r.data.plan || '').toLowerCase();
-      return rUid === verifiedUser.uid && st === 'pending' && pl === plan.id && !r.data.crewId;
-    });
-    if (userPending && !body.allowReplacePending) {
-      // Allow submitting if TID is different, or update pending doc
-    }
-
+    const couponCode = normalizeCouponCode(body.couponCode ?? body.code);
     const nowIso = new Date(nowMs).toISOString();
     const requestId = `pay_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
     const methodClean = String(body.paymentMethod || body.method || 'jazzcash').toLowerCase();
+    const requestType =
+      targetTier === 'max' ? 'max_pass' : targetTier === 'plus' ? 'plus_pass' : 'pro_pass';
+
+    // When a coupon is attached and admin credentials exist, validate + record payment request
+    // and coupon redemption atomically in ONE Firestore transaction (authoritative server pricing).
+    if (couponCode && fsHelper.hasAdminCredentials) {
+      try {
+        const txResult = await fsHelper.runAtomicTransaction(async (tx) => {
+          const [plansDocRaw, couponDocRaw, userRedemptionDoc, txUserDoc] = await Promise.all([
+            tx.getDoc('config/plans'),
+            tx.getDoc(`coupons/${couponCode}`),
+            tx.getDoc(`coupons/${couponCode}/redemptions/${verifiedUser.uid}`),
+            tx.getDoc(`users/${verifiedUser.uid}`),
+          ]);
+
+          const livePlansConfig = normalizePlansConfig(plansDocRaw);
+          const livePlan = getPlanById(plan.id, livePlansConfig);
+          const liveTier = getPlan(txUserDoc, nowMs);
+          if (planRank(liveTier) > planRank(targetTier)) {
+            if (liveTier === 'max') {
+              throw new PlanActivationHttpError(409, 'MAX_ALREADY_INCLUDES_LOWER', MAX_ALREADY_INCLUDES_LOWER_MSG);
+            }
+            if (liveTier === 'plus' && targetTier === 'pro') {
+              throw new PlanActivationHttpError(409, 'PLUS_ALREADY_INCLUDES_PRO', PLUS_ALREADY_INCLUDES_PRO_MSG);
+            }
+          }
+
+          const normalizedCoupon = normalizeFirestoreCouponForActivation(couponCode, couponDocRaw);
+          const itemPricing = resolveCheckoutItemPricing(livePlan.id, livePlansConfig);
+          const evaluation = evaluateCouponEligibility({
+            coupon: normalizedCoupon,
+            alreadyRedeemedByUser: Boolean(userRedemptionDoc),
+            itemKey: livePlan.id,
+            basePkr: itemPricing.basePkr,
+            baseKobans: itemPricing.baseKobans,
+            kobansPerPkr: itemPricing.kobansPerPkr,
+            nowMs,
+          });
+          if (!evaluation.valid) {
+            const errStatus =
+              evaluation.code === 'ALREADY_USED' || evaluation.code === 'FULLY_CLAIMED' ? 409 : 400;
+            const errMsg =
+              evaluation.code === 'ALREADY_USED'
+                ? 'Coupon already used'
+                : evaluation.code === 'EXPIRED'
+                  ? 'Coupon expired'
+                  : evaluation.error;
+            throw new PlanActivationHttpError(errStatus, evaluation.code, errMsg);
+          }
+
+          const { coupon: validCoupon, breakdown } = evaluation;
+          if (breakdown.isFreeActivation || breakdown.finalPkr === 0) {
+            throw new PlanActivationHttpError(
+              400,
+              'FREE_ACTIVATION_REQUIRED',
+              'This coupon covers 100% of the plan price. Activate your free pass directly without manual payment.'
+            );
+          }
+
+          const paymentDocPayload: Record<string, any> = {
+            id: requestId,
+            uid: verifiedUser.uid,
+            userId: verifiedUser.uid,
+            userEmail: String(body.userEmail || verifiedUser.email || '').toLowerCase(),
+            userName: String(
+              body.userName ||
+                verifiedUser.name ||
+                (verifiedUser.email ? verifiedUser.email.split('@')[0] : 'Student')
+            ),
+            requestType,
+            plan: livePlan.id,
+            planId: livePlan.id,
+            planTier: targetTier,
+            billing,
+            planName: livePlan.name,
+            durationDays: livePlan.duration_days,
+            durationMonths: billing === 'annual' ? 12 : 1,
+            upgradedFromPro,
+            proCreditDaysPreview,
+            amount: breakdown.finalPkr,
+            amount_pkr: breakdown.finalPkr,
+            expectedAmountPkr: breakdown.finalPkr,
+            originalAmountPkr: breakdown.originalPkr,
+            discountPkr: breakdown.discountPkr,
+            bonusKobans: breakdown.bonusKobans,
+            couponCode: validCoupon.code,
+            couponType: validCoupon.type,
+            method: methodClean,
+            TID: normalizedTid,
+            transactionId: normalizedTid,
+            senderNumber: String(body.senderPhone || body.senderNumber || '').trim(),
+            screenshotUrl: body.screenshotUrl ? String(body.screenshotUrl).trim() : null,
+            notes: body.notes ? String(body.notes).trim() : null,
+            status: 'pending',
+            submittedAt: nowIso,
+            createdAt: nowIso,
+          };
+
+          tx.createDoc(`paymentRequests/${requestId}`, paymentDocPayload);
+          tx.createDoc(`coupons/${validCoupon.code}/redemptions/${verifiedUser.uid}`, {
+            uid: verifiedUser.uid,
+            redeemedAt: nowIso,
+            usedOn: livePlan.id,
+            paymentId: requestId,
+            discountApplied: breakdown.discountApplied,
+            couponCode: validCoupon.code,
+            planId: livePlan.id,
+            planTier: targetTier,
+            billing,
+            originalPkr: breakdown.originalPkr,
+            discountPkr: breakdown.discountPkr,
+            finalPkr: breakdown.finalPkr,
+          });
+          tx.setDoc(
+            `coupons/${validCoupon.code}`,
+            {
+              redeemedCount: validCoupon.redeemedCount + 1,
+              updatedAt: nowIso,
+            },
+            true
+          );
+
+          return {
+            ok: true,
+            requestId,
+            planId: livePlan.id,
+            planTier: targetTier,
+            billing,
+            proCreditDaysPreview,
+            amountPkr: breakdown.finalPkr,
+            originalAmountPkr: breakdown.originalPkr,
+            discountPkr: breakdown.discountPkr,
+            bonusKobans: breakdown.bonusKobans,
+            couponCode: validCoupon.code,
+            wroteOnServer: true,
+            paymentRequest: paymentDocPayload,
+          };
+        });
+
+        return jsonResponse(txResult, 200);
+      } catch (err: any) {
+        if (err instanceof PlanActivationHttpError) {
+          return jsonResponse(
+            {
+              ok: false,
+              code: err.code,
+              error: err.message,
+              message: err.message,
+            },
+            err.status
+          );
+        }
+        console.error('[SubmitPayment] Atomic coupon payment submission failed:', {
+          uid: verifiedUser.uid,
+          planId: plan.id,
+          couponCode,
+          error: err?.message || String(err),
+        });
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'PAYMENT_SUBMIT_FAILED',
+            error: 'Could not submit payment request. Please try again.',
+          },
+          500
+        );
+      }
+    }
+
+    let finalAmountPkr = plan.price_pkr;
+    let discountPkr = 0;
+    let validatedCoupon: NormalizedCoupon | null = null;
+
+    if (couponCode) {
+      const couponCheck = await validateCouponForUser(
+        fsHelper,
+        couponCode,
+        verifiedUser.uid,
+        plan.id,
+        nowMs
+      );
+      if (!couponCheck.valid) {
+        const status =
+          couponCheck.code === 'ALREADY_USED' ||
+          couponCheck.code === 'ALREADY_REDEEMED' ||
+          couponCheck.code === 'FULLY_CLAIMED' ||
+          couponCheck.code === 'COUPON_MAX_REDEMPTIONS'
+            ? 409
+            : 400;
+        return jsonResponse(
+          {
+            ok: false,
+            code: couponCheck.code,
+            error: couponCheck.error,
+          },
+          status
+        );
+      }
+      if (couponCheck.pricing.isFreeGrant || couponCheck.pricing.finalPkr === 0) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'FREE_ACTIVATION_REQUIRED',
+            error:
+              'This coupon covers 100% of the plan price. Activate your free pass directly without manual payment.',
+          },
+          400
+        );
+      }
+      validatedCoupon = couponCheck.coupon;
+      finalAmountPkr = couponCheck.pricing.finalPkr;
+      discountPkr = couponCheck.pricing.discountPkr;
+    }
 
     const paymentDocPayload: Record<string, any> = {
       id: requestId,
@@ -2247,16 +2628,19 @@ export async function handleEconomyApiRequest(context: {
           verifiedUser.name ||
           (verifiedUser.email ? verifiedUser.email.split('@')[0] : 'Student')
       ),
+      requestType,
       plan: plan.id,
       planId: plan.id,
       planTier: targetTier,
+      billing,
       planName: plan.name,
       durationDays: plan.duration_days,
-      durationMonths: getBillingFromPlanId(plan.id) === 'annual' ? 12 : 1,
+      durationMonths: billing === 'annual' ? 12 : 1,
       upgradedFromPro,
       proCreditDaysPreview,
       amount: finalAmountPkr,
       amount_pkr: finalAmountPkr,
+      expectedAmountPkr: finalAmountPkr,
       originalAmountPkr: plan.price_pkr,
       discountPkr,
       couponCode: validatedCoupon ? validatedCoupon.code : null,
@@ -2282,9 +2666,11 @@ export async function handleEconomyApiRequest(context: {
         currentTier: currentTierForGuard,
         targetTier,
         currentExpiryRaw:
-          targetTier === 'plus'
-            ? (userDocForGuard?.plusUntil ?? userDocForGuard?.planExpiresAt ?? null)
-            : (userDocForGuard?.proUntil ?? userDocForGuard?.planExpiresAt ?? null),
+          targetTier === 'max'
+            ? (userDocForGuard?.maxUntil ?? userDocForGuard?.planExpiresAt ?? null)
+            : targetTier === 'plus'
+              ? (userDocForGuard?.plusUntil ?? userDocForGuard?.planExpiresAt ?? null)
+              : (userDocForGuard?.proUntil ?? userDocForGuard?.planExpiresAt ?? null),
         purchasedDays: plan.duration_days,
         nowMs,
       }).newExpiryIso;
@@ -2304,7 +2690,9 @@ export async function handleEconomyApiRequest(context: {
     return jsonResponse({
       ok: true,
       requestId,
+      planId: plan.id,
       planTier: targetTier,
+      billing,
       proCreditDaysPreview,
       amountPkr: finalAmountPkr,
       originalAmountPkr: plan.price_pkr,
@@ -2331,36 +2719,24 @@ export async function handleEconomyApiRequest(context: {
     }
 
     const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-    const rawPlanInput = body.planId ?? body.billingCycle ?? body.cycle;
-    if (
-      rawPlanInput !== undefined &&
-      rawPlanInput !== null &&
-      typeof rawPlanInput === 'string' &&
-      rawPlanInput.trim() !== '' &&
-      ![
-        'pro_monthly',
-        'pro_annual',
-        'plus_monthly',
-        'plus_annual',
-        'monthly',
-        'annual',
-        'yearly',
-      ].includes(rawPlanInput.trim().toLowerCase())
-    ) {
+    const plansConfig = await loadPlansConfigServer(fsHelper);
+    const hasExplicitPlanInput = Boolean(
+      String(body.planId ?? body.plan ?? body.planTier ?? body.tier ?? body.billing ?? body.billingCycle ?? body.cycle ?? '').trim()
+    );
+    const canonicalPlan = resolveCanonicalPaidPlan(body, plansConfig);
+    if (hasExplicitPlanInput && !canonicalPlan) {
       return jsonResponse(
         {
           ok: false,
           code: 'BAD_INPUT',
-          error: `Invalid plan ID "${rawPlanInput}". Expected "pro_monthly", "pro_annual", "plus_monthly", or "plus_annual".`,
+          error: 'Invalid plan or billing cycle.',
         },
         400
       );
     }
-
-    const plansConfig = await loadPlansConfigServer(fsHelper);
-    const plan = getPlanById(resolvePlanIdFromBody(body, 'pro_monthly'), plansConfig);
+    const plan = canonicalPlan ? canonicalPlan.plan : getPlanById('pro_monthly', plansConfig);
     const targetTier = plan.tier;
-    const couponCode = String(body.couponCode || '').trim().toUpperCase();
+    const couponCode = normalizeCouponCode(body.couponCode ?? body.code);
     const rawIdempotency = String(
       body.idempotencyKey || request.headers.get('X-Idempotency-Key') || ''
     )
@@ -2456,17 +2832,27 @@ export async function handleEconomyApiRequest(context: {
         const livePlan = getPlanById(plan.id, livePlansConfig);
         const activeTier = getPlan(userDoc, nowMs);
 
-        // Block buying Pro while Plus is active
-        if (activeTier === 'plus' && targetTier === 'pro') {
-          throw new PlanActivationHttpError(
-            409,
-            'PLUS_ALREADY_INCLUDES_PRO',
-            PLUS_ALREADY_INCLUDES_PRO_MSG
-          );
+        // Block downgrading from a higher active tier (Max -> Pro/Plus, Plus -> Pro)
+        if (planRank(activeTier) > planRank(targetTier)) {
+          if (activeTier === 'max') {
+            throw new PlanActivationHttpError(
+              409,
+              'MAX_ALREADY_INCLUDES_LOWER',
+              MAX_ALREADY_INCLUDES_LOWER_MSG
+            );
+          }
+          if (activeTier === 'plus' && targetTier === 'pro') {
+            throw new PlanActivationHttpError(
+              409,
+              'PLUS_ALREADY_INCLUDES_PRO',
+              PLUS_ALREADY_INCLUDES_PRO_MSG
+            );
+          }
         }
 
         let finalKobansCost = livePlan.price_kobans;
         let discountKobans = 0;
+        let bonusKobans = 0;
         let validatedCouponDoc: CouponDoc | null = null;
         let couponDiscountApplied = 0;
 
@@ -2495,6 +2881,7 @@ export async function handleEconomyApiRequest(context: {
           validatedCouponDoc = evaluation.coupon;
           finalKobansCost = evaluation.breakdown.finalKobans;
           discountKobans = evaluation.breakdown.discountKobans;
+          bonusKobans = evaluation.breakdown.bonusKobans;
           couponDiscountApplied = evaluation.breakdown.discountApplied;
         }
 
@@ -2520,12 +2907,15 @@ export async function handleEconomyApiRequest(context: {
           );
         }
 
-        const newBalance =
+        const balanceAfterDebit =
           isAdmin && currentBalance < finalKobansCost ? currentBalance : currentBalance - finalKobansCost;
+        const newBalance = balanceAfterDebit + bonusKobans;
         const currentExpiryRaw =
-          targetTier === 'plus'
-            ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? userDoc?.proUntil ?? null)
-            : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
+          targetTier === 'max'
+            ? (userDoc?.maxUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+            : targetTier === 'plus'
+              ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
+              : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
 
         // 3. Calculate expiry via THE ONE canonical PKT function (zero Pro->Plus day stacking)
         const extension = calculatePlanExpiryPkt({
@@ -2543,6 +2933,7 @@ export async function handleEconomyApiRequest(context: {
         const previousExpiryIso = extension.previousExpiryMs
           ? new Date(extension.previousExpiryMs).toISOString()
           : null;
+        const liveBilling = getBillingFromPlanId(livePlan.id);
 
         const responsePayload: Record<string, any> = {
           ok: true,
@@ -2550,13 +2941,14 @@ export async function handleEconomyApiRequest(context: {
           idempotentReplay: false,
           planId: livePlan.id,
           planTier: targetTier,
-          billing: getBillingFromPlanId(livePlan.id),
+          billing: liveBilling,
           planName: livePlan.name,
           durationDays: totalDurationDays,
           daysAdded: totalDurationDays,
           proCreditDays,
           kobansSpent: finalKobansCost,
           discountKobans,
+          bonusKobans,
           balanceBefore: currentBalance,
           newBalance,
           wasExtension: extension.isSameTierExtension,
@@ -2571,7 +2963,7 @@ export async function handleEconomyApiRequest(context: {
           ledgerId,
         };
 
-        // 4. Write wallet, subscription, ledger, history, and optional coupon redemption in ONE atomic transaction
+        // 4. Write wallet, subscription, publicProfiles mirror, ledger, history, and optional coupon redemption in ONE atomic transaction
         tx.setDoc(
           `wallets/${uid}`,
           {
@@ -2599,15 +2991,19 @@ export async function handleEconomyApiRequest(context: {
             isPremium: true,
             isPro: targetTier === 'pro',
             isPlus: targetTier === 'plus',
+            isMax: targetTier === 'max',
             planId: livePlan.id,
+            billingCycle: liveBilling,
             proPlanId: targetTier === 'pro' ? livePlan.id : null,
             plusPlanId: targetTier === 'plus' ? livePlan.id : null,
-            premiumSource: 'kobans',
+            maxPlanId: targetTier === 'max' ? livePlan.id : null,
+            premiumSource: finalKobansCost === 0 && validatedCouponDoc ? 'coupon' : 'kobans',
             planStartedAt: nowIso,
             planExpiresAt: newExpiryIso,
             premiumExpiresAt: extension.newExpiryMs,
             proUntil: targetTier === 'pro' ? newExpiryIso : null,
             plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+            maxUntil: targetTier === 'max' ? newExpiryIso : null,
             kobans: newBalance,
             kobanBalance: newBalance,
             ...(validatedCouponDoc
@@ -2621,15 +3017,44 @@ export async function handleEconomyApiRequest(context: {
           true
         );
 
+        tx.setDoc(
+          `publicProfiles/${uid}`,
+          {
+            uid,
+            plan: targetTier,
+            tier: targetTier,
+            planTier: targetTier,
+            planId: livePlan.id,
+            billingCycle: liveBilling,
+            isPremium: true,
+            isPro: targetTier === 'pro',
+            isPlus: targetTier === 'plus',
+            isMax: targetTier === 'max',
+            planExpiresAt: newExpiryIso,
+            premiumExpiresAt: extension.newExpiryMs,
+            proUntil: targetTier === 'pro' ? newExpiryIso : null,
+            plusUntil: targetTier === 'plus' ? newExpiryIso : null,
+            maxUntil: targetTier === 'max' ? newExpiryIso : null,
+            updatedAt: nowIso,
+          },
+          true
+        );
+
         tx.createDoc(`wallets/${uid}/ledger/${ledgerId}`, {
           type: 'purchase',
-          purchaseSubtype: targetTier === 'plus' ? 'plus_purchase' : 'pro_purchase',
+          purchaseSubtype:
+            targetTier === 'max'
+              ? 'max_purchase'
+              : targetTier === 'plus'
+                ? 'plus_purchase'
+                : 'pro_purchase',
           amount: -finalKobansCost,
+          bonusKobans,
           balanceBefore: currentBalance,
           balanceAfter: newBalance,
           planId: livePlan.id,
           planTier: targetTier,
-          billing: getBillingFromPlanId(livePlan.id),
+          billing: liveBilling,
           planName: livePlan.name,
           durationDays: totalDurationDays,
           daysAdded: totalDurationDays,
@@ -2651,20 +3076,21 @@ export async function handleEconomyApiRequest(context: {
         const pkrEquivalent =
           finalKobansCost > 0
             ? Math.max(1, Math.round(finalKobansCost / Math.max(1, livePlansConfig.kobansPerPkr)))
-            : livePlan.price_pkr;
+            : 0;
 
         tx.createDoc(`planActivations/${activationDocKey}`, {
           id: ledgerId,
           idempotencyKey: safeIdempotency,
           uid,
-          source: 'kobans',
+          source: finalKobansCost === 0 && validatedCouponDoc ? 'coupon' : 'kobans',
           planId: livePlan.id,
           planTier: targetTier,
-          billing: getBillingFromPlanId(livePlan.id),
+          billing: liveBilling,
           planName: livePlan.name,
           couponCode: validatedCouponDoc ? validatedCouponDoc.code : null,
           kobansSpent: finalKobansCost,
           discountKobans,
+          bonusKobans,
           originalPkr: livePlan.price_pkr,
           amount_pkr: pkrEquivalent,
           durationDays: totalDurationDays,

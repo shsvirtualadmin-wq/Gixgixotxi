@@ -1807,7 +1807,6 @@ ${postSitemaps}
     });
   };
 
-  app.get('/api/pro/status', handleProServerGuard);
   app.post('/api/pro/checkout', handleProServerGuard);
   app.post('/api/payments/checkout', handleProServerGuard);
   app.post('/api/checkout', handleProServerGuard);
@@ -11070,6 +11069,7 @@ ${postSitemaps}
       }
 
       // Send 08_coupon_pass email (never a paid receipt) on non-replay 100% coupon activation
+      let emailDispatchedByServer = false;
       if (!txResult?.idempotentReplay) {
         const storeForEmail = loadD1Store() as any;
         const roleEmail =
@@ -11092,13 +11092,13 @@ ${postSitemaps}
           const resolvedCouponCycle = resolvePlanBillingCycle({
             billingCycle: txResult?.billing || resolvedPlan.billing,
             planId: txResult?.planId || resolvedPlan.planId,
-            planName: txResult?.planName || resolvedPlan.name,
+            planName: txResult?.planName || resolvedPlan.plan.name,
             durationDays: txResult?.durationDays,
           });
           const passEmail = email08CouponPass({
             plan: resolvedCouponTier,
             planId: txResult?.planId || resolvedPlan.planId,
-            planName: txResult?.planName || resolvedPlan.name,
+            planName: txResult?.planName || resolvedPlan.plan.name,
             billingCycle: resolvedCouponCycle === 'annual' ? 'annual' : 'monthly',
             couponCode: cleanCode,
             studentName: verifiedName || 'Student',
@@ -11106,6 +11106,7 @@ ${postSitemaps}
             activatedOn: new Date(),
             validUntil: validUntilLabel,
           });
+          emailDispatchedByServer = true;
           void dispatchBoardlyResendEmail({
             to: roleEmail,
             email: passEmail,
@@ -11114,7 +11115,10 @@ ${postSitemaps}
         }
       }
 
-      return res.status(200).json(txResult);
+      return res.status(200).json({
+        ...txResult,
+        emailDispatchedByServer,
+      });
     } catch (err: any) {
       if (typeof err?.status === 'number' && err?.code && err.status < 500) {
         return res.status(err.status).json({

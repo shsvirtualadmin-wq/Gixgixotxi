@@ -489,6 +489,8 @@ export async function redeemProCoupon(params: {
   planTier?: PaidPlanTier;
   planName: string;
   durationDays: number;
+  wasExtension?: boolean;
+  previousExpiryLabel?: string | null;
   newExpiryMs?: number;
   newExpiryIso?: string;
   newExpiryLabel?: string;
@@ -696,8 +698,8 @@ export async function redeemProCoupon(params: {
   const originalKobans = Number(data.originalKobans ?? plan.price_kobans);
   const discountKobans = Number(data.discountKobans ?? originalKobans);
 
-  // Send free 100%-off coupon pass email (never sends a paid receipt)
-  if (!data.idempotentReplay) {
+  // Send free 100%-off coupon pass email to the buyer only (never sends a paid receipt or duplicate)
+  if (!data.idempotentReplay && !data.emailDispatchedByServer) {
     notifyCouponPassActivated({
       activationId: String(data.activationId || data.redemptionId || `cp_${uid}_${Date.now()}`),
       studentUid: uid,
@@ -722,6 +724,8 @@ export async function redeemProCoupon(params: {
     planTier: resolvedTier,
     planName: String(data.planName || plan.name),
     durationDays: resolvedDurationDays,
+    wasExtension: Boolean(data.wasExtension),
+    previousExpiryLabel: data.previousExpiryLabel ? String(data.previousExpiryLabel) : null,
     newExpiryMs: resolvedExpiryMs,
     newExpiryIso: resolvedExpiryIso,
     newExpiryLabel: resolvedExpiryLabel,
@@ -845,6 +849,7 @@ export async function purchaseProWithKobans(params: {
         uid,
         planId: plan.id,
         planTier,
+        billing: getBillingFromPlanId(plan.id),
         couponCode: cleanCouponCode || null,
         idempotencyKey: safeKey,
       }),

@@ -543,7 +543,10 @@ export function computeCouponDiscount(params: {
     const flatPkr = Math.max(0, Math.round(Number(value) || 0));
     const discountPkr = Math.min(originalPkr, flatPkr);
     const finalPkr = Math.max(0, originalPkr - discountPkr);
-    const discountKobans = Math.min(originalKobans, Math.round(discountPkr * kobansPerPkr));
+    const discountKobans =
+      finalPkr === 0 && originalPkr > 0
+        ? originalKobans
+        : Math.min(originalKobans, Math.round(discountPkr * kobansPerPkr));
     const finalKobans = Math.max(0, originalKobans - discountKobans);
 
     return {

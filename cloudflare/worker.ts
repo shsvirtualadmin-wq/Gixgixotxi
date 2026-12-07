@@ -7792,11 +7792,12 @@ ${urls
           .catch(() => null);
       }
 
+      const expM = parseAnyMs(userDoc?.maxUntil);
       const expA = parseAnyMs(userDoc?.plusUntil);
       const expB = parseAnyMs(userDoc?.planExpiresAt);
       const expC = parseAnyMs(userDoc?.premiumExpiresAt);
       const expD = parseAnyMs(userDoc?.proUntil);
-      const expCandidates = [expA, expB, expC, expD].filter((x): x is number => x !== null);
+      const expCandidates = [expM, expA, expB, expC, expD].filter((x): x is number => x !== null);
       let expiryMs: number | null = expCandidates.length > 0 ? Math.max(...expCandidates) : null;
 
       if (d1Lock && d1Lock.state === 'active' && Number(d1Lock.expires_at || 0) > serverNowMs) {
@@ -7807,7 +7808,9 @@ ${urls
           userDoc?.isPremium === true ||
           userDoc?.plan === 'pro' ||
           userDoc?.plan === 'plus' ||
-          userDoc?.isPlus === true
+          userDoc?.plan === 'max' ||
+          userDoc?.isPlus === true ||
+          userDoc?.isMax === true
         ) {
           expiryMs = expiryMs ? Math.max(expiryMs, lockExp) : lockExp;
         } else if (env.DB) {
@@ -7818,16 +7821,30 @@ ${urls
       const hasFutureExpiry = expiryMs !== null && expiryMs > serverNowMs;
       const isExpired = expiryMs !== null && expiryMs <= serverNowMs;
       const rawPlan = String(
-        userDoc?.plusPlanId || userDoc?.planTier || userDoc?.plan || userDoc?.proPlanId || d1Lock?.plan_id || ''
+        userDoc?.maxPlanId ||
+          userDoc?.plusPlanId ||
+          userDoc?.planTier ||
+          userDoc?.plan ||
+          userDoc?.proPlanId ||
+          d1Lock?.plan_id ||
+          ''
       ).toLowerCase();
+      const isFlaggedMax = Boolean(
+        userDoc?.isMax === true ||
+          rawPlan === 'max' ||
+          rawPlan === 'max_monthly' ||
+          rawPlan === 'max_annual'
+      );
       const isFlaggedPlus = Boolean(
-        userDoc?.isPlus === true ||
-          rawPlan === 'plus' ||
-          rawPlan === 'plus_monthly' ||
-          rawPlan === 'plus_annual'
+        !isFlaggedMax &&
+          (userDoc?.isPlus === true ||
+            rawPlan === 'plus' ||
+            rawPlan === 'plus_monthly' ||
+            rawPlan === 'plus_annual')
       );
       const isFlaggedPaid = Boolean(
-        isFlaggedPlus ||
+        isFlaggedMax ||
+          isFlaggedPlus ||
           userDoc?.isPremium === true ||
           userDoc?.isPro === true ||
           rawPlan === 'pro' ||
@@ -7864,44 +7881,57 @@ ${urls
       }
 
       const isAnnual = rawPlan.includes('annual') || (hasFutureExpiry && expiryMs! - serverNowMs > 45 * 86400000);
-      const activeTier = isFlaggedPlus ? 'plus' : 'pro';
-      const planId = isFlaggedPlus
+      const activeTier: 'max' | 'plus' | 'pro' = isFlaggedMax ? 'max' : isFlaggedPlus ? 'plus' : 'pro';
+      const planId = isFlaggedMax
         ? isAnnual
-          ? 'plus_annual'
-          : 'plus_monthly'
-        : isAnnual
-        ? 'pro_annual'
-        : 'pro_monthly';
-      const planName = isFlaggedPlus
+          ? 'max_annual'
+          : 'max_monthly'
+        : isFlaggedPlus
+          ? isAnnual
+            ? 'plus_annual'
+            : 'plus_monthly'
+          : isAnnual
+            ? 'pro_annual'
+            : 'pro_monthly';
+      const planName = isFlaggedMax
         ? isAnnual
-          ? 'Boardly Plus, Annual Pass'
-          : 'Boardly Plus, Monthly Pass'
-        : isAnnual
-        ? 'Boardly Pro, Annual Pass'
-        : 'Boardly Pro, Monthly Pass';
+          ? 'Boardly Max, Annual Pass'
+          : 'Boardly Max, Monthly Pass'
+        : isFlaggedPlus
+          ? isAnnual
+            ? 'Boardly Plus, Annual Pass'
+            : 'Boardly Plus, Monthly Pass'
+          : isAnnual
+            ? 'Boardly Pro, Annual Pass'
+            : 'Boardly Pro, Monthly Pass';
 
       let resolvedStatus: Record<string, any>;
       if (hasFutureExpiry || (isFlaggedPaid && !isExpired)) {
         const daysLeft = hasFutureExpiry
           ? Math.max(1, Math.ceil((expiryMs! - serverNowMs) / 86400000))
           : isAnnual
-          ? 365
-          : 30;
+            ? 365
+            : 30;
         const expFmt = hasFutureExpiry ? formatDateShort(expiryMs!) : 'Active (No expiry date set)';
         const expDtFmt = hasFutureExpiry ? formatDateTimePkt(expiryMs!) : 'Active (No expiry date set)';
         const timeLeft = hasFutureExpiry
           ? formatTimeLeft(expiryMs!, serverNowMs)
-          : isFlaggedPlus
-          ? 'Active Plus membership'
-          : 'Active Pro membership';
+          : isFlaggedMax
+            ? 'Active Max membership'
+            : isFlaggedPlus
+              ? 'Active Plus membership'
+              : 'Active Pro membership';
         resolvedStatus = {
           state: 'active',
           planTier: activeTier,
           plan: activeTier,
           isPaid: true,
           isPro: true,
-          isPlus: isFlaggedPlus,
-          isPersonalPro: true,
+          isPlus: isFlaggedPlus || isFlaggedMax,
+          isMax: isFlaggedMax,
+          isPersonalPro: activeTier === 'pro',
+          isPersonalPlus: activeTier === 'plus',
+          isPersonalMax: activeTier === 'max',
           isSuperAdmin: authedUser.role === 'superadmin',
           isCrewPro: false,
           planId,
@@ -7914,31 +7944,42 @@ ${urls
           daysLeft,
           timeLeftLabel: timeLeft,
           pendingRequest: null,
-          canStartPurchase: !isFlaggedPlus,
-          blockReason: isFlaggedPlus
-            ? `You already have Boardly Plus (${planName}) active until ${expFmt} (${timeLeft}).`
-            : `You already have Boardly Pro (${planName}) active until ${expFmt} (${timeLeft}). You can upgrade to Plus anytime.`,
+          canStartPurchase: true,
+          blockReason: isFlaggedMax
+            ? `You already have Boardly Max (${planName}) active until ${expFmt} (${timeLeft}).`
+            : isFlaggedPlus
+              ? `You already have Boardly Plus (${planName}) active until ${expFmt} (${timeLeft}).`
+              : `You already have Boardly Pro (${planName}) active until ${expFmt} (${timeLeft}). You can renew or upgrade anytime.`,
         };
       } else if (activePending) {
         const pRaw = String(activePending.plan || '').toLowerCase();
-        const pPlus = pRaw.includes('plus');
+        const pMax = pRaw.includes('max');
+        const pPlus = !pMax && pRaw.includes('plus');
         const pAnnual = pRaw.includes('annual');
-        const pId = pPlus
+        const pId = pMax
           ? pAnnual
-            ? 'plus_annual'
-            : 'plus_monthly'
-          : pAnnual
-          ? 'pro_annual'
-          : 'pro_monthly';
+            ? 'max_annual'
+            : 'max_monthly'
+          : pPlus
+            ? pAnnual
+              ? 'plus_annual'
+              : 'plus_monthly'
+            : pAnnual
+              ? 'pro_annual'
+              : 'pro_monthly';
         const pName = String(
           activePending.planName ||
-            (pPlus
+            (pMax
               ? pAnnual
-                ? 'Boardly Plus, Annual Pass'
-                : 'Boardly Plus, Monthly Pass'
-              : pAnnual
-              ? 'Boardly Pro, Annual Pass'
-              : 'Boardly Pro, Monthly Pass')
+                ? 'Boardly Max, Annual Pass'
+                : 'Boardly Max, Monthly Pass'
+              : pPlus
+                ? pAnnual
+                  ? 'Boardly Plus, Annual Pass'
+                  : 'Boardly Plus, Monthly Pass'
+                : pAnnual
+                  ? 'Boardly Pro, Annual Pass'
+                  : 'Boardly Pro, Monthly Pass')
         );
         const subMs = parseAnyMs(activePending.createdAt ?? activePending.submittedAt);
         resolvedStatus = {
@@ -7948,7 +7989,10 @@ ${urls
           isPaid: false,
           isPro: false,
           isPlus: false,
+          isMax: false,
           isPersonalPro: false,
+          isPersonalPlus: false,
+          isPersonalMax: false,
           isSuperAdmin: false,
           isCrewPro: false,
           planId: pId,
@@ -7964,11 +8008,7 @@ ${urls
             id: String(activePending.id || ''),
             planId: pId,
             planName: pName,
-            amountPkr: Number(
-              activePending.amount_pkr ??
-                activePending.amount ??
-                (pPlus ? (pAnnual ? 3591 : 399) : pAnnual ? 1791 : 199)
-            ),
+            amountPkr: Number(activePending.amount_pkr ?? activePending.amount ?? 0),
             method: String(activePending.method || 'jazzcash'),
             tid: String(activePending.TID || activePending.transactionId || ''),
             submittedAtMs: subMs,
@@ -7986,7 +8026,10 @@ ${urls
           isPaid: false,
           isPro: false,
           isPlus: false,
+          isMax: false,
           isPersonalPro: false,
+          isPersonalPlus: false,
+          isPersonalMax: false,
           isSuperAdmin: false,
           isCrewPro: false,
           planId: null,
@@ -8011,12 +8054,35 @@ ${urls
       if (method === 'POST') {
         const body = (await req.clone().json().catch(() => ({}))) as Record<string, any>;
         const requestedPlanId = String(body.planId || body.plan || '').toLowerCase();
-        const requestedIsPlus =
-          requestedPlanId.includes('plus') ||
-          String(body.planTier || body.tier || '').toLowerCase() === 'plus';
+        const requestedTierRaw = String(body.planTier || body.tier || '').toLowerCase();
+        const requestedTier: 'max' | 'plus' | 'pro' =
+          requestedTierRaw === 'max' || requestedPlanId.includes('max')
+            ? 'max'
+            : requestedTierRaw === 'plus' || requestedPlanId.includes('plus')
+              ? 'plus'
+              : 'pro';
+        const tierRank = (t: string): number =>
+          t === 'max' ? 3 : t === 'plus' ? 2 : t === 'pro' ? 1 : 0;
 
+        // Only block tier downgrades (Max -> Pro/Plus, Plus -> Pro); allow same-tier renewals and upgrades
         if (resolvedStatus.state === 'active') {
-          if (resolvedStatus.isPlus && !requestedIsPlus) {
+          const currentRank = tierRank(String(resolvedStatus.planTier || 'free'));
+          const targetRank = tierRank(requestedTier);
+          if (currentRank > targetRank) {
+            if (resolvedStatus.planTier === 'max') {
+              return jsonResponse(
+                {
+                  ok: false,
+                  code: 'MAX_ALREADY_INCLUDES_LOWER',
+                  state: 'active',
+                  serverNowMs,
+                  status: resolvedStatus,
+                  error: 'You already have Boardly Max, our highest tier.',
+                },
+                409,
+                cors
+              );
+            }
             return jsonResponse(
               {
                 ok: false,
@@ -8024,21 +8090,7 @@ ${urls
                 state: 'active',
                 serverNowMs,
                 status: resolvedStatus,
-                error: 'You already have Plus, which includes Pro',
-              },
-              409,
-              cors
-            );
-          }
-          if (!requestedIsPlus) {
-            return jsonResponse(
-              {
-                ok: false,
-                code: 'PRO_ALREADY_ACTIVE',
-                state: 'active',
-                serverNowMs,
-                status: resolvedStatus,
-                error: resolvedStatus.blockReason,
+                error: 'You already have Plus, which includes Pro.',
               },
               409,
               cors
@@ -8070,7 +8122,9 @@ ${urls
 
         if (body.commitLock === true && env.DB) {
           const lockState = body.lockState === 'active' ? 'active' : 'pending';
-          const durDays = Number(body.durationDays || (body.planId === 'pro_annual' ? 365 : 30));
+          const durDays = Number(
+            body.durationDays || (requestedPlanId.includes('annual') ? 365 : 30)
+          );
           const expAt =
             lockState === 'active'
               ? Number(body.expiresAtMs || serverNowMs + durDays * 86400000)
@@ -8083,19 +8137,16 @@ ${urls
             .catch(() => null);
           if (
             existingRow &&
-            ((existingRow.state === 'active' && Number(existingRow.expires_at || 0) > serverNowMs) ||
-              (existingRow.state === 'pending' && serverNowMs - Number(existingRow.updated_at || 0) < 15 * 60 * 1000))
+            existingRow.state === 'pending' &&
+            serverNowMs - Number(existingRow.updated_at || 0) < 15 * 60 * 1000
           ) {
             return jsonResponse(
               {
                 ok: false,
-                code: existingRow.state === 'active' ? 'PRO_ALREADY_ACTIVE' : 'PAYMENT_PENDING_VERIFICATION',
+                code: 'PAYMENT_PENDING_VERIFICATION',
                 state: existingRow.state,
                 serverNowMs,
-                error:
-                  existingRow.state === 'active'
-                    ? 'You already have an active Boardly Pro plan.'
-                    : 'Your payment is being verified. This usually takes up to 24 hours.',
+                error: 'Your payment is being verified. This usually takes up to 24 hours.',
               },
               409,
               cors
@@ -8122,7 +8173,7 @@ ${urls
               lockState,
               String(body.planId || 'pro_monthly'),
               String(body.planName || 'Boardly Pro, Monthly Pass'),
-              Number(body.amountPkr || 199),
+              Number(body.amountPkr ?? 0),
               String(body.method || 'koban'),
               String(body.tid || ''),
               serverNowMs,
