@@ -41,9 +41,11 @@ export function useReferralCapture() {
         if (
           res.ok ||
           res.code === 'ALREADY_ATTACHED' ||
+          res.code === 'ALREADY_ATTACHED_REFERRAL' ||
           res.code === 'SELF_REFERRAL_FORBIDDEN' ||
           res.code === 'MUTUAL_REFERRAL_FORBIDDEN' ||
-          res.code === 'ATTACH_WINDOW_EXPIRED'
+          res.code === 'ATTACH_WINDOW_EXPIRED' ||
+          res.code === 'MANUAL_WINDOW_EXPIRED'
         ) {
           clearPendingReferralCode();
         }

@@ -2,19 +2,11 @@ import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import {
   doc,
   getDoc,
-  setDoc,
   updateDoc,
   onSnapshot,
-  collection,
-  query,
-  where,
-  getDocs,
-  deleteDoc,
-  limit,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { updateProfile as updateFirebaseAuthProfile } from 'firebase/auth';
-import { db, auth } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
@@ -43,6 +35,13 @@ import {
   broadcastPublicProfileUpdate,
 } from '@/services/publicProfileService';
 import { invalidateCommonsPostsCache } from '@/services/commonsService';
+import {
+  followUser,
+  unfollowUser,
+  checkIsFollowing,
+  getFollowCounts,
+  getCanonicalFollowList,
+} from '@/services/followService';
 import { DirectMessageModal } from '@/components/chat/DirectMessageModal';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
@@ -525,6 +524,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [followingCount, setFollowingCount] = useState<number>(() => toSafeCount(profile?.followingCount));
   const [, setPostsCount] = useState(0);
   const followsReqIdRef = useRef(0);
+  const followsResolvedUidRef = useRef<string | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
 
@@ -539,6 +539,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const followListReqIdRef = useRef(0);
   const followListAbortRef = useRef<AbortController | null>(null);
   const followListOffsetRef = useRef(0);
+  const followListAllUidsRef = useRef<string[]>([]);
 
   const closeFollowListModal = useCallback(() => {
     followListReqIdRef.current += 1;
@@ -1197,8 +1198,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         };
 
         setProfile(enriched);
-        setFollowersCount((prev) => (prev > 0 ? prev : toSafeCount(enriched.followersCount)));
-        setFollowingCount((prev) => (prev > 0 ? prev : toSafeCount(enriched.followingCount)));
+        if (followsResolvedUidRef.current !== uid) {
+          setFollowersCount(toSafeCount(enriched.followersCount));
+          setFollowingCount(toSafeCount(enriched.followingCount));
+        }
         hydrateEditFields(enriched);
         writeCachedProfile(uid, enriched);
         setBasicsError(null);
@@ -1217,106 +1220,43 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     };
   }, [uid, isOwnProfile, isGuest, previewMode, authProfileLoading, currentUser, reloadToken, hydrateEditFields]);
 
-  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (fast API first, Firestore reconcile in background)
+  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (single canonical Firestore `follows` source of truth)
   const currentUserUid = currentUser?.uid ?? null;
   const loadFollows = useCallback(async () => {
     if (!uid || isGuest || previewMode) return;
     const reqId = ++followsReqIdRef.current;
     setFollowsError(null);
     try {
-      const fetchApiCount = async (endpoint: '/api/followers' | '/api/following'): Promise<number | null> => {
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), PROFILE_REQUEST_TIMEOUT_MS);
-        try {
-          const res = await fetch(
-            `${endpoint}?uid=${encodeURIComponent(uid)}&limit=1&offset=0`,
-            { signal: controller.signal, credentials: 'same-origin' }
-          );
-          if (!res.ok) return null;
-          const body = await res.json();
-          const rawTotal =
-            endpoint === '/api/followers'
-              ? (body?.total ?? body?.followersCount)
-              : (body?.total ?? body?.followingCount);
-          const parsed = Number(rawTotal);
-          return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-        } catch {
-          return null;
-        } finally {
-          window.clearTimeout(timer);
-        }
-      };
-
-      const fQuery = query(collection(db, 'follows'), where('followingId', '==', uid), limit(500));
-      const fgQuery = query(collection(db, 'follows'), where('followerId', '==', uid), limit(500));
-
-      const apiFollowersPromise = fetchApiCount('/api/followers');
-      const apiFollowingPromise = fetchApiCount('/api/following');
-      const fsFollowersPromise = withTimeout(getDocs(fQuery), PROFILE_REQUEST_TIMEOUT_MS, 'Followers');
-      const fsFollowingPromise = withTimeout(getDocs(fgQuery), PROFILE_REQUEST_TIMEOUT_MS, 'Following');
-      const myFollowPromise =
+      const [counts, followingStatus] = await Promise.all([
+        withTimeout(
+          getFollowCounts(uid, undefined, undefined, { forceRefresh: true }),
+          PROFILE_REQUEST_TIMEOUT_MS,
+          'Followers'
+        ),
         currentUserUid && !isOwnProfile
           ? withTimeout(
-              getDoc(doc(db, 'follows', `${currentUserUid}_${uid}`)),
+              checkIsFollowing(currentUserUid, uid, { forceRefresh: true }),
               PROFILE_REQUEST_TIMEOUT_MS,
               'Follow status'
             )
-          : Promise.resolve(null);
-
-      // Apply fast API counts immediately without waiting for Firestore queries
-      const [apiFollowersRes, apiFollowingRes] = await Promise.allSettled([
-        apiFollowersPromise,
-        apiFollowingPromise,
+          : Promise.resolve(false),
       ]);
       if (followsReqIdRef.current !== reqId) return;
 
-      const d1Followers =
-        apiFollowersRes.status === 'fulfilled' ? apiFollowersRes.value : null;
-      const d1Following =
-        apiFollowingRes.status === 'fulfilled' ? apiFollowingRes.value : null;
-
-      if (d1Followers !== null || d1Following !== null) {
-        const fastFollowers = d1Followers ?? 0;
-        const fastFollowing = d1Following ?? 0;
-        setFollowersCount(fastFollowers);
-        setFollowingCount(fastFollowing);
-        setProfile((prev) => {
-          if (!prev) return prev;
-          const next = { ...prev, followersCount: fastFollowers, followingCount: fastFollowing };
-          writeCachedProfile(uid, next);
-          return next;
-        });
-      }
-
-      const [fsFollowersRes, fsFollowingRes, myFollowRes] = await Promise.allSettled([
-        fsFollowersPromise,
-        fsFollowingPromise,
-        myFollowPromise,
-      ]);
-      if (followsReqIdRef.current !== reqId) return;
-
-      const fsFollowers =
-        fsFollowersRes.status === 'fulfilled' ? fsFollowersRes.value.size : null;
-      const fsFollowing =
-        fsFollowingRes.status === 'fulfilled' ? fsFollowingRes.value.size : null;
-
-      if (d1Followers === null && fsFollowers === null && d1Following === null && fsFollowing === null) {
-        throw new Error('Could not refresh follower counts.');
-      }
-
-      const nextFollowers = Math.max(d1Followers ?? 0, fsFollowers ?? 0);
-      const nextFollowing = Math.max(d1Following ?? 0, fsFollowing ?? 0);
-
-      setFollowersCount(nextFollowers);
-      setFollowingCount(nextFollowing);
-
-      if (myFollowRes.status === 'fulfilled' && myFollowRes.value) {
-        setIsFollowing(myFollowRes.value.exists());
+      followsResolvedUidRef.current = uid;
+      setFollowersCount(counts.followersCount);
+      setFollowingCount(counts.followingCount);
+      if (currentUserUid && !isOwnProfile) {
+        setIsFollowing(followingStatus);
       }
 
       setProfile((prev) => {
         if (!prev) return prev;
-        const next = { ...prev, followersCount: nextFollowers, followingCount: nextFollowing };
+        const next = {
+          ...prev,
+          followersCount: counts.followersCount,
+          followingCount: counts.followingCount,
+        };
         writeCachedProfile(uid, next);
         return next;
       });
@@ -1484,50 +1424,50 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       return;
     }
     setFollowLoading(true);
-    const nextAction: 'follow' | 'unfollow' = isFollowing ? 'unfollow' : 'follow';
-    const followDocId = `${currentUser.uid}_${uid}`;
-    const followRef = doc(db, 'follows', followDocId);
+    setFollowsError(null);
     try {
-      if (isFollowing) {
-        await withTimeout(deleteDoc(followRef), PROFILE_REQUEST_TIMEOUT_MS, 'Unfollow');
-        setIsFollowing(false);
-        setFollowersCount((c) => Math.max(0, c - 1));
-      } else {
-        await withTimeout(
-          setDoc(followRef, {
-            followerId: currentUser.uid,
-            followingId: uid,
-            createdAt: serverTimestamp(),
-          }),
-          PROFILE_REQUEST_TIMEOUT_MS,
-          'Follow'
-        );
-        setIsFollowing(true);
-        setFollowersCount((c) => c + 1);
-      }
-
-      // Sync the follow mutation to D1 follows table so counts and lists stay consistent
-      void (async () => {
-        try {
-          const token = await auth.currentUser?.getIdToken().catch(() => null);
-          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-          if (token) headers.Authorization = `Bearer ${token}`;
-          await fetch('/api/follows', {
-            method: 'POST',
-            headers,
-            credentials: 'same-origin',
-            body: JSON.stringify({
-              action: nextAction,
-              followerUid: currentUser.uid,
-              followingUid: uid,
+      const result = isFollowing
+        ? await withTimeout(
+            unfollowUser(currentUser.uid, uid),
+            PROFILE_REQUEST_TIMEOUT_MS,
+            'Unfollow'
+          )
+        : await withTimeout(
+            followUser(currentUser.uid, uid, {
+              followerName:
+                (ownProfile as any)?.displayName ||
+                (ownProfile as any)?.display_name ||
+                currentUser.displayName ||
+                undefined,
+              followerAvatar:
+                (ownProfile as any)?.equippedAvatar ||
+                (ownProfile as any)?.avatar ||
+                undefined,
+              followerFrame:
+                (ownProfile as any)?.equippedFrame ||
+                (ownProfile as any)?.frame ||
+                undefined,
             }),
-          });
-        } catch {
-          // Best-effort sync; Firestore update already succeeded
-        }
-      })();
+            PROFILE_REQUEST_TIMEOUT_MS,
+            'Follow'
+          );
+
+      followsResolvedUidRef.current = uid;
+      setIsFollowing(result.following);
+      setFollowersCount(result.followersCount);
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, followersCount: result.followersCount };
+        writeCachedProfile(uid, next);
+        return next;
+      });
     } catch (err) {
       console.error('Failed to toggle follow:', err);
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : tRef.current('profile.followsRefreshError');
+      setFollowsError(message);
     } finally {
       setFollowLoading(false);
     }
@@ -1549,7 +1489,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     const controller = new AbortController();
     followListAbortRef.current = controller;
-    const timeoutHandle = window.setTimeout(() => controller.abort(), PROFILE_REQUEST_TIMEOUT_MS);
 
     setFollowListModal(type);
     setFollowListError(null);
@@ -1562,118 +1501,65 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setFollowListHasMore(false);
       setFollowListTotal(null);
       followListOffsetRef.current = 0;
+      followListAllUidsRef.current = [];
     }
 
-    const endpoint = type === 'followers' ? '/api/followers' : '/api/following';
-    const url = `${endpoint}?uid=${encodeURIComponent(uid)}&limit=${FOLLOW_LIST_PAGE_SIZE}&offset=${offset}`;
     const fallbackErrorMsg =
       type === 'followers' ? t('profile.loadFollowersError') : t('profile.loadFollowingError');
 
     try {
-      const response = await fetch(url, {
-        method: 'GET',
-        signal: controller.signal,
-        credentials: 'same-origin',
-      });
+      let allUids = followListAllUidsRef.current;
+      let totalCount = allUids.length;
 
-      const rawText = await response.text();
-      let parsedBody: any = null;
-      try {
-        parsedBody = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        parsedBody = rawText;
+      if (!isAppend) {
+        const canonical = await withTimeout(
+          getCanonicalFollowList(uid, type, 500),
+          PROFILE_REQUEST_TIMEOUT_MS,
+          type === 'followers' ? 'Followers' : 'Following'
+        );
+        if (reqId !== followListReqIdRef.current) return;
+        allUids = canonical.ids;
+        totalCount = canonical.total;
+        followListAllUidsRef.current = allUids;
       }
 
-      console.info('[ProfileView][FollowList]', {
-        url,
-        status: response.status,
-        body: parsedBody,
-      });
+      const pageUids = allUids.slice(offset, offset + FOLLOW_LIST_PAGE_SIZE);
+      let normalizedItems: FollowListItem[] = [];
 
-      if (reqId !== followListReqIdRef.current) return;
+      if (pageUids.length > 0) {
+        const profileMap = await withTimeout(
+          getPublicProfiles(pageUids),
+          PROFILE_REQUEST_TIMEOUT_MS,
+          'Follow profiles'
+        ).catch(() => new Map<string, PublicProfile>());
+        if (reqId !== followListReqIdRef.current) return;
 
-      if (!response.ok || !parsedBody || typeof parsedBody !== 'object') {
-        throw new Error(fallbackErrorMsg);
-      }
-
-      const rawList =
-        type === 'followers'
-          ? (Array.isArray(parsedBody.followers) ? parsedBody.followers : [])
-          : (Array.isArray(parsedBody.following) ? parsedBody.following : []);
-
-      let normalizedItems: FollowListItem[] = rawList
-        .map((item: any) => normalizeFollowListItem(item))
-        .filter((item: FollowListItem | null): item is FollowListItem => item !== null);
-
-      let totalCount = Number(
-        type === 'followers'
-          ? (parsedBody.total ?? parsedBody.followersCount ?? normalizedItems.length)
-          : (parsedBody.total ?? parsedBody.followingCount ?? normalizedItems.length)
-      );
-      if (!Number.isFinite(totalCount) || totalCount < 0) {
-        totalCount = normalizedItems.length;
-      }
-
-      let hasMore = Boolean(parsedBody.hasMore);
-
-      // Compatibility fallback: if D1 has 0 rows on initial page, check legacy Firestore follows
-      if (!isAppend && normalizedItems.length === 0) {
-        try {
-          const field = type === 'followers' ? 'followingId' : 'followerId';
-          const targetField = type === 'followers' ? 'followerId' : 'followingId';
-          const q = query(
-            collection(db, 'follows'),
-            where(field, '==', uid),
-            limit(FOLLOW_LIST_PAGE_SIZE)
-          );
-          const snap = await withTimeout(getDocs(q), 5000, 'Follow list');
-          if (reqId !== followListReqIdRef.current) return;
-
-          const legacyUids = Array.from(
-            new Set(
-              snap.docs
-                .map((d) => String(d.data()?.[targetField] || '').trim())
-                .filter(Boolean)
-            )
-          );
-
-          if (legacyUids.length > 0) {
-            const profileMap = await withTimeout(
-              getPublicProfiles(legacyUids),
-              5000,
-              'Follow profiles'
-            ).catch(() => new Map<string, PublicProfile>());
-            if (reqId !== followListReqIdRef.current) return;
-
-            normalizedItems = legacyUids
-              .map((tUid) => {
-                const prof = profileMap.get(tUid);
-                return normalizeFollowListItem(
-                  prof
-                    ? {
-                        ...prof,
-                        uid: tUid,
-                        level: prof.stats?.level ?? (prof as any).level ?? 1,
-                      }
-                    : {
-                        uid: tUid,
-                        displayName: 'Student',
-                        username: '',
-                        avatar: 'avatar-1',
-                        level: 1,
-                      }
-                );
-              })
-              .filter((item): item is FollowListItem => item !== null);
-            totalCount = Math.max(totalCount, normalizedItems.length);
-            hasMore = false;
-          }
-        } catch {
-          // Keep empty D1 result if Firestore fallback is unavailable
-        }
+        normalizedItems = pageUids
+          .map((tUid) => {
+            const prof = profileMap.get(tUid);
+            return normalizeFollowListItem(
+              prof
+                ? {
+                    ...prof,
+                    uid: tUid,
+                    level: prof.stats?.level ?? (prof as any).level ?? 1,
+                  }
+                : {
+                    uid: tUid,
+                    displayName: 'Student',
+                    username: '',
+                    avatar: 'avatar-1',
+                    level: 1,
+                  }
+            );
+          })
+          .filter((item): item is FollowListItem => item !== null);
       }
 
       if (reqId !== followListReqIdRef.current) return;
+
+      const nextOffset = offset + pageUids.length;
+      const hasMore = nextOffset < totalCount;
 
       if (isAppend) {
         setFollowListUsers((prev) => {
@@ -1685,17 +1571,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               merged.push(item);
             }
           }
-          followListOffsetRef.current = merged.length;
+          followListOffsetRef.current = nextOffset;
           return merged;
         });
       } else {
-        followListOffsetRef.current = normalizedItems.length;
+        followListOffsetRef.current = nextOffset;
         setFollowListUsers(normalizedItems);
+        followsResolvedUidRef.current = uid;
         if (type === 'followers') {
           setFollowersCount(totalCount);
         } else {
           setFollowingCount(totalCount);
         }
+        setProfile((prev) => {
+          if (!prev) return prev;
+          const next =
+            type === 'followers'
+              ? { ...prev, followersCount: totalCount }
+              : { ...prev, followingCount: totalCount };
+          writeCachedProfile(uid, next);
+          return next;
+        });
       }
 
       setFollowListTotal(totalCount);
@@ -1705,7 +1601,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       console.error('[ProfileView][FollowList] Failed to load:', err);
       setFollowListError(fallbackErrorMsg);
     } finally {
-      window.clearTimeout(timeoutHandle);
       if (reqId === followListReqIdRef.current) {
         followListAbortRef.current = null;
         setFollowListLoading(false);

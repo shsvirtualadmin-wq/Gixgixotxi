@@ -2740,7 +2740,7 @@ async function handleRewardsApiRequestInner(
       .prepare('SELECT is_posting_banned FROM user_roles WHERE uid = ?1 LIMIT 1')
       .bind(inviterUid)
       .first<{ is_posting_banned?: number }>();
-    const inviterUserDoc = await store.getDoc(`users/${inviterUid}`).catch(() => null);
+    const inviterUserDoc = store ? await store.getDoc(`users/${inviterUid}`).catch(() => null) : null;
 
     if (Boolean(inviterRoleRow?.is_posting_banned) || isFirestoreUserSuspended(inviterUserDoc)) {
       return jsonResponse(

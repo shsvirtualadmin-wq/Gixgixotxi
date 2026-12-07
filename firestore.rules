@@ -246,11 +246,17 @@ service cloud.firestore {
         (isAdmin() && !('role' in request.resource.data)) ||
         (isOwner(userId) && ownerCreatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeCreateForUser(request.resource.data))
       );
-      allow update: if clientDoesNotGrantSuperAdmin() && (
-        isSuperAdmin() ||
-        (isAdmin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'superAdmin', 'isSuperAdmin'])) ||
-        (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data)) ||
-        (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']))
+      allow update: if (
+        signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']) &&
+        (!('followersCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followersCount is int && request.resource.data.followersCount >= 0)) &&
+        (!('followingCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followingCount is int && request.resource.data.followingCount >= 0))
+      ) || (
+        clientDoesNotGrantSuperAdmin() && (
+          isSuperAdmin() ||
+          (isAdmin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'superAdmin', 'isSuperAdmin'])) ||
+          (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data))
+        )
       );
       allow delete: if isSuperAdmin();
 
@@ -1020,9 +1026,15 @@ service cloud.firestore {
       match /joinRequests/{reqUid} {
         allow read: if isAdmin() || isOwner(reqUid) || isCrewCaptainOrAdminDoc();
         allow create: if isOwner(reqUid) &&
+          request.resource.data.uid is string &&
           request.resource.data.uid == request.auth.uid &&
           request.resource.data.status == 'pending';
-        allow update: if isCrewCaptainOrAdminDoc();
+        allow update: if isCrewCaptainOrAdminDoc() || (
+          isOwner(reqUid) &&
+          request.resource.data.uid is string &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.status == 'pending'
+        );
         allow delete: if isOwner(reqUid) || isCrewCaptainOrAdminDoc();
       }
     }
@@ -1069,9 +1081,14 @@ service cloud.firestore {
     // 8. FOLLOWS & NOTIFICATIONS
     // =========================================================================
     match /follows/{followId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if isAdmin() || (
-        signedIn() && (
+        signedIn() &&
+        request.resource.data.get('followingId', '') != request.auth.uid &&
+        request.resource.data.get('followingUid', '') != request.auth.uid && (
+          (request.resource.data.get('followingId', '') is string && request.resource.data.get('followingId', '') != '') ||
+          (request.resource.data.get('followingUid', '') is string && request.resource.data.get('followingUid', '') != '')
+        ) && (
           request.resource.data.get('followerId', '') == request.auth.uid ||
           request.resource.data.get('followerUid', '') == request.auth.uid ||
           request.resource.data.get('uid', '') == request.auth.uid
@@ -1282,32 +1299,56 @@ service cloud.firestore {
           ))
         )
       );
+      // Direct field comparisons are required so Firestore's static query analyzer
+      // proves where('toUid'|'fromUid'|'receiver_id'|'sender_id', '==', uid) and
+      // where('participants', 'array-contains', uid) queries for non-admin users.
       allow list: if isAdmin() || (
         signedIn() && (
-          resource.data.get('fromUid', '') == request.auth.uid ||
-          resource.data.get('toUid', '') == request.auth.uid ||
-          resource.data.get('sender_id', '') == request.auth.uid ||
-          resource.data.get('receiver_id', '') == request.auth.uid ||
-          ('participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
+          resource.data.fromUid == request.auth.uid ||
+          resource.data.toUid == request.auth.uid ||
+          resource.data.sender_id == request.auth.uid ||
+          resource.data.receiver_id == request.auth.uid ||
+          request.auth.uid in resource.data.participants
         )
       );
       allow create: if isAdmin() || (
         signedIn() && (
           (request.resource.data.get('fromUid', '') == request.auth.uid && request.resource.data.get('toUid', '') is string && request.resource.data.get('toUid', '') != '' && request.resource.data.get('toUid', '') != request.auth.uid) ||
           (request.resource.data.get('sender_id', '') == request.auth.uid && request.resource.data.get('receiver_id', '') is string && request.resource.data.get('receiver_id', '') != '' && request.resource.data.get('receiver_id', '') != request.auth.uid)
-        )
+        ) &&
+        request.resource.data.get('status', 'pending') == 'pending' &&
+        (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 500))
       );
       allow update: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('fromUid', '') == request.auth.uid ||
-          resource.data.get('toUid', '') == request.auth.uid ||
-          resource.data.get('sender_id', '') == request.auth.uid ||
-          resource.data.get('receiver_id', '') == request.auth.uid
+        signedIn() &&
+        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) != '' &&
+        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) != '' &&
+        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) !=
+          request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) &&
+        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) ==
+          resource.data.get('fromUid', resource.data.get('sender_id', '')) &&
+        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) ==
+          resource.data.get('toUid', resource.data.get('receiver_id', '')) &&
+        (
+          !('sender_id' in request.resource.data) ||
+          request.resource.data.sender_id == resource.data.get('sender_id', resource.data.get('fromUid', ''))
         ) &&
-        request.resource.data.get('fromUid', '') == resource.data.get('fromUid', '') &&
-        request.resource.data.get('toUid', '') == resource.data.get('toUid', '') &&
-        request.resource.data.get('sender_id', '') == resource.data.get('sender_id', '') &&
-        request.resource.data.get('receiver_id', '') == resource.data.get('receiver_id', '')
+        (
+          !('receiver_id' in request.resource.data) ||
+          request.resource.data.receiver_id == resource.data.get('receiver_id', resource.data.get('toUid', ''))
+        ) && (
+          // Recipient may accept or decline an incoming request
+          (
+            (resource.data.get('toUid', '') == request.auth.uid || resource.data.get('receiver_id', '') == request.auth.uid) &&
+            request.resource.data.get('status', '') in ['accepted', 'declined']
+          ) ||
+          // Sender may re-send (e.g. after 24h decline cooldown) or update pending metadata, never self-accept
+          (
+            (resource.data.get('fromUid', '') == request.auth.uid || resource.data.get('sender_id', '') == request.auth.uid) &&
+            request.resource.data.get('status', '') == 'pending' &&
+            (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 500))
+          )
+        )
       );
       allow delete: if isAdmin() || (
         signedIn() && (
@@ -1320,7 +1361,7 @@ service cloud.firestore {
     }
 
     match /chat_requests/{requestId} {
-      allow get, list: if isAdmin() || (
+      allow get: if isAdmin() || (
         signedIn() && (
           (resource != null && (
             resource.data.get('fromUid', '') == request.auth.uid ||
@@ -1335,18 +1376,40 @@ service cloud.firestore {
           ))
         )
       );
+      allow list: if isAdmin() || (
+        signedIn() && (
+          resource.data.fromUid == request.auth.uid ||
+          resource.data.toUid == request.auth.uid ||
+          resource.data.sender_id == request.auth.uid ||
+          resource.data.receiver_id == request.auth.uid ||
+          request.auth.uid in resource.data.participants
+        )
+      );
       allow create: if isAdmin() || (
         signedIn() && (
           (request.resource.data.get('fromUid', '') == request.auth.uid && request.resource.data.get('toUid', '') is string && request.resource.data.get('toUid', '') != '' && request.resource.data.get('toUid', '') != request.auth.uid) ||
           (request.resource.data.get('sender_id', '') == request.auth.uid && request.resource.data.get('receiver_id', '') is string && request.resource.data.get('receiver_id', '') != '' && request.resource.data.get('receiver_id', '') != request.auth.uid)
-        )
+        ) &&
+        request.resource.data.get('status', 'pending') == 'pending'
       );
       allow update: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('fromUid', '') == request.auth.uid ||
-          resource.data.get('toUid', '') == request.auth.uid ||
-          resource.data.get('sender_id', '') == request.auth.uid ||
-          resource.data.get('receiver_id', '') == request.auth.uid
+        signedIn() &&
+        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) != '' &&
+        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) != '' &&
+        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) !=
+          request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) &&
+        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) ==
+          resource.data.get('fromUid', resource.data.get('sender_id', '')) &&
+        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) ==
+          resource.data.get('toUid', resource.data.get('receiver_id', '')) && (
+          (
+            (resource.data.get('toUid', '') == request.auth.uid || resource.data.get('receiver_id', '') == request.auth.uid) &&
+            request.resource.data.get('status', '') in ['accepted', 'declined']
+          ) ||
+          (
+            (resource.data.get('fromUid', '') == request.auth.uid || resource.data.get('sender_id', '') == request.auth.uid) &&
+            request.resource.data.get('status', '') == 'pending'
+          )
         )
       );
       allow delete: if isAdmin();
@@ -1361,10 +1424,16 @@ service cloud.firestore {
         isSuperAdmin() ||
         (isOwner(userId) && ownerCreatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeCreateForUser(request.resource.data))
       );
-      allow update: if clientDoesNotGrantSuperAdmin() && (
-        isSuperAdmin() ||
-        (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data)) ||
-        (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']))
+      allow update: if (
+        signedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt']) &&
+        (!('followersCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followersCount is int && request.resource.data.followersCount >= 0)) &&
+        (!('followingCount' in request.resource.data.diff(resource.data).affectedKeys()) || (request.resource.data.followingCount is int && request.resource.data.followingCount >= 0))
+      ) || (
+        clientDoesNotGrantSuperAdmin() && (
+          isSuperAdmin() ||
+          (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data))
+        )
       );
       allow delete: if isSuperAdmin();
 

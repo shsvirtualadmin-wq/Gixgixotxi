@@ -63,16 +63,16 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
     requestsLoading,
     unreadByConversationId,
     refreshRequests,
+    retryRequests,
     retryConversations,
   } = useUnreadMessagesState();
-
-  const requestsError = incomingRequestsError || outgoingRequestsError;
 
   const [activeTab, setActiveTab] = useState<'chat' | 'requests'>(
     initialRequestId ? 'requests' : initialTab
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [respondingReqId, setRespondingReqId] = useState<string | null>(null);
+  const [requestActionError, setRequestActionError] = useState<string | null>(null);
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [clockTick, setClockTick] = useState(0);
 
@@ -371,6 +371,7 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
     decision: 'accepted' | 'declined'
   ) => {
     if (!currentUid || respondingReqId) return;
+    setRequestActionError(null);
     setRespondingReqId(req.id);
     try {
       const myName =
@@ -411,7 +412,9 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
         showToast('Chat request declined');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Could not update request');
+      const msg = err?.message || 'Could not update request';
+      setRequestActionError(msg);
+      showToast(msg);
     } finally {
       setRespondingReqId(null);
     }
@@ -478,7 +481,11 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
             onClick={() => setActiveTab('requests')}
           >
             Requests
-            <i>{requestsError && pendingIncoming.length === 0 ? '!' : pendingIncoming.length}</i>
+            <i>
+              {!requestsLoading && incomingRequestsError && pendingIncoming.length === 0
+                ? '!'
+                : pendingIncoming.length}
+            </i>
           </button>
         </div>
 
@@ -599,19 +606,34 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
           ) : (
             <>
               <div className="msg-h2">Received requests</div>
+              {requestActionError && (
+                <div
+                  className="msg-c"
+                  role="alert"
+                  style={{
+                    marginTop: 8,
+                    padding: '10px 14px',
+                    color: 'var(--danger, #dc2626)',
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  {requestActionError}
+                </div>
+              )}
               {requestsLoading && pendingIncoming.length === 0 ? (
                 <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
                   <b>Loading chat requests…</b>
                   <p>Checking for incoming message requests.</p>
                 </div>
-              ) : requestsError && pendingIncoming.length === 0 ? (
+              ) : incomingRequestsError && pendingIncoming.length === 0 ? (
                 <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
                   <b>Could not load chat requests</b>
-                  <p>{requestsError}</p>
+                  <p>{incomingRequestsError}</p>
                   <button
                     type="button"
                     className="msg-emp-cta"
-                    onClick={() => void refreshRequests()}
+                    onClick={() => retryRequests()}
                   >
                     Retry
                   </button>
@@ -702,7 +724,19 @@ export const MessagesHomeView: React.FC<MessagesHomeViewProps> = ({
               )}
 
               <div className="msg-h2">Sent requests</div>
-              {visibleOutgoing.length === 0 ? (
+              {outgoingRequestsError && visibleOutgoing.length === 0 ? (
+                <div className="msg-c msg-emp" style={{ marginTop: 8 }}>
+                  <b>Could not load sent requests</b>
+                  <p>{outgoingRequestsError}</p>
+                  <button
+                    type="button"
+                    className="msg-emp-cta"
+                    onClick={() => retryRequests()}
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : visibleOutgoing.length === 0 ? (
                 <p className="msg-sub">Nothing sent yet.</p>
               ) : (
                 <section className="msg-c msg-lst" style={{ marginTop: 8 }}>

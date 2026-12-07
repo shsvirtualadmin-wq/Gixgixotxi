@@ -3,10 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  writeBatch,
+  runTransaction,
   serverTimestamp,
   query,
   where,
@@ -55,20 +52,75 @@ const isFollowingMemoryCache = new Map<string, { following: boolean; ts: number 
 const followingIdsMemoryCache = new Map<string, { ids: string[]; ts: number }>();
 const FOLLOW_CACHE_TTL_MS = 60_000;
 const FOLLOWING_IDS_STORAGE_PREFIX = 'boardly_following_ids_v1_';
+const DEFAULT_CANONICAL_FOLLOW_LIMIT = 500;
 
-function withQueryTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return new Promise<T>((resolve) => {
-    const timer = setTimeout(() => resolve(fallback), ms);
-    promise
-      .then((val) => {
-        clearTimeout(timer);
-        resolve(val);
-      })
-      .catch(() => {
-        clearTimeout(timer);
-        resolve(fallback);
-      });
-  });
+export interface FollowMutationResult {
+  following: boolean;
+  followersCount: number;
+  followingCount: number;
+  changed: boolean;
+}
+
+function toNonNegInt(value: unknown): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 0;
+  return Math.floor(num);
+}
+
+/**
+ * Pure helper: extracts unique, non-self user IDs from canonical `follows` edge records.
+ * Used by both count computation and follower/following list views so counts and lists
+ * are guaranteed to come from the exact same source of truth.
+ */
+export function extractCanonicalFollowIds(
+  docs: Array<{ id?: string; data: () => Record<string, any> | undefined }>,
+  ownerUid: string,
+  direction: 'followers' | 'following'
+): string[] {
+  const ids = new Set<string>();
+  const primaryField = direction === 'followers' ? 'followerId' : 'followingId';
+  const fallbackField = direction === 'followers' ? 'followerUid' : 'followingUid';
+
+  for (const d of docs) {
+    const data = d.data?.() ?? {};
+    const raw = String(data[primaryField] ?? data[fallbackField] ?? '').trim();
+    if (raw && raw !== ownerUid) {
+      ids.add(raw);
+    }
+  }
+  return Array.from(ids);
+}
+
+/**
+ * Pure helper: computes the next atomic follow transition counts (idempotent & non-negative).
+ */
+export function computeAtomicFollowTransition(params: {
+  currentlyFollowing: boolean;
+  nextFollowing: boolean;
+  currentTargetFollowers: unknown;
+  currentActorFollowing: unknown;
+}): {
+  changed: boolean;
+  nextTargetFollowersCount: number;
+  nextActorFollowingCount: number;
+} {
+  const curTarget = toNonNegInt(params.currentTargetFollowers);
+  const curActor = toNonNegInt(params.currentActorFollowing);
+
+  if (params.currentlyFollowing === params.nextFollowing) {
+    return {
+      changed: false,
+      nextTargetFollowersCount: curTarget,
+      nextActorFollowingCount: curActor,
+    };
+  }
+
+  const delta = params.nextFollowing ? 1 : -1;
+  return {
+    changed: true,
+    nextTargetFollowersCount: Math.max(0, curTarget + delta),
+    nextActorFollowingCount: Math.max(0, curActor + delta),
+  };
 }
 
 export function getCachedFollowingIds(userId?: string | null): string[] | null {
@@ -144,49 +196,44 @@ export function invalidateFollowCache(uid?: string): void {
 
 /**
  * Checks if `currentUserId` is currently following `targetUserId`.
+ * Reads strictly from the canonical `follows/{currentUserId}_{targetUserId}` document.
  */
 export async function checkIsFollowing(
   currentUserId: string,
-  targetUserId: string
+  targetUserId: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<boolean> {
   if (!currentUserId || !targetUserId || currentUserId === targetUserId) {
     return false;
   }
 
   const cacheKey = `${currentUserId}_${targetUserId}`;
-  const cached = isFollowingMemoryCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < FOLLOW_CACHE_TTL_MS) {
-    return cached.following;
+  if (!options?.forceRefresh) {
+    const cached = isFollowingMemoryCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < FOLLOW_CACHE_TTL_MS) {
+      return cached.following;
+    }
   }
 
-  try {
-    const followDocId = `${currentUserId}_${targetUserId}`;
-    const [followSnap, pubFollowingSnap, userFollowingSnap, pubFollowerSnap] = await Promise.all([
-      getDoc(doc(db, 'follows', followDocId)).catch(() => null),
-      getDoc(doc(db, 'publicProfiles', currentUserId, 'following', targetUserId)).catch(() => null),
-      getDoc(doc(db, 'users', currentUserId, 'following', targetUserId)).catch(() => null),
-      getDoc(doc(db, 'publicProfiles', targetUserId, 'followers', currentUserId)).catch(() => null),
-    ]);
-
-    const following = Boolean(
-      followSnap?.exists() ||
-        pubFollowingSnap?.exists() ||
-        userFollowingSnap?.exists() ||
-        pubFollowerSnap?.exists()
-    );
-    isFollowingMemoryCache.set(cacheKey, { following, ts: Date.now() });
-    return following;
-  } catch (err: unknown) {
-    console.warn('[followService] checkIsFollowing error:', err);
-    return false;
-  }
+  const followSnap = await getDoc(doc(db, 'follows', cacheKey));
+  const following = followSnap.exists();
+  isFollowingMemoryCache.set(cacheKey, { following, ts: Date.now() });
+  return following;
 }
 
 export const isFollowing = checkIsFollowing;
 
+function isFirestoreNotFoundError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code || '';
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return code === 'not-found' || /no document to update/i.test(msg);
+}
+
 /**
  * Atomically sets the follow relationship (`nextFollowing = true | false`) in Firestore
- * and updates `followersCount` and `followingCount` on both users' documents.
+ * using `runTransaction` so the canonical edge doc (`follows/{followerId}_{followingId}`),
+ * subcollection mirrors, and `followersCount`/`followingCount` counters all succeed or
+ * roll back together with zero partial writes.
  */
 async function performFollowStateChange(
   currentUserId: string,
@@ -197,12 +244,15 @@ async function performFollowStateChange(
     followerAvatar?: string | null;
     followerFrame?: string | null;
   }
-): Promise<{ following: boolean; followersCount?: number }> {
+): Promise<FollowMutationResult> {
   if (!currentUserId || !targetUserId) {
-    throw new Error('Both user IDs are required');
+    throw new Error('Both user IDs are required.');
   }
   if (currentUserId === targetUserId) {
     throw new Error('You cannot follow yourself.');
+  }
+  if (auth.currentUser && auth.currentUser.uid !== currentUserId) {
+    throw new Error('Authentication mismatch. Please refresh and try again.');
   }
 
   let resolvedFollowerName = followerMeta?.followerName?.trim() || '';
@@ -230,205 +280,200 @@ async function performFollowStateChange(
   const pubFollowingRef = doc(db, 'publicProfiles', currentUserId, 'following', targetUserId);
   const pubFollowerRef = doc(db, 'publicProfiles', targetUserId, 'followers', currentUserId);
 
-  // Read current docs and actual follower list in parallel so counts are 100% accurate and non-negative
-  const [
-    curUserSnap,
-    curPubSnap,
-    tgtUserSnap,
-    tgtPubSnap,
-    existingTargetFollowers,
-    existingCurrentFollowing,
-  ] = await Promise.all([
-    getDoc(currentUserDoc).catch(() => null),
-    getDoc(currentPublicDoc).catch(() => null),
-    getDoc(targetUserDoc).catch(() => null),
-    getDoc(targetPublicDoc).catch(() => null),
-    getFollowerIds(targetUserId, 500).catch(() => [] as string[]),
-    getFollowingIds(currentUserId, 500).catch(() => [] as string[]),
-  ]);
+  const executeAtomicTransaction = async (includeTargetUserDoc: boolean) =>
+    runTransaction(db, async (tx) => {
+      // 1. All reads MUST happen before any writes inside a Firestore transaction.
+      // Note: `users/{targetUserId}` is NOT read because Firestore rules restrict reading
+      // another user's private `users/{uid}` doc to the owner or an admin. Reading
+      // `publicProfiles/{targetUserId}` + canonical `follows/{cur}_{tgt}` works identically
+      // for both normal non-admin accounts and admin accounts.
+      const [followSnap, curPubSnap, tgtPubSnap, curUserSnap] = await Promise.all([
+        tx.get(followDocRef),
+        tx.get(currentPublicDoc),
+        tx.get(targetPublicDoc),
+        tx.get(currentUserDoc),
+      ]);
 
-  if (!resolvedFollowerName && curUserSnap?.exists()) {
-    const d = curUserSnap.data();
-    resolvedFollowerName = (d.displayName || d.username || '').trim();
-    resolvedFollowerAvatar =
-      resolvedFollowerAvatar ||
-      resolveCosmeticItemId(d.equipped?.avatar || d.equippedAvatar || d.avatar, 'avatar');
-    resolvedFollowerFrame =
-      resolvedFollowerFrame || resolveCosmeticItemId(d.equipped?.frame || d.frame, 'frame');
-  }
-  if (!resolvedFollowerName && curPubSnap?.exists()) {
-    const d = curPubSnap.data();
-    resolvedFollowerName = (d.displayName || d.username || '').trim();
-    resolvedFollowerAvatar =
-      resolvedFollowerAvatar ||
-      resolveCosmeticItemId(d.equippedAvatar || d.equipped?.avatar || d.avatar, 'avatar');
-    resolvedFollowerFrame =
-      resolvedFollowerFrame || resolveCosmeticItemId(d.equippedFrame || d.frame, 'frame');
-  }
-  if (!resolvedFollowerName) {
-    resolvedFollowerName = 'A student';
-  }
+      const curUserData = curUserSnap.exists() ? curUserSnap.data() : null;
+      const curPubData = curPubSnap.exists() ? curPubSnap.data() : null;
+      const tgtPubData = tgtPubSnap.exists() ? tgtPubSnap.data() : null;
 
-  // Compute accurate next counts using deduplicated sets
-  const nextTargetFollowerSet = new Set(existingTargetFollowers);
-  if (nextFollowing) {
-    nextTargetFollowerSet.add(currentUserId);
-  } else {
-    nextTargetFollowerSet.delete(currentUserId);
-  }
-  const nextTargetFollowersCount = nextTargetFollowerSet.size;
+      let actorName = resolvedFollowerName;
+      let actorAvatar = resolvedFollowerAvatar;
+      let actorFrame = resolvedFollowerFrame;
 
-  const nextCurrentFollowingSet = new Set(existingCurrentFollowing);
-  if (nextFollowing) {
-    nextCurrentFollowingSet.add(targetUserId);
-  } else {
-    nextCurrentFollowingSet.delete(targetUserId);
-  }
-  const nextCurrentFollowingCount = nextCurrentFollowingSet.size;
-
-  let fsSucceeded = false;
-
-  // 1. Atomic writeBatch on subcollections + top-level follows doc + existing profile docs
-  try {
-    const batch = writeBatch(db);
-
-    if (!nextFollowing) {
-      batch.delete(userFollowingRef);
-      batch.delete(userFollowerRef);
-      batch.delete(pubFollowingRef);
-      batch.delete(pubFollowerRef);
-      batch.delete(followDocRef);
-    } else {
-      const payloadTarget = {
-        uid: targetUserId,
-        targetId: targetUserId,
-        targetUserId,
-        createdAt: serverTimestamp(),
-      };
-      const payloadFollower = {
-        uid: currentUserId,
-        followerId: currentUserId,
-        followerName: resolvedFollowerName,
-        followerAvatar: resolvedFollowerAvatar,
-        followerFrame: resolvedFollowerFrame,
-        createdAt: serverTimestamp(),
-      };
-
-      batch.set(userFollowingRef, payloadTarget);
-      batch.set(userFollowerRef, payloadFollower);
-      batch.set(pubFollowingRef, payloadTarget);
-      batch.set(pubFollowerRef, payloadFollower);
-      batch.set(followDocRef, {
-        followerId: currentUserId,
-        followingId: targetUserId,
-        followerName: resolvedFollowerName,
-        followerAvatar: resolvedFollowerAvatar,
-        followerFrame: resolvedFollowerFrame,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    // Only update parent docs that exist so Firestore update rules (`affectedKeys().hasOnly(['followersCount', 'followingCount', 'updatedAt'])`) always pass
-    if (curUserSnap?.exists()) {
-      batch.update(currentUserDoc, {
-        followingCount: nextCurrentFollowingCount,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    if (curPubSnap?.exists()) {
-      batch.update(currentPublicDoc, {
-        followingCount: nextCurrentFollowingCount,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    if (tgtUserSnap?.exists()) {
-      batch.update(targetUserDoc, {
-        followersCount: nextTargetFollowersCount,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    if (tgtPubSnap?.exists()) {
-      batch.update(targetPublicDoc, {
-        followersCount: nextTargetFollowersCount,
-        updatedAt: serverTimestamp(),
-      });
-    }
-
-    await batch.commit();
-    fsSucceeded = true;
-  } catch (err) {
-    console.warn('[followService] Batch commit fallback:', err);
-    try {
-      if (nextFollowing) {
-        await Promise.all([
-          setDoc(pubFollowerRef, { uid: currentUserId, followerId: currentUserId, createdAt: serverTimestamp() }),
-          setDoc(pubFollowingRef, { uid: targetUserId, targetId: targetUserId, createdAt: serverTimestamp() }),
-          setDoc(userFollowerRef, { uid: currentUserId, followerId: currentUserId, createdAt: serverTimestamp() }).catch(() => {}),
-          setDoc(userFollowingRef, { uid: targetUserId, targetId: targetUserId, createdAt: serverTimestamp() }).catch(() => {}),
-          tgtUserSnap?.exists()
-            ? updateDoc(targetUserDoc, { followersCount: nextTargetFollowersCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-          tgtPubSnap?.exists()
-            ? updateDoc(targetPublicDoc, { followersCount: nextTargetFollowersCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-          curUserSnap?.exists()
-            ? updateDoc(currentUserDoc, { followingCount: nextCurrentFollowingCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-          curPubSnap?.exists()
-            ? updateDoc(currentPublicDoc, { followingCount: nextCurrentFollowingCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-        ]);
-      } else {
-        await Promise.all([
-          deleteDoc(pubFollowerRef).catch(() => {}),
-          deleteDoc(pubFollowingRef).catch(() => {}),
-          deleteDoc(userFollowerRef).catch(() => {}),
-          deleteDoc(userFollowingRef).catch(() => {}),
-          tgtUserSnap?.exists()
-            ? updateDoc(targetUserDoc, { followersCount: nextTargetFollowersCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-          tgtPubSnap?.exists()
-            ? updateDoc(targetPublicDoc, { followersCount: nextTargetFollowersCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-          curUserSnap?.exists()
-            ? updateDoc(currentUserDoc, { followingCount: nextCurrentFollowingCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-          curPubSnap?.exists()
-            ? updateDoc(currentPublicDoc, { followingCount: nextCurrentFollowingCount, updatedAt: serverTimestamp() }).catch(() => {})
-            : Promise.resolve(),
-        ]);
+      if (!actorName && curUserData) {
+        actorName = String(curUserData.displayName || curUserData.username || '').trim();
+        actorAvatar =
+          actorAvatar ||
+          resolveCosmeticItemId(
+            curUserData.equipped?.avatar || curUserData.equippedAvatar || curUserData.avatar,
+            'avatar'
+          );
+        actorFrame =
+          actorFrame ||
+          resolveCosmeticItemId(curUserData.equipped?.frame || curUserData.frame, 'frame');
       }
-      fsSucceeded = true;
-    } catch (fallbackErr) {
-      console.error('[followService] Fallback follow writes failed:', fallbackErr);
+      if (!actorName && curPubData) {
+        actorName = String(curPubData.displayName || curPubData.username || '').trim();
+        actorAvatar =
+          actorAvatar ||
+          resolveCosmeticItemId(
+            curPubData.equippedAvatar || curPubData.equipped?.avatar || curPubData.avatar,
+            'avatar'
+          );
+        actorFrame =
+          actorFrame ||
+          resolveCosmeticItemId(curPubData.equippedFrame || curPubData.frame, 'frame');
+      }
+      if (!actorName) {
+        actorName = 'A student';
+      }
+
+      const transition = computeAtomicFollowTransition({
+        currentlyFollowing: followSnap.exists(),
+        nextFollowing,
+        currentTargetFollowers: tgtPubData?.followersCount ?? 0,
+        currentActorFollowing: curPubData?.followingCount ?? curUserData?.followingCount ?? 0,
+      });
+
+      if (!transition.changed) {
+        return {
+          changed: false,
+          following: nextFollowing,
+          followersCount: transition.nextTargetFollowersCount,
+          followingCount: transition.nextActorFollowingCount,
+          actorName,
+          actorAvatar,
+          actorFrame,
+        };
+      }
+
+      // 2. Atomic writes: canonical edge + subcollection mirrors + denormalized counters
+      if (nextFollowing) {
+        const payloadTarget = {
+          uid: targetUserId,
+          targetId: targetUserId,
+          targetUserId,
+          createdAt: serverTimestamp(),
+        };
+        const payloadFollower = {
+          uid: currentUserId,
+          followerId: currentUserId,
+          followerName: actorName,
+          followerAvatar: actorAvatar,
+          followerFrame: actorFrame,
+          createdAt: serverTimestamp(),
+        };
+
+        tx.set(followDocRef, {
+          followerId: currentUserId,
+          followingId: targetUserId,
+          followerName: actorName,
+          followerAvatar: actorAvatar,
+          followerFrame: actorFrame,
+          createdAt: serverTimestamp(),
+        });
+        tx.set(userFollowingRef, payloadTarget);
+        tx.set(userFollowerRef, payloadFollower);
+        tx.set(pubFollowingRef, payloadTarget);
+        tx.set(pubFollowerRef, payloadFollower);
+      } else {
+        tx.delete(followDocRef);
+        tx.delete(userFollowingRef);
+        tx.delete(userFollowerRef);
+        tx.delete(pubFollowingRef);
+        tx.delete(pubFollowerRef);
+      }
+
+      if (curUserSnap.exists()) {
+        tx.update(currentUserDoc, {
+          followingCount: transition.nextActorFollowingCount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (curPubSnap.exists()) {
+        tx.update(currentPublicDoc, {
+          followingCount: transition.nextActorFollowingCount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (tgtPubSnap.exists()) {
+        tx.update(targetPublicDoc, {
+          followersCount: transition.nextTargetFollowersCount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (includeTargetUserDoc) {
+        tx.update(targetUserDoc, {
+          followersCount: transition.nextTargetFollowersCount,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {
+        changed: true,
+        following: nextFollowing,
+        followersCount: transition.nextTargetFollowersCount,
+        followingCount: transition.nextActorFollowingCount,
+        actorName,
+        actorAvatar,
+        actorFrame,
+      };
+    });
+
+  let txResult;
+  try {
+    txResult = await executeAtomicTransaction(true);
+  } catch (err) {
+    // Only retry atomically without `users/{targetUserId}` if that doc genuinely does not exist
+    // (e.g., an orphan publicProfile). Never swallow permission-denied or fall back to non-atomic writes.
+    if (isFirestoreNotFoundError(err)) {
+      txResult = await executeAtomicTransaction(false);
+    } else {
+      throw err;
     }
   }
 
-  // 2. Also sync D1 /api/follows so D1 follower notifications stay 100% consistent with Firestore
-  void (async () => {
-    try {
-      const token = await auth.currentUser?.getIdToken(false).catch(() => null);
-      await fetch('/api/follows', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          followerUid: currentUserId,
-          followingUid: targetUserId,
-          action: nextFollowing ? 'follow' : 'unfollow',
-          followerName: resolvedFollowerName,
-          followerAvatar: resolvedFollowerAvatar,
-          followerFrame: resolvedFollowerFrame,
-        }),
-      }).catch(() => {});
-    } catch {
-      // Ignore D1 mirror error
-    }
-  })();
+  // Re-read authoritative counts from the canonical `follows` collection so UI counts
+  // immediately match the exact list length even if a pre-existing stored counter was drifted.
+  invalidateFollowCache(targetUserId);
+  invalidateFollowCache(currentUserId);
+  invalidatePublicProfileCache(targetUserId);
+  invalidatePublicProfileCache(currentUserId);
 
-  // Update in-memory caches immediately so UI and subsequent profile visits reflect the new state
+  let authoritativeTargetFollowers = txResult.followersCount;
+  let authoritativeActorFollowing = txResult.followingCount;
+
+  try {
+    const [targetFollowerIds, actorFollowingIds] = await Promise.all([
+      getFollowerIds(targetUserId, DEFAULT_CANONICAL_FOLLOW_LIMIT),
+      getFollowingIds(currentUserId, DEFAULT_CANONICAL_FOLLOW_LIMIT, { forceRefresh: true }),
+    ]);
+    authoritativeTargetFollowers = targetFollowerIds.length;
+    authoritativeActorFollowing = actorFollowingIds.length;
+
+    updateNotificationStoreFollowingIds(
+      currentUserId,
+      new Set(actorFollowingIds),
+      !nextFollowing ? targetUserId : undefined
+    );
+  } catch {
+    // Keep atomic transaction counts if the post-commit count read is transiently unavailable
+    const cachedActorFollowing = new Set(getCachedFollowingIds(currentUserId) ?? []);
+    if (nextFollowing) {
+      cachedActorFollowing.add(targetUserId);
+    } else {
+      cachedActorFollowing.delete(targetUserId);
+    }
+    setCachedFollowingIds(currentUserId, cachedActorFollowing);
+    updateNotificationStoreFollowingIds(
+      currentUserId,
+      cachedActorFollowing,
+      !nextFollowing ? targetUserId : undefined
+    );
+  }
+
   isFollowingMemoryCache.set(`${currentUserId}_${targetUserId}`, {
     following: nextFollowing,
     ts: Date.now(),
@@ -436,7 +481,7 @@ async function performFollowStateChange(
 
   const prevTargetCounts = followCountsMemoryCache.get(targetUserId);
   followCountsMemoryCache.set(targetUserId, {
-    followersCount: nextTargetFollowersCount,
+    followersCount: authoritativeTargetFollowers,
     followingCount: prevTargetCounts?.followingCount ?? 0,
     ts: Date.now(),
   });
@@ -444,46 +489,62 @@ async function performFollowStateChange(
   const prevCurrentCounts = followCountsMemoryCache.get(currentUserId);
   followCountsMemoryCache.set(currentUserId, {
     followersCount: prevCurrentCounts?.followersCount ?? 0,
-    followingCount: nextCurrentFollowingCount,
+    followingCount: authoritativeActorFollowing,
     ts: Date.now(),
   });
 
-  invalidatePublicProfileCache(targetUserId);
-  invalidatePublicProfileCache(currentUserId);
+  // Best-effort fire-and-forget D1 mirror for legacy notification pipelines (never authoritative for counts/lists)
+  if (txResult.changed) {
+    void (async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken(false).catch(() => null);
+        await fetch('/api/follows', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({
+            followerUid: currentUserId,
+            followingUid: targetUserId,
+            action: nextFollowing ? 'follow' : 'unfollow',
+            followerName: txResult.actorName,
+            followerAvatar: txResult.actorAvatar,
+            followerFrame: txResult.actorFrame,
+          }),
+        }).catch(() => {});
+      } catch {
+        // Best-effort mirror only; canonical Firestore transaction already committed
+      }
+    })();
 
-  // Immediately refresh the Following tab & notification store cache
-  setCachedFollowingIds(currentUserId, nextCurrentFollowingSet);
-  updateNotificationStoreFollowingIds(
-    currentUserId,
-    nextCurrentFollowingSet,
-    !nextFollowing ? targetUserId : undefined
-  );
-
-  if (nextFollowing) {
-    void notifyUserOfNewFollower({
-      targetUserId,
-      followerId: currentUserId,
-      followerName: resolvedFollowerName,
-      followerAvatar: resolvedFollowerAvatar,
-      followerFrame: resolvedFollowerFrame,
-    });
-    // Following back auto-accepts any pending incoming chat request from targetUserId and unlocks chat
-    void import('@/services/chatService')
-      .then((m) =>
-        m.autoAcceptIncomingChatRequestOnFollowBack(currentUserId, targetUserId, {
-          displayName: resolvedFollowerName,
-          avatar: resolvedFollowerAvatar,
-          frame: resolvedFollowerFrame,
-        })
-      )
-      .catch(() => {});
+    if (nextFollowing) {
+      void notifyUserOfNewFollower({
+        targetUserId,
+        followerId: currentUserId,
+        followerName: txResult.actorName,
+        followerAvatar: txResult.actorAvatar,
+        followerFrame: txResult.actorFrame,
+      });
+      // Following back auto-accepts any pending incoming chat request from targetUserId and unlocks chat
+      void import('@/services/chatService')
+        .then((m) =>
+          m.autoAcceptIncomingChatRequestOnFollowBack(currentUserId, targetUserId, {
+            displayName: txResult.actorName,
+            avatar: txResult.actorAvatar,
+            frame: txResult.actorFrame,
+          })
+        )
+        .catch(() => {});
+    }
   }
 
-  if (!fsSucceeded) {
-    throw new Error('Could not update follow status. Please try again.');
-  }
-
-  return { following: nextFollowing, followersCount: nextTargetFollowersCount };
+  return {
+    following: nextFollowing,
+    followersCount: authoritativeTargetFollowers,
+    followingCount: authoritativeActorFollowing,
+    changed: txResult.changed,
+  };
 }
 
 export async function followUser(
@@ -494,15 +555,15 @@ export async function followUser(
     followerAvatar?: string | null;
     followerFrame?: string | null;
   }
-): Promise<void> {
-  await performFollowStateChange(currentUserId, targetUserId, true, followerMeta);
+): Promise<FollowMutationResult> {
+  return performFollowStateChange(currentUserId, targetUserId, true, followerMeta);
 }
 
 export async function unfollowUser(
   currentUserId: string,
   targetUserId: string
-): Promise<void> {
-  await performFollowStateChange(currentUserId, targetUserId, false);
+): Promise<FollowMutationResult> {
+  return performFollowStateChange(currentUserId, targetUserId, false);
 }
 
 export async function toggleFollowUser(
@@ -513,8 +574,10 @@ export async function toggleFollowUser(
     followerAvatar?: string | null;
     followerFrame?: string | null;
   }
-): Promise<{ following: boolean }> {
-  const currentlyFollowing = await checkIsFollowing(currentUserId, targetUserId);
+): Promise<FollowMutationResult> {
+  const currentlyFollowing = await checkIsFollowing(currentUserId, targetUserId, {
+    forceRefresh: true,
+  });
   return performFollowStateChange(
     currentUserId,
     targetUserId,
@@ -523,9 +586,12 @@ export async function toggleFollowUser(
   );
 }
 
+/**
+ * Single source of truth for a user's following list: top-level Firestore `follows` collection.
+ */
 export async function getFollowingIds(
   userId: string,
-  maxCount = 200,
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT,
   options?: { forceRefresh?: boolean }
 ): Promise<string[]> {
   if (!userId || userId.startsWith('guest_')) return [];
@@ -537,138 +603,49 @@ export async function getFollowingIds(
     }
   }
 
-  const ids = new Set<string>();
-
-  try {
-    const apiPromise =
-      typeof fetch === 'function'
-        ? withQueryTimeout(
-            fetch(`/api/follows?followerUid=${encodeURIComponent(userId)}`, {
-              headers: { Accept: 'application/json' },
-            })
-              .then((res) => (res.ok ? res.json() : null))
-              .catch(() => null),
-            1800,
-            null
-          )
-        : Promise.resolve(null);
-
-    const [apiRes, userSnap, pubSnap, followsSnap] = await Promise.all([
-      apiPromise,
-      withQueryTimeout(
-        getDocs(query(collection(db, 'users', userId, 'following'), limit(maxCount))).catch(
-          () => null
-        ),
-        2200,
-        null
-      ),
-      withQueryTimeout(
-        getDocs(
-          query(collection(db, 'publicProfiles', userId, 'following'), limit(maxCount))
-        ).catch(() => null),
-        2200,
-        null
-      ),
-      withQueryTimeout(
-        getDocs(
-          query(collection(db, 'follows'), where('followerId', '==', userId), limit(maxCount))
-        ).catch(() => null),
-        2200,
-        null
-      ),
-    ]);
-
-    if (apiRes && Array.isArray(apiRes.followingIds)) {
-      apiRes.followingIds.forEach((fid: unknown) => {
-        const clean = String(fid || '').trim();
-        if (clean && clean !== userId) ids.add(clean);
-      });
-    }
-    if (userSnap) {
-      userSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) ids.add(d.id);
-      });
-    }
-    if (pubSnap) {
-      pubSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) ids.add(d.id);
-      });
-    }
-    if (followsSnap) {
-      followsSnap.docs.forEach((d) => {
-        const followingId = d.data()?.followingId;
-        if (followingId && followingId !== userId) ids.add(String(followingId));
-      });
-    }
-  } catch (err: unknown) {
-    console.warn('[followService] getFollowingIds error:', err);
-  }
-
+  const followsSnap = await getDocs(
+    query(collection(db, 'follows'), where('followerId', '==', userId), limit(maxCount))
+  );
+  const ids = extractCanonicalFollowIds(followsSnap.docs, userId, 'following');
   const finalIds = setCachedFollowingIds(userId, ids);
   return finalIds.slice(0, maxCount);
 }
 
-export async function getFollowerIds(userId: string, maxCount = 200): Promise<string[]> {
+/**
+ * Single source of truth for a user's followers list: top-level Firestore `follows` collection.
+ */
+export async function getFollowerIds(
+  userId: string,
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
+): Promise<string[]> {
   if (!userId) return [];
-  const ids = new Set<string>();
 
-  const apiPromise =
-    typeof fetch === 'function'
-      ? withQueryTimeout(
-          fetch(`/api/followers?uid=${encodeURIComponent(userId)}&limit=${Math.min(200, maxCount)}`, {
-            headers: { Accept: 'application/json' },
-          })
-            .then((res) => (res.ok ? res.json() : null))
-            .catch(() => null),
-          2000,
-          null
-        )
-      : Promise.resolve(null);
+  const followsSnap = await getDocs(
+    query(collection(db, 'follows'), where('followingId', '==', userId), limit(maxCount))
+  );
+  return extractCanonicalFollowIds(followsSnap.docs, userId, 'followers').slice(0, maxCount);
+}
 
-  const [apiRes, userSnap, pubSnap, followsSnap] = await Promise.all([
-    apiPromise,
-    getDocs(query(collection(db, 'users', userId, 'followers'), limit(maxCount))).catch(() => null),
-    getDocs(query(collection(db, 'publicProfiles', userId, 'followers'), limit(maxCount))).catch(
-      () => null
-    ),
-    getDocs(
-      query(collection(db, 'follows'), where('followingId', '==', userId), limit(maxCount))
-    ).catch(() => null),
-  ]);
-
-  if (!apiRes && !userSnap && !pubSnap && !followsSnap) {
-    throw new Error('Could not load followers right now. Please retry.');
-  }
-
-  if (apiRes && Array.isArray(apiRes.followerIds)) {
-    apiRes.followerIds.forEach((fid: unknown) => {
-      const clean = String(fid || '').trim();
-      if (clean && clean !== userId) ids.add(clean);
-    });
-  }
-  if (userSnap) {
-    userSnap.docs.forEach((d) => {
-      if (d.id && d.id !== userId) ids.add(d.id);
-    });
-  }
-  if (pubSnap) {
-    pubSnap.docs.forEach((d) => {
-      if (d.id && d.id !== userId) ids.add(d.id);
-    });
-  }
-  if (followsSnap) {
-    followsSnap.docs.forEach((d) => {
-      const followerId = d.data()?.followerId;
-      if (followerId && followerId !== userId) ids.add(String(followerId));
-    });
-  }
-
-  return Array.from(ids).slice(0, maxCount);
+/**
+ * Returns both the canonical ordered ID list and exact total count from the same Firestore
+ * `follows` query, ensuring profile counters and follower/following modals can never diverge.
+ */
+export async function getCanonicalFollowList(
+  userId: string,
+  direction: 'followers' | 'following',
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
+): Promise<{ ids: string[]; total: number }> {
+  if (!userId) return { ids: [], total: 0 };
+  const ids =
+    direction === 'followers'
+      ? await getFollowerIds(userId, maxCount)
+      : await getFollowingIds(userId, maxCount, { forceRefresh: true });
+  return { ids, total: ids.length };
 }
 
 export async function getFollowers(
   userId: string,
-  maxCount = 200
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
 ): Promise<Array<{ uid: string; followerId: string }>> {
   const ids = await getFollowerIds(userId, maxCount);
   return ids.map((id) => ({ uid: id, followerId: id }));
@@ -676,7 +653,7 @@ export async function getFollowers(
 
 export async function getFollowing(
   userId: string,
-  maxCount = 200
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
 ): Promise<Array<{ uid: string; targetId: string }>> {
   const ids = await getFollowingIds(userId, maxCount);
   return ids.map((id) => ({ uid: id, targetId: id }));
@@ -719,180 +696,42 @@ export async function getUsersByIds(
 }
 
 /**
- * Fetches accurate follower and following counts for a user.
- * Reconciles subcollections (`followers` / `following` / `follows`) with stored counts.
+ * Fetches accurate follower and following counts strictly from the single canonical
+ * Firestore `follows` collection — read-only (zero silent background writes) and
+ * guaranteed to match `getFollowerIds` / `getFollowingIds`.
  */
 export async function getFollowCounts(
   userId: string,
-  seedUserData?: Record<string, any> | null,
-  seedPublicData?: Record<string, any> | null
+  _seedUserData?: Record<string, any> | null,
+  _seedPublicData?: Record<string, any> | null,
+  options?: { forceRefresh?: boolean }
 ): Promise<{ followersCount: number; followingCount: number }> {
   if (!userId) return { followersCount: 0, followingCount: 0 };
 
-  const cached = followCountsMemoryCache.get(userId);
-  if (cached && Date.now() - cached.ts < 15_000) {
-    return {
-      followersCount: cached.followersCount,
-      followingCount: cached.followingCount,
-    };
+  if (!options?.forceRefresh) {
+    const cached = followCountsMemoryCache.get(userId);
+    if (cached && Date.now() - cached.ts < 15_000) {
+      return {
+        followersCount: cached.followersCount,
+        followingCount: cached.followingCount,
+      };
+    }
   }
 
-  try {
-    const needUserDoc = seedUserData === undefined;
-    const needPubDoc = seedPublicData === undefined;
+  const [followerIds, followingIds] = await Promise.all([
+    getFollowerIds(userId, DEFAULT_CANONICAL_FOLLOW_LIMIT),
+    getFollowingIds(userId, DEFAULT_CANONICAL_FOLLOW_LIMIT, { forceRefresh: true }),
+  ]);
 
-    const d1FollowersPromise =
-      typeof fetch === 'function'
-        ? withQueryTimeout(
-            fetch(`/api/followers?uid=${encodeURIComponent(userId)}&limit=100`, {
-              headers: { Accept: 'application/json' },
-            })
-              .then((res) => (res.ok ? res.json() : null))
-              .catch(() => null),
-            1800,
-            null
-          )
-        : Promise.resolve(null);
-    const d1FollowingPromise =
-      typeof fetch === 'function'
-        ? withQueryTimeout(
-            fetch(`/api/following?uid=${encodeURIComponent(userId)}&limit=100`, {
-              headers: { Accept: 'application/json' },
-            })
-              .then((res) => (res.ok ? res.json() : null))
-              .catch(() => null),
-            1800,
-            null
-          )
-        : Promise.resolve(null);
+  const followersCount = followerIds.length;
+  const followingCount = followingIds.length;
 
-    const [
-      uSnap,
-      pubSnap,
-      pubFollowersSnap,
-      pubFollowingSnap,
-      userFollowersSnap,
-      userFollowingSnap,
-      followsInSnap,
-      followsOutSnap,
-      d1FollowersRes,
-      d1FollowingRes,
-    ] = await Promise.all([
-      needUserDoc ? getDoc(doc(db, 'users', userId)).catch(() => null) : Promise.resolve(null),
-      needPubDoc ? getDoc(doc(db, 'publicProfiles', userId)).catch(() => null) : Promise.resolve(null),
-      getDocs(query(collection(db, 'publicProfiles', userId, 'followers'), limit(500))).catch(() => null),
-      getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(500))).catch(() => null),
-      getDocs(query(collection(db, 'users', userId, 'followers'), limit(500))).catch(() => null),
-      getDocs(query(collection(db, 'users', userId, 'following'), limit(500))).catch(() => null),
-      getDocs(query(collection(db, 'follows'), where('followingId', '==', userId), limit(500))).catch(() => null),
-      getDocs(query(collection(db, 'follows'), where('followerId', '==', userId), limit(500))).catch(() => null),
-      d1FollowersPromise,
-      d1FollowingPromise,
-    ]);
+  updateNotificationStoreFollowingIds(userId, new Set(followingIds));
+  followCountsMemoryCache.set(userId, {
+    followersCount,
+    followingCount,
+    ts: Date.now(),
+  });
 
-    const uData = seedUserData !== undefined ? seedUserData : uSnap?.exists() ? uSnap.data() : null;
-    const pubData = seedPublicData !== undefined ? seedPublicData : pubSnap?.exists() ? pubSnap.data() : null;
-
-    const uFollowers = typeof uData?.followersCount === 'number' ? Math.max(0, uData.followersCount) : null;
-    const uFollowing = typeof uData?.followingCount === 'number' ? Math.max(0, uData.followingCount) : null;
-    const pubFollowers = typeof pubData?.followersCount === 'number' ? Math.max(0, pubData.followersCount) : null;
-    const pubFollowing = typeof pubData?.followingCount === 'number' ? Math.max(0, pubData.followingCount) : null;
-
-    const followerIds = new Set<string>();
-    const followingIds = new Set<string>();
-    let subcollectionReadSucceeded = false;
-
-    if (d1FollowersRes && Array.isArray(d1FollowersRes.followerIds)) {
-      subcollectionReadSucceeded = true;
-      d1FollowersRes.followerIds.forEach((fid: unknown) => {
-        const clean = String(fid || '').trim();
-        if (clean && clean !== userId) followerIds.add(clean);
-      });
-    }
-    if (d1FollowingRes && Array.isArray(d1FollowingRes.followingIds)) {
-      subcollectionReadSucceeded = true;
-      d1FollowingRes.followingIds.forEach((tid: unknown) => {
-        const clean = String(tid || '').trim();
-        if (clean && clean !== userId) followingIds.add(clean);
-      });
-    }
-    if (pubFollowersSnap) {
-      subcollectionReadSucceeded = true;
-      pubFollowersSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) followerIds.add(d.id);
-      });
-    }
-    if (userFollowersSnap) {
-      subcollectionReadSucceeded = true;
-      userFollowersSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) followerIds.add(d.id);
-      });
-    }
-    if (followsInSnap) {
-      subcollectionReadSucceeded = true;
-      followsInSnap.docs.forEach((d) => {
-        const fid = d.data()?.followerId;
-        if (fid && fid !== userId) followerIds.add(String(fid));
-      });
-    }
-
-    if (pubFollowingSnap) {
-      subcollectionReadSucceeded = true;
-      pubFollowingSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) followingIds.add(d.id);
-      });
-    }
-    if (userFollowingSnap) {
-      subcollectionReadSucceeded = true;
-      userFollowingSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) followingIds.add(d.id);
-      });
-    }
-    if (followsOutSnap) {
-      subcollectionReadSucceeded = true;
-      followsOutSnap.docs.forEach((d) => {
-        const tid = d.data()?.followingId;
-        if (tid && tid !== userId) followingIds.add(String(tid));
-      });
-    }
-
-    const followersCount = subcollectionReadSucceeded
-      ? followerIds.size
-      : (pubFollowers ?? uFollowers ?? 0);
-    const followingCount = subcollectionReadSucceeded
-      ? followingIds.size
-      : (pubFollowing ?? uFollowing ?? 0);
-
-    // Reconcile stored counts if out of sync
-    if (subcollectionReadSucceeded && auth.currentUser) {
-      if (uData && (uFollowers !== followersCount || uFollowing !== followingCount)) {
-        updateDoc(doc(db, 'users', userId), {
-          followersCount,
-          followingCount,
-        }).catch(() => {});
-      }
-      if (pubData && (pubFollowers !== followersCount || pubFollowing !== followingCount)) {
-        updateDoc(doc(db, 'publicProfiles', userId), {
-          followersCount,
-          followingCount,
-        }).catch(() => {});
-      }
-    }
-
-    if (subcollectionReadSucceeded) {
-      setCachedFollowingIds(userId, followingIds);
-      updateNotificationStoreFollowingIds(userId, followingIds);
-    }
-
-    followCountsMemoryCache.set(userId, {
-      followersCount,
-      followingCount,
-      ts: Date.now(),
-    });
-
-    return { followersCount, followingCount };
-  } catch (err: unknown) {
-    console.warn('[followService] getFollowCounts error:', err);
-    return { followersCount: 0, followingCount: 0 };
-  }
+  return { followersCount, followingCount };
 }

@@ -40,6 +40,7 @@ export interface UnreadMessagesState {
   unreadBySenderUid: Record<string, number>;
   unreadByConversationId: Record<string, number>;
   refreshRequests: () => Promise<void>;
+  retryRequests: () => void;
   retryConversations: () => void;
   markConversationNotificationsRead: (
     partnerUid?: string | null,
@@ -66,6 +67,7 @@ interface SharedMessagingHub {
   listeners: Set<() => void>;
   cleanup: () => void;
   refreshRequests: () => Promise<void>;
+  retryRequests: () => void;
   retryConversations: () => void;
 }
 
@@ -103,6 +105,7 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
     snapshot,
     listeners,
     refreshRequests: async () => {},
+    retryRequests: () => {},
     retryConversations: () => {},
     cleanup: () => {},
   };
@@ -153,7 +156,7 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
   };
 
   const attachRequestSubs = () => {
-    if (cancelled) return;
+    if (cancelled || auth.currentUser?.uid !== uid) return;
     if (unsubInReqs) {
       unsubInReqs();
       unsubInReqs = null;
@@ -162,6 +165,11 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
       unsubOutReqs();
       unsubOutReqs = null;
     }
+
+    patchSnapshot({
+      incomingRequestsError: null,
+      outgoingRequestsError: null,
+    });
 
     unsubInReqs = subscribeIncomingChatRequests(
       uid,
@@ -174,10 +182,13 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
         });
       },
       (err) => {
-        if (cancelled) return;
+        if (cancelled || auth.currentUser?.uid !== uid) return;
         console.error('[MessagesHub] Firestore error at path "chatRequests" (incoming):', err);
         patchSnapshot({
-          incomingRequestsError: 'Could not load chat requests right now. Tap Retry to try again.',
+          incomingRequestsError:
+            err?.code === 'permission-denied'
+              ? 'Could not load chat requests (permission denied). Tap Retry to try again.'
+              : 'Could not load chat requests right now. Tap Retry to try again.',
           requestsLoading: false,
         });
       }
@@ -193,16 +204,20 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
         });
       },
       (err) => {
-        if (cancelled) return;
+        if (cancelled || auth.currentUser?.uid !== uid) return;
         console.error('[MessagesHub] Firestore error at path "chatRequests" (outgoing):', err);
         patchSnapshot({
-          outgoingRequestsError: 'Could not load sent requests right now. Tap Retry to try again.',
+          outgoingRequestsError:
+            err?.code === 'permission-denied'
+              ? 'Could not load sent requests (permission denied). Tap Retry to try again.'
+              : 'Could not load sent requests right now. Tap Retry to try again.',
         });
       }
     );
   };
 
-  const startLiveSubscriptions = async () => {
+  const ensureAuthReadyForUid = async (): Promise<boolean> => {
+    if (cancelled) return false;
     if (!auth.currentUser && typeof auth.authStateReady === 'function') {
       try {
         await auth.authStateReady();
@@ -210,7 +225,12 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
         // ignore
       }
     }
-    if (cancelled || auth.currentUser?.uid !== uid) return;
+    return !cancelled && auth.currentUser?.uid === uid;
+  };
+
+  const startLiveSubscriptions = async () => {
+    const ready = await ensureAuthReadyForUid();
+    if (!ready) return;
     attachConversationSub();
     attachRequestSubs();
   };
@@ -239,6 +259,9 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
     if (refreshInFlight) return refreshInFlight;
     refreshInFlight = (async () => {
       try {
+        const ready = await ensureAuthReadyForUid();
+        if (!ready) return;
+
         const [incoming, outgoing] = await Promise.all([
           fetchIncomingChatRequestsOnce(uid).then(
             (data) => ({ ok: true as const, data }),
@@ -250,6 +273,8 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
           ),
         ]);
 
+        if (cancelled || auth.currentUser?.uid !== uid) return;
+
         const patch: Partial<SharedMessagingStoreSnapshot> = {
           requestsLoading: false,
         };
@@ -259,7 +284,7 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
         } else {
           patch.incomingRequestsError =
             incoming.err?.code === 'permission-denied'
-              ? 'Could not load chat requests (permission denied).'
+              ? 'Could not load chat requests (permission denied). Tap Retry to try again.'
               : incoming.err?.message || 'Could not load chat requests.';
         }
         if (outgoing.ok) {
@@ -268,7 +293,7 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
         } else {
           patch.outgoingRequestsError =
             outgoing.err?.code === 'permission-denied'
-              ? 'Could not load sent requests (permission denied).'
+              ? 'Could not load sent requests (permission denied). Tap Retry to try again.'
               : outgoing.err?.message || 'Could not load sent requests.';
         }
         patchSnapshot(patch);
@@ -280,10 +305,17 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
   };
 
   const handleWindowFocus = () => {
-    void refreshRequests();
+    if (!cancelled && auth.currentUser?.uid === uid) {
+      void refreshRequests();
+    }
   };
   const handleVisibilityChange = () => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+    if (
+      typeof document !== 'undefined' &&
+      document.visibilityState === 'visible' &&
+      !cancelled &&
+      auth.currentUser?.uid === uid
+    ) {
       void refreshRequests();
     }
   };
@@ -295,6 +327,19 @@ function getOrCreateMessagingHub(uid: string): SharedMessagingHub {
   }
 
   hub.refreshRequests = refreshRequests;
+  hub.retryRequests = () => {
+    void (async () => {
+      const ready = await ensureAuthReadyForUid();
+      if (!ready) return;
+      patchSnapshot({
+        requestsLoading: snapshot.incomingRequests.length === 0,
+        incomingRequestsError: null,
+        outgoingRequestsError: null,
+      });
+      attachRequestSubs();
+      await refreshRequests();
+    })();
+  };
   hub.retryConversations = () => {
     void startLiveSubscriptions();
   };
@@ -428,6 +473,14 @@ export function useUnreadMessagesState(): UnreadMessagesState {
     [uid]
   );
 
+  const retryRequests = useCallback(() => {
+    if (!uid) return;
+    const hub = activeHubs.get(uid);
+    if (hub) {
+      hub.retryRequests();
+    }
+  }, [uid]);
+
   const retryConversations = useCallback(() => {
     if (!uid) return;
     const hub = activeHubs.get(uid);
@@ -452,6 +505,7 @@ export function useUnreadMessagesState(): UnreadMessagesState {
     unreadBySenderUid: summary.unreadBySenderUid,
     unreadByConversationId: summary.unreadByConversationId,
     refreshRequests,
+    retryRequests,
     retryConversations,
     markConversationNotificationsRead,
   };

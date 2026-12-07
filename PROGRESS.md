@@ -15,9 +15,9 @@ Mark each item done (`[x]`) **only after user confirmation** that it works on bo
 - [x] **17. Emails go to the admin instead of the user**: audit every email trigger and recipient; ensure user emails go to the event owner by uid (never logged-in admin or fallback to admin) and admin notices are separate admin-facing emails with clear send logs.
 - [x] **18. Pro and Max plan emails are identical**: unify plan-active template to render per real plan (Plus/Pro/Max) with its own name, color, icon, dynamic limits from plan config, activated-on and valid-until dates.
 - [x] **19. Delete old email templates and use only the new ones**: audit codebase and provider templates, migrate all sends to new templates, delete old template files in code, list provider templates to delete.
-- [ ] **20. Coupon checkout fails**: fix server-side discount/final amount calculation, billing cycle resolution, 100% coupon completion (order, plan activation, receipt, emails, usage count) across Plus, Pro, and Max monthly/annual.
-- [ ] **21. "Missing or insufficient permissions" on chat requests**: audit all chat request listeners, queries, writes, and Firestore rules; fix rules/queries and ensure error label only appears on real failure.
-- [ ] **22. Followers count is inconsistent**: make follow/unfollow atomic (transaction/batch) and read count and list from the same source of truth; provide read-only dry-run report for mismatched existing counts.
+- [x] **20. Coupon checkout fails**: fix server-side discount/final amount calculation, billing cycle resolution, 100% coupon completion (order, plan activation, receipt, emails, usage count) across Plus, Pro, and Max monthly/annual.
+- [x] **21. "Missing or insufficient permissions" on chat requests**: audit all chat request listeners, queries, writes, and Firestore rules; fix rules/queries and ensure error label only appears on real failure.
+- [x] **22. Followers count is inconsistent**: make follow/unfollow atomic (transaction/batch) and read count and list from the same source of truth; provide read-only dry-run report for mismatched existing counts.
 
 ### REMAINING BUGS (7–15)
 - [ ] **7. Friend request fails ("Request failed")**: check network response, Firestore security rules, missing fields, and self-request checks.

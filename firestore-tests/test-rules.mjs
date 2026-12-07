@@ -627,14 +627,29 @@ async function runTests() {
       })
     );
 
-    // Bob (recipient) and Alice (sender) CAN read the chatRequest
+    // Bob (recipient) and Alice (sender) CAN read and list their own chatRequests
     await assertSucceeds(bobDb.collection('chatRequests').doc('alice-123_bob-456').get());
     await assertSucceeds(aliceDb.collection('chatRequests').doc('alice-123_bob-456').get());
+    await assertSucceeds(
+      bobDb.collection('chatRequests').where('toUid', '==', 'bob-456').where('status', '==', 'pending').get()
+    );
+    await assertSucceeds(
+      aliceDb.collection('chatRequests').where('fromUid', '==', 'alice-123').get()
+    );
 
-    // Charlie (outsider) CANNOT read or update the chatRequest
+    // Charlie (outsider) CANNOT read, list, or update Alice & Bob's chatRequest
     await assertFails(charlieDb.collection('chatRequests').doc('alice-123_bob-456').get());
     await assertFails(
+      charlieDb.collection('chatRequests').where('toUid', '==', 'bob-456').where('status', '==', 'pending').get()
+    );
+    await assertFails(charlieDb.collection('chatRequests').get());
+    await assertFails(
       charlieDb.collection('chatRequests').doc('alice-123_bob-456').update({ status: 'accepted' })
+    );
+
+    // Sender (Alice) CANNOT self-accept her own pending chatRequest
+    await assertFails(
+      aliceDb.collection('chatRequests').doc('alice-123_bob-456').update({ status: 'accepted' })
     );
 
     // Bob accepts the chatRequest and creates the conversation
@@ -687,6 +702,80 @@ async function runTests() {
         .collection('messages')
         .doc('msg-1')
         .get()
+    );
+  });
+
+  await test('12. Item 22: Non-admin CAN atomically follow/unfollow normal users & SuperAdmins; negative counts & self-follows blocked', async () => {
+    // Seed a SuperAdmin doc in users & publicProfiles
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.collection('users').doc('super-001').set({
+        uid: 'super-001',
+        role: 'superadmin',
+        isSuperAdmin: true,
+        followersCount: 0,
+        followingCount: 0,
+      });
+      await db.collection('publicProfiles').doc('super-001').set({
+        uid: 'super-001',
+        role: 'superadmin',
+        isSuperAdmin: true,
+        followersCount: 0,
+        followingCount: 0,
+      });
+      await db.collection('publicProfiles').doc('bob-456').set({
+        uid: 'bob-456',
+        role: 'student',
+        followersCount: 0,
+        followingCount: 0,
+      });
+    });
+
+    // Normal user (Alice) CAN create canonical follow doc + update followersCount on BOTH Bob and SuperAdmin
+    await assertSucceeds(
+      aliceDb.collection('follows').doc('alice-123_super-001').set({
+        followerId: 'alice-123',
+        followingId: 'super-001',
+      })
+    );
+    await assertSucceeds(
+      aliceDb.collection('users').doc('super-001').update({ followersCount: 1 })
+    );
+    await assertSucceeds(
+      aliceDb.collection('publicProfiles').doc('super-001').update({ followersCount: 1 })
+    );
+
+    // Public/guest read of canonical follows succeeds (matches publicProfiles visibility)
+    await assertSucceeds(unauthDb.collection('follows').doc('alice-123_super-001').get());
+
+    // Normal user (Alice) CANNOT follow herself
+    await assertFails(
+      aliceDb.collection('follows').doc('alice-123_alice-123').set({
+        followerId: 'alice-123',
+        followingId: 'alice-123',
+      })
+    );
+
+    // Normal user (Alice) CANNOT set negative followersCount or tamper with role while updating followersCount
+    await assertFails(
+      aliceDb.collection('users').doc('bob-456').update({ followersCount: -1 })
+    );
+    await assertFails(
+      aliceDb.collection('publicProfiles').doc('bob-456').update({ followersCount: -1 })
+    );
+    await assertFails(
+      aliceDb.collection('users').doc('super-001').update({ followersCount: 2, role: 'student' })
+    );
+
+    // Normal user (Alice) CAN unfollow SuperAdmin and decrement followersCount back to 0
+    await assertSucceeds(
+      aliceDb.collection('follows').doc('alice-123_super-001').delete()
+    );
+    await assertSucceeds(
+      aliceDb.collection('users').doc('super-001').update({ followersCount: 0 })
+    );
+    await assertSucceeds(
+      aliceDb.collection('publicProfiles').doc('super-001').update({ followersCount: 0 })
     );
   });
 

@@ -100,10 +100,14 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     [partner]
   );
   const partnerUid = String(safePartner.uid || '').trim();
+  const isSelfChat = Boolean(
+    currentUid && partnerUid && currentUid.trim() === partnerUid
+  );
   const isOfficialPartner =
-    partnerUid === SUPER_ADMIN_UID ||
-    safePartner.role === 'admin' ||
-    safePartner.role === 'super_admin';
+    !isSelfChat &&
+    (partnerUid === SUPER_ADMIN_UID ||
+      safePartner.role === 'admin' ||
+      safePartner.role === 'super_admin');
 
   const isPlus = useMemo(() => {
     const plan = String(profile?.plan || '').toLowerCase();
@@ -117,10 +121,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   }, [effectivePlan.isPaid, profile?.plan, isAdmin, isSuperAdmin]);
 
   const convId = useMemo(() => {
+    if (isSelfChat) return '';
     if (explicitConvId) return explicitConvId;
     if (!currentUid || !partnerUid) return '';
     return getConversationId(currentUid, partnerUid);
-  }, [explicitConvId, currentUid, partnerUid]);
+  }, [explicitConvId, currentUid, partnerUid, isSelfChat]);
 
   // Resolve fresh partner metadata from Boardly's profile cache
   const partnerSeeds = useMemo(
@@ -268,6 +273,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const [permLoading, setPermLoading] = useState(() => !permission);
   const [requestDraft, setRequestDraft] = useState('');
   const [requestBusy, setRequestBusy] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<DirectMessage[]>(() => {
     if (!convId) return [];
@@ -324,7 +330,11 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   // Load real chat permission
   useEffect(() => {
-    if (!currentUid || !partnerUid) return;
+    setRequestError(null);
+    if (!currentUid || !partnerUid || isSelfChat) {
+      setPermLoading(false);
+      return;
+    }
     let active = true;
     setPermLoading((prev) => prev && !getCachedChatPermission(currentUid, partnerUid));
 
@@ -343,7 +353,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     return () => {
       active = false;
     };
-  }, [currentUid, partnerUid]);
+  }, [currentUid, partnerUid, isSelfChat]);
 
   const markReadNow = useCallback(() => {
     if (!convId || !currentUid) return;
@@ -370,7 +380,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
 
   // Ensure conversation doc exists once permitted & clear unread count
   useEffect(() => {
-    if (!currentUid || !partnerUid || !convId) return;
+    if (!currentUid || !partnerUid || !convId || isSelfChat) return;
     if (!permission?.canChat && !isOfficialPartner) return;
 
     const myDisplayName =
@@ -425,6 +435,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
     currentUid,
     partnerUid,
     convId,
+    isSelfChat,
     permission?.canChat,
     isOfficialPartner,
     profile?.displayName,
@@ -1007,6 +1018,13 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   // Real Firestore chat request actions when chat is gated
   const handleSendChatRequest = async () => {
     if (requestBusy || !currentUid || !partnerUid) return;
+    if (isSelfChat) {
+      const msg = 'You cannot send a chat request to yourself.';
+      setRequestError(msg);
+      showToast(msg);
+      return;
+    }
+    setRequestError(null);
     setRequestBusy(true);
     try {
       await sendChatRequest(
@@ -1028,7 +1046,9 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       onPermissionChange?.();
       showToast('Chat request sent');
     } catch (err: any) {
-      showToast(err?.message || 'Could not send request');
+      const msg = err?.message || 'Could not send request';
+      setRequestError(msg);
+      showToast(msg);
     } finally {
       setRequestBusy(false);
     }
@@ -1037,6 +1057,7 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
   const handleRespondIncomingRequest = async (decision: 'accepted' | 'declined') => {
     const incoming = permission?.incomingRequest;
     if (!incoming || requestBusy || !currentUid || !partnerUid) return;
+    setRequestError(null);
     setRequestBusy(true);
     try {
       await respondToChatRequest(incoming.id, currentUid, decision, buildSenderMeta());
@@ -1046,7 +1067,9 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
       onPermissionChange?.();
       showToast(decision === 'accepted' ? 'Request accepted' : 'Request declined');
     } catch (err: any) {
-      showToast(err?.message || 'Could not update request');
+      const msg = err?.message || 'Could not update request';
+      setRequestError(msg);
+      showToast(msg);
     } finally {
       setRequestBusy(false);
     }
@@ -1337,6 +1360,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
         </button>
       )}
     </div>
+  ) : isSelfChat ? (
+    <div className="msg-gate-card" role="status">
+      <p>You cannot send a chat request or message to yourself.</p>
+    </div>
   ) : !canChat && !permLoading ? (
     <div className="msg-gate-card">
       {permission?.incomingRequest?.status === 'pending' ? (
@@ -1382,7 +1409,10 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
               type="text"
               className="msg-gate-in"
               value={requestDraft}
-              onChange={(e) => setRequestDraft(e.target.value)}
+              onChange={(e) => {
+                setRequestDraft(e.target.value);
+                if (requestError) setRequestError(null);
+              }}
               placeholder="Write a short intro…"
               maxLength={240}
             />
@@ -1397,6 +1427,19 @@ export const ChatRoomView: React.FC<ChatRoomViewProps> = ({
             </button>
           </div>
         </>
+      )}
+      {requestError && (
+        <p
+          role="alert"
+          style={{
+            marginTop: 8,
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: 'var(--danger, #dc2626)',
+          }}
+        >
+          {requestError}
+        </p>
       )}
     </div>
   ) : null;

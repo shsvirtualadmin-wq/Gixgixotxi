@@ -3371,6 +3371,54 @@
       "verified_auth_time": 0,
       "verified_at": 1796603956581,
       "updated_at": 1796603956581
+    },
+    {
+      "user_id": "student_req_1796609149169",
+      "email_hash": "student1@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796609149290,
+      "updated_at": 1796609149290
+    },
+    {
+      "user_id": "inviter_req_1796609149169",
+      "email_hash": "inviter@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796609149322,
+      "updated_at": 1796609149322
+    },
+    {
+      "user_id": "admin_req_1796609149169",
+      "email_hash": "admin@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796609149365,
+      "updated_at": 1796609149365
+    },
+    {
+      "user_id": "student_req_1796609211365",
+      "email_hash": "student1@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796609211572,
+      "updated_at": 1796609211572
+    },
+    {
+      "user_id": "inviter_req_1796609211365",
+      "email_hash": "inviter@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796609211608,
+      "updated_at": 1796609211608
+    },
+    {
+      "user_id": "admin_req_1796609211365",
+      "email_hash": "admin@boardly.cfd",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796609211684,
+      "updated_at": 1796609211684
     }
   ],
   "user_koban_style": [
@@ -3794,10 +3842,46 @@
       "uid": "applicant-42",
       "email": "applicant@boardly.cfd",
       "role": "captain",
-      "custom_role": "1796398172763",
+      "custom_role": "1796609158392",
       "is_posting_banned": 0,
-      "updated_at": 1796398172771,
+      "updated_at": 1796609158395,
       "created_at": 1795934201627
+    },
+    {
+      "uid": "student_req_1796609149169",
+      "email": "student",
+      "role": "1796609149169",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1796609149182,
+      "created_at": 1796609149182
+    },
+    {
+      "uid": "admin_req_1796609149169",
+      "email": "superadmin",
+      "role": "1796609149169",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1796609149184,
+      "created_at": 1796609149184
+    },
+    {
+      "uid": "student_req_1796609211365",
+      "email": "student",
+      "role": "1796609211365",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1796609211381,
+      "created_at": 1796609211381
+    },
+    {
+      "uid": "admin_req_1796609211365",
+      "email": "superadmin",
+      "role": "1796609211365",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1796609211386,
+      "created_at": 1796609211386
     }
   ],
   "passkeys": [

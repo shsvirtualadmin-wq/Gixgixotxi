@@ -243,8 +243,8 @@ function toTimestampMs(val: any, fallbackMs?: number | null): number {
 function parseChatRequestDoc(id: string, data: Record<string, any>): ChatRequest {
   return {
     id,
-    fromUid: String(data.fromUid || ''),
-    toUid: String(data.toUid || ''),
+    fromUid: String(data.fromUid || data.sender_id || ''),
+    toUid: String(data.toUid || data.receiver_id || ''),
     fromName: String(data.fromName || 'Student'),
     fromAvatar: resolveCosmeticItemId(data.fromAvatar, 'avatar'),
     fromFrame: resolveCosmeticItemId(data.fromFrame, 'frame'),
@@ -268,6 +268,55 @@ function parseChatRequestDoc(id: string, data: Record<string, any>): ChatRequest
   };
 }
 
+export function formatChatRequestError(err: any, fallbackMessage: string): string {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').trim();
+  const lowerMsg = msg.toLowerCase();
+  if (
+    code === 'permission-denied' ||
+    code === 'firestore/permission-denied' ||
+    lowerMsg.includes('missing or insufficient permissions') ||
+    lowerMsg.includes('permission-denied')
+  ) {
+    return 'You do not have permission to send or update this request right now. Please refresh or sign in again.';
+  }
+  if (code === 'unauthenticated' || lowerMsg.includes('unauthenticated')) {
+    return 'Please sign in again to continue.';
+  }
+  if (
+    code === 'unavailable' ||
+    code === 'network-request-failed' ||
+    lowerMsg.includes('network') ||
+    lowerMsg.includes('failed to fetch')
+  ) {
+    return 'Network error while sending request. Please check your connection and try again.';
+  }
+  return msg || fallbackMessage;
+}
+
+async function findPairChatRequestFallback(
+  senderUid: string,
+  recipientUid: string,
+  direction: 'outgoing' | 'incoming',
+  actorUid: string
+): Promise<ChatRequest | null> {
+  try {
+    const field = direction === 'outgoing' ? 'fromUid' : 'toUid';
+    const snap = await getDocs(
+      query(getChatRequestsCollection(false), where(field, '==', actorUid), limit(30))
+    );
+    for (const d of snap.docs) {
+      const parsed = parseChatRequestDoc(d.id, d.data());
+      if (parsed.fromUid === senderUid && parsed.toUid === recipientUid) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+  return null;
+}
+
 /**
  * Checks whether two users can chat freely (mutual follow OR accepted chat request),
  * or if there is a pending/declined chat request between them.
@@ -276,7 +325,9 @@ export async function checkChatPermission(
   currentUid: string,
   targetUid: string
 ): Promise<ChatPermissionState> {
-  if (!currentUid || !targetUid || currentUid === targetUid) {
+  const cleanCurrent = String(currentUid || '').trim();
+  const cleanTarget = String(targetUid || '').trim();
+  if (!cleanCurrent || !cleanTarget || cleanCurrent === cleanTarget) {
     return {
       canChat: false,
       reason: 'none',
@@ -288,14 +339,14 @@ export async function checkChatPermission(
     };
   }
 
-  const outReqId = getChatRequestId(currentUid, targetUid);
-  const inReqId = getChatRequestId(targetUid, currentUid);
-  const convId = getConversationId(currentUid, targetUid);
+  const outReqId = getChatRequestId(cleanCurrent, cleanTarget);
+  const inReqId = getChatRequestId(cleanTarget, cleanCurrent);
+  const convId = getConversationId(cleanCurrent, cleanTarget);
 
   const [iFollowThem, theyFollowMe, outSnap, inSnap, convSnap, callerIsAdmin] =
     await Promise.all([
-      isFollowing(currentUid, targetUid).catch(() => false),
-      isFollowing(targetUid, currentUid).catch(() => false),
+      isFollowing(cleanCurrent, cleanTarget).catch(() => false),
+      isFollowing(cleanTarget, cleanCurrent).catch(() => false),
       withChatStoreFallback((fb) => getDoc(getChatRequestDocRef(outReqId, fb))).catch(
         () => null
       ),
@@ -305,14 +356,28 @@ export async function checkChatPermission(
       withChatStoreFallback((fb) => getDoc(getConversationDocRef(convId, fb))).catch(
         () => null
       ),
-      hasCallerAdminClaim(currentUid),
+      hasCallerAdminClaim(cleanCurrent),
     ]);
 
   const isMutualFollow = Boolean(iFollowThem && theyFollowMe);
-  const outgoingRequest =
+  let outgoingRequest =
     outSnap && outSnap.exists() ? parseChatRequestDoc(outSnap.id, outSnap.data()) : null;
-  const incomingRequest =
+  let incomingRequest =
     inSnap && inSnap.exists() ? parseChatRequestDoc(inSnap.id, inSnap.data()) : null;
+
+  // Fallback for legacy auto-ID chatRequests documents if deterministic doc IDs missed
+  if (!outgoingRequest || !incomingRequest) {
+    const [fallbackOut, fallbackIn] = await Promise.all([
+      !outgoingRequest
+        ? findPairChatRequestFallback(cleanCurrent, cleanTarget, 'outgoing', cleanCurrent)
+        : Promise.resolve(null),
+      !incomingRequest
+        ? findPairChatRequestFallback(cleanTarget, cleanCurrent, 'incoming', cleanCurrent)
+        : Promise.resolve(null),
+    ]);
+    if (!outgoingRequest && fallbackOut) outgoingRequest = fallbackOut;
+    if (!incomingRequest && fallbackIn) incomingRequest = fallbackIn;
+  }
 
   const isRequestAccepted =
     outgoingRequest?.status === 'accepted' ||
@@ -326,8 +391,8 @@ export async function checkChatPermission(
     convSnap &&
       convSnap.exists() &&
       Array.isArray(convSnap.data()?.participants) &&
-      convSnap.data()?.participants.includes(currentUid) &&
-      convSnap.data()?.participants.includes(targetUid)
+      convSnap.data()?.participants.includes(cleanCurrent) &&
+      convSnap.data()?.participants.includes(cleanTarget)
   );
 
   let cooldownEndsAtMs: number | null = null;
@@ -363,7 +428,7 @@ export async function checkChatPermission(
       isMutualFollow: false,
       hasAcceptedRequest: true,
       isOfficialChat: Boolean(
-        callerIsAdmin || currentUid === SUPER_ADMIN_UID || targetUid === SUPER_ADMIN_UID
+        callerIsAdmin || cleanCurrent === SUPER_ADMIN_UID || cleanTarget === SUPER_ADMIN_UID
       ),
       outgoingRequest,
       incomingRequest,
@@ -399,22 +464,43 @@ export async function sendChatRequest(
   toMeta?: ConversationParticipant,
   message?: string
 ): Promise<ChatRequest> {
-  if (!fromUid || !toUid) {
+  const cleanFrom = String(fromUid || '').trim();
+  const cleanTo = String(toUid || '').trim();
+
+  if (!cleanFrom || !cleanTo) {
     throw new Error('Both sender and recipient IDs are required.');
   }
-  if (fromUid === toUid) {
+  if (cleanFrom.startsWith('guest_')) {
+    throw new Error('Please create a free account to send a chat request.');
+  }
+  if (cleanFrom === cleanTo) {
     throw new Error('You cannot send a chat request to yourself.');
   }
+  if (!auth.currentUser || auth.currentUser.uid !== cleanFrom) {
+    throw new Error('Please sign in again to send a chat request.');
+  }
 
-  const perm = await checkChatPermission(fromUid, toUid);
+  const cachedSender = getCachedPublicProfile(cleanFrom);
+  const cachedTarget = getCachedPublicProfile(cleanTo);
+  const fromName =
+    String(fromMeta?.displayName || '').trim() ||
+    String(cachedSender?.displayName || '').trim() ||
+    String(auth.currentUser?.displayName || '').trim() ||
+    'Student';
+  const toName =
+    String(toMeta?.displayName || '').trim() ||
+    String(cachedTarget?.displayName || '').trim() ||
+    'Student';
+
+  const perm = await checkChatPermission(cleanFrom, cleanTo);
   if (perm.canChat) {
-    const convId = getConversationId(fromUid, toUid);
+    const convId = getConversationId(cleanFrom, cleanTo);
     return {
-      id: getChatRequestId(fromUid, toUid),
-      fromUid,
-      toUid,
-      fromName: fromMeta?.displayName || 'Student',
-      toName: toMeta?.displayName || 'Student',
+      id: getChatRequestId(cleanFrom, cleanTo),
+      fromUid: cleanFrom,
+      toUid: cleanTo,
+      fromName,
+      toName,
       message: message || '',
       conversationId: convId,
       status: 'already_allowed',
@@ -431,37 +517,35 @@ export async function sendChatRequest(
 
   // If the other user already sent a pending request to us, auto-accept it!
   if (perm.incomingRequest?.status === 'pending') {
-    const accepted = await respondToChatRequest(perm.incomingRequest.id, fromUid, 'accepted', fromMeta);
+    const accepted = await respondToChatRequest(perm.incomingRequest.id, cleanFrom, 'accepted', fromMeta);
     return {
       ...accepted,
       status: 'auto_accepted',
-      conversationId: getConversationId(fromUid, toUid),
+      conversationId: getConversationId(cleanFrom, cleanTo),
     };
   }
 
-  const reqId = getChatRequestId(fromUid, toUid);
+  const reqId = perm.outgoingRequest?.id || getChatRequestId(cleanFrom, cleanTo);
   const nowMs = Date.now();
-  const fromName = fromMeta?.displayName || auth.currentUser?.displayName || 'Student';
-  const toName = toMeta?.displayName || 'Student';
 
-  const sortedParticipants = [fromUid, toUid].sort();
+  const sortedParticipants = [cleanFrom, cleanTo].sort();
   const payload = {
-    fromUid,
-    toUid,
-    sender_id: fromUid,
-    receiver_id: toUid,
+    fromUid: cleanFrom,
+    toUid: cleanTo,
+    sender_id: cleanFrom,
+    receiver_id: cleanTo,
     participants: sortedParticipants,
     fromName,
-    fromAvatar: resolveCosmeticItemId(fromMeta?.avatar, 'avatar'),
-    fromFrame: resolveCosmeticItemId(fromMeta?.frame, 'frame'),
+    fromAvatar: resolveCosmeticItemId(fromMeta?.avatar ?? cachedSender?.equippedAvatar, 'avatar'),
+    fromFrame: resolveCosmeticItemId(fromMeta?.frame ?? cachedSender?.equippedFrame, 'frame'),
     fromPhotoURL: null,
-    fromRole: fromMeta?.role || 'student',
+    fromRole: fromMeta?.role || cachedSender?.role || 'student',
     toName,
-    toAvatar: resolveCosmeticItemId(toMeta?.avatar, 'avatar'),
-    toFrame: resolveCosmeticItemId(toMeta?.frame, 'frame'),
+    toAvatar: resolveCosmeticItemId(toMeta?.avatar ?? cachedTarget?.equippedAvatar, 'avatar'),
+    toFrame: resolveCosmeticItemId(toMeta?.frame ?? cachedTarget?.equippedFrame, 'frame'),
     toPhotoURL: null,
-    message: message || '',
-    conversationId: getConversationId(fromUid, toUid),
+    message: typeof message === 'string' ? message.trim().slice(0, 500) : '',
+    conversationId: getConversationId(cleanFrom, cleanTo),
     status: 'pending' as ChatRequestStatus,
     createdAt: serverTimestamp(),
     createdAtMs: nowMs,
@@ -470,29 +554,36 @@ export async function sendChatRequest(
     declinedAtMs: null,
   };
 
-  await withChatStoreFallback((fb) =>
-    setDoc(getChatRequestDocRef(reqId, fb), payload)
-  );
+  try {
+    await withChatStoreFallback((fb) =>
+      setDoc(getChatRequestDocRef(reqId, fb), payload)
+    );
+  } catch (err: any) {
+    throw new Error(formatChatRequestError(err, 'Could not send chat request.'));
+  }
+
+  CHAT_PERM_MEMORY_CACHE.delete(`${cleanFrom}_${cleanTo}`);
+  CHAT_PERM_MEMORY_CACHE.delete(`${cleanTo}_${cleanFrom}`);
 
   // Create notification for the receiver
   try {
     const notifRef = doc(collection(db, 'notifications'), `chat_req_${reqId}_${nowMs}`);
     await setDoc(notifRef, {
-      userId: toUid,
-      recipientUid: toUid,
-      recipientId: toUid,
+      userId: cleanTo,
+      recipientUid: cleanTo,
+      recipientId: cleanTo,
       type: 'chat_request',
       title: `${fromName} sent you a message request`,
       message: `${fromName} wants to chat with you. Open Requests in Messages to accept or decline.`,
-      authorId: fromUid,
-      actorId: fromUid,
-      senderId: fromUid,
+      authorId: cleanFrom,
+      actorId: cleanFrom,
+      senderId: cleanFrom,
       authorName: fromName,
       authorAvatar: fromMeta?.avatar || null,
       authorFrame: fromMeta?.frame || null,
       requestId: reqId,
-      conversationId: getConversationId(fromUid, toUid),
-      link: `/dashboard/messages?tab=requests&uid=${encodeURIComponent(fromUid)}&requestId=${encodeURIComponent(reqId)}`,
+      conversationId: getConversationId(cleanFrom, cleanTo),
+      link: `/dashboard/messages?tab=requests&uid=${encodeURIComponent(cleanFrom)}&requestId=${encodeURIComponent(reqId)}`,
       read: false,
       isRead: false,
       createdAt: serverTimestamp(),
@@ -517,33 +608,31 @@ export async function respondToChatRequest(
   decision: 'accepted' | 'declined',
   responderMeta?: ConversationParticipant
 ): Promise<ChatRequest> {
-  if (!requestId || !currentUid) {
+  const cleanReqId = String(requestId || '').trim();
+  const cleanUid = String(currentUid || '').trim();
+  if (!cleanReqId || !cleanUid) {
     throw new Error('Missing request ID or user ID.');
   }
+  if (!auth.currentUser || auth.currentUser.uid !== cleanUid) {
+    throw new Error('Please sign in again to respond to this chat request.');
+  }
 
-  let foundInFallback = useFallbackChatStore;
-  let snap = await withChatStoreFallback((fb) => {
-    foundInFallback = fb;
-    return getDoc(getChatRequestDocRef(requestId, fb));
-  });
-  if (!snap.exists()) {
-    // Check alternate store so split-brain never loses a pending request
-    const altSnap = await getDoc(getChatRequestDocRef(requestId, !foundInFallback)).catch(() => null);
-    if (altSnap && altSnap.exists()) {
-      snap = altSnap;
-      foundInFallback = !foundInFallback;
-    }
+  const reqRef = getChatRequestDocRef(cleanReqId, false);
+  let snap;
+  try {
+    snap = await getDoc(reqRef);
+  } catch (err: any) {
+    throw new Error(formatChatRequestError(err, 'Could not load chat request.'));
   }
   if (!snap.exists()) {
     throw new Error('Chat request not found.');
   }
 
   const existing = parseChatRequestDoc(snap.id, snap.data());
-  const currentEmail = String(auth.currentUser?.email || '').trim().toLowerCase();
-  const isRecipient =
-    existing.toUid === currentUid ||
-    (currentEmail && String((snap.data() as any)?.toEmail || '').trim().toLowerCase() === currentEmail);
-  if (!isRecipient) {
+  if (existing.fromUid === cleanUid && existing.toUid !== cleanUid) {
+    throw new Error('You cannot respond to your own chat request.');
+  }
+  if (existing.toUid !== cleanUid) {
     throw new Error('Only the recipient can respond to this chat request.');
   }
   if (existing.status !== 'pending') {
@@ -551,20 +640,27 @@ export async function respondToChatRequest(
   }
 
   const nowMs = Date.now();
-  const convId = getConversationId(currentUid, existing.fromUid);
+  const convId = getConversationId(cleanUid, existing.fromUid);
 
   if (decision === 'accepted') {
-    await updateDoc(getChatRequestDocRef(requestId, foundInFallback), {
-      status: 'accepted',
-      conversationId: convId,
-      updatedAt: serverTimestamp(),
-      declinedAt: null,
-      declinedAtMs: null,
-    });
+    try {
+      await updateDoc(reqRef, {
+        status: 'accepted',
+        conversationId: convId,
+        updatedAt: serverTimestamp(),
+        declinedAt: null,
+        declinedAtMs: null,
+      });
+    } catch (err: any) {
+      throw new Error(formatChatRequestError(err, 'Could not accept chat request.'));
+    }
+
+    CHAT_PERM_MEMORY_CACHE.delete(`${cleanUid}_${existing.fromUid}`);
+    CHAT_PERM_MEMORY_CACHE.delete(`${existing.fromUid}_${cleanUid}`);
 
     // Open / create the conversation for both participants now that request is accepted
     await getOrCreateConversation(
-      currentUid,
+      cleanUid,
       existing.fromUid,
       {
         displayName: responderMeta?.displayName || existing.toName || auth.currentUser?.displayName || 'Student',
@@ -578,13 +674,15 @@ export async function respondToChatRequest(
         frame: resolveCosmeticItemId(existing.fromFrame, 'frame'),
         photoURL: null,
       }
-    ).catch(() => {});
+    ).catch((err) => {
+      console.warn('[chatService] Accepted chat request but conversation init returned warning:', err);
+    });
 
     // Notify sender that their chat request was accepted
     try {
       const responderName =
         responderMeta?.displayName || existing.toName || auth.currentUser?.displayName || 'Student';
-      const notifRef = doc(collection(db, 'notifications'), `chat_accept_${requestId}_${nowMs}`);
+      const notifRef = doc(collection(db, 'notifications'), `chat_accept_${cleanReqId}_${nowMs}`);
       await setDoc(notifRef, {
         userId: existing.fromUid,
         recipientUid: existing.fromUid,
@@ -592,15 +690,15 @@ export async function respondToChatRequest(
         type: 'chat_request_accepted',
         title: `${responderName} accepted your message request`,
         message: `You can now chat directly with ${responderName}.`,
-        authorId: currentUid,
-        actorId: currentUid,
-        senderId: currentUid,
+        authorId: cleanUid,
+        actorId: cleanUid,
+        senderId: cleanUid,
         authorName: responderName,
         authorAvatar: responderMeta?.avatar ?? existing.toAvatar ?? null,
         authorFrame: responderMeta?.frame ?? existing.toFrame ?? null,
-        requestId,
+        requestId: cleanReqId,
         conversationId: convId,
-        link: `/dashboard/messages?tab=chat&uid=${encodeURIComponent(currentUid)}&conversationId=${encodeURIComponent(convId)}`,
+        link: `/dashboard/messages?tab=chat&uid=${encodeURIComponent(cleanUid)}&conversationId=${encodeURIComponent(convId)}`,
         read: false,
         isRead: false,
         createdAt: serverTimestamp(),
@@ -619,12 +717,19 @@ export async function respondToChatRequest(
       declinedAtMs: null,
     };
   } else {
-    await updateDoc(getChatRequestDocRef(requestId, foundInFallback), {
-      status: 'declined',
-      updatedAt: serverTimestamp(),
-      declinedAt: serverTimestamp(),
-      declinedAtMs: nowMs,
-    });
+    try {
+      await updateDoc(reqRef, {
+        status: 'declined',
+        updatedAt: serverTimestamp(),
+        declinedAt: serverTimestamp(),
+        declinedAtMs: nowMs,
+      });
+    } catch (err: any) {
+      throw new Error(formatChatRequestError(err, 'Could not decline chat request.'));
+    }
+
+    CHAT_PERM_MEMORY_CACHE.delete(`${cleanUid}_${existing.fromUid}`);
+    CHAT_PERM_MEMORY_CACHE.delete(`${existing.fromUid}_${cleanUid}`);
 
     return {
       ...existing,
@@ -644,12 +749,10 @@ export async function autoAcceptIncomingChatRequestOnFollowBack(
   responderMeta?: ConversationParticipant
 ): Promise<boolean> {
   if (!currentUid || !targetUid || currentUid === targetUid) return false;
+  if (!auth.currentUser || auth.currentUser.uid !== currentUid) return false;
   const reqId = getChatRequestId(targetUid, currentUid);
   try {
-    let snap = await getDoc(getChatRequestDocRef(reqId, false)).catch(() => null);
-    if (!snap || !snap.exists()) {
-      snap = await getDoc(getChatRequestDocRef(reqId, true)).catch(() => null);
-    }
+    const snap = await getDoc(getChatRequestDocRef(reqId, false)).catch(() => null);
     if (snap && snap.exists()) {
       const parsed = parseChatRequestDoc(snap.id, snap.data());
       if (parsed.status === 'pending' && parsed.toUid === currentUid) {
@@ -733,6 +836,7 @@ export function seedChatPermissionCache(
  */
 export async function prefetchUserChats(uid?: string | null): Promise<void> {
   if (!uid || uid.startsWith('guest_')) return;
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
   try {
     const [convSnap, reqSnap] = await Promise.all([
       withChatStoreFallback((fb) =>
@@ -923,12 +1027,10 @@ export function subscribeIncomingChatRequests(
   let isUnsubscribed = false;
   const primaryMap = new Map<string, ChatRequest>();
   const receiverIdMap = new Map<string, ChatRequest>();
-  const fallbackMap = new Map<string, ChatRequest>();
 
   const flushMerged = () => {
     if (isUnsubscribed) return;
     const merged = new Map<string, ChatRequest>();
-    for (const [id, req] of fallbackMap.entries()) merged.set(id, req);
     for (const [id, req] of receiverIdMap.entries()) merged.set(id, req);
     for (const [id, req] of primaryMap.entries()) merged.set(id, req);
     const items = Array.from(merged.values()).filter((r) => r.status === 'pending');
@@ -959,15 +1061,14 @@ export function subscribeIncomingChatRequests(
         flushMerged();
       },
       (err) => {
-        if (isPermissionDeniedError(err)) {
-          enableFallbackChatStore();
-        } else {
-          console.error(
-            `[chatService] subscribeIncomingChatRequests primary failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
-            err
-          );
-          if (onError) onError(err);
+        if (isUnsubscribed || auth.currentUser?.uid !== uid) {
+          return;
         }
+        console.error(
+          `[chatService] subscribeIncomingChatRequests primary failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
+          err
+        );
+        if (onError) onError(err);
       }
     )
   );
@@ -990,30 +1091,7 @@ export function subscribeIncomingChatRequests(
         flushMerged();
       },
       () => {
-        // Non-fatal if index or field absent
-      }
-    )
-  );
-
-  // Also listen to legacy fallback hub if any requests were written there so split-brain never drops requests
-  const qFallback = query(
-    getChatRequestsCollection(true),
-    where('toUid', '==', uid),
-    where('status', '==', 'pending'),
-    limit(25)
-  );
-  unsubs.push(
-    onSnapshot(
-      qFallback,
-      (snap) => {
-        fallbackMap.clear();
-        snap.forEach((d) => {
-          fallbackMap.set(d.id, parseChatRequestDoc(d.id, d.data()));
-        });
-        flushMerged();
-      },
-      () => {
-        // Non-fatal if fallback hub is unused
+        // Non-fatal if legacy field/index is absent
       }
     )
   );
@@ -1053,12 +1131,12 @@ export function subscribeOutgoingChatRequests(
   const unsubs: Array<() => void> = [];
   let isUnsubscribed = false;
   const primaryMap = new Map<string, ChatRequest>();
-  const fallbackMap = new Map<string, ChatRequest>();
+  const senderIdMap = new Map<string, ChatRequest>();
 
   const flushMerged = () => {
     if (isUnsubscribed) return;
     const merged = new Map<string, ChatRequest>();
-    for (const [id, req] of fallbackMap.entries()) merged.set(id, req);
+    for (const [id, req] of senderIdMap.entries()) merged.set(id, req);
     for (const [id, req] of primaryMap.entries()) merged.set(id, req);
     const list = Array.from(merged.values()).filter(
       (r) => r.status === 'pending' || r.status === 'declined'
@@ -1085,31 +1163,31 @@ export function subscribeOutgoingChatRequests(
         flushMerged();
       },
       (err) => {
-        if (isPermissionDeniedError(err)) {
-          enableFallbackChatStore();
-        } else {
-          console.error(
-            `[chatService] subscribeOutgoingChatRequests failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
-            err
-          );
-          if (onError) onError(err);
+        if (isUnsubscribed || auth.currentUser?.uid !== uid) {
+          return;
         }
+        console.error(
+          `[chatService] subscribeOutgoingChatRequests failed for uid=${uid} (code=${err?.code || 'unknown'}):`,
+          err
+        );
+        if (onError) onError(err);
       }
     )
   );
 
+  // Secondary field match for legacy outgoing requests using sender_id
   unsubs.push(
     onSnapshot(
-      query(getChatRequestsCollection(true), where('fromUid', '==', uid), limit(25)),
+      query(getChatRequestsCollection(false), where('sender_id', '==', uid), limit(25)),
       (snap) => {
-        fallbackMap.clear();
+        senderIdMap.clear();
         snap.forEach((docSnap) => {
-          fallbackMap.set(docSnap.id, parseChatRequestDoc(docSnap.id, docSnap.data()));
+          senderIdMap.set(docSnap.id, parseChatRequestDoc(docSnap.id, docSnap.data()));
         });
         flushMerged();
       },
       () => {
-        // Non-fatal
+        // Non-fatal if legacy field is absent
       }
     )
   );
@@ -1131,14 +1209,13 @@ export function subscribeOutgoingChatRequests(
  */
 export async function fetchIncomingChatRequestsOnce(uid: string): Promise<ChatRequest[]> {
   if (!uid || uid.startsWith('guest_')) return [];
-  const snap = await withChatStoreFallback((fb) =>
-    getDocs(
-      query(
-        getChatRequestsCollection(fb),
-        where('toUid', '==', uid),
-        where('status', '==', 'pending'),
-        limit(30)
-      )
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return [];
+  const snap = await getDocs(
+    query(
+      getChatRequestsCollection(false),
+      where('toUid', '==', uid),
+      where('status', '==', 'pending'),
+      limit(30)
     )
   );
   const list: ChatRequest[] = [];
@@ -1154,29 +1231,33 @@ export async function fetchIncomingChatRequestsOnce(uid: string): Promise<ChatRe
 }
 
 /**
- * One-shot fetch of pending outgoing (sent) chat requests (used on retry and window focus).
+ * One-shot fetch of outgoing (sent) chat requests (Pending + Declined; used on retry and window focus).
  */
 export async function fetchOutgoingChatRequestsOnce(uid: string): Promise<ChatRequest[]> {
   if (!uid || uid.startsWith('guest_')) return [];
-  const snap = await withChatStoreFallback((fb) =>
-    getDocs(
-      query(
-        getChatRequestsCollection(fb),
-        where('fromUid', '==', uid),
-        where('status', '==', 'pending'),
-        limit(30)
-      )
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return [];
+  const snap = await getDocs(
+    query(
+      getChatRequestsCollection(false),
+      where('fromUid', '==', uid),
+      limit(30)
     )
   );
   const list: ChatRequest[] = [];
   snap.forEach((docSnap) => {
-    list.push(parseChatRequestDoc(docSnap.id, docSnap.data()));
+    const parsed = parseChatRequestDoc(docSnap.id, docSnap.data());
+    if (parsed.status === 'pending' || parsed.status === 'declined') {
+      list.push(parsed);
+    }
   });
-  list.sort(
-    (a, b) =>
+  list.sort((a, b) => {
+    if (a.status === 'pending' && b.status !== 'pending') return -1;
+    if (a.status !== 'pending' && b.status === 'pending') return 1;
+    return (
       toTimestampMs(b.createdAt, b.createdAtMs) -
       toTimestampMs(a.createdAt, a.createdAtMs)
-  );
+    );
+  });
   return list;
 }
 
@@ -1911,6 +1992,8 @@ export async function getOrCreateConversation(
         {
           fromUid: currentUserId,
           toUid: otherUserId,
+          sender_id: currentUserId,
+          receiver_id: otherUserId,
           participants: sortedParticipants,
           fromName: cDisplayName,
           fromAvatar: resolveCosmeticItemId(cMeta?.avatar, 'avatar'),
@@ -2122,6 +2205,8 @@ export async function sendMessage(
           {
             fromUid: senderId,
             toUid: recipientId,
+            sender_id: senderId,
+            receiver_id: recipientId,
             participants: sortedParticipants,
             fromName: senderName,
             fromAvatar: senderAvatar,

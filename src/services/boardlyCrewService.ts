@@ -1098,13 +1098,19 @@ export async function joinOrRequestBoardlyCrew(params: {
   alreadyRequested?: boolean;
 }): Promise<JoinActionResult> {
   const { crew, uid, displayName, email, userStreak, alreadyRequested } = params;
+  const cleanUid = String(uid || '').trim();
+  const cleanDisplayName = String(displayName || '').trim() || 'Student';
 
-  if (crew.memberUids.includes(uid)) {
+  if (!cleanUid || !crew?.id) {
+    throw new Error('Please sign in again to send a crew join request.');
+  }
+
+  if (crew.memberUids.includes(cleanUid) || crew.leaderId === cleanUid) {
     return { status: 'joined', crew };
   }
 
   if (alreadyRequested) {
-    await deleteDoc(doc(db, 'crews', crew.id, 'joinRequests', uid));
+    await deleteDoc(doc(db, 'crews', crew.id, 'joinRequests', cleanUid));
     return { status: 'cancelled', crew };
   }
 
@@ -1126,12 +1132,12 @@ export async function joinOrRequestBoardlyCrew(params: {
     );
   }
 
-  const av = resolvePresetAvatar(uid, params.avatarKey, params.avatarVariant);
+  const av = resolvePresetAvatar(cleanUid, params.avatarKey, params.avatarVariant);
 
   if (crew.joinMode === 'request') {
-    await setDoc(doc(db, 'crews', crew.id, 'joinRequests', uid), {
-      uid,
-      displayName: displayName || 'Student',
+    await setDoc(doc(db, 'crews', crew.id, 'joinRequests', cleanUid), {
+      uid: cleanUid,
+      displayName: cleanDisplayName,
       email: email || '',
       avatarKey: av.key,
       avatarVariant: av.variant,
@@ -1144,8 +1150,8 @@ export async function joinOrRequestBoardlyCrew(params: {
 
   // Direct join — atomic transaction enforcing the 10-member cap
   const newMember: BoardlyCrewMember = {
-    uid,
-    displayName: displayName || 'Student',
+    uid: cleanUid,
+    displayName: cleanDisplayName,
     email: email || '',
     role: 'member',
     avatarKey: av.key,
@@ -1167,7 +1173,7 @@ export async function joinOrRequestBoardlyCrew(params: {
     if (fresh.isLocked) {
       throw new Error('This crew is currently closed to new members.');
     }
-    if (isUserStrictMemberOfCrew(fresh, uid)) {
+    if (isUserStrictMemberOfCrew(fresh, cleanUid)) {
       return fresh;
     }
     const effectiveLimit = Math.min(CREW_MAX_PAID_MEMBERS, fresh.maxMembers);
@@ -1179,8 +1185,8 @@ export async function joinOrRequestBoardlyCrew(params: {
       );
     }
 
-    const nextMembers = [...fresh.members.filter((m) => m.uid !== uid), newMember];
-    const nextUids = Array.from(new Set([...fresh.memberUids, uid]));
+    const nextMembers = [...fresh.members.filter((m) => m.uid !== cleanUid), newMember];
+    const nextUids = Array.from(new Set([...fresh.memberUids, cleanUid]));
 
     tx.update(crewRef, {
       members: nextMembers,
@@ -1198,7 +1204,7 @@ export async function joinOrRequestBoardlyCrew(params: {
   });
 
   await setDoc(
-    doc(db, 'users', uid),
+    doc(db, 'users', cleanUid),
     {
       crewId: crew.id,
       isCrewMember: true,
@@ -1208,10 +1214,10 @@ export async function joinOrRequestBoardlyCrew(params: {
   ).catch(() => {});
 
   await addDoc(collection(db, 'crews', crew.id, 'activity'), {
-    uid,
-    actorName: displayName || 'Student',
+    uid: cleanUid,
+    actorName: cleanDisplayName,
     type: 'join',
-    text: `${displayName || 'Student'} joined the crew`,
+    text: `${cleanDisplayName} joined the crew`,
     createdAt: serverTimestamp(),
   }).catch(() => {});
 

@@ -581,6 +581,13 @@ export async function attachReferralCode(code: string): Promise<{
 }> {
   const url = '/api/rewards/referral/attach';
   const normalizedCode = normalizeReferralCode(code);
+  if (!normalizedCode) {
+    return {
+      ok: false,
+      error: 'Please enter a valid referral code in the format BLD-XXXXXX.',
+      code: 'INVALID_REFERRAL_CODE',
+    };
+  }
   try {
     const headers = await getAuthHeaders();
     const res = await fetch(url, {
@@ -676,7 +683,15 @@ export async function acceptPendingReferral(
   guestLocked?: boolean;
 }> {
   const url = '/api/rewards/referral/accept';
+  const cleanReferralId = String(referralId || '').trim();
   const normalizedCode = normalizeReferralCode(enteredCode);
+  if (!cleanReferralId || !normalizedCode) {
+    return {
+      ok: false,
+      error: "Both referralId and your friend's referral code are required.",
+      code: 'MISSING_FIELDS',
+    };
+  }
   try {
     const headers = await getAuthHeaders();
     const res = await fetch(url, {

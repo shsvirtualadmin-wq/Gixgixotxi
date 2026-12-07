@@ -4736,7 +4736,11 @@ ${postSitemaps}
   app.post('/api/follows', async (req, res) => {
     const user = await verifyFirebaseJwtZeroFirestore(req).catch(() => null);
     const body = req.body || {};
-    const followerUid = String(user?.uid || body.followerUid || '').trim();
+    const requestedFollowerUid = String(body.followerUid || '').trim();
+    if (user?.uid && requestedFollowerUid && requestedFollowerUid !== user.uid) {
+      return res.status(403).json({ success: false, error: 'Forbidden: followerUid mismatch.' });
+    }
+    const followerUid = String(user?.uid || requestedFollowerUid).trim();
     const followingUid = String(body.followingUid || body.targetUserId || '').trim();
     const action = String(body.action || 'follow').toLowerCase();
 
