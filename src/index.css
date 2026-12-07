@@ -15957,7 +15957,7 @@ html.smooth-mode .bfx-layer,
   height: 42px;
   border-radius: 50%;
   object-fit: cover;
-  background: linear-gradient(135deg, hsl(var(--cm-h, 210) 72% 55%), hsl(calc(var(--cm-h, 210) + 45) 70% 38%));
+  background: #0a0a0a;
   color: #ffffff;
   display: grid;
   place-items: center;
@@ -18954,7 +18954,7 @@ html.smooth-mode .bfx-layer,
   color: #ffffff;
   font-weight: 700;
   font-size: 18px;
-  background: linear-gradient(135deg, hsl(var(--msg-h, 12) 80% 55%), hsl(calc(var(--msg-h, 12) + 40) 80% 38%));
+  background: #0a0a0a;
   box-shadow: 0 0 0 2px var(--msg-card);
   position: relative;
   overflow: visible;
@@ -19685,7 +19685,7 @@ html.smooth-mode .bfx-layer,
   place-items: center;
   color: #ffffff;
   font-weight: 700;
-  background: linear-gradient(135deg, hsl(var(--msg-h, 12) 80% 55%), hsl(calc(var(--msg-h, 12) + 40) 80% 38%));
+  background: #0a0a0a;
   overflow: hidden;
 }
 

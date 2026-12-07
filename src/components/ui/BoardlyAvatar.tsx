@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { MatrixAvatar } from '@/lib/matrixAvatars';
 import { getDefaultAvatar, isValidAvatar, type MatrixAvatarVariant } from '@/lib/matrixAvatarsData';
 import { isBlockedAvatarUrl, resolveSafeAvatarUrl } from '@/lib/userAvatarSerializer';
 import {
   getAvatar,
-  getUserDisplayInitial,
   readCachedUserMedia,
   subscribeUserMediaCache,
   type CachedUserMediaState,
@@ -27,14 +27,6 @@ function isExternalOrDataUrl(val?: string | null): boolean {
     trimmed.startsWith('blob:') ||
     isBlockedAvatarUrl(trimmed)
   );
-}
-
-function computeInitialHue(seed: string): number {
-  let h = 0;
-  for (const ch of String(seed || 'B')) {
-    h = (h * 31 + ch.charCodeAt(0)) % 360;
-  }
-  return h;
 }
 
 /**
@@ -74,7 +66,7 @@ export interface ResolvedUserAvatar {
 function resolveAvatarFromCandidates(
   cleanUid: string,
   orderedCandidates: Array<string | null | undefined>,
-  fallbackMode: 'matrix' | 'initial' = 'initial'
+  _fallbackMode: 'matrix' | 'initial' = 'matrix'
 ): ResolvedUserAvatar {
   const matrix = getDefaultAvatar(cleanUid);
 
@@ -94,7 +86,7 @@ function resolveAvatarFromCandidates(
   }
 
   return {
-    type: fallbackMode === 'matrix' ? 'matrix' : 'initial',
+    type: 'matrix',
     storeAvatarId: null,
     imageUrl: null,
     uid: cleanUid,
@@ -121,10 +113,10 @@ export function resolveUserAvatar(
   );
 
   if (resolved.kind === 'custom' && resolved.url) {
-    return resolveAvatarFromCandidates(cleanUid, [resolved.url], 'initial');
+    return resolveAvatarFromCandidates(cleanUid, [resolved.url], 'matrix');
   }
 
-  return resolveAvatarFromCandidates(cleanUid, avatarCandidates, 'initial');
+  return resolveAvatarFromCandidates(cleanUid, avatarCandidates, 'matrix');
 }
 
 export function resolveUserAvatarWithMode(
@@ -133,7 +125,7 @@ export function resolveUserAvatarWithMode(
   options?: { preferExplicitProps?: boolean; fallbackMode?: 'matrix' | 'initial' }
 ): ResolvedUserAvatar {
   const cleanUid = typeof uid === 'string' ? uid.trim() : '';
-  const fallbackMode = options?.fallbackMode || 'initial';
+  const fallbackMode = options?.fallbackMode || 'matrix';
 
   if (options?.preferExplicitProps) {
     return resolveAvatarFromCandidates(cleanUid, avatarCandidates, fallbackMode);
@@ -199,37 +191,50 @@ function normalizeAvatarSize(size?: number | 'xs' | 'sm' | 'md' | 'lg' | 'xl'): 
 function renderDefaultAvatarSurface(params: {
   size: number;
   isAnonymous: boolean;
-  initialChar: string;
-  hueSeed: string;
+  seed: string;
+  matrixKey?: string | null;
+  matrixVariant?: MatrixAvatarVariant | string | null;
 }): React.ReactNode {
-  const { size, isAnonymous, initialChar, hueSeed } = params;
-  const initialHue = computeInitialHue(hueSeed);
-  const initialFontSize = Math.max(11, Math.round(size * 0.42));
+  const { size, isAnonymous, seed, matrixKey, matrixVariant } = params;
+
+  if (isAnonymous) {
+    const initialFontSize = Math.max(11, Math.round(size * 0.42));
+    return (
+      <span
+        className="w-full h-full rounded-full flex items-center justify-center font-bold select-none"
+        style={{
+          background: 'var(--cm-card, var(--surface, #1f1f23))',
+          color: 'var(--cm-ink, var(--text, #e4e4e7))',
+          border: '2px dashed var(--cm-ink, var(--text, #a1a1aa))',
+          fontSize: initialFontSize,
+          lineHeight: 1,
+        }}
+        data-avatar-fallback="anonymous"
+        data-avatar-source="anonymous"
+        aria-hidden="true"
+      >
+        ?
+      </span>
+    );
+  }
+
+  const resolvedDefault = getDefaultAvatar(seed);
+  const safeKey = matrixKey && isValidAvatar(matrixKey) ? matrixKey : resolvedDefault.key;
+  const safeVariant = matrixVariant || resolvedDefault.variant;
 
   return (
     <span
-      className="w-full h-full rounded-full flex items-center justify-center font-bold select-none"
-      style={
-        isAnonymous
-          ? {
-              background: 'var(--cm-card, var(--surface, #1f1f23))',
-              color: 'var(--cm-ink, var(--text, #e4e4e7))',
-              border: '2px dashed var(--cm-ink, var(--text, #a1a1aa))',
-              fontSize: initialFontSize,
-              lineHeight: 1,
-            }
-          : {
-              background: `linear-gradient(135deg, hsl(${initialHue} 72% 52%), hsl(${(initialHue + 42) % 360} 68% 36%))`,
-              color: '#ffffff',
-              fontSize: initialFontSize,
-              lineHeight: 1,
-            }
-      }
-      data-avatar-fallback="initial"
-      data-avatar-source={isAnonymous ? 'anonymous' : 'default'}
-      aria-hidden="true"
+      className="w-full h-full rounded-full inline-flex items-center justify-center overflow-hidden select-none"
+      data-avatar-fallback="matrix"
+      data-avatar-source="default"
     >
-      {initialChar}
+      <MatrixAvatar
+        uid={seed || undefined}
+        avatarKey={safeKey}
+        variant={safeVariant}
+        size={size}
+        className="w-full h-full rounded-full"
+      />
     </span>
   );
 }
@@ -253,7 +258,9 @@ interface ResolvedAvatarRenderState {
   showSkeleton: boolean;
   customUrl: string | null;
   displayName: string;
-  hueSeed: string;
+  matrixSeed: string;
+  matrixKey: string;
+  matrixVariant: MatrixAvatarVariant;
 }
 
 const OwnBoardlyAvatar: React.FC<{
@@ -301,6 +308,9 @@ const OwnBoardlyAvatar: React.FC<{
     authUser?.displayName ||
     '';
 
+  const defaultSeed = targetUid || displayName || 'boardly';
+  const fallbackMatrix = getDefaultAvatar(defaultSeed);
+
   let state: ResolvedAvatarRenderState;
 
   if (authIsGuest) {
@@ -308,22 +318,30 @@ const OwnBoardlyAvatar: React.FC<{
       showSkeleton: false,
       customUrl: null,
       displayName,
-      hueSeed: displayName || targetUid || 'B',
+      matrixSeed: defaultSeed,
+      matrixKey: fallbackMatrix.key,
+      matrixVariant: fallbackMatrix.variant,
     };
   } else if (isWaitingForOwnPlan) {
     if (cachedMedia) {
+      const cachedSeed = cachedMedia.uid || defaultSeed;
+      const cachedMatrix = getDefaultAvatar(cachedSeed);
       state = {
         showSkeleton: false,
         customUrl: cachedMedia.canUseCustom ? cachedMedia.avatarUrl : null,
         displayName,
-        hueSeed: displayName || cachedMedia.uid || targetUid || 'B',
+        matrixSeed: cachedSeed,
+        matrixKey: cachedMatrix.key,
+        matrixVariant: cachedMatrix.variant,
       };
     } else {
       state = {
         showSkeleton: true,
         customUrl: null,
         displayName,
-        hueSeed: displayName || targetUid || 'B',
+        matrixSeed: defaultSeed,
+        matrixKey: fallbackMatrix.key,
+        matrixVariant: fallbackMatrix.variant,
       };
     }
   } else {
@@ -364,7 +382,9 @@ const OwnBoardlyAvatar: React.FC<{
       showSkeleton: false,
       customUrl: resolved.kind === 'custom' ? resolved.url : null,
       displayName,
-      hueSeed: displayName || targetUid || 'B',
+      matrixSeed: defaultSeed,
+      matrixKey: resolved.matrixKey,
+      matrixVariant: resolved.matrixVariant,
     };
   }
 
@@ -372,10 +392,6 @@ const OwnBoardlyAvatar: React.FC<{
     setImgFailed(false);
   }, [state.customUrl]);
 
-  const initialChar = getUserDisplayInitial(
-    { displayName: state.displayName },
-    props.fallbackInitials
-  );
   const isPriorityAvatar = Boolean(
     (typeof props.priority === 'number' && props.priority >= 5) || props.isSelf
   );
@@ -399,16 +415,19 @@ const OwnBoardlyAvatar: React.FC<{
     innerAvatar = renderDefaultAvatarSurface({
       size,
       isAnonymous: false,
-      initialChar,
-      hueSeed: state.hueSeed,
+      seed: state.matrixSeed,
+      matrixKey: props.avatarKey || state.matrixKey,
+      matrixVariant: props.avatarVariant || state.matrixVariant,
     });
   }
+
+  const resolvedFrame = props.frame || props.equippedFrameId || props.frameId || undefined;
 
   return (
     <div
       className={`inline-flex items-center justify-center rounded-full overflow-hidden shrink-0 ${props.className || ''}`.trim()}
       style={{ width: size, height: size }}
-      data-avatar-frame={props.frame || props.equippedFrameId || props.frameId || undefined}
+      data-avatar-frame={resolvedFrame}
     >
       {innerAvatar}
     </div>
@@ -510,7 +529,7 @@ const OtherBoardlyAvatar: React.FC<{
     safeUser?.username ||
     '';
 
-  const initialChar = getUserDisplayInitial({ displayName }, props.fallbackInitials);
+  const matrixSeed = cleanUid || displayName || 'boardly';
   const isPriorityAvatar = Boolean(
     (typeof props.priority === 'number' && props.priority >= 5) || props.preferExplicitProps
   );
@@ -534,16 +553,19 @@ const OtherBoardlyAvatar: React.FC<{
     innerAvatar = renderDefaultAvatarSurface({
       size,
       isAnonymous: false,
-      initialChar,
-      hueSeed: displayName || cleanUid || 'B',
+      seed: matrixSeed,
+      matrixKey: props.avatarKey || resolved.matrixKey,
+      matrixVariant: props.avatarVariant || resolved.matrixVariant,
     });
   }
+
+  const resolvedFrame = props.frame || props.equippedFrameId || props.frameId || undefined;
 
   return (
     <div
       className={`inline-flex items-center justify-center rounded-full overflow-hidden shrink-0 ${props.className || ''}`.trim()}
       style={{ width: size, height: size }}
-      data-avatar-frame={props.frame || props.equippedFrameId || props.frameId || undefined}
+      data-avatar-frame={resolvedFrame}
     >
       {innerAvatar}
     </div>
@@ -567,8 +589,7 @@ const BoardlyAvatarInner: React.FC<BoardlyAvatarProps> = React.memo(function Boa
         {renderDefaultAvatarSurface({
           size,
           isAnonymous: true,
-          initialChar: '?',
-          hueSeed: 'anonymous',
+          seed: 'anonymous',
         })}
       </div>
     );
@@ -594,19 +615,21 @@ const BoardlyAvatarInner: React.FC<BoardlyAvatarProps> = React.memo(function Boa
 
 /**
  * Single canonical avatar renderer across Boardly (re-exported as <UserAvatar /> and <Avatar />).
- * - Free / Guest / downgraded users ALWAYS render the canonical default Boardly PFP everywhere.
- * - Pro / Plus / Max / Admin users render their custom uploaded PFP everywhere, falling back to default if unset.
- * - Never renders Google photoURLs.
+ * - Free / Guest / downgraded users ALWAYS render the original matrix-style default Boardly PFP everywhere.
+ * - Pro / Plus / Max / Admin users render their custom uploaded PFP everywhere, falling back to the matrix default if unset.
+ * - Never renders Google photoURLs or colorful gradient letter avatars.
  * - Uses localStorage cache for instant paint on reload and neutral skeleton when loading with no cache.
  */
 export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(function BoardlyAvatar(
   props
 ) {
   const size = normalizeAvatarSize(props.size);
-  const fallbackInitial = getUserDisplayInitial(
-    { displayName: props.name || props.user?.displayName || null },
-    props.fallbackInitials
-  );
+  const fallbackSeed =
+    (typeof props.uid === 'string' && props.uid.trim()) ||
+    (typeof props.user?.uid === 'string' && props.user.uid.trim()) ||
+    props.name ||
+    props.user?.displayName ||
+    'boardly';
   return (
     <SafeComponentBoundary
       name="Avatar"
@@ -619,8 +642,9 @@ export const BoardlyAvatar: React.FC<BoardlyAvatarProps> = React.memo(function B
           {renderDefaultAvatarSurface({
             size,
             isAnonymous: Boolean(props.isAnonymous),
-            initialChar: props.isAnonymous ? '?' : fallbackInitial,
-            hueSeed: props.name || props.uid || 'B',
+            seed: fallbackSeed,
+            matrixKey: props.avatarKey,
+            matrixVariant: props.avatarVariant,
           })}
         </div>
       }

@@ -254,16 +254,6 @@ import { useParentNavigationGuard } from './utils/navigationParentMap';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 import './styles/glass.css';
 
-function SpaRecoveryRedirect() {
-  const authCtx = useAuth();
-  const authStatus = authCtx?.authStatus ?? 'loading';
-  const user = authCtx?.user ?? null;
-  if (authStatus === 'loading') {
-    return <BoardlyLoader variant="page" />;
-  }
-  return <Navigate to={user ? '/dashboard' : '/'} replace />;
-}
-
 function AppInner() {
   useReferralCapture();
   useBoardlyUIMode();
@@ -276,10 +266,6 @@ function AppInner() {
       <ScrollToTop />
       <BoardlySuspenseBoundary variant="overlay">
         <Routes>
-          {/* Recover gracefully if a browser cached an old Cloudflare Pages 308 redirect to /_spa */}
-          <Route path="/_spa" element={<SpaRecoveryRedirect />} />
-          <Route path="/_spa.html" element={<SpaRecoveryRedirect />} />
-
           {import.meta.env.DEV && (
             <Route path="/dev/zenryu" element={<ZenryuDevPreviewPage />} />
           )}

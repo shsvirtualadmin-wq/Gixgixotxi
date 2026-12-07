@@ -27,6 +27,11 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { CommonsMarkdown } from '@/components/commons/v2/CommonsMarkdown';
 import { CommonsMathText } from '@/components/commons/v2/CommonsMathText';
 import { decodeHtmlEntities } from '@/utils/decodeHtmlEntities';
+import {
+  getPostShareSnapshot,
+  recordPostShare,
+  subscribePostShare,
+} from '@/services/commonsService';
 
 export interface CommonsCommentItem {
   id: string;
@@ -228,6 +233,7 @@ export interface ProfilePostItem {
   }>;
   likesCount: number;
   commentsCount: number;
+  shareCount: number;
   viewsCount?: number;
   likedByMe?: boolean;
   bookmarkedByMe?: boolean;
@@ -320,6 +326,7 @@ function normalizeServerPost(raw: any): ProfilePostItem {
       0,
       Number(raw.commentsCount ?? raw.comments_count ?? raw.commentCount ?? 0)
     ),
+    shareCount: Math.max(0, Number(raw.shareCount ?? raw.sharesCount ?? raw.shares_count ?? 0)),
     viewsCount: Math.max(0, Number(raw.viewsCount ?? raw.views_count ?? raw.views ?? 0)),
     likedByMe: Boolean(raw.likedByMe ?? raw.votedByMe),
     bookmarkedByMe: Boolean(raw.bookmarkedByMe ?? raw.savedByMe),
@@ -341,6 +348,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
   const { user, profile: viewerProfile, isGuest } = useAuth();
   const { t, formatNumber } = useLanguage();
   const [posts, setPosts] = useState<ProfilePostItem[]>([]);
+  const [shareCountsByPost, setShareCountsByPost] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -820,8 +828,29 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (posts.length === 0) return;
+    const unsubs: Array<() => void> = [];
+    const initial: Record<string, number> = {};
+    for (const p of posts) {
+      if (!p.id) continue;
+      const base = p.shareCount || 0;
+      initial[p.id] = getPostShareSnapshot(p.id, base, user?.uid).shareCount;
+      unsubs.push(
+        subscribePostShare(p.id, base, user?.uid, ({ shareCount: next }) => {
+          setShareCountsByPost((prev) => (prev[p.id] === next ? prev : { ...prev, [p.id]: next }));
+        })
+      );
+    }
+    setShareCountsByPost((prev) => ({ ...prev, ...initial }));
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [posts, user?.uid]);
+
   const handleSharePost = async (post: ProfilePostItem) => {
     const url = `${window.location.origin}/commons/post/${encodeURIComponent(post.id)}`;
+    let didShare = false;
     try {
       if (navigator.share) {
         await navigator.share({
@@ -829,19 +858,28 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
           text: decodeHtmlEntities(post.description || '').slice(0, 120),
           url,
         });
-        return;
+        didShare = true;
       }
-    } catch {
-      // fallback to clipboard
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') return;
     }
-    try {
-      await navigator.clipboard.writeText(url);
-      setShareToastPostId(post.id);
-      setTimeout(() => {
-        setShareToastPostId((curr) => (curr === post.id ? null : curr));
-      }, 2000);
-    } catch {
-      // ignore
+    if (!didShare) {
+      try {
+        await navigator.clipboard.writeText(url);
+        didShare = true;
+        setShareToastPostId(post.id);
+        setTimeout(() => {
+          setShareToastPostId((curr) => (curr === post.id ? null : curr));
+        }, 2000);
+      } catch {
+        // ignore
+      }
+    }
+    if (didShare) {
+      const baseCount = shareCountsByPost[post.id] ?? post.shareCount ?? 0;
+      void recordPostShare(post.id, user?.uid, baseCount).then((res) => {
+        setShareCountsByPost((prev) => ({ ...prev, [post.id]: res.shareCount }));
+      });
     }
   };
 
@@ -1208,7 +1246,10 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
                     })}
                     likesCount={post.likesCount}
                     commentsCount={post.commentsCount}
-                    sharesCount={0}
+                    sharesCount={
+                      shareCountsByPost[post.id] ??
+                      getPostShareSnapshot(post.id, post.shareCount || 0, user?.uid).shareCount
+                    }
                     isLiked={Boolean(post.likedByMe)}
                     isSaved={Boolean(post.bookmarkedByMe)}
                     copied={shareToastPostId === post.id}

@@ -5,7 +5,10 @@ import {
   checkUserSaved,
   checkUserVoted,
   getPostLikeSnapshot,
+  getPostShareSnapshot,
+  recordPostShare,
   subscribePostLike,
+  subscribePostShare,
   togglePostVote,
   toggleSavePost,
 } from '@/services/commonsService';
@@ -90,7 +93,12 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
   const [isSaved, setIsSaved] = useState<boolean>(
     Boolean((post as Record<string, unknown>).savedByMe)
   );
-  const [sharesCount, setSharesCount] = useState<number>(post.sharesCount || 0);
+  const initialShareSnap = getPostShareSnapshot(
+    post.id,
+    post.shareCount ?? post.sharesCount ?? 0,
+    currentUserId
+  );
+  const [shareCount, setShareCount] = useState<number>(initialShareSnap.shareCount);
   const [resolvedImages, setResolvedImages] = useState<Array<{ url: string; name: string }>>([]);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -135,6 +143,15 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       }
     });
   }, [post.id, post.upvotes, currentUserId]);
+
+  useEffect(() => {
+    const baseCount = post.shareCount ?? post.sharesCount ?? 0;
+    const snap = getPostShareSnapshot(post.id, baseCount, currentUserId);
+    setShareCount(snap.shareCount);
+    return subscribePostShare(post.id, baseCount, currentUserId, ({ shareCount: next }) => {
+      setShareCount(next);
+    });
+  }, [post.id, post.shareCount, post.sharesCount, currentUserId]);
 
   useEffect(() => {
     if (!currentUserId || !post.id) return;
@@ -291,8 +308,10 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
       if (err instanceof Error && err.name === 'AbortError') shared = false;
     }
     if (shared) {
-      setSharesCount((c) => c + 1);
       burstParticles(btn, theme, [theme.shareGlyph, theme.shareGlyph, '↗'], 8);
+      void recordPostShare(post.id, currentUserId, shareCount).then((res) => {
+        setShareCount(res.shareCount);
+      });
     }
   };
 
@@ -552,7 +571,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
           onClick={(e) => void handleShare(e)}
         >
           <CommonsIcon name="send" size={19} />
-          <span className="cm-n">{sharesCount || ''}</span>
+          <span className="cm-n">{shareCount || ''}</span>
         </button>
 
         <button

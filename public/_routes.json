@@ -1,10 +1,33 @@
 {
   "version": 1,
   "include": [
-    "/api/*"
+    "/*"
   ],
   "exclude": [
+    "/assets/*",
+    "/og/*",
+    "/fonts/*",
+    "/ai/*",
+    "/email/*",
+    "/.well-known/*",
     "/ads.txt",
+    "/robots.txt",
+    "/favicon.ico",
+    "/favicon.png",
+    "/favicon.svg",
+    "/favicon-48x48.png",
+    "/apple-touch-icon.png",
+    "/logo.png",
+    "/manifest.json",
+    "/site.webmanifest",
+    "/sw.js",
+    "/ad.html",
+    "/get-kobans.html",
+    "/boardly-ad-poster.jpg",
+    "/og-arena.png",
+    "/sitemap-index.xml",
+    "/sitemap-posts.xml",
+    "/sitemap-static.xml",
     "/api/r2/commons/*"
   ]
 }

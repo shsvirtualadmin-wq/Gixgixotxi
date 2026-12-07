@@ -32,10 +32,6 @@
 /events/arena /arena 301
 
 # Dynamic SPA routes — serve /index.html with HTTP 200 directly.
-# (Never rewrite to another .html file like /_spa.html, because Cloudflare Pages
-# Pretty URLs strips the .html extension with a 308 redirect to /_spa.)
-/_spa /index.html 200
-/_spa.html /index.html 200
 /mcqs/* /index.html 200
 /material/* /index.html 200
 /formulas/* /index.html 200

@@ -1,5 +1,6 @@
 import { resolveUserBadgePlanTier, isAdminRoleValue } from './userBadges';
 import { isGoogleAvatarUrl } from './userAvatarSerializer';
+import { getDefaultAvatar, type MatrixAvatarVariant } from './matrixAvatarsData';
 import type { PlanLikeUser, PlanTier } from './planTier';
 
 export const USER_MEDIA_CACHE_KEY = 'boardly_user_media_cache_v1';
@@ -63,6 +64,8 @@ export interface ResolvedAvatarMedia {
   isCustom: boolean;
   canUseCustom: boolean;
   initials: string;
+  matrixKey: string;
+  matrixVariant: MatrixAvatarVariant;
 }
 
 export interface ResolvedBannerMedia {
@@ -246,6 +249,13 @@ export function getAvatar(
   const safeUser = user && typeof user === 'object' ? user : null;
   const initials = getUserDisplayInitial(safeUser);
   const eligible = canUseCustomMedia(safeUser, options);
+  const matrixSeed =
+    (typeof safeUser?.uid === 'string' && safeUser.uid.trim()) ||
+    (typeof safeUser?.id === 'string' && safeUser.id.trim()) ||
+    (typeof safeUser?.username === 'string' && safeUser.username.trim()) ||
+    (typeof safeUser?.displayName === 'string' && safeUser.displayName.trim()) ||
+    '';
+  const defaultMatrix = getDefaultAvatar(matrixSeed);
 
   if (!eligible || !safeUser) {
     return {
@@ -254,6 +264,8 @@ export function getAvatar(
       isCustom: false,
       canUseCustom: eligible,
       initials,
+      matrixKey: defaultMatrix.key,
+      matrixVariant: defaultMatrix.variant,
     };
   }
 
@@ -274,6 +286,8 @@ export function getAvatar(
         isCustom: true,
         canUseCustom: true,
         initials,
+        matrixKey: defaultMatrix.key,
+        matrixVariant: defaultMatrix.variant,
       };
     }
   }
@@ -284,6 +298,8 @@ export function getAvatar(
     isCustom: false,
     canUseCustom: true,
     initials,
+    matrixKey: defaultMatrix.key,
+    matrixVariant: defaultMatrix.variant,
   };
 }
 

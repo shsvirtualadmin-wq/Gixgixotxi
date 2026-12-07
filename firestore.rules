@@ -846,8 +846,26 @@ service cloud.firestore {
     // 6. POSTS (Boardly Commons)
     // =========================================================================
     match /commonsPosts/{postId} {
-      allow read: if signedIn() || resource.data.get('status', '') == 'published';
-      allow create: if isAdmin() || (
+      function isValidCommonsShareCreate() {
+        return signedIn() &&
+          request.resource.data.keys().hasOnly(['shareCount']) &&
+          request.resource.data.shareCount is int &&
+          request.resource.data.shareCount == 1 &&
+          !exists(/databases/$(database)/documents/commonsPosts/$(postId)/shares/$(request.auth.uid)) &&
+          existsAfter(/databases/$(database)/documents/commonsPosts/$(postId)/shares/$(request.auth.uid));
+      }
+
+      function isValidCommonsShareIncrement() {
+        return signedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shareCount']) &&
+          request.resource.data.shareCount is int &&
+          request.resource.data.shareCount == resource.data.get('shareCount', 0) + 1 &&
+          !exists(/databases/$(database)/documents/commonsPosts/$(postId)/shares/$(request.auth.uid)) &&
+          existsAfter(/databases/$(database)/documents/commonsPosts/$(postId)/shares/$(request.auth.uid));
+      }
+
+      allow read: if signedIn() || resource.data.get('status', '') == 'published' || resource.data.keys().hasOnly(['shareCount']);
+      allow create: if isAdmin() || isValidCommonsShareCreate() || (
         signedIn() && (
           request.resource.data.get('authorId', '') == request.auth.uid ||
           request.resource.data.get('authorUid', '') == request.auth.uid ||
@@ -856,7 +874,7 @@ service cloud.firestore {
           request.resource.data.get('isAnonymous', false) == true
         )
       );
-      allow update: if isAdmin() || (
+      allow update: if isAdmin() || isValidCommonsShareIncrement() || (
         signedIn() && (
           resource.data.get('authorId', '') == request.auth.uid ||
           resource.data.get('authorUid', '') == request.auth.uid ||
@@ -874,7 +892,6 @@ service cloud.firestore {
             'savedBy',
             'viewsCount',
             'downloadsCount',
-            'sharesCount',
             'updatedAt'
           ])
         )
@@ -910,9 +927,28 @@ service cloud.firestore {
         allow read: if true;
         allow create, update, delete: if isOwner(likeUid) || isAdmin();
       }
+
+      match /shares/{shareUid} {
+        allow read: if isOwner(shareUid) || isAdmin();
+        allow create: if isOwner(shareUid) &&
+          !exists(/databases/$(database)/documents/commonsPosts/$(postId)/shares/$(shareUid)) &&
+          request.resource.data.keys().hasOnly(['uid', 'postId', 'createdAt']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.postId == postId;
+        allow update, delete: if isAdmin();
+      }
     }
 
     match /posts/{postId} {
+      function isValidPostShareIncrement() {
+        return signedIn() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['shareCount']) &&
+          request.resource.data.shareCount is int &&
+          request.resource.data.shareCount == resource.data.get('shareCount', 0) + 1 &&
+          !exists(/databases/$(database)/documents/posts/$(postId)/shares/$(request.auth.uid)) &&
+          existsAfter(/databases/$(database)/documents/posts/$(postId)/shares/$(request.auth.uid));
+      }
+
       allow read: if signedIn() || resource.data.get('status', '') == 'published';
       allow create: if isAdmin() || (
         signedIn() && (
@@ -922,7 +958,7 @@ service cloud.firestore {
           request.resource.data.get('uid', '') == request.auth.uid
         )
       );
-      allow update, delete: if isAdmin() || (
+      allow update: if isAdmin() || isValidPostShareIncrement() || (
         signedIn() && (
           resource.data.get('authorId', '') == request.auth.uid ||
           resource.data.get('authorUid', '') == request.auth.uid ||
@@ -930,6 +966,24 @@ service cloud.firestore {
           resource.data.get('uid', '') == request.auth.uid
         )
       );
+      allow delete: if isAdmin() || (
+        signedIn() && (
+          resource.data.get('authorId', '') == request.auth.uid ||
+          resource.data.get('authorUid', '') == request.auth.uid ||
+          resource.data.get('userId', '') == request.auth.uid ||
+          resource.data.get('uid', '') == request.auth.uid
+        )
+      );
+
+      match /shares/{shareUid} {
+        allow read: if isOwner(shareUid) || isAdmin();
+        allow create: if isOwner(shareUid) &&
+          !exists(/databases/$(database)/documents/posts/$(postId)/shares/$(shareUid)) &&
+          request.resource.data.keys().hasOnly(['uid', 'postId', 'createdAt']) &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.postId == postId;
+        allow update, delete: if isAdmin();
+      }
     }
 
     // =========================================================================

@@ -1,4 +1,15 @@
-import { collection, getDocs, limit, query } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  writeBatch,
+} from 'firebase/firestore';
 import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import type { DailyPostQuotaStatus } from '@/config/postLimits';
 import { getBearerToken, getStoredGuestSessionToken } from '@/lib/api';
@@ -105,6 +116,60 @@ const postLikeListeners = new Map<
 const anyPostLikeListeners = new Set<
   (ev: { postId: string; count: number; userId?: string; voted?: boolean }) => void
 >();
+
+// Shared shareCount snapshot + pub/sub + stale-snapshot guard store
+interface ShareSnapshotEntry {
+  count: number;
+  /** Monotonic floor for optimistic/confirmed writes so stale snapshots never overwrite it. */
+  minFloor: number;
+  pendingOptimistic: boolean;
+  sharedByUser: Map<string, boolean>;
+}
+
+const shareSnapshotStore = new Map<string, ShareSnapshotEntry>();
+const postShareListeners = new Map<
+  string,
+  Set<(ev: { shareCount: number; userId?: string; shared?: boolean }) => void>
+>();
+const firestoreShareDocUnsubs = new Map<string, { unsub: () => void; refs: number }>();
+const inFlightShareWrites = new Set<string>();
+const checkedUserShareDocs = new Set<string>();
+const SHARED_POSTS_LS_PREFIX = 'boardly_shared_posts_v1_';
+
+function readLocalSharedPostsSet(uid: string): Set<string> {
+  if (typeof window === 'undefined' || !uid) return new Set();
+  try {
+    const raw = window.localStorage.getItem(`${SHARED_POSTS_LS_PREFIX}${uid}`);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function markLocalPostShared(uid: string, postId: string): void {
+  if (typeof window === 'undefined' || !uid || !postId) return;
+  try {
+    const set = readLocalSharedPostsSet(uid);
+    set.add(postId);
+    const arr = Array.from(set).slice(-500);
+    window.localStorage.setItem(`${SHARED_POSTS_LS_PREFIX}${uid}`, JSON.stringify(arr));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function unmarkLocalPostShared(uid: string, postId: string): void {
+  if (typeof window === 'undefined' || !uid || !postId) return;
+  try {
+    const set = readLocalSharedPostsSet(uid);
+    set.delete(postId);
+    window.localStorage.setItem(`${SHARED_POSTS_LS_PREFIX}${uid}`, JSON.stringify(Array.from(set)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 // Coalesce status checks (voted / saved) per postId + userId
 const userStatusCache = new Map<string, { voted: boolean; saved: boolean; timestamp: number }>();
@@ -257,7 +322,8 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
     reportCount: Number(raw.reportCount ?? raw.report_count ?? 0),
     isHidden: Boolean(raw.isHidden ?? raw.is_hidden),
     isPinned: Boolean(raw.isPinned ?? raw.is_pinned),
-    sharesCount: Number(raw.sharesCount ?? raw.shares_count ?? 0),
+    shareCount: Math.max(0, Number(raw.shareCount ?? raw.sharesCount ?? raw.shares_count ?? 0)),
+    sharesCount: Math.max(0, Number(raw.shareCount ?? raw.sharesCount ?? raw.shares_count ?? 0)),
     createdAt: createdRaw,
     updatedAt: updatedRaw,
   };
@@ -283,8 +349,33 @@ function feedCacheKey(feedTab: string, currentUid?: string | null): string {
   return `${feedTab || 'all'}::${currentUid || 'anon'}`;
 }
 
+function syncPostIntoShareStore(post: CommonsPost): void {
+  if (!post.id) return;
+  const incoming = Math.max(0, Number(post.shareCount ?? post.sharesCount ?? 0));
+  const existing = shareSnapshotStore.get(post.id);
+  if (!existing) {
+    shareSnapshotStore.set(post.id, {
+      count: incoming,
+      minFloor: incoming,
+      pendingOptimistic: false,
+      sharedByUser: new Map(),
+    });
+  } else {
+    // Never overwrite a newer optimistic or confirmed count with a stale snapshot
+    const next = Math.max(incoming, existing.minFloor, existing.count);
+    existing.count = next;
+    existing.minFloor = Math.max(existing.minFloor, next);
+  }
+  const latest = shareSnapshotStore.get(post.id);
+  if (latest) {
+    post.shareCount = latest.count;
+    post.sharesCount = latest.count;
+  }
+}
+
 function syncPostIntoLikeStore(post: CommonsPost, currentUid?: string | null): void {
   if (!post.id) return;
+  syncPostIntoShareStore(post);
   const existing = likeSnapshotStore.get(post.id);
   const count = Math.max(0, Number(post.upvotes || 0));
   const serverVoted = (post as Record<string, any>).votedByMe;
@@ -912,6 +1003,293 @@ export function subscribeAnyPostLike(
   return () => {
     anyPostLikeListeners.delete(listener);
   };
+}
+
+function emitShareUpdate(postId: string, shareCount: number, userId?: string, shared?: boolean): void {
+  // Keep in-memory feed & postById caches synchronized so reopening a post never flashes 0
+  const cachedPost = postByIdCache.get(postId);
+  if (cachedPost?.post) {
+    cachedPost.post.shareCount = shareCount;
+    cachedPost.post.sharesCount = shareCount;
+  }
+  for (const feed of memoryFeedCache.values()) {
+    for (const p of feed.posts) {
+      if (p.id === postId) {
+        p.shareCount = shareCount;
+        p.sharesCount = shareCount;
+      }
+    }
+  }
+
+  const listeners = postShareListeners.get(postId);
+  if (listeners) {
+    listeners.forEach((fn) => {
+      try {
+        fn({ shareCount, userId, shared });
+      } catch {
+        // Ignore listener errors
+      }
+    });
+  }
+}
+
+function ensureShareStoreEntry(postId: string, fallbackCount: number = 0): ShareSnapshotEntry {
+  const safeFallback = Math.max(0, Number(fallbackCount || 0));
+  let entry = shareSnapshotStore.get(postId);
+  if (!entry) {
+    entry = {
+      count: safeFallback,
+      minFloor: safeFallback,
+      pendingOptimistic: false,
+      sharedByUser: new Map(),
+    };
+    shareSnapshotStore.set(postId, entry);
+  } else if (safeFallback > entry.count && !entry.pendingOptimistic) {
+    entry.count = Math.max(safeFallback, entry.minFloor);
+    entry.minFloor = Math.max(entry.minFloor, entry.count);
+  }
+  return entry;
+}
+
+export function getPostShareSnapshot(
+  postId: string,
+  fallbackCount: number = 0,
+  userId?: string | null
+): { shareCount: number; hasShared: boolean } {
+  if (!postId) {
+    return { shareCount: Math.max(0, Number(fallbackCount || 0)), hasShared: false };
+  }
+  const entry = ensureShareStoreEntry(postId, fallbackCount);
+  let hasShared = false;
+  if (userId) {
+    if (entry.sharedByUser.has(userId)) {
+      hasShared = Boolean(entry.sharedByUser.get(userId));
+    } else if (readLocalSharedPostsSet(userId).has(postId)) {
+      hasShared = true;
+      entry.sharedByUser.set(userId, true);
+    }
+  }
+  return {
+    shareCount: Math.max(entry.count, entry.minFloor),
+    hasShared,
+  };
+}
+
+/**
+ * Subscribes to live shareCount updates for a post (both local optimistic writes and Firestore onSnapshot).
+ * Stale snapshots with a lower shareCount NEVER overwrite an optimistic or confirmed increment.
+ */
+export function subscribePostShare(
+  postId: string,
+  fallbackCount: number,
+  userId: string | null | undefined,
+  listener: (ev: { shareCount: number; userId?: string; shared?: boolean }) => void
+): () => void {
+  if (!postId) return () => {};
+  const entry = ensureShareStoreEntry(postId, fallbackCount);
+
+  let set = postShareListeners.get(postId);
+  if (!set) {
+    set = new Set();
+    postShareListeners.set(postId, set);
+  }
+  set.add(listener);
+
+  // Attach one shared Firestore onSnapshot listener per postId so feed + open-post view stay in sync
+  const existingSub = firestoreShareDocUnsubs.get(postId);
+  if (existingSub) {
+    existingSub.refs += 1;
+  } else {
+    try {
+      const postRef = doc(db, 'commonsPosts', postId);
+      const unsub = onSnapshot(
+        postRef,
+        (snap) => {
+          if (!snap.exists()) return;
+          const data = snap.data() as Record<string, any> | undefined;
+          const serverCount = Math.max(0, Number(data?.shareCount ?? 0));
+          const curr = ensureShareStoreEntry(postId, serverCount);
+          // Stale-snapshot protection: never decrease below our optimistic/confirmed floor
+          if (serverCount < curr.minFloor || (curr.pendingOptimistic && serverCount <= curr.count)) {
+            return;
+          }
+          if (serverCount !== curr.count || serverCount > curr.minFloor) {
+            curr.count = Math.max(serverCount, curr.minFloor);
+            curr.minFloor = Math.max(curr.minFloor, curr.count);
+            emitShareUpdate(postId, curr.count);
+          }
+        },
+        () => {
+          // Non-fatal: keep local/D1 shareCount if Firestore snapshot is unavailable
+        }
+      );
+      firestoreShareDocUnsubs.set(postId, { unsub, refs: 1 });
+    } catch {
+      // Non-fatal if Firestore is unavailable in test environment
+    }
+  }
+
+  // Hydrate per-user share receipt once per session so cross-device shares are respected
+  if (userId && !userId.startsWith('guest_')) {
+    const checkKey = `${userId}:${postId}`;
+    if (!checkedUserShareDocs.has(checkKey)) {
+      checkedUserShareDocs.add(checkKey);
+      void getDoc(doc(db, 'commonsPosts', postId, 'shares', userId))
+        .then((snap) => {
+          if (snap.exists()) {
+            entry.sharedByUser.set(userId, true);
+            markLocalPostShared(userId, postId);
+            emitShareUpdate(postId, Math.max(entry.count, entry.minFloor), userId, true);
+          }
+        })
+        .catch(() => {
+          // Non-fatal
+        });
+    }
+  }
+
+  return () => {
+    const current = postShareListeners.get(postId);
+    if (current) {
+      current.delete(listener);
+      if (current.size === 0) {
+        postShareListeners.delete(postId);
+      }
+    }
+    const sub = firestoreShareDocUnsubs.get(postId);
+    if (sub) {
+      sub.refs -= 1;
+      if (sub.refs <= 0) {
+        try {
+          sub.unsub();
+        } catch {
+          // Ignore unsubscribe errors
+        }
+        firestoreShareDocUnsubs.delete(postId);
+      }
+    }
+  };
+}
+
+/**
+ * Increments a post's single canonical `shareCount` field in Firestore using `increment(1)`,
+ * counting at most ONE share per signed-in user per post.
+ * Applies an optimistic update immediately and shields it from stale snapshots.
+ */
+export async function recordPostShare(
+  postId: string,
+  userId?: string | null,
+  fallbackCount: number = 0
+): Promise<{ incremented: boolean; shareCount: number; alreadyShared: boolean }> {
+  const cleanPostId = String(postId || '').trim();
+  const cleanUid = String(userId || auth.currentUser?.uid || '').trim();
+  const entry = ensureShareStoreEntry(cleanPostId, fallbackCount);
+  const currentCount = Math.max(entry.count, entry.minFloor);
+
+  // Only signed-in (non-guest) users can persist a share increment in Firestore
+  if (!cleanPostId || !cleanUid || cleanUid.startsWith('guest_')) {
+    return { incremented: false, shareCount: currentCount, alreadyShared: false };
+  }
+
+  const writeKey = `${cleanUid}:${cleanPostId}`;
+  const alreadyKnownShared =
+    entry.sharedByUser.get(cleanUid) === true ||
+    readLocalSharedPostsSet(cleanUid).has(cleanPostId);
+
+  if (alreadyKnownShared || inFlightShareWrites.has(writeKey)) {
+    entry.sharedByUser.set(cleanUid, true);
+    return { incremented: false, shareCount: currentCount, alreadyShared: true };
+  }
+
+  // Apply optimistic increment immediately and raise the floor so stale snapshots cannot overwrite it
+  inFlightShareWrites.add(writeKey);
+  const prevCount = entry.count;
+  const prevFloor = entry.minFloor;
+  const optimisticCount = currentCount + 1;
+  entry.count = optimisticCount;
+  entry.minFloor = optimisticCount;
+  entry.pendingOptimistic = true;
+  entry.sharedByUser.set(cleanUid, true);
+  markLocalPostShared(cleanUid, cleanPostId);
+  emitShareUpdate(cleanPostId, optimisticCount, cleanUid, true);
+
+  try {
+    const postRef = doc(db, 'commonsPosts', cleanPostId);
+    const shareReceiptRef = doc(db, 'commonsPosts', cleanPostId, 'shares', cleanUid);
+
+    const [postSnap, shareSnap] = await Promise.all([
+      getDoc(postRef).catch(() => null),
+      getDoc(shareReceiptRef).catch(() => null),
+    ]);
+
+    if (shareSnap && shareSnap.exists()) {
+      // User already shared this post on another device/session — reconcile without double counting
+      const serverCount = Math.max(0, Number((postSnap?.data() as any)?.shareCount ?? 0));
+      const reconciled = Math.max(serverCount, prevCount);
+      entry.pendingOptimistic = false;
+      entry.count = reconciled;
+      entry.minFloor = reconciled;
+      entry.sharedByUser.set(cleanUid, true);
+      markLocalPostShared(cleanUid, cleanPostId);
+      emitShareUpdate(cleanPostId, reconciled, cleanUid, true);
+      return { incremented: false, shareCount: reconciled, alreadyShared: true };
+    }
+
+    const batch = writeBatch(db);
+    batch.set(shareReceiptRef, {
+      uid: cleanUid,
+      postId: cleanPostId,
+      createdAt: serverTimestamp(),
+    });
+    if (postSnap && postSnap.exists()) {
+      batch.update(postRef, { shareCount: increment(1) });
+    } else {
+      batch.set(postRef, { shareCount: 1 });
+    }
+    await batch.commit();
+
+    const confirmedCount = Math.max(
+      optimisticCount,
+      (postSnap?.exists() ? Math.max(0, Number((postSnap.data() as any)?.shareCount ?? 0)) : 0) + 1
+    );
+    entry.pendingOptimistic = false;
+    entry.count = confirmedCount;
+    entry.minFloor = Math.max(entry.minFloor, confirmedCount);
+    emitShareUpdate(cleanPostId, confirmedCount, cleanUid, true);
+
+    // Best-effort sync to D1 posts table so server-rendered / D1 feed queries also reflect shareCount
+    void buildAuthHeaders(false)
+      .then((headers) =>
+        fetch(`/api/posts/${encodeURIComponent(cleanPostId)}/share`, {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+        })
+      )
+      .catch(() => {});
+
+    return { incremented: true, shareCount: confirmedCount, alreadyShared: false };
+  } catch (err: any) {
+    entry.pendingOptimistic = false;
+    // If Firestore rejected because share doc already existed (race condition), keep shared=true and roll back extra +1
+    const code = String(err?.code || '').toLowerCase();
+    if (code.includes('already-exists')) {
+      entry.count = prevCount;
+      entry.minFloor = prevFloor;
+      entry.sharedByUser.set(cleanUid, true);
+      emitShareUpdate(cleanPostId, prevCount, cleanUid, true);
+      return { incremented: false, shareCount: prevCount, alreadyShared: true };
+    }
+    // Roll back optimistic state cleanly on genuine network/permission error
+    entry.count = prevCount;
+    entry.minFloor = prevFloor;
+    entry.sharedByUser.set(cleanUid, false);
+    unmarkLocalPostShared(cleanUid, cleanPostId);
+    emitShareUpdate(cleanPostId, prevCount, cleanUid, false);
+    return { incremented: false, shareCount: prevCount, alreadyShared: false };
+  } finally {
+    inFlightShareWrites.delete(writeKey);
+  }
 }
 
 export async function togglePostVote(

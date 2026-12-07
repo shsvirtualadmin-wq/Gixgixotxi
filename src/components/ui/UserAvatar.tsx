@@ -73,7 +73,7 @@ export const UserAvatar: React.FC<UserAvatarProps> = React.memo(({
   planTier,
   isAdmin,
   isGuest,
-  fallbackMode = 'initial',
+  fallbackMode = 'matrix',
   fallbackInitials,
 }) => {
   const safeUser = user && typeof user === 'object' ? user : null;

@@ -341,6 +341,7 @@ interface D1StoreData {
   posts: D1PostRow[];
   likes: D1LikeRow[];
   saves: D1SaveRow[];
+  shares?: D1SaveRow[];
   comments: D1CommentRow[];
   reports: D1ReportRow[];
   userRoles: D1UserRoleRow[];
@@ -849,6 +850,7 @@ export function loadD1Store(): D1StoreData {
         posts: Array.isArray(parsed.posts) ? parsed.posts : [],
         likes: Array.isArray(parsed.likes) ? parsed.likes : [],
         saves: Array.isArray(parsed.saves) ? parsed.saves : [],
+        shares: Array.isArray(parsed.shares) ? parsed.shares : [],
         comments: Array.isArray(parsed.comments) ? parsed.comments : [],
         reports: Array.isArray(parsed.reports) ? parsed.reports : [],
         userRoles: Array.isArray(parsed.userRoles) ? parsed.userRoles : [],
@@ -897,6 +899,7 @@ export function loadD1Store(): D1StoreData {
     posts: [],
     likes: [],
     saves: [],
+    shares: [],
     comments: [],
     reports: [],
     userRoles: [],
@@ -1306,6 +1309,7 @@ export function rowToCommonsPost(
     commentsCount: Number(row.comment_count || 0),
     saveCount: Number(row.save_count || 0),
     savesCount: Number(row.save_count || 0),
+    shareCount: Number(row.shares_count || 0),
     sharesCount: Number(row.shares_count || 0),
     reportCount: Number(row.report_count || 0),
     createdAt: new Date(createdMs).toISOString(),
@@ -3232,6 +3236,49 @@ ${postSitemaps}
       return res.status(200).json({ success: true, saved });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Failed to toggle save' });
+    }
+  });
+
+  // 13b. POST /api/posts/:slugOrId/share (1 share per user per post)
+  app.post('/api/posts/:slugOrId/share', async (req, res) => {
+    try {
+      const user = await verifyFirebaseIdToken(req);
+      if (!user) {
+        return res.status(401).json({ success: false, error: 'Please sign in again' });
+      }
+      const slugOrId = String(req.params.slugOrId || '').trim();
+      const postId = extractIdFromSlugOrId(slugOrId);
+      const store = loadD1Store();
+      const post = store.posts.find((p) => p.id === postId || p.slug === slugOrId);
+      if (!post) {
+        return res.status(404).json({ success: false, error: 'Post not found.' });
+      }
+      if (!Array.isArray(store.shares)) {
+        store.shares = [];
+      }
+      const alreadyShared = store.shares.some(
+        (s) => s.post_id === post.id && s.user_uid === user.uid
+      );
+      let incremented = false;
+      if (!alreadyShared) {
+        store.shares.push({
+          post_id: post.id,
+          user_uid: user.uid,
+          created_at: Date.now(),
+        });
+        post.shares_count = Math.max(0, Number(post.shares_count || 0)) + 1;
+        incremented = true;
+        saveD1Store(store);
+      }
+      const shareCount = Math.max(0, Number(post.shares_count || 0));
+      return res.status(200).json({
+        success: true,
+        incremented,
+        alreadyShared: !incremented,
+        shareCount,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to record share' });
     }
   });
 

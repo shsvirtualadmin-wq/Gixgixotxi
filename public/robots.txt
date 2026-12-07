@@ -1,3 +1,28 @@
+# Explicitly allow social link-preview crawlers on all routes so rich OG/Twitter cards work everywhere
+User-agent: WhatsApp
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Facebot
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: TelegramBot
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
+User-agent: Slackbot
+Allow: /
+
+User-agent: Discordbot
+Allow: /
+
 User-agent: *
 Allow: /
 Allow: /og/
@@ -58,4 +83,3 @@ Disallow: /api/
 Sitemap: https://boardly.cfd/sitemap.xml
 Sitemap: https://boardly.cfd/sitemap-index.xml
 Sitemap: https://boardly.cfd/sitemap-posts.xml
-

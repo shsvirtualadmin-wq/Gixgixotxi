@@ -8,7 +8,10 @@ import {
   checkUserVoted,
   fetchPostComments,
   getPostLikeSnapshot,
+  getPostShareSnapshot,
+  recordPostShare,
   subscribePostLike,
+  subscribePostShare,
   togglePostVote,
   toggleSavePost,
 } from '@/services/commonsService';
@@ -223,7 +226,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
   const [reactionIdx, setReactionIdx] = useState(-1);
   const [isSaved, setIsSaved] = useState(false);
   const [isFollowingAuthor, setIsFollowingAuthor] = useState(false);
-  const [sharesCount, setSharesCount] = useState(0);
+  const [shareCount, setShareCount] = useState(0);
   const [resolvedImages, setResolvedImages] = useState<Array<{ url: string; name: string }>>([]);
 
   const { isAdmin, isSuperAdmin } = useAuth();
@@ -290,7 +293,9 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     setDraftComment('');
     setScrolled(false);
     setVisibleCommentsCount(COMMENTS_PAGE_SIZE);
-    setSharesCount(post.sharesCount || 0);
+    const baseShareCount = post.shareCount ?? post.sharesCount ?? 0;
+    const shareSnap = getPostShareSnapshot(post.id, baseShareCount, currentUser?.uid);
+    setShareCount(shareSnap.shareCount);
 
     const snap = getPostLikeSnapshot(post.id, post.upvotes || 0, currentUser?.uid);
     setLikesCount(snap.count);
@@ -379,6 +384,17 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       }
     });
   }, [post?.id, currentUser?.uid]);
+
+  // Subscribe to shared canonical shareCount store (Firestore + optimistic guard)
+  useEffect(() => {
+    if (!post?.id) return;
+    const baseCount = post.shareCount ?? post.sharesCount ?? 0;
+    const snap = getPostShareSnapshot(post.id, baseCount, currentUser?.uid);
+    setShareCount(snap.shareCount);
+    return subscribePostShare(post.id, baseCount, currentUser?.uid, ({ shareCount: next }) => {
+      setShareCount(next);
+    });
+  }, [post?.id, post?.shareCount, post?.sharesCount, currentUser?.uid]);
 
   // Resolve images
   const attachments = useMemo(
@@ -622,8 +638,10 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
       if (err instanceof Error && err.name === 'AbortError') ok = false;
     }
     if (ok) {
-      setSharesCount((c) => c + 1);
       burstParticles(triggerEl, theme, [theme.shareGlyph, theme.shareGlyph, '↗'], 8);
+      void recordPostShare(post.id, currentUser?.uid, shareCount).then((res) => {
+        setShareCount(res.shareCount);
+      });
     }
   };
 
@@ -1129,7 +1147,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                 </span>
                 <span className="cm-pv-rx-meta">
                   {totalComments} {totalComments === 1 ? 'comment' : 'comments'}
-                  {sharesCount > 0 ? ` · ${sharesCount} shares` : ''}
+                  {shareCount > 0 ? ` · ${shareCount} ${shareCount === 1 ? 'share' : 'shares'}` : ''}
                 </span>
               </div>
 
@@ -1179,7 +1197,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
               >
                 <CommonsIcon name="send" size={19} />
                 <span>Share</span>
-                {sharesCount > 0 && <span className="cm-n">{sharesCount}</span>}
+                {shareCount > 0 && <span className="cm-n">{shareCount}</span>}
               </button>
 
               <button

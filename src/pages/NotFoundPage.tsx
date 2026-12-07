@@ -13,7 +13,6 @@ const PROTECTED_ROUTE_PREFIXES = [
   '/superadmin',
   '/settings',
   '/profile',
-  '/_spa',
 ];
 
 export function NotFoundPage() {

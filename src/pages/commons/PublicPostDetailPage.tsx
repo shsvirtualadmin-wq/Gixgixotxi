@@ -48,7 +48,10 @@ import {
   checkUserVoted,
   checkUserSaved,
   getPostLikeSnapshot,
+  getPostShareSnapshot,
+  recordPostShare,
   subscribePostLike,
+  subscribePostShare,
 } from '@/services/commonsService';
 import { resolveCommonsAttachmentUrl } from '@/services/commonsUploadService';
 import { routes } from '@/utils/routes';
@@ -88,6 +91,7 @@ export const PublicPostDetailPage: React.FC = () => {
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [relatedPosts, setRelatedPosts] = useState<CommonsPost[]>([]);
   const [upvotes, setUpvotes] = useState(0);
+  const [shareCount, setShareCount] = useState(0);
   const [hasVoted, setHasVoted] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -210,6 +214,17 @@ export const PublicPostDetailPage: React.FC = () => {
       }
     });
   }, [post?.id, post?.upvotes, user?.uid]);
+
+  // Keep post detail shareCount synchronized with the shared Firestore share store
+  useEffect(() => {
+    if (!post?.id) return;
+    const baseCount = post.shareCount ?? post.sharesCount ?? 0;
+    const snap = getPostShareSnapshot(post.id, baseCount, user?.uid);
+    setShareCount(snap.shareCount);
+    return subscribePostShare(post.id, baseCount, user?.uid, ({ shareCount: next }) => {
+      setShareCount(next);
+    });
+  }, [post?.id, post?.shareCount, post?.sharesCount, user?.uid]);
 
   // Normalize browser URL bar to canonical /commons/post/<postId>-<slug> when slug is missing or outdated
   useEffect(() => {
@@ -472,10 +487,13 @@ export const PublicPostDetailPage: React.FC = () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://boardly.cfd';
     const shareUrl = `${origin}${canonicalPath}`;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(shareUrl);
+      void navigator.clipboard.writeText(shareUrl).catch(() => {});
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
     }
+    void recordPostShare(post.id, user?.uid, shareCount).then((res) => {
+      setShareCount(res.shareCount);
+    });
   };
 
   const handleCopyCommentLink = (commentId: string) => {
@@ -821,7 +839,7 @@ export const PublicPostDetailPage: React.FC = () => {
               subject={detectPostSubject(post)}
               likesCount={upvotes}
               commentsCount={comments.length}
-              sharesCount={post.sharesCount || 0}
+              sharesCount={shareCount}
               isLiked={hasVoted}
               isSaved={isSaved}
               copied={copied}

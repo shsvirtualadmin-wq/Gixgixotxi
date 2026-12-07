@@ -115,31 +115,35 @@ export const DefaultDotMatrixBanner: React.FC<{
   showReadabilityOverlay = false,
 }) => {
   const safeColor = accentColor || '#D71921';
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const baseGradId = `def_maroon_base_${uid}`;
+  const glowGradId = `def_maroon_glow_${uid}`;
+  const matrixPatId = `default_dot_matrix_${uid}`;
   return (
     <div className={`relative w-full h-full overflow-hidden bg-neutral-950 ${className}`}>
       {/* Background Dot-Matrix Grid over Deep Maroon Gradient */}
       <svg viewBox="0 0 900 300" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
         <defs>
-          <linearGradient id="def_maroon_base" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id={baseGradId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#1E0305" />
             <stop offset="45%" stopColor="#2E080C" />
             <stop offset="85%" stopColor="#180204" />
             <stop offset="100%" stopColor="#0B0102" />
           </linearGradient>
 
-          <radialGradient id="def_maroon_glow" cx="80%" cy="20%" r="60%">
+          <radialGradient id={glowGradId} cx="80%" cy="20%" r="60%">
             <stop offset="0%" stopColor={safeColor} stopOpacity="0.25" />
             <stop offset="100%" stopColor="#000000" stopOpacity="0" />
           </radialGradient>
 
-          <pattern id="default_dot_matrix" x="0" y="0" width="22" height="22" patternUnits="userSpaceOnUse">
+          <pattern id={matrixPatId} x="0" y="0" width="22" height="22" patternUnits="userSpaceOnUse">
             <circle cx="11" cy="11" r="1.5" fill={safeColor} opacity="0.32" />
           </pattern>
         </defs>
 
-        <rect width="900" height="300" fill="url(#def_maroon_base)" />
-        <rect width="900" height="300" fill="url(#def_maroon_glow)" />
-        <rect width="900" height="300" fill="url(#default_dot_matrix)" />
+        <rect width="900" height="300" fill={`url(#${baseGradId})`} />
+        <rect width="900" height="300" fill={`url(#${glowGradId})`} />
+        <rect width="900" height="300" fill={`url(#${matrixPatId})`} />
 
         {/* Clean geometric grid line accents */}
         <line x1="0" y1="298" x2="900" y2="298" stroke={safeColor} strokeWidth="2" opacity="0.4" />

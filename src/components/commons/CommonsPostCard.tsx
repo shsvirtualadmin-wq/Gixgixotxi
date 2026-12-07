@@ -22,7 +22,10 @@ import {
   checkUserVoted,
   checkUserSaved,
   getPostLikeSnapshot,
+  getPostShareSnapshot,
+  recordPostShare,
   subscribePostLike,
+  subscribePostShare,
 } from '@/services/commonsService';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -126,7 +129,12 @@ export const CommonsPostCard = memo(function CommonsPostCard({
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
-  const [localShares, setLocalShares] = useState(post.sharesCount || 0);
+  const initialShareSnap = getPostShareSnapshot(
+    post.id,
+    post.shareCount ?? post.sharesCount ?? 0,
+    currentUserId
+  );
+  const [shareCount, setShareCount] = useState(initialShareSnap.shareCount);
   const [viewerImage, setViewerImage] = useState<{ url: string; name?: string } | null>(null);
   const [liveAuthor, setLiveAuthor] = useState<PublicProfile | null>(() =>
     !post.isAnonymous && post.authorUid ? getCachedPublicProfile(post.authorUid) : null
@@ -161,6 +169,15 @@ export const CommonsPostCard = memo(function CommonsPostCard({
       }
     });
   }, [post.id, post.upvotes, currentUserId]);
+
+  useEffect(() => {
+    const baseCount = post.shareCount ?? post.sharesCount ?? 0;
+    const snap = getPostShareSnapshot(post.id, baseCount, currentUserId);
+    setShareCount(snap.shareCount);
+    return subscribePostShare(post.id, baseCount, currentUserId, ({ shareCount: next }) => {
+      setShareCount(next);
+    });
+  }, [post.id, post.shareCount, post.sharesCount, currentUserId]);
 
   const serverVotedByMe = (post as Record<string, any>).votedByMe as boolean | undefined;
   const serverSavedByMe = (post as Record<string, any>).savedByMe as boolean | undefined;
@@ -295,11 +312,13 @@ export const CommonsPostCard = memo(function CommonsPostCard({
     e?.stopPropagation();
     const url = `${window.location.origin}${postPermalink}`;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(url);
+      void navigator.clipboard.writeText(url).catch(() => {});
       setCopied(true);
-      setLocalShares((prev) => prev + 1);
       setTimeout(() => setCopied(false), 2200);
     }
+    void recordPostShare(post.id, currentUserId, shareCount).then((res) => {
+      setShareCount(res.shareCount);
+    });
   };
 
   const relativeTimeLabel = formatRelativeTimePkt(post, nowMs);
@@ -681,7 +700,7 @@ export const CommonsPostCard = memo(function CommonsPostCard({
         subject={postSubjectTheme}
         likesCount={upvotes}
         commentsCount={post.commentCount || 0}
-        sharesCount={localShares}
+        sharesCount={shareCount}
         isLiked={hasVoted}
         isSaved={isSaved}
         copied={copied}

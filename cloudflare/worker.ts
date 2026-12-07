@@ -468,6 +468,13 @@ async function ensureD1Schema(db: D1Database): Promise<void> {
       )`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_post_saves_user ON post_saves(user_uid, created_at DESC)`),
       db.prepare(`CREATE INDEX IF NOT EXISTS idx_post_saves_post ON post_saves(post_id)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS post_shares (
+        post_id TEXT NOT NULL,
+        user_uid TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (post_id, user_uid)
+      )`),
+      db.prepare(`CREATE INDEX IF NOT EXISTS idx_post_shares_post ON post_shares(post_id)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS follows (
         follower_uid TEXT NOT NULL,
         following_uid TEXT NOT NULL,
@@ -1499,7 +1506,8 @@ export function rowToCommonsPost(
     commentsCount: Number(row.comment_count ?? row.comments_count ?? 0),
     saveCount: Number(row.save_count ?? row.saves_count ?? 0),
     savesCount: Number(row.save_count ?? row.saves_count ?? 0),
-    sharesCount: Number(row.shares_count ?? 0),
+    shareCount: Number(row.shares_count ?? row.share_count ?? 0),
+    sharesCount: Number(row.shares_count ?? row.share_count ?? 0),
     reportCount: Number(row.report_count ?? row.reports_count ?? 0),
     createdAt: new Date(createdMs).toISOString(),
     updatedAt: new Date(updatedMs).toISOString(),
@@ -9454,6 +9462,53 @@ ${urls
 
         invalidateViewerPostStatusCache(user.uid, postId);
         return jsonResponse({ success: true, saved }, 200, cors);
+      }
+
+      // POST /api/posts/:slugOrId/share (counts at most 1 share per user per post)
+      if (action === 'share' && req.method === 'POST') {
+        const user = await verifyFirebaseIdToken(req, env);
+        if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
+
+        await env.DB.prepare(
+          `CREATE TABLE IF NOT EXISTS post_shares (
+            post_id TEXT NOT NULL,
+            user_uid TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (post_id, user_uid)
+          )`
+        ).run();
+
+        const existingShare = await env.DB.prepare(
+          'SELECT 1 FROM post_shares WHERE post_id = ? AND user_uid = ?'
+        )
+          .bind(postId, user.uid)
+          .first();
+
+        let incremented = false;
+        if (!existingShare) {
+          await env.DB.prepare(
+            'INSERT OR IGNORE INTO post_shares (post_id, user_uid, created_at) VALUES (?, ?, ?)'
+          )
+            .bind(postId, user.uid, Date.now())
+            .run();
+          await env.DB.prepare(
+            'UPDATE posts SET shares_count = COALESCE(shares_count, 0) + 1 WHERE id = ?'
+          )
+            .bind(postId)
+            .run();
+          incremented = true;
+        }
+
+        const updatedRow = await env.DB.prepare('SELECT shares_count FROM posts WHERE id = ?')
+          .bind(postId)
+          .first<{ shares_count?: number }>();
+        const shareCount = Math.max(0, Number(updatedRow?.shares_count ?? 0));
+
+        return jsonResponse(
+          { success: true, incremented, alreadyShared: !incremented, shareCount },
+          200,
+          cors
+        );
       }
 
       // GET /api/posts/:slugOrId/comments

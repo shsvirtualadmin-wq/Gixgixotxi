@@ -208,11 +208,12 @@ describe('Commons & Global Avatar Consistency', () => {
     }
   });
 
-  it('BoardlyAvatar supports equipped avatar -> uploaded avatar_url -> initial-letter fallback and graceful onError handling', () => {
+  it('BoardlyAvatar supports custom uploaded avatar -> matrix default fallback and graceful onError handling', () => {
     const source = readSrc('src/components/ui/BoardlyAvatar.tsx');
     assert.ok(source.includes("type: 'store' | 'matrix' | 'image' | 'initial'"));
     assert.ok(source.includes('onError={() => setImgFailed(true)}'));
-    assert.ok(source.includes('data-avatar-fallback="initial"'));
+    assert.ok(source.includes('<MatrixAvatar'));
+    assert.ok(source.includes('data-avatar-fallback="matrix"'));
     assert.ok(source.includes('data-avatar-frame={resolvedFrame}'));
   });
 

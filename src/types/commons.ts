@@ -154,6 +154,7 @@ export interface CommonsPost {
   reportCount: number;
   isHidden: boolean;
   isPinned?: boolean;
+  shareCount: number;
   sharesCount?: number;
   searchKeywords?: string[];
   createdAt: any;
