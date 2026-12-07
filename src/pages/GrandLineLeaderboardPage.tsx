@@ -166,6 +166,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
         title="Grand Line Leaderboard — Live Standings & Top Scorers | Boardly"
         description="View real-time student rankings and top scorers across public Grand Line mock tests authored by Boardly Examiners."
         canonicalPath="/grand-line/leaderboard"
+        noindex={!loading && (loadError || scorers.length === 0)}
       />
 
       <div className="max-w-5xl mx-auto">

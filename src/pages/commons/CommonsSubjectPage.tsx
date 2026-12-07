@@ -73,12 +73,19 @@ export const CommonsSubjectPage: React.FC = () => {
     void loadPosts();
   }, [loadPosts]);
 
+  const canonicalSubjectPath = isGeneralOrAll
+    ? '/commons'
+    : `/commons/subject/${resolvedPractice.subjectSlug || subject.trim().toLowerCase()}`;
+  const isEmptyOrInvalidSubject =
+    isGeneralOrAll || (!loading && (loadError || posts.length === 0)) || !resolvedPractice.subjectSlug;
+
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 box-border overflow-x-clip bg-[var(--bg)] text-[var(--text)] pt-28 pb-[calc(96px+env(safe-area-inset-bottom,0px))] px-4 sm:px-6">
       <PageMeta
         title={`${subjectTitle} Notes, Past Papers & Discussions — Boardly Commons`}
         description={`Browse student-shared ${subjectTitle} notes, solved past papers, formula sheets, and exam doubts for Class 11, Class 12, MDCAT, and ECAT on Boardly Commons.`}
-        canonicalPath={`/commons/subject/${subject}`}
+        canonicalPath={canonicalSubjectPath}
+        noindex={isEmptyOrInvalidSubject}
       />
 
       <div className="boardly-feed-container max-w-3xl mx-auto w-full min-w-0 box-border overflow-x-hidden">

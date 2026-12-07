@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useHomeUrl } from '@/utils/homeUrl';
 import { DashboardBottomNav } from '@/components/dashboard/DashboardBottomNav';
 import { POST_LIMITS, POST_LIMIT_RESET_TIME_LABEL } from '@/config/postLimits';
+import { PageMeta } from '@/components/ui/PageMeta';
 
 export function CommunityGuidelinesPage() {
   const homeUrl = useHomeUrl();
@@ -21,6 +22,11 @@ export function CommunityGuidelinesPage() {
 
   return (
     <div className="min-h-full bg-[var(--bg)] text-[var(--text)] antialiased px-4 sm:px-6 md:px-8 pt-3 pb-[var(--sdn-page-pb)] flex justify-center selection:bg-[#D71921] selection:text-white page-slide-right">
+      <PageMeta
+        title="Community Guidelines — Boardly Commons Academic Standards"
+        description="Read Boardly Commons community guidelines covering acceptable study notes, prohibited exam leaks and spam, anonymous posting standards, and daily posting quotas."
+        canonicalPath="/guidelines"
+      />
       <div className="w-full max-w-3xl space-y-6">
         {/* Floating Glass Top Bar (radius 30px) with Circular Glass Back Button & Red Badge */}
         <header

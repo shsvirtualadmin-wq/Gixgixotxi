@@ -1631,7 +1631,27 @@ export function registerCloudflarePostsAndAuthRoutes(
 ): void {
   // 1. Dynamic Sitemap XML & Sitemap Index generated directly from D1 posts with <lastmod> (read-only)
   const SITEMAP_PAGE_SIZE = 1000;
-  const isPublicSitemapPost = (p: D1PostRow) =>
+  const MIN_INDEXABLE_POST_WORDS = 150;
+
+  const countPlainPostWords = (p: D1PostRow, allComments: Array<{ post_id?: string; text?: string; content?: string }>): number => {
+    const postComments = allComments
+      .filter((c) => c.post_id === p.id)
+      .map((c) => String(c.text || c.content || ''))
+      .join(' ');
+    const combined = `${p.title || ''} ${p.description || ''} ${postComments}`
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`[^`]*`/g, ' ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/[#*_~>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!combined) return 0;
+    return combined.split(' ').filter((w) => w.length > 0).length;
+  };
+
+  const isPublicSitemapPost = (p: D1PostRow, allComments: Array<{ post_id?: string; text?: string; content?: string }>) =>
     !p.is_hidden &&
     !(p as any).deleted &&
     !(p as any).is_deleted &&
@@ -1640,29 +1660,61 @@ export function registerCloudflarePostsAndAuthRoutes(
     p.status !== 'private' &&
     p.status !== 'members_only' &&
     p.status !== 'anonymous_restricted' &&
-    (!p.visibility || p.visibility === 'public');
+    (!p.visibility || p.visibility === 'public') &&
+    countPlainPostWords(p, allComments) >= MIN_INDEXABLE_POST_WORDS;
 
   const getStaticSitemapEntries = (nowIso: string) => {
     const staticUrls = [
       'https://boardly.cfd/',
-      'https://boardly.cfd/commons',
-      'https://boardly.cfd/material',
-      'https://boardly.cfd/mcqs',
-      'https://boardly.cfd/grand-line',
-      'https://boardly.cfd/captains',
-      'https://boardly.cfd/crew',
-      'https://boardly.cfd/store',
-      'https://boardly.cfd/pricing',
       'https://boardly.cfd/about',
+      'https://boardly.cfd/contact',
+      'https://boardly.cfd/privacy',
+      'https://boardly.cfd/terms',
+      'https://boardly.cfd/faq',
       'https://boardly.cfd/features',
       'https://boardly.cfd/how-it-works',
-      'https://boardly.cfd/faq',
+      'https://boardly.cfd/pricing',
+      'https://boardly.cfd/guidelines',
+      'https://boardly.cfd/commons',
+      'https://boardly.cfd/commons/about',
+      'https://boardly.cfd/material',
+      'https://boardly.cfd/formulas',
+      'https://boardly.cfd/mcqs',
+      'https://boardly.cfd/mcqs/physics',
+      'https://boardly.cfd/mcqs/chemistry',
+      'https://boardly.cfd/mcqs/biology',
+      'https://boardly.cfd/mcqs/mathematics',
+      'https://boardly.cfd/mcqs/computer-science',
+      'https://boardly.cfd/mcqs/english',
+      'https://boardly.cfd/mcqs/mdcat',
+      'https://boardly.cfd/mcqs/nust',
+      'https://boardly.cfd/mcqs/ecat',
+      'https://boardly.cfd/mcqs/fast',
+      'https://boardly.cfd/mcqs/giki',
+      'https://boardly.cfd/mcqs/nums',
+      'https://boardly.cfd/commons/subject/physics',
+      'https://boardly.cfd/commons/subject/chemistry',
+      'https://boardly.cfd/commons/subject/biology',
+      'https://boardly.cfd/commons/subject/mathematics',
+      'https://boardly.cfd/commons/subject/computer-science',
+      'https://boardly.cfd/commons/subject/english',
+      'https://boardly.cfd/material/subject/physics',
+      'https://boardly.cfd/material/subject/chemistry',
+      'https://boardly.cfd/material/subject/biology',
+      'https://boardly.cfd/material/subject/mathematics',
+      'https://boardly.cfd/material/subject/computer-science',
+      'https://boardly.cfd/material/subject/english',
+      'https://boardly.cfd/grand-line',
+      'https://boardly.cfd/grand-line/about',
+      'https://boardly.cfd/examiners',
+      'https://boardly.cfd/kobans',
+      'https://boardly.cfd/rewards',
     ];
     return staticUrls.map((loc) => ({
       loc,
       lastmod: nowIso,
-      changefreq: 'daily',
-      priority: loc === 'https://boardly.cfd/' ? '1.0' : '0.9',
+      changefreq: loc === 'https://boardly.cfd/' || loc.endsWith('/commons') || loc.endsWith('/material') ? 'daily' : 'weekly',
+      priority: loc === 'https://boardly.cfd/' ? '1.0' : '0.8',
     }));
   };
 
@@ -1684,7 +1736,8 @@ ${entries
 
   app.get('/sitemap.xml', (_req, res) => {
     const store = loadD1Store();
-    const visiblePosts = store.posts.filter(isPublicSitemapPost);
+    const allComments = Array.isArray((store as any).comments) ? (store as any).comments : [];
+    const visiblePosts = store.posts.filter((p) => isPublicSitemapPost(p, allComments));
     const nowIso = new Date().toISOString();
     const entries = getStaticSitemapEntries(nowIso);
 
@@ -1695,17 +1748,9 @@ ${entries
       entries.push({
         loc: `https://boardly.cfd/commons/post/${slug}`,
         lastmod,
-        changefreq: 'daily',
-        priority: '0.8',
+        changefreq: 'weekly',
+        priority: '0.7',
       });
-      if (p.files_json && p.files_json !== '[]') {
-        entries.push({
-          loc: `https://boardly.cfd/material/${slug}`,
-          lastmod,
-          changefreq: 'weekly',
-          priority: '0.8',
-        });
-      }
     }
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
@@ -1722,7 +1767,8 @@ ${entries
 
   const handlePostsSitemap = (req: express.Request, res: express.Response) => {
     const store = loadD1Store();
-    const visiblePosts = store.posts.filter(isPublicSitemapPost);
+    const allComments = Array.isArray((store as any).comments) ? (store as any).comments : [];
+    const visiblePosts = store.posts.filter((p) => isPublicSitemapPost(p, allComments));
     const rawPage = Number((req.params as any)?.page || req.query?.page || 1);
     const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
     const start = (page - 1) * SITEMAP_PAGE_SIZE;
@@ -1736,8 +1782,8 @@ ${entries
       entries.push({
         loc: `https://boardly.cfd/commons/post/${slug}`,
         lastmod,
-        changefreq: 'daily',
-        priority: '0.8',
+        changefreq: 'weekly',
+        priority: '0.7',
       });
     }
 
@@ -1751,7 +1797,8 @@ ${entries
 
   app.get('/sitemap-index.xml', (_req, res) => {
     const store = loadD1Store();
-    const visiblePosts = store.posts.filter(isPublicSitemapPost);
+    const allComments = Array.isArray((store as any).comments) ? (store as any).comments : [];
+    const visiblePosts = store.posts.filter((p) => isPublicSitemapPost(p, allComments));
     const latestMs = visiblePosts.reduce(
       (acc, p) => Math.max(acc, Number(p.updated_at || p.created_at || 0)),
       Date.now()

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, HelpCircle, ArrowRight } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -6,38 +6,48 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
 const FAQ_ITEMS = [
   {
-    q: 'Can I practice with timed conditions and penalty marking?',
-    a: 'Yes. Boardly supports both untimed topic practice and full timed mock tests with configurable negative marking matching MDCAT, ECAT, NUST NET, FAST, and GIKI patterns.',
+    q: 'Can I practice with timed conditions and negative marking?',
+    a: 'Yes. Boardly supports both untimed chapter-by-chapter learning and full timed mock tests with configurable negative marking matching PMDC MDCAT, UET ECAT, NUST NET, FAST-NUCES, and GIKI exam rules. You can practice by specific subject, textbook chapter, or university track and review your accuracy breakdown immediately after each attempt.',
   },
   {
-    q: 'When do daily practice limits refresh?',
-    a: 'Daily practice counters and study streaks reset automatically every night at 12:00 AM Pakistan Standard Time (PKT, UTC+5).',
+    q: 'When do daily practice limits and study streaks refresh?',
+    a: 'Daily practice counters, free attempt quotas, and daily study streaks reset automatically every night at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi, UTC+5). This ensures your daily targets always align with Pakistan’s study schedule rather than foreign server timezones.',
   },
   {
-    q: 'Which subjects and levels are covered?',
-    a: 'Boardly covers Class 11 (HSSC-I) and Class 12 (HSSC-II) Mathematics, Physics, Chemistry, Biology, Computer Science, and English across FBISE, Punjab, Sindh, KPK, and Balochistan boards, plus MDCAT and ECAT/NET entrance tracks.',
+    q: 'Which Pakistani boards, subjects, and university entry tests are covered?',
+    a: 'Boardly covers Class 11 (HSSC-I) and Class 12 (HSSC-II) Physics, Chemistry, Biology, Mathematics, Computer Science, and English across FBISE, Punjab (BISE Lahore, Rawalpindi, Multan, Faisalabad, Gujranwala), Sindh, KPK, and Balochistan curricula, alongside dedicated tracks for PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI.',
   },
   {
-    q: 'What is Boardly Commons?',
-    a: 'Boardly Commons is our open student academic network where students share handwritten notes, solved past papers, formula sheets, and ask subject doubts. Anyone can browse and read Commons posts publicly; signing in lets you post, upvote, comment, and download PDFs.',
+    q: 'Do I need an account to browse study material and syllabus chapters?',
+    a: 'No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, PDF downloads, posting in Commons, and full timed mock sessions.',
   },
   {
-    q: 'How do I pay if I do not have an international credit card?',
-    a: 'Boardly supports 100% local Pakistani payment methods including JazzCash, Opay, SadaPay, NayaPay, and direct Bank Transfer with fast verification.',
+    q: 'What is Boardly Commons and how does peer note sharing work?',
+    a: 'Boardly Commons is our open student academic community where students and educators share handwritten notes, solved past papers, concise formula sheets, and conceptual doubts. Every public post can be read by visitors, while signed-in students can upload study resources, upvote helpful guides, comment with step-by-step solutions, and report inaccurate material for moderator review.',
   },
   {
-    q: 'Can I study effectively on my smartphone?',
-    a: 'Yes. Every test runner, KaTeX formula derivation, Commons feed, and Formula Vault page is engineered for smooth mobile and desktop performance.',
+    q: 'What are Grand Line public mocks and who are Boardly Examiners?',
+    a: 'Boardly Examiners are verified student mentors, subject specialists, and educators approved by our academic team to author and publish structured mock exams on the Grand Line arena. Students can inspect test syllabi and live standings publicly, and sign in to take full timed exams and compare their performance nationwide.',
   },
   {
-    q: 'What are Grand Line public tests and Nakama Captains?',
-    a: 'Nakama Captains are verified campus student leaders who author and publish public mock tests on the Grand Line arena. Students can view test syllabi and leaderboards publicly and sign in to take full timed attempts.',
+    q: 'How do I pay for a paid plan if I do not have an international credit card?',
+    a: 'Boardly is built for Pakistani students and supports 100% local payment methods including JazzCash, Opay, SadaPay, NayaPay, and direct local bank transfer. After submitting your payment slip reference, our support team verifies the transaction quickly so you can continue preparing without needing a Visa or Mastercard.',
+  },
+  {
+    q: 'Can I study effectively on a smartphone or low-bandwidth connection?',
+    a: 'Yes. Every test runner, mathematical equation rendered with KaTeX, Commons post, and Study Material page is designed to load quickly and stay legible on standard Android phones, iPhones, tablets, and desktop laptops without heavy downloads.',
+  },
+  {
+    q: 'How do I report a wrong MCQ answer key or broken study material link?',
+    a: 'If you notice a typographical error, textbook mismatch, or broken PDF attachment anywhere on Boardly, you can use the in-page Report button or email the page URL and correction details directly to support@boardly.cfd. Our academic quality team reviews every report against standard HSSC textbooks.',
+  },
+  {
+    q: 'Is Boardly affiliated with PMDC, NUST, UET, FAST, or any official board?',
+    a: 'No. Boardly is an independent educational preparation platform built and operated by SHS Virtual Academy and Boardly Technologies. Official registration dates, roll number slips, and merit lists are published solely by the respective universities and Boards of Intermediate and Secondary Education.',
   },
 ];
 
 export const FaqPage: React.FC = () => {
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
-
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -55,7 +65,7 @@ export const FaqPage: React.FC = () => {
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
         title="Frequently Asked Questions (FAQ) — Boardly"
-        description="Answers to common questions about Boardly's Class 11 & 12 MCQ bank, timed entrance exam mocks, Boardly Commons, PKT midnight resets, and local JazzCash/Opay payments."
+        description="Answers to common questions about Boardly's Class 11 & 12 MCQ bank, timed entrance exam mocks, Boardly Commons, Boardly Examiners, PKT midnight resets, and local Pakistani payments."
         canonicalPath="/faq"
         jsonLd={faqSchema}
       />
@@ -66,45 +76,33 @@ export const FaqPage: React.FC = () => {
         <div className="glass-panel p-8 sm:p-10 mb-8">
           <div className="section-chip-red mb-4">
             <HelpCircle size={13} />
-            <span>Got Questions?</span>
+            <span>Student Help Center</span>
           </div>
           <h1 className="font-dot text-3xl sm:text-4xl font-bold text-[var(--text)] mb-3">
             Frequently Asked Questions
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-            Everything you need to know about practicing on Boardly, downloading notes in Commons, competing on Grand Line, and paying locally.
+            Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, and upgrading with local Pakistani payment methods.
           </p>
         </div>
 
         <div className="space-y-3 mb-10">
-          {FAQ_ITEMS.map((item, idx) => {
-            const isOpen = openIndex === idx;
-            return (
-              <div key={idx} className="glass-card overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setOpenIndex(isOpen ? null : idx)}
-                  className="w-full flex items-center justify-between gap-4 p-5 sm:p-6 text-left cursor-pointer"
-                  aria-expanded={isOpen}
-                >
-                  <span className="font-semibold text-sm sm:text-base text-[var(--text)]">
-                    {item.q}
-                  </span>
-                  <ChevronDown
-                    size={18}
-                    className={`text-[var(--muted)] shrink-0 transition-transform duration-200 ${
-                      isOpen ? 'rotate-180 text-[var(--accent-text)]' : ''
-                    }`}
-                  />
-                </button>
-                {isOpen && (
-                  <div className="px-5 sm:px-6 pb-6 pt-0 text-sm text-[var(--text-secondary)] leading-relaxed border-t border-[var(--border)]">
-                    <p className="pt-4">{item.a}</p>
-                  </div>
-                )}
+          {FAQ_ITEMS.map((item, idx) => (
+            <details key={idx} open className="glass-card overflow-hidden group">
+              <summary className="w-full flex items-center justify-between gap-4 p-5 sm:p-6 text-left cursor-pointer list-none">
+                <h2 className="font-semibold text-sm sm:text-base text-[var(--text)]">
+                  {item.q}
+                </h2>
+                <ChevronDown
+                  size={18}
+                  className="text-[var(--muted)] shrink-0 transition-transform duration-200 group-open:rotate-180 group-open:text-[var(--accent-text)]"
+                />
+              </summary>
+              <div className="px-5 sm:px-6 pb-6 pt-0 text-sm text-[var(--text-secondary)] leading-relaxed border-t border-[var(--border)]">
+                <p className="pt-4">{item.a}</p>
               </div>
-            );
-          })}
+            </details>
+          ))}
         </div>
 
         <div className="glass-panel p-7 flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -113,7 +111,11 @@ export const FaqPage: React.FC = () => {
               Still have a question?
             </h2>
             <p className="text-xs sm:text-sm text-[var(--muted)]">
-              Our support team is happy to help with accounts, syllabus coverage, or local billing.
+              Email our student helpdesk at{' '}
+              <a href="mailto:support@boardly.cfd" className="text-[var(--accent-text)] font-semibold hover:underline">
+                support@boardly.cfd
+              </a>{' '}
+              or send a ticket for accounts, syllabus coverage, or local billing.
             </p>
           </div>
           <Link

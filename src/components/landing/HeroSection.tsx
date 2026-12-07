@@ -71,26 +71,45 @@ export const HeroSection = React.memo(function HeroSection() {
               .
             </p>
 
-            {/* Hero CTAs: Red pill + Glass outline pill */}
+            {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
               <Link
-                to="/signup"
+                to="/mcqs"
                 className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bg-[#D71921] hover:bg-[#b8141b] text-white shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] transition-all duration-200 hover:-translate-y-1 active:scale-[0.98] w-full sm:w-auto group cursor-pointer"
               >
-                <span>Start Practicing Free</span>
+                <span>Browse Subject MCQs</span>
                 <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
               </Link>
 
               <Link
-                to="/features"
+                to="/material"
                 className="h-12 px-6 rounded-full inline-flex items-center justify-center text-sm font-heading font-semibold btn-secondary transition-all duration-200 hover:-translate-y-1 active:scale-[0.98] w-full sm:w-auto cursor-pointer"
               >
-                Explore Features
+                Study Material Library
               </Link>
             </div>
 
+            {/* Direct public resource links (reachable in 1 click on mobile & desktop) */}
+            <nav
+              aria-label="Quick public study access"
+              className="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs font-semibold text-[var(--text-secondary)]"
+            >
+              <Link to="/commons" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
+                Boardly Commons
+              </Link>
+              <Link to="/formulas" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
+                Formula Vault
+              </Link>
+              <Link to="/features" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
+                Platform Features
+              </Link>
+              <Link to="/signup" className="hover:text-[#D71921] transition-colors underline-offset-4 hover:underline">
+                Create Free Account
+              </Link>
+            </nav>
+
             {/* Feature bullets row with even spacing */}
-            <div className="mt-8 pt-5 border-t border-[var(--border)] flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 w-full">
+            <div className="mt-7 pt-5 border-t border-[var(--border)] flex flex-wrap items-center justify-center lg:justify-start gap-x-6 gap-y-2.5 w-full">
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0" />
                 <span className="text-xs text-[var(--muted)] font-medium">Comprehensive MCQ Banks</span>

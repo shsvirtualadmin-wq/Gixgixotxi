@@ -45,15 +45,22 @@ export function PageMeta({
     setMetaTag(
       'robots',
       noindex
-        ? 'noindex, nofollow'
+        ? 'noindex, follow'
         : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
     );
 
-    // 3. Canonical URL (strip tracking params, normalize path)
+    // 3. Canonical URL (strip query/hash/trailing slash, enforce single canonical tag)
     const normalizedDirect = directCanonical ? directCanonical.replace(/^https?:\/\/[^/]+/, '') : null;
-    const cleanPath = (normalizedDirect || canonicalPath || location.pathname).replace(/\/+$/, '') || '/';
+    const rawPath = (normalizedDirect || canonicalPath || location.pathname)
+      .split('#')[0]
+      .split('?')[0];
+    const cleanPath = rawPath.replace(/\/+$/, '') || '/';
     const canonicalHref = `https://boardly.cfd${cleanPath}`;
-    let canonical = document.querySelector('link[rel="canonical"]');
+    const existingCanonicals = Array.from(document.querySelectorAll('link[rel="canonical"]'));
+    let canonical = existingCanonicals[0] || null;
+    for (let i = 1; i < existingCanonicals.length; i += 1) {
+      existingCanonicals[i].remove();
+    }
     if (!canonical) {
       canonical = document.createElement('link');
       canonical.setAttribute('rel', 'canonical');

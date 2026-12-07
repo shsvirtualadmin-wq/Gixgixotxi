@@ -149,6 +149,7 @@ export const PublicUserProfilePage: React.FC = () => {
         description={t('profile.publicMetaDesc')}
         canonicalPath={`/u/${encodeURIComponent(rawParam)}`}
         ogType="profile"
+        noindex={true}
       />
 
       <div className="max-w-4xl mx-auto mb-3 px-2 sm:px-0">

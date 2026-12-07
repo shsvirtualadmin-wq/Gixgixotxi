@@ -205,30 +205,27 @@ const SUBJECT_DEFS: SubjectCardDef[] = [
 
 export const McqsHubPage: React.FC = () => {
   const location = useLocation();
-  const isSubjectsRoute = location.pathname.startsWith('/subjects');
-  const baseSubjectPrefix = isSubjectsRoute ? '/subjects' : '/mcqs';
+  const normalizedPathname = location.pathname.replace(/\/+$/, '') || '/';
+  const isSubjectsRoute = normalizedPathname.startsWith('/subjects');
+  const isAliasRoute = normalizedPathname !== '/mcqs';
+  const baseSubjectPrefix = '/mcqs';
 
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: isSubjectsRoute
-      ? 'All Subjects — Class 11, Class 12 & Entrance Test Syllabus | Boardly'
-      : 'Class 11, Class 12 & University Entrance Exam MCQs by Subject — Boardly',
+    name: 'Class 11, Class 12 & University Entrance Exam MCQs by Subject — Boardly',
     description:
       'Free topic-wise and chapter-wise MCQs with step-by-step explanations for Physics, Chemistry, Biology, Mathematics, Computer Science, and English in Pakistan.',
-    url: `https://boardly.cfd${isSubjectsRoute ? '/subjects' : '/mcqs'}`,
+    url: 'https://boardly.cfd/mcqs',
   };
 
   return (
     <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
-        title={
-          isSubjectsRoute
-            ? 'All Subjects — Physics, Chemistry, Biology, Math, CS & English | Boardly'
-            : 'Subject-Wise MCQs — Physics, Chemistry, Biology, Math & English'
-        }
+        title="Subject-Wise MCQs — Physics, Chemistry, Biology, Math & English"
         description="Practice chapter-wise Class 11 & 12 board exam and MDCAT, NUST NET, UET ECAT, FAST & GIKI entrance test MCQs with instant step-by-step explanations."
-        canonicalPath={isSubjectsRoute ? '/subjects' : '/mcqs'}
+        canonicalPath="/mcqs"
+        noindex={isAliasRoute}
         jsonLd={jsonLd}
       />
 
@@ -361,7 +358,7 @@ export const McqsHubPage: React.FC = () => {
 
               <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
                 <Link
-                  to={`/study-material/subject/${subj.slug}`}
+                  to={`/material/subject/${subj.slug}`}
                   className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                 >
                   View {subj.name} Notes &amp; PDFs →

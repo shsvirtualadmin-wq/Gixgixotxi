@@ -95,6 +95,7 @@ export function NakamaCaptainsPage() {
       <PageMeta
         title={`${BOARDLY_EXAMINERS_NAME} — Host Live Quizzes on ${GRAND_LINE_NAME} | Boardly`}
         description="Become a Boardly Examiner: create live quizzes and earn up to 5,000 Kobans per month."
+        canonicalPath="/examiners"
       />
 
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-6 sm:pt-10 pb-20 page-enter">

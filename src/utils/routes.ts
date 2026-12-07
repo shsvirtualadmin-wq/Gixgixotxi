@@ -235,7 +235,7 @@ export const routes = {
   subjects: (subject?: string | null, chapter?: string | null): string => {
     const resolved = resolveValidMcqSubject(subject);
     if (!resolved.subjectSlug) {
-      return '/subjects';
+      return '/mcqs';
     }
     const chapSlug =
       chapter && !['general', 'all'].includes(chapter.trim().toLowerCase())
@@ -244,7 +244,7 @@ export const routes = {
     if (chapSlug) {
       return `/mcqs/${resolved.subjectSlug}/${chapSlug}`;
     }
-    return `/subjects/${resolved.subjectSlug}`;
+    return `/mcqs/${resolved.subjectSlug}`;
   },
 
   practiceFromMaterial: (material: {
@@ -373,7 +373,7 @@ export const routes = {
   },
 
   captainProfile: (uidOrUsername: string): string => {
-    return `/captains/${encodeURIComponent(uidOrUsername.trim())}`;
+    return `/examiners/${encodeURIComponent(uidOrUsername.trim())}`;
   },
 
   userProfile: (uidOrUsername: string): string => {
@@ -392,7 +392,7 @@ export const routes = {
     return routes.commonsPost(postIdOrSlug, title, commentId || undefined);
   },
 
-  leaderboard: () => '/leaderboard',
+  leaderboard: () => '/grand-line/leaderboard',
 
   rewards: () => '/rewards',
 

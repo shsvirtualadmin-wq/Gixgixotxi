@@ -175,7 +175,7 @@ export const MaterialDetailPage: React.FC = () => {
   }
 
   const canonicalSlug = buildEntitySlug(material.id, material.title);
-  const canonicalPath = `${basePrefix}/${canonicalSlug}`;
+  const canonicalPath = `/commons/post/${canonicalSlug}`;
   const typeMeta = COMMONS_POST_TYPES[material.type] || COMMONS_POST_TYPES.notes;
   const uploaderName = material.isAnonymous
     ? material.anonymousAlias || 'Anonymous Student'
@@ -225,6 +225,7 @@ export const MaterialDetailPage: React.FC = () => {
           `Preview and download ${material.title} (${typeMeta.badgeLabel}) for ${practiceTarget.label || 'exam'} preparation on Boardly.`
         }
         canonicalPath={canonicalPath}
+        noindex={true}
         ogType="article"
         jsonLd={jsonLd}
       />
@@ -232,12 +233,12 @@ export const MaterialDetailPage: React.FC = () => {
       <div className="boardly-feed-container max-w-3xl mx-auto w-full min-w-0 box-border overflow-x-hidden">
         <Breadcrumbs
           items={[
-            { label: 'Study Material', href: basePrefix },
+            { label: 'Study Material', href: '/material' },
             ...(practiceTarget.subjectSlug
               ? [
                   {
                     label: practiceTarget.label,
-                    href: routes.studyMaterial(practiceTarget.subjectSlug, basePrefix),
+                    href: routes.studyMaterial(practiceTarget.subjectSlug, '/material'),
                   },
                 ]
               : []),

@@ -88,12 +88,12 @@ export const AboutPage: React.FC = () => {
         </section>
 
         {/* Core Pillars */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-12">
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-10">
           <div className="glass-card p-6">
             <BookOpen size={20} className="text-[var(--accent-text)] mb-3" />
             <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Authentic Exam Patterns</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Timed practice sessions with university-accurate marking schemes, chapter-by-chapter syllabus tracking, and instant KaTeX mathematical derivations.
+              Timed practice sessions with university-accurate marking schemes, chapter-by-chapter syllabus tracking, and clear mathematical derivations rendered cleanly across mobile and desktop screens.
             </p>
           </div>
 
@@ -101,7 +101,7 @@ export const AboutPage: React.FC = () => {
             <Users size={20} className="text-[var(--accent-text)] mb-3" />
             <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Open Student Commons</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Open peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—freely readable by everyone.
+              Open peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—freely readable by every student without paywalls or login walls for browsing.
             </p>
           </div>
 
@@ -109,7 +109,35 @@ export const AboutPage: React.FC = () => {
             <Award size={20} className="text-[var(--accent-text)] mb-3" />
             <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Boardly Examiners &amp; Grand Line</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Verified student leaders publish public mock exams on Grand Line with live standings to keep peers sharp and accountable.
+              Verified student educators and subject specialists publish public mock exams on Grand Line with live standings to keep peers sharp, disciplined, and accountable before test day.
+            </p>
+          </div>
+        </section>
+
+        {/* How Boardly Works & Academic Standards */}
+        <section className="glass-panel p-7 sm:p-9 mb-10 space-y-5">
+          <h2 className="font-dot text-2xl font-bold text-[var(--text)]">
+            How Boardly Supports Pakistani Exam Candidates
+          </h2>
+          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+            Preparing for HSSC Part I and Part II board examinations across FBISE, Punjab (BISE Lahore, Rawalpindi, Multan, Faisalabad, Gujranwala), Sindh, KPK, and Balochistan boards—while simultaneously targeting PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI—often forces students to juggle fragmented PDFs, unverified answer keys, and rigid coaching schedules. Boardly brings syllabus-aligned chapter banks, formula vaults, study notes, and peer Q&amp;A into one distraction-free study workspace built specifically for Pakistan’s academic calendar and PKT (Asia/Karachi) midnight study resets.
+          </p>
+          <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+            Every public subject directory and chapter index is organized directly around official Class 11 and Class 12 curricula in Physics, Chemistry, Biology, Mathematics, Computer Science, and English. Community contributions in Boardly Commons and the Study Material Library are moderated against our Community Guidelines so students can verify definitions, download concise revision sheets, and report errors directly to our review desk.
+          </p>
+          <div className="pt-3 border-t border-[var(--border)]">
+            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">
+              Editorial Independence &amp; Transparency
+            </h3>
+            <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+              Boardly Technologies operates as an independent educational technology platform under SHS Virtual Academy. We are not officially affiliated with, endorsed by, or operated by PMDC, NUMS, NUST, UET, FAST-NUCES, GIKI, FBISE, or any provincial Board of Intermediate and Secondary Education. All exam names and syllabus references are used strictly to help students identify relevant study topics. For academic corrections, copyright notices, or institutional inquiries, contact our team at{' '}
+              <a
+                href="mailto:support@boardly.cfd"
+                className="text-[var(--accent-text)] font-semibold hover:underline"
+              >
+                support@boardly.cfd
+              </a>
+              .
             </p>
           </div>
         </section>
@@ -121,11 +149,18 @@ export const AboutPage: React.FC = () => {
             Have Questions or Want to Partner with Us?
           </h2>
           <p className="text-sm text-[var(--muted)] max-w-xl mx-auto mb-6">
-            Reach out to our team or explore our community guidelines and honest local pricing.
+            Reach out directly at{' '}
+            <a href="mailto:support@boardly.cfd" className="text-[var(--accent-text)] font-semibold hover:underline">
+              support@boardly.cfd
+            </a>
+            , explore our frequently asked questions, or review our community standards and transparent local pricing.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link to="/contact" className="btn-primary px-5 py-2.5 text-xs font-semibold">
               Contact Boardly
+            </Link>
+            <Link to="/faq" className="btn-secondary px-5 py-2.5 text-xs font-semibold">
+              Read FAQ
             </Link>
             <Link to="/pricing" className="btn-secondary px-5 py-2.5 text-xs font-semibold">
               View Pricing

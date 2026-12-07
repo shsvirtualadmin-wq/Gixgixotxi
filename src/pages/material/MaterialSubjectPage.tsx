@@ -71,18 +71,30 @@ export const MaterialSubjectPage: React.FC = () => {
     void loadMaterials();
   }, [loadMaterials]);
 
+  const canonicalSubjectSlug = resolvedPractice.subjectSlug || subject.trim().toLowerCase();
+  const canonicalPath = isGeneralOrAll
+    ? '/material'
+    : `/material/subject/${canonicalSubjectSlug}`;
+  const isLegacyPrefix = basePrefix === '/study-material';
+  const shouldNoindex =
+    isLegacyPrefix ||
+    isGeneralOrAll ||
+    !resolvedPractice.subjectSlug ||
+    (!loading && (loadError || materials.length === 0));
+
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
         title={`${subjectTitle} Study Material, Notes & Past Papers — Boardly`}
         description={`Browse free Class 11 & 12 ${subjectTitle} handwritten notes, formula sheets, and solved board past papers on Boardly.`}
-        canonicalPath={`${basePrefix}/subject/${subject}`}
+        canonicalPath={canonicalPath}
+        noindex={shouldNoindex}
       />
 
       <div className="max-w-5xl mx-auto">
         <Breadcrumbs
           items={[
-            { label: 'Study Material', href: basePrefix },
+            { label: 'Study Material', href: '/material' },
             { label: `${subjectTitle} Material` },
           ]}
         />

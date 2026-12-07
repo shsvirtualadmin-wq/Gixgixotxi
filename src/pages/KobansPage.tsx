@@ -90,6 +90,7 @@ export function KobansPage() {
       <PageMeta
         title="About Kobans — Boardly Virtual Credits & Plan Redemption"
         description="Learn how Kobans work on Boardly: earn credits through daily rewards and redeem them directly for Boardly Pro, Plus, or Max. 10 Kobans = PKR 1."
+        canonicalPath="/kobans"
       />
 
       {/* ─── HERO SECTION ──────────────────────────────────────────────────── */}

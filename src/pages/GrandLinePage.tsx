@@ -228,6 +228,7 @@ export function GrandLinePage() {
       <PageMeta
         title={`${GRAND_LINE_NAME} — Open Public Tests & National Leaderboard | Boardly`}
         description={`Challenge verified entrance exam mock tests authored by ${NAKAMA_CAPTAINS_NAME}. Open to all students with real-time tie-broken rankings.`}
+        canonicalPath="/grand-line"
       />
 
       <div className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-14 overflow-x-hidden">

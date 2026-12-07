@@ -7,6 +7,7 @@ import {
   persistentLocalCache,
   persistentMultipleTabManager,
   setLogLevel,
+  type FirestoreSettings,
 } from 'firebase/firestore';
 import { getFunctions } from 'firebase/functions';
 import {
@@ -53,19 +54,28 @@ function isEmbeddedIframe(): boolean {
   }
 }
 
-// Initialize Firestore with auto-detected transport (fast WebChannel streaming with automatic
-// buffering-proxy fallback to long-polling). Use IndexedDB multi-tab cache in top-level browser
-// windows, and memory cache in embedded/cross-origin iframes to avoid IndexedDB primary-lease
-// contention and storage-partitioning stalls on reload.
+// Initialize Firestore with forced long-polling in browser environments so WebChannel never
+// stalls for 10 seconds waiting on streaming/buffering-proxy auto-detection in embedded
+// iframes, preview proxies, or restrictive ISP proxies. Use IndexedDB multi-tab cache in
+// top-level browser windows, and memory cache in embedded/cross-origin iframes to avoid
+// IndexedDB primary-lease contention and storage-partitioning stalls on reload.
 export const db = (() => {
+  const isBrowser = typeof window !== 'undefined';
   const canUsePersistentCache =
-    typeof window !== 'undefined' &&
+    isBrowser &&
     typeof indexedDB !== 'undefined' &&
     !isEmbeddedIframe();
 
-  const baseSettings = {
-    experimentalAutoDetectLongPolling: true,
+  const baseSettings: FirestoreSettings = {
     ignoreUndefinedProperties: true,
+    ...(isBrowser
+      ? {
+          experimentalForceLongPolling: true,
+          experimentalLongPollingOptions: {
+            timeoutSeconds: 25,
+          },
+        }
+      : {}),
   };
 
   if (canUsePersistentCache) {
@@ -77,7 +87,7 @@ export const db = (() => {
           localCache: persistentLocalCache({
             tabManager: persistentMultipleTabManager(),
           }),
-        } as unknown as Parameters<typeof initializeFirestore>[1],
+        },
         TARGET_DATABASE_ID
       );
     } catch {
@@ -91,7 +101,7 @@ export const db = (() => {
       {
         ...baseSettings,
         localCache: memoryLocalCache(),
-      } as unknown as Parameters<typeof initializeFirestore>[1],
+      },
       TARGET_DATABASE_ID
     );
   } catch (err) {

@@ -1,0 +1,1365 @@
+/**
+ * Boardly Build-Time Prerender & Clean Sitemap Generator
+ *
+ * Runs right after `vite build`:
+ * 1. Emits `dist/_spa.html` (no homepage canonical) and `dist/404.html` (noindex, follow).
+ * 2. Prerenders full, authentic initial HTML (header, real page body, footer with trust links
+ *    and support@boardly.cfd), unique <title>, <meta name="description">, single canonical URL,
+ *    and proper robots meta for all public routes.
+ * 3. Generates clean, validated XML sitemaps (`sitemap.xml`, `sitemap-index.xml`,
+ *    `sitemap-static.xml`, `sitemap-posts.xml`) into both `dist/` and `public/`, listing ONLY
+ *    indexable, 200-status, canonical URLs with <lastmod>.
+ *
+ * Strictly READ-ONLY on all data files. Never mutates user, post, or MCQ data.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+const DIST_DIR = path.join(ROOT, 'dist');
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const DATA_POSTS_PATH = path.join(ROOT, 'data', 'cloudflare_d1_posts.json');
+const SYLLABUS_TS_PATH = path.join(ROOT, 'src', 'constants', 'syllabusMap.ts');
+
+const SITE_ORIGIN = 'https://boardly.cfd';
+const MIN_INDEXABLE_POST_WORDS = 150;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function slugify(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function buildEntitySlug(id, title) {
+  const cleanId = String(id || '').trim();
+  if (!title) return cleanId;
+  const cleanTitle = String(title).trim();
+  if (cleanTitle.toLowerCase().startsWith(`${cleanId.toLowerCase()}-`)) {
+    return cleanTitle;
+  }
+  const s = slugify(cleanTitle).slice(0, 60);
+  return s ? `${cleanId}-${s}` : cleanId;
+}
+
+function stripMarkdown(text) {
+  return String(text || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[#*_~>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function countWords(text) {
+  const cleaned = stripMarkdown(text);
+  if (!cleaned) return 0;
+  return cleaned.split(' ').filter((w) => w.length > 0).length;
+}
+
+function normalizeCanonicalUrl(routePath) {
+  let clean = String(routePath || '/').trim().split(/[?#]/)[0] || '/';
+  if (!clean.startsWith('/')) clean = `/${clean}`;
+  if (clean.length > 1) clean = clean.replace(/\/+$/, '');
+  return `${SITE_ORIGIN}${clean}`;
+}
+
+function parseSyllabusChapters() {
+  const fallback = {
+    mathematics: { name: 'Mathematics', class11: [], class12: [] },
+    physics: { name: 'Physics', class11: [], class12: [] },
+    chemistry: { name: 'Chemistry', class11: [], class12: [] },
+    biology: { name: 'Biology', class11: [], class12: [] },
+    'computer-science': { name: 'Computer Science', class11: [], class12: [] },
+    english: { name: 'English', class11: [], class12: [] },
+  };
+  try {
+    const src = fs.readFileSync(SYLLABUS_TS_PATH, 'utf8');
+    const subjectKeys = [
+      ['mathematics', 'Mathematics'],
+      ['physics', 'Physics'],
+      ['chemistry', 'Chemistry'],
+      ['biology', 'Biology'],
+      ['computer-science', 'Computer Science'],
+      ['english', 'English'],
+    ];
+    for (let i = 0; i < subjectKeys.length; i++) {
+      const [key, name] = subjectKeys[i];
+      const nextKey = subjectKeys[i + 1]?.[0];
+      const startRegex = new RegExp(`(?:'${key}'|\\b${key}):\\s*\\{`);
+      const startMatch = src.match(startRegex);
+      if (!startMatch || startMatch.index === undefined) continue;
+      let block = src.slice(startMatch.index);
+      if (nextKey) {
+        const nextMatch = block.match(new RegExp(`(?:'${nextKey}'|\\b${nextKey}):\\s*\\{`));
+        if (nextMatch && nextMatch.index !== undefined) {
+          block = block.slice(0, nextMatch.index);
+        }
+      }
+      const c11Match = block.match(/chaptersClass11:\s*\[([\s\S]*?)\]/);
+      const c12Match = block.match(/chaptersClass12:\s*\[([\s\S]*?)\]/);
+      const extractNames = (arrText) => {
+        if (!arrText) return [];
+        const names = [];
+        const re = /name:\s*'([^']+)'/g;
+        let m;
+        while ((m = re.exec(arrText)) !== null) {
+          names.push(m[1]);
+        }
+        return names;
+      };
+      fallback[key] = {
+        name,
+        class11: extractNames(c11Match?.[1]),
+        class12: extractNames(c12Match?.[1]),
+      };
+    }
+  } catch (err) {
+    console.warn('[prerender] Could not parse syllabusMap.ts:', err?.message);
+  }
+  return fallback;
+}
+
+function loadPublicPosts() {
+  if (!fs.existsSync(DATA_POSTS_PATH)) return { posts: [], comments: [] };
+  try {
+    const raw = JSON.parse(fs.readFileSync(DATA_POSTS_PATH, 'utf8'));
+    const allPosts = Array.isArray(raw?.posts) ? raw.posts : [];
+    const allComments = Array.isArray(raw?.comments) ? raw.comments : [];
+    const publicPosts = allPosts.filter((p) => {
+      if (!p || !p.id || !p.title) return false;
+      if (p.is_hidden || p.deleted || p.is_deleted) return false;
+      if (['removed', 'deleted', 'private', 'members_only', 'anonymous_restricted'].includes(p.status)) {
+        return false;
+      }
+      if (p.visibility && p.visibility !== 'public') return false;
+      return true;
+    });
+    return { posts: publicPosts, comments: allComments };
+  } catch (err) {
+    console.warn('[prerender] Could not read cloudflare_d1_posts.json:', err?.message);
+    return { posts: [], comments: [] };
+  }
+}
+
+function normalizeSubjectSlug(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s.includes('phys')) return 'physics';
+  if (s.includes('chem')) return 'chemistry';
+  if (s.includes('bio')) return 'biology';
+  if (s.includes('math')) return 'mathematics';
+  if (s.includes('comp') || s === 'cs' || s === 'ics') return 'computer-science';
+  if (s.includes('eng')) return 'english';
+  if (s.includes('urdu')) return 'urdu';
+  if (s.includes('islam')) return 'islamiat';
+  if (s.includes('pak')) return 'pakistan-studies';
+  return 'general';
+}
+
+function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
+  const crumbHtml = breadcrumbs.length
+    ? `<nav aria-label="Breadcrumb" style="font-size:13px;margin-bottom:16px;opacity:0.85;">${breadcrumbs
+        .map((c, i) =>
+          c.href && i < breadcrumbs.length - 1
+            ? `<a href="${escapeHtml(c.href)}" style="color:inherit;text-decoration:underline;">${escapeHtml(c.label)}</a>`
+            : `<span>${escapeHtml(c.label)}</span>`
+        )
+        .join(' / ')}</nav>`
+    : '';
+
+  return `<div class="boardly-prerender-shell" style="max-width:960px;margin:0 auto;padding:24px 16px 48px;line-height:1.65;">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:16px;margin-bottom:24px;border-bottom:1px solid rgba(128,128,128,0.2);">
+    <a href="/" style="font-weight:800;font-size:20px;color:inherit;text-decoration:none;">Boardly</a>
+    <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:14px;font-size:14px;">
+      <a href="/mcqs" style="color:inherit;">Subject MCQs</a>
+      <a href="/material" style="color:inherit;">Study Material</a>
+      <a href="/commons" style="color:inherit;">Commons</a>
+      <a href="/formulas" style="color:inherit;">Formula Vault</a>
+      <a href="/grand-line" style="color:inherit;">Grand Line</a>
+      <a href="/features" style="color:inherit;">Features</a>
+      <a href="/pricing" style="color:inherit;">Pricing</a>
+    </nav>
+  </header>
+  <main>
+    ${crumbHtml}
+    ${heading ? `<h1 style="font-size:32px;line-height:1.2;margin:0 0 16px;">${escapeHtml(heading)}</h1>` : ''}
+    ${bodyHtml}
+  </main>
+  <footer style="margin-top:48px;padding-top:24px;border-top:1px solid rgba(128,128,128,0.25);font-size:13px;">
+    <nav aria-label="Footer navigation" style="display:flex;flex-wrap:wrap;gap:16px;margin-bottom:14px;">
+      <a href="/mcqs" style="color:inherit;">Subject MCQs</a>
+      <a href="/material" style="color:inherit;">Study Material Library</a>
+      <a href="/commons" style="color:inherit;">Boardly Commons</a>
+      <a href="/about" style="color:inherit;">About Boardly</a>
+      <a href="/contact" style="color:inherit;">Contact Support</a>
+      <a href="/faq" style="color:inherit;">FAQ</a>
+      <a href="/guidelines" style="color:inherit;">Community Guidelines</a>
+      <a href="/privacy" style="color:inherit;">Privacy Policy</a>
+      <a href="/terms" style="color:inherit;">Terms of Service</a>
+    </nav>
+    <p style="margin:0 0 6px;">Boardly Technologies &amp; SHS Virtual Academy — Built for Pakistani HSSC, MDCAT, NUST NET, UET ECAT, FAST-NUCES &amp; GIKI students. Not affiliated with any official university testing body or BISE board.</p>
+    <p style="margin:0;">Student Helpdesk: <a href="mailto:support@boardly.cfd" style="color:inherit;">support@boardly.cfd</a> &middot; WhatsApp: 0305 8969050 &middot; Asia/Karachi (PKT)</p>
+  </footer>
+</div>`;
+}
+
+function buildPageHtml(templateHtml, { title, description, canonicalPath, noindex = false, ogType = 'website', bodyHtml }) {
+  const fullTitle = title.includes('Boardly') ? title : `${title} | Boardly`;
+  const canonicalUrl = canonicalPath ? normalizeCanonicalUrl(canonicalPath) : '';
+  const robotsContent = noindex ? 'noindex, follow' : 'index, follow';
+
+  let html = templateHtml;
+
+  // Replace <title>
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(fullTitle)}</title>`);
+
+  // Replace meta description
+  html = html.replace(
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="description" content="${escapeHtml(description)}" />`
+  );
+
+  // Replace meta robots
+  html = html.replace(
+    /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="robots" content="${robotsContent}" />`
+  );
+
+  // Replace or remove canonical link
+  if (canonicalUrl) {
+    html = html.replace(
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`
+    );
+  } else {
+    html = html.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>\s*/i, '');
+  }
+
+  // Update OG & Twitter tags
+  html = html.replace(
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:title" content="${escapeHtml(fullTitle)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:description" content="${escapeHtml(description)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:type" content="${escapeHtml(ogType)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:url" content="${escapeHtml(canonicalUrl || SITE_ORIGIN)}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:title" content="${escapeHtml(fullTitle)}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:description" content="${escapeHtml(description)}" />`
+  );
+
+  // Replace inner HTML of <div id="root">...</div> before </body> (Vite hoists module scripts into <head>)
+  const rootStartIdx = html.indexOf('<div id="root">');
+  const bodyCloseIdx = html.lastIndexOf('</body>');
+  if (rootStartIdx === -1 || bodyCloseIdx === -1 || bodyCloseIdx <= rootStartIdx) {
+    throw new Error('[prerender] Could not locate <div id="root">...</body> in built dist/index.html');
+  }
+  const beforeRoot = html.slice(0, rootStartIdx);
+  const afterBodyClose = html.slice(bodyCloseIdx);
+  html = `${beforeRoot}<div id="root">\n${bodyHtml}\n    </div>\n  ${afterBodyClose}`;
+
+  return html;
+}
+
+function writeHtmlForRoute(routePath, html) {
+  const clean = String(routePath || '/').trim().replace(/\/+$/, '') || '/';
+  let outFile;
+  if (clean === '/') {
+    outFile = path.join(DIST_DIR, 'index.html');
+  } else {
+    const rel = clean.replace(/^\/+/, '');
+    outFile = path.join(DIST_DIR, `${rel}.html`);
+  }
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  fs.writeFileSync(outFile, html, 'utf8');
+  return outFile;
+}
+
+const SUBJECT_OVERVIEWS = {
+  physics:
+    'Physics across Class 11 (HSSC-I) and Class 12 (HSSC-II) forms a decisive portion of FBISE, Punjab, Sindh, and KPK board exams as well as PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI admission tests. Strong performance depends on mastering unit conversions, vector resolution, kinematics graphs, energy conservation, simple harmonic motion, thermodynamics, electrostatics, DC and AC circuits, electromagnetic induction, and modern nuclear physics. Use the chapter index below to focus your preparation on one syllabus unit at a time, review key formulas, and build speed under realistic exam timing.',
+  chemistry:
+    'Chemistry in FSc Pre-Medical and Pre-Engineering bridges quantitative physical principles, periodic trends in inorganic elements, and reaction mechanisms across organic families. Students preparing for FBISE, provincial BISE boards, PMDC MDCAT, NUMS, UET ECAT, and NUST NET are regularly tested on stoichiometry, atomic orbitals, chemical bonding, equilibrium constants, electrochemistry, s/p/d-block properties, hydrocarbons, carbonyl compounds, and macromolecules. Navigating chapter by chapter helps you connect textbook definitions directly to numerical calculations and multi-step synthesis problems.',
+  biology:
+    'Biology carries the highest single-subject weightage in PMDC MDCAT, NUMS, and Aga Khan University (AKU) medical entrance exams, alongside Class 11 and Class 12 Pre-Medical board examinations across Pakistan. High-scoring preparation requires precise recall of cell organelles, enzyme kinetics, bioenergetics, kingdom diversity, human organ systems, homeostasis, neural and hormonal coordination, Mendelian and molecular genetics, evolution, and biotechnology. Use the structured HSSC-I and HSSC-II chapter roadmap below to target high-yield textbook lines and diagram-based concepts systematically.',
+  mathematics:
+    'Mathematics is the core pillar of FSc Pre-Engineering, ICS, and Pakistan’s top engineering and computing admission tests including NUST NET, UET ECAT, FAST-NUCES, GIKI, and PIEAS. Exam papers emphasize rapid algebraic manipulation, trigonometric identities, matrices and determinants, sequences and series, analytical geometry, conic sections, limits, differentiation, integration, and vector calculus. Practicing by chapter allows you to isolate weak theorem areas, rehearse algebraic shortcuts, and gain confidence solving time-pressured multiple-choice derivations.',
+  'computer-science':
+    'Computer Science for ICS Part I and Part II prepares students for board examinations as well as computing admission tracks at NUST NET (CS), FAST-NUCES, COMSATS, and ITU. Key syllabus domains cover number systems, Boolean algebra, digital logic gates, computer architecture, operating systems, computer networks and OSI layers, relational database design and SQL normalization, structured C and C++ programming, arrays, pointers, functions, and file handling. Work through each chapter module below to reinforce both conceptual theory and code-tracing accuracy.',
+  english:
+    'English proficiency is tested across almost every Pakistani board exam and university admission test, including PMDC MDCAT, NUST NET, FAST-NUCES, GIKI, UET ECAT, and NTS NAT. High-yield questions focus on contextual vocabulary, synonyms and antonyms, subject-verb agreement, tense consistency, prepositions, sentence correction, active and passive voice, direct and indirect narration, and reading comprehension. Systematic topic-wise drills help eliminate common grammar traps and raise overall aggregate scores quickly.',
+};
+
+const UNIVERSITY_TRACKS = [
+  {
+    slug: 'mdcat',
+    name: 'PMDC MDCAT',
+    fullName: 'National Medical & Dental College Admission Test',
+    subjects: ['biology', 'chemistry', 'physics', 'english'],
+    overview:
+      'The PMDC MDCAT (Medical & Dental College Admission Test) evaluates Pakistani Pre-Medical candidates across Biology, Chemistry, Physics, English, and Logical Reasoning based on the national HSSC curriculum. Because merit cutoffs for public and private MBBS and BDS seats are separated by fractions of a percent, consistent chapter-by-chapter revision across all four science and verbal domains is essential. Use the subject directories below to organize your MDCAT revision schedule and combine timed drills with verified notes and solved past papers.',
+  },
+  {
+    slug: 'nust',
+    name: 'NUST NET',
+    fullName: 'NUST Entrance Test (Engineering & Computing)',
+    subjects: ['mathematics', 'physics', 'chemistry', 'computer-science', 'english'],
+    overview:
+      'The NUST Entrance Test (NET) is a 200-MCQ computer-based admission exam for Engineering, Computer Science, Software Engineering, and Applied Sciences programs at NUST Islamabad and partner campuses. Speed and syllabus breadth across FSc Mathematics, Physics, Chemistry or Computer Science, and English determine merit positions across NET Series 1 through 4. Select any subject below to review Class 11 and Class 12 chapters aligned with NET question distribution.',
+  },
+  {
+    slug: 'ecat',
+    name: 'UET ECAT',
+    fullName: 'Combined Engineering Entrance Test',
+    subjects: ['mathematics', 'physics', 'chemistry', 'computer-science', 'english'],
+    overview:
+      'The UET ECAT (Combined Engineering Entrance Test) is the gateway exam for public engineering universities across Punjab, featuring negative marking that rewards precision over guesswork. Candidates are assessed on FSc Mathematics, Physics, English, and either Chemistry or Computer Science depending on their HSSC stream. Explore the chapter breakdown below to focus on calculation-heavy topics and build accuracy before sitting full-length timed practice sessions.',
+  },
+  {
+    slug: 'fast',
+    name: 'FAST-NUCES',
+    fullName: 'FAST National University CS & Engineering Test',
+    subjects: ['mathematics', 'physics', 'computer-science', 'english'],
+    overview:
+      'The FAST-NUCES Undergraduate Admission Test emphasizes Advanced Mathematics, Basic Quantitative Reasoning, Physics or Computer Science, and English for BS Computer Science, AI, Cyber Security, Data Science, and Engineering degrees across Islamabad, Lahore, Karachi, Peshawar, and Chiniot-Faisalabad campuses. Negative marking makes conceptual mastery in calculus, algebra, and logical problem-solving critical. Browse the subject tracks below to plan structured chapter revision.',
+  },
+  {
+    slug: 'giki',
+    name: 'GIKI',
+    fullName: 'GIKI Undergraduate Admission Test',
+    subjects: ['mathematics', 'physics', 'english'],
+    overview:
+      'The GIKI Undergraduate Admission Test selects applicants for Engineering and Computing degrees at Ghulam Ishaq Khan Institute with a concentrated 80-MCQ paper focused heavily on Mathematics, Physics, and English. Questions frequently blend multiple HSSC concepts into analytical problems that test deep understanding rather than rote memorization. Use the subject directories below to target high-weightage mechanics, electromagnetism, calculus, and analytical geometry chapters.',
+  },
+  {
+    slug: 'nums',
+    name: 'NUMS MDCAT',
+    fullName: 'National University of Medical Sciences Test',
+    subjects: ['biology', 'chemistry', 'physics', 'english'],
+    overview:
+      'The NUMS Entry Test is required for admission to Army Medical College (AMC) and NUMS-affiliated medical and dental colleges across Pakistan. Covering Biology, Chemistry, Physics, and English alongside psychological assessment, NUMS closely follows Federal and provincial HSSC textbooks with particular focus on conceptual clarity and textbook accuracy. Select any subject card below to jump directly into chapter-wise syllabus review.',
+  },
+];
+
+function buildStaticPages(syllabus, posts) {
+  const subjectList = Object.entries(syllabus);
+
+  const pages = [
+    {
+      path: '/',
+      title: "Boardly — Pakistan's Smart Exam Prep & Student Community",
+      description:
+        'Practice Class 11, Class 12, MDCAT, NUST NET, UET ECAT, FAST & GIKI MCQs, browse free study notes and past papers, and learn with students across Pakistan.',
+      priority: '1.0',
+      changefreq: 'daily',
+      bodyHtml: renderSharedShell({
+        heading: 'Education For Everyone. Practice MCQs. Learn Together.',
+        bodyHtml: `
+          <p>Boardly is Pakistan's accessible MCQ practice and collaborative learning platform built and run by <a href="https://shsvirtualacademy.pro" rel="noopener noreferrer">SHS Virtual Academy</a>. Master Class 11 (HSSC-I) and Class 12 (HSSC-II) board exams across FBISE, Punjab, Sindh, KPK, and Balochistan alongside university entrance tests including PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI.</p>
+          <p><a href="/mcqs"><strong>Browse Subject MCQs</strong></a> &middot; <a href="/material"><strong>Study Material Library</strong></a> &middot; <a href="/commons"><strong>Boardly Commons</strong></a> &middot; <a href="/formulas"><strong>Formula Vault</strong></a></p>
+          <h2>Explore Subject MCQ Banks</h2>
+          <ul>
+            ${subjectList
+              .map(
+                ([slug, info]) =>
+                  `<li><a href="/mcqs/${slug}">${escapeHtml(info.name)} MCQs</a> (${info.class11.length + info.class12.length} Class 11 &amp; 12 chapters) — <a href="/material/subject/${slug}">${escapeHtml(info.name)} Study Notes &amp; PDFs</a></li>`
+              )
+              .join('')}
+          </ul>
+          <h2>University Entrance Test Tracks</h2>
+          <ul>
+            ${UNIVERSITY_TRACKS.map(
+              (u) => `<li><a href="/mcqs/${u.slug}">${escapeHtml(u.name)} — ${escapeHtml(u.fullName)}</a></li>`
+            ).join('')}
+          </ul>
+          <h2>Built Around Pakistani Student Schedules</h2>
+          <p>Daily practice targets and study streaks refresh automatically at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi). Students can browse syllabus chapters, formula sheets, and Boardly Commons study notes openly without a login wall, or sign in for free to save progress, run timed mock tests with authentic negative marking, and download full PDF resources.</p>
+        `,
+      }),
+    },
+    {
+      path: '/about',
+      title: 'About Boardly — Mission, Muhammad Hashir & SHS Virtual Academy',
+      description:
+        'Learn why Boardly was built by Founder Muhammad Hashir and SHS Virtual Academy to make high-rigor board and university entrance exam preparation accessible to every student in Pakistan.',
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Built for Student Excellence Across Pakistan.',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'About Boardly' }],
+        bodyHtml: `
+          <p>Boardly was founded with a single conviction: high-rigor preparation for Class 11 and Class 12 board exams (FBISE, Punjab, Sindh, KPK, Balochistan) and competitive university entrance tests (PMDC MDCAT, NUMS, UET ECAT, NUST NET, FAST-NUCES, and GIKI) should never depend on expensive coaching academies.</p>
+          <h2>Founder — Muhammad Hashir</h2>
+          <p>Muhammad Hashir, Founder and Lead Architect of Boardly, designed the platform to replace scattered WhatsApp PDFs and outdated keybooks with a precision study cockpit featuring step-by-step KaTeX derivations, authentic negative-marking test simulations, and peer-driven learning in Boardly Commons.</p>
+          <h2>Academic Institution — SHS Virtual Academy</h2>
+          <p>Backed by SHS Virtual Academy, Boardly’s syllabus taxonomy, chapter weightages, and community moderation standards ensure every question, formula sheet, and public Grand Line test aligns with official Pakistani board and university standards.</p>
+          <h2>Core Pillars of Boardly</h2>
+          <ul>
+            <li><strong>Authentic Exam Patterns:</strong> Timed practice sessions with university-accurate marking schemes, chapter-by-chapter syllabus tracking, and clear mathematical derivations rendered cleanly across mobile and desktop screens.</li>
+            <li><strong>Open Student Commons:</strong> Open peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—freely readable by every student without paywalls or login walls for browsing.</li>
+            <li><strong>Boardly Examiners &amp; Grand Line:</strong> Verified student educators and subject specialists publish public mock exams on Grand Line with live standings to keep peers sharp, disciplined, and accountable before test day.</li>
+          </ul>
+          <h2>How Boardly Supports Pakistani Exam Candidates</h2>
+          <p>Preparing for HSSC Part I and Part II board examinations across FBISE, Punjab (BISE Lahore, Rawalpindi, Multan, Faisalabad, Gujranwala), Sindh, KPK, and Balochistan boards—while simultaneously targeting PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI—often forces students to juggle fragmented PDFs, unverified answer keys, and rigid coaching schedules. Boardly brings syllabus-aligned chapter banks, formula vaults, study notes, and peer Q&amp;A into one distraction-free study workspace built specifically for Pakistan’s academic calendar and PKT (Asia/Karachi) midnight study resets.</p>
+          <p>Every public subject directory and chapter index is organized directly around official Class 11 and Class 12 curricula in Physics, Chemistry, Biology, Mathematics, Computer Science, and English. Community contributions in Boardly Commons and the Study Material Library are moderated against our Community Guidelines so students can verify definitions, download concise revision sheets, and report errors directly to our review desk.</p>
+          <h2>Editorial Independence &amp; Transparency</h2>
+          <p>Boardly Technologies operates as an independent educational technology platform under SHS Virtual Academy. We are not officially affiliated with, endorsed by, or operated by PMDC, NUMS, NUST, UET, FAST-NUCES, GIKI, FBISE, or any provincial Board of Intermediate and Secondary Education. All exam names and syllabus references are used strictly to help students identify relevant study topics. For academic corrections, copyright notices, or institutional inquiries, contact our team at <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>.</p>
+        `,
+      }),
+    },
+    {
+      path: '/contact',
+      title: 'Contact Student Support — Boardly',
+      description:
+        'Get in touch with Boardly Technologies support team in Pakistan. Reach us via WhatsApp at 0305 8969050 or email at support@boardly.cfd.',
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Contact Boardly Support',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Contact Support' }],
+        bodyHtml: `
+          <p>Need assistance with your account, plan activation, syllabus question, or reporting a formula error? Every message submitted through our contact form or sent directly to <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> is reviewed directly by the Boardly Technologies and SHS Virtual Academy support desk in Pakistan.</p>
+          <h2>Direct Contact Channels</h2>
+          <ul>
+            <li><strong>Official Support Email:</strong> <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> — for account support, academic corrections, Boardly Examiner applications, institutional partnerships, privacy requests, and copyright notices.</li>
+            <li><strong>Phone &amp; WhatsApp Helpdesk:</strong> <a href="tel:+923058969050">0305 8969050</a> (<a href="https://wa.me/923058969050" rel="noopener noreferrer">Open WhatsApp</a>) — fastest channel for urgent test session questions and local payment receipt confirmations.</li>
+            <li><strong>Desk Operating Hours:</strong> Monday to Saturday, 10:00 AM – 10:00 PM PKT (Asia/Karachi). Inquiries sent overnight are answered the following morning within 24 hours.</li>
+          </ul>
+          <h2>How Our Student Helpdesk Can Assist You</h2>
+          <h3>Account Access &amp; Local Plan Activation</h3>
+          <p>Need help signing in, switching your exam track, or verifying a JazzCash, Opay, SadaPay, NayaPay, or bank transfer receipt? Include your registered account email address and payment slip reference so our billing desk can verify and activate your plan promptly.</p>
+          <h3>MCQ, Answer Key &amp; Formula Corrections</h3>
+          <p>Accuracy matters for high-stakes exams like PMDC MDCAT, NUST NET, UET ECAT, FAST, and HSSC board papers. If you spot a typo, KaTeX formatting issue, or textbook discrepancy in any question or formula sheet, send us the chapter URL and details for academic review.</p>
+          <h3>Boardly Examiners &amp; Institutional Partnerships</h3>
+          <p>Educators, academies, and verified top-performing students interested in authoring Grand Line mock exams or collaborating with SHS Virtual Academy can email <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> with their subject specialization and background.</p>
+          <h3>Content Removal, Copyright &amp; Privacy Requests</h3>
+          <p>To report inappropriate posts in Boardly Commons, submit a copyright/DMCA takedown notice, or request account deletion under our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>, write to <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> with the exact page link. You can also review quick answers on our <a href="/faq">FAQ</a> page.</p>
+        `,
+      }),
+    },
+    {
+      path: '/faq',
+      title: 'Frequently Asked Questions (FAQ) — Boardly',
+      description:
+        "Answers to common questions about Boardly's Class 11 & 12 MCQ bank, timed entrance exam mocks, Boardly Commons, Boardly Examiners, PKT midnight resets, and local Pakistani payments.",
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Frequently Asked Questions',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'FAQ' }],
+        bodyHtml: `
+          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, and upgrading with local Pakistani payment methods.</p>
+          <h2>Can I practice with timed conditions and negative marking?</h2>
+          <p>Yes. Boardly supports both untimed chapter-by-chapter learning and full timed mock tests with configurable negative marking matching PMDC MDCAT, UET ECAT, NUST NET, FAST-NUCES, and GIKI exam rules. You can practice by specific subject, textbook chapter, or university track and review your accuracy breakdown immediately after each attempt.</p>
+          <h2>When do daily practice limits and study streaks refresh?</h2>
+          <p>Daily practice counters, free attempt quotas, and daily study streaks reset automatically every night at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi, UTC+5). This ensures your daily targets always align with Pakistan’s study schedule rather than foreign server timezones.</p>
+          <h2>Which Pakistani boards, subjects, and university entry tests are covered?</h2>
+          <p>Boardly covers Class 11 (HSSC-I) and Class 12 (HSSC-II) Physics, Chemistry, Biology, Mathematics, Computer Science, and English across FBISE, Punjab (BISE Lahore, Rawalpindi, Multan, Faisalabad, Gujranwala), Sindh, KPK, and Balochistan curricula, alongside dedicated tracks for PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI.</p>
+          <h2>Do I need an account to browse study material and syllabus chapters?</h2>
+          <p>No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, PDF downloads, posting in Commons, and full timed mock sessions.</p>
+          <h2>What is Boardly Commons and how does peer note sharing work?</h2>
+          <p>Boardly Commons is our open student academic community where students and educators share handwritten notes, solved past papers, concise formula sheets, and conceptual doubts. Every public post can be read by visitors, while signed-in students can upload study resources, upvote helpful guides, comment with step-by-step solutions, and report inaccurate material for moderator review.</p>
+          <h2>What are Grand Line public mocks and who are Boardly Examiners?</h2>
+          <p>Boardly Examiners are verified student mentors, subject specialists, and educators approved by our academic team to author and publish structured mock exams on the Grand Line arena. Students can inspect test syllabi and live standings publicly, and sign in to take full timed exams and compare their performance nationwide.</p>
+          <h2>How do I pay for a paid plan if I do not have an international credit card?</h2>
+          <p>Boardly is built for Pakistani students and supports 100% local payment methods including JazzCash, Opay, SadaPay, NayaPay, and direct local bank transfer. After submitting your payment slip reference, our support team verifies the transaction quickly so you can continue preparing without needing a Visa or Mastercard.</p>
+          <h2>Can I study effectively on a smartphone or low-bandwidth connection?</h2>
+          <p>Yes. Every test runner, mathematical equation rendered with KaTeX, Commons post, and Study Material page is designed to load quickly and stay legible on standard Android phones, iPhones, tablets, and desktop laptops without heavy downloads.</p>
+          <h2>How do I report a wrong MCQ answer key or broken study material link?</h2>
+          <p>If you notice a typographical error, textbook mismatch, or broken PDF attachment anywhere on Boardly, you can use the in-page Report button or email the page URL and correction details directly to <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>. Our academic quality team reviews every report against standard HSSC textbooks.</p>
+          <h2>Is Boardly affiliated with PMDC, NUST, UET, FAST, or any official board?</h2>
+          <p>No. Boardly is an independent educational preparation platform built and operated by SHS Virtual Academy and Boardly Technologies. Official registration dates, roll number slips, and merit lists are published solely by the respective universities and Boards of Intermediate and Secondary Education.</p>
+        `,
+      }),
+    },
+    {
+      path: '/privacy',
+      title: 'Privacy Policy — Boardly',
+      description:
+        'Read Boardly Technologies Privacy Policy covering student account information, study analytics, Google AdSense cookies, Firebase storage, and your data rights.',
+      priority: '0.7',
+      changefreq: 'monthly',
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Privacy Policy',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Privacy Policy' }],
+        bodyHtml: `
+          <p>Boardly Technologies and SHS Virtual Academy (“Boardly”, “we”, “our”) are committed to safeguarding the personal privacy of students, educators, and visitors using <strong>https://boardly.cfd</strong>. This Privacy Policy explains what information we collect, how it is used to deliver exam preparation services, how advertising and analytics cookies work, and how you can exercise your data rights.</p>
+          <h2>1. Information We Collect</h2>
+          <p>You may browse public Boardly pages—including our Subject MCQs hub, Study Material Library, Formula Vault, and Boardly Commons posts—without creating an account. When you register for an account, we collect your name, email address, chosen exam track, and optional profile preferences via Firebase Authentication. As you practice MCQs, complete timed mocks, or participate in Boardly Commons, we store your test attempts, subject accuracy summaries, bookmarked resources, and community posts so your study progress stays synchronized across devices.</p>
+          <h2>2. Local Payments &amp; Billing Records</h2>
+          <p>When students upgrade a plan using JazzCash, Opay, SadaPay, NayaPay, or local bank transfer, we retain only the payment slip reference, verification status, and subscription period necessary to activate and support your plan. Boardly never stores raw credit card numbers or banking PINs.</p>
+          <h2>3. How We Use Information</h2>
+          <p>We use collected information strictly to authenticate your account, calculate chapter mastery analytics, reset daily study streaks at midnight Pakistan Standard Time (PKT), deliver community notifications, prevent abuse or spam in Boardly Commons, respond to support tickets, and maintain platform reliability. We never sell student personal information to third-party data brokers.</p>
+          <h2>4. Cookies, Analytics &amp; Advertising (Google AdSense)</h2>
+          <p>Boardly uses essential browser storage to remember your theme preference (light/dark mode), language selection, and signed-in session state. On eligible free-tier public pages, third-party advertising partners such as Google AdSense may use cookies or similar technologies to display relevant advertisements and measure ad performance. Visitors may manage or opt out of personalized advertising through Google Ads Settings or browser cookie controls. Eligible paid-plan subscribers with ad-free preferences enabled do not load advertising scripts.</p>
+          <h2>5. Public Community Content &amp; Student Safety</h2>
+          <p>Study notes, doubts, comments, and files you choose to publish in Boardly Commons are publicly viewable to assist fellow students. Please avoid sharing private phone numbers, home addresses, CNIC details, or roll number slips in public posts or uploaded attachments. You may edit or delete your own posts or contact our moderation desk for prompt removal.</p>
+          <h2>6. Data Retention, Security &amp; Your Rights</h2>
+          <p>All account authentication and database communication is encrypted in transit over HTTPS/TLS. You have the right to request access to your account data, correct inaccurate profile details, or permanently delete your account and associated personal records. To submit any privacy inquiry or deletion request, email <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> from your registered email address.</p>
+        `,
+      }),
+    },
+    {
+      path: '/terms',
+      title: 'Terms of Service — Boardly',
+      description:
+        'Boardly Technologies Terms of Service governing student accounts, Boardly Commons uploads, local subscriptions, intellectual property, and acceptable use.',
+      priority: '0.7',
+      changefreq: 'monthly',
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Terms of Service',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Terms of Service' }],
+        bodyHtml: `
+          <p>Welcome to Boardly (<strong>https://boardly.cfd</strong>), operated by Boardly Technologies and SHS Virtual Academy. By accessing our public study resources or creating a student account, you agree to these Terms of Service and our <a href="/privacy">Privacy Policy</a> and <a href="/guidelines">Community Guidelines</a>.</p>
+          <h2>1. Educational Purpose &amp; Non-Affiliation</h2>
+          <p>Boardly provides independent MCQ practice tools, syllabus directories, formula sheets, peer study material sharing, and timed mock exams designed for Pakistani HSSC (Class 11 and Class 12) and university entrance test candidates (PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI). Boardly is not officially affiliated with, endorsed by, or operated by any university, PMDC, NUMS, FBISE, or provincial Board of Intermediate and Secondary Education. Always verify official admission deadlines, syllabus updates, and merit criteria directly with the relevant testing authority.</p>
+          <h2>2. Accounts &amp; Acceptable Use</h2>
+          <p>You are responsible for maintaining the confidentiality of your account credentials and for all activity conducted under your account. Automated scraping, brute-force attacks, bypassing access quotas, impersonating Boardly Examiners or staff, or distributing malware are strictly prohibited and may result in immediate account suspension.</p>
+          <h2>3. Boardly Commons &amp; User-Contributed Material</h2>
+          <p>Students and educators retain ownership of original notes and explanations they upload to Boardly Commons, while granting Boardly a non-exclusive license to host, display, and format that educational material for community learning. You represent that any PDF, image, or text you upload does not infringe third-party copyrights, leak confidential live exam papers, or violate our Community Guidelines. Boardly reserves the right to remove reported or infringing content promptly upon notice to <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>.</p>
+          <h2>4. Paid Plans, Local Payments &amp; Virtual Rewards</h2>
+          <p>Paid study plans purchased via JazzCash, Opay, SadaPay, NayaPay, or bank transfer grant access to additional study features for the duration specified on our <a href="/pricing">Pricing</a> page. Virtual community credits such as Kobans have no cash value, cannot be exchanged for real currency, and are governed by fair-use anti-abuse rules. For billing questions or disputed payments, contact <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> or WhatsApp 0305 8969050.</p>
+          <h2>5. Disclaimers &amp; Limitation of Liability</h2>
+          <p>While our academic team and Boardly Examiners strive to maintain high textbook accuracy across all study material and mock exams, Boardly is provided on an “as-is” and “as-available” basis without guarantees of specific admission outcomes or exam scores. To the fullest extent permitted by applicable law, Boardly Technologies and SHS Virtual Academy shall not be liable for indirect or consequential damages arising from service interruptions or study decisions.</p>
+          <h2>6. Contact &amp; Updates</h2>
+          <p>We may update these Terms periodically as Boardly evolves; continued use of the platform following updates indicates acceptance of the revised Terms. Questions regarding these Terms may be directed to <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>.</p>
+        `,
+      }),
+    },
+    {
+      path: '/features',
+      title: 'Platform Features — Timed Mocks, Formula Vault & Boardly Commons',
+      description:
+        'Explore Boardly features for Pakistani exam prep: syllabus-aligned MCQs, negative-marking mock simulations, KaTeX derivations, Formula Vault, and Boardly Commons.',
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Everything Built for Serious Pakistani Exam Prep',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Platform Features' }],
+        bodyHtml: `
+          <p>Boardly combines structured syllabus MCQ banks, realistic timed testing, peer-shared study material, and chapter-level analytics into one focused web application engineered for Class 11, Class 12, MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI candidates.</p>
+          <ul>
+            <li><strong>Chapter-Wise Subject MCQs:</strong> Practice Physics, Chemistry, Biology, Mathematics, Computer Science, and English aligned directly with FBISE and provincial HSSC textbooks.</li>
+            <li><strong>Timed Exam Simulations &amp; Negative Marking:</strong> Train under real countdown clocks and penalty-marking rules used by UET ECAT, FAST, GIKI, and NUST NET.</li>
+            <li><strong>Formula Vault:</strong> Quick-reference mathematical, physical, and chemical equations cleanly formatted with KaTeX for rapid pre-exam revision.</li>
+            <li><strong>Boardly Commons &amp; Study Material Library:</strong> Browse handwritten notes, solved past papers, and subject discussions shared by students across Pakistan.</li>
+            <li><strong>Grand Line Public Mocks:</strong> Compete in structured mock exams authored by verified Boardly Examiners and benchmark your score against peers nationwide.</li>
+          </ul>
+          <p><a href="/mcqs">Explore Subject MCQs</a> &middot; <a href="/material">Browse Study Material</a> &middot; <a href="/pricing">Compare Plans</a></p>
+        `,
+      }),
+    },
+    {
+      path: '/how-it-works',
+      title: 'How Boardly Works — Study Workflow for Board & Entry Tests',
+      description:
+        'See how Pakistani students use Boardly step by step to pick their board or university track, practice weak chapters, review explanations, and improve exam scores.',
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'How Boardly Works',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'How Boardly Works' }],
+        bodyHtml: `
+          <p>Boardly turns chaotic exam preparation into a simple, repeatable daily study loop designed for HSSC Part I, HSSC Part II, MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI candidates.</p>
+          <ol>
+            <li><strong>Pick Your Subject or University Track:</strong> Open the <a href="/mcqs">Subject MCQs</a> hub and choose either your Class 11/12 subject or your target admission exam track.</li>
+            <li><strong>Review Notes &amp; Formulas First:</strong> Use the <a href="/material">Study Material Library</a> and <a href="/formulas">Formula Vault</a> to refresh core equations, definitions, and solved board questions.</li>
+            <li><strong>Run Focused Chapter Drills:</strong> Practice chapter-by-chapter MCQs to pinpoint conceptual gaps before attempting full-length timed papers.</li>
+            <li><strong>Test Yourself on Grand Line:</strong> Take timed public mock exams published by verified <a href="/examiners">Boardly Examiners</a> to build stamina under exam pressure.</li>
+            <li><strong>Ask Doubts &amp; Share Notes in Commons:</strong> Join <a href="/commons">Boardly Commons</a> to discuss tricky derivations and download peer-reviewed revision sheets.</li>
+          </ol>
+        `,
+      }),
+    },
+    {
+      path: '/pricing',
+      title: 'Pricing & Local Plans — Boardly',
+      description:
+        'Transparent, student-friendly Boardly study plans payable locally in Pakistan via JazzCash, Opay, SadaPay, NayaPay, and Bank Transfer.',
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Honest Local Pricing for Pakistani Students',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Pricing & Plans' }],
+        bodyHtml: `
+          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Students who want higher daily practice quotas, ad-free studying, and extended PDF download limits can upgrade to Pro, Plus, or Max plans with 100% local payment methods.</p>
+          <h2>Local Payment Methods Supported</h2>
+          <p>No international credit card is required. Students can activate plans using JazzCash, Opay, SadaPay, NayaPay, or direct Pakistani bank transfers with rapid verification by our student helpdesk (<a href="mailto:support@boardly.cfd">support@boardly.cfd</a> or WhatsApp 0305 8969050).</p>
+          <p>All daily practice quotas refresh at midnight Pakistan Standard Time (PKT). Visit our <a href="/faq">FAQ</a> or <a href="/contact">Contact Support</a> page if you have billing questions.</p>
+        `,
+      }),
+    },
+    {
+      path: '/guidelines',
+      title: 'Community Guidelines — Boardly Commons',
+      description:
+        'Boardly Commons academic integrity, respectful discussion, copyright compliance, and moderation standards for Pakistani students and educators.',
+      priority: '0.7',
+      changefreq: 'monthly',
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Community Guidelines',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Community Guidelines' }],
+        bodyHtml: `
+          <p>Boardly Commons exists to help Pakistani students learn faster through accurate notes, constructive doubt resolution, and respectful academic collaboration. Every member posting, commenting, or uploading study material agrees to follow these standards:</p>
+          <ul>
+            <li><strong>Keep Content Academic &amp; Accurate:</strong> Share genuine study notes, solved past papers, formula sheets, and exam strategies. Clearly label the board, class level, and subject.</li>
+            <li><strong>Respect Copyright &amp; Exam Integrity:</strong> Do not upload pirated commercial textbooks, leaked ongoing examination papers, or content you do not have permission to share.</li>
+            <li><strong>Stay Constructive &amp; Civil:</strong> Harassment, hate speech, spam, self-promotion, or misleading answer keys are removed promptly by moderators.</li>
+            <li><strong>Protect Student Privacy:</strong> Never post personal phone numbers, home addresses, roll numbers, or private contact details in public threads.</li>
+          </ul>
+          <p>To report violations or request content removal, use the Report option on any post or email <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>.</p>
+        `,
+      }),
+    },
+    {
+      path: '/commons/about',
+      title: 'About Boardly Commons — Open Student Study Network',
+      description:
+        'Discover how Boardly Commons lets Pakistani Class 11, Class 12, MDCAT, NET, and ECAT students share handwritten notes, past papers, and solve doubts together.',
+      priority: '0.7',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'About Boardly Commons',
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Commons', href: '/commons' },
+          { label: 'About Commons' },
+        ],
+        bodyHtml: `
+          <p>Boardly Commons is an open academic study community created so Pakistani students no longer have to hunt through broken links and unorganized group chats to find quality revision material. Students and educators upload chapter summaries, handwritten notes, solved past papers, formula sheets, and conceptual doubts organized cleanly by subject and exam target.</p>
+          <p>Anyone can read Commons posts openly without signing in. Creating a free account allows you to publish study guides, upvote accurate explanations, ask follow-up questions in comments, and download attached PDF notes. Please review our <a href="/guidelines">Community Guidelines</a> before posting.</p>
+          <p><a href="/commons">Open Boardly Commons Feed</a> &middot; <a href="/material">Browse Study Material Library</a></p>
+        `,
+      }),
+    },
+    {
+      path: '/grand-line',
+      title: 'Grand Line — Public Timed Mock Exams | Boardly',
+      description:
+        'Explore public timed mock exams on Boardly Grand Line authored by verified Boardly Examiners for MDCAT, NUST NET, UET ECAT, FAST, GIKI, and HSSC board prep.',
+      priority: '0.8',
+      changefreq: 'daily',
+      bodyHtml: renderSharedShell({
+        heading: 'Grand Line — Public Mock Exams',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Grand Line' }],
+        bodyHtml: `
+          <p>Grand Line is Boardly’s public timed mock exam arena where verified <a href="/examiners">Boardly Examiners</a> publish structured full-length and chapter mock tests for Pakistani HSSC and university entrance candidates.</p>
+          <p>Browse published exam syllabi, question counts, and marking criteria openly, then sign in to sit realistic timed tests and benchmark your readiness across Physics, Chemistry, Biology, Mathematics, Computer Science, and English.</p>
+          <p><a href="/grand-line/about">How Grand Line Works</a> &middot; <a href="/mcqs">Practice Subject MCQs</a></p>
+        `,
+      }),
+    },
+    {
+      path: '/grand-line/about',
+      title: 'About Grand Line — Competitive Mock Exam System | Boardly',
+      description:
+        'Learn how Boardly Grand Line timed mock exams, Examiner-authored tests, scoring rules, and fair-play verification help students prepare for exam day.',
+      priority: '0.7',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'About Boardly Grand Line',
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Grand Line', href: '/grand-line' },
+          { label: 'About Grand Line' },
+        ],
+        bodyHtml: `
+          <p>Grand Line bridges the gap between casual chapter practice and high-pressure admission exam halls. Every mock published on Grand Line follows transparent timing rules, subject distributions, and clear post-test score breakdowns authored by approved <a href="/examiners">Boardly Examiners</a>.</p>
+          <p>Whether you are preparing for PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, GIKI, or FBISE/BISE board finals, sitting timed Grand Line tests builds pacing discipline and exposes weak topics early enough to fix them.</p>
+        `,
+      }),
+    },
+    {
+      path: '/examiners',
+      title: 'Boardly Examiners — Verified Educators & Mock Test Authors',
+      description:
+        'Meet Boardly Examiners—verified Pakistani educators and top-performing student mentors who author public mock exams and academic guides on Boardly.',
+      priority: '0.7',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Examiners Program',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Boardly Examiners' }],
+        bodyHtml: `
+          <p>Boardly Examiners are verified educators, subject specialists, and high-achieving university students approved by Boardly Technologies and SHS Virtual Academy to author structured mock exams on <a href="/grand-line">Grand Line</a> and contribute high-accuracy study material in <a href="/commons">Boardly Commons</a>.</p>
+          <p>Every Examiner applicant is vetted for subject mastery across HSSC and university entry test curricula so students can trust the rigor, clarity, and syllabus alignment of Examiner-published assessments. Interested educators can contact <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>.</p>
+        `,
+      }),
+    },
+    {
+      path: '/kobans',
+      title: 'About Kobans — Student Study Rewards & Fair-Use Credits | Boardly',
+      description:
+        'Understand how Boardly Kobans reward consistent daily study streaks, verified community contributions, and mock test milestones.',
+      priority: '0.7',
+      changefreq: 'monthly',
+      bodyHtml: renderSharedShell({
+        heading: 'About Kobans on Boardly',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'About Kobans' }],
+        bodyHtml: `
+          <p>Kobans are Boardly’s non-monetary student engagement credits earned through consistent daily MCQ practice, PKT study streaks, helpful peer contributions in <a href="/commons">Boardly Commons</a>, and verified academic milestones.</p>
+          <p>Designed strictly to motivate steady study habits rather than cramming, Kobans unlock cosmetic profile perks and student rewards inside Boardly. Kobans hold no monetary value and cannot be exchanged for cash. Learn more on our <a href="/rewards">Rewards</a> page.</p>
+        `,
+      }),
+    },
+    {
+      path: '/rewards',
+      title: 'Student Study Rewards & Streak Milestones — Boardly',
+      description:
+        'Explore how Boardly rewards disciplined daily practice streaks, mock test consistency, and helpful peer note sharing for Pakistani students.',
+      priority: '0.7',
+      changefreq: 'monthly',
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Student Rewards',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Rewards' }],
+        bodyHtml: `
+          <p>Consistency wins competitive exams. Boardly’s Rewards system celebrates students who show up every day—tracking PKT midnight study streaks, chapter completion milestones, and peer-upvoted study resources in Boardly Commons.</p>
+          <p>Earn <a href="/kobans">Kobans</a> and profile milestones simply by sticking to your daily board and entry test preparation schedule. Start browsing <a href="/mcqs">Subject MCQs</a> or <a href="/material">Study Material</a> today.</p>
+        `,
+      }),
+    },
+    {
+      path: '/formulas',
+      title: 'Formula Vault — Physics, Chemistry & Mathematics Equations | Boardly',
+      description:
+        'Quick-reference Formula Vault covering Class 11 & 12 Physics, Chemistry, and Mathematics equations for FBISE, BISE boards, MDCAT, NUST NET, UET ECAT, and GIKI.',
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Formula Vault',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Formula Vault' }],
+        bodyHtml: `
+          <p>The Boardly Formula Vault organizes essential equations, physical constants, trigonometric identities, calculus differentiation and integration rules, thermodynamics laws, electrostatics formulas, and chemical equilibrium expressions into one fast-loading revision sheet for Pakistani HSSC and entry test students.</p>
+          <p>Pair rapid formula review with chapter practice in our <a href="/mcqs">Subject MCQs</a> bank or download chapter-wise formula PDFs from the <a href="/material">Study Material Library</a>.</p>
+        `,
+      }),
+    },
+    {
+      path: '/mcqs',
+      title: 'Subject-Wise MCQs — Physics, Chemistry, Biology, Math & English | Boardly',
+      description:
+        'Practice chapter-wise Class 11 & 12 board exam and MDCAT, NUST NET, UET ECAT, FAST & GIKI entrance test MCQs on Boardly.',
+      priority: '0.9',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: 'Practice MCQs by Subject, University & Chapter',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Subject MCQs' }],
+        bodyHtml: `
+          <p>Explore Boardly’s structured question bank for Pakistani Class 11 (HSSC-I) and Class 12 (HSSC-II) board exams alongside PMDC MDCAT, NUMS, NUST NET, FAST-NUCES, UET ECAT, and GIKI admission tests.</p>
+          <h2>University Entrance Test Tracks</h2>
+          <ul>
+            ${UNIVERSITY_TRACKS.map(
+              (u) =>
+                `<li><a href="/mcqs/${u.slug}"><strong>${escapeHtml(u.name)}</strong></a> — ${escapeHtml(u.fullName)}</li>`
+            ).join('')}
+          </ul>
+          <h2>All Subjects &amp; Syllabus Chapters</h2>
+          ${subjectList
+            .map(
+              ([slug, info]) => `
+            <section style="margin-bottom:20px;">
+              <h3><a href="/mcqs/${slug}">${escapeHtml(info.name)} MCQs (${info.class11.length + info.class12.length} Chapters)</a></h3>
+              <p>${escapeHtml(SUBJECT_OVERVIEWS[slug] || '')}</p>
+              <p><a href="/mcqs/${slug}">Browse all ${escapeHtml(info.name)} chapters</a> &middot; <a href="/material/subject/${slug}">${escapeHtml(info.name)} Study Notes &amp; PDFs</a></p>
+            </section>`
+            )
+            .join('')}
+        `,
+      }),
+    },
+  ];
+
+  // 6 Subject MCQ Hubs
+  for (const [slug, info] of subjectList) {
+    pages.push({
+      path: `/mcqs/${slug}`,
+      title: `${info.name} MCQs — Class 11, Class 12 & Entrance Test Chapters | Boardly`,
+      description: `Browse all Class 11 and Class 12 ${info.name} chapters on Boardly. Practice topic-wise MCQs for FBISE, Punjab Board, MDCAT, NUST NET, and UET ECAT.`,
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: `${info.name} Chapters & MCQs`,
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Subject MCQs', href: '/mcqs' },
+          { label: info.name },
+        ],
+        bodyHtml: `
+          <p>${escapeHtml(SUBJECT_OVERVIEWS[slug] || '')}</p>
+          <h2>Class 11 (HSSC-I) ${escapeHtml(info.name)} Chapters</h2>
+          <ol>
+            ${info.class11
+              .map((ch) => `<li><a href="/mcqs/${slug}/${slugify(ch)}">${escapeHtml(ch)}</a></li>`)
+              .join('')}
+          </ol>
+          <h2>Class 12 (HSSC-II) ${escapeHtml(info.name)} Chapters</h2>
+          <ol>
+            ${info.class12
+              .map((ch) => `<li><a href="/mcqs/${slug}/${slugify(ch)}">${escapeHtml(ch)}</a></li>`)
+              .join('')}
+          </ol>
+          <p><a href="/material/subject/${slug}">${escapeHtml(info.name)} Notes &amp; Past Papers</a> &middot; <a href="/commons/subject/${slug}">${escapeHtml(info.name)} Community Discussions</a></p>
+        `,
+      }),
+    });
+  }
+
+  // 6 University MCQ Tracks
+  for (const uni of UNIVERSITY_TRACKS) {
+    pages.push({
+      path: `/mcqs/${uni.slug}`,
+      title: `${uni.name} MCQs & Chapter-Wise Practice Bank — ${uni.fullName} | Boardly`,
+      description: `Structured ${uni.name} (${uni.fullName}) subject syllabus and chapter practice directory covering ${uni.subjects.join(', ')} on Boardly.`,
+      priority: '0.8',
+      changefreq: 'weekly',
+      bodyHtml: renderSharedShell({
+        heading: `${uni.name} MCQs & Subject Bank`,
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Subject MCQs', href: '/mcqs' },
+          { label: uni.name },
+        ],
+        bodyHtml: `
+          <p>${escapeHtml(uni.overview)}</p>
+          <h2>${escapeHtml(uni.name)} Syllabus Subjects</h2>
+          ${uni.subjects
+            .map((sSlug) => {
+              const info = syllabus[sSlug];
+              if (!info) return '';
+              const topChapters = [...info.class11, ...info.class12].slice(0, 8);
+              return `<section style="margin-bottom:18px;">
+                <h3><a href="/mcqs/${sSlug}">${escapeHtml(uni.name)} ${escapeHtml(info.name)}</a></h3>
+                <ul>${topChapters
+                  .map((ch) => `<li><a href="/mcqs/${uni.slug}/${sSlug}/${slugify(ch)}">${escapeHtml(ch)}</a></li>`)
+                  .join('')}</ul>
+              </section>`;
+            })
+            .join('')}
+        `,
+      }),
+    });
+  }
+
+  // Material Hub & Commons Hub (populated with real public posts)
+  const recentPostsHtml = posts
+    .slice(0, 24)
+    .map((p) => {
+      const slug = buildEntitySlug(p.id, p.title);
+      const excerpt = stripMarkdown(p.description || '').slice(0, 180);
+      return `<article style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid rgba(128,128,128,0.18);">
+        <h3 style="margin:0 0 4px;"><a href="/commons/post/${escapeHtml(slug)}">${escapeHtml(p.title)}</a></h3>
+        <p style="margin:0 0 4px;font-size:13px;opacity:0.8;">${escapeHtml(p.subject || 'General')} &middot; ${escapeHtml(p.target || 'HSSC / Entry Test')}</p>
+        ${excerpt ? `<p style="margin:0;">${escapeHtml(excerpt)}</p>` : ''}
+      </article>`;
+    })
+    .join('');
+
+  pages.push({
+    path: '/material',
+    title: 'Study Material Library — Notes, Formula Sheets & Solved Papers | Boardly',
+    description:
+      'Access free Pakistani board and university entry test study notes, formula sheets, solved papers, and revision guides shared by students and educators on Boardly.',
+    priority: '0.9',
+    changefreq: 'daily',
+    bodyHtml: renderSharedShell({
+      heading: 'Study Material Library',
+      breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Study Material Library' }],
+      bodyHtml: `
+        <p>Browse free Pakistani HSSC (Class 11 &amp; Class 12) and university entry test study notes, formula sheets, solved past papers, and revision PDFs contributed by students and educators across Pakistan.</p>
+        <h2>Browse by Subject</h2>
+        <p>${subjectList
+          .map(([sSlug, info]) => `<a href="/material/subject/${sSlug}">${escapeHtml(info.name)}</a>`)
+          .join(' &middot; ')}</p>
+        <h2>Recent Public Study Resources</h2>
+        ${recentPostsHtml}
+      `,
+    }),
+  });
+
+  pages.push({
+    path: '/commons',
+    title: 'Boardly Commons — Student Study Notes, Past Papers & Doubts',
+    description:
+      'Explore Boardly Commons—Pakistan’s open student community for sharing handwritten notes, solved board past papers, formula sheets, and conceptual Q&A.',
+    priority: '0.9',
+    changefreq: 'daily',
+    bodyHtml: renderSharedShell({
+      heading: 'Boardly Commons',
+      breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Boardly Commons' }],
+      bodyHtml: `
+        <p>Boardly Commons connects Pakistani Class 11, Class 12, MDCAT, NUST NET, UET ECAT, FAST, and GIKI students sharing handwritten notes, formula sheets, solved past papers, and subject discussions.</p>
+        <h2>Explore Subjects in Commons</h2>
+        <p>${subjectList
+          .map(([sSlug, info]) => `<a href="/commons/subject/${sSlug}">${escapeHtml(info.name)}</a>`)
+          .join(' &middot; ')}</p>
+        <h2>Latest Public Discussions &amp; Notes</h2>
+        ${recentPostsHtml}
+      `,
+    }),
+  });
+
+  // Populated Subject Pages for Material & Commons (only subjects that actually have public posts)
+  const populatedSlugs = ['physics', 'chemistry', 'biology', 'mathematics', 'computer-science', 'english'];
+  for (const sSlug of populatedSlugs) {
+    const info = syllabus[sSlug];
+    if (!info) continue;
+    const matchingPosts = posts.filter((p) => normalizeSubjectSlug(p.subject) === sSlug);
+    const itemsHtml = matchingPosts
+      .slice(0, 20)
+      .map((p) => {
+        const slug = buildEntitySlug(p.id, p.title);
+        const excerpt = stripMarkdown(p.description || '').slice(0, 180);
+        return `<article style="margin-bottom:14px;">
+          <h3 style="margin:0 0 4px;"><a href="/commons/post/${escapeHtml(slug)}">${escapeHtml(p.title)}</a></h3>
+          ${excerpt ? `<p style="margin:0;">${escapeHtml(excerpt)}</p>` : ''}
+        </article>`;
+      })
+      .join('');
+
+    const hasItems = matchingPosts.length > 0;
+
+    pages.push({
+      path: `/material/subject/${sSlug}`,
+      title: `${info.name} Study Material, Notes & Past Papers — Boardly`,
+      description: `Browse free Class 11 & 12 ${info.name} handwritten notes, formula sheets, and solved board past papers on Boardly.`,
+      priority: '0.8',
+      changefreq: 'weekly',
+      noindex: !hasItems,
+      bodyHtml: renderSharedShell({
+        heading: `${info.name} Study Material & Notes`,
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Study Material', href: '/material' },
+          { label: info.name },
+        ],
+        bodyHtml: `
+          <p>${escapeHtml(SUBJECT_OVERVIEWS[sSlug] || '')}</p>
+          <p><a href="/mcqs/${sSlug}">Practice ${escapeHtml(info.name)} Chapter MCQs</a> &middot; <a href="/commons/subject/${sSlug}">View ${escapeHtml(info.name)} Commons Discussions</a></p>
+          <h2>${escapeHtml(info.name)} Shared Resources (${matchingPosts.length})</h2>
+          ${itemsHtml || `<p>No ${escapeHtml(info.name)} study materials uploaded yet.</p>`}
+        `,
+      }),
+    });
+
+    pages.push({
+      path: `/commons/subject/${sSlug}`,
+      title: `${info.name} Notes, Doubts & Past Papers — Boardly Commons`,
+      description: `Explore student-shared ${info.name} study notes, solved board past papers, and Q&A discussions on Boardly Commons.`,
+      priority: '0.8',
+      changefreq: 'weekly',
+      noindex: !hasItems,
+      bodyHtml: renderSharedShell({
+        heading: `${info.name} — Boardly Commons`,
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Commons', href: '/commons' },
+          { label: info.name },
+        ],
+        bodyHtml: `
+          <p>${escapeHtml(SUBJECT_OVERVIEWS[sSlug] || '')}</p>
+          <p><a href="/mcqs/${sSlug}">Practice ${escapeHtml(info.name)} MCQs</a> &middot; <a href="/material/subject/${sSlug}">Browse ${escapeHtml(info.name)} Study Material</a></p>
+          <h2>${escapeHtml(info.name)} Community Posts (${matchingPosts.length})</h2>
+          ${itemsHtml || `<p>No ${escapeHtml(info.name)} posts yet.</p>`}
+        `,
+      }),
+    });
+  }
+
+  return pages;
+}
+
+function buildNoindexPages(syllabus) {
+  const pages = [];
+  const emptySubjects = [
+    ['urdu', 'Urdu'],
+    ['islamiat', 'Islamiat'],
+    ['pakistan-studies', 'Pakistan Studies'],
+  ];
+
+  // Empty subjects -> noindex, follow (prevents Soft 404 indexing while staying accessible)
+  for (const [slug, name] of emptySubjects) {
+    pages.push({
+      path: `/material/subject/${slug}`,
+      canonicalPath: `/material/subject/${slug}`,
+      title: `${name} Study Material — Boardly`,
+      description: `${name} study material directory on Boardly.`,
+      noindex: true,
+      bodyHtml: renderSharedShell({
+        heading: `${name} Study Material`,
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Study Material', href: '/material' },
+          { label: name },
+        ],
+        bodyHtml: `<p>No ${escapeHtml(name)} study materials have been uploaded yet. Explore all available study resources in our <a href="/material">Study Material Library</a> or practice <a href="/mcqs">Subject MCQs</a>.</p>`,
+      }),
+    });
+
+    pages.push({
+      path: `/commons/subject/${slug}`,
+      canonicalPath: `/commons/subject/${slug}`,
+      title: `${name} — Boardly Commons`,
+      description: `${name} student discussions on Boardly Commons.`,
+      noindex: true,
+      bodyHtml: renderSharedShell({
+        heading: `${name} — Boardly Commons`,
+        breadcrumbs: [
+          { label: 'Home', href: '/' },
+          { label: 'Commons', href: '/commons' },
+          { label: name },
+        ],
+        bodyHtml: `<p>No ${escapeHtml(name)} posts have been shared yet. Browse all active subject discussions in <a href="/commons">Boardly Commons</a>.</p>`,
+      }),
+    });
+  }
+
+  // Redundant /material/:subject aliases -> canonical to /material/subject/:subject + noindex, follow
+  const allSubjectSlugs = [
+    ...Object.keys(syllabus),
+    'urdu',
+    'islamiat',
+    'pakistan-studies',
+  ];
+  for (const slug of allSubjectSlugs) {
+    pages.push({
+      path: `/material/${slug}`,
+      canonicalPath: `/material/subject/${slug}`,
+      title: `${slug} Study Material — Boardly`,
+      description: `Browse ${slug} study material on Boardly.`,
+      noindex: true,
+      bodyHtml: renderSharedShell({
+        heading: 'Study Material Subject Library',
+        bodyHtml: `<p>View the canonical subject library at <a href="/material/subject/${escapeHtml(slug)}">/material/subject/${escapeHtml(slug)}</a> or browse all resources in the <a href="/material">Study Material Library</a>.</p>`,
+      }),
+    });
+  }
+
+  // Duplicate Commons feed views -> canonical /commons + noindex, follow
+  for (const tab of ['trending', 'following']) {
+    pages.push({
+      path: `/commons/${tab}`,
+      canonicalPath: '/commons',
+      title: `Boardly Commons (${tab}) — Student Notes & Discussions`,
+      description: 'Browse Boardly Commons student study notes and discussions.',
+      noindex: true,
+      bodyHtml: renderSharedShell({
+        heading: 'Boardly Commons',
+        bodyHtml: `<p>Browse the main student feed on <a href="/commons">Boardly Commons</a>.</p>`,
+      }),
+    });
+  }
+
+  // Thin/dynamic utility pages -> noindex, follow
+  const thinUtilityRoutes = [
+    {
+      path: '/arena',
+      title: 'Boardly Arena — Live Student Challenges',
+      description: 'Timed live student challenges and practice competitions on Boardly.',
+      heading: 'Boardly Arena',
+      text: 'Boardly Arena hosts live timed challenges for signed-in students. Explore public mock exams on Grand Line or practice Subject MCQs anytime.',
+    },
+    {
+      path: '/grand-line/leaderboard',
+      title: 'Grand Line Leaderboard — Boardly',
+      description: 'Live Grand Line mock exam standings on Boardly.',
+      heading: 'Grand Line Leaderboard',
+      text: 'Live standings for published Grand Line mock exams load dynamically for participants.',
+    },
+    {
+      path: '/examiners/leaderboard',
+      title: 'Boardly Examiners Leaderboard — Boardly',
+      description: 'Live rankings of active Boardly Examiners.',
+      heading: 'Boardly Examiners Leaderboard',
+      text: 'Live Boardly Examiners standings load dynamically in the app.',
+    },
+    {
+      path: '/examiner/apply',
+      title: 'Apply to Become a Boardly Examiner — Boardly',
+      description: 'Submit an application to join the Boardly Examiners program.',
+      heading: 'Apply to Become a Boardly Examiner',
+      text: 'Verified educators and top-performing students can sign in to apply for the Boardly Examiners program.',
+    },
+    {
+      path: '/search',
+      title: 'Search Boardly — Notes, Posts & MCQs',
+      description: 'Search public notes, subjects, and discussions across Boardly.',
+      heading: 'Search Boardly',
+      text: 'Use the search bar to find notes, formula sheets, and subject discussions across Boardly.',
+    },
+  ];
+
+  for (const util of thinUtilityRoutes) {
+    pages.push({
+      path: util.path,
+      canonicalPath: util.path,
+      title: util.title,
+      description: util.description,
+      noindex: true,
+      bodyHtml: renderSharedShell({
+        heading: util.heading,
+        bodyHtml: `<p>${escapeHtml(util.text)}</p><p><a href="/mcqs">Subject MCQs</a> &middot; <a href="/material">Study Material</a> &middot; <a href="/commons">Boardly Commons</a></p>`,
+      }),
+    });
+  }
+
+  return pages;
+}
+
+function renderUrlsetXml(entries) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${entries
+  .map(
+    (u) => `  <url>
+    <loc>${escapeXml(u.loc)}</loc>
+    <lastmod>${escapeXml(u.lastmod)}</lastmod>
+    <changefreq>${u.changefreq}</changefreq>
+    <priority>${u.priority}</priority>
+  </url>`
+  )
+  .join('\n')}
+</urlset>
+`;
+}
+
+function renderSitemapIndexXml(sitemaps) {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${sitemaps
+  .map(
+    (s) => `  <sitemap>
+    <loc>${escapeXml(s.loc)}</loc>
+    <lastmod>${escapeXml(s.lastmod)}</lastmod>
+  </sitemap>`
+  )
+  .join('\n')}
+</sitemapindex>
+`;
+}
+
+function main() {
+  const builtIndexPath = path.join(DIST_DIR, 'index.html');
+  if (!fs.existsSync(builtIndexPath)) {
+    throw new Error(`Expected Vite build output at ${builtIndexPath}`);
+  }
+
+  const templateHtml = fs.readFileSync(builtIndexPath, 'utf8');
+  const buildIso = new Date().toISOString();
+  const syllabus = parseSyllabusChapters();
+  const { posts, comments } = loadPublicPosts();
+
+  // 1. Write clean SPA fallback `dist/_spa.html` (NO homepage canonical, default noindex until client PageMeta sets real route meta)
+  const spaShellHtml = buildPageHtml(templateHtml, {
+    title: 'Boardly — Smart Exam Prep & Student Community',
+    description:
+      'Practice Pakistani board and university entrance exam MCQs, review formula sheets, and learn together on Boardly.',
+    canonicalPath: '',
+    noindex: true,
+    bodyHtml: '<div class="b-boot-shell" aria-hidden="true"></div>',
+  });
+  fs.writeFileSync(path.join(DIST_DIR, '_spa.html'), spaShellHtml, 'utf8');
+
+  // 2. Write real `dist/404.html` (noindex, follow, no homepage canonical)
+  const notFoundHtml = buildPageHtml(templateHtml, {
+    title: 'Page Not Found (404) — Boardly',
+    description: 'The requested page could not be found on Boardly.',
+    canonicalPath: '',
+    noindex: true,
+    bodyHtml: renderSharedShell({
+      heading: '404 — Page Not Found',
+      bodyHtml: `
+        <p>The page you are looking for does not exist or has been moved.</p>
+        <p><a href="/">Return Home</a> &middot; <a href="/mcqs">Browse Subject MCQs</a> &middot; <a href="/material">Study Material Library</a> &middot; <a href="/commons">Boardly Commons</a></p>
+      `,
+    }),
+  });
+  fs.writeFileSync(path.join(DIST_DIR, '404.html'), notFoundHtml, 'utf8');
+
+  // 3. Build static & hub pages
+  const staticPages = buildStaticPages(syllabus, posts);
+  const staticSitemapEntries = [];
+  let prerenderCount = 0;
+
+  for (const page of staticPages) {
+    const html = buildPageHtml(templateHtml, {
+      title: page.title,
+      description: page.description,
+      canonicalPath: page.path,
+      noindex: Boolean(page.noindex),
+      bodyHtml: page.bodyHtml,
+    });
+    writeHtmlForRoute(page.path, html);
+    prerenderCount++;
+
+    if (!page.noindex) {
+      staticSitemapEntries.push({
+        loc: normalizeCanonicalUrl(page.path),
+        lastmod: buildIso,
+        changefreq: page.changefreq || 'weekly',
+        priority: page.priority || '0.8',
+      });
+    }
+  }
+
+  // 4. Build explicit noindex pages (empty subjects, thin utility routes, redundant aliases)
+  const noindexPages = buildNoindexPages(syllabus);
+  for (const page of noindexPages) {
+    const html = buildPageHtml(templateHtml, {
+      title: page.title,
+      description: page.description,
+      canonicalPath: page.canonicalPath || page.path,
+      noindex: true,
+      bodyHtml: page.bodyHtml,
+    });
+    writeHtmlForRoute(page.path, html);
+    prerenderCount++;
+  }
+
+  // 5. Prerender public Commons posts (and duplicate /material/<slug> canonicalized to /commons/post/<slug> + noindex)
+  const postSitemapEntries = [];
+  let indexablePostCount = 0;
+  let thinPostCount = 0;
+
+  for (const post of posts) {
+    const slug = buildEntitySlug(post.id, post.title);
+    const postPath = `/commons/post/${slug}`;
+    const postComments = comments.filter((c) => c.post_id === post.id);
+    const commentText = postComments.map((c) => String(c.text || c.content || '')).join(' ');
+    const plainDesc = stripMarkdown(post.description || '');
+    const uniqueWords = countWords(`${post.title || ''} ${plainDesc} ${commentText}`);
+    const isThin = uniqueWords < MIN_INDEXABLE_POST_WORDS;
+
+    const lastmodMs = Number(post.updated_at || post.created_at || Date.now());
+    const lastmodIso = new Date(lastmodMs > 0 ? lastmodMs : Date.now()).toISOString();
+    const subjLabel = post.subject || 'General';
+    const metaDesc =
+      plainDesc.slice(0, 155) ||
+      `${post.title} — ${subjLabel} study resource and student discussion on Boardly Commons.`;
+
+    const postBodyHtml = renderSharedShell({
+      heading: post.title,
+      breadcrumbs: [
+        { label: 'Home', href: '/' },
+        { label: 'Boardly Commons', href: '/commons' },
+        { label: post.title },
+      ],
+      bodyHtml: `
+        <p style="font-size:13px;opacity:0.8;">Subject: ${escapeHtml(subjLabel)} &middot; Target: ${escapeHtml(post.target || 'HSSC / Entrance Exam')} &middot; Type: ${escapeHtml(post.type || 'notes')}</p>
+        <article>
+          ${plainDesc
+            .split(/\n+/)
+            .filter(Boolean)
+            .map((para) => `<p>${escapeHtml(para)}</p>`)
+            .join('')}
+        </article>
+        ${
+          postComments.length > 0
+            ? `<section style="margin-top:24px;"><h2>Community Comments (${postComments.length})</h2>${postComments
+                .map((c) => `<p>${escapeHtml(stripMarkdown(c.text || c.content || ''))}</p>`)
+                .join('')}</section>`
+            : ''
+        }
+        <p style="margin-top:24px;"><a href="/commons">Back to Boardly Commons</a> &middot; <a href="/material">Study Material Library</a> &middot; <a href="/mcqs">Practice Subject MCQs</a></p>
+      `,
+    });
+
+    const postHtml = buildPageHtml(templateHtml, {
+      title: `${post.title} — Boardly Commons`,
+      description: metaDesc,
+      canonicalPath: postPath,
+      noindex: isThin,
+      ogType: 'article',
+      bodyHtml: postBodyHtml,
+    });
+    writeHtmlForRoute(postPath, postHtml);
+    prerenderCount++;
+
+    // Also prerender duplicate /material/<slug> with canonical -> /commons/post/<slug> and noindex, follow
+    const materialDupHtml = buildPageHtml(templateHtml, {
+      title: `${post.title} — Study Material | Boardly`,
+      description: metaDesc,
+      canonicalPath: postPath,
+      noindex: true,
+      ogType: 'article',
+      bodyHtml: postBodyHtml,
+    });
+    writeHtmlForRoute(`/material/${slug}`, materialDupHtml);
+    prerenderCount++;
+
+    if (!isThin) {
+      indexablePostCount++;
+      postSitemapEntries.push({
+        loc: normalizeCanonicalUrl(postPath),
+        lastmod: lastmodIso,
+        changefreq: 'weekly',
+        priority: '0.7',
+      });
+    } else {
+      thinPostCount++;
+    }
+  }
+
+  // 6. Write clean, validated XML sitemaps to BOTH dist/ and public/
+  const allCombinedEntries = [...staticSitemapEntries, ...postSitemapEntries];
+  const latestPostLastmod = postSitemapEntries[0]?.lastmod || buildIso;
+
+  const sitemapStaticXml = renderUrlsetXml(staticSitemapEntries);
+  const sitemapPostsXml = renderUrlsetXml(postSitemapEntries);
+  const sitemapCombinedXml = renderUrlsetXml(allCombinedEntries);
+  const sitemapIndexXml = renderSitemapIndexXml([
+    { loc: `${SITE_ORIGIN}/sitemap-static.xml`, lastmod: buildIso },
+    { loc: `${SITE_ORIGIN}/sitemap-posts.xml`, lastmod: latestPostLastmod },
+  ]);
+
+  for (const targetDir of [DIST_DIR, PUBLIC_DIR]) {
+    fs.writeFileSync(path.join(targetDir, 'sitemap-static.xml'), sitemapStaticXml, 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'sitemap-posts.xml'), sitemapPostsXml, 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'sitemap.xml'), sitemapCombinedXml, 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'sitemap-index.xml'), sitemapIndexXml, 'utf8');
+  }
+
+  console.log(
+    `[prerender] Done: ${prerenderCount} HTML routes prerendered (+ _spa.html, 404.html). ` +
+      `Sitemaps written (${staticSitemapEntries.length} static + ${indexablePostCount} substantial posts = ${allCombinedEntries.length} indexable URLs; ${thinPostCount} thin posts marked noindex & excluded).`
+  );
+}
+
+main();

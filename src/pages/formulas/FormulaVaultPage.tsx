@@ -25,6 +25,7 @@ import {
   D1FormulaItemRow,
 } from '../../constants/formulaVaultSeed';
 import { NotFoundPage } from '../NotFoundPage';
+import { PageMeta } from '@/components/ui/PageMeta';
 import {
   fetchFormulaVaultOverview,
   fetchFormulaItems,
@@ -1092,8 +1093,18 @@ export const FormulaVaultPage: React.FC = () => {
     return <NotFoundPage />;
   }
 
+  const isPublicFormulaRoute = !location.pathname.startsWith('/dashboard');
+
   return (
     <div className="formula-library-page min-h-full pb-28">
+      {isPublicFormulaRoute && (
+        <PageMeta
+          title="Formula Vault — Physics, Mathematics & Chemistry Formulas | Boardly"
+          description="Browse 200+ organized Physics, Mathematics, and Chemistry formulas with crisp KaTeX typesetting for Class 11, Class 12, MDCAT, NUST NET, FAST, and ECAT exam revision."
+          canonicalPath="/formulas"
+          noindex={Boolean(formulaId)}
+        />
+      )}
       <div className="mx-auto w-full max-w-[600px] md:max-w-[980px] lg:max-w-[1100px] px-3 sm:px-5 pt-4 flex flex-col gap-3.5">
         {/* Top Bar: Back + BOARDLY eyebrow + Doto "Formulas" heading */}
         <header className="flex items-end justify-between gap-3">

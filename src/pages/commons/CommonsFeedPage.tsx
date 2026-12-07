@@ -1226,6 +1226,10 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           title="Boardly Commons — Free Student Notes, Solved Past Papers & Doubts"
           description="Browse free peer-shared study notes, solved board past papers, formula sheets, and entrance test Q&A across Mathematics, Physics, Chemistry, Biology, and Computer Science."
           canonicalPath="/commons"
+          noindex={
+            location.pathname === '/commons/trending' ||
+            location.pathname === '/commons/following'
+          }
         />
       )}
 

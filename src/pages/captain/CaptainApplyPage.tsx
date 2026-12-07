@@ -18,6 +18,7 @@ import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import { BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } from '@/constants/branding';
 import { notifyApplicationSubmitted } from '@/services/emailNotificationService';
 import { submitExaminerApplication } from '@/services/examinerService';
+import { PageMeta } from '@/components/ui/PageMeta';
 
 const SUBJECT_CHOICES = [
   'Physics',
@@ -260,6 +261,12 @@ export function CaptainApplyPage() {
 
   return (
     <div className="max-w-[680px] mx-auto py-8 px-4 sm:px-6 pb-36 sm:pb-44">
+      <PageMeta
+        title="Apply to Become a Boardly Examiner — Grand Line Quiz Host"
+        description="Apply to join the Boardly Examiners program and publish live practice quizzes on Grand Line."
+        canonicalPath="/examiner/apply"
+        noindex={true}
+      />
       <Link
         to={user ? '/dashboard' : '/examiners'}
         className="glass-pill px-3.5 py-1.5 text-xs sm:text-sm text-[var(--muted)] hover:text-[var(--text)] transition-colors mb-6 cursor-pointer inline-flex items-center gap-1.5"

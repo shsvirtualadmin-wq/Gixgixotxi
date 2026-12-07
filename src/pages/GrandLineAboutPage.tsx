@@ -18,6 +18,7 @@ export function GrandLineAboutPage() {
       <PageMeta
         title={`${GRAND_LINE_NAME} — Public Mock Tests & Drills | Boardly`}
         description={`Learn how ${GRAND_LINE_NAME} works: open entrance exam mock tests authored by ${NAKAMA_CAPTAINS_NAME}, with real-time Pakistan leaderboards.`}
+        canonicalPath="/grand-line/about"
       />
 
       <div className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-16">
@@ -42,7 +43,7 @@ export function GrandLineAboutPage() {
               <span>Browse Tests</span>
               <ArrowRight size={16} />
             </Link>
-            <Link to="/captain/apply" className="btn-secondary" style={{ height: '52px' }}>
+            <Link to="/examiner/apply" className="btn-secondary" style={{ height: '52px' }}>
               Apply as {NAKAMA_CAPTAIN_SINGULAR}
             </Link>
           </div>

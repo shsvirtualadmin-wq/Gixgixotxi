@@ -97,6 +97,7 @@ export function FeaturesPage() {
       <PageMeta
         title="Features — Boardly Practice & Learning Engine"
         description="Explore the authentic capabilities built into Boardly: timed practice sprints, negative marking simulations, KaTeX derivations, Boardly Commons, and Formula Vault."
+        canonicalPath="/features"
       />
 
       <div className="pt-4 sm:pt-6 pb-20 boardly-container page-enter space-y-16 sm:space-y-24">

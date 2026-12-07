@@ -10,6 +10,7 @@ import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
+import { NotFoundPage } from '@/pages/NotFoundPage';
 import { getPublicProfile } from '@/services/publicProfileService';
 import {
   getAmbassadorTestsForCreator,
@@ -29,6 +30,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
   const [tests, setTests] = useState<AmbassadorTestDoc[]>([]);
   const [myAttemptsMap, setMyAttemptsMap] = useState<Record<string, AmbassadorTestAttempt>>({});
   const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -77,18 +79,17 @@ export const CaptainPublicProfilePage: React.FC = () => {
 
         if (normalizedPub) {
           setCaptainProfile({ uid: resolvedUid, ...normalizedPub });
+          setNotFound(false);
         } else if (publishedTests.length > 0) {
           setCaptainProfile({
             uid: resolvedUid,
             displayName: publishedTests[0].creatorName,
             role: 'captain',
           });
+          setNotFound(false);
         } else {
-          setCaptainProfile({
-            uid: resolvedUid,
-            displayName: sanitizeStudentDisplayName(username),
-            role: 'captain',
-          });
+          setCaptainProfile(null);
+          setNotFound(true);
         }
       } finally {
         if (mounted) setLoading(false);
@@ -99,6 +100,10 @@ export const CaptainPublicProfilePage: React.FC = () => {
       mounted = false;
     };
   }, [username]);
+
+  if (!loading && notFound) {
+    return <NotFoundPage />;
+  }
 
   const displayName = sanitizeStudentDisplayName(
     captainProfile?.displayName,
@@ -111,6 +116,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
         title={`${displayName} — Boardly Examiner & Test Author | Boardly`}
         description={`View public Grand Line mock tests and study resources published by Boardly Examiner ${displayName}.`}
         canonicalPath={`/examiners/${encodeURIComponent(username)}`}
+        noindex={true}
       />
 
       <div className="max-w-4xl mx-auto">

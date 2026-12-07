@@ -1,24 +1,30 @@
 import { Link } from 'react-router-dom';
 import { Trophy, Shield, Clock } from 'lucide-react';
 import { ArenaStrip } from '../components/landing/ArenaStrip';
-import { Badge } from '../components/ui/Badge';
+import { PageMeta } from '@/components/ui/PageMeta';
 
 export function ArenaPage() {
   return (
     <div data-student-page="arena" className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-16">
+      <PageMeta
+        title="Boardly Live Arena — Timed National Entrance Test League"
+        description="Join synchronized Pakistani entrance exam mock competitions and track your live percentile rank on Boardly Live Arena."
+        canonicalPath="/arena"
+        noindex={true}
+      />
       <div className="section-header">
         <div className="section-chip section-chip-red">
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--red)] animate-pulse" />
           <span>National Competitive League</span>
         </div>
-        <h2
+        <h1
           className="font-dot text-2xl sm:text-4xl font-extrabold text-[var(--text)] tracking-tight"
           style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
         >
           Boardly Live Arena &amp; Grand Line
-        </h2>
+        </h1>
         <p>
-          Real-time entrance exam simulations and public Grand Line test papers created by Nakama Captains. Experience true test pressure, clock discipline, and national rankings before the real day.
+          Real-time entrance exam simulations and public Grand Line test papers created by Boardly Examiners. Experience true test pressure, clock discipline, and national rankings before the real day.
         </p>
       </div>
 

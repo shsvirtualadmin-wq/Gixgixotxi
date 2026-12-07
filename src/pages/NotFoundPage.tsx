@@ -15,6 +15,7 @@ export function NotFoundPage() {
       <PageMeta
         title={`404 — ${t('notFound.title')}`}
         description={t('notFound.metaDescription')}
+        noindex={true}
       />
       <div className="w-full flex-1 min-h-[calc(100dvh-160px)] flex items-center justify-center px-4 sm:px-6 py-12 page-enter">
         <div className="glass-panel max-w-lg w-full mx-auto text-center p-8 sm:p-12 space-y-6 rounded-[32px] sm:rounded-[36px]">

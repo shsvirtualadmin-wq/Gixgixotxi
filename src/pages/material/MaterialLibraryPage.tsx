@@ -394,7 +394,11 @@ export const MaterialLibraryPage: React.FC = () => {
     ? `Download free ${activeSilo.name} study notes, chapter summaries, formula sheets, and solved past papers for Matric, FSc, O/A Levels, and Entry Tests.`
     : 'Access free Pakistani board & university entry test study notes, formula sheets, solved papers, and revision guides shared by top students and educators.';
 
-  const canonicalPath = activeSilo ? `/material/${activeSilo.slug}` : '/material';
+  const canonicalPath = activeSilo ? `/material/subject/${activeSilo.slug}` : '/material';
+  const shouldNoindex =
+    Boolean(activeSilo) ||
+    activeSubjectSlug !== 'all' ||
+    (!loading && (Boolean(fetchError) || filteredMaterials.length === 0));
 
   return (
     <div
@@ -405,6 +409,7 @@ export const MaterialLibraryPage: React.FC = () => {
         title={pageTitle}
         description={pageDescription}
         canonicalPath={canonicalPath}
+        noindex={shouldNoindex}
       />
 
       {/* Ambient blurred red (#D71921) and blue (#3a4cff) glows */}
@@ -561,7 +566,7 @@ export const MaterialLibraryPage: React.FC = () => {
             return (
               <Link
                 key={s.slug}
-                to={`/material/${s.slug}`}
+                to={`/material/subject/${s.slug}`}
                 className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-all ${
                   active
                     ? 'boardly-red-pill text-white'

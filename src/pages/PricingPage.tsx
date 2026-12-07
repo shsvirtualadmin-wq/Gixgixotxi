@@ -110,6 +110,7 @@ export function PricingPage() {
       <PageMeta
         title="Plans & Pricing — Boardly"
         description="Four plans. Every limit is a real number. Free (PKR 0), Pro (PKR 199/mo), Plus (PKR 399/mo), and Max (PKR 699/mo)."
+        canonicalPath="/pricing"
       />
 
       <div

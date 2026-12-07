@@ -20,6 +20,7 @@ export function CommonsAboutPage() {
       <PageMeta
         title="Boardly Commons — Student Learning Community"
         description="Learn why Boardly Commons was built: students helping each other learn so education stays accessible to all. Share material freely, talk with the community, post anonymously, or message peers directly."
+        canonicalPath="/commons/about"
       />
 
       <div className="w-full min-h-[calc(100vh-var(--nav-h))] py-12 md:py-20">
@@ -220,7 +221,7 @@ export function CommonsAboutPage() {
 
             <div className="pt-3 text-xs text-[var(--muted)] flex items-center justify-between flex-wrap gap-2 border-t border-[var(--border)]">
               <span>Any post or comment violating rules can be reported and will be promptly reviewed.</span>
-              <Link to="/commons/guidelines" className="text-[var(--accent-text)] font-semibold hover:underline">
+              <Link to="/guidelines" className="text-[var(--accent-text)] font-semibold hover:underline">
                 View Academic Guidelines &rarr;
               </Link>
             </div>

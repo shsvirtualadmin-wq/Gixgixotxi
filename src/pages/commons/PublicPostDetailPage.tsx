@@ -573,6 +573,18 @@ export const PublicPostDetailPage: React.FC = () => {
     `${post.title || ''} ${post.chapter || ''} ${(post.tags || []).join(' ')}`
   );
 
+  const postPlainText = [
+    post.title || '',
+    stripMarkdown(maskPublicUserText(post.description || '')),
+    ...comments.map((c) => maskPublicUserText((c as any).body || c.text || '')),
+  ].join(' ');
+  const postUniqueWordCount = postPlainText
+    .replace(/[^a-zA-Z0-9\u0600-\u06FF]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const isThinPost = postUniqueWordCount < 150;
+
   return (
     <div className="min-h-screen w-full max-w-full min-w-0 box-border overflow-x-clip bg-[var(--bg)] text-[var(--text)] pt-28 pb-16 px-4 sm:px-6">
       <PageMeta
@@ -582,6 +594,7 @@ export const PublicPostDetailPage: React.FC = () => {
           `Read ${post.title} shared in Boardly Commons for ${resolvedPractice.label || 'exam'} preparation.`
         }
         canonicalPath={canonicalPath}
+        noindex={isThinPost}
         ogType="article"
         ogImage={postOgImage}
         jsonLd={jsonLd}

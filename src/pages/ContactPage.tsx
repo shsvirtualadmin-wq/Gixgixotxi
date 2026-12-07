@@ -149,6 +149,7 @@ export function ContactPage() {
       <PageMeta
         title="Contact Student Support — Boardly"
         description="Get in touch with Boardly Technologies support team in Pakistan. Reach us via WhatsApp at 0305 8969050 or email at support@boardly.cfd."
+        canonicalPath="/contact"
       />
 
       <div className="pt-4 sm:pt-6 pb-20 boardly-container page-enter space-y-8 sm:space-y-12">
@@ -477,6 +478,76 @@ export function ContactPage() {
             </div>
           </div>
         </div>
+
+        {/* Helpful Support Topics Guide (300+ original words for students & transparency) */}
+        <section className="max-w-5xl mx-auto glass-panel p-6 sm:p-8 rounded-[28px] space-y-6">
+          <div className="space-y-2">
+            <h2 className="font-dot text-xl sm:text-2xl font-bold text-[var(--text)]">
+              How Our Student Helpdesk Can Assist You
+            </h2>
+            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
+              Every message sent through this form or emailed directly to{' '}
+              <a href="mailto:support@boardly.cfd" className="text-[var(--red)] font-semibold hover:underline">
+                support@boardly.cfd
+              </a>{' '}
+              is reviewed by the Boardly Technologies &amp; SHS Virtual Academy support team in Pakistan. Including your registered email address, relevant subject or chapter name, or transaction reference helps us resolve your request on the very first reply.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="glass-card p-5 rounded-2xl space-y-1.5">
+              <h3 className="text-sm font-bold text-[var(--text)]">
+                Account Access &amp; Local Plan Activation
+              </h3>
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Need help signing in, updating your exam track, or verifying a JazzCash, Opay, SadaPay, NayaPay, or bank transfer receipt? Share your account email and payment slip reference so our billing desk can verify and activate your subscription promptly.
+              </p>
+            </div>
+
+            <div className="glass-card p-5 rounded-2xl space-y-1.5">
+              <h3 className="text-sm font-bold text-[var(--text)]">
+                MCQ, Answer Key &amp; Formula Corrections
+              </h3>
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Accuracy matters for high-stakes exams like PMDC MDCAT, NUST NET, UET ECAT, FAST, and HSSC board papers. If you spot a typo, formatting issue, or textbook discrepancy in any MCQ or formula sheet, send us the chapter link and question details for review.
+              </p>
+            </div>
+
+            <div className="glass-card p-5 rounded-2xl space-y-1.5">
+              <h3 className="text-sm font-bold text-[var(--text)]">
+                Boardly Examiners &amp; Institutional Partnerships
+              </h3>
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                Educators, academies, and verified top-performing students interested in authoring Grand Line mock exams or collaborating with SHS Virtual Academy can email{' '}
+                <a href="mailto:support@boardly.cfd" className="underline text-[var(--text)]">
+                  support@boardly.cfd
+                </a>{' '}
+                with their teaching background and subject specialization.
+              </p>
+            </div>
+
+            <div className="glass-card p-5 rounded-2xl space-y-1.5">
+              <h3 className="text-sm font-bold text-[var(--text)]">
+                Content Removal, Copyright &amp; Privacy Requests
+              </h3>
+              <p className="text-xs text-[var(--muted)] leading-relaxed">
+                To report inappropriate posts in Boardly Commons, submit a copyright/DMCA takedown notice, or request account deletion under our Privacy Policy, write to{' '}
+                <a href="mailto:support@boardly.cfd" className="underline text-[var(--text)]">
+                  support@boardly.cfd
+                </a>{' '}
+                with the exact URL. You can also browse our{' '}
+                <Link to="/faq" className="underline text-[var(--text)]">
+                  FAQ
+                </Link>{' '}
+                or{' '}
+                <Link to="/about" className="underline text-[var(--text)]">
+                  About Boardly
+                </Link>{' '}
+                pages for quick answers.
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </>
   );

@@ -5,6 +5,7 @@ import { LineLoader } from '@/components/ui/LineLoader';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { Trophy, Medal, ArrowLeft, Building2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { PageMeta } from '@/components/ui/PageMeta';
 
 interface CaptainEntry {
   id: string;
@@ -67,6 +68,12 @@ export function CaptainLeaderboardPage() {
 
   return (
     <div data-student-page="arena" className="max-w-[880px] mx-auto py-8 px-4 sm:px-6 pb-24 flex flex-col gap-6">
+      <PageMeta
+        title="National Boardly Examiner Leaderboard — Boardly"
+        description="View top Boardly Examiners across Pakistan ranked by verified student activations and live mock participation."
+        canonicalPath="/examiners/leaderboard"
+        noindex={true}
+      />
       <Link
         to="/examiners"
         className="glass-pill px-3.5 py-1.5 text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors self-start"

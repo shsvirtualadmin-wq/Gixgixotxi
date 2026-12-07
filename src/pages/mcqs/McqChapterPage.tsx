@@ -413,61 +413,73 @@ export const McqChapterPage: React.FC = () => {
   const [sampleQuestions, setSampleQuestions] = useState<SampleMcqItem[]>(() =>
     getCuratedSampleQuestions(subject, matchedChapterTitle)
   );
+  const [isUsingVerifiedChapterDb, setIsUsingVerifiedChapterDb] = useState(false);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [copied, setCopied] = useState(false);
 
-  // Attempt to load up to 4 real published D1 questions (or Firestore if feature flag enabled) for this subject/chapter
+  // Attempt to load real published D1 questions (or Firestore if feature flag enabled) for this subject/chapter
   useEffect(() => {
     let mounted = true;
     const curated = getCuratedSampleQuestions(subject, matchedChapterTitle);
     setSampleQuestions(curated);
+    setIsUsingVerifiedChapterDb(false);
     setSelectedAnswers({});
+
+    const chapterNeedle = chapter.replace(/-/g, ' ').trim().toLowerCase();
+    const shortNeedle = chapterNeedle.slice(0, 8);
 
     if (!USE_FIRESTORE_QUESTION_READER) {
       fetch(`/api/questions?subject=${encodeURIComponent(subject)}&limit=15`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (!mounted || !data || !Array.isArray(data.questions)) return;
-          const matching: SampleMcqItem[] = [];
+          const chapterMatched: SampleMcqItem[] = [];
+          const subjectFallback: SampleMcqItem[] = [];
           for (const d of data.questions) {
             const opts = Array.isArray(d.options) ? d.options : [];
-            const qText = String(d.question_text || d.questionText || '');
+            const qText = String(d.question_text || d.questionText || '').trim();
             if (opts.length >= 4 && qText) {
-              const topicStr = String(d.topic || '').toLowerCase();
-              if (
-                topicStr.includes(chapter.replace(/-/g, ' ').slice(0, 8)) ||
-                matching.length < 4
-              ) {
-                matching.push({
-                  id: String(d.id),
-                  question: qText,
-                  options: [
-                    String(opts[0]),
-                    String(opts[1]),
-                    String(opts[2]),
-                    String(opts[3]),
-                  ],
-                  correctIndex:
-                    typeof d.correct_answer === 'number' ? d.correct_answer : -1,
-                  explanation:
-                    d.explanation ||
-                    'Step-by-step solution verified by Boardly Academic Review.',
-                  difficulty:
-                    d.difficulty === 'hard'
-                      ? 'Hard'
-                      : d.difficulty === 'easy'
-                      ? 'Easy'
-                      : 'Medium',
-                });
+              const topicStr = `${d.topic || ''} ${d.chapter || ''}`.toLowerCase();
+              const item: SampleMcqItem = {
+                id: String(d.id),
+                question: qText,
+                options: [
+                  String(opts[0]),
+                  String(opts[1]),
+                  String(opts[2]),
+                  String(opts[3]),
+                ],
+                correctIndex:
+                  typeof d.correct_answer === 'number'
+                    ? d.correct_answer
+                    : typeof d.correctAnswer === 'number'
+                    ? d.correctAnswer
+                    : -1,
+                explanation: String(d.explanation || '').trim(),
+                difficulty:
+                  d.difficulty === 'hard'
+                    ? 'Hard'
+                    : d.difficulty === 'easy'
+                    ? 'Easy'
+                    : 'Medium',
+              };
+              if (shortNeedle && topicStr.includes(shortNeedle)) {
+                chapterMatched.push(item);
+              } else if (subjectFallback.length < 4) {
+                subjectFallback.push(item);
               }
             }
           }
-          if (matching.length >= 3) {
-            setSampleQuestions(matching.slice(0, 4));
+          if (chapterMatched.length >= 1) {
+            setSampleQuestions(chapterMatched.slice(0, 4));
+            setIsUsingVerifiedChapterDb(true);
+          } else if (subjectFallback.length >= 3) {
+            setSampleQuestions(subjectFallback.slice(0, 4));
+            setIsUsingVerifiedChapterDb(false);
           }
         })
         .catch(() => {
-          // Keep curated sample questions with KaTeX derivations
+          // Keep curated sample questions for interactive practice (page stays noindex)
         });
 
       return () => {
@@ -493,7 +505,8 @@ export const McqChapterPage: React.FC = () => {
     getDocs(query(collection(db, colName), limit(15)))
       .then((snap) => {
         if (!mounted || snap.empty) return;
-        const matching: SampleMcqItem[] = [];
+        const chapterMatched: SampleMcqItem[] = [];
+        const subjectFallback: SampleMcqItem[] = [];
         snap.docs.forEach((d) => {
           const data = d.data();
           if (
@@ -503,39 +516,41 @@ export const McqChapterPage: React.FC = () => {
             data.questionText
           ) {
             const topicStr = `${data.topic || ''} ${data.chapter || ''}`.toLowerCase();
-            if (
-              topicStr.includes(chapter.replace(/-/g, ' ').slice(0, 8)) ||
-              matching.length < 4
-            ) {
-              matching.push({
-                id: d.id,
-                question: data.questionText,
-                options: [
-                  String(data.options[0]),
-                  String(data.options[1]),
-                  String(data.options[2]),
-                  String(data.options[3]),
-                ],
-                correctIndex: data.correctAnswer,
-                explanation:
-                  data.explanation ||
-                  'Step-by-step solution verified by Boardly Academic Review.',
-                difficulty:
-                  data.difficulty === 'hard'
-                    ? 'Hard'
-                    : data.difficulty === 'easy'
-                    ? 'Easy'
-                    : 'Medium',
-              });
+            const item: SampleMcqItem = {
+              id: d.id,
+              question: String(data.questionText).trim(),
+              options: [
+                String(data.options[0]),
+                String(data.options[1]),
+                String(data.options[2]),
+                String(data.options[3]),
+              ],
+              correctIndex: data.correctAnswer,
+              explanation: String(data.explanation || '').trim(),
+              difficulty:
+                data.difficulty === 'hard'
+                  ? 'Hard'
+                  : data.difficulty === 'easy'
+                  ? 'Easy'
+                  : 'Medium',
+            };
+            if (shortNeedle && topicStr.includes(shortNeedle)) {
+              chapterMatched.push(item);
+            } else if (subjectFallback.length < 4) {
+              subjectFallback.push(item);
             }
           }
         });
-        if (matching.length >= 3) {
-          setSampleQuestions(matching.slice(0, 4));
+        if (chapterMatched.length >= 1) {
+          setSampleQuestions(chapterMatched.slice(0, 4));
+          setIsUsingVerifiedChapterDb(true);
+        } else if (subjectFallback.length >= 3) {
+          setSampleQuestions(subjectFallback.slice(0, 4));
+          setIsUsingVerifiedChapterDb(false);
         }
       })
       .catch(() => {
-        // Keep curated sample questions with KaTeX derivations
+        // Keep curated sample questions for interactive practice (page stays noindex)
       });
 
     return () => {
@@ -574,10 +589,29 @@ export const McqChapterPage: React.FC = () => {
     ? `/mcqs/${universityKey}/${syllabusKey}/${chapter}`
     : `/mcqs/${syllabusKey}/${chapter}`;
 
+  // Only allow indexing when this chapter has real chapter-matched DB questions
+  // AND every displayed question includes a stored answer key and explanation.
+  const hasCompleteStoredExplanations =
+    isUsingVerifiedChapterDb &&
+    sampleQuestions.length > 0 &&
+    sampleQuestions.every(
+      (q) => q.correctIndex >= 0 && q.correctIndex < q.options.length && q.explanation.trim().length > 0
+    );
+
+  const relevantUniversitiesLabel = uniMeta
+    ? uniMeta.fullName
+    : syllabusKey === 'biology'
+    ? 'PMDC MDCAT, NUMS, AKU, and HSSC Pre-Medical boards (FBISE, Punjab, Sindh, KPK)'
+    : syllabusKey === 'mathematics' || syllabusKey === 'computer-science'
+    ? 'NUST NET, UET ECAT, FAST-NUCES, GIKI, PIEAS, and HSSC Pre-Engineering/ICS boards'
+    : 'FBISE, Punjab, Sindh, KPK HSSC boards alongside PMDC MDCAT, NUST NET, UET ECAT, FAST, and GIKI';
+
+  const chapterIntroParagraph = `${matchedChapterTitle} is a core ${subjectName} syllabus chapter tested in ${relevantUniversitiesLabel}. Below you can practice multiple-choice questions on ${matchedChapterTitle}, verify your answers interactively, and review stored explanations where available before launching a full timed session.`;
+
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Quiz',
-    name: `${matchedChapterTitle} — ${uniMeta ? `${uniMeta.name} ` : ''}${subjectName} MCQs with Step-by-Step Solutions`,
+    name: `${matchedChapterTitle} — ${uniMeta ? `${uniMeta.name} ` : ''}${subjectName} MCQs`,
     about: {
       '@type': 'Thing',
       name: `${subjectName}: ${matchedChapterTitle}`,
@@ -587,15 +621,17 @@ export const McqChapterPage: React.FC = () => {
       alignmentType: 'educationalSubject',
       targetName: subjectName,
     },
-    hasPart: sampleQuestions.map((q) => ({
-      '@type': 'Question',
-      eduQuestionType: 'Multiple choice',
-      text: q.question,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: q.options[q.correctIndex],
-      },
-    })),
+    hasPart: sampleQuestions
+      .filter((q) => q.correctIndex >= 0 && Boolean(q.options[q.correctIndex]))
+      .map((q) => ({
+        '@type': 'Question',
+        eduQuestionType: 'Multiple choice',
+        text: q.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: q.options[q.correctIndex],
+        },
+      })),
   };
 
   const handlePracticeAndSave = () => {
@@ -617,10 +653,11 @@ export const McqChapterPage: React.FC = () => {
         title={`${matchedChapterTitle} MCQs — ${
           uniMeta ? `${uniMeta.name} ` : ''
         }${subjectName} Class 11 & 12 / Entrance Prep`}
-        description={`Practice interactive ${matchedChapterTitle} MCQs in ${subjectName} with instant answer verification and step-by-step KaTeX derivations for ${
-          uniMeta ? uniMeta.fullName : 'FBISE, Punjab Board, MDCAT, and ECAT'
-        }.`}
+        description={`Practice ${matchedChapterTitle} MCQs in ${subjectName} for ${
+          uniMeta ? uniMeta.fullName : 'FBISE, Punjab Board, MDCAT, NUST NET, and ECAT'
+        } on Boardly.`}
         canonicalPath={canonicalPath}
+        noindex={!hasCompleteStoredExplanations}
         jsonLd={jsonLd}
       />
 
@@ -680,7 +717,7 @@ export const McqChapterPage: React.FC = () => {
           </h1>
 
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed mb-6">
-            Test your grasp of <strong>{matchedChapterTitle}</strong> right here. Select any option below to check your answer immediately and view the complete KaTeX mathematical derivation. Guest answers are not saved—sign in to unlock the full chapter question bank, timed mocks, and mastery tracking.
+            {chapterIntroParagraph}
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -699,7 +736,7 @@ export const McqChapterPage: React.FC = () => {
             </button>
 
             <Link
-              to={`/study-material/subject/${syllabusKey}`}
+              to={`/material/subject/${syllabusKey}`}
               className="btn-secondary px-5 py-3 text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
             >
               <FolderOpen size={15} />
@@ -851,7 +888,7 @@ export const McqChapterPage: React.FC = () => {
                   })}
                 </div>
 
-                {/* Step-by-step KaTeX Explanation */}
+                {/* Step-by-step Explanation (only shown if explanation exists in stored data) */}
                 {hasAnswered && (
                   <div className="mt-5 pt-4 border-t border-[var(--border)] animate-in fade-in duration-200">
                     <div className="flex items-center gap-2 mb-2">
@@ -859,20 +896,45 @@ export const McqChapterPage: React.FC = () => {
                         <span className="text-xs font-bold text-[var(--success)] uppercase tracking-wider">
                           Correct Answer
                         </span>
-                      ) : (
+                      ) : mcq.correctIndex >= 0 ? (
                         <span className="text-xs font-bold text-[var(--danger)] uppercase tracking-wider">
                           Incorrect — Correct Option is {String.fromCharCode(65 + mcq.correctIndex)}
                         </span>
+                      ) : (
+                        <span className="text-xs font-bold text-[var(--muted)] uppercase tracking-wider">
+                          Answer recorded
+                        </span>
                       )}
                     </div>
-                    <div className="p-4 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent-text)] block mb-1.5">
-                        Step-by-Step Derivation
-                      </span>
-                      <MathText text={mcq.explanation} block />
-                    </div>
+                    {mcq.explanation.trim().length > 0 && (
+                      <div className="p-4 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                        <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--accent-text)] block mb-1.5">
+                          Explanation
+                        </span>
+                        <MathText text={mcq.explanation} block />
+                      </div>
+                    )}
                   </div>
                 )}
+
+                {/* Visible Answer & Stored Explanation Drawer for verified questions */}
+                {!hasAnswered &&
+                  mcq.correctIndex >= 0 &&
+                  mcq.correctIndex < mcq.options.length &&
+                  mcq.explanation.trim().length > 0 && (
+                    <details className="mt-4 pt-3 border-t border-[var(--border)] text-xs sm:text-sm text-[var(--text-secondary)]">
+                      <summary className="cursor-pointer font-semibold text-[var(--accent-text)] select-none">
+                        View Verified Answer &amp; Explanation
+                      </summary>
+                      <div className="mt-2.5 p-3.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] space-y-1.5 leading-relaxed">
+                        <p className="font-semibold text-[var(--text)]">
+                          Correct Answer: {String.fromCharCode(65 + mcq.correctIndex)} —{' '}
+                          <MathText text={mcq.options[mcq.correctIndex]} />
+                        </p>
+                        <MathText text={mcq.explanation} block />
+                      </div>
+                    </details>
+                  )}
               </div>
               {(qIdx + 1) % mcqFeedEveryN === 0 && qIdx < sampleQuestions.length - 1 && (
                 <AdSlot
