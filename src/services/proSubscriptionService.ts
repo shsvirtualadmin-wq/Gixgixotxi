@@ -11,16 +11,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import {
-  validateCouponReadOnly,
-  normalizeCouponCode,
-} from '@/services/couponService';
-import {
-  formatCouponBenefitLabel,
-  type CouponType,
-} from '@/utils/couponEngine';
-import {
   getProPlanById,
-  resolveCanonicalPaidPlan,
   calculatePlanExpiryPkt,
   evaluatePlanPurchaseEligibility,
   resolveUnifiedPlanStatus,
@@ -39,7 +30,6 @@ import { fetchPlansConfigOnce } from '@/hooks/usePlansConfig';
 import { clearPlanCache, forceRefreshPaymentRequests } from '@/hooks/useEffectivePlan';
 import { forceRefreshUserProfile } from '@/hooks/useUserProfile';
 import {
-  notifyCouponPassActivated,
   notifyPlanReceipt,
   notifyProActivated,
   notifyProRequestReceived,
@@ -264,39 +254,6 @@ export function calculateProPurchaseOutcome(params: {
   };
 }
 
-export interface ValidatedCouponInfo {
-  id: string;
-  code: string;
-  label: string;
-  couponType: CouponType;
-  couponValue: number;
-  appliesTo: string;
-  discountType: '1_year_free_pro' | 'percent' | 'fixed_pkr' | 'fixed_kobans' | 'free_pro';
-  percentOff: number;
-  discountPercent?: number;
-  amountOffPkr: number;
-  amountOffKobans: number;
-  bonusKobans: number;
-  durationMonths: number;
-  durationDays: number;
-  maxRedemptions: number | null;
-  redemptionCount: number;
-  planId: ProPlanId;
-  planTier?: PaidPlanTier;
-  planName: string;
-  originalPkr: number;
-  discountPkr: number;
-  finalPkr: number;
-  originalKobans: number;
-  discountKobans: number;
-  finalKobans: number;
-  isFreeGrant: boolean;
-  isFreeActivation?: boolean;
-  effectiveDurationDays: number;
-}
-
-export type ValidatedProCoupon = ValidatedCouponInfo;
-
 /**
  * Maps server or network errors from plan activation into specific, friendly user messages.
  * Never exposes raw Firestore "Missing or insufficient permissions" strings to the user.
@@ -327,35 +284,6 @@ export function mapPlanActivationError(
     return 'Please sign in again';
   }
 
-  if (
-    code === 'ALREADY_USED' ||
-    code === 'ALREADY_REDEEMED' ||
-    lowerMsg.includes('already used') ||
-    lowerMsg.includes('already redeemed')
-  ) {
-    return 'Coupon already used';
-  }
-
-  if (
-    code === 'EXPIRED' ||
-    code === 'COUPON_EXPIRED' ||
-    lowerMsg.includes('expired')
-  ) {
-    return 'Coupon expired';
-  }
-
-  if (code === 'INVALID_COUPON' || code === 'COUPON_INACTIVE') {
-    return 'Invalid coupon';
-  }
-
-  if (code === 'FULLY_CLAIMED' || code === 'COUPON_MAX_REDEMPTIONS') {
-    return 'This coupon is fully claimed';
-  }
-
-  if (code === 'WRONG_ITEM' || code === 'COUPON_PLAN_MISMATCH') {
-    return 'Not valid for this item';
-  }
-
   if (code === 'PLUS_ALREADY_INCLUDES_PRO') {
     return PLUS_ALREADY_INCLUDES_PRO_MSG;
   }
@@ -377,403 +305,12 @@ export function mapPlanActivationError(
   return rawMessage || fallback;
 }
 
-/**
- * Step 1 (Apply button): Strictly read-only coupon validation against Firestore
- * `coupons/{CODE}` and `coupons/{CODE}/redemptions/{uid}`.
- * Writes NOTHING. Recomputes authoritative prices from `config/plans`.
- */
-export async function validateProCoupon(params: {
-  code: string;
-  planId: ProPlanId;
-  amount?: number;
-  uid?: string | null;
-  plansConfig?: Partial<PlansConfigDoc> | null;
-}): Promise<ValidatedCouponInfo> {
-  const uid = params.uid ?? auth.currentUser?.uid ?? null;
-  if (!uid) {
-    throw new Error('Please sign in again');
-  }
-
-  const plansConfig = params.plansConfig ?? (await fetchPlansConfigOnce());
-  const plan = getProPlanById(params.planId, plansConfig);
-  const billing = getBillingFromPlanId(plan.id);
-  const planTier = getPlanTierFromPlanId(plan.id);
-
-  let couponResult: Awaited<ReturnType<typeof validateCouponReadOnly>>;
-  try {
-    couponResult = await validateCouponReadOnly({
-      code: params.code,
-      uid,
-      itemKey: plan.id,
-      plansConfig,
-    });
-  } catch (err: any) {
-    console.error('[PlanActivation] Coupon validation failed:', {
-      code: params.code,
-      planId: plan.id,
-      planTier,
-      billing,
-      errorCode: err?.code,
-      message: err?.message,
-      rawError: err,
-    });
-    const friendly = new Error(mapPlanActivationError(err, 'Invalid coupon')) as Error & {
-      code?: string;
-    };
-    friendly.code = err?.code;
-    throw friendly;
-  }
-
-  const { coupon, breakdown } = couponResult;
-
-  const discountType: ValidatedCouponInfo['discountType'] =
-    coupon.type === 'pct'
-      ? 'percent'
-      : coupon.type === 'flat'
-        ? 'fixed_pkr'
-        : 'fixed_kobans';
-
-  return {
-    id: coupon.code,
-    code: coupon.code,
-    label: formatCouponBenefitLabel(coupon),
-    couponType: coupon.type,
-    couponValue: coupon.value,
-    appliesTo: coupon.appliesTo,
-    discountType,
-    percentOff: coupon.type === 'pct' ? coupon.value : 0,
-    discountPercent: coupon.type === 'pct' ? coupon.value : 0,
-    amountOffPkr: breakdown.discountPkr,
-    amountOffKobans: breakdown.discountKobans,
-    bonusKobans: breakdown.bonusKobans,
-    durationMonths: billing === 'annual' ? 12 : 1,
-    durationDays: plan.duration_days,
-    maxRedemptions: coupon.maxRedemptions,
-    redemptionCount: coupon.redeemedCount,
-    planId: plan.id,
-    planTier,
-    planName: plan.name,
-    originalPkr: breakdown.originalPkr,
-    discountPkr: breakdown.discountPkr,
-    finalPkr: breakdown.finalPkr,
-    originalKobans: breakdown.originalKobans,
-    discountKobans: breakdown.discountKobans,
-    finalKobans: breakdown.finalKobans,
-    isFreeGrant: breakdown.isFreeActivation,
-    isFreeActivation: breakdown.isFreeActivation,
-    effectiveDurationDays: plan.duration_days,
-  };
-}
-
-/**
- * 100%-Off / Free Coupon Plan Activation:
- * Calls server endpoint `POST /api/plan/activate` with the verified Firebase ID token.
- * Performs ZERO direct client Firestore writes; the server validates auth, re-validates
- * the coupon, recalculates pricing, and executes ONE atomic Admin Firestore transaction.
- */
-export async function redeemProCoupon(params: {
-  uid?: string;
-  userEmail?: string;
-  userName?: string;
-  code: string;
-  planId: ProPlanId;
-  billing?: 'monthly' | 'annual';
-  idempotencyKey?: string;
-}): Promise<{
-  activatedPro: boolean;
-  activatedPlus?: boolean;
-  activatedMax?: boolean;
-  idempotentReplay?: boolean;
-  redemptionId?: string;
-  planId: ProPlanId;
-  planTier?: PaidPlanTier;
-  planName: string;
-  durationDays: number;
-  wasExtension?: boolean;
-  previousExpiryLabel?: string | null;
-  newExpiryMs?: number;
-  newExpiryIso?: string;
-  newExpiryLabel?: string;
-  coupon: ValidatedCouponInfo;
-}> {
-  const currentUser = auth.currentUser;
-  const uid = params.uid || currentUser?.uid;
-  if (!uid || !currentUser) {
-    console.error('[PlanActivation] Missing authenticated user before /api/plan/activate', {
-      planId: params.planId,
-      billing: params.billing,
-      couponCode: params.code,
-    });
-    const err = new Error('Please sign in again') as Error & { code?: string; status?: number };
-    err.code = 'UNAUTHENTICATED';
-    err.status = 401;
-    throw err;
-  }
-
-  const token = await currentUser.getIdToken().catch((tokenErr) => {
-    console.error('[PlanActivation] Failed to get Firebase ID token:', tokenErr);
-    return null;
-  });
-  if (!token) {
-    const err = new Error('Please sign in again') as Error & { code?: string; status?: number };
-    err.code = 'UNAUTHENTICATED';
-    err.status = 401;
-    throw err;
-  }
-
-  const cleanCode = normalizeCouponCode(params.code);
-  const plansConfig = await fetchPlansConfigOnce();
-  const canonical = resolveCanonicalPaidPlan(
-    { planId: params.planId, billing: params.billing },
-    plansConfig
-  );
-  if (!canonical) {
-    console.error('[PlanActivation] Invalid planId or billing cycle before request:', {
-      planId: params.planId,
-      billing: params.billing,
-      couponCode: cleanCode,
-    });
-    const err = new Error('Invalid plan or billing cycle.') as Error & {
-      code?: string;
-      status?: number;
-    };
-    err.code = 'BAD_INPUT';
-    err.status = 400;
-    throw err;
-  }
-  const { plan, billing } = canonical;
-  const safeIdempotencyKey = sanitizeIdempotencyKey(params.idempotencyKey || '');
-  const requestPayload = {
-    planId: plan.id,
-    planTier: plan.tier,
-    billing,
-    couponCode: cleanCode,
-    idempotencyKey: safeIdempotencyKey,
-  };
-
-  let resp: Response;
-  try {
-    resp = await fetch('/api/plan/activate', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        'X-Idempotency-Key': safeIdempotencyKey,
-      },
-      body: JSON.stringify(requestPayload),
-    });
-  } catch (networkErr: any) {
-    console.error('[PlanActivation] Network error calling POST /api/plan/activate:', {
-      requestPayload,
-      message: networkErr?.message || String(networkErr),
-      rawError: networkErr,
-    });
-    const err = new Error("Couldn't activate. Try again") as Error & {
-      code?: string;
-      status?: number;
-      details?: string;
-    };
-    err.code = 'NETWORK_ERROR';
-    err.status = 0;
-    err.details = networkErr?.message || String(networkErr);
-    throw err;
-  }
-
-  const rawText = await resp.text().catch(() => '');
-  let data: Record<string, any> = {};
-  try {
-    data = rawText ? (JSON.parse(rawText) as Record<string, any>) : {};
-  } catch {
-    data = { rawBody: rawText };
-  }
-
-  if (!resp.ok || !data?.ok) {
-    console.error('[PlanActivation] POST /api/plan/activate failed:', {
-      status: resp.status,
-      statusText: resp.statusText,
-      url: resp.url || '/api/plan/activate',
-      code: data?.code,
-      serverError: data?.error || data?.message,
-      details: data?.details || data?.reason,
-      requestPayload,
-      responseBody: data,
-    });
-    const friendlyMsg = mapPlanActivationError(
-      {
-        status: resp.status,
-        code: data?.code,
-        message: data?.error || data?.message,
-      },
-      "Couldn't activate. Try again"
-    );
-    const err = new Error(friendlyMsg) as Error & {
-      code?: string;
-      status?: number;
-      details?: string;
-      serverError?: string;
-      responseBody?: Record<string, any>;
-    };
-    err.code = String(data?.code || 'ACTIVATION_FAILED');
-    err.status = resp.status;
-    err.serverError = String(data?.error || data?.message || '');
-    err.details = data?.details ? String(data.details) : undefined;
-    err.responseBody = data;
-    throw err;
-  }
-
-  const resolvedPlanId = (data.planId || plan.id) as ProPlanId;
-  const resolvedTier = getPlanTierFromPlanId(resolvedPlanId);
-  const resolvedBilling = getBillingFromPlanId(resolvedPlanId);
-  const durationMonths = resolvedBilling === 'annual' ? 12 : 1;
-  const resolvedDurationDays = Number(data.durationDays || plan.duration_days);
-  const resolvedExpiryMs = Number(
-    data.newExpiryMs || Date.now() + resolvedDurationDays * 86_400_000
-  );
-  const resolvedExpiryIso = String(
-    data.newExpiryIso || new Date(resolvedExpiryMs).toISOString()
-  );
-  const resolvedExpiryLabel = String(
-    data.newExpiryLabel ||
-      calculatePlanExpiryPkt({
-        currentTier: 'free',
-        targetTier: resolvedTier,
-        currentExpiryRaw: null,
-        purchasedDays: resolvedDurationDays,
-      }).newExpiryLabel
-  );
-  const startedAtIso = String(data.startedAtIso || new Date().toISOString());
-
-  clearPlanCache(uid);
-
-  // Sync local profile SWR cache immediately while refreshing authoritative server state
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      for (const lsKey of [`cached_profile_${uid}`, `boardly_user_profile_${uid}`]) {
-        const existingRaw = window.localStorage.getItem(lsKey);
-        const parsed = existingRaw ? JSON.parse(existingRaw) : { uid };
-        parsed.plan = resolvedTier;
-        parsed.tier = resolvedTier;
-        parsed.planTier = resolvedTier;
-        parsed.isPremium = true;
-        parsed.isPro = resolvedTier === 'pro';
-        parsed.isPlus = resolvedTier === 'plus';
-        parsed.isMax = resolvedTier === 'max';
-        parsed.planId = resolvedPlanId;
-        parsed.proPlanId = resolvedTier === 'pro' ? resolvedPlanId : null;
-        parsed.plusPlanId = resolvedTier === 'plus' ? resolvedPlanId : null;
-        parsed.maxPlanId = resolvedTier === 'max' ? resolvedPlanId : null;
-        parsed.premiumSource = 'coupon';
-        parsed.planStartedAt = startedAtIso;
-        parsed.planExpiresAt = resolvedExpiryIso;
-        parsed.premiumExpiresAt = resolvedExpiryMs;
-        parsed.proUntil = resolvedTier === 'pro' ? resolvedExpiryIso : null;
-        parsed.plusUntil = resolvedTier === 'plus' ? resolvedExpiryIso : null;
-        parsed.maxUntil = resolvedTier === 'max' ? resolvedExpiryIso : null;
-        window.localStorage.setItem(lsKey, JSON.stringify(parsed));
-      }
-    }
-  } catch {
-    // Ignore storage errors
-  }
-
-  // Refresh authoritative user profile & plan status from server before closing sheet
-  await Promise.all([
-    forceRefreshUserProfile(uid).catch(() => {}),
-    forceRefreshPaymentRequests(uid).catch(() => {}),
-  ]);
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('boardly:plan-refresh'));
-  }
-
-  const couponPayload = data.coupon || {};
-  const couponType: CouponType =
-    couponPayload.type === 'flat'
-      ? 'flat'
-      : couponPayload.type === 'kob'
-        ? 'kob'
-        : 'pct';
-  const couponValue = Number(couponPayload.value ?? 100);
-  const originalPkr = Number(data.originalPkr ?? plan.price_pkr);
-  const discountPkr = Number(data.discountPkr ?? originalPkr);
-  const originalKobans = Number(data.originalKobans ?? plan.price_kobans);
-  const discountKobans = Number(data.discountKobans ?? originalKobans);
-
-  // Send free 100%-off coupon pass email to the buyer only (never sends a paid receipt or duplicate)
-  if (!data.idempotentReplay && !data.emailDispatchedByServer) {
-    notifyCouponPassActivated({
-      activationId: String(data.activationId || data.redemptionId || `cp_${uid}_${Date.now()}`),
-      studentUid: uid,
-      studentName: params.userName || currentUser.displayName || 'Student',
-      studentEmail: params.userEmail || currentUser.email || undefined,
-      planId: resolvedPlanId,
-      planTier: resolvedTier,
-      billingCycle: resolvedBilling,
-      couponCode: String(couponPayload.code || cleanCode),
-      activatedOn: startedAtIso,
-      validUntil: resolvedExpiryLabel,
-    });
-  }
-
-  return {
-    activatedPro: true,
-    activatedPlus: resolvedTier === 'plus' || resolvedTier === 'max',
-    activatedMax: resolvedTier === 'max',
-    idempotentReplay: Boolean(data.idempotentReplay),
-    redemptionId: String(data.activationId || data.redemptionId || ''),
-    planId: resolvedPlanId,
-    planTier: resolvedTier,
-    planName: String(data.planName || plan.name),
-    durationDays: resolvedDurationDays,
-    wasExtension: Boolean(data.wasExtension),
-    previousExpiryLabel: data.previousExpiryLabel ? String(data.previousExpiryLabel) : null,
-    newExpiryMs: resolvedExpiryMs,
-    newExpiryIso: resolvedExpiryIso,
-    newExpiryLabel: resolvedExpiryLabel,
-    coupon: {
-      id: String(couponPayload.code || cleanCode),
-      code: String(couponPayload.code || cleanCode),
-      label: formatCouponBenefitLabel({ type: couponType, value: couponValue }),
-      couponType,
-      couponValue,
-      appliesTo: String(couponPayload.appliesTo || 'any'),
-      discountType:
-        couponType === 'pct'
-          ? 'percent'
-          : couponType === 'flat'
-            ? 'fixed_pkr'
-            : 'fixed_kobans',
-      percentOff: couponType === 'pct' ? couponValue : 0,
-      discountPercent: couponType === 'pct' ? couponValue : 0,
-      amountOffPkr: discountPkr,
-      amountOffKobans: discountKobans,
-      bonusKobans: 0,
-      durationMonths,
-      durationDays: resolvedDurationDays,
-      maxRedemptions: couponPayload.maxRedemptions ?? null,
-      redemptionCount: Number(couponPayload.redeemedCount ?? couponPayload.redemptionCount ?? 1),
-      planId: resolvedPlanId,
-      planTier: resolvedTier,
-      planName: String(data.planName || plan.name),
-      originalPkr,
-      discountPkr,
-      finalPkr: 0,
-      originalKobans,
-      discountKobans,
-      finalKobans: 0,
-      isFreeGrant: true,
-      isFreeActivation: true,
-      effectiveDurationDays: resolvedDurationDays,
-    },
-  };
-}
-
 export async function purchaseProWithKobans(params: {
   uid: string;
   userEmail?: string;
   userName?: string;
   planId: ProPlanId;
   idempotencyKey: string;
-  couponCode?: string | null;
 }): Promise<ProKobanPurchaseResult> {
   const { uid, planId } = params;
   if (!uid) {
@@ -810,17 +347,6 @@ export async function purchaseProWithKobans(params: {
   inFlightPurchaseUids.add(uid);
 
   try {
-    const cleanCouponCode = normalizeCouponCode(params.couponCode);
-    // Pre-validate coupon read-only BEFORE attempting Koban payment so invalid/already-used codes fail with zero writes
-    if (cleanCouponCode) {
-      await validateCouponReadOnly({
-        code: cleanCouponCode,
-        uid,
-        itemKey: plan.id,
-        plansConfig,
-      });
-    }
-
     await callServerProPurchaseGuard({
       endpoint: '/api/pro/purchase',
       uid,
@@ -850,7 +376,6 @@ export async function purchaseProWithKobans(params: {
         planId: plan.id,
         planTier,
         billing: getBillingFromPlanId(plan.id),
-        couponCode: cleanCouponCode || null,
         idempotencyKey: safeKey,
       }),
     });
@@ -869,8 +394,6 @@ export async function purchaseProWithKobans(params: {
       err.status = resp.status;
       throw err;
     }
-
-    // Coupon redemption is recorded server-side inside /api/pro/purchase-kobans (no direct client writes).
 
     const resolvedTier = getPlanTierFromPlanId(data.planId || plan.id);
 
@@ -1132,7 +655,6 @@ export async function submitProPaymentRequest(params: {
   planId: ProPlanId;
   method: 'jazzcash' | 'opay';
   transactionId: string;
-  couponCode?: string | null;
 }): Promise<{ requestId: string; planName: string; amountPkr: number; tid: string }> {
   const plansConfig = await fetchPlansConfigOnce();
   const preCheck = validateProPaymentRequestInput({
@@ -1232,90 +754,41 @@ export async function submitProPaymentRequest(params: {
       existingDuplicateTidMatches: ownDuplicateMatches,
     });
 
-    const cleanCouponCode = normalizeCouponCode(params.couponCode) || null;
     const durationMonths = billing === 'annual' ? 12 : 1;
-
-    let finalDocId: string;
-    let finalAmountPkr: number;
-
-    if (cleanCouponCode) {
-      // Route coupon-bearing payment requests through the server so coupon redemptions stay server-only
-      const token = await auth.currentUser?.getIdToken().catch(() => null);
-      if (!token) {
-        const err = new Error('Please sign in again') as Error & { code?: string; status?: number };
-        err.code = 'UNAUTHENTICATED';
-        err.status = 401;
-        throw err;
-      }
-      const resp = await fetch('/api/pro/submit-payment', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          planId: plan.id,
-          planTier,
-          billing,
-          paymentMethod: normalizedMethod,
-          method: normalizedMethod,
-          transactionId: normalizedTid,
-          tid: normalizedTid,
-          couponCode: cleanCouponCode,
-          userEmail: params.userEmail || userData?.email || '',
-          userName: params.userName || userData?.displayName || userData?.name || 'Student',
-        }),
-      });
-      const data = (await resp.json().catch(() => ({}))) as Record<string, any>;
-      if (!resp.ok || !data?.ok) {
-        const err = new Error(
-          mapPlanActivationError(
-            { status: resp.status, code: data?.code, message: data?.error || data?.message },
-            'Could not submit payment request. Please try again.'
-          )
-        ) as Error & { code?: string; status?: number };
-        err.code = data?.code || 'PAYMENT_SUBMIT_FAILED';
-        err.status = resp.status;
-        throw err;
-      }
-      finalDocId = String(data.requestId || `pay_${Date.now()}`);
-      finalAmountPkr = Number(data.amountPkr ?? plan.price_pkr);
-    } else {
-      const paymentRef = doc(collection(db, 'paymentRequests'));
-      finalDocId = paymentRef.id;
-      finalAmountPkr = plan.price_pkr;
-      await setDoc(paymentRef, {
-        id: finalDocId,
-        uid: params.uid,
-        userId: params.uid,
-        userEmail: params.userEmail || userData?.email || '',
-        userName: params.userName || userData?.displayName || userData?.name || 'Student',
-        requestType:
-          planTier === 'max' ? 'max_pass' : planTier === 'plus' ? 'plus_pass' : 'pro_pass',
-        plan: plan.id,
-        planId: plan.id,
-        planTier,
-        billing,
-        planName: plan.name,
-        durationDays: plan.duration_days,
-        durationMonths,
-        amount: plan.price_pkr,
-        amount_pkr: plan.price_pkr,
-        expectedAmountPkr: plan.price_pkr,
-        originalAmountPkr: plan.price_pkr,
-        discountPkr: 0,
-        bonusKobans: 0,
-        couponCode: null,
-        couponType: null,
-        proToPlusCreditDays: eligibility.extraPlusDays,
-        previousPlan: currentStatus.planTier,
-        method: normalizedMethod,
-        TID: normalizedTid,
-        transactionId: normalizedTid,
-        status: 'pending',
-        createdAt: serverTimestamp(),
-      });
-    }
+    const paymentRef = doc(collection(db, 'paymentRequests'));
+    const finalDocId = paymentRef.id;
+    const finalAmountPkr = plan.price_pkr;
+    await setDoc(paymentRef, {
+      id: finalDocId,
+      uid: params.uid,
+      userId: params.uid,
+      userEmail: params.userEmail || userData?.email || '',
+      userName: params.userName || userData?.displayName || userData?.name || 'Student',
+      requestType:
+        planTier === 'max' ? 'max_pass' : planTier === 'plus' ? 'plus_pass' : 'pro_pass',
+      plan: plan.id,
+      planId: plan.id,
+      planTier,
+      billing,
+      planName: plan.name,
+      durationDays: plan.duration_days,
+      durationMonths,
+      amount: plan.price_pkr,
+      amount_pkr: plan.price_pkr,
+      expectedAmountPkr: plan.price_pkr,
+      originalAmountPkr: plan.price_pkr,
+      discountPkr: 0,
+      bonusKobans: 0,
+      couponCode: null,
+      couponType: null,
+      proToPlusCreditDays: eligibility.extraPlusDays,
+      previousPlan: currentStatus.planTier,
+      method: normalizedMethod,
+      TID: normalizedTid,
+      transactionId: normalizedTid,
+      status: 'pending',
+      createdAt: serverTimestamp(),
+    });
 
     clearPlanCache(params.uid);
     forceRefreshPaymentRequests(params.uid).catch(() => {});

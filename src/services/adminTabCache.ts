@@ -47,10 +47,6 @@ import {
   type AnnouncementItem,
 } from './notificationService';
 import {
-  fetchCouponsPaginatedAdmin,
-  type CouponDoc,
-} from './couponService';
-import {
   fetchAdminAdsConfig,
   fetchAdminAdsStats,
   type AdminAdsStatsResponse,
@@ -758,67 +754,7 @@ export async function fetchAdminPaymentsSWR(options?: {
 }
 
 // ============================================================================
-// 9. ADMIN COUPONS SWR CACHE
-// ============================================================================
-export interface AdminCouponsCacheData {
-  coupons: CouponDoc[];
-  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
-  hasMore: boolean;
-  updatedAt: number;
-}
-
-let couponsCache: AdminCouponsCacheData | null = null;
-let couponsInFlight: Promise<AdminCouponsCacheData> | null = null;
-
-export function getCachedAdminCoupons(): AdminCouponsCacheData | null {
-  return couponsCache;
-}
-
-export function invalidateAdminCouponsCache(): void {
-  if (couponsCache) {
-    couponsCache = { ...couponsCache, updatedAt: 0 };
-  }
-}
-
-export async function fetchAdminCouponsSWR(options?: {
-  force?: boolean;
-  pageSize?: number;
-  onUpdate?: (data: AdminCouponsCacheData) => void;
-}): Promise<AdminCouponsCacheData> {
-  const now = Date.now();
-  if (couponsCache && !options?.force && now - couponsCache.updatedAt < SWR_TTL_MS) {
-    return couponsCache;
-  }
-  if (couponsInFlight && !options?.force) {
-    return couponsInFlight;
-  }
-  const runFetch = async (): Promise<AdminCouponsCacheData> => {
-    const res = await fetchCouponsPaginatedAdmin({
-      pageSize: options?.pageSize ?? 20,
-      cursor: null,
-    });
-    const next: AdminCouponsCacheData = {
-      coupons: Array.isArray(res.items) ? res.items : [],
-      lastDoc: res.lastDoc ?? null,
-      hasMore: Boolean(res.hasMore),
-      updatedAt: Date.now(),
-    };
-    couponsCache = next;
-    options?.onUpdate?.(next);
-    return next;
-  };
-  couponsInFlight = runFetch().finally(() => {
-    couponsInFlight = null;
-  });
-  if (couponsCache && !options?.force) {
-    void couponsInFlight.catch(() => {});
-    return couponsCache;
-  }
-  return couponsInFlight;
-}
-
-// ============================================================================
-// 10. ADMIN ADS SWR CACHE
+// 9. ADMIN ADS SWR CACHE
 // ============================================================================
 export interface AdminAdsCacheData {
   config: AdsConfigDoc;
@@ -1072,7 +1008,6 @@ const ADMIN_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   '/admin/kobans': () => import('@/pages/admin/AdminKobansPage'),
   '/admin/applications': () => import('@/pages/admin/AdminApplicationsPage'),
   '/admin/payments': () => import('@/pages/admin/AdminPaymentsPage'),
-  '/admin/coupons': () => import('@/pages/admin/AdminCouponStudioPage'),
   '/admin/ads': () => import('@/pages/admin/AdminAdsPage'),
   '/admin/access-requests': () => import('@/pages/admin/AdminAccessRequestsPage'),
   '/admin/audit-logs': () => import('@/pages/admin/AdminAuditLogsPage'),
@@ -1109,8 +1044,6 @@ export function prefetchAdminTabData(rawPath: string, uid?: string): void {
     void fetchAdminAnnouncementsSWR().catch(() => {});
   } else if (cleanPath === '/admin/payments') {
     void fetchAdminPaymentsSWR().catch(() => {});
-  } else if (cleanPath === '/admin/coupons') {
-    void fetchAdminCouponsSWR().catch(() => {});
   } else if (cleanPath === '/admin/ads') {
     void fetchAdminAdsSWR().catch(() => {});
   } else if (cleanPath === '/admin/access-requests') {
@@ -1158,7 +1091,6 @@ export function scheduleIdleAdminPrefetchAll(uid?: string, isSuperAdmin = false)
       '/admin/applications',
       '/admin/users',
       '/admin/payments',
-      '/admin/coupons',
       '/admin/ads',
       '/admin/announcements',
       '/admin/access-requests',

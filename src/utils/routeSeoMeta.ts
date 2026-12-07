@@ -10,7 +10,128 @@ export interface ResolvedRouteMeta {
 }
 
 const BASE_URL = 'https://boardly.cfd';
-const DEFAULT_OG_IMAGE = `${BASE_URL}/assets/og-image.png`;
+export const DEFAULT_OG_IMAGE = `${BASE_URL}/og/boardly-default.jpg`;
+
+export function isPublicHttpsImageUrl(rawUrl: unknown): boolean {
+  const val = String(rawUrl || '').trim();
+  if (!val.startsWith('https://')) return false;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    if (parsed.pathname.startsWith('/api/')) return false;
+    if (/\.svg(\?|$)/i.test(parsed.pathname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolvePublicPostImageUrl(
+  files?: Array<{ url?: string; type?: string; name?: string }> | null
+): string {
+  if (Array.isArray(files)) {
+    for (const f of files) {
+      if (!f?.url) continue;
+      const mime = String(f.type || '').toLowerCase();
+      const nameOrUrl = String(f.name || f.url || '');
+      const isRasterImage =
+        (mime.startsWith('image/') && !mime.includes('svg')) ||
+        /\.(png|jpe?g|webp|gif)(\?|$)/i.test(nameOrUrl);
+      if (isRasterImage && isPublicHttpsImageUrl(f.url)) {
+        return String(f.url).trim();
+      }
+    }
+  }
+  return DEFAULT_OG_IMAGE;
+}
+
+function trimWordsClean(text: string, maxLen: number): string {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const base = lastSpace > Math.floor(maxLen * 0.5) ? sliced.slice(0, lastSpace) : sliced;
+  return base.replace(/[\s\-–—|:;,/]+$/, '').trim();
+}
+
+export function formatSeoTitle(rawTitle: string, maxLen = 60): string {
+  const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'Boardly — Smart Exam Prep & Student Community';
+  const hasBrand = /\bboardly\b/i.test(clean);
+  const candidate = hasBrand ? clean : `${clean} | Boardly`;
+  if (candidate.length <= maxLen) return candidate;
+
+  if (hasBrand) {
+    const core = clean.replace(/\s*[—–|-]\s*Boardly(?:\s+Commons)?$/i, '').trim();
+    const suffix = ' | Boardly';
+    const budget = maxLen - suffix.length;
+    if (core && core !== clean && budget >= 15) {
+      return `${trimWordsClean(core, budget)}${suffix}`;
+    }
+    return trimWordsClean(clean, maxLen);
+  }
+
+  const suffix = ' | Boardly';
+  const budget = maxLen - suffix.length;
+  return `${trimWordsClean(clean, budget)}${suffix}`;
+}
+
+function ensureSentencePunctuation(text: string): string {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (/[.!?]$/.test(clean)) return clean;
+  return `${clean.replace(/[,;:\-–—]+$/, '').trim()}.`;
+}
+
+export function formatSeoDescription(
+  rawText: string,
+  fallback = 'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc MCQs with free study notes on Boardly.',
+  maxLen = 155
+): string {
+  const cleanFallback = ensureSentencePunctuation(fallback);
+  const clean = stripMarkdown(String(rawText || '')).replace(/\s+/g, ' ').trim();
+  if (!clean) {
+    return cleanFallback.length <= maxLen
+      ? cleanFallback
+      : ensureSentencePunctuation(trimWordsClean(cleanFallback, maxLen - 1));
+  }
+
+  if (clean.length <= maxLen) {
+    const punctuated = ensureSentencePunctuation(clean);
+    return punctuated.length <= maxLen ? punctuated : clean;
+  }
+
+  const sentences = clean.match(/[^.!?]+[.!?]+(?=\s|$)/g) || [];
+  let acc = '';
+  for (const s of sentences) {
+    const trimmed = s.trim();
+    const next = acc ? `${acc} ${trimmed}` : trimmed;
+    if (next.length <= maxLen) {
+      acc = next;
+    } else {
+      break;
+    }
+  }
+  if (acc.length >= 45) {
+    return acc;
+  }
+
+  if (cleanFallback.length <= maxLen) {
+    return cleanFallback;
+  }
+  return ensureSentencePunctuation(trimWordsClean(cleanFallback, maxLen - 1));
+}
 
 function formatSlugLabel(slug: string): string {
   return decodeURIComponent(slug || '')
@@ -107,24 +228,15 @@ export function resolveStaticOrPatternRouteMeta(
     const slugParam = decodeURIComponent(cleanPath.slice('/commons/post/'.length));
     const post = dynamicData?.post;
     if (post && post.title) {
-      const title = `${post.title} | Boardly Commons`;
-      const rawText = stripMarkdown(String(post.description || ''));
-      const desc = rawText
-        ? rawText.length > 158
-          ? `${rawText.slice(0, 155).trimEnd()}...`
-          : rawText
-        : `Read "${post.title}" and join the student discussion on Boardly Commons.`;
-      const firstImage = (post.files || []).find(
-        (f) =>
-          f?.url &&
-          (String(f.type || '').startsWith('image/') ||
-            /\.(png|jpe?g|webp|gif)$/i.test(String(f.name || f.url || '')))
+      const title = formatSeoTitle(post.title, 60);
+      const shortTitle = trimWordsClean(post.title, 65);
+      const subjLabel = post.subject || 'Boardly Commons';
+      const desc = formatSeoDescription(
+        String(post.description || ''),
+        `Read "${shortTitle}" — ${subjLabel} study notes and student discussion on Boardly Commons.`,
+        155
       );
-      const ogImage = firstImage?.url
-        ? firstImage.url.startsWith('http')
-          ? firstImage.url
-          : `${BASE_URL}${firstImage.url}`
-        : DEFAULT_OG_IMAGE;
+      const ogImage = resolvePublicPostImageUrl(post.files);
       const canonicalSlug = post.slug || post.id || slugParam;
       return {
         title,
@@ -136,8 +248,8 @@ export function resolveStaticOrPatternRouteMeta(
     }
     const readable = formatSlugLabel(slugParam.replace(/^(?:commons_anon_topic_\d+|post_[a-zA-Z0-9_]+)-?/, '')) || 'Student Post';
     return {
-      title: `${readable} | Boardly Commons`,
-      description: `Read this student post, view comments, and download shared study resources on Boardly Commons.`,
+      title: formatSeoTitle(readable, 60),
+      description: 'Read this student post, view comments, and explore shared study resources on Boardly Commons.',
       canonicalUrl,
       ogType: 'article',
       ogImage: DEFAULT_OG_IMAGE,
@@ -154,22 +266,29 @@ export function resolveStaticOrPatternRouteMeta(
     );
     const post = dynamicData?.post;
     if (post && post.title) {
-      const title = `${post.title} — ${post.subject || 'Study Material'} PDF & Notes | Boardly`;
-      const desc =
-        stripMarkdown(String(post.description || '')).slice(0, 200) ||
-        `Read and download "${post.title}" (${post.subject || 'Study Notes'}) for Class 11, Class 12 & Entrance Test prep on Boardly.`;
+      const title = formatSeoTitle(post.title, 60);
+      const shortTitle = trimWordsClean(post.title, 65);
+      const desc = formatSeoDescription(
+        String(post.description || ''),
+        `Read and download "${shortTitle}" (${post.subject || 'Study Notes'}) for FSc and entry test prep on Boardly.`,
+        155
+      );
       return {
         title,
         description: desc,
         canonicalUrl,
         ogType: 'article',
-        ogImage: DEFAULT_OG_IMAGE,
+        ogImage: resolvePublicPostImageUrl(post.files),
       };
     }
     const readable = formatSlugLabel(slugParam.replace(/^post_[a-zA-Z0-9_]+-?/, '')) || 'Study Material';
     return {
-      title: `${readable} — Study Material & Notes | Boardly`,
-      description: `Download verified ${readable} PDF notes, formula sheets, and past papers on Boardly.`,
+      title: formatSeoTitle(`${readable} — Study Notes`, 60),
+      description: formatSeoDescription(
+        `Download verified ${readable} PDF notes, formula sheets, and past papers on Boardly.`,
+        'Download verified PDF notes, formula sheets, and past papers on Boardly.',
+        155
+      ),
       canonicalUrl,
       ogType: 'article',
       ogImage: DEFAULT_OG_IMAGE,
@@ -194,10 +313,10 @@ export function resolveStaticOrPatternRouteMeta(
   // 4. Study Material Hub: /material or /study-material
   if (cleanPath === '/material' || cleanPath === '/study-material') {
     return {
-      title: 'Free Study Material, Notes, Past Papers & Formula Sheets — Boardly',
+      title: 'Free Study Material, Notes & Past Papers | Boardly',
       description:
-        'Download free FSc Class 11 & 12 notes, formula sheets, and solved past papers for Physics, Chemistry, Biology, Mathematics, MDCAT, NET & ECAT on Boardly.',
-      canonicalUrl,
+        'Download free FSc board and university entry test notes, formula sheets, and solved past papers shared by Pakistani students on Boardly.',
+      canonicalUrl: `${BASE_URL}/material`,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
     };
@@ -206,9 +325,9 @@ export function resolveStaticOrPatternRouteMeta(
   // 5. MCQs Routes: /mcqs, /mcqs/:p1, /mcqs/:p1/:p2, /mcqs/:p1/:p2/:p3
   if (cleanPath === '/mcqs') {
     return {
-      title: 'Free Topic-Wise MCQs Bank — Physics, Chemistry, Biology, Math & CS | Boardly',
+      title: 'Subject-Wise MCQs Bank — MDCAT, NET & FSc | Boardly',
       description:
-        'Practice 20,000+ free chapter-wise MCQs for FSc Class 11 & 12, MDCAT, NUST NET, FAST, UET ECAT & GIKI with instant explanations.',
+        'Practice chapter-wise Class 11 and 12 board exam and MDCAT, NUST NET, UET ECAT, FAST, and GIKI entrance test MCQs on Boardly.',
       canonicalUrl,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -223,8 +342,8 @@ export function resolveStaticOrPatternRouteMeta(
     if (parts.length === 1) {
       if (uniMeta) {
         return {
-          title: `${uniMeta.name} MCQs & Practice Test Bank — ${uniMeta.fullName} | Boardly`,
-          description: uniMeta.description,
+          title: formatSeoTitle(`${uniMeta.name} MCQs & Practice Test Bank`, 60),
+          description: formatSeoDescription(uniMeta.description, undefined, 155),
           canonicalUrl,
           ogType: 'website',
           ogImage: DEFAULT_OG_IMAGE,
@@ -232,8 +351,12 @@ export function resolveStaticOrPatternRouteMeta(
       }
       const subjectLabel = formatSlugLabel(parts[0]);
       return {
-        title: `${subjectLabel} MCQs — Chapter-Wise Practice for Class 11, 12, MDCAT & ECAT | Boardly`,
-        description: `Practice free chapter-wise ${subjectLabel} MCQs with instant answers and step-by-step explanations for Board exams, MDCAT, NUST NET & ECAT on Boardly.`,
+        title: formatSeoTitle(`${subjectLabel} MCQs — Class 11 & 12 Chapters`, 60),
+        description: formatSeoDescription(
+          `Practice free chapter-wise ${subjectLabel} MCQs with instant answers and explanations for Board exams, MDCAT, NUST NET, and ECAT on Boardly.`,
+          undefined,
+          155
+        ),
         canonicalUrl,
         ogType: 'website',
         ogImage: DEFAULT_OG_IMAGE,
@@ -244,8 +367,12 @@ export function resolveStaticOrPatternRouteMeta(
       if (uniMeta) {
         const subjectLabel = formatSlugLabel(parts[1]);
         return {
-          title: `${uniMeta.name} ${subjectLabel} MCQs — Chapter-Wise Practice & Past Papers | Boardly`,
-          description: `Practice ${uniMeta.name} ${subjectLabel} chapter-wise MCQs with detailed explanations and timed drills for ${uniMeta.fullName} on Boardly.`,
+          title: formatSeoTitle(`${uniMeta.name} ${subjectLabel} MCQs`, 60),
+          description: formatSeoDescription(
+            `Practice ${uniMeta.name} ${subjectLabel} chapter-wise MCQs with detailed explanations and timed drills on Boardly.`,
+            undefined,
+            155
+          ),
           canonicalUrl,
           ogType: 'website',
           ogImage: DEFAULT_OG_IMAGE,
@@ -254,8 +381,12 @@ export function resolveStaticOrPatternRouteMeta(
       const subjectLabel = formatSlugLabel(parts[0]);
       const chapterLabel = formatSlugLabel(parts[1]);
       return {
-        title: `${chapterLabel} MCQs (${subjectLabel}) — Solved Questions & Explanations | Boardly`,
-        description: `Practice ${chapterLabel} MCQs in ${subjectLabel} with instant answer verification and detailed explanations for FSc, MDCAT, NET & ECAT on Boardly.`,
+        title: formatSeoTitle(`${chapterLabel} MCQs (${subjectLabel})`, 60),
+        description: formatSeoDescription(
+          `Practice ${chapterLabel} MCQs in ${subjectLabel} with instant answers and explanations for FSc, MDCAT, NET, and ECAT on Boardly.`,
+          undefined,
+          155
+        ),
         canonicalUrl,
         ogType: 'website',
         ogImage: DEFAULT_OG_IMAGE,
@@ -267,8 +398,12 @@ export function resolveStaticOrPatternRouteMeta(
       const subjectLabel = formatSlugLabel(parts[1]);
       const chapterLabel = formatSlugLabel(parts[2]);
       return {
-        title: `${uniLabel} ${chapterLabel} MCQs (${subjectLabel}) — Practice Drill | Boardly`,
-        description: `Solve ${uniLabel} ${subjectLabel} MCQs on ${chapterLabel} with instant grading and full conceptual explanations on Boardly.`,
+        title: formatSeoTitle(`${uniLabel} ${chapterLabel} MCQs`, 60),
+        description: formatSeoDescription(
+          `Solve ${uniLabel} ${subjectLabel} MCQs on ${chapterLabel} with instant grading and clear conceptual explanations on Boardly.`,
+          undefined,
+          155
+        ),
         canonicalUrl,
         ogType: 'website',
         ogImage: DEFAULT_OG_IMAGE,
@@ -397,34 +532,34 @@ export function resolveStaticOrPatternRouteMeta(
   // 10. Static Marketing & Info Pages
   const staticPages: Record<string, { title: string; description: string }> = {
     '/': {
-      title: 'Boardly — Free MDCAT, ECAT, NET & FSc MCQ Practice for Pakistani Students',
+      title: 'Boardly — Smart Exam Prep & Student Community',
       description:
-        'Free adaptive MCQ practice for Pakistani Class 11 & 12 board exams and MDCAT, NUST NET, FAST, UET ECAT & GIKI entrance tests.',
+        'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly.',
     },
     '/features': {
-      title: 'Platform Features — Adaptive MCQs, Timed Drills, Crew & Commons | Boardly',
+      title: 'Platform Features — Timed Mocks & Commons | Boardly',
       description:
-        'Explore Boardly features: 20,000+ chapter-wise MCQs, university entrance exam simulations, study crews, Koban rewards, and Boardly Commons.',
+        'Explore Boardly features: syllabus-aligned MCQs, timed negative-marking mocks, KaTeX derivations, Formula Vault, and Boardly Commons.',
     },
     '/how-it-works': {
-      title: 'How Boardly Works — Study Smarter for FSc, MDCAT, NET & ECAT',
+      title: 'How Boardly Works — Study Workflow for Exams',
       description:
-        'See how Boardly helps Pakistani students master board exams and university admission tests in 3 simple steps.',
+        'See how Pakistani students use Boardly to pick their exam track, practice weak chapters, review explanations, and boost exam scores.',
     },
     '/pricing': {
-      title: '100% Free Education for Every Student — Boardly Pricing',
+      title: 'Pricing & Local Plans — Boardly',
       description:
-        'Boardly is free for students across Pakistan. Practice unlimited MCQs, download notes, and compete in national drills at zero cost.',
+        'Transparent, student-friendly Boardly study plans payable locally in Pakistan via JazzCash, Opay, SadaPay, NayaPay, and Bank Transfer.',
     },
     '/faq': {
       title: 'Frequently Asked Questions (FAQ) — Boardly',
       description:
-        'Answers to common questions about Boardly MCQ banks, MDCAT/NET/ECAT preparation, study crews, Kobans, and account privacy.',
+        'Get answers about Boardly MCQ banks, timed MDCAT, NET, and ECAT mock tests, Boardly Commons, PKT daily resets, and local payments.',
     },
     '/about': {
-      title: 'About Boardly — Mission & Story',
+      title: 'About Boardly — Mission & SHS Virtual Academy',
       description:
-        'Boardly is built to give every Pakistani student free, world-class preparation for Class 11, Class 12, MDCAT, NET, FAST, and ECAT exams.',
+        'Learn how Founder Muhammad Hashir and SHS Virtual Academy built Boardly to make FSc, MDCAT, NET, and ECAT exam prep accessible across Pakistan.',
     },
     '/contact': {
       title: 'Contact Us & Support — Boardly',
@@ -517,9 +652,9 @@ export function resolveStaticOrPatternRouteMeta(
 
   if (staticPages[cleanPath]) {
     return {
-      title: staticPages[cleanPath].title,
-      description: staticPages[cleanPath].description,
-      canonicalUrl,
+      title: formatSeoTitle(staticPages[cleanPath].title, 60),
+      description: formatSeoDescription(staticPages[cleanPath].description, undefined, 155),
+      canonicalUrl: cleanPath === '/' ? `${BASE_URL}/` : canonicalUrl,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
     };
@@ -528,9 +663,9 @@ export function resolveStaticOrPatternRouteMeta(
   // Fallback for any other route (e.g. /dashboard, /join/:code, etc.)
   const fallbackLabel = formatSlugLabel(cleanPath.split('/').filter(Boolean).join(' — ')) || 'Boardly';
   return {
-    title: `${fallbackLabel} — Boardly`,
+    title: formatSeoTitle(fallbackLabel, 60),
     description:
-      'Boardly — Free adaptive MCQ practice, study notes, and entrance test preparation for Pakistani students.',
+      'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes and past papers on Boardly.',
     canonicalUrl,
     ogType: 'website',
     ogImage: DEFAULT_OG_IMAGE,
@@ -553,10 +688,10 @@ function escapeHtml(str: string): string {
  * search crawlers always show the exact page preview and URL (never the home page).
  */
 export function injectMetaIntoIndexHtml(html: string, meta: ResolvedRouteMeta): string {
-  const safeTitle = escapeHtml(meta.title);
-  const safeDesc = escapeHtml(meta.description);
+  const safeTitle = escapeHtml(formatSeoTitle(meta.title, 60));
+  const safeDesc = escapeHtml(formatSeoDescription(meta.description, undefined, 155));
   const safeUrl = escapeHtml(meta.canonicalUrl);
-  const safeImg = escapeHtml(meta.ogImage);
+  const safeImg = escapeHtml(isPublicHttpsImageUrl(meta.ogImage) ? meta.ogImage : DEFAULT_OG_IMAGE);
   const safeType = escapeHtml(meta.ogType);
 
   let out = html;
@@ -578,6 +713,10 @@ export function injectMetaIntoIndexHtml(html: string, meta: ResolvedRouteMeta): 
 
   // Replace OpenGraph tags
   out = out.replace(
+    /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:site_name" content="Boardly" />`
+  );
+  out = out.replace(
     /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
     `<meta property="og:type" content="${safeType}" />`
   );
@@ -597,8 +736,20 @@ export function injectMetaIntoIndexHtml(html: string, meta: ResolvedRouteMeta): 
     /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
     `<meta property="og:image" content="${safeImg}" />`
   );
+  out = out.replace(
+    /<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image:width" content="1200" />`
+  );
+  out = out.replace(
+    /<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image:height" content="630" />`
+  );
 
   // Replace Twitter tags
+  out = out.replace(
+    /<meta\s+name="twitter:card"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:card" content="summary_large_image" />`
+  );
   out = out.replace(
     /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
     `<meta name="twitter:title" content="${safeTitle}" />`

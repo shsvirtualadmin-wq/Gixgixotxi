@@ -425,13 +425,6 @@
       gap: 10px;
     }
 
-    /* Coupon bar */
-    .coupon-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
     .field-input {
       width: 100%;
       height: 46px;
@@ -458,49 +451,6 @@
     .field-input:disabled {
       opacity: 0.6;
       cursor: not-allowed;
-    }
-
-    .coupon-input {
-      flex: 1 1 auto;
-      min-width: 0;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
-    .coupon-input::placeholder {
-      text-transform: none;
-      letter-spacing: 0;
-    }
-
-    .coupon-action-btn {
-      flex-shrink: 0;
-      height: 46px;
-      padding: 0 18px;
-      border-radius: 14px;
-      font-size: 14px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      line-height: 1;
-    }
-
-    .coupon-msg {
-      font-size: 12px;
-      font-weight: 500;
-      padding: 0 2px;
-      display: none;
-    }
-
-    .coupon-msg.visible {
-      display: block;
-    }
-
-    .coupon-msg.error {
-      color: var(--danger);
-    }
-
-    .coupon-msg.success {
-      color: var(--green);
     }
 
     /* Total Summary Card */
@@ -766,41 +716,11 @@
         </div>
       </section>
 
-      <!-- Coupon Field -->
-      <section class="block" aria-label="Coupon code">
-        <div class="section-label-row">
-          <label for="couponInput" class="section-label">Coupon code</label>
-          <span class="section-hint">Try EARLY11 or FLAT50</span>
-        </div>
-        <div class="coupon-row">
-          <input
-            id="couponInput"
-            class="field-input coupon-input"
-            type="text"
-            placeholder="Enter promo code"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="20"
-          />
-          <button type="button" id="couponApplyBtn" class="coupon-action-btn btn-red" disabled>
-            Apply
-          </button>
-          <button type="button" id="couponRemoveBtn" class="coupon-action-btn btn-matte" style="display: none;">
-            Remove
-          </button>
-        </div>
-        <div id="couponMsg" class="coupon-msg" role="status"></div>
-      </section>
-
       <!-- Total Breakdown -->
       <section class="summary-card" aria-label="Payment total">
         <div class="summary-row">
           <span class="label" id="subtotalLabel">1,000 Kobans</span>
           <span class="val" id="subtotalVal">PKR 100</span>
-        </div>
-        <div class="summary-row discount-row" id="discountRow">
-          <span class="label" id="discountLabel">Coupon (EARLY11)</span>
-          <span class="val" id="discountVal">−PKR 11</span>
         </div>
         <div class="summary-divider"></div>
         <div class="summary-row total-row">
@@ -891,18 +811,10 @@
         },
       };
 
-      const COUPONS = {
-        EARLY11: { code: 'EARLY11', type: 'pct', value: 11 },
-        KOB10: { code: 'KOB10', type: 'pct', value: 10 },
-        WELCOME20: { code: 'WELCOME20', type: 'pct', value: 20 },
-        FLAT50: { code: 'FLAT50', type: 'flat', value: 50 },
-      };
-
       const state = {
         rawAmount: '1000',
         freshFromPreset: true,
         method: 'jazzcash',
-        coupon: null,
         tid: '',
         submitted: false,
       };
@@ -913,15 +825,8 @@
       const amountError = document.getElementById('amountError');
       const quickChips = document.getElementById('quickChips');
       const keypad = document.getElementById('keypad');
-      const couponInput = document.getElementById('couponInput');
-      const couponApplyBtn = document.getElementById('couponApplyBtn');
-      const couponRemoveBtn = document.getElementById('couponRemoveBtn');
-      const couponMsg = document.getElementById('couponMsg');
       const subtotalLabel = document.getElementById('subtotalLabel');
       const subtotalVal = document.getElementById('subtotalVal');
-      const discountRow = document.getElementById('discountRow');
-      const discountLabel = document.getElementById('discountLabel');
-      const discountVal = document.getElementById('discountVal');
       const totalVal = document.getElementById('totalVal');
       const methodToggle = document.getElementById('methodToggle');
       const acctNumLabel = document.getElementById('acctNumLabel');
@@ -958,34 +863,13 @@
 
       function computeTotals(kobans) {
         const basePkr = kobans / RATE;
-        let discountPkr = 0;
-
-        if (state.coupon && basePkr > 0) {
-          if (state.coupon.type === 'pct') {
-            discountPkr = Math.min(basePkr, Math.round((basePkr * state.coupon.value) / 100));
-          } else if (state.coupon.type === 'flat') {
-            discountPkr = Math.min(basePkr, state.coupon.value);
-          }
-        }
-
-        const finalPkr = Math.max(0, basePkr - discountPkr);
-        return { basePkr, discountPkr, finalPkr };
-      }
-
-      function setCouponMessage(text, kind) {
-        if (!text) {
-          couponMsg.textContent = '';
-          couponMsg.className = 'coupon-msg';
-          return;
-        }
-        couponMsg.textContent = text;
-        couponMsg.className = 'coupon-msg visible ' + kind;
+        return { basePkr, finalPkr: basePkr };
       }
 
       function render() {
         const kobans = getKobans();
         const validation = validateAmount(kobans);
-        const { basePkr, discountPkr, finalPkr } = computeTotals(kobans);
+        const { basePkr, finalPkr } = computeTotals(kobans);
 
         // Readout
         amountDisplay.textContent = kobans.toLocaleString('en-US');
@@ -1008,37 +892,10 @@
           btn.disabled = state.submitted;
         });
 
-        // Coupon controls
-        if (state.coupon) {
-          couponInput.value = state.coupon.code;
-          couponInput.disabled = true;
-          couponApplyBtn.style.display = 'none';
-          couponRemoveBtn.style.display = 'inline-flex';
-          couponRemoveBtn.disabled = state.submitted;
-        } else {
-          couponInput.disabled = state.submitted;
-          couponApplyBtn.style.display = 'inline-flex';
-          couponRemoveBtn.style.display = 'none';
-          couponApplyBtn.disabled = state.submitted || couponInput.value.trim().length === 0;
-        }
-
         // Totals card
         subtotalLabel.textContent = kobans.toLocaleString('en-US') + ' Kobans';
         subtotalVal.textContent = formatPkr(basePkr);
-
-        if (state.coupon && discountPkr > 0) {
-          discountRow.classList.add('visible');
-          discountLabel.textContent =
-            state.coupon.type === 'pct'
-              ? 'Coupon (' + state.coupon.code + ' · ' + state.coupon.value + '% off)'
-              : 'Coupon (' + state.coupon.code + ')';
-          discountVal.textContent = '−' + formatPkr(discountPkr);
-          totalVal.innerHTML =
-            '<span class="strike-pkr">' + formatPkr(basePkr) + '</span>' + formatPkr(finalPkr);
-        } else {
-          discountRow.classList.remove('visible');
-          totalVal.textContent = formatPkr(basePkr);
-        }
+        totalVal.textContent = formatPkr(finalPkr);
 
         // Payment method toggle & account details
         const account = ACCOUNTS[state.method];
@@ -1123,44 +980,6 @@
         render();
       });
 
-      // Coupon input & apply/remove
-      couponInput.addEventListener('input', () => {
-        setCouponMessage('', '');
-        couponApplyBtn.disabled = state.submitted || couponInput.value.trim().length === 0;
-      });
-
-      function applyCoupon() {
-        if (state.submitted || state.coupon) return;
-        const code = couponInput.value.trim().toUpperCase();
-        if (!code) return;
-        const found = COUPONS[code];
-        if (!found) {
-          setCouponMessage('Invalid coupon', 'error');
-          return;
-        }
-        state.coupon = found;
-        const label = found.type === 'pct' ? found.value + '% off' : 'PKR ' + found.value + ' off';
-        setCouponMessage('Coupon ' + found.code + ' applied · ' + label, 'success');
-        render();
-      }
-
-      couponApplyBtn.addEventListener('click', applyCoupon);
-      couponInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          applyCoupon();
-        }
-      });
-
-      couponRemoveBtn.addEventListener('click', () => {
-        if (state.submitted) return;
-        state.coupon = null;
-        couponInput.value = '';
-        setCouponMessage('', '');
-        render();
-        couponInput.focus();
-      });
-
       // Method toggle
       methodToggle.addEventListener('click', (e) => {
         const btn = e.target.closest('.method-btn');
@@ -1232,12 +1051,9 @@
         state.rawAmount = '1000';
         state.freshFromPreset = true;
         state.method = 'jazzcash';
-        state.coupon = null;
         state.tid = '';
         state.submitted = false;
-        couponInput.value = '';
         tidInput.value = '';
-        setCouponMessage('', '');
         render();
       });
 

@@ -76,14 +76,6 @@ export function useBoardlyAdVisibility(): BoardlyAdVisibilityState {
   const { showAds } = useShowAds();
   const { config } = useAdsConfig();
 
-  const promoEndDate = config.promoCode?.active ? config.promoCode.endDate : null;
-  const isPromoExpired = Boolean(
-    promoEndDate &&
-      !Number.isNaN(Date.parse(`${promoEndDate}T23:59:59.999Z`)) &&
-      Date.now() > Date.parse(`${promoEndDate}T23:59:59.999Z`)
-  );
-  const isPromoActive = Boolean(config.promoCode?.active && !isPromoExpired);
-
   const canShow =
     showAds &&
     Boolean(config.adsEnabled) &&
@@ -91,8 +83,8 @@ export function useBoardlyAdVisibility(): BoardlyAdVisibilityState {
 
   return {
     canShow,
-    isPromoActive,
-    promoEndDate: isPromoActive ? promoEndDate : null,
+    isPromoActive: false,
+    promoEndDate: null,
     pathname: location.pathname,
   };
 }

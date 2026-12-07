@@ -618,10 +618,10 @@ export function AdminKobansPage() {
           </div>
           <div className="space-y-1.5">
             <h1 className="text-lg font-extrabold text-[var(--text-primary)]">
-              Kobans &amp; Coupons Locked
+              Kobans Management Locked
             </h1>
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              Granting Kobans, coupons, or modifying student wallet balances requires the{' '}
+              Granting Kobans or modifying student wallet balances requires the{' '}
               <span className="font-mono font-bold text-[var(--warning)]">coupons.grant</span> permission.
               No student wallet records are loaded until access is granted by the Super Admin.
             </p>
@@ -632,7 +632,7 @@ export function AdminKobansPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs transition-colors cursor-pointer"
           >
             <Lock size={14} />
-            <span>Request Koban &amp; Coupon Access</span>
+            <span>Request Koban Access</span>
           </button>
         </div>
         <RequestAccessSheet

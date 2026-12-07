@@ -8,7 +8,6 @@ import {
   FileDown,
   FileText,
   Lock,
-  MessageSquare,
   Palette,
   PenSquare,
   RefreshCw,
@@ -33,10 +32,6 @@ import {
   getLocalDailyTestsUsed,
   syncLocalDailyTestsUsed,
 } from '@/services/testLimits';
-import {
-  fetchDailyChatUsageFromFirestore,
-  getDailyChatQuotaStatus,
-} from '@/utils/chatDailyLimit';
 import {
   fetchFormulaPdfQuota,
   getLocalPdfDownloadTimestamps,
@@ -144,7 +139,6 @@ export function PlansBillingPage() {
     getLocalPdfDownloadTimestamps(user?.uid).length
   );
   const [pdfNextInMin, setPdfNextInMin] = useState<number>(0);
-  const [chatQuotaTick, setChatQuotaTick] = useState<number>(0);
 
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
@@ -281,18 +275,8 @@ export function PlansBillingPage() {
       })
       .catch(() => {});
 
-    void fetchDailyChatUsageFromFirestore(user.uid, currentPersonalTier)
-      .then(() => {
-        if (active) setChatQuotaTick((n) => n + 1);
-      })
-      .catch(() => {});
-
-    const onChatQuotaUpdated = () => setChatQuotaTick((n) => n + 1);
-    window.addEventListener('boardly:chat-quota-updated', onChatQuotaUpdated);
-
     return () => {
       active = false;
-      window.removeEventListener('boardly:chat-quota-updated', onChatQuotaUpdated);
     };
   }, [user?.uid, isGuest, currentPersonalTier]);
 
@@ -345,14 +329,6 @@ export function PlansBillingPage() {
 
   const dailyPostsLimit = postQuota.limit ?? BOARDLY_PLANS[currentPersonalTier].limits.commonsPostsPerDay;
   const dailyPostsLeft = Math.max(0, postQuota.remaining ?? dailyPostsLimit - postQuota.usedToday);
-
-  void chatQuotaTick;
-  const chatQuotaStatus = getDailyChatQuotaStatus({
-    uid: user?.uid,
-    plan: currentPersonalTier,
-  });
-  const dailyChatLimit = chatQuotaStatus.limit;
-  const dailyChatLeft = chatQuotaStatus.remaining;
 
   const hourlyPdfLimit = HOURLY_PDF_LIMITS[currentPersonalTier];
   const hourlyPdfLeft = hourlyPdfLimit > 0 ? Math.max(0, hourlyPdfLimit - pdfsUsedThisHour) : 0;
@@ -620,15 +596,6 @@ export function PlansBillingPage() {
                 left: dailyPostsLeft,
                 limit: dailyPostsLimit,
                 icon: <PenSquare className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
-                locked: false,
-              },
-              {
-                key: 'messages',
-                label: 'Chat messages',
-                cadence: 'Today · Resets 12:00 AM PKT',
-                left: dailyChatLeft,
-                limit: dailyChatLimit,
-                icon: <MessageSquare className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
                 locked: false,
               },
               {

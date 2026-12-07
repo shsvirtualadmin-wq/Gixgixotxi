@@ -12,10 +12,38 @@ export interface PageMetaProps {
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
+const DEFAULT_OG_IMAGE_URL = 'https://boardly.cfd/og/boardly-default.jpg';
+
+function resolveSafeOgImageUrl(raw?: string): string {
+  const val = String(raw || '').trim();
+  if (!val) return DEFAULT_OG_IMAGE_URL;
+  if (val.startsWith('/og/')) return `https://boardly.cfd${val}`;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== 'https:') return DEFAULT_OG_IMAGE_URL;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return DEFAULT_OG_IMAGE_URL;
+    }
+    if (parsed.pathname.startsWith('/api/')) return DEFAULT_OG_IMAGE_URL;
+    if (/\.svg(\?|$)/i.test(parsed.pathname)) return DEFAULT_OG_IMAGE_URL;
+    return parsed.toString();
+  } catch {
+    return DEFAULT_OG_IMAGE_URL;
+  }
+}
+
 export function PageMeta({
   title,
   description,
-  ogImage = '/assets/og-image.png',
+  ogImage = '/og/boardly-default.jpg',
   canonicalPath,
   canonical: directCanonical,
   noindex = false,
@@ -79,11 +107,13 @@ export function PageMeta({
       el.setAttribute('content', content);
     };
 
-    const fullImageUrl = ogImage.startsWith('http') ? ogImage : `https://boardly.cfd${ogImage}`;
+    const fullImageUrl = resolveSafeOgImageUrl(ogImage);
     setOgMeta('og:title', fullTitle);
     setOgMeta('og:description', description);
     setOgMeta('og:url', canonicalHref);
     setOgMeta('og:image', fullImageUrl);
+    setOgMeta('og:image:width', '1200');
+    setOgMeta('og:image:height', '630');
     setOgMeta('og:site_name', 'Boardly');
     setOgMeta('og:type', ogType);
 

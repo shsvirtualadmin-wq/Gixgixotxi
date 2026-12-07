@@ -136,9 +136,6 @@ const ArenaDashboardPage = lazyWithRetry(() =>
 const NotificationsPage = lazyWithRetry(() =>
   import('./pages/dashboard/NotificationsPage').then((m) => ({ default: m.NotificationsPage }))
 );
-const MessagesPage = lazyWithRetry(() =>
-  import('./pages/dashboard/MessagesPage').then((m) => ({ default: m.MessagesPage }))
-);
 const StreaksPage = lazyWithRetry(() =>
   import('./pages/dashboard/StreaksPage').then((m) => ({ default: m.StreaksPage }))
 );
@@ -198,9 +195,6 @@ const AdminApplicationsPage = lazyWithRetry(() =>
 );
 const AdminPaymentsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminPaymentsPage').then((m) => ({ default: m.AdminPaymentsPage }))
-);
-const AdminCouponStudioPage = lazyWithRetry(() =>
-  import('./pages/admin/AdminCouponStudioPage').then((m) => ({ default: m.AdminCouponStudioPage }))
 );
 const AdminCaptainsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminCaptainsPage').then((m) => ({ default: m.AdminCaptainsPage }))
@@ -307,7 +301,7 @@ function AppInner() {
             <Route path="reviews" element={<AdminCommonsPage />} />
             <Route path="applications" element={<AdminApplicationsPage />} />
             <Route path="payments" element={<AdminPaymentsPage />} />
-            <Route path="coupons" element={<AdminCouponStudioPage />} />
+            <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="ads" element={<AdminAdsPage />} />
             <Route path="examiners" element={<AdminCaptainsPage />} />
             <Route path="captains" element={<AdminCaptainsPage />} />
@@ -347,7 +341,7 @@ function AppInner() {
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="access-requests" element={<AdminAccessRequestsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
-            <Route path="coupons" element={<AdminCouponStudioPage />} />
+            <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="health" element={<AdminHealthPage />} />
             <Route path="*" element={<AdminUsersPage />} />
           </Route>
@@ -363,8 +357,6 @@ function AppInner() {
               <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
               <Route path="practice" element={<PracticePage />} />
               <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="messages" element={<MessagesPage />} />
-              <Route path="messages/:conversationId" element={<MessagesPage />} />
               <Route path="weak-chapters" element={<Navigate to="/dashboard/notifications" replace />} />
               <Route path="streak" element={<StreaksPage />} />
               <Route path="streaks" element={<StreaksPage />} />
@@ -414,8 +406,6 @@ function AppInner() {
             <Route path="/practice" element={<PracticePage />} />
             <Route path="/results" element={<ResultsListPage />} />
             <Route path="/commons/new" element={<CommonsFeedPage initialCompose={true} />} />
-            <Route path="/messages" element={<MessagesPage />} />
-            <Route path="/messages/:conversationId" element={<MessagesPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/saved" element={<CommonsFeedPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
@@ -440,6 +430,25 @@ function AppInner() {
           <Route path="/plans" element={<Navigate to="/dashboard/plan" replace />} />
           <Route path="/commons/contact" element={<Navigate to="/contact" replace />} />
 
+          {/* Retired messaging links redirect cleanly to home page */}
+          <Route path="/messages" element={<Navigate to="/" replace />} />
+          <Route path="/messages/*" element={<Navigate to="/" replace />} />
+          <Route path="/dashboard/messages" element={<Navigate to="/" replace />} />
+          <Route path="/dashboard/messages/*" element={<Navigate to="/" replace />} />
+
+          {/* Retired promo & coupon links redirect cleanly to home page */}
+          <Route path="/promo" element={<Navigate to="/" replace />} />
+          <Route path="/promo/*" element={<Navigate to="/" replace />} />
+          <Route path="/promos" element={<Navigate to="/" replace />} />
+          <Route path="/promos/*" element={<Navigate to="/" replace />} />
+          <Route path="/coupon" element={<Navigate to="/" replace />} />
+          <Route path="/coupon/*" element={<Navigate to="/" replace />} />
+          <Route path="/coupons" element={<Navigate to="/" replace />} />
+          <Route path="/coupons/*" element={<Navigate to="/" replace />} />
+          <Route path="/redeem" element={<Navigate to="/" replace />} />
+          <Route path="/redeem/*" element={<Navigate to="/" replace />} />
+          <Route path="/free-pro" element={<Navigate to="/" replace />} />
+          <Route path="/free-pro/*" element={<Navigate to="/" replace />} />
           {/* Auth routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />

@@ -275,28 +275,6 @@ export async function saveAdsConfigServer(
   if (adapter) {
     try {
       await adapter.setDoc('config/ads', normalized as unknown as Record<string, any>, false);
-      // Mirror promo code to Firestore promoCodes/ads_promo_active so legacy coupon readers see it too
-      const p = normalized.promoCode;
-      await adapter
-        .setDoc(
-          'promoCodes/ads_promo_active',
-          {
-            id: 'ads_promo_active',
-            code: p.code,
-            label: `${p.percentOff}% Off ${p.plans.map((pl) => pl.toUpperCase()).join(' & ')}`,
-            discount_type: 'percent',
-            percent_off: p.percentOff,
-            appliesToPlans: p.plans,
-            max_redemptions: 100000,
-            is_active: p.active,
-            active: p.active,
-            expires_at: p.endDate ? `${p.endDate}T23:59:59.999Z` : null,
-            updated_at: normalized.updatedAt,
-            updated_by: updatedBy || 'admin',
-          },
-          true
-        )
-        .catch(() => null);
     } catch (err) {
       console.error('[AdsConfig] Failed to save to Firestore via admin adapter:', err);
     }

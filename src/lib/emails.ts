@@ -227,7 +227,7 @@ function buildDynamicPlanEmailHighlights(
     `${limits.testsPerDay.toLocaleString()} timed tests a day across every chapter`,
     `${aiCreditsPerMonth.toLocaleString()} AI credits a month (${limits.aiThinkingDepth})`,
     `${limits.pdfDownloadsPerHour.toLocaleString()} PDF download${limits.pdfDownloadsPerHour === 1 ? '' : 's'} an hour`,
-    `${limits.commonsPostsPerDay.toLocaleString()} posts and ${limits.chatMessagesPerDay.toLocaleString()} chat messages a day`,
+    `${limits.commonsPostsPerDay.toLocaleString()} Commons posts a day`,
     `${limits.historyLabel} of test history${limits.adFree ? ' · Ad-free experience' : ''}`,
   ];
   if (limits.studyPlanLabel) {
@@ -999,10 +999,9 @@ export function email04OrderConfirmation(params: {
   const itemLabel = params.planName || `${planStyle.name} · ${cycleLabel}`;
   const defaultPrice = isAnnual ? planStyle.annualPricePkr : planStyle.monthlyPricePkr;
   const totalPkr = Math.max(0, Math.round(Number(params.totalPkr ?? defaultPrice)));
-  const discountPkr = Math.max(0, Math.round(Number(params.discountPkr ?? 0)));
   const originalPkr = Math.max(
     totalPkr,
-    Math.round(Number(params.originalPkr ?? totalPkr + discountPkr))
+    Math.round(Number(params.originalPkr ?? totalPkr))
   );
   const dateLabel =
     typeof params.date === 'string' && !params.date.includes('T')
@@ -1046,12 +1045,8 @@ export function email04OrderConfirmation(params: {
   const lineItemsHtml = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-top:18px;">
       <tr>
-        <td style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;color:#475569;border-bottom:1px solid #f1f5f9;">${escapeEmailHtml(itemLabel)}</td>
-        <td align="right" style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;">PKR ${originalPkr.toLocaleString()}</td>
-      </tr>
-      <tr>
-        <td style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;color:#475569;border-bottom:1px solid #e2e8f0;">Coupon discount</td>
-        <td align="right" style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">- PKR ${discountPkr.toLocaleString()}</td>
+        <td style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;color:#475569;border-bottom:1px solid #e2e8f0;">${escapeEmailHtml(itemLabel)}</td>
+        <td align="right" style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">PKR ${originalPkr.toLocaleString()}</td>
       </tr>
       <tr>
         <td style="padding:12px 0 6px 0;font-family:${FONT_STACK};font-size:14px;font-weight:800;color:#0f172a;">Total</td>
@@ -1098,7 +1093,6 @@ export function email04OrderConfirmation(params: {
     `Thanks, ${firstName}. Here is your order summary.`,
     '',
     `${itemLabel}: PKR ${originalPkr.toLocaleString()}`,
-    `Coupon discount: - PKR ${discountPkr.toLocaleString()}`,
     `Total: PKR ${totalPkr.toLocaleString()}`,
     '',
     `Order ID: ${params.orderId}`,
@@ -1297,7 +1291,7 @@ export function email06PlanActivated(params: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 9. 07_receipt (Paid activations only — never for 100% free coupon passes)
+// 9. 07_receipt (Paid activations)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function email07Receipt(params: {
@@ -1321,10 +1315,9 @@ export function email07Receipt(params: {
   const itemLabel = params.planName || `${style.name} · ${cycleLabel}`;
   const defaultPrice = isAnnual ? style.annualPricePkr : style.monthlyPricePkr;
   const totalPaidPkr = Math.max(0, Math.round(Number(params.totalPaidPkr ?? defaultPrice)));
-  const discountPkr = Math.max(0, Math.round(Number(params.discountPkr ?? 0)));
   const originalPkr = Math.max(
     totalPaidPkr,
-    Math.round(Number(params.originalPkr ?? totalPaidPkr + discountPkr))
+    Math.round(Number(params.originalPkr ?? totalPaidPkr))
   );
   const paidOnStr =
     typeof params.paidOn === 'string' && !params.paidOn.includes('T')
@@ -1337,12 +1330,8 @@ export function email07Receipt(params: {
   const bodyHtml = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
       <tr>
-        <td style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;color:#475569;border-bottom:1px solid #f1f5f9;">${escapeEmailHtml(itemLabel)}</td>
-        <td align="right" style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #f1f5f9;">PKR ${originalPkr.toLocaleString()}</td>
-      </tr>
-      <tr>
-        <td style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;color:#475569;border-bottom:1px solid #e2e8f0;">Coupon discount</td>
-        <td align="right" style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">- PKR ${discountPkr.toLocaleString()}</td>
+        <td style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;color:#475569;border-bottom:1px solid #e2e8f0;">${escapeEmailHtml(itemLabel)}</td>
+        <td align="right" style="padding:8px 0;font-family:${FONT_STACK};font-size:13px;font-weight:700;color:#0f172a;border-bottom:1px solid #e2e8f0;">PKR ${originalPkr.toLocaleString()}</td>
       </tr>
       <tr>
         <td style="padding:12px 0 6px 0;font-family:${FONT_STACK};font-size:14px;font-weight:800;color:#0f172a;">
@@ -1383,7 +1372,6 @@ export function email07Receipt(params: {
     `Receipt ${params.receiptNo} · ${paidOnStr}`,
     '',
     `${itemLabel}: PKR ${originalPkr.toLocaleString()}`,
-    `Coupon discount: - PKR ${discountPkr.toLocaleString()}`,
     `Total paid (PAID): PKR ${totalPaidPkr.toLocaleString()}`,
     '',
     `Receipt No.: ${params.receiptNo}`,
@@ -1392,112 +1380,6 @@ export function email07Receipt(params: {
     `Billed to: ${params.studentEmail || 'Student'}`,
     '',
     'All Pro, Plus and Max purchases are final and non-refundable.',
-    `Questions? Write to ${SUPPORT_EMAIL}`,
-  ].join('\n');
-
-  return { subject: sanitizeHeaderText(subject), preheader, html, text };
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 10. 08_coupon_pass (ONE function for pro / plus / max — 100% coupon passes)
-// ─────────────────────────────────────────────────────────────────────────────
-
-export function email08CouponPass(params: {
-  plan: PaidPlanTier | string;
-  planId?: string;
-  planName?: string;
-  billingCycle?: 'monthly' | 'annual' | string;
-  durationDays?: number;
-  couponCode: string;
-  studentName?: string;
-  studentEmail?: string;
-  activatedOn?: Date | string | number;
-  validUntil: string;
-  plansConfig?: Partial<PlansConfigDoc> | null;
-  appUrl?: string;
-}): BoardlyEmailOutput {
-  const appUrl = normalizeAppUrl(params.appUrl);
-  const resolvedTier = resolvePaidPlanTier(params.plan, params.planId, params.planName);
-  const style = getPlanEmailStyle(resolvedTier, params.plansConfig);
-  const cycleNorm = resolvePlanBillingCycle({
-    billingCycle: params.billingCycle,
-    planId: params.planId,
-    planName: params.planName,
-    durationDays: params.durationDays,
-  });
-  const billingLabel =
-    cycleNorm === 'annual'
-      ? 'Annual pass (100% off coupon)'
-      : 'Monthly pass (100% off coupon)';
-  const activatedOnStr =
-    typeof params.activatedOn === 'string' && !params.activatedOn.includes('T')
-      ? params.activatedOn
-      : formatEmailPktDate(params.activatedOn);
-  const validUntilStr =
-    typeof params.validUntil === 'string' && !params.validUntil.includes('T')
-      ? params.validUntil.trim() || 'Active'
-      : formatEmailPktDate(params.validUntil);
-  const cleanCode = String(params.couponCode || '').trim().toUpperCase();
-
-  const subject = `Your free ${style.name} pass is active — Boardly`;
-  const preheader = `Coupon ${cleanCode} unlocked ${style.name} until ${validUntilStr} (${style.testsPerDay.toLocaleString()} tests/day, ${style.aiCreditsPerMonth.toLocaleString()} AI credits/month).`;
-
-  const bodyHtml = `
-    ${renderPlanMetricsBox(style, billingLabel)}
-    <div style="margin-top:16px;">
-      ${renderInfoTileGrid([
-        { label: 'COUPON CODE', valueHtml: `<span style="font-family:${MONO_STACK};">${escapeEmailHtml(cleanCode)}</span>` },
-        { label: 'AMOUNT PAID', valueHtml: 'PKR 0 (100% off)' },
-        { label: 'ACTIVATED ON', valueHtml: escapeEmailHtml(activatedOnStr) },
-        { label: 'VALID UNTIL', valueHtml: escapeEmailHtml(validUntilStr) },
-      ])}
-    </div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${style.softBg}" style="background-color:${style.softBg};border:1px solid ${style.borderTint};border-radius:12px;border-collapse:separate;margin-top:16px;">
-      <tr>
-        <td style="padding:14px 16px;">
-          <div style="font-family:${FONT_STACK};font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:${style.textTint};line-height:1.3;margin-bottom:8px;">
-            INCLUDED IN ${escapeEmailHtml(style.name.toUpperCase())}
-          </div>
-          ${renderChecklistRows(style.includedHighlights, '#ffffff', style.accent)}
-        </td>
-      </tr>
-    </table>
-    <div style="margin-top:18px;">
-      ${renderPillButton('Start practicing', `${appUrl}/dashboard/practice`, style.accent)}
-    </div>
-    <p style="margin:16px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:1.5;color:#64748b;">
-      Activated free with coupon ${escapeEmailHtml(cleanCode)}. No payment was charged.
-    </p>
-  `;
-
-  const html = renderCardFrame({
-    preheader,
-    headerBgFallback: style.accent,
-    headerGradient: `linear-gradient(135deg,${style.gradientStart} 0%,${style.gradientEnd} 100%)`,
-    pillText: style.name.toUpperCase(),
-    pillColor: style.accent,
-    iconSymbol: escapeEmailHtml(style.symbol),
-    iconColor: style.accent,
-    heading: `${style.name} pass is active`,
-    subtitle: `Unlocked free with coupon ${cleanCode}. ${style.description}.`,
-    bodyHtml,
-    recipientEmail: params.studentEmail,
-    appUrl,
-  });
-
-  const text = [
-    `${style.name} pass is active — Boardly`,
-    `Unlocked free with coupon ${cleanCode}. ${style.description}.`,
-    '',
-    `${style.name} (${billingLabel})`,
-    ...style.includedHighlights.map((item) => `- ${item}`),
-    '',
-    `Coupon code: ${cleanCode}`,
-    'Amount paid: PKR 0 (100% off)',
-    `Activated on: ${activatedOnStr}`,
-    `Valid until: ${validUntilStr}`,
-    '',
-    `Start practicing: ${appUrl}/dashboard/practice`,
     `Questions? Write to ${SUPPORT_EMAIL}`,
   ].join('\n');
 
@@ -2264,7 +2146,6 @@ export type EmailEventType =
   | 'pro_request_received'
   | 'pro_activated'
   | 'plan_receipt'
-  | 'coupon_pass_activated'
   | 'pro_request_rejected'
   | 'plan_expiry_reminder'
   | 'plan_expired'
@@ -2347,7 +2228,6 @@ export const EMAIL_EVENT_LABELS: Record<string, string> = {
   PLUS_PASS_ACTIVATED: 'Plus pass activated',
   MAX_PASS_ACTIVATED: 'Max pass activated',
   PLAN_RECEIPT: 'Payment receipt',
-  COUPON_PASS_ACTIVATED: 'Coupon pass activated',
   PRO_REQUEST_REJECTED: 'Pro request rejected',
   PLUS_REQUEST_REJECTED: 'Plus request rejected',
   MAX_REQUEST_REJECTED: 'Max request rejected',
@@ -4404,7 +4284,6 @@ export const BOARDLY_EMAIL_TEMPLATES = {
   '05_payment_failed': email05PaymentFailed,
   '06_plan_activated': email06PlanActivated,
   '07_receipt': email07Receipt,
-  '08_coupon_pass': email08CouponPass,
   '09_plan_expiring': email09PlanExpiring,
   '10_plan_ended': email10PlanEnded,
   '11_limit_reached': email11LimitReached,

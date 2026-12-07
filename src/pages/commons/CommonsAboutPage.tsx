@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom';
 import {
   Share2,
   EyeOff,
-  MessageCircle,
   Users,
   ShieldCheck,
   CheckCircle2,
@@ -19,7 +18,7 @@ export function CommonsAboutPage() {
     <>
       <PageMeta
         title="Boardly Commons — Student Learning Community"
-        description="Learn why Boardly Commons was built: students helping each other learn so education stays accessible to all. Share material freely, talk with the community, post anonymously, or message peers directly."
+        description="Learn why Boardly Commons was built: students helping each other learn so education stays accessible to all. Share material freely, talk with the community, and post doubts anonymously."
         canonicalPath="/commons/about"
       />
 
@@ -123,21 +122,6 @@ export function CommonsAboutPage() {
               </div>
 
               {/* Pillar 3 */}
-              <div className="glass-card rounded-[28px] p-6 sm:p-7 flex items-start gap-4 justify-between flex-col sm:flex-row">
-                <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-sm">
-                  <MessageCircle size={24} />
-                </div>
-                <div className="space-y-2 flex-1">
-                  <h3 className="text-base sm:text-lg font-bold text-[var(--text)] font-heading">
-                    Message Each Other Directly, One to One
-                  </h3>
-                  <p className="text-sm text-[var(--muted)] leading-relaxed">
-                    Connect with fellow learners one-to-one to discuss problems in depth, compare solution approaches, and build private study partnerships.
-                  </p>
-                </div>
-              </div>
-
-              {/* Pillar 4 */}
               <div className="glass-card rounded-[28px] p-6 sm:p-7 flex items-start gap-4 justify-between flex-col sm:flex-row">
                 <div className="w-12 h-12 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-sm">
                   <Users size={24} />

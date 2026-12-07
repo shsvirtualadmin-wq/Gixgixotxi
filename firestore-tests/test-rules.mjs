@@ -613,77 +613,29 @@ async function runTests() {
   });
 
   // ---------------------------------------------------------------------------
-  // CASE 12: Direct Messages (conversations, messages, chatRequests)
+  // CASE 12: Direct Messages (RETIRED — deny all client access)
   // ---------------------------------------------------------------------------
-  await test('12a. Participants (Alice & Bob) CAN create/read conversations, messages, and chatRequests; outsider (Charlie) is DENIED', async () => {
-    // Alice sends a chat request to Bob
-    await assertSucceeds(
+  await test('12a. Retired chat collections (conversations, chats, chatRequests, chat_requests) DENY all client read/write for non-admin & admin', async () => {
+    await assertFails(
       aliceDb.collection('chatRequests').doc('alice-123_bob-456').set({
         fromUid: 'alice-123',
         toUid: 'bob-456',
-        participants: ['alice-123', 'bob-456'],
         status: 'pending',
-        message: 'Hi Bob!',
       })
     );
+    await assertFails(aliceDb.collection('chatRequests').doc('alice-123_bob-456').get());
+    await assertFails(adminDb.collection('chatRequests').doc('alice-123_bob-456').get());
+    await assertFails(aliceDb.collection('chat_requests').doc('alice-123_bob-456').get());
+    await assertFails(adminDb.collection('chat_requests').doc('alice-123_bob-456').get());
 
-    // Bob (recipient) and Alice (sender) CAN read and list their own chatRequests
-    await assertSucceeds(bobDb.collection('chatRequests').doc('alice-123_bob-456').get());
-    await assertSucceeds(aliceDb.collection('chatRequests').doc('alice-123_bob-456').get());
-    await assertSucceeds(
-      bobDb.collection('chatRequests').where('toUid', '==', 'bob-456').where('status', '==', 'pending').get()
-    );
-    await assertSucceeds(
-      aliceDb.collection('chatRequests').where('fromUid', '==', 'alice-123').get()
-    );
-
-    // Charlie (outsider) CANNOT read, list, or update Alice & Bob's chatRequest
-    await assertFails(charlieDb.collection('chatRequests').doc('alice-123_bob-456').get());
     await assertFails(
-      charlieDb.collection('chatRequests').where('toUid', '==', 'bob-456').where('status', '==', 'pending').get()
-    );
-    await assertFails(charlieDb.collection('chatRequests').get());
-    await assertFails(
-      charlieDb.collection('chatRequests').doc('alice-123_bob-456').update({ status: 'accepted' })
-    );
-
-    // Sender (Alice) CANNOT self-accept her own pending chatRequest
-    await assertFails(
-      aliceDb.collection('chatRequests').doc('alice-123_bob-456').update({ status: 'accepted' })
-    );
-
-    // Bob accepts the chatRequest and creates the conversation
-    await assertSucceeds(
-      bobDb.collection('chatRequests').doc('alice-123_bob-456').update({ status: 'accepted' })
-    );
-    await assertSucceeds(
-      bobDb.collection('conversations').doc('conv_alice-123_bob-456').set({
-        id: 'conv_alice-123_bob-456',
+      aliceDb.collection('conversations').doc('conv_alice-123_bob-456').set({
         participants: ['alice-123', 'bob-456'],
-        status: 'accepted',
-        lastMessage: 'Salam!',
-        lastMessageText: 'Salam!',
-        lastMessageSenderId: 'bob-456',
       })
     );
-
-    // Both Alice and Bob CAN read the conversation and send/read messages inside it
-    await assertSucceeds(aliceDb.collection('conversations').doc('conv_alice-123_bob-456').get());
-    await assertSucceeds(bobDb.collection('conversations').doc('conv_alice-123_bob-456').get());
-    await assertSucceeds(
-      bobDb
-        .collection('conversations')
-        .doc('conv_alice-123_bob-456')
-        .collection('messages')
-        .doc('msg-1')
-        .set({
-          conversationId: 'conv_alice-123_bob-456',
-          senderId: 'bob-456',
-          recipientId: 'alice-123',
-          text: 'Salam!',
-        })
-    );
-    await assertSucceeds(
+    await assertFails(aliceDb.collection('conversations').doc('conv_alice-123_bob-456').get());
+    await assertFails(adminDb.collection('conversations').doc('conv_alice-123_bob-456').get());
+    await assertFails(
       aliceDb
         .collection('conversations')
         .doc('conv_alice-123_bob-456')
@@ -691,18 +643,34 @@ async function runTests() {
         .doc('msg-1')
         .get()
     );
-
-    // Outsider (Charlie) and unauthenticated user CANNOT read the conversation or its messages
-    await assertFails(charlieDb.collection('conversations').doc('conv_alice-123_bob-456').get());
-    await assertFails(unauthDb.collection('conversations').doc('conv_alice-123_bob-456').get());
     await assertFails(
-      charlieDb
+      adminDb
         .collection('conversations')
         .doc('conv_alice-123_bob-456')
         .collection('messages')
         .doc('msg-1')
         .get()
     );
+    await assertFails(aliceDb.collection('chats').doc('conv_alice-123_bob-456').get());
+    await assertFails(adminDb.collection('chats').doc('conv_alice-123_bob-456').get());
+  });
+
+  await test('12b. Retired coupon/promo collections (coupons, redemptions, couponRedemptions, promoCodes, promoRedemptions) DENY all client read/write for non-admin & admin', async () => {
+    await assertFails(aliceDb.collection('coupons').doc('EARLY21').get());
+    await assertFails(adminDb.collection('coupons').doc('EARLY21').get());
+    await assertFails(adminDb.collection('coupons').doc('EARLY21').set({ active: true }));
+    await assertFails(
+      aliceDb.collection('coupons').doc('EARLY21').collection('redemptions').doc('alice-123').get()
+    );
+    await assertFails(
+      adminDb.collection('coupons').doc('EARLY21').collection('redemptions').doc('alice-123').get()
+    );
+    await assertFails(aliceDb.collection('couponRedemptions').doc('red-1').get());
+    await assertFails(adminDb.collection('couponRedemptions').doc('red-1').get());
+    await assertFails(aliceDb.collection('promoCodes').doc('promo-1').get());
+    await assertFails(adminDb.collection('promoCodes').doc('promo-1').get());
+    await assertFails(aliceDb.collection('promoRedemptions').doc('pred-1').get());
+    await assertFails(adminDb.collection('promoRedemptions').doc('pred-1').get());
   });
 
   await test('12. Item 22: Non-admin CAN atomically follow/unfollow normal users & SuperAdmins; negative counts & self-follows blocked', async () => {

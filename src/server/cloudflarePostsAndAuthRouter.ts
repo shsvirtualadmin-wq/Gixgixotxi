@@ -18,6 +18,11 @@ import {
   type D1RepairUniversityGroup,
 } from '../constants/d1Universities';
 import {
+  DEFAULT_OG_IMAGE,
+  formatSeoTitle,
+  formatSeoDescription,
+  isPublicHttpsImageUrl,
+  resolvePublicPostImageUrl,
   resolveStaticOrPatternRouteMeta,
   injectMetaIntoIndexHtml,
   type ResolvedRouteMeta,
@@ -49,12 +54,6 @@ import {
   planRank,
   type PlanTier,
 } from '../lib/planTier';
-import {
-  evaluateCouponEligibility,
-  normalizeCouponCode,
-  normalizeCouponDoc,
-  resolveCheckoutItemPricing,
-} from '../utils/couponEngine';
 import {
   DEFAULT_PRO_BADGE_DESIGN,
   normalizeProBadgeDesign,
@@ -92,7 +91,6 @@ import {
   email05PaymentFailed,
   email06PlanActivated,
   email07Receipt,
-  email08CouponPass,
   email09PlanExpiring,
   email10PlanEnded,
   email11LimitReached,
@@ -10620,7 +10618,7 @@ ${postSitemaps}
       });
       const payload = (await webRes.json().catch(() => ({}))) as Record<string, any>;
 
-      // If this call activated Pro immediately (via 100%-off coupon or Koban Pro purchase), record the active lock in D1 store
+      // If this call activated Pro immediately (via Koban Pro purchase), record the active lock in D1 store
       if (webRes.ok && payload.ok && (payload.activatedPro || payload.newExpiryMs)) {
         const verified = await verifyFirebaseJwtZeroFirestore(req);
         if (verified?.uid && payload.newExpiryMs) {
@@ -10638,7 +10636,7 @@ ${postSitemaps}
             plan_id: resolvedLockPlan.id,
             plan_name: String(payload.planName || resolvedLockPlan.name),
             amount_pkr: lockAmountPkr,
-            method: payload.activatedPro ? 'coupon' : 'kobans',
+            method: 'kobans',
             tid: '',
             started_at: Date.now(),
             expires_at: Number(payload.newExpiryMs),
@@ -10675,540 +10673,26 @@ ${postSitemaps}
   app.get('/api/inventory/equip', delegateToEconomyWorker);
   app.post('/api/admin/backfill-starter-inventory', delegateToEconomyWorker);
   app.get('/api/admin/backfill-starter-inventory', delegateToEconomyWorker);
-  const inFlightPlanActivations = new Set<string>();
-  const completedPlanActivations = new Map<string, Record<string, any>>();
-
-  const handlePlanActivate = async (req: Request, res: Response) => {
-    if (req.method !== 'POST') {
-      return res.status(405).json({
-        ok: false,
-        code: 'METHOD_NOT_ALLOWED',
-        error: `Method ${req.method} not allowed on /api/plan/activate. Use POST.`,
-      });
-    }
-
-    const authHeader = String(req.headers.authorization || '').trim();
-    const rawToken = authHeader.replace(/^Bearer\s+/i, '').trim();
-    if (rawToken.startsWith('guest_') || req.headers['x-guest-session']) {
-      return res.status(403).json({
-        ok: false,
-        code: 'GUEST_FORBIDDEN',
-        error:
-          'Guest accounts cannot perform purchases or redeem coupons. Please create a registered account.',
-      });
-    }
-
-    let verifiedUid: string | null = null;
-    let verifiedEmail = '';
-    let verifiedName = '';
-    try {
-      const { verifyFirebaseIdToken } = await import('../../functions/_utils/firestoreRestAdmin');
-      const verified = authHeader
-        ? await verifyFirebaseIdToken(authHeader, FIREBASE_PROJECT_ID).catch(() => null)
-        : null;
-      if (verified?.uid) {
-        verifiedUid = verified.uid;
-        verifiedEmail = String(verified.email || '').trim().toLowerCase();
-        verifiedName = String(verified.name || '').trim();
-      } else {
-        const fallback = await verifyFirebaseJwtZeroFirestore(req);
-        if (fallback?.uid) {
-          verifiedUid = fallback.uid;
-          verifiedEmail = String(fallback.email || '').trim().toLowerCase();
-          verifiedName = String(fallback.name || '').trim();
-        }
-      }
-    } catch {
-      verifiedUid = null;
-    }
-
-    if (!verifiedUid) {
-      return res.status(401).json({
-        ok: false,
-        code: 'UNAUTHENTICATED',
-        error: 'Please sign in again',
-      });
-    }
-    if (verifiedUid.startsWith('guest_')) {
-      return res.status(403).json({
-        ok: false,
-        code: 'GUEST_FORBIDDEN',
-        error:
-          'Guest accounts cannot perform purchases or redeem coupons. Please create a registered account.',
-      });
-    }
-
-    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>;
-    const resolvedPlan = resolveCanonicalPaidPlan(body);
-    if (!resolvedPlan) {
-      return res.status(400).json({
-        ok: false,
-        code: 'BAD_INPUT',
-        error: 'Invalid plan or billing cycle.',
-        details: `Unsupported planId="${String(body.planId ?? body.plan ?? '')}" billing="${String(
-          body.billing ?? body.billingCycle ?? body.cycle ?? ''
-        )}". Expected pro/plus/max with monthly or annual.`,
-      });
-    }
-
-    const cleanCode = normalizeCouponCode(body.couponCode ?? body.code);
-    if (!cleanCode) {
-      return res.status(400).json({
-        ok: false,
-        code: 'INVALID_COUPON',
-        error: 'Invalid coupon',
-      });
-    }
-
-    const rawIdem = String(body.idempotencyKey ?? req.headers['x-idempotency-key'] ?? '')
-      .trim()
-      .replace(/[^a-zA-Z0-9_-]/g, '_')
-      .slice(0, 80);
-    const nowMs = Date.now();
-    const safeIdempotencyKey =
-      rawIdem || `act_${nowMs}_${Math.random().toString(36).slice(2, 10)}`;
-    const uid = verifiedUid;
-    const activationDocKey = `${uid}_${safeIdempotencyKey}`;
-    const inFlightKey = `plan_activate:${activationDocKey}`;
-
-    if (rawIdem && completedPlanActivations.has(inFlightKey)) {
-      return res.status(200).json({
-        ...completedPlanActivations.get(inFlightKey)!,
-        idempotentReplay: true,
-      });
-    }
-    if (inFlightPlanActivations.has(inFlightKey)) {
-      return res.status(409).json({
-        ok: false,
-        code: 'ACTIVATION_IN_PROGRESS',
-        error: 'Activation is already in progress. Please wait a moment.',
-      });
-    }
-
-    const serviceAccount = parseServiceAccountFromEnv({
-      FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
-      GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY,
-      FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
-      FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
-      FIREBASE_PROJECT_ID,
-      FIREBASE_DATABASE_ID: FIRESTORE_DATABASE_ID,
+  const handleRetiredCouponEndpoint = (_req: Request, res: Response) => {
+    return res.status(410).json({
+      ok: false,
+      valid: false,
+      code: 'COUPONS_DISABLED',
+      error: 'Coupons and promo codes are no longer available.',
     });
-
-    if (!serviceAccount) {
-      const details =
-        'FIREBASE_SERVICE_ACCOUNT (or GOOGLE_SERVICE_ACCOUNT_KEY) is not configured on the server; Admin Firestore credentials are required to run the atomic activation transaction (users/{uid}, coupons/{code}/redemptions/{uid}, planActivations).';
-      console.error('[PlanActivation] Missing admin credentials:', {
-        uid,
-        planId: resolvedPlan.planId,
-        billing: resolvedPlan.billing,
-        couponCode: cleanCode,
-        details,
-      });
-      return res.status(503).json({
-        ok: false,
-        code: 'SERVER_CONFIG_ERROR',
-        error: "Couldn't activate. Try again",
-        details,
-      });
-    }
-
-    inFlightPlanActivations.add(inFlightKey);
-    try {
-      const adminAdapter = new FirestoreRestAdapter(
-        serviceAccount,
-        FIREBASE_PROJECT_ID,
-        FIRESTORE_DATABASE_ID
-      );
-
-      class LocalActivationHttpError extends Error {
-        readonly status: number;
-        readonly code: string;
-        constructor(status: number, code: string, message: string) {
-          super(message);
-          this.status = status;
-          this.code = code;
-        }
-      }
-
-      const txResult = await adminAdapter.runTransaction(async (tx) => {
-        if (rawIdem) {
-          const existingActivation = await tx.getDoc(`planActivations/${activationDocKey}`);
-          if (
-            existingActivation &&
-            existingActivation.uid === uid &&
-            existingActivation.responsePayload
-          ) {
-            return {
-              ...(existingActivation.responsePayload as Record<string, any>),
-              idempotentReplay: true,
-            };
-          }
-        }
-
-        const [plansDocRaw, couponDocRaw, userRedemptionDoc, userDoc] = await Promise.all([
-          tx.getDoc('config/plans'),
-          tx.getDoc(`coupons/${cleanCode}`),
-          tx.getDoc(`coupons/${cleanCode}/redemptions/${uid}`),
-          tx.getDoc(`users/${uid}`),
-        ]);
-
-        const plansConfig = normalizePlansConfig(plansDocRaw);
-        const authoritative = resolveCanonicalPaidPlan(
-          { planId: resolvedPlan.planId, billing: resolvedPlan.billing },
-          plansConfig
-        )!;
-        const plan = authoritative.plan;
-        const itemPricing = resolveCheckoutItemPricing(plan.id, plansConfig);
-        const couponDoc = normalizeCouponDoc(cleanCode, couponDocRaw);
-
-        const evaluation = evaluateCouponEligibility({
-          coupon: couponDoc,
-          alreadyRedeemedByUser: Boolean(userRedemptionDoc),
-          itemKey: plan.id,
-          basePkr: itemPricing.basePkr,
-          baseKobans: itemPricing.baseKobans,
-          kobansPerPkr: itemPricing.kobansPerPkr,
-          nowMs,
-        });
-
-        if (!evaluation.valid) {
-          const errorMap: Record<typeof evaluation.code, { status: number; message: string }> = {
-            ALREADY_USED: { status: 409, message: 'Coupon already used' },
-            EXPIRED: { status: 400, message: 'Coupon expired' },
-            FULLY_CLAIMED: { status: 409, message: 'This coupon is fully claimed' },
-            WRONG_ITEM: { status: 400, message: 'Not valid for this item' },
-            INVALID_COUPON: { status: 400, message: 'Invalid coupon' },
-          };
-          const mapped = errorMap[evaluation.code];
-          throw new LocalActivationHttpError(mapped.status, evaluation.code, mapped.message);
-        }
-
-        const { coupon, breakdown } = evaluation;
-        if (!breakdown.isFreeActivation || breakdown.finalPkr !== 0 || breakdown.finalKobans !== 0) {
-          throw new LocalActivationHttpError(
-            400,
-            'PAYMENT_REQUIRED',
-            'This coupon does not cover the full plan price. Choose a payment method to continue.'
-          );
-        }
-
-        const currentTier = getPlan(userDoc, nowMs);
-        const targetTier = authoritative.tier;
-        if (planRank(currentTier) > planRank(targetTier)) {
-          if (currentTier === 'max') {
-            throw new LocalActivationHttpError(
-              409,
-              'MAX_ALREADY_INCLUDES_LOWER',
-              MAX_ALREADY_INCLUDES_LOWER_MSG
-            );
-          }
-          if (currentTier === 'plus' && targetTier === 'pro') {
-            throw new LocalActivationHttpError(
-              409,
-              'PLUS_ALREADY_INCLUDES_PRO',
-              PLUS_ALREADY_INCLUDES_PRO_MSG
-            );
-          }
-        }
-
-        const currentExpiryRaw =
-          targetTier === 'max'
-            ? (userDoc?.maxUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
-            : targetTier === 'plus'
-              ? (userDoc?.plusUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null)
-              : (userDoc?.proUntil ?? userDoc?.planExpiresAt ?? userDoc?.premiumExpiresAt ?? null);
-
-        const extension = calculatePlanExpiryPkt({
-          currentTier,
-          targetTier,
-          currentExpiryRaw,
-          purchasedDays: plan.duration_days,
-          nowMs,
-        });
-
-        const totalDurationDays = extension.daysAdded;
-        const nowIso = new Date(nowMs).toISOString();
-        const newExpiryIso = extension.newExpiryIso;
-        const previousExpiryIso = extension.previousExpiryMs
-          ? new Date(extension.previousExpiryMs).toISOString()
-          : null;
-        const nextRedeemedCount = coupon.redeemedCount + 1;
-        const activationId = `act_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
-
-        const responsePayload: Record<string, any> = {
-          ok: true,
-          activated: true,
-          activatedPro: true,
-          activatedPlus: targetTier === 'plus' || targetTier === 'max',
-          activatedMax: targetTier === 'max',
-          idempotentReplay: false,
-          activationId,
-          redemptionId: activationId,
-          planId: plan.id,
-          planTier: targetTier,
-          billing: authoritative.billing,
-          planName: plan.name,
-          durationDays: totalDurationDays,
-          daysAdded: totalDurationDays,
-          proCreditDays: 0,
-          wasExtension: extension.isSameTierExtension,
-          upgradedFromPro: extension.replacesActivePro,
-          replacedProDaysRemaining: extension.replacedProDaysRemaining,
-          previousTier: currentTier,
-          previousExpiryIso,
-          previousExpiryLabel: extension.previousExpiryLabel,
-          startedAtMs: nowMs,
-          startedAtIso: nowIso,
-          newExpiryMs: extension.newExpiryMs,
-          newExpiryIso,
-          newExpiryLabel: extension.newExpiryLabel,
-          originalPkr: breakdown.originalPkr,
-          discountPkr: breakdown.discountPkr,
-          finalPkr: 0,
-          originalKobans: breakdown.originalKobans,
-          discountKobans: breakdown.discountKobans,
-          finalKobans: 0,
-          coupon: {
-            id: coupon.code,
-            code: coupon.code,
-            type: coupon.type,
-            value: coupon.value,
-            appliesTo: coupon.appliesTo,
-            redeemedCount: nextRedeemedCount,
-            redemptionCount: nextRedeemedCount,
-            maxRedemptions: coupon.maxRedemptions,
-          },
-        };
-
-        tx.setDoc(
-          `users/${uid}`,
-          {
-            uid,
-            plan: targetTier,
-            tier: targetTier,
-            planTier: targetTier,
-            isPremium: true,
-            isPro: targetTier === 'pro',
-            isPlus: targetTier === 'plus',
-            isMax: targetTier === 'max',
-            planId: plan.id,
-            billingCycle: authoritative.billing,
-            proPlanId: targetTier === 'pro' ? plan.id : null,
-            plusPlanId: targetTier === 'plus' ? plan.id : null,
-            maxPlanId: targetTier === 'max' ? plan.id : null,
-            premiumSource: 'coupon',
-            appliedCouponCode: coupon.code,
-            AppliedCouponCode: coupon.code,
-            planStartedAt: nowIso,
-            planExpiresAt: newExpiryIso,
-            premiumExpiresAt: extension.newExpiryMs,
-            proUntil: targetTier === 'pro' ? newExpiryIso : null,
-            plusUntil: targetTier === 'plus' ? newExpiryIso : null,
-            maxUntil: targetTier === 'max' ? newExpiryIso : null,
-            updatedAt: nowIso,
-          },
-          true
-        );
-
-        tx.setDoc(
-          `publicProfiles/${uid}`,
-          {
-            uid,
-            plan: targetTier,
-            tier: targetTier,
-            planTier: targetTier,
-            planId: plan.id,
-            billingCycle: authoritative.billing,
-            isPremium: true,
-            isPro: targetTier === 'pro',
-            isPlus: targetTier === 'plus',
-            isMax: targetTier === 'max',
-            planExpiresAt: newExpiryIso,
-            premiumExpiresAt: extension.newExpiryMs,
-            proUntil: targetTier === 'pro' ? newExpiryIso : null,
-            plusUntil: targetTier === 'plus' ? newExpiryIso : null,
-            maxUntil: targetTier === 'max' ? newExpiryIso : null,
-            updatedAt: nowIso,
-          },
-          true
-        );
-
-        tx.createDoc(`coupons/${coupon.code}/redemptions/${uid}`, {
-          uid,
-          redeemedAt: nowIso,
-          usedOn: plan.id,
-          paymentId: activationId,
-          discountApplied: breakdown.discountApplied,
-          couponCode: coupon.code,
-          planId: plan.id,
-          planTier: targetTier,
-          billing: authoritative.billing,
-          originalPkr: breakdown.originalPkr,
-          discountPkr: breakdown.discountPkr,
-          finalPkr: 0,
-        });
-
-        tx.setDoc(
-          `coupons/${coupon.code}`,
-          {
-            redeemedCount: nextRedeemedCount,
-            updatedAt: nowIso,
-          },
-          true
-        );
-
-        tx.createDoc(`planActivations/${activationDocKey}`, {
-          id: activationId,
-          idempotencyKey: safeIdempotencyKey,
-          uid,
-          source: 'coupon',
-          planId: plan.id,
-          planTier: targetTier,
-          billing: authoritative.billing,
-          planName: plan.name,
-          couponCode: coupon.code,
-          originalPkr: breakdown.originalPkr,
-          discountPkr: breakdown.discountPkr,
-          finalPkr: 0,
-          durationDays: totalDurationDays,
-          daysAdded: totalDurationDays,
-          proCreditDays: 0,
-          previousTier: currentTier,
-          previousExpiryIso,
-          wasExtension: extension.isSameTierExtension,
-          upgradedFromPro: extension.replacesActivePro,
-          replacedProDaysRemaining: extension.replacedProDaysRemaining,
-          startedAtIso: nowIso,
-          newExpiryMs: extension.newExpiryMs,
-          newExpiryIso,
-          newExpiryLabel: extension.newExpiryLabel,
-          responsePayload,
-          createdAt: nowIso,
-        });
-
-        return responsePayload;
-      });
-
-      if (rawIdem) {
-        completedPlanActivations.set(inFlightKey, txResult);
-      }
-
-      if (txResult?.newExpiryMs) {
-        const store = loadD1Store() as any;
-        const locks = ensureProPurchaseLocksArray(store);
-        const lockPlan = getProPlanById(txResult.planId || resolvedPlan.planId);
-        const lockRecord = {
-          uid,
-          state: 'active',
-          plan_id: lockPlan.id,
-          plan_name: String(txResult.planName || lockPlan.name),
-          amount_pkr: Number(txResult.originalPkr ?? lockPlan.price_pkr),
-          method: 'coupon',
-          tid: '',
-          started_at: nowMs,
-          expires_at: Number(txResult.newExpiryMs),
-          pending_request_id: null,
-          updated_at: nowMs,
-        };
-        const existingIdx = locks.findIndex((l) => l && l.uid === uid);
-        if (existingIdx >= 0) {
-          locks[existingIdx] = lockRecord;
-        } else {
-          locks.push(lockRecord);
-        }
-        saveD1Store(store);
-      }
-
-      // Send 08_coupon_pass email (never a paid receipt) on non-replay 100% coupon activation
-      let emailDispatchedByServer = false;
-      if (!txResult?.idempotentReplay) {
-        const storeForEmail = loadD1Store() as any;
-        const roleEmail =
-          verifiedEmail ||
-          String(
-            (storeForEmail.userRoles || []).find((r: any) => r?.uid === uid)?.email || ''
-          )
-            .trim()
-            .toLowerCase();
-        if (roleEmail && roleEmail.includes('@')) {
-          const validUntilLabel =
-            txResult?.newExpiryLabel ||
-            (txResult?.newExpiryMs ? formatEmailPktDate(txResult.newExpiryMs) : formatEmailPktDate(Date.now() + 30 * 86400 * 1000));
-          const resolvedCouponTier = resolvePaidPlanTier(
-            txResult?.planTier,
-            txResult?.planId,
-            resolvedPlan.tier,
-            resolvedPlan.planId
-          );
-          const resolvedCouponCycle = resolvePlanBillingCycle({
-            billingCycle: txResult?.billing || resolvedPlan.billing,
-            planId: txResult?.planId || resolvedPlan.planId,
-            planName: txResult?.planName || resolvedPlan.plan.name,
-            durationDays: txResult?.durationDays,
-          });
-          const passEmail = email08CouponPass({
-            plan: resolvedCouponTier,
-            planId: txResult?.planId || resolvedPlan.planId,
-            planName: txResult?.planName || resolvedPlan.plan.name,
-            billingCycle: resolvedCouponCycle === 'annual' ? 'annual' : 'monthly',
-            couponCode: cleanCode,
-            studentName: verifiedName || 'Student',
-            studentEmail: roleEmail,
-            activatedOn: new Date(),
-            validUntil: validUntilLabel,
-          });
-          emailDispatchedByServer = true;
-          void dispatchBoardlyResendEmail({
-            to: roleEmail,
-            email: passEmail,
-            idempotencyKey: `coupon_pass:${uid}:${cleanCode}:${resolvedPlan.planId}`,
-          });
-        }
-      }
-
-      return res.status(200).json({
-        ...txResult,
-        emailDispatchedByServer,
-      });
-    } catch (err: any) {
-      if (typeof err?.status === 'number' && err?.code && err.status < 500) {
-        return res.status(err.status).json({
-          ok: false,
-          code: err.code,
-          error: err.message,
-          message: err.message,
-        });
-      }
-      const errDetail = err?.message || String(err);
-      console.error('[PlanActivation] Atomic activation failed:', {
-        uid,
-        planId: resolvedPlan.planId,
-        billing: resolvedPlan.billing,
-        couponCode: cleanCode,
-        error: errDetail,
-      });
-      return res.status(500).json({
-        ok: false,
-        code: 'ACTIVATION_FAILED',
-        error: "Couldn't activate. Try again",
-        details: errDetail,
-      });
-    } finally {
-      inFlightPlanActivations.delete(inFlightKey);
-    }
   };
 
-  app.post('/api/plan/activate', handlePlanActivate);
-  app.get('/api/plan/activate', handlePlanActivate);
+  app.post('/api/plan/activate', handleRetiredCouponEndpoint);
+  app.get('/api/plan/activate', handleRetiredCouponEndpoint);
   app.get('/api/admin/plan-audit', delegateToEconomyWorker);
   app.post('/api/admin/plan-repair-pkig', delegateToEconomyWorker);
   app.get('/api/admin/plan-repair-pkig', delegateToEconomyWorker);
   app.post('/api/pro/purchase-kobans', delegateToEconomyWorker);
   app.get('/api/pro/purchase-kobans', delegateToEconomyWorker);
-  app.post('/api/coupons/validate', delegateToEconomyWorker);
-  app.post('/api/coupons/redeem', delegateToEconomyWorker);
-  app.post('/api/pro/coupon/validate', delegateToEconomyWorker);
-  app.post('/api/pro/coupon/redeem', delegateToEconomyWorker);
+  app.post('/api/coupons/validate', handleRetiredCouponEndpoint);
+  app.post('/api/coupons/redeem', handleRetiredCouponEndpoint);
+  app.post('/api/pro/coupon/validate', handleRetiredCouponEndpoint);
+  app.post('/api/pro/coupon/redeem', handleRetiredCouponEndpoint);
   app.post('/api/store/purchase', delegateToEconomyWorker);
   app.get('/api/store/purchase', delegateToEconomyWorker);
   app.post('/api/store/unlock', delegateToEconomyWorker);
@@ -11217,7 +10701,7 @@ ${postSitemaps}
   app.get('/api/store/buy', delegateToEconomyWorker);
   app.post('/api/kobans/purchase', delegateToEconomyWorker);
   app.get('/api/kobans/purchase', delegateToEconomyWorker);
-  const requireCouponsGrantAndDelegate = async (req: Request, res: Response) => {
+  const requireAdminThenCouponsDisabled = async (req: Request, res: Response) => {
     const user = await verifyFirebaseJwtZeroFirestore(req);
     if (!user) return res.status(401).json({ error: 'Authentication required.', code: 'UNAUTHENTICATED' });
     const isSuperOrAdmin =
@@ -11227,18 +10711,18 @@ ${postSitemaps}
       user.role === 'admin';
     if (!isSuperOrAdmin) {
       return res.status(403).json({
-        error: 'Forbidden: admin or superAdmin role required to manage coupons (reason: role_not_found).',
+        error: 'Forbidden: admin or superAdmin role required (reason: role_not_found).',
         code: 'FORBIDDEN',
         reason: 'role_not_found',
       });
     }
-    return delegateToEconomyWorker(req, res);
+    return handleRetiredCouponEndpoint(req, res);
   };
 
-  app.get('/api/admin/coupons', requireCouponsGrantAndDelegate);
-  app.post('/api/admin/coupons', requireCouponsGrantAndDelegate);
-  app.patch('/api/admin/coupons', requireCouponsGrantAndDelegate);
-  app.put('/api/admin/coupons', requireCouponsGrantAndDelegate);
+  app.get('/api/admin/coupons', requireAdminThenCouponsDisabled);
+  app.post('/api/admin/coupons', requireAdminThenCouponsDisabled);
+  app.patch('/api/admin/coupons', requireAdminThenCouponsDisabled);
+  app.put('/api/admin/coupons', requireAdminThenCouponsDisabled);
 
   // Ads config, anonymous offer stats, and Admin Ads management routes
   const delegateToAdsWorker = async (req: Request, res: Response, isAdminEndpoint: boolean) => {
@@ -12384,7 +11868,6 @@ ${postSitemaps}
         'password_changed',
         'new_login',
         'pro_request_received',
-        'coupon_pass_activated',
         'ai_limit_reached',
         'contact_autoreply',
       ]);
@@ -12574,34 +12057,6 @@ ${postSitemaps}
             discountPkr: payload.discountPkr,
             totalPaidPkr,
             paidOn: payload.paidOn || new Date(),
-            validUntil: String(payload.validUntil || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
-          });
-          break;
-        }
-        case 'coupon_pass_activated': {
-          const resolvedPassTier = resolvePaidPlanTier(
-            payload.planTier,
-            payload.planId,
-            payload.plan,
-            payload.tier,
-            payload.planName
-          );
-          const resolvedPassCycle = resolvePlanBillingCycle({
-            billingCycle: payload.billingCycle,
-            planId: payload.planId,
-            planName: payload.planName,
-            durationDays: payload.durationDays,
-          });
-          built = email08CouponPass({
-            plan: resolvedPassTier,
-            planId: payload.planId ? String(payload.planId) : undefined,
-            planName: payload.planName ? String(payload.planName) : undefined,
-            billingCycle: resolvedPassCycle === 'annual' ? 'annual' : 'monthly',
-            durationDays: payload.durationDays !== undefined ? Number(payload.durationDays) : undefined,
-            couponCode: String(payload.couponCode || ''),
-            studentName: payload.studentName || user.name || 'Student',
-            studentEmail: targetEmail,
-            activatedOn: payload.activatedOn || payload.activatedAt || new Date(),
             validUntil: String(payload.validUntil || formatEmailPktDate(Date.now() + 30 * 86400 * 1000)),
           });
           break;
@@ -12841,7 +12296,10 @@ export function resolveServerRouteMeta(pathname: string) {
     rootBodyHtml?: string;
   } = {
     ...rawBase,
-    canonical: rawBase.canonicalUrl || `https://boardly.cfd${cleanPath === '/' ? '' : cleanPath}`,
+    title: formatSeoTitle(rawBase.title, 60),
+    description: formatSeoDescription(rawBase.description, undefined, 155),
+    ogImage: isPublicHttpsImageUrl(rawBase.ogImage) ? rawBase.ogImage : DEFAULT_OG_IMAGE,
+    canonical: rawBase.canonicalUrl || `https://boardly.cfd${cleanPath === '/' ? '/' : cleanPath}`,
     robots: rawBase.noindex
       ? 'noindex, nofollow'
       : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
@@ -12930,9 +12388,7 @@ export function resolveServerRouteMeta(pathname: string) {
       ? `https://boardly.cfd/material/${canonicalSlug}`
       : `https://boardly.cfd/commons/post/${canonicalSlug}`;
 
-    const title = isMaterial
-      ? `${d1Row.title} — ${d1Row.subject || 'Study Material'} PDF & Notes | Boardly`
-      : `${d1Row.title} | Boardly Commons`;
+    const title = formatSeoTitle(d1Row.title, 60);
 
     const maskSensitiveText = (txt: string) =>
       String(txt || '')
@@ -12960,31 +12416,21 @@ export function resolveServerRouteMeta(pathname: string) {
     const rawDesc = maskedBodyText.replace(/\s+/g, ' ').trim();
     const authorLabel = safeAuthorDisplayName(d1Row.author_name, d1Row.is_anonymous);
 
-    // First ~155 characters of the post for meta description
-    const description = rawDesc
-      ? rawDesc.length > 158
-        ? `${rawDesc.slice(0, 155).trimEnd()}...`
-        : rawDesc
-      : `Read "${d1Row.title}" by ${authorLabel} in ${d1Row.subject || 'Boardly Commons'} on Boardly.`;
+    // Complete-sentence description (<= 155 chars, no cut-off)
+    const description = formatSeoDescription(
+      rawDesc,
+      `Read "${String(d1Row.title || 'Student Post').slice(0, 65).trim()}" — ${d1Row.subject || 'Boardly Commons'} study notes and discussion on Boardly.`,
+      155
+    );
 
-    let postOgImage = baseMeta.ogImage;
+    let postOgImage = DEFAULT_OG_IMAGE;
     try {
       const parsedFiles = JSON.parse(d1Row.files_json || '[]');
       if (Array.isArray(parsedFiles)) {
-        const firstImg = parsedFiles.find(
-          (f: any) =>
-            f?.url &&
-            (String(f.type || '').startsWith('image/') ||
-              /\.(png|jpe?g|webp|gif)$/i.test(String(f.name || f.url || '')))
-        );
-        if (firstImg?.url) {
-          postOgImage = String(firstImg.url).startsWith('http')
-            ? String(firstImg.url)
-            : `https://boardly.cfd${String(firstImg.url).startsWith('/') ? '' : '/'}${String(firstImg.url)}`;
-        }
+        postOgImage = resolvePublicPostImageUrl(parsedFiles);
       }
     } catch {
-      // keep fallback brand ogImage
+      postOgImage = DEFAULT_OG_IMAGE;
     }
 
     const createdMs = Number(d1Row.created_at || Date.now());
@@ -13166,10 +12612,10 @@ export function injectRouteMetaIntoHtml(
   }
 
   const meta = resolveServerRouteMeta(clean);
-  const t = escapeHtmlAttr(meta.title);
-  const d = escapeHtmlAttr(meta.description);
+  const t = escapeHtmlAttr(formatSeoTitle(meta.title, 60));
+  const d = escapeHtmlAttr(formatSeoDescription(meta.description, undefined, 155));
   const c = escapeHtmlAttr(meta.canonical);
-  const img = escapeHtmlAttr(meta.ogImage);
+  const img = escapeHtmlAttr(isPublicHttpsImageUrl(meta.ogImage) ? meta.ogImage : DEFAULT_OG_IMAGE);
 
   let out = html
     .replace(/<title>[\s\S]*?<\/title>/i, `<title>${t}</title>`)
@@ -13190,6 +12636,10 @@ export function injectRouteMetaIntoHtml(
       `<link rel="canonical" href="${c}" />`
     )
     .replace(
+      /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:site_name" content="Boardly" />`
+    )
+    .replace(
       /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
       `<meta property="og:type" content="${meta.ogType}" />`
     )
@@ -13208,6 +12658,18 @@ export function injectRouteMetaIntoHtml(
     .replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
       `<meta property="og:image" content="${img}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image:width" content="1200" />`
+    )
+    .replace(
+      /<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image:height" content="630" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:card"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:card" content="summary_large_image" />`
     )
     .replace(
       /<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/i,
@@ -13418,6 +12880,7 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
       const isPublicSeoPage =
         cleanPublicPath.startsWith('/commons/post/') ||
         cleanPublicPath === '/commons' ||
+        cleanPublicPath === '/commons/about' ||
         cleanPublicPath.startsWith('/commons/subject/') ||
         cleanPublicPath.startsWith('/material') ||
         cleanPublicPath.startsWith('/mcqs') ||
@@ -13426,6 +12889,14 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
         cleanPublicPath === '/' ||
         cleanPublicPath === '/pricing' ||
         cleanPublicPath === '/about' ||
+        cleanPublicPath === '/contact' ||
+        cleanPublicPath === '/privacy' ||
+        cleanPublicPath === '/terms' ||
+        cleanPublicPath === '/guidelines' ||
+        cleanPublicPath === '/formulas' ||
+        cleanPublicPath === '/examiners' ||
+        cleanPublicPath === '/kobans' ||
+        cleanPublicPath === '/rewards' ||
         cleanPublicPath === '/features' ||
         cleanPublicPath === '/how-it-works' ||
         cleanPublicPath === '/faq';
@@ -13433,6 +12904,7 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
       if (isBot && isPublicSeoPage) {
         try {
           const meta = resolveServerRouteMeta(pathname);
+          const safeOgImage = isPublicHttpsImageUrl(meta.ogImage) ? meta.ogImage : DEFAULT_OG_IMAGE;
           const jsonLdTag = meta.jsonLd
             ? `\n  <script id="boardly-post-jsonld" type="application/ld+json">${meta.jsonLd}</script>`
             : '';
@@ -13453,12 +12925,13 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
   <meta property="og:title" content="${escapeHtmlAttr(meta.title)}" />
   <meta property="og:description" content="${escapeHtmlAttr(meta.description)}" />
   <meta property="og:url" content="${escapeHtmlAttr(meta.canonical)}" />
-  <meta property="og:image" content="${escapeHtmlAttr(meta.ogImage)}" />
+  <meta property="og:image" content="${escapeHtmlAttr(safeOgImage)}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:url" content="${escapeHtmlAttr(meta.canonical)}" />
   <meta name="twitter:title" content="${escapeHtmlAttr(meta.title)}" />
   <meta name="twitter:description" content="${escapeHtmlAttr(meta.description)}" />
-  <meta name="twitter:image" content="${escapeHtmlAttr(meta.ogImage)}" />${jsonLdTag}
+  <meta name="twitter:image" content="${escapeHtmlAttr(safeOgImage)}" />${jsonLdTag}
 </head>
 <body>
   <div id="root">${bodyContent}</div>

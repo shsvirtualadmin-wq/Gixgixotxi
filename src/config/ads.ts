@@ -98,16 +98,6 @@ export const ADMIN_VISIBLE_AD_SLOT_ORDER: AdSlotId[] = AD_SLOT_ORDER.filter(
 
 export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   {
-    id: 'early',
-    title: 'Early offer: 20% off Pro, Plus & Max',
-    text: 'Use code EARLY21 at checkout.',
-    buttonLabel: 'View Plans',
-    link: '/pricing',
-    active: true,
-    startDate: null,
-    endDate: null,
-  },
-  {
     id: 'sprint',
     title: 'Try a 10-minute timed sprint',
     text: 'Chapter drills in Cockpit. Free every day.',
@@ -197,8 +187,8 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
     enabled: true,
     mode: 'boardly',
     googleSlotId: '',
-    primaryOfferId: 'early',
-    fallbackOfferId: 'early',
+    primaryOfferId: 'sprint',
+    fallbackOfferId: 'sprint',
   },
   home_faq: {
     id: 'home_faq',
@@ -306,8 +296,8 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
     enabled: false,
     mode: 'auto',
     googleSlotId: '',
-    primaryOfferId: 'early',
-    fallbackOfferId: 'early',
+    primaryOfferId: 'sprint',
+    fallbackOfferId: 'sprint',
   },
   features_mid: {
     id: 'features_mid',
@@ -339,17 +329,17 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
     enabled: true,
     mode: 'auto',
     googleSlotId: '',
-    primaryOfferId: 'early',
-    fallbackOfferId: 'early',
+    primaryOfferId: 'sprint',
+    fallbackOfferId: 'sprint',
     desktopOnly: true,
   },
 };
 
 export const DEFAULT_AD_PROMO_CONFIG: AdPromoCodeConfig = {
-  code: 'EARLY21',
-  percentOff: 20,
-  plans: ['pro', 'plus', 'max'],
-  active: true,
+  code: '',
+  percentOff: 0,
+  plans: [],
+  active: false,
   endDate: null,
 };
 
@@ -487,6 +477,13 @@ export function normalizeAdsConfig(raw: any): AdsConfigDoc {
         .trim()
         .slice(0, 48);
       if (!title) continue;
+      // Strip legacy coupon / promo-code offers at read time without modifying stored Firestore docs
+      if (
+        id === 'early' ||
+        /\b(early21|coupon|promo\s*code|use\s+code)\b/i.test(`${title} ${text}`)
+      ) {
+        continue;
+      }
       offers.push({
         id,
         title,
@@ -502,7 +499,7 @@ export function normalizeAdsConfig(raw: any): AdsConfigDoc {
 
   const finalOffers = offers.length > 0 ? offers : defaults.offers;
   const validOfferIds = new Set(finalOffers.map((o) => o.id));
-  const fallbackFirstOfferId = finalOffers[0]?.id || 'early';
+  const fallbackFirstOfferId = finalOffers[0]?.id || 'sprint';
 
   // Normalize slots (accept `slots` or legacy `adSlots`)
   const rawSlots =
@@ -561,37 +558,13 @@ export function normalizeAdsConfig(raw: any): AdsConfigDoc {
     };
   }
 
-  // Normalize promo code (accept `promoCode` or legacy `promo`)
-  const rawPromo =
-    raw.promoCode && typeof raw.promoCode === 'object'
-      ? raw.promoCode
-      : raw.promo && typeof raw.promo === 'object'
-      ? raw.promo
-      : {};
-  const cleanCode = String(rawPromo.code || defaults.promoCode.code)
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '')
-    .slice(0, 32);
-  const rawPct = Number(rawPromo.percentOff);
-  const percentOff = Number.isFinite(rawPct)
-    ? Math.min(100, Math.max(1, Math.round(rawPct)))
-    : defaults.promoCode.percentOff;
-  const rawPlans = Array.isArray(rawPromo.plans) ? rawPromo.plans : defaults.promoCode.plans;
-  const plans = Array.from(
-    new Set(
-      rawPlans
-        .map((p: unknown) => String(p || '').toLowerCase())
-        .filter((p): p is AdPromoPlanTier => p === 'pro' || p === 'plus' || p === 'max')
-    )
-  );
-
+  // Checkout promo codes have been retired — always normalize to disabled.
   const promoCode: AdPromoCodeConfig = {
-    code: cleanCode || defaults.promoCode.code,
-    percentOff,
-    plans: plans.length > 0 ? plans : ['pro', 'plus', 'max'],
-    active: typeof rawPromo.active === 'boolean' ? rawPromo.active : defaults.promoCode.active,
-    endDate: normalizeOptionalDate(rawPromo.endDate),
+    code: '',
+    percentOff: 0,
+    plans: [],
+    active: false,
+    endDate: null,
   };
 
   return {

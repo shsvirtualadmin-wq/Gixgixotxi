@@ -1,6 +1,6 @@
 import type { BottomNavTabId } from '@/lib/navStore';
 
-export type StudentNavItemId = 'commons' | 'home' | 'messages' | 'ai' | 'streaks';
+export type StudentNavItemId = 'commons' | 'home' | 'ai' | 'streaks';
 
 export interface StudentNavItemConfig {
   id: StudentNavItemId;
@@ -17,7 +17,6 @@ export interface StudentNavItemConfig {
 export const STUDENT_NAV_ORDER: readonly StudentNavItemId[] = [
   'commons',
   'home',
-  'messages',
   'ai',
   'streaks',
 ] as const;
@@ -58,23 +57,6 @@ export function buildStudentNavItems({
       label: t('nav.dashboard'),
       matchPrefixes: ['/dashboard', '/menu', '/dashboard/menu'],
     },
-    isAuthenticated
-      ? {
-          id: 'messages',
-          navStoreId: 'messages',
-          prefetchKey: 'messages',
-          to: '/dashboard/messages',
-          label: t('nav.messages'),
-          matchPrefixes: ['/dashboard/messages', '/messages'],
-        }
-      : {
-          id: 'messages',
-          navStoreId: 'messages',
-          prefetchKey: 'messages',
-          label: t('nav.messages'),
-          matchPrefixes: ['/dashboard/messages', '/messages'],
-          onClick: () => requireAuth(t('nav.messages')),
-        },
     isAuthenticated
       ? {
           id: 'ai',
@@ -129,7 +111,6 @@ export function resolveActiveStudentNavId(
   if (
     activeTabId === 'commons' ||
     activeTabId === 'home' ||
-    activeTabId === 'messages' ||
     activeTabId === 'streaks'
   ) {
     return activeTabId;

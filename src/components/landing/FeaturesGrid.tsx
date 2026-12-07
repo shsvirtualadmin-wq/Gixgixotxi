@@ -173,7 +173,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
                   Boardly Commons
                 </h3>
                 <p className="text-sm text-[var(--muted)] leading-[1.65]">
-                  An open student community to share study material free with no limits, talk to the whole community, talk anonymously, and message peers directly to solve doubts together.
+                  An open student community to share study material free with no limits, discuss doubts in open threads, and post anonymously to solve tough questions together.
                 </p>
               </div>
 

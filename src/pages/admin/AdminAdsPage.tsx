@@ -13,7 +13,6 @@ import {
   Save,
   Smartphone,
   Sparkles,
-  Tag,
   Trash2,
   X,
   AlertCircle,
@@ -24,7 +23,6 @@ import {
   ADMIN_VISIBLE_AD_SLOT_ORDER,
   createDefaultAdsConfig,
   isOfferActiveNow,
-  type AdPromoPlanTier,
   type AdSlotConfig,
   type AdSlotId,
   type AdSlotMode,
@@ -60,7 +58,7 @@ import {
 } from '@/components/admin/AdminGlassPrimitives';
 import { formatAdSlotLabel } from '@/utils/adminLabels';
 
-type AdsTabId = 'global' | 'slots' | 'offers' | 'promo' | 'stats';
+type AdsTabId = 'global' | 'slots' | 'offers' | 'stats';
 
 function formatCtr(impressions: number, clicks: number): string {
   if (!impressions || impressions <= 0) return '0.0%';
@@ -327,22 +325,6 @@ export function AdminAdsPage() {
     }));
   };
 
-  const togglePromoPlan = (plan: AdPromoPlanTier) => {
-    updateConfig((prev) => {
-      const has = prev.promoCode.plans.includes(plan);
-      const nextPlans = has
-        ? prev.promoCode.plans.filter((p) => p !== plan)
-        : [...prev.promoCode.plans, plan];
-      return {
-        ...prev,
-        promoCode: {
-          ...prev.promoCode,
-          plans: nextPlans.length > 0 ? nextPlans : [plan],
-        },
-      };
-    });
-  };
-
   const offerTitleMap = useMemo(() => {
     const m = new Map<string, string>();
     config.offers.forEach((o) => m.set(o.id, o.title));
@@ -363,7 +345,6 @@ export function AdminAdsPage() {
     { id: 'global', label: 'Global', icon: Globe },
     { id: 'slots', label: 'Slots', icon: LayoutGrid },
     { id: 'offers', label: 'Boardly offers', icon: Sparkles },
-    { id: 'promo', label: 'Promo code', icon: Tag },
     { id: 'stats', label: 'Stats', icon: BarChart3 },
   ];
 
@@ -375,12 +356,12 @@ export function AdminAdsPage() {
       <GlassCard variant="hero" padding="lg" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div className="space-y-1">
-            <MonoLabel>Monetization &amp; Promotions</MonoLabel>
+            <MonoLabel>Monetization &amp; Ad Delivery</MonoLabel>
             <DotHeading as="h1" size="page">
               Ads &amp; Offers Control
             </DotHeading>
             <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Control Google AdSense slots, Boardly offers, and promo codes live with no redeploy. Changes take effect within ~1 minute.
+              Control Google AdSense slots and Boardly offers live with no redeploy. Changes take effect within ~1 minute.
             </p>
           </div>
 
@@ -412,7 +393,7 @@ export function AdminAdsPage() {
         </div>
 
         <AdminStatGrid
-          columns={4}
+          columns={3}
           items={[
             {
               label: 'Master Switch',
@@ -429,12 +410,7 @@ export function AdminAdsPage() {
               label: 'Active Offers',
               value: loading && !hasLoadedOnce ? '—' : `${activeOfferCount} / ${config.offers.length}`,
               tone: 'accent',
-              sublabel: 'Live Boardly promos',
-            },
-            {
-              label: 'Checkout Promo',
-              value: config.promoCode.active ? config.promoCode.code || 'ON' : 'Off',
-              sublabel: config.promoCode.active ? `${config.promoCode.percentOff}% off` : 'Disabled',
+              sublabel: 'Live Boardly cards',
             },
           ]}
         />
@@ -931,126 +907,7 @@ export function AdminAdsPage() {
             </div>
           )}
 
-          {/* ================= TAB 4: PROMO CODE ================= */}
-          {activeTab === 'promo' && (
-            <GlassCard variant="glass" padding="lg" className="space-y-6 max-w-2xl">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <DotHeading as="h2" size="section">
-                    Checkout Promo Code
-                  </DotHeading>
-                  <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Validated on the server during Pro, Plus &amp; Max checkout. Editing here updates live checkout validation immediately after saving.
-                  </p>
-                </div>
-                <ToggleSwitch
-                  checked={config.promoCode.active}
-                  onChange={(next) =>
-                    updateConfig((p) => ({
-                      ...p,
-                      promoCode: { ...p.promoCode, active: next },
-                    }))
-                  }
-                  label="Promo code active"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-[var(--text)]">Promo code</label>
-                  <input
-                    type="text"
-                    value={config.promoCode.code}
-                    onChange={(e) =>
-                      updateConfig((p) => ({
-                        ...p,
-                        promoCode: {
-                          ...p.promoCode,
-                          code: e.target.value
-                            .toUpperCase()
-                            .replace(/[^A-Z0-9_-]/g, '')
-                            .slice(0, 32),
-                        },
-                      }))
-                    }
-                    placeholder="EARLY21"
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)]/70 px-3.5 py-2.5 text-sm font-mono font-bold text-[var(--text)] uppercase"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-[var(--text)]">Percent off (%)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={config.promoCode.percentOff}
-                    onChange={(e) => {
-                      const pct = Math.max(1, Math.min(100, Number(e.target.value) || 1));
-                      updateConfig((p) => ({
-                        ...p,
-                        promoCode: { ...p.promoCode, percentOff: pct },
-                      }));
-                    }}
-                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)]/70 px-3.5 py-2.5 text-sm font-mono text-[var(--text)]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-[var(--text)]">
-                  Plans it applies to
-                </label>
-                <div className="flex flex-wrap gap-3">
-                  {(['pro', 'plus', 'max'] as const).map((tier) => {
-                    const checked = config.promoCode.plans.includes(tier);
-                    return (
-                      <label
-                        key={tier}
-                        className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs sm:text-sm font-semibold cursor-pointer transition-colors ${
-                          checked
-                            ? 'border-[#E8353B] bg-[#E8353B]/10 text-[var(--text)]'
-                            : 'border-[var(--border)] bg-[var(--bg)]/70 text-[var(--text-secondary)]'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => togglePromoPlan(tier)}
-                          className="accent-[#E8353B]"
-                        />
-                        <span>
-                          {tier === 'pro' ? 'Boardly Pro' : tier === 'plus' ? 'Boardly Plus' : 'Boardly Max'}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 max-w-xs">
-                <label className="block text-xs font-bold text-[var(--text)]">
-                  End date (optional)
-                </label>
-                <input
-                  type="date"
-                  value={config.promoCode.endDate || ''}
-                  onChange={(e) =>
-                    updateConfig((p) => ({
-                      ...p,
-                      promoCode: { ...p.promoCode, endDate: e.target.value || null },
-                    }))
-                  }
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg)]/70 px-3.5 py-2.5 text-sm text-[var(--text)]"
-                />
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  Leave empty for no expiration date.
-                </p>
-              </div>
-            </GlassCard>
-          )}
-
-          {/* ================= TAB 5: STATS ================= */}
+          {/* ================= TAB 4: STATS ================= */}
           {activeTab === 'stats' && (
             <div className="space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -1370,7 +1227,7 @@ export function AdminAdsPage() {
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={() => void handleConfirmReset()}
         title="Reset all ad settings to defaults?"
-        description={`This will restore all ${ADMIN_VISIBLE_AD_SLOT_ORDER.length} ad slots, all ${config.offers.length} default Boardly offers, global toggles, and the default EARLY21 promo code. Any custom Google Slot IDs or edited offers will be overwritten.`}
+        description={`This will restore all ${ADMIN_VISIBLE_AD_SLOT_ORDER.length} ad slots, all ${config.offers.length} default Boardly offers, and global toggles. Any custom Google Slot IDs or edited offers will be overwritten.`}
         confirmLabel="Yes, reset to defaults"
         busy={resetting}
         danger

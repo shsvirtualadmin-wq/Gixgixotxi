@@ -61,26 +61,21 @@ export function AppLayout({ children }: AppLayoutProps) {
   const isAiRoute =
     pathname === '/dashboard/ai' || pathname.startsWith('/dashboard/ai/');
   const searchParams = new URLSearchParams(location.search);
-  const isInsideChatRoute =
-    /^\/(dashboard\/)?messages\/[^/]+/.test(pathname) ||
-    ((pathname === '/dashboard/messages' || pathname === '/messages') &&
-      Boolean(searchParams.get('uid') || searchParams.get('conversationId')));
 
-  const hideTopBar = isProfileRoute || isSettingsRoute || isInsideChatRoute;
+  const hideTopBar = isProfileRoute || isSettingsRoute;
 
   const showTopBar = !hideTopBar;
 
   const isFullBleedMain =
     isSettingsRoute || isCommonsFeedRoute || pathname === '/rewards';
 
-  const hasDockedBottomNav = !isSettingsRoute && !isAiRoute && !isInsideChatRoute;
+  const hasDockedBottomNav = !isSettingsRoute && !isAiRoute;
 
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
     !isSettingsRoute &&
     !isProfileRoute &&
     !isAiRoute &&
-    !isInsideChatRoute &&
     !isAdBlockedRoute(pathname) &&
     ((showAds && adsConfig.adsEnabled && Boolean(adsConfig.slots.sidebar_desktop?.enabled)) ||
       isAdsDebugMode);
@@ -109,7 +104,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     </main>
   );
 
-  const showDesktopNavSidebar = !isInsideChatRoute;
+  const showDesktopNavSidebar = true;
 
   return (
     <div

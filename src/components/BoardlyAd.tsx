@@ -785,7 +785,7 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
                     {slide.description}
                   </p>
 
-                  {/* Real Countdown (only if active EARLY21 slide has a real endDate; isolated timer) */}
+                  {/* Real Countdown (only if active offer slide has a real endDate; isolated timer) */}
                   {showSlideCountdown && (
                     <AdCountdownGrid
                       targetEndMs={promoTargetEndMs}

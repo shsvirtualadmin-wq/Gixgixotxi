@@ -9,7 +9,6 @@ import {
   Copy,
   CreditCard,
   Sparkles,
-  Tag,
   Zap,
 } from 'lucide-react';
 import { KobanIcon } from '@/components/koban/KobanIcon';
@@ -36,10 +35,7 @@ import {
 import {
   purchaseProWithKobans,
   submitProPaymentRequest,
-  validateProCoupon,
-  redeemProCoupon,
   mapPlanActivationError,
-  type ValidatedProCoupon,
 } from '@/services/proSubscriptionService';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -65,9 +61,9 @@ export interface ProCheckoutSheetProps {
 }
 
 /**
- * Boardly Pro & Boardly Plus Checkout Sheet built on SettingsSheet.
+ * Boardly Pro, Boardly Plus & Boardly Max Checkout Sheet built on SettingsSheet.
  * Supports Monthly/Annual switching, Kobans instant activation, JazzCash/Opay manual TID payment,
- * Pro-to-Plus unused Pro day credit preview, Plus renewal, coupon redemption, and Plus->Pro purchase guard.
+ * Pro-to-Plus unused Pro day credit preview, renewal, and downgrade purchase guard.
  */
 export function ProCheckoutSheet({
   open,
@@ -100,14 +96,8 @@ export function ProCheckoutSheet({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>(() => `plan_chk_${Date.now()}`);
 
-  // Coupon state
-  const [couponInput, setCouponInput] = useState('');
-  const [couponLoading, setCouponLoading] = useState(false);
-  const [couponError, setCouponError] = useState<string | null>(null);
-  const [appliedCoupon, setAppliedCoupon] = useState<ValidatedProCoupon | null>(null);
-
   const [completedState, setCompletedState] = useState<{
-    mode: 'kobans' | 'pkr' | 'coupon';
+    mode: 'kobans' | 'pkr';
     planTier: PaidPlanTier;
     planName: string;
     durationDays: number;
@@ -119,7 +109,6 @@ export function ProCheckoutSheet({
     balanceAfter?: number;
     pkrAmount?: number;
     tid?: string;
-    couponCode?: string | null;
   } | null>(null);
 
   const kobanBalanceRef = useRef(kobanBalance);
@@ -157,9 +146,6 @@ export function ProCheckoutSheet({
       }
       setTidInput('');
       setErrorMsg(null);
-      setCouponInput('');
-      setCouponError(null);
-      setAppliedCoupon(null);
       setCompletedState(null);
       setIdempotencyKey(
         `plan_chk_${resolvedPlan.id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
@@ -178,94 +164,13 @@ export function ProCheckoutSheet({
     document.body.removeAttribute('data-pro-checkout-open');
   }, [open]);
 
-  const handleSelectPlan = async (nextPlanId: ProPlanId) => {
+  const handleSelectPlan = (nextPlanId: ProPlanId) => {
     if (submitting) return;
     setSelectedPlanId(nextPlanId);
     setErrorMsg(null);
     setIdempotencyKey(
       `plan_chk_${nextPlanId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
     );
-    if (appliedCoupon?.code) {
-      setCouponLoading(true);
-      try {
-        const nextPlan = catalog[nextPlanId] || getProPlanById(nextPlanId, plansConfigRef.current);
-        const revalidated = await validateProCoupon({
-          code: appliedCoupon.code,
-          planId: nextPlanId,
-          amount: nextPlan.price_pkr,
-          uid,
-          plansConfig: plansConfigRef.current,
-        });
-        setAppliedCoupon(revalidated);
-        setCouponError(null);
-      } catch (err: any) {
-        console.error('[ProCheckoutSheet] Coupon revalidation on plan switch failed:', {
-          nextPlanId,
-          couponCode: appliedCoupon?.code,
-          code: err?.code,
-          message: err?.message,
-          rawError: err,
-        });
-        setAppliedCoupon(null);
-        setCouponError(mapPlanActivationError(err, t('plans.couponNotValidForItem')));
-      } finally {
-        setCouponLoading(false);
-      }
-    }
-  };
-
-  const handleApplyCoupon = async () => {
-    const clean = couponInput.trim().toUpperCase();
-    if (!clean) {
-      setCouponError(t('plans.invalidCoupon'));
-      return;
-    }
-    setCouponLoading(true);
-    setCouponError(null);
-    setErrorMsg(null);
-    try {
-      const currentPlan = catalog[selectedPlanId] || getProPlanById(selectedPlanId, plansConfigRef.current);
-      const validated = await validateProCoupon({
-        code: clean,
-        planId: selectedPlanId,
-        amount: currentPlan.price_pkr,
-        uid,
-        plansConfig: plansConfigRef.current,
-      });
-      setAppliedCoupon(validated);
-      setCouponInput(validated.code);
-      setIdempotencyKey(
-        `plan_chk_${selectedPlanId}_${validated.code}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
-      );
-      if (
-        !validated.isFreeActivation &&
-        balanceLoadedRef.current &&
-        kobanBalanceRef.current !== null &&
-        kobanBalanceRef.current >= validated.finalKobans &&
-        paymentOption === 'pkr' &&
-        !tidInput.trim()
-      ) {
-        setPaymentOption('kobans');
-      }
-    } catch (err: any) {
-      console.error('[ProCheckoutSheet] Apply coupon failed:', {
-        selectedPlanId,
-        couponCode: clean,
-        code: err?.code,
-        message: err?.message,
-        rawError: err,
-      });
-      setAppliedCoupon(null);
-      setCouponError(mapPlanActivationError(err, t('plans.invalidCoupon')));
-    } finally {
-      setCouponLoading(false);
-    }
-  };
-
-  const handleClearCoupon = () => {
-    setAppliedCoupon(null);
-    setCouponInput('');
-    setCouponError(null);
   };
 
   // Single source of truth: reuse the exact catalog entry rendered on the Monthly / Annual tabs
@@ -281,7 +186,6 @@ export function ProCheckoutSheet({
     : isPlusCheckout
       ? 'Boardly Plus'
       : 'Boardly Pro';
-  const selectedTierShortLabel = isMaxCheckout ? 'Max' : isPlusCheckout ? 'Plus' : 'Pro';
   const tierPlanPair: [ProPlanId, ProPlanId] = isMaxCheckout
     ? ['max_monthly', 'max_annual']
     : isPlusCheckout
@@ -293,22 +197,9 @@ export function ProCheckoutSheet({
     [planStatus, plan.id, plansConfig]
   );
 
-  const effectiveDurationDays = appliedCoupon?.durationDays || plan.duration_days;
-  const displayOriginalPkr = plan.price_pkr;
-  const displayOriginalKobans = plan.price_kobans;
-  const effectivePkr = appliedCoupon
-    ? Math.max(0, Math.min(displayOriginalPkr, appliedCoupon.finalPkr))
-    : displayOriginalPkr;
-  const effectiveKobans = appliedCoupon
-    ? Math.max(0, Math.min(displayOriginalKobans, appliedCoupon.finalKobans))
-    : displayOriginalKobans;
-  const displayDiscountPkr = appliedCoupon
-    ? Math.max(0, displayOriginalPkr - effectivePkr)
-    : 0;
-  const isFreeCouponActivation = Boolean(
-    appliedCoupon &&
-      (appliedCoupon.isFreeActivation || (effectivePkr === 0 && effectiveKobans === 0))
-  );
+  const effectiveDurationDays = plan.duration_days;
+  const effectivePkr = plan.price_pkr;
+  const effectiveKobans = plan.price_kobans;
 
   const currentPersonalTier = planStatus.isPersonalMax
     ? 'max'
@@ -365,10 +256,9 @@ export function ProCheckoutSheet({
   const cleanTid = tidInput.trim();
   const isSubmitDisabled =
     submitting ||
-    (!isFreeCouponActivation &&
-      (!paymentOption ||
-        (paymentOption === 'kobans' && !hasEnoughKobans) ||
-        (paymentOption === 'pkr' && (hasPendingProRequest || cleanTid.length < 5))));
+    !paymentOption ||
+    (paymentOption === 'kobans' && !hasEnoughKobans) ||
+    (paymentOption === 'pkr' && (hasPendingProRequest || cleanTid.length < 5));
 
   const handlePrimarySubmit = async () => {
     // Synchronous guard prevents double taps before React commits submitting=true
@@ -392,66 +282,6 @@ export function ProCheckoutSheet({
     }
 
     setErrorMsg(null);
-
-    // Case 1: 100%-Off / Free Coupon Activation (server-side atomic endpoint ONLY)
-    if (isFreeCouponActivation && appliedCoupon) {
-      submitLockRef.current = true;
-      setSubmitting(true);
-      try {
-        const res = await redeemProCoupon({
-          uid,
-          userEmail: userEmail || undefined,
-          userName: userName || undefined,
-          code: appliedCoupon.code,
-          planId: plan.id,
-          billing: plan.slug,
-          idempotencyKey,
-        });
-
-        await refreshPlanStatusRef.current().catch(() => {});
-
-        const activatedTier = res.planTier || getPlanTierFromPlanId(res.planId || plan.id);
-        const finalExpiryLabel = res.newExpiryLabel || expiryPreview.newExpiryLabel;
-
-        setCompletedState({
-          mode: 'coupon',
-          planTier: activatedTier,
-          planName: res.planName || plan.name,
-          durationDays: res.durationDays || effectiveDurationDays,
-          extraCreditDays: 0,
-          newExpiryLabel: finalExpiryLabel,
-          wasExtension: Boolean(res.wasExtension),
-          previousExpiryLabel: res.previousExpiryLabel ?? expiryPreview.previousExpiryLabel,
-          pkrAmount: 0,
-          couponCode: res.coupon?.code || appliedCoupon.code,
-        });
-
-        onSuccess?.({
-          mode: 'kobans',
-          planId: res.planId || plan.id,
-          newExpiryLabel: finalExpiryLabel,
-          newBalance: safeBalance,
-        });
-      } catch (err: any) {
-        console.error('[ProCheckoutSheet] Free coupon plan activation failed:', {
-          planId: plan.id,
-          planTier: plan.tier,
-          billing: plan.slug,
-          couponCode: appliedCoupon.code,
-          status: err?.status,
-          code: err?.code,
-          serverError: err?.serverError || err?.message,
-          details: err?.details,
-          responseBody: err?.responseBody,
-          rawError: err,
-        });
-        setErrorMsg(mapPlanActivationError(err, t('plans.couldNotActivate')));
-      } finally {
-        submitLockRef.current = false;
-        setSubmitting(false);
-      }
-      return;
-    }
 
     if (!paymentOption) {
       setErrorMsg(t('plans.choosePaymentMethod'));
@@ -478,7 +308,6 @@ export function ProCheckoutSheet({
           userName: userName || undefined,
           planId: plan.id,
           idempotencyKey,
-          couponCode: appliedCoupon?.code || null,
         });
 
         setCompletedState({
@@ -492,7 +321,6 @@ export function ProCheckoutSheet({
           previousExpiryLabel: res.previousExpiryLabel,
           kobansSpent: res.kobansCharged,
           balanceAfter: res.balanceAfter,
-          couponCode: appliedCoupon?.code || null,
         });
 
         onSuccess?.({
@@ -506,7 +334,6 @@ export function ProCheckoutSheet({
           planId: plan.id,
           planTier: plan.tier,
           billing: plan.slug,
-          couponCode: appliedCoupon?.code || null,
           status: err?.status,
           code: err?.code,
           message: err?.message,
@@ -540,7 +367,6 @@ export function ProCheckoutSheet({
           planId: plan.id,
           method: selectedPkrMethod,
           transactionId: cleanTid,
-          couponCode: appliedCoupon?.code || null,
         });
 
         setCompletedState({
@@ -554,7 +380,6 @@ export function ProCheckoutSheet({
           previousExpiryLabel: expiryPreview.previousExpiryLabel,
           pkrAmount: res.amountPkr,
           tid: res.tid,
-          couponCode: appliedCoupon?.code || null,
         });
 
         onSuccess?.({
@@ -566,7 +391,6 @@ export function ProCheckoutSheet({
           planId: plan.id,
           planTier: plan.tier,
           billing: plan.slug,
-          couponCode: appliedCoupon?.code || null,
           status: err?.status,
           code: err?.code,
           message: err?.message,
@@ -591,16 +415,6 @@ export function ProCheckoutSheet({
       >
         {submitting ? (
           <ButtonLineLoader label={t('common.processing')} />
-        ) : isFreeCouponActivation ? (
-          <>
-            <Sparkles className="h-4 w-4 shrink-0" />
-            <span>
-              {t('plans.activateFreePass', {
-                tier: selectedTierShortLabel,
-                code: appliedCoupon?.code || '',
-              })}
-            </span>
-          </>
         ) : paymentOption === 'kobans' ? (
           <>
             {isPlusCheckout || isMaxCheckout ? (
@@ -643,7 +457,7 @@ export function ProCheckoutSheet({
             <CheckCircle2 className="h-7 w-7" />
           </div>
 
-          {completedState.mode === 'kobans' || completedState.mode === 'coupon' ? (
+          {completedState.mode === 'kobans' ? (
             <div className="space-y-2">
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold"
@@ -692,44 +506,22 @@ export function ProCheckoutSheet({
                   border: '1px solid var(--border)',
                 }}
               >
-                {completedState.mode === 'coupon' ? (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.couponCode')}</span>
-                      <span
-                        className="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400"
-                      >
-                        <Tag className="h-3.5 w-3.5" />
-                        <span>{completedState.couponCode || '—'}</span>
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.exactAmount')}</span>
-                      <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--success)' }}>
-                        {formatPKR(0)} (100% off)
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.kobansSpent')}</span>
-                      <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--accent)' }}>
-                        -{formatNumber(completedState.kobansSpent ?? 0)} Kobans
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span style={{ color: 'var(--text-muted)' }}>{t('plans.remainingBalance')}</span>
-                      <span
-                        className="inline-flex items-center gap-1 font-semibold tabular-nums ltr-nums"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        <KobanIcon size={14} decorative />
-                        <span>{formatNumber(completedState.balanceAfter ?? 0)} Kobans</span>
-                      </span>
-                    </div>
-                  </>
-                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>{t('plans.kobansSpent')}</span>
+                  <span className="font-semibold tabular-nums ltr-nums" style={{ color: 'var(--accent)' }}>
+                    -{formatNumber(completedState.kobansSpent ?? 0)} Kobans
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span style={{ color: 'var(--text-muted)' }}>{t('plans.remainingBalance')}</span>
+                  <span
+                    className="inline-flex items-center gap-1 font-semibold tabular-nums ltr-nums"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    <KobanIcon size={14} decorative />
+                    <span>{formatNumber(completedState.balanceAfter ?? 0)} Kobans</span>
+                  </span>
+                </div>
               </div>
             </div>
           ) : (
@@ -755,7 +547,7 @@ export function ProCheckoutSheet({
           )}
 
           <div className="pt-2">
-            {completedState.mode === 'kobans' || completedState.mode === 'coupon' ? (
+            {completedState.mode === 'kobans' ? (
               <button
                 type="button"
                 onClick={() => {
@@ -869,23 +661,7 @@ export function ProCheckoutSheet({
                 className="text-end text-[14px] font-semibold tabular-nums ltr-nums"
                 style={{ color: 'var(--text)' }}
               >
-                {appliedCoupon && effectivePkr < displayOriginalPkr && (
-                  <span
-                    className="me-1.5 text-[12px] font-normal line-through tabular-nums"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {formatPKR(displayOriginalPkr)}
-                  </span>
-                )}
                 {formatPKR(effectivePkr)} ·{' '}
-                {appliedCoupon && effectiveKobans < displayOriginalKobans && (
-                  <span
-                    className="me-1 text-[12px] font-normal line-through tabular-nums"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {formatNumber(displayOriginalKobans)}
-                  </span>
-                )}
                 <span style={{ color: 'var(--koban)' }}>
                   {formatNumber(effectiveKobans)} Kobans
                 </span>
@@ -918,27 +694,6 @@ export function ProCheckoutSheet({
               </div>
             )}
 
-            {appliedCoupon && (
-              <div
-                className="flex items-center justify-between gap-3 px-4 py-3"
-                style={{ borderBottom: '1px solid var(--border)' }}
-              >
-                <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  <Tag className="h-3.5 w-3.5" />
-                  {t('plans.couponCodeBadge', { code: appliedCoupon.code })}
-                </span>
-                <span className="text-[13px] font-semibold tabular-nums ltr-nums text-emerald-600 dark:text-emerald-400">
-                  {appliedCoupon.couponType === 'kob' && appliedCoupon.bonusKobans > 0
-                    ? t('plans.bonusKobansDiscount', {
-                        amount: formatNumber(appliedCoupon.bonusKobans),
-                      })
-                    : appliedCoupon.couponType === 'flat' && displayDiscountPkr > 0
-                      ? `−${formatPKR(displayDiscountPkr)}`
-                      : `−${formatNumber(appliedCoupon.percentOff)}% (−${formatPKR(displayDiscountPkr)})`}
-                </span>
-              </div>
-            )}
-
             <div className="flex items-center justify-between gap-3 px-4 py-3.5">
               <span className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
                 {t('plans.newExpiryDate')}
@@ -957,111 +712,11 @@ export function ProCheckoutSheet({
             </div>
           </div>
 
-          {/* 3. Coupon Pill Input + Apply */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between px-1">
-              <label
-                htmlFor="pro-coupon-input"
-                className="text-[13px] font-medium"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {t('plans.couponCode')}
-              </label>
-              {appliedCoupon && (
-                <button
-                  type="button"
-                  onClick={handleClearCoupon}
-                  disabled={submitting || couponLoading}
-                  className="text-[13px] font-medium underline cursor-pointer"
-                  style={{ color: 'var(--danger)' }}
-                >
-                  {t('common.remove')}
-                </button>
-              )}
+          {/* 3. Payment Method Radio Rows */}
+          <div className="space-y-2.5">
+            <div className="px-1 text-[13px] font-medium" style={{ color: 'var(--text-muted)' }}>
+              {t('plans.paymentMethod')}
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                id="pro-coupon-input"
-                type="text"
-                dir="ltr"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                enterKeyHint="done"
-                value={couponInput}
-                disabled={Boolean(appliedCoupon) || couponLoading || submitting}
-                onChange={(e) => {
-                  setCouponInput(e.target.value);
-                  if (couponError) setCouponError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !appliedCoupon && !couponLoading) {
-                    e.preventDefault();
-                    void handleApplyCoupon();
-                  }
-                }}
-                placeholder={t('plans.enterPromoCode')}
-                className="h-[48px] min-w-0 flex-1 rounded-full px-4 text-[14px] uppercase outline-none placeholder:normal-case placeholder:text-[var(--placeholder)] disabled:opacity-65"
-                style={{
-                  backgroundColor: 'var(--bg)',
-                  border: `1px solid ${couponError ? 'var(--danger-border)' : 'var(--border)'}`,
-                  color: 'var(--text)',
-                }}
-              />
-              {!appliedCoupon ? (
-                <button
-                  type="button"
-                  onClick={() => void handleApplyCoupon()}
-                  disabled={couponLoading || submitting || !couponInput.trim()}
-                  className="h-[48px] shrink-0 rounded-full px-5 text-[14px] font-semibold transition-[transform,opacity] duration-150 active:scale-[0.97] cursor-pointer disabled:opacity-45"
-                  style={{
-                    backgroundColor: 'var(--bg)',
-                    border: '1px solid var(--border)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {couponLoading ? t('plans.checking') : t('common.apply')}
-                </button>
-              ) : (
-                <span
-                  className="inline-flex h-[48px] shrink-0 items-center gap-1 rounded-full px-4 text-[13px] font-semibold"
-                  style={{ backgroundColor: 'var(--success-bg)', color: 'var(--success)' }}
-                >
-                  <Check className="h-4 w-4" />
-                  {t('plans.applied')}
-                </span>
-              )}
-            </div>
-            {appliedCoupon && !couponError && (
-              <p
-                role="status"
-                className="flex items-center gap-1.5 px-2 text-[12px] font-medium text-emerald-600 dark:text-emerald-400"
-              >
-                <Check className="h-3.5 w-3.5 shrink-0" />
-                <span>
-                  {appliedCoupon.couponType === 'kob' && appliedCoupon.bonusKobans > 0
-                    ? t('plans.couponAppliedBonus', {
-                        amount: formatNumber(appliedCoupon.bonusKobans),
-                      })
-                    : t('plans.couponAppliedLabel', {
-                        label: appliedCoupon.label || appliedCoupon.code || t('plans.applied'),
-                      })}
-                </span>
-              </p>
-            )}
-            {couponError && (
-              <p className="px-2 text-[12px]" style={{ color: 'var(--danger)' }}>
-                {couponError}
-              </p>
-            )}
-          </div>
-
-          {/* 4. Payment Method Radio Rows */}
-          {!isFreeCouponActivation && (
-            <div className="space-y-2.5">
-              <div className="px-1 text-[13px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                {t('plans.paymentMethod')}
-              </div>
 
               {/* Option A: Pay with Kobans (Instant) */}
               <div
@@ -1397,7 +1052,6 @@ export function ProCheckoutSheet({
                 )}
               </div>
             </div>
-          )}
 
           {errorMsg && (
             <div

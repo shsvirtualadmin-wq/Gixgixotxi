@@ -334,7 +334,7 @@ export const PhoneMockup = React.memo(function PhoneMockup({
                 Captain Perks
               </span>
               <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
-                <span className="text-[var(--text)] font-medium">Instant Free Pro</span>
+                <span className="text-[var(--text)] font-medium">Verified Examiner Seal</span>
                 <span className="text-xs text-[#D71921] font-semibold">Unlocked</span>
               </div>
               <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">

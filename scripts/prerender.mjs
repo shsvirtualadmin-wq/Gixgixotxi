@@ -26,6 +26,7 @@ const DATA_POSTS_PATH = path.join(ROOT, 'data', 'cloudflare_d1_posts.json');
 const SYLLABUS_TS_PATH = path.join(ROOT, 'src', 'constants', 'syllabusMap.ts');
 
 const SITE_ORIGIN = 'https://boardly.cfd';
+const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og/boardly-default.jpg`;
 const MIN_INDEXABLE_POST_WORDS = 150;
 
 function escapeHtml(str) {
@@ -88,6 +89,129 @@ function normalizeCanonicalUrl(routePath) {
   if (!clean.startsWith('/')) clean = `/${clean}`;
   if (clean.length > 1) clean = clean.replace(/\/+$/, '');
   return `${SITE_ORIGIN}${clean}`;
+}
+
+function isPublicHttpsImageUrl(rawUrl) {
+  const val = String(rawUrl || '').trim();
+  if (!val.startsWith('https://')) return false;
+  try {
+    const parsed = new URL(val);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    if (parsed.pathname.startsWith('/api/')) return false;
+    if (/\.svg(\?|$)/i.test(parsed.pathname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function extractPostOgImage(post) {
+  try {
+    const files = Array.isArray(post?.files)
+      ? post.files
+      : JSON.parse(post?.files_json || '[]');
+    if (Array.isArray(files)) {
+      for (const f of files) {
+        if (!f || !f.url) continue;
+        const mime = String(f.type || '').toLowerCase();
+        const nameOrUrl = String(f.name || f.url || '');
+        const isRasterImg =
+          (mime.startsWith('image/') && !mime.includes('svg')) ||
+          /\.(png|jpe?g|webp|gif)(\?|$)/i.test(nameOrUrl);
+        if (isRasterImg && isPublicHttpsImageUrl(f.url)) {
+          return String(f.url).trim();
+        }
+      }
+    }
+  } catch {
+    // fall back to default OG image
+  }
+  return DEFAULT_OG_IMAGE;
+}
+
+function trimWordsClean(text, maxLen) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const base = lastSpace > Math.floor(maxLen * 0.5) ? sliced.slice(0, lastSpace) : sliced;
+  return base.replace(/[\s\-–—|:;,/]+$/, '').trim();
+}
+
+function formatOgTitle(rawTitle, maxLen = 60) {
+  const clean = String(rawTitle || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'Boardly — Smart Exam Prep & Student Community';
+  const hasBrand = /\bboardly\b/i.test(clean);
+  const candidate = hasBrand ? clean : `${clean} | Boardly`;
+  if (candidate.length <= maxLen) return candidate;
+
+  if (hasBrand) {
+    // Strip trailing brand suffix, trim core cleanly, and re-append "| Boardly"
+    const core = clean.replace(/\s*[—–|-]\s*Boardly(?:\s+Commons)?$/i, '').trim();
+    const suffix = ' | Boardly';
+    const budget = maxLen - suffix.length;
+    if (core && core !== clean && budget >= 15) {
+      return `${trimWordsClean(core, budget)}${suffix}`;
+    }
+    return trimWordsClean(clean, maxLen);
+  }
+
+  const suffix = ' | Boardly';
+  const budget = maxLen - suffix.length;
+  return `${trimWordsClean(clean, budget)}${suffix}`;
+}
+
+function ensureSentencePunctuation(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (/[.!?]$/.test(clean)) return clean;
+  return `${clean.replace(/[,;:\-–—]+$/, '').trim()}.`;
+}
+
+function formatOgDescription(rawText, fallback, maxLen = 155) {
+  const cleanFallback = ensureSentencePunctuation(fallback || 'Practice exam MCQs, review formula sheets, and explore study notes on Boardly.');
+  const clean = stripMarkdown(rawText || '').replace(/\s+/g, ' ').trim();
+  if (!clean) {
+    return cleanFallback.length <= maxLen ? cleanFallback : ensureSentencePunctuation(trimWordsClean(cleanFallback, maxLen - 1));
+  }
+
+  if (clean.length <= maxLen) {
+    const punctuated = ensureSentencePunctuation(clean);
+    if (punctuated.length <= maxLen) return punctuated;
+    return clean;
+  }
+
+  // Extract complete sentences that fit inside maxLen (never chop mid-sentence)
+  const sentences = clean.match(/[^.!?]+[.!?]+(?=\s|$)/g) || [];
+  let acc = '';
+  for (const s of sentences) {
+    const trimmed = s.trim();
+    const next = acc ? `${acc} ${trimmed}` : trimmed;
+    if (next.length <= maxLen) {
+      acc = next;
+    } else {
+      break;
+    }
+  }
+  if (acc.length >= 45) {
+    return acc;
+  }
+
+  if (cleanFallback.length <= maxLen) {
+    return cleanFallback;
+  }
+  return ensureSentencePunctuation(trimWordsClean(cleanFallback, maxLen - 1));
 }
 
 function parseSyllabusChapters() {
@@ -229,10 +353,27 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
 </div>`;
 }
 
-function buildPageHtml(templateHtml, { title, description, canonicalPath, noindex = false, ogType = 'website', bodyHtml }) {
-  const fullTitle = title.includes('Boardly') ? title : `${title} | Boardly`;
+function buildPageHtml(
+  templateHtml,
+  {
+    title,
+    description,
+    canonicalPath,
+    noindex = false,
+    ogType = 'website',
+    ogImage = DEFAULT_OG_IMAGE,
+    bodyHtml,
+  }
+) {
+  const fullTitle = formatOgTitle(title, 60);
+  const safeDesc = formatOgDescription(
+    description,
+    'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc MCQs with free study notes on Boardly.',
+    155
+  );
   const canonicalUrl = canonicalPath ? normalizeCanonicalUrl(canonicalPath) : '';
   const robotsContent = noindex ? 'noindex, follow' : 'index, follow';
+  const resolvedOgImage = isPublicHttpsImageUrl(ogImage) ? ogImage : DEFAULT_OG_IMAGE;
 
   let html = templateHtml;
 
@@ -242,7 +383,7 @@ function buildPageHtml(templateHtml, { title, description, canonicalPath, noinde
   // Replace meta description
   html = html.replace(
     /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="description" content="${escapeHtml(description)}" />`
+    `<meta name="description" content="${escapeHtml(safeDesc)}" />`
   );
 
   // Replace meta robots
@@ -263,12 +404,16 @@ function buildPageHtml(templateHtml, { title, description, canonicalPath, noinde
 
   // Update OG & Twitter tags
   html = html.replace(
+    /<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:site_name" content="Boardly" />`
+  );
+  html = html.replace(
     /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
     `<meta property="og:title" content="${escapeHtml(fullTitle)}" />`
   );
   html = html.replace(
     /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:description" content="${escapeHtml(description)}" />`
+    `<meta property="og:description" content="${escapeHtml(safeDesc)}" />`
   );
   html = html.replace(
     /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
@@ -276,7 +421,23 @@ function buildPageHtml(templateHtml, { title, description, canonicalPath, noinde
   );
   html = html.replace(
     /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-    `<meta property="og:url" content="${escapeHtml(canonicalUrl || SITE_ORIGIN)}" />`
+    `<meta property="og:url" content="${escapeHtml(canonicalUrl || `${SITE_ORIGIN}/`)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image" content="${escapeHtml(resolvedOgImage)}" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image:width" content="1200" />`
+  );
+  html = html.replace(
+    /<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/?>/i,
+    `<meta property="og:image:height" content="630" />`
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:card"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:card" content="summary_large_image" />`
   );
   html = html.replace(
     /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
@@ -284,7 +445,11 @@ function buildPageHtml(templateHtml, { title, description, canonicalPath, noinde
   );
   html = html.replace(
     /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
-    `<meta name="twitter:description" content="${escapeHtml(description)}" />`
+    `<meta name="twitter:description" content="${escapeHtml(safeDesc)}" />`
+  );
+  html = html.replace(
+    /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+    `<meta name="twitter:image" content="${escapeHtml(resolvedOgImage)}" />`
   );
 
   // Replace inner HTML of <div id="root">...</div> before </body> (Vite hoists module scripts into <head>)
@@ -386,9 +551,9 @@ function buildStaticPages(syllabus, posts) {
   const pages = [
     {
       path: '/',
-      title: "Boardly — Pakistan's Smart Exam Prep & Student Community",
+      title: 'Boardly — Smart Exam Prep & Student Community',
       description:
-        'Practice Class 11, Class 12, MDCAT, NUST NET, UET ECAT, FAST & GIKI MCQs, browse free study notes and past papers, and learn with students across Pakistan.',
+        'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly.',
       priority: '1.0',
       changefreq: 'daily',
       bodyHtml: renderSharedShell({
@@ -418,9 +583,9 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/about',
-      title: 'About Boardly — Mission, Muhammad Hashir & SHS Virtual Academy',
+      title: 'About Boardly — Mission & SHS Virtual Academy',
       description:
-        'Learn why Boardly was built by Founder Muhammad Hashir and SHS Virtual Academy to make high-rigor board and university entrance exam preparation accessible to every student in Pakistan.',
+        'Learn how Founder Muhammad Hashir and SHS Virtual Academy built Boardly to make FSc, MDCAT, NET, and ECAT exam preparation accessible across Pakistan.',
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -480,7 +645,7 @@ function buildStaticPages(syllabus, posts) {
       path: '/faq',
       title: 'Frequently Asked Questions (FAQ) — Boardly',
       description:
-        "Answers to common questions about Boardly's Class 11 & 12 MCQ bank, timed entrance exam mocks, Boardly Commons, Boardly Examiners, PKT midnight resets, and local Pakistani payments.",
+        'Get answers about Boardly MCQ banks, timed MDCAT, NET, and ECAT mock tests, Boardly Commons, PKT daily resets, and local Pakistani payment methods.',
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -567,9 +732,9 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/features',
-      title: 'Platform Features — Timed Mocks, Formula Vault & Boardly Commons',
+      title: 'Platform Features — Timed Mocks & Commons | Boardly',
       description:
-        'Explore Boardly features for Pakistani exam prep: syllabus-aligned MCQs, negative-marking mock simulations, KaTeX derivations, Formula Vault, and Boardly Commons.',
+        'Explore Boardly features: syllabus-aligned MCQs, timed negative-marking mocks, KaTeX derivations, Formula Vault, and Boardly Commons.',
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -590,9 +755,9 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/how-it-works',
-      title: 'How Boardly Works — Study Workflow for Board & Entry Tests',
+      title: 'How Boardly Works — Study Workflow for Exams',
       description:
-        'See how Pakistani students use Boardly step by step to pick their board or university track, practice weak chapters, review explanations, and improve exam scores.',
+        'See how Pakistani students use Boardly to pick their exam track, practice weak chapters, review explanations, and boost board and entry test scores.',
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -726,7 +891,7 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/kobans',
-      title: 'About Kobans — Student Study Rewards & Fair-Use Credits | Boardly',
+      title: 'About Kobans — Student Study Rewards | Boardly',
       description:
         'Understand how Boardly Kobans reward consistent daily study streaks, verified community contributions, and mock test milestones.',
       priority: '0.7',
@@ -742,7 +907,7 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/rewards',
-      title: 'Student Study Rewards & Streak Milestones — Boardly',
+      title: 'Student Study Rewards & Milestones — Boardly',
       description:
         'Explore how Boardly rewards disciplined daily practice streaks, mock test consistency, and helpful peer note sharing for Pakistani students.',
       priority: '0.7',
@@ -758,9 +923,9 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/formulas',
-      title: 'Formula Vault — Physics, Chemistry & Mathematics Equations | Boardly',
+      title: 'Formula Vault — Physics, Chemistry & Math | Boardly',
       description:
-        'Quick-reference Formula Vault covering Class 11 & 12 Physics, Chemistry, and Mathematics equations for FBISE, BISE boards, MDCAT, NUST NET, UET ECAT, and GIKI.',
+        'Review Class 11 and 12 Physics, Chemistry, and Mathematics equations in the Boardly Formula Vault for FBISE, MDCAT, NUST NET, ECAT, and GIKI.',
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -774,9 +939,9 @@ function buildStaticPages(syllabus, posts) {
     },
     {
       path: '/mcqs',
-      title: 'Subject-Wise MCQs — Physics, Chemistry, Biology, Math & English | Boardly',
+      title: 'Subject-Wise MCQs Bank — MDCAT, NET & FSc | Boardly',
       description:
-        'Practice chapter-wise Class 11 & 12 board exam and MDCAT, NUST NET, UET ECAT, FAST & GIKI entrance test MCQs on Boardly.',
+        'Practice chapter-wise Class 11 and 12 board exam and MDCAT, NUST NET, UET ECAT, FAST, and GIKI entrance test MCQs on Boardly.',
       priority: '0.9',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -811,8 +976,8 @@ function buildStaticPages(syllabus, posts) {
   for (const [slug, info] of subjectList) {
     pages.push({
       path: `/mcqs/${slug}`,
-      title: `${info.name} MCQs — Class 11, Class 12 & Entrance Test Chapters | Boardly`,
-      description: `Browse all Class 11 and Class 12 ${info.name} chapters on Boardly. Practice topic-wise MCQs for FBISE, Punjab Board, MDCAT, NUST NET, and UET ECAT.`,
+      title: `${info.name} MCQs — Class 11 & 12 Chapters | Boardly`,
+      description: `Browse all Class 11 and Class 12 ${info.name} chapters on Boardly and practice topic-wise MCQs for FBISE, MDCAT, NUST NET, and ECAT.`,
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -846,8 +1011,8 @@ function buildStaticPages(syllabus, posts) {
   for (const uni of UNIVERSITY_TRACKS) {
     pages.push({
       path: `/mcqs/${uni.slug}`,
-      title: `${uni.name} MCQs & Chapter-Wise Practice Bank — ${uni.fullName} | Boardly`,
-      description: `Structured ${uni.name} (${uni.fullName}) subject syllabus and chapter practice directory covering ${uni.subjects.join(', ')} on Boardly.`,
+      title: `${uni.name} MCQs & Practice Test Bank | Boardly`,
+      description: `Practice structured ${uni.name} chapters and entrance exam MCQs covering ${uni.subjects.join(', ')} on Boardly.`,
       priority: '0.8',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
@@ -894,9 +1059,9 @@ function buildStaticPages(syllabus, posts) {
 
   pages.push({
     path: '/material',
-    title: 'Study Material Library — Notes, Formula Sheets & Solved Papers | Boardly',
+    title: 'Free Study Material, Notes & Past Papers | Boardly',
     description:
-      'Access free Pakistani board and university entry test study notes, formula sheets, solved papers, and revision guides shared by students and educators on Boardly.',
+      'Download free FSc board and university entry test notes, formula sheets, and solved past papers shared by Pakistani students on Boardly.',
     priority: '0.9',
     changefreq: 'daily',
     bodyHtml: renderSharedShell({
@@ -916,9 +1081,9 @@ function buildStaticPages(syllabus, posts) {
 
   pages.push({
     path: '/commons',
-    title: 'Boardly Commons — Student Study Notes, Past Papers & Doubts',
+    title: 'Boardly Commons — Student Notes, Past Papers & Doubts',
     description:
-      'Explore Boardly Commons—Pakistan’s open student community for sharing handwritten notes, solved board past papers, formula sheets, and conceptual Q&A.',
+      'Explore Boardly Commons, Pakistan’s open student community for handwritten notes, solved past papers, formula sheets, and study discussions.',
     priority: '0.9',
     changefreq: 'daily',
     bodyHtml: renderSharedShell({
@@ -1270,9 +1435,13 @@ function main() {
     const lastmodMs = Number(post.updated_at || post.created_at || Date.now());
     const lastmodIso = new Date(lastmodMs > 0 ? lastmodMs : Date.now()).toISOString();
     const subjLabel = post.subject || 'General';
-    const metaDesc =
-      plainDesc.slice(0, 155) ||
-      `${post.title} — ${subjLabel} study resource and student discussion on Boardly Commons.`;
+    const shortTitle = trimWordsClean(post.title || 'Study Resource', 65);
+    const metaDesc = formatOgDescription(
+      plainDesc,
+      `Read "${shortTitle}" — ${subjLabel} study notes and student discussion on Boardly Commons.`,
+      155
+    );
+    const postOgImage = extractPostOgImage(post);
 
     const postBodyHtml = renderSharedShell({
       heading: post.title,
@@ -1302,11 +1471,12 @@ function main() {
     });
 
     const postHtml = buildPageHtml(templateHtml, {
-      title: `${post.title} — Boardly Commons`,
+      title: formatOgTitle(post.title, 60),
       description: metaDesc,
       canonicalPath: postPath,
       noindex: isThin,
       ogType: 'article',
+      ogImage: postOgImage,
       bodyHtml: postBodyHtml,
     });
     writeHtmlForRoute(postPath, postHtml);
@@ -1314,11 +1484,12 @@ function main() {
 
     // Also prerender duplicate /material/<slug> with canonical -> /commons/post/<slug> and noindex, follow
     const materialDupHtml = buildPageHtml(templateHtml, {
-      title: `${post.title} — Study Material | Boardly`,
+      title: formatOgTitle(post.title, 60),
       description: metaDesc,
       canonicalPath: postPath,
       noindex: true,
       ogType: 'article',
+      ogImage: postOgImage,
       bodyHtml: postBodyHtml,
     });
     writeHtmlForRoute(`/material/${slug}`, materialDupHtml);

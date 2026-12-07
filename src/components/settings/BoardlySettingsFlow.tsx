@@ -1458,10 +1458,10 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         helper: t('settings.notificationsRewardsSub'),
       },
       'notifications-announcements': {
-        title: t('settings.notificationsMessages'),
+        title: 'Announcements',
         key: 'announcements' as const,
-        label: t('settings.notificationsMessages'),
-        helper: t('settings.notificationsMessagesSub'),
+        label: 'Announcements',
+        helper: 'Platform updates and important notices',
       },
     }[section];
 
@@ -1511,7 +1511,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           />
           <SettingsRow
             icon={<Bell />}
-            label={t('settings.notificationsMessages')}
+            label="Announcements"
             value={notifPrefs.announcements ? t('common.on') : t('common.off')}
             onClick={() => setSection('notifications-announcements')}
           />

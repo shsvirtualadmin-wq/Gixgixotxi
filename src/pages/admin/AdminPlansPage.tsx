@@ -443,8 +443,7 @@ export function AdminPlansPage() {
             <div className="mt-auto pt-3 border-t border-[var(--border)] text-[11px] font-mono text-[var(--muted)] space-y-1">
               <div>PKR 0 / month &middot; Always free</div>
               <div>
-                {BOARDLY_PLANS.free.limits.commonsPostsPerDay} posts &middot;{' '}
-                {BOARDLY_PLANS.free.limits.chatMessagesPerDay} chat msgs/day
+                {BOARDLY_PLANS.free.limits.commonsPostsPerDay} Commons posts/day
               </div>
               <div>{BOARDLY_PLANS.free.limits.historyLabel} history</div>
             </div>

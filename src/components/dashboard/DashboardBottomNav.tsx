@@ -12,7 +12,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Flame,
-  MessageCircle,
   Menu,
   Compass,
   Sparkles,
@@ -21,7 +20,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
-import { useUnreadMessagesCount } from '@/hooks/useUnreadMessagesCount';
 import { getHomeUrl, isUserAuthenticated } from '@/utils/homeUrl';
 import { useSmoothMode } from '@/utils/smoothMode';
 import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
@@ -59,8 +57,6 @@ function getBottomNavIcon(id: InteractiveTabId): React.ReactNode {
       return <Compass size={22} strokeWidth={1.8} />;
     case 'home':
       return <LayoutDashboard size={22} strokeWidth={1.8} />;
-    case 'messages':
-      return <MessageCircle size={22} strokeWidth={1.8} />;
     case 'ai':
       return <Sparkles size={22} strokeWidth={1.8} />;
     case 'streaks':
@@ -144,7 +140,6 @@ function DashboardBottomNavComponent() {
   const { requireAuth } = useAuthGate();
   const { t, isRtl, resolvedLanguage } = useLanguage();
   const { isOpen: isProfileModalOpen } = useProfileModal();
-  const unreadMessagesCount = useUnreadMessagesCount();
   const { smoothMode: isSmoothMode } = useSmoothMode();
   const location = useLocation();
   const navigate = useNavigate();
@@ -280,12 +275,6 @@ function DashboardBottomNavComponent() {
     location.pathname === '/wallet' ||
     location.pathname === '/checkout';
 
-  const searchParams = new URLSearchParams(location.search);
-  const isInsideChatScreen =
-    /^\/(dashboard\/)?messages\/[^/]+/.test(location.pathname) ||
-    ((location.pathname === '/dashboard/messages' || location.pathname === '/messages') &&
-      Boolean(searchParams.get('uid') || searchParams.get('conversationId')));
-
   const isAiScreen =
     location.pathname === '/dashboard/ai' || location.pathname.startsWith('/dashboard/ai/');
 
@@ -342,7 +331,6 @@ function DashboardBottomNavComponent() {
   const shouldHideBottomNav =
     isSettingsScreen ||
     isAiScreen ||
-    isInsideChatScreen ||
     isProfileModalOpen ||
     isExternalModalOpen ||
     isMenuOpen ||
@@ -369,19 +357,11 @@ function DashboardBottomNavComponent() {
     return activeTabId as InteractiveTabId;
   }, [activeTabId, isAiScreen]);
 
-  // Real unread badge state (supports shrink-out animation when count drops to 0 + pop/wiggle on increase)
-  const [renderedUnread, setRenderedUnread] = useState<number>(unreadMessagesCount);
-  const [badgeExiting, setBadgeExiting] = useState<boolean>(false);
-  const prevUnreadRef = useRef<number>(unreadMessagesCount);
-  const badgeExitTimerRef = useRef<number | null>(null);
-  const badgeElRef = useRef<HTMLElement | null>(null);
-
   const dockRef = useRef<HTMLElement | null>(null);
   const tipRef = useRef<HTMLElement | null>(null);
   const tabBtnRefs = useRef<Record<InteractiveTabId, HTMLButtonElement | null>>({
     commons: null,
     home: null,
-    messages: null,
     ai: null,
     streaks: null,
   });
@@ -582,55 +562,7 @@ function DashboardBottomNavComponent() {
     placeIndicator(activeInteractiveTabIdRef.current, false);
   }, [stopDragLoop, clearMagnified, placeIndicator]);
 
-  // Trigger real unread count animations: pop + chat icon wiggle on increase, shrink-out on drop to 0
-  useEffect(() => {
-    const prev = prevUnreadRef.current;
-    prevUnreadRef.current = unreadMessagesCount;
-
-    if (badgeExitTimerRef.current !== null) {
-      window.clearTimeout(badgeExitTimerRef.current);
-      badgeExitTimerRef.current = null;
-    }
-
-    if (unreadMessagesCount > 0) {
-      setBadgeExiting(false);
-      setRenderedUnread(unreadMessagesCount);
-
-      if (unreadMessagesCount > prev && !prefersReducedMotion()) {
-        window.requestAnimationFrame(() => {
-          const bdg = badgeElRef.current;
-          if (bdg) {
-            bdg.style.animation = 'none';
-            void bdg.offsetWidth;
-            bdg.style.animation = '';
-          }
-          const msgBtn = tabBtnRefs.current.messages;
-          if (msgBtn) {
-            msgBtn.classList.remove('sdn-hop', 'sdn-wig', 'sdn-tw');
-            void msgBtn.offsetWidth;
-            msgBtn.classList.add('sdn-wig');
-          }
-        });
-      }
-    } else if (prev > 0) {
-      if (prefersReducedMotion()) {
-        setBadgeExiting(false);
-        setRenderedUnread(0);
-      } else {
-        setBadgeExiting(true);
-        badgeExitTimerRef.current = window.setTimeout(() => {
-          setBadgeExiting(false);
-          setRenderedUnread(0);
-          badgeExitTimerRef.current = null;
-        }, 320);
-      }
-    } else {
-      setBadgeExiting(false);
-      setRenderedUnread(0);
-    }
-  }, [unreadMessagesCount]);
-
-  // Cancel any active drag cleanly if the bar hides via modal, open chat, or keyboard
+  // Cancel any active drag cleanly if the bar hides via modal or keyboard
   useEffect(() => {
     if (shouldHideBottomNav) {
       cancelAllDragState();
@@ -1100,9 +1032,6 @@ function DashboardBottomNavComponent() {
     e.stopPropagation();
   };
 
-  const showBadge = renderedUnread > 0 || badgeExiting;
-  const formattedBadge = renderedUnread > 99 ? '99+' : String(renderedUnread);
-
   const navBarElement = (
     <div
       data-bottom-nav-wrapper="true"
@@ -1141,7 +1070,6 @@ function DashboardBottomNavComponent() {
           {interactiveTabs.map((item, index) => {
             const isSelected = activeInteractiveTabId === item.id;
             const isAiTab = item.id === 'ai';
-            const isMessagesTab = item.id === 'messages';
 
             return (
               <button
@@ -1179,15 +1107,6 @@ function DashboardBottomNavComponent() {
                 className={`sdn-t sdn-tab-btn pointer-events-auto ${isSelected ? 'on is-active' : ''}`}
               >
                 {item.icon}
-                {isMessagesTab && showBadge && (
-                  <b
-                    ref={badgeElRef}
-                    className={`sdn-bdg ${badgeExiting ? 'off' : 'pulse'}`}
-                    aria-label={`${renderedUnread} unread`}
-                  >
-                    {formattedBadge}
-                  </b>
-                )}
                 <span className="sr-only">{item.label}</span>
               </button>
             );

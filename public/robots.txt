@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /og/
 Allow: /about
 Allow: /features
 Allow: /how-it-works

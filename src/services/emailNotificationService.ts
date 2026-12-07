@@ -475,7 +475,7 @@ export function notifyProActivated(params: {
 }
 
 /**
- * 7B-2. Paid activation receipt (sent ONLY after a paid activation — never for 100% free coupon passes)
+ * 7B-2. Paid activation receipt (sent after a paid activation)
  */
 export function notifyPlanReceipt(params: {
   receiptNo: string;
@@ -493,24 +493,6 @@ export function notifyPlanReceipt(params: {
 }): void {
   if (params.totalPaidPkr <= 0) return;
   triggerTransactionalEmail('plan_receipt', params.receiptNo, params);
-}
-
-/**
- * 7B-3. Free 100%-off coupon pass activation (Pro / Plus / Max)
- */
-export function notifyCouponPassActivated(params: {
-  activationId: string;
-  studentUid: string;
-  studentName?: string;
-  studentEmail?: string;
-  planId?: string;
-  planTier: 'pro' | 'plus' | 'max';
-  billingCycle?: 'monthly' | 'annual';
-  couponCode: string;
-  activatedOn?: string | number;
-  validUntil: string;
-}): void {
-  triggerTransactionalEmail('coupon_pass_activated', params.activationId, params);
 }
 
 /**

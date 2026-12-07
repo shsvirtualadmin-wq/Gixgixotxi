@@ -361,13 +361,6 @@ export const TermsPage: React.FC = () => {
                 <strong>Boardly Examiners:</strong> Students and educators can apply to become
                 verified Boardly Examiners to create and publish public Grand Line practice tests.
               </li>
-              <li>
-                <strong>Direct Messages &amp; Chat Requests:</strong> Direct messaging requires
-                either a mutual follow or an accepted chat request (up to 280 characters for an
-                introductory request). If a chat request is declined, a 24-hour cooldown applies
-                before another request can be sent. Harassment, spam, or abusive messages are
-                strictly prohibited.
-              </li>
             </ul>
           </section>
 
@@ -391,14 +384,6 @@ export const TermsPage: React.FC = () => {
                 Commons posts, comments (including internal author records for anonymous posts when
                 investigating abuse), user reports, Nakama Captain and crew applications, payment
                 verification requests, and AI Study Buddy logs (`study_buddy_logs`).
-              </li>
-              <li>
-                <strong>Direct Messages Storage:</strong> Direct chat messages and chat requests are
-                stored securely on our servers (`conversations` and `chatRequests`
-                records) so they sync across your devices. While there is no routine admin chat
-                browsing panel in the standard interface, messages are not end-to-end encrypted and
-                may be accessed in server records if required to investigate severe safety reports
-                or legal obligations.
               </li>
             </ul>
           </section>

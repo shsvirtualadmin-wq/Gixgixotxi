@@ -526,16 +526,6 @@ async function performFollowStateChange(
         followerAvatar: txResult.actorAvatar,
         followerFrame: txResult.actorFrame,
       });
-      // Following back auto-accepts any pending incoming chat request from targetUserId and unlocks chat
-      void import('@/services/chatService')
-        .then((m) =>
-          m.autoAcceptIncomingChatRequestOnFollowBack(currentUserId, targetUserId, {
-            displayName: txResult.actorName,
-            avatar: txResult.actorAvatar,
-            frame: txResult.actorFrame,
-          })
-        )
-        .catch(() => {});
     }
   }
 

@@ -278,13 +278,11 @@ async function runTests() {
   assert.equal(rejectBody.ok, true);
   assert.equal(rejectBody.action, 'rejected');
 
-  // 10. Firestore security rules verification for Crew chat, Plus GIFs, and Nakama applications
+  // 10. Firestore security rules verification for disabled Crew chat, Plus GIFs, and Nakama applications
   const rulesText = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
   assert.ok(
-    rulesText.includes('match /messages/{msgId}') &&
-      rulesText.includes('isCrewMemberDoc()') &&
-      rulesText.includes('isCrewCaptainOrAdminDoc()'),
-    'Crew chat rules must restrict read/write to crew members and delete to captain/admin'
+    /match \/messages\/\{msgId\}\s*\{\s*allow read, write: if false;\s*\}/.test(rulesText),
+    'Crew chat rules must deny all client read/write access'
   );
   assert.ok(
     rulesText.includes('match /crewGifs/{gifId}') &&

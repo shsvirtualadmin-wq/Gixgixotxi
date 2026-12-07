@@ -196,7 +196,6 @@ describe('Commons & Global Avatar Consistency', () => {
       'src/components/commons/v2/CommonsSearchSheet.tsx',
       'src/components/dashboard/DashboardSidebar.tsx',
       'src/components/layout/AppHeader.tsx',
-      'src/components/chat/v2/MessagesHomeView.tsx',
     ];
 
     for (const relPath of requiredSurfaces) {

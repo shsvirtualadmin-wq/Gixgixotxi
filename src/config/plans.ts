@@ -117,7 +117,7 @@ function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
     `${monthlyAiCredits.toLocaleString()} AI credits a month`,
     `${l.testsPerDay} tests a day`,
     tier === 'free' ? 'Core chapters of every subject' : 'Every chapter of every subject',
-    `${l.commonsPostsPerDay} posts and ${l.chatMessagesPerDay.toLocaleString()} chat messages a day`,
+    `${l.commonsPostsPerDay} Commons posts a day`,
   ];
   if (l.pdfDownloadsPerHour > 0) {
     rows.push(`${l.pdfDownloadsPerHour} PDF downloads an hour`);
@@ -345,13 +345,6 @@ export function buildPlanComparisonRows(
       pro: `${BOARDLY_PLANS.pro.limits.commonsPostsPerDay} / day`,
       plus: `${BOARDLY_PLANS.plus.limits.commonsPostsPerDay} / day`,
       max: `${BOARDLY_PLANS.max.limits.commonsPostsPerDay} / day`,
-    },
-    {
-      feature: 'Chat Messages / Day',
-      free: `${BOARDLY_PLANS.free.limits.chatMessagesPerDay} / day`,
-      pro: `${BOARDLY_PLANS.pro.limits.chatMessagesPerDay} / day`,
-      plus: `${BOARDLY_PLANS.plus.limits.chatMessagesPerDay} / day`,
-      max: `${BOARDLY_PLANS.max.limits.chatMessagesPerDay.toLocaleString()} / day`,
     },
     {
       feature: 'PDF Downloads / Hour',

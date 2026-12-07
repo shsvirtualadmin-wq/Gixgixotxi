@@ -2256,22 +2256,12 @@ export async function scanHealthcheckRecordsDryRun(): Promise<HealthcheckDryRunR
       }
 
       const subcollectionDocPaths: string[] = [];
-      for (const sub of ['messages', 'activity', 'readState', 'nudges', 'joinRequests']) {
+      for (const sub of ['activity', 'readState', 'nudges', 'joinRequests']) {
         try {
           const subSnap = await getDocs(query(collection(db, 'crews', d.id, sub), limit(100)));
           subSnap.forEach((sd) => {
             const path = `crews/${d.id}/${sub}/${sd.id}`;
             subcollectionDocPaths.push(path);
-            if (sub === 'messages') {
-              const md = sd.data() as Record<string, any>;
-              chatMessages.push({
-                crewId: d.id,
-                messageId: sd.id,
-                path,
-                senderName: String(md.senderName || 'Unknown'),
-                preview: String(md.text || (md.gif ? '[GIF]' : '')).slice(0, 80),
-              });
-            }
           });
         } catch {
           // Ignore inaccessible subcollections during read-only scan
@@ -2288,29 +2278,6 @@ export async function scanHealthcheckRecordsDryRun(): Promise<HealthcheckDryRunR
         realMemberUids,
         subcollectionDocPaths,
       });
-    } else {
-      // Also check real crews for any stray healthcheck/Synthetic Cadet chat messages
-      try {
-        const msgSnap = await getDocs(query(collection(db, 'crews', d.id, 'messages'), limit(50)));
-        msgSnap.forEach((mdDoc) => {
-          const md = mdDoc.data() as Record<string, any>;
-          if (
-            isHealthcheckText(md.senderId) ||
-            isHealthcheckText(md.senderName) ||
-            isHealthcheckText(md.text)
-          ) {
-            chatMessages.push({
-              crewId: d.id,
-              messageId: mdDoc.id,
-              path: `crews/${d.id}/messages/${mdDoc.id}`,
-              senderName: String(md.senderName || 'Unknown'),
-              preview: String(md.text || '').slice(0, 80),
-            });
-          }
-        });
-      } catch {
-        // Non-member cannot read private messages of unrelated crews
-      }
     }
   }
 

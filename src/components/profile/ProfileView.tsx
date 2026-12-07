@@ -15,7 +15,6 @@ import {
   Edit2,
   UserPlus,
   UserCheck,
-  MessageSquare,
   Check,
   X,
   Crown,
@@ -42,7 +41,6 @@ import {
   getFollowCounts,
   getCanonicalFollowList,
 } from '@/services/followService';
-import { DirectMessageModal } from '@/components/chat/DirectMessageModal';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
 import { UserBadges } from '@/components/ui/UserBadges';
@@ -231,7 +229,6 @@ export interface ProfileViewProps {
   previewMode?: boolean;
   onEditProfile?: () => void;
   onFollow?: () => void;
-  onMessage?: () => void;
   onShare?: () => void;
 }
 
@@ -462,7 +459,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   previewMode = false,
   onEditProfile: propOnEditProfile,
   onFollow: propOnFollow,
-  onMessage: propOnMessage,
   onShare: propOnShare,
 }) => {
   const {
@@ -552,9 +548,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setFollowListLoadingMore(false);
     setFollowListError(null);
   }, []);
-
-  // Direct Message Modal state
-  const [isChatOpen, setIsChatOpen] = useState(false);
 
   // Share & Save Toasts
   const [copiedToast, setCopiedToast] = useState(false);
@@ -697,7 +690,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Sync modal attribute for bottom nav hiding when sub-modals are open
   useEffect(() => {
-    const anySubModal = Boolean(isEditing || followListModal || isChatOpen || isModal);
+    const anySubModal = Boolean(isEditing || followListModal || isModal);
     if (anySubModal) {
       document.body.setAttribute('data-modal-open', 'true');
     } else {
@@ -706,7 +699,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     return () => {
       document.body.removeAttribute('data-modal-open');
     };
-  }, [isEditing, followListModal, isChatOpen, isModal]);
+  }, [isEditing, followListModal, isModal]);
 
   // Abort any in-flight follow list request on unmount or profile switch
   useEffect(() => {
@@ -2256,7 +2249,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
             {/* Action Buttons: zero truncation or clipping at 360px */}
             {!previewMode && (
-              <div className="mt-4 grid grid-cols-3 gap-2">
+              <div className={`mt-4 grid ${isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'} gap-2`}>
                 {isOwnProfile ? (
                   <>
                     <button
@@ -2300,26 +2293,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (propOnMessage) {
-                          propOnMessage();
-                        } else if (isGuest) {
-                          navigate('/login');
-                        } else {
-                          setIsChatOpen(true);
-                        }
-                      }}
-                      className="min-h-[46px] px-2.5 sm:px-3 rounded-full bg-[var(--accent)] text-white inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold whitespace-nowrap hover:opacity-95 active:scale-[0.98] transition cursor-pointer"
-                    >
-                      <MessageSquare className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{t('profile.message')}</span>
-                    </button>
-
-                    <button
-                      type="button"
                       onClick={handleFollowToggle}
                       disabled={followLoading}
-                      className="min-h-[46px] px-2.5 sm:px-3 rounded-full bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold whitespace-nowrap hover:bg-[var(--settings-row-hover)] active:scale-[0.98] transition cursor-pointer disabled:opacity-50"
+                      className={`min-h-[46px] px-2.5 sm:px-3 rounded-full inline-flex items-center justify-center gap-1.5 text-[13px] font-semibold whitespace-nowrap active:scale-[0.98] transition cursor-pointer disabled:opacity-50 ${
+                        isFollowing
+                          ? 'bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--settings-row-hover)]'
+                          : 'bg-[var(--accent)] text-white hover:opacity-95'
+                      }`}
                     >
                       {isFollowing ? (
                         <>
@@ -2328,7 +2308,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         </>
                       ) : (
                         <>
-                          <UserPlus className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                          <UserPlus className="w-4 h-4 shrink-0" />
                           <span className="truncate">{t('profile.follow')}</span>
                         </>
                       )}
@@ -2570,23 +2550,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Direct Message Modal */}
-      {isChatOpen && profile && (
-        <DirectMessageModal
-          isOpen={isChatOpen}
-          onClose={() => setIsChatOpen(false)}
-          partner={{
-            uid: profile.uid,
-            displayName,
-            username: profile.username,
-            equippedAvatar: profile.equippedAvatar,
-            photoURL: profile.photoURL,
-            equippedFrame: profile.equippedFrame,
-            role: profile.role,
-          }}
-        />
       )}
 
       {/* Edit Profile Sheet */}

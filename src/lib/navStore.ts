@@ -1,13 +1,12 @@
 import { useSyncExternalStore } from 'react';
 
-export type BottomNavTabId = 'commons' | 'home' | 'messages' | 'streaks' | 'menu';
+export type BottomNavTabId = 'commons' | 'home' | 'streaks' | 'menu';
 
 export const BOTTOM_NAV_TAB_INDEX: Record<BottomNavTabId, number> = {
   commons: 0,
   home: 1,
-  messages: 2,
-  streaks: 3,
-  menu: 4,
+  streaks: 2,
+  menu: 3,
 };
 
 interface NavStoreState {
@@ -46,9 +45,6 @@ export function resolveTabIdFromPathname(
   }
   if (p.startsWith('/dashboard/streak')) {
     return 'streaks';
-  }
-  if (p.startsWith('/dashboard/messages') || p === '/messages' || p.startsWith('/dashboard/chat')) {
-    return 'messages';
   }
   if (
     p.startsWith('/dashboard/commons') ||

@@ -42,15 +42,6 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
       void import('@/pages/dashboard/StreaksPage').catch(() => {});
       break;
     }
-    case 'messages': {
-      void import('@/pages/dashboard/MessagesPage').catch(() => {});
-      if (uid && !uid.startsWith('guest_')) {
-        void import('@/services/chatService')
-          .then((m) => m.prefetchUserChats(uid))
-          .catch(() => {});
-      }
-      break;
-    }
     case 'profile': {
       void import('@/pages/dashboard/ProfilePage').catch(() => {});
       break;
@@ -114,7 +105,7 @@ export function scheduleIdleTabPrefetch(uid?: string | null): void {
 
   // Phase 1: Core bottom-nav tabs & hamburger menu (high priority after first paint)
   scheduleIdle(() => {
-    const coreTabs = ['menu', 'commons', 'messages', 'streaks', 'home'];
+    const coreTabs = ['menu', 'commons', 'streaks', 'home'];
     coreTabs.forEach((tab, idx) => {
       setTimeout(() => {
         prefetchTabRouteAndData(tab, uid);

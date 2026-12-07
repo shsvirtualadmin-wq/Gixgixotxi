@@ -381,34 +381,7 @@ export const BOARDLY_ADS_CATALOG: BoardlyCatalogAd[] = [
     illustrationId: 'boy-notes',
   },
 
-  // ── BOARDLY PRO, PLUS & EARLY OFFER (33–38) ──
-  {
-    id: 'early_offer_20_off',
-    chip: 'EARLY OFFER',
-    headline: '20% OFF Boardly Pro, Plus & Max with code EARLY21',
-    shortHeadline: 'Early Offer: Get 20% OFF Boardly Pro, Plus & Max — Code: EARLY21',
-    description: 'More daily tests, monthly AI Mentor credits, PDF downloads, and ad-free studying. Use code EARLY21.',
-    ctaLabel: 'See Plans',
-    link: '/pricing',
-    accent: 'purple-pink',
-    illustrationId: 'girl-celebrating',
-    posterSeal: '20% OFF',
-    requiresPromoActive: true,
-    posterEligible: true,
-  },
-  {
-    id: 'early_offer_checkout',
-    chip: 'CODE: EARLY21',
-    headline: 'Save 20% on Pro, Plus, or Max at checkout today',
-    shortHeadline: 'Use promo code EARLY21 at checkout for 20% off Pro, Plus & Max',
-    description: 'Apply EARLY21 on monthly or annual passes—pay via JazzCash, Opay, or Kobans.',
-    ctaLabel: 'Claim 20% Off',
-    link: '/pricing',
-    accent: 'magenta-orange',
-    illustrationId: 'boy-trophy',
-    posterSeal: 'EARLY21',
-    requiresPromoActive: true,
-  },
+  // ── BOARDLY PRO, PLUS & MAX PLANS ──
   {
     id: 'boardly_pro_plan',
     chip: 'BOARDLY PRO',

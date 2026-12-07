@@ -1322,7 +1322,7 @@ const SceneKobans: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
 };
 
 /**
- * Scene 13 (50.1s – 54.1s): Pricing teaser — Pro and Plus, "20% off, use code EARLY21"
+ * Scene 13 (50.1s – 54.1s): Pricing teaser — Pro and Plus plans
  */
 const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
   const headP = progressWindow(localMs, 80, 560);
@@ -1406,10 +1406,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           transform: `translate3d(0, ${(1 - codeP) * 10}px, 0)`,
         }}
       >
-        20% off, use code{' '}
-        <span style={MONO_FONT} className="text-[#FF6B72] font-bold tracking-wider">
-          EARLY21
-        </span>
+        Start free — upgrade anytime with JazzCash, Opay, or Kobans
       </div>
     </div>
   );

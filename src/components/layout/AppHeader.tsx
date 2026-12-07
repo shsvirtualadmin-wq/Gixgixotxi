@@ -169,9 +169,6 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
     if (path.startsWith('/dashboard/commons') || path.startsWith('/commons') || path === '/saved') {
       return 'Boardly Commons';
     }
-    if (path.startsWith('/dashboard/messages') || path.startsWith('/messages')) {
-      return 'Messages';
-    }
     if (path.startsWith('/dashboard/streak')) {
       return 'Study Streaks';
     }

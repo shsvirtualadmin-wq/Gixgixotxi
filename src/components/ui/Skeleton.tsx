@@ -234,30 +234,6 @@ export const StreaksPageSkeleton: React.FC = React.memo(() => (
 ));
 
 /**
- * Messages / Conversations Skeleton — matches <MessagesPage /> layout.
- */
-export const MessagesListSkeleton: React.FC<{ count?: number }> = React.memo(({ count = 5 }) => (
-  <div role="status" aria-busy="true" className="w-full space-y-2.5">
-    {Array.from({ length: count }).map((_, idx) => (
-      <div
-        key={idx}
-        aria-hidden="true"
-        className="rounded-2xl p-3.5 border border-[var(--border)] bg-[var(--surface)] flex items-center gap-3"
-      >
-        <div className="w-11 h-11 rounded-full skeleton shrink-0" />
-        <div className="flex-1 min-w-0 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="h-3.5 w-32 rounded-md skeleton" />
-            <div className="h-2.5 w-10 rounded skeleton opacity-70" />
-          </div>
-          <div className="h-3 w-[72%] rounded-md skeleton opacity-75" />
-        </div>
-      </div>
-    ))}
-  </div>
-));
-
-/**
  * Crew / Study Squad Skeleton — matches <CrewDashboardPage /> layout.
  */
 export const CrewDashboardSkeleton: React.FC = React.memo(() => (
@@ -461,13 +437,6 @@ export const RoutePageSkeleton: React.FC<{ pathname?: string }> = React.memo(({ 
   }
   if (clean.startsWith('/dashboard/streaks')) {
     return <StreaksPageSkeleton />;
-  }
-  if (clean.startsWith('/dashboard/messages') || clean === '/messages') {
-    return (
-      <div className="w-full max-w-3xl mx-auto space-y-3 pt-2">
-        <MessagesListSkeleton count={6} />
-      </div>
-    );
   }
   if (clean.startsWith('/dashboard/crew') || clean.startsWith('/crew')) {
     return <CrewDashboardSkeleton />;

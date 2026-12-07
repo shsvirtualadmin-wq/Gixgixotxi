@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import {
   email06PlanActivated,
-  email08CouponPass,
   getPlanEmailStyle,
   resolvePaidPlanTier,
   resolvePlanBillingCycle,
 } from '../lib/emails';
-import { BOARDLY_PLANS, DEFAULT_PLANS_CONFIG } from '../lib/planTier';
+import { DEFAULT_PLANS_CONFIG } from '../lib/planTier';
 import {
   handleSendEmailRequest,
   type SendEmailEnv,
@@ -224,19 +223,21 @@ async function runTests() {
   assert.ok(liveMaxEmail.html.includes('2,750'), 'Must read live AI credits from plansConfig');
   assert.ok(liveMaxEmail.text.includes('2,750'), 'Plain text must also read live AI credits');
 
-  // 4. Coupon pass email also differentiates Pro vs Max with own icon, color, and limits
-  const maxCouponEmail = email08CouponPass({
-    plan: 'max_monthly',
-    couponCode: 'MAX100',
-    studentName: STUDENT.name,
-    studentEmail: STUDENT.email,
-    activatedOn,
-    validUntil,
-  });
-  assert.equal(maxCouponEmail.subject, 'Your free Boardly Max pass is active — Boardly');
-  assert.ok(maxCouponEmail.html.includes(maxStyle.accent));
-  assert.ok(maxCouponEmail.html.includes(maxStyle.symbol));
-  assert.ok(maxCouponEmail.html.includes(BOARDLY_PLANS.max.limits.aiCreditsPerMonth.toLocaleString()));
+  // 4. Retired coupon_pass_activated event is rejected by /api/send-email
+  {
+    const captured: CapturedResendCall[] = [];
+    const { status } = await callSendEmail(
+      STUDENT,
+      {
+        eventType: 'coupon_pass_activated',
+        recordId: 'retired_coupon_email_1',
+        data: { planId: 'max_monthly', couponCode: 'MAX100' },
+      },
+      captured
+    );
+    assert.equal(status, 400);
+    assert.equal(captured.length, 0);
+  }
 
   // 5. End-to-end /api/send-email: NON-ADMIN STUDENT triggers Max activation -> receives Max email (not Pro)
   {

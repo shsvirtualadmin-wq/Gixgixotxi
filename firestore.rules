@@ -638,27 +638,15 @@ service cloud.firestore {
 
     // =========================================================================
     // 4. COUPON REDEMPTIONS, COUPONS & STORE ITEMS
+    //    Coupons/promos are retired — deny all client access while keeping
+    //    existing documents untouched in Firestore.
     // =========================================================================
     match /couponRedemptions/{redemptionId} {
-      allow read: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('uid', '') == request.auth.uid ||
-          resource.data.get('userId', '') == request.auth.uid
-        )
-      );
-      // Coupon redemptions are written exclusively by server endpoints using Admin credentials
-      allow create, update, delete: if isAdmin();
+      allow read, write: if false;
     }
 
     match /promoRedemptions/{redemptionId} {
-      allow read: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('uid', '') == request.auth.uid ||
-          resource.data.get('userId', '') == request.auth.uid
-        )
-      );
-      // Promo redemptions are written exclusively by server endpoints using Admin credentials
-      allow create, update, delete: if isAdmin();
+      allow read, write: if false;
     }
 
     match /planActivations/{activationId} {
@@ -674,40 +662,15 @@ service cloud.firestore {
     }
 
     match /coupons/{couponCode} {
-      // Single-code lookup for checkout Apply; full list restricted to admins
-      allow get: if signedIn();
-      allow list: if isAdmin();
-
-      // Admins create coupons with strict schema bounds
-      allow create: if isAdmin() &&
-        couponCode.matches('^[A-Z0-9_-]{3,20}$') &&
-        request.resource.data.code == couponCode &&
-        request.resource.data.type in ['pct', 'flat', 'kob'] &&
-        request.resource.data.value is number &&
-        request.resource.data.value > 0 &&
-        (request.resource.data.type != 'pct' || request.resource.data.value <= 100) &&
-        request.resource.data.appliesTo is string &&
-        request.resource.data.redeemedCount == 0 &&
-        request.resource.data.active is bool &&
-        request.resource.data.createdBy == request.auth.uid;
-
-      // Only admins (or server Admin SDK which bypasses rules) may update coupons or redeemedCount
-      allow update: if isAdmin();
-
-      // Never hard-delete coupons
-      allow delete: if false;
+      allow read, write: if false;
 
       match /redemptions/{uid} {
-        // Users can read their own redemption record; writes are server-only via Admin SDK
-        allow get: if isAdmin() || isOwner(uid);
-        allow list: if isAdmin();
-        allow create, update, delete: if false;
+        allow read, write: if false;
       }
     }
 
     match /promoCodes/{codeId} {
-      allow read: if signedIn();
-      allow write: if isSuperAdmin();
+      allow read, write: if false;
     }
 
     match /storeItems/{itemId} {
@@ -941,46 +904,9 @@ service cloud.firestore {
         )
       );
 
-      // Single crew group chat — ONLY members of this crew can read/write; sender or crew admin can delete
+      // Crew group chat retired — deny all client access while preserving existing documents
       match /messages/{msgId} {
-        allow read: if isAdmin() || isCrewMemberDoc();
-        allow create: if isCrewMemberDoc() &&
-          request.resource.data.senderId == request.auth.uid &&
-          (
-            (
-              (!('gif' in request.resource.data) || request.resource.data.gif == null) &&
-              request.resource.data.text is string &&
-              request.resource.data.text.size() > 0 &&
-              request.resource.data.text.size() <= 2000
-            ) ||
-            (
-              'media' in request.resource.data &&
-              request.resource.data.media is map &&
-              request.resource.data.media.kind in ['sticker', 'gif', 'image', 'photo', 'voice', 'video', 'file'] &&
-              (!('text' in request.resource.data) || (
-                request.resource.data.text is string &&
-                request.resource.data.text.size() <= 2000
-              ))
-            ) ||
-            (
-              'gif' in request.resource.data &&
-              request.resource.data.gif is map &&
-              (isPlusPlan(request.auth.uid) || isSuperAdmin()) &&
-              request.resource.data.gif.kind in ['make', 'file', 'draw'] &&
-              (!('url' in request.resource.data.gif) || (
-                request.resource.data.gif.url is string &&
-                !request.resource.data.gif.url.matches('^data:.*') &&
-                !request.resource.data.gif.url.matches('^blob:.*')
-              )) &&
-              (!('text' in request.resource.data) || (
-                request.resource.data.text is string &&
-                request.resource.data.text.size() <= 2000
-              ))
-            )
-          );
-        allow update: if isCrewMemberDoc() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
-        allow delete: if (signedIn() && resource.data.senderId == request.auth.uid) || isCrewCaptainOrAdminDoc();
+        allow read, write: if false;
       }
 
       // Per-member read cursor, typing status & lightweight online presence
@@ -1134,285 +1060,32 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 8B. DIRECT MESSAGES: CONVERSATIONS, MESSAGES & CHAT REQUESTS
-    //     Signed-in users can ONLY read/write chats, requests, and messages
-    //     where they are an explicit participant. Admin roles remain claim-based only.
+    // 8B. DIRECT MESSAGES: CONVERSATIONS, MESSAGES & CHAT REQUESTS (RETIRED)
+    //     In-site messaging is retired. Deny all client access while keeping
+    //     existing historical documents untouched in Firestore.
     // =========================================================================
     match /conversations/{conversationId} {
-      allow get: if isAdmin() || (
-        signedIn() && (
-          (resource != null && 'participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants) ||
-          (resource == null && (
-            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            conversationId.matches('^conv_.*_' + request.auth.uid + '$')
-          ))
-        )
-      );
-      allow list: if isAdmin() || (
-        signedIn() &&
-        'participants' in resource.data &&
-        resource.data.participants is list &&
-        request.auth.uid in resource.data.participants
-      );
-      allow create: if isAdmin() || (
-        signedIn() &&
-        'participants' in request.resource.data &&
-        request.resource.data.participants is list &&
-        request.resource.data.participants.size() == 2 &&
-        request.auth.uid in request.resource.data.participants
-      );
-      allow update: if isAdmin() || (
-        signedIn() &&
-        'participants' in resource.data &&
-        resource.data.participants is list &&
-        request.auth.uid in resource.data.participants &&
-        request.resource.data.participants == resource.data.participants
-      );
-      allow delete: if isSuperAdmin();
+      allow read, write: if false;
 
       match /messages/{messageId} {
-        allow get, list: if isAdmin() || (
-          signedIn() && (
-            (resource != null && (
-              resource.data.senderId == request.auth.uid ||
-              resource.data.recipientId == request.auth.uid
-            )) ||
-            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
-            (
-              exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
-              request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
-            )
-          )
-        );
-        allow create: if isAdmin() || (
-          signedIn() &&
-          request.resource.data.senderId == request.auth.uid &&
-          (
-            (
-              request.resource.data.text is string &&
-              request.resource.data.text.size() > 0 &&
-              request.resource.data.text.size() <= 2000
-            ) ||
-            (
-              'media' in request.resource.data &&
-              request.resource.data.media is map &&
-              (!('text' in request.resource.data) || (
-                request.resource.data.text is string &&
-                request.resource.data.text.size() <= 2000
-              ))
-            )
-          ) && (
-            conversationId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            conversationId.matches('^conv_.*_' + request.auth.uid + '$') ||
-            (
-              exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
-              request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
-            )
-          )
-        );
-        allow update: if isAdmin() || (
-          signedIn() &&
-          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt', 'reactions'])
-        );
-        allow delete: if isSuperAdmin() || (signedIn() && resource.data.senderId == request.auth.uid);
+        allow read, write: if false;
       }
     }
 
     match /chats/{chatId} {
-      allow get: if isAdmin() || (
-        signedIn() && (
-          (resource != null && 'participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants) ||
-          (resource == null && (
-            chatId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            chatId.matches('^conv_.*_' + request.auth.uid + '$')
-          ))
-        )
-      );
-      allow list: if isAdmin() || (
-        signedIn() &&
-        'participants' in resource.data &&
-        resource.data.participants is list &&
-        request.auth.uid in resource.data.participants
-      );
-      allow create: if isAdmin() || (
-        signedIn() &&
-        'participants' in request.resource.data &&
-        request.resource.data.participants is list &&
-        request.resource.data.participants.size() == 2 &&
-        request.auth.uid in request.resource.data.participants
-      );
-      allow update: if isAdmin() || (
-        signedIn() &&
-        'participants' in resource.data &&
-        resource.data.participants is list &&
-        request.auth.uid in resource.data.participants &&
-        request.resource.data.participants == resource.data.participants
-      );
-      allow delete: if isSuperAdmin();
+      allow read, write: if false;
 
       match /messages/{messageId} {
-        allow get, list: if isAdmin() || (
-          signedIn() && (
-            (resource != null && (
-              resource.data.senderId == request.auth.uid ||
-              resource.data.recipientId == request.auth.uid
-            )) ||
-            chatId.matches('^conv_' + request.auth.uid + '_.*$') ||
-            chatId.matches('^conv_.*_' + request.auth.uid + '$') ||
-            (
-              exists(/databases/$(database)/documents/chats/$(chatId)) &&
-              request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-            )
-          )
-        );
-        allow create: if isAdmin() || (
-          signedIn() &&
-          request.resource.data.senderId == request.auth.uid &&
-          request.resource.data.text is string &&
-          request.resource.data.text.size() > 0 &&
-          request.resource.data.text.size() <= 2000
-        );
-        allow update: if isAdmin() || (
-          signedIn() &&
-          (resource.data.senderId == request.auth.uid || resource.data.recipientId == request.auth.uid) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'updatedAt'])
-        );
-        allow delete: if isSuperAdmin();
+        allow read, write: if false;
       }
     }
 
     match /chatRequests/{requestId} {
-      allow get: if isAdmin() || (
-        signedIn() && (
-          (resource != null && (
-            resource.data.get('fromUid', '') == request.auth.uid ||
-            resource.data.get('toUid', '') == request.auth.uid ||
-            resource.data.get('sender_id', '') == request.auth.uid ||
-            resource.data.get('receiver_id', '') == request.auth.uid ||
-            ('participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
-          )) ||
-          (resource == null && (
-            requestId.matches('^' + request.auth.uid + '_.*$') ||
-            requestId.matches('^.*_' + request.auth.uid + '$')
-          ))
-        )
-      );
-      // Direct field comparisons are required so Firestore's static query analyzer
-      // proves where('toUid'|'fromUid'|'receiver_id'|'sender_id', '==', uid) and
-      // where('participants', 'array-contains', uid) queries for non-admin users.
-      allow list: if isAdmin() || (
-        signedIn() && (
-          resource.data.fromUid == request.auth.uid ||
-          resource.data.toUid == request.auth.uid ||
-          resource.data.sender_id == request.auth.uid ||
-          resource.data.receiver_id == request.auth.uid ||
-          request.auth.uid in resource.data.participants
-        )
-      );
-      allow create: if isAdmin() || (
-        signedIn() && (
-          (request.resource.data.get('fromUid', '') == request.auth.uid && request.resource.data.get('toUid', '') is string && request.resource.data.get('toUid', '') != '' && request.resource.data.get('toUid', '') != request.auth.uid) ||
-          (request.resource.data.get('sender_id', '') == request.auth.uid && request.resource.data.get('receiver_id', '') is string && request.resource.data.get('receiver_id', '') != '' && request.resource.data.get('receiver_id', '') != request.auth.uid)
-        ) &&
-        request.resource.data.get('status', 'pending') == 'pending' &&
-        (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 500))
-      );
-      allow update: if isAdmin() || (
-        signedIn() &&
-        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) != '' &&
-        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) != '' &&
-        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) !=
-          request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) &&
-        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) ==
-          resource.data.get('fromUid', resource.data.get('sender_id', '')) &&
-        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) ==
-          resource.data.get('toUid', resource.data.get('receiver_id', '')) &&
-        (
-          !('sender_id' in request.resource.data) ||
-          request.resource.data.sender_id == resource.data.get('sender_id', resource.data.get('fromUid', ''))
-        ) &&
-        (
-          !('receiver_id' in request.resource.data) ||
-          request.resource.data.receiver_id == resource.data.get('receiver_id', resource.data.get('toUid', ''))
-        ) && (
-          // Recipient may accept or decline an incoming request
-          (
-            (resource.data.get('toUid', '') == request.auth.uid || resource.data.get('receiver_id', '') == request.auth.uid) &&
-            request.resource.data.get('status', '') in ['accepted', 'declined']
-          ) ||
-          // Sender may re-send (e.g. after 24h decline cooldown) or update pending metadata, never self-accept
-          (
-            (resource.data.get('fromUid', '') == request.auth.uid || resource.data.get('sender_id', '') == request.auth.uid) &&
-            request.resource.data.get('status', '') == 'pending' &&
-            (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() <= 500))
-          )
-        )
-      );
-      allow delete: if isAdmin() || (
-        signedIn() && (
-          resource.data.get('fromUid', '') == request.auth.uid ||
-          resource.data.get('toUid', '') == request.auth.uid ||
-          resource.data.get('sender_id', '') == request.auth.uid ||
-          resource.data.get('receiver_id', '') == request.auth.uid
-        )
-      );
+      allow read, write: if false;
     }
 
     match /chat_requests/{requestId} {
-      allow get: if isAdmin() || (
-        signedIn() && (
-          (resource != null && (
-            resource.data.get('fromUid', '') == request.auth.uid ||
-            resource.data.get('toUid', '') == request.auth.uid ||
-            resource.data.get('sender_id', '') == request.auth.uid ||
-            resource.data.get('receiver_id', '') == request.auth.uid ||
-            ('participants' in resource.data && resource.data.participants is list && request.auth.uid in resource.data.participants)
-          )) ||
-          (resource == null && (
-            requestId.matches('^' + request.auth.uid + '_.*$') ||
-            requestId.matches('^.*_' + request.auth.uid + '$')
-          ))
-        )
-      );
-      allow list: if isAdmin() || (
-        signedIn() && (
-          resource.data.fromUid == request.auth.uid ||
-          resource.data.toUid == request.auth.uid ||
-          resource.data.sender_id == request.auth.uid ||
-          resource.data.receiver_id == request.auth.uid ||
-          request.auth.uid in resource.data.participants
-        )
-      );
-      allow create: if isAdmin() || (
-        signedIn() && (
-          (request.resource.data.get('fromUid', '') == request.auth.uid && request.resource.data.get('toUid', '') is string && request.resource.data.get('toUid', '') != '' && request.resource.data.get('toUid', '') != request.auth.uid) ||
-          (request.resource.data.get('sender_id', '') == request.auth.uid && request.resource.data.get('receiver_id', '') is string && request.resource.data.get('receiver_id', '') != '' && request.resource.data.get('receiver_id', '') != request.auth.uid)
-        ) &&
-        request.resource.data.get('status', 'pending') == 'pending'
-      );
-      allow update: if isAdmin() || (
-        signedIn() &&
-        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) != '' &&
-        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) != '' &&
-        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) !=
-          request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) &&
-        request.resource.data.get('fromUid', request.resource.data.get('sender_id', '')) ==
-          resource.data.get('fromUid', resource.data.get('sender_id', '')) &&
-        request.resource.data.get('toUid', request.resource.data.get('receiver_id', '')) ==
-          resource.data.get('toUid', resource.data.get('receiver_id', '')) && (
-          (
-            (resource.data.get('toUid', '') == request.auth.uid || resource.data.get('receiver_id', '') == request.auth.uid) &&
-            request.resource.data.get('status', '') in ['accepted', 'declined']
-          ) ||
-          (
-            (resource.data.get('fromUid', '') == request.auth.uid || resource.data.get('sender_id', '') == request.auth.uid) &&
-            request.resource.data.get('status', '') == 'pending'
-          )
-        )
-      );
-      allow delete: if isAdmin();
+      allow read, write: if false;
     }
 
     // =========================================================================

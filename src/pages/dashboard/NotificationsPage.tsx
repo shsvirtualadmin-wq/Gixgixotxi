@@ -46,7 +46,6 @@ import {
   type NotificationDisplayCategory,
   type NotificationFilterTab,
 } from '@/utils/notificationGrouping';
-import { formatChatPreview } from '@/utils/chatMediaPreview';
 
 type FilterType = NotificationFilterTab;
 type DateGroupKey = 'Today' | 'Yesterday' | 'Earlier';
@@ -251,16 +250,10 @@ function formatHeadingAndPreview(notif: AppNotification): {
 } {
   const rawTitle = sanitizeNotificationText(notif.title, notif.authorName);
   const rawMessage = sanitizeNotificationText(notif.message, notif.authorName);
-  const normalizedType = normalizeNotificationType(notif.type);
 
   let heading = stripFormattingAndLinks(rawTitle, false);
   let preview = stripFormattingAndLinks(rawMessage, false);
-  let expandedBody = stripFormattingAndLinks(rawMessage, true);
-
-  if (normalizedType === 'new_message' || normalizedType === 'chat_message') {
-    if (preview) preview = formatChatPreview({ text: preview });
-    if (expandedBody) expandedBody = formatChatPreview({ text: expandedBody });
-  }
+  const expandedBody = stripFormattingAndLinks(rawMessage, true);
 
   if (!heading && preview) {
     heading = preview;

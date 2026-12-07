@@ -22,7 +22,6 @@ import {
   MessageSquare,
   BookOpen,
   Sparkles,
-  Ticket,
   Layers,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -94,7 +93,6 @@ const BOTTOM_PRIMARY_NAV: AdminNavItem[] = [
 const MORE_MAIN_NAV: AdminNavItem[] = [
   { to: '/admin/users', label: 'Users', icon: Users, permission: 'users.view', superAdminOnly: true },
   { to: '/admin/payments', label: 'Payments', icon: CreditCard, permission: 'users.plan' },
-  { to: '/admin/coupons', label: 'Coupon Studio', icon: Ticket, permission: 'users.plan' },
   { to: '/admin/ads', label: 'Ads', icon: Megaphone },
   { to: '/admin/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage', superAdminOnly: true },
   { to: '/admin/access-requests', label: 'Access Requests', icon: KeyRound, permission: 'audit.view', superAdminOnly: true, badgeKey: 'accessRequests' },
@@ -691,7 +689,7 @@ export function AdminLayout() {
             <ChevronRight size={17} className="text-[var(--text-muted)] shrink-0" />
           </Link>
 
-          {/* Primary More Sections (Users, Payments & Coupons, Ads, Announcements, Access Requests, Superadmin Area) */}
+          {/* Primary More Sections (Users, Payments, Ads, Announcements, Access Requests, Superadmin Area) */}
           <div className="space-y-1.5">
             <div className="px-1 ag-mono-label text-[10px] text-[var(--text-muted)]">
               Admin sections
@@ -703,12 +701,7 @@ export function AdminLayout() {
                 const badgeCount = locked ? 0 : getPendingBadgeCount(item);
                 const base = to.split('?')[0];
                 const active = item.end ? location.pathname === base : location.pathname.startsWith(base);
-                const displayLabel =
-                  to === '/admin/payments'
-                    ? 'Payments & Coupons — Payments'
-                    : to === '/admin/coupons'
-                    ? 'Payments & Coupons — Coupon Studio'
-                    : label;
+                const displayLabel = label;
                 return (
                   <Link
                     key={to}

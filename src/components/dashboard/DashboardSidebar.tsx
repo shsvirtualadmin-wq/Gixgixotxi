@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Compass,
   LayoutDashboard,
-  MessageCircle,
   Sparkles,
   Flame,
   Settings,
@@ -15,7 +14,6 @@ import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { useUnreadMessagesCount } from '@/hooks/useUnreadMessagesCount';
 import { getHomeUrl, isUserAuthenticated } from '@/utils/homeUrl';
 import { sanitizeStudentDisplayName } from '@/utils/privacy';
 import { prefetchTabRouteAndData } from '@/lib/routePrefetch';
@@ -46,8 +44,6 @@ function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
       return <Compass size={19} strokeWidth={1.9} />;
     case 'home':
       return <LayoutDashboard size={19} strokeWidth={1.9} />;
-    case 'messages':
-      return <MessageCircle size={19} strokeWidth={1.9} />;
     case 'ai':
       return <Sparkles size={19} strokeWidth={1.9} />;
     case 'streaks':
@@ -61,7 +57,6 @@ function DashboardSidebarComponent() {
   const { subscriptionPlan } = useEffectivePlan();
   const { requireAuth } = useAuthGate();
   const { t } = useLanguage();
-  const unreadMessagesCount = useUnreadMessagesCount();
   const location = useLocation();
   const navigate = useNavigate();
   const navState = useNavStore();
@@ -190,8 +185,6 @@ function DashboardSidebarComponent() {
     }
   }, [authStatus, isAuthenticated, navigate]);
 
-  const formattedUnread = unreadMessagesCount > 99 ? '99+' : String(unreadMessagesCount);
-
   return (
     <aside
       className="bds-sidebar"
@@ -212,7 +205,6 @@ function DashboardSidebarComponent() {
       <nav className="bds-nav" aria-label="Student Dashboard Navigation">
         {navItems.map((item) => {
           const isActive = activeNavId === item.id;
-          const isMessages = item.id === 'messages';
           return (
             <button
               key={item.id}
@@ -228,11 +220,6 @@ function DashboardSidebarComponent() {
                 {renderStudentNavIcon(item.id)}
               </span>
               <span className="bds-nav-label">{item.label}</span>
-              {isMessages && unreadMessagesCount > 0 && (
-                <span className="bds-nav-badge" aria-label={`${unreadMessagesCount} unread`}>
-                  {formattedUnread}
-                </span>
-              )}
             </button>
           );
         })}

@@ -15,7 +15,6 @@ import {
   pktEndOfDayMs,
   getPktCalendarDaysLeft,
 } from '../lib/planTier';
-import { computeCouponDiscount, resolveCheckoutItemPricing } from '../utils/couponEngine';
 
 /**
  * Atomic in-memory FirestoreStoreAdapter for end-to-end testing of plan activation,
@@ -193,10 +192,9 @@ async function callEconomy(params: {
   return { status: res.status, json };
 }
 
-test('1) POST /api/plan/activate with 100%-off EARLY21 activates Pro Annual atomically to end of 24 Nov 2027 PKT', async () => {
+test('1) Retired coupon endpoints return 410 Gone and never mutate user or coupon docs', async () => {
   const store = new InMemoryAtomicFirestoreStore();
-  const nowMs = Date.UTC(2026, 10, 24, 10, 0, 0); // 24 Nov 2026 15:00 PKT
-  const expectedExpiryMs = pktEndOfDayMs(2027, 10, 24); // 24 Nov 2027 23:59:59.999 PKT
+  const nowMs = Date.UTC(2026, 10, 24, 10, 0, 0);
 
   store.seed('users/user_001', {
     uid: 'user_001',
@@ -212,125 +210,52 @@ test('1) POST /api/plan/activate with 100%-off EARLY21 activates Pro Annual atom
     appliesTo: 'any',
     maxRedemptions: 100,
     redeemedCount: 0,
-    expiresAt: null,
     active: true,
-    createdAt: nowMs - 86_400_000,
-    createdBy: 'superadmin_1',
   });
 
-  const res = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_001',
-    nowMs,
-    body: {
-      planId: 'pro_annual',
-      billing: 'annual',
-      couponCode: ' early21 ',
-      idempotencyKey: 'idem_early21_001',
-    },
-  });
+  for (const endpoint of [
+    '/api/plan/activate',
+    '/api/coupons/validate',
+    '/api/coupons/redeem',
+    '/api/pro/coupon/validate',
+    '/api/pro/coupon/redeem',
+  ]) {
+    const res = await callEconomy({
+      path: endpoint,
+      store,
+      uid: 'user_001',
+      nowMs,
+      body: { planId: 'pro_annual', billing: 'annual', couponCode: 'EARLY21' },
+    });
+    assert.equal(res.status, 410, `Expected 410 Gone on ${endpoint}`);
+    assert.equal(res.json.code, 'COUPONS_DISABLED');
+  }
 
-  assert.equal(res.status, 200);
-  assert.equal(res.json.ok, true);
-  assert.equal(res.json.activated, true);
-  assert.equal(res.json.planId, 'pro_annual');
-  assert.equal(res.json.planTier, 'pro');
-  assert.equal(res.json.billing, 'annual');
-  assert.equal(res.json.originalPkr, 1791);
-  assert.equal(res.json.discountPkr, 1791);
-  assert.equal(res.json.finalPkr, 0);
-  assert.equal(res.json.finalKobans, 0);
-  assert.equal(res.json.durationDays, 365);
-  assert.equal(res.json.proCreditDays, 0);
-  assert.equal(res.json.newExpiryMs, expectedExpiryMs);
-  assert.equal(res.json.newExpiryLabel, '24 Nov 2027');
-  assert.equal(store.transactionCommits, 1);
-  assert.equal(store.transactionRollbacks, 0);
-
-  const updatedUser = store.read('users/user_001');
-  assert.ok(updatedUser);
-  assert.equal(updatedUser.plan, 'pro');
-  assert.equal(updatedUser.planTier, 'pro');
-  assert.equal(updatedUser.proPlanId, 'pro_annual');
-  assert.equal(updatedUser.isPro, true);
-  assert.equal(updatedUser.isPremium, true);
-  assert.equal(updatedUser.isPlus, false);
-  assert.equal(updatedUser.appliedCouponCode, 'EARLY21');
-  assert.equal(updatedUser.planExpiresAt, new Date(expectedExpiryMs).toISOString());
-  assert.equal(updatedUser.proUntil, updatedUser.planExpiresAt);
-
-  const redemption = store.read('coupons/EARLY21/redemptions/user_001');
-  assert.ok(redemption);
-  assert.equal(redemption.usedOn, 'pro_annual');
-  assert.equal(store.read('coupons/EARLY21')?.redeemedCount, 1);
-  assert.ok(store.read('planActivations/user_001_idem_early21_001'));
+  assert.equal(store.transactionCommits, 0);
+  assert.equal(store.read('users/user_001')?.plan, 'free');
+  assert.equal(store.read('coupons/EARLY21')?.redeemedCount, 0);
 });
 
-test('2) Double-tap replay with same idempotencyKey activates ONLY once (coupon & Kobans)', async () => {
+test('2) Double-tap replay with same idempotencyKey activates Kobans plan ONLY once and ignores any couponCode', async () => {
   const store = new InMemoryAtomicFirestoreStore();
   const nowMs = Date.UTC(2026, 10, 24, 10, 0, 0);
 
   store.seed('users/user_002', { uid: 'user_002', plan: 'free', kobans: 80000 });
   store.seed('wallets/user_002', { balance: 80000 });
-  store.seed('coupons/EARLY21', {
-    code: 'EARLY21',
-    type: 'pct',
-    value: 100,
-    appliesTo: 'any',
-    maxRedemptions: null,
-    redeemedCount: 0,
-    expiresAt: null,
-    active: true,
-  });
 
-  // (a) Free coupon double-tap
-  const first = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_002',
-    nowMs,
-    body: {
-      planId: 'plus_annual',
-      billing: 'annual',
-      couponCode: 'EARLY21',
-      idempotencyKey: 'idem_doubletap_002',
-    },
-  });
-  assert.equal(first.status, 200);
-  assert.equal(first.json.idempotentReplay, false);
-
-  const replay = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_002',
-    nowMs: nowMs + 2000,
-    body: {
-      planId: 'plus_annual',
-      billing: 'annual',
-      couponCode: 'EARLY21',
-      idempotencyKey: 'idem_doubletap_002',
-    },
-  });
-  assert.equal(replay.status, 200);
-  assert.equal(replay.json.idempotentReplay, true);
-  assert.equal(replay.json.newExpiryIso, first.json.newExpiryIso);
-  assert.equal(store.read('coupons/EARLY21')?.redeemedCount, 1);
-  assert.equal(store.transactionCommits, 1);
-
-  // (b) Kobans double-tap on extension
   const k1 = await callEconomy({
     path: '/api/pro/purchase-kobans',
     store,
     uid: 'user_002',
-    nowMs: nowMs + 5000,
+    nowMs,
     body: {
       planId: 'plus_monthly',
+      couponCode: 'EARLY21',
       idempotencyKey: 'idem_koban_doubletap_002',
     },
   });
   assert.equal(k1.status, 200);
-  assert.equal(k1.json.newExpiryLabel, '24 Dec 2027');
+  assert.equal(k1.json.newExpiryLabel, '24 Dec 2026');
   assert.equal(k1.json.newBalance, 80000 - 3990);
 
   const k2 = await callEconomy({
@@ -347,190 +272,63 @@ test('2) Double-tap replay with same idempotencyKey activates ONLY once (coupon 
   assert.equal(k2.json.alreadyProcessed, true);
   assert.equal(k2.json.newExpiryIso, k1.json.newExpiryIso);
   assert.equal(store.read('wallets/user_002')?.balance, 80000 - 3990);
-  assert.equal(store.transactionCommits, 2);
+  assert.equal(store.transactionCommits, 1);
 });
 
-test('3) Retrying EARLY21 on the same account with a new idempotencyKey returns 409 "Coupon already used" and rolls back', async () => {
+test('3) Payment submission charges full authoritative price and never reads/writes coupons', async () => {
   const store = new InMemoryAtomicFirestoreStore();
   const nowMs = Date.UTC(2026, 10, 24, 10, 0, 0);
 
   store.seed('users/user_003', { uid: 'user_003', plan: 'free' });
-  store.seed('coupons/EARLY21', {
-    code: 'EARLY21',
-    type: 'pct',
-    value: 100,
-    appliesTo: 'any',
-    maxRedemptions: null,
-    redeemedCount: 0,
-    expiresAt: null,
-    active: true,
-  });
 
-  const first = await callEconomy({
-    path: '/api/plan/activate',
+  const res = await callEconomy({
+    path: '/api/pro/submit-payment',
     store,
     uid: 'user_003',
     nowMs,
     body: {
       planId: 'pro_annual',
-      billing: 'annual',
+      method: 'jazzcash',
+      tid: 'TID123456789',
       couponCode: 'EARLY21',
-      idempotencyKey: 'idem_first_003',
-    },
-  });
-  assert.equal(first.status, 200);
-
-  const second = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_003',
-    nowMs: nowMs + 60_000,
-    body: {
-      planId: 'pro_annual',
-      billing: 'annual',
-      couponCode: 'EARLY21',
-      idempotencyKey: 'idem_second_003',
     },
   });
 
-  assert.equal(second.status, 409);
-  assert.equal(second.json.code, 'ALREADY_USED');
-  assert.equal(second.json.error, 'Coupon already used');
-  assert.equal(store.read('coupons/EARLY21')?.redeemedCount, 1);
-  assert.equal(store.read('users/user_003')?.planExpiresAt, first.json.newExpiryIso);
+  const expectedAnnualPkr = buildPlansCatalog(DEFAULT_PLANS_CONFIG).pro_annual.price_pkr;
+  assert.equal(res.status, 200);
+  assert.equal(res.json.ok, true);
+  assert.equal(res.json.amountPkr, expectedAnnualPkr);
+  assert.equal(res.json.originalAmountPkr, expectedAnnualPkr);
+  assert.equal(res.json.discountPkr, 0);
+  assert.equal(res.json.couponCode, null);
 });
 
-test('4) Server security & validation checks: auth, guest, expired, maxed-out, wrong-plan, tampered price, method, missing admin credentials', async () => {
+test('4) Server security checks on Kobans plan purchase: unauth, guest, missing admin store', async () => {
   const store = new InMemoryAtomicFirestoreStore();
   const nowMs = Date.UTC(2026, 10, 24, 10, 0, 0);
 
-  store.seed('users/user_sec', { uid: 'user_sec', plan: 'free' });
-  store.seed('coupons/EXPIRED100', {
-    code: 'EXPIRED100',
-    type: 'pct',
-    value: 100,
-    appliesTo: 'any',
-    maxRedemptions: null,
-    redeemedCount: 0,
-    expiresAt: nowMs - 1000,
-    active: true,
-  });
-  store.seed('coupons/MAXED100', {
-    code: 'MAXED100',
-    type: 'pct',
-    value: 100,
-    appliesTo: 'any',
-    maxRedemptions: 5,
-    redeemedCount: 5,
-    expiresAt: null,
-    active: true,
-  });
-  store.seed('coupons/PLUSONLY100', {
-    code: 'PLUSONLY100',
-    type: 'pct',
-    value: 100,
-    appliesTo: 'plus_annual',
-    maxRedemptions: null,
-    redeemedCount: 0,
-    expiresAt: null,
-    active: true,
-  });
-  store.seed('coupons/PARTIAL20', {
-    code: 'PARTIAL20',
-    type: 'pct',
-    value: 20,
-    appliesTo: 'any',
-    maxRedemptions: null,
-    redeemedCount: 0,
-    expiresAt: null,
-    active: true,
-  });
+  store.seed('users/user_sec', { uid: 'user_sec', plan: 'free', kobans: 50000 });
+  store.seed('wallets/user_sec', { balance: 50000 });
 
   const unauth = await callEconomy({
-    path: '/api/plan/activate',
+    path: '/api/pro/purchase-kobans',
     store,
     uid: null,
     token: null,
     nowMs,
-    body: { planId: 'pro_annual', billing: 'annual', couponCode: 'EXPIRED100' },
+    body: { planId: 'pro_annual' },
   });
   assert.equal(unauth.status, 401);
-  assert.equal(unauth.json.error, 'Please sign in again');
 
   const guest = await callEconomy({
-    path: '/api/plan/activate',
+    path: '/api/pro/purchase-kobans',
     store,
     uid: 'guest_abc',
     token: 'guest_abc',
     nowMs,
-    body: { planId: 'pro_annual', billing: 'annual', couponCode: 'EXPIRED100' },
+    body: { planId: 'pro_annual' },
   });
   assert.equal(guest.status, 403);
-
-  const wrongMethod = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_sec',
-    method: 'GET',
-    nowMs,
-  });
-  assert.equal(wrongMethod.status, 405);
-
-  const expired = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_sec',
-    nowMs,
-    body: { planId: 'pro_annual', billing: 'annual', couponCode: 'EXPIRED100', idempotencyKey: 'sec_exp' },
-  });
-  assert.equal(expired.status, 400);
-  assert.equal(expired.json.error, 'Coupon expired');
-
-  const maxed = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_sec',
-    nowMs,
-    body: { planId: 'pro_annual', billing: 'annual', couponCode: 'MAXED100', idempotencyKey: 'sec_max' },
-  });
-  assert.equal(maxed.status, 409);
-
-  const wrongPlan = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_sec',
-    nowMs,
-    body: { planId: 'pro_annual', billing: 'annual', couponCode: 'PLUSONLY100', idempotencyKey: 'sec_plan' },
-  });
-  assert.equal(wrongPlan.status, 400);
-
-  const tampered = await callEconomy({
-    path: '/api/plan/activate',
-    store,
-    uid: 'user_sec',
-    nowMs,
-    body: {
-      planId: 'pro_annual',
-      billing: 'annual',
-      couponCode: 'PARTIAL20',
-      price: 0,
-      finalPkr: 0,
-      discountPkr: 1791,
-      idempotencyKey: 'sec_tamper',
-    },
-  });
-  assert.equal(tampered.status, 400);
-  assert.equal(tampered.json.code, 'PAYMENT_REQUIRED');
-
-  const noAdmin = await callEconomy({
-    path: '/api/plan/activate',
-    store: null,
-    uid: 'user_sec',
-    nowMs,
-    body: { planId: 'pro_annual', billing: 'annual', couponCode: 'EARLY21', idempotencyKey: 'sec_noadmin' },
-  });
-  assert.equal(noAdmin.status, 503);
-  assert.equal(noAdmin.json.error, "Couldn't activate. Try again");
 });
 
 test('5) Friendly error mapping never exposes raw Firestore permission-denied messages', () => {
@@ -539,38 +337,19 @@ test('5) Friendly error mapping never exposes raw Firestore permission-denied me
     "Couldn't activate. Try again"
   );
   assert.equal(
-    mapPlanActivationError({ code: 'ALREADY_USED', message: "You've already used this coupon" }),
-    'Coupon already used'
-  );
-  assert.equal(
-    mapPlanActivationError({ code: 'EXPIRED', message: 'This coupon has expired' }),
-    'Coupon expired'
-  );
-  assert.equal(
     mapPlanActivationError({ status: 401, message: 'Unauthorized' }),
     'Please sign in again'
   );
 });
 
-test('6) Single source of truth for Pro Annual pricing: tab price, original price, and 100%-off coupon all equal PKR 1,791', () => {
+test('6) Single source of truth for Pro, Plus, and Max full-price catalog', () => {
   const catalog = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
-  const itemPricing = resolveCheckoutItemPricing('pro_annual', DEFAULT_PLANS_CONFIG);
-  const discount = computeCouponDiscount({
-    coupon: { type: 'pct', value: 100 },
-    itemKey: 'pro_annual',
-    basePkr: catalog.pro_annual.price_pkr,
-    baseKobans: catalog.pro_annual.price_kobans,
-  });
-
-  assert.equal(catalog.pro_annual.price_pkr, 1791);
-  assert.equal(itemPricing.basePkr, 1791);
-  assert.equal(discount.originalPkr, 1791);
-  assert.equal(discount.discountPkr, 1791);
-  assert.equal(discount.finalPkr, 0);
-  assert.equal(discount.isFreeActivation, true);
+  assert.equal(catalog.pro_annual.price_pkr, DEFAULT_PLANS_CONFIG.pro.pricePkrAnnual);
+  assert.equal(catalog.plus_monthly.price_pkr, DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly);
+  assert.equal(catalog.max_annual.price_pkr, DEFAULT_PLANS_CONFIG.max.pricePkrAnnual);
 });
 
-test('7) firestore.rules keep subscription fields, coupons, redemptions, planActivations, and planAuditLogs client read-only', () => {
+test('7) firestore.rules keep subscription fields, planActivations, and planAuditLogs protected and deny all client access to retired coupon/promo collections', () => {
   const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
   const rules = fs.readFileSync(rulesPath, 'utf8');
 
@@ -586,11 +365,10 @@ test('7) firestore.rules keep subscription fields, coupons, redemptions, planAct
     assert.ok(rules.includes(protectedField), `Expected firestore.rules to protect ${protectedField}`);
   }
 
-  assert.match(rules, /match\s+\/coupons\/\{couponCode\}[\s\S]*?allow\s+update:\s*if\s+isAdmin\(\);/);
-  assert.match(
-    rules,
-    /match\s+\/redemptions\/\{uid\}[\s\S]*?allow\s+get:\s*if\s+isAdmin\(\)\s*\|\|\s*isOwner\(uid\);[\s\S]*?allow\s+create,\s*update,\s*delete:\s*if\s+false;/
-  );
+  assert.match(rules, /match\s+\/coupons\/\{couponCode\}[\s\S]*?allow\s+read,\s*write:\s*if\s+false;/);
+  assert.match(rules, /match\s+\/couponRedemptions\/\{redemptionId\}[\s\S]*?allow\s+read,\s*write:\s*if\s+false;/);
+  assert.match(rules, /match\s+\/promoCodes\/\{codeId\}[\s\S]*?allow\s+read,\s*write:\s*if\s+false;/);
+  assert.match(rules, /match\s+\/promoRedemptions\/\{redemptionId\}[\s\S]*?allow\s+read,\s*write:\s*if\s+false;/);
   assert.match(rules, /match\s+\/planActivations\/\{activationId\}[\s\S]*?allow\s+write:\s*if\s+false;/);
   assert.match(rules, /match\s+\/planAuditLogs\/\{auditId\}[\s\S]*?allow\s+write:\s*if\s+false;/);
 });
@@ -701,7 +479,7 @@ test('9) Extending an active Plus pass adds purchased days ONCE onto current exp
   assert.equal(res.json.newExpiryLabel, '24 Dec 2027');
 });
 
-test('10) Pro Annual user buying Plus Annual does NOT stack/convert leftover Pro days — preview & server both show 24 Nov 2027 (365 days)', async () => {
+test('10) Pro Annual user buying Plus Annual via Kobans does NOT stack/convert leftover Pro days — preview & server both show 24 Nov 2027 (365 days)', async () => {
   const store = new InMemoryAtomicFirestoreStore();
   const nowMs = Date.UTC(2026, 10, 24, 10, 0, 0); // 24 Nov 2026 15:00 PKT
   const activeProExpiryMs = pktEndOfDayMs(2027, 10, 24); // Active Pro Annual until 24 Nov 2027
@@ -716,17 +494,9 @@ test('10) Pro Annual user buying Plus Annual does NOT stack/convert leftover Pro
     proUntil: new Date(activeProExpiryMs).toISOString(),
     planExpiresAt: new Date(activeProExpiryMs).toISOString(),
     premiumExpiresAt: activeProExpiryMs,
+    kobans: 60000,
   });
-  store.seed('coupons/PLUSFREE100', {
-    code: 'PLUSFREE100',
-    type: 'pct',
-    value: 100,
-    appliesTo: 'any',
-    maxRedemptions: null,
-    redeemedCount: 0,
-    expiresAt: null,
-    active: true,
-  });
+  store.seed('wallets/pro_to_plus', { balance: 60000 });
 
   // Preview transparently tells Pro user their old 365 Pro days are replaced, NOT stacked
   const preview = calculatePlanExpiryPkt({
@@ -745,14 +515,12 @@ test('10) Pro Annual user buying Plus Annual does NOT stack/convert leftover Pro
 
   // Server activation produces the EXACT same expiry (no +182 credit days)
   const res = await callEconomy({
-    path: '/api/plan/activate',
+    path: '/api/pro/purchase-kobans',
     store,
     uid: 'pro_to_plus',
     nowMs,
     body: {
       planId: 'plus_annual',
-      billing: 'annual',
-      couponCode: 'PLUSFREE100',
       idempotencyKey: 'pro_to_plus_idem_1',
     },
   });

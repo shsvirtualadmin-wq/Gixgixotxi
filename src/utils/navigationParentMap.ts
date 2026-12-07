@@ -125,7 +125,6 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   '/dashboard/ai': '/dashboard',
   '/dashboard/practice': '/dashboard',
   '/dashboard/notifications': '/dashboard',
-  '/dashboard/messages': '/dashboard',
   '/dashboard/streaks': '/dashboard',
   '/dashboard/history': '/dashboard',
   '/dashboard/results': '/dashboard',
@@ -143,7 +142,6 @@ export const PARENT_ROUTE_MAP: Readonly<Record<string, string>> = Object.freeze(
   // Top-level login-only & app pages
   '/practice': '/dashboard',
   '/results': '/dashboard',
-  '/messages': '/dashboard',
   '/notifications': '/dashboard',
   '/bookmarks': '/dashboard',
   '/saved': '/commons',
@@ -294,9 +292,6 @@ export function getStaticParentRoute(pathname: string): string | null {
   if (path.startsWith('/dashboard/formula-vault/')) return '/dashboard/formula-vault';
   if (path.startsWith('/formulas/')) return '/formulas';
   if (path.startsWith('/formula-vault/')) return '/formula-vault';
-
-  if (path.startsWith('/dashboard/messages/')) return '/dashboard/messages';
-  if (path.startsWith('/messages/')) return '/messages';
 
   if (path.startsWith('/dashboard/results/')) return '/dashboard/results';
   if (path.startsWith('/dashboard/history/')) return '/dashboard/history';

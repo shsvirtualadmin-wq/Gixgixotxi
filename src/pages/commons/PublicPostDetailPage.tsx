@@ -391,7 +391,17 @@ export const PublicPostDetailPage: React.FC = () => {
   const formattedPostDate = postTimestamp.fullLabel;
 
   const totalCommentsCount = Math.max(post.commentCount || 0, comments.length);
-  const postOgImage = imageFiles[0]?.url || '/assets/og-image.png';
+  const firstPublicPostImage = imageFiles.find((f) => {
+    const u = String(f?.url || '').trim();
+    if (!u.startsWith('https://')) return false;
+    try {
+      const parsed = new URL(u);
+      return !parsed.pathname.startsWith('/api/') && !/\.svg(\?|$)/i.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  });
+  const postOgImage = firstPublicPostImage?.url || '/og/boardly-default.jpg';
 
   const jsonLd = {
     '@context': 'https://schema.org',

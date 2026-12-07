@@ -17,7 +17,6 @@ import {
   email03bPasswordChanged,
   email03cNewLogin,
   email07Receipt,
-  email08CouponPass,
   email11LimitReached,
   email12ExaminerApproved,
   email13ExaminerDeclined,
@@ -206,7 +205,6 @@ const VALID_EVENT_TYPES = new Set<TransactionalEmailEventType>([
   'pro_request_received',
   'pro_activated',
   'plan_receipt',
-  'coupon_pass_activated',
   'pro_request_rejected',
   'plan_expiry_reminder',
   'plan_expired',
@@ -1123,7 +1121,6 @@ export async function handleSendEmailRequest(
     'koban_purchase_request',
     'pro_request_received',
     'application_submitted',
-    'coupon_pass_activated',
     'koban_receipt',
   ]);
   const allowAdminSelfFallback = SELF_ACTION_EVENTS.has(eventType) && !isAdminTargetGrant;
@@ -2441,52 +2438,6 @@ export async function handleSendEmailRequest(
         ownerUid: targetStudentUid,
         template: studentTpl,
         idempotencyKey: `plan_receipt:${recordId}:student`,
-        eventType,
-        recipientRole: 'student',
-        recordId,
-        rawEventData: data,
-        forceResend,
-        resendFetchOverride,
-      });
-      results.push({ role: 'student', ...rStudent });
-    } else {
-      recordUnresolvedStudentRecipient();
-    }
-  }
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // EVENT 7G: COUPON PASS ACTIVATED (Student-only)
-  // ───────────────────────────────────────────────────────────────────────────
-  else if (eventType === 'coupon_pass_activated') {
-    const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
-    const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
-    const billingCycle = resolvePlanBillingCycle({
-      billingCycle: data.billingCycle,
-      planId: data.planId,
-      planName: data.planName,
-      durationDays: data.durationDays,
-    });
-    if (verifiedStudentEmail) {
-      const studentTpl = email08CouponPass({
-        plan: planTier,
-        planId: data.planId ? String(data.planId) : undefined,
-        planName: data.planName ? String(data.planName) : undefined,
-        billingCycle: billingCycle === 'annual' ? 'annual' : 'monthly',
-        durationDays: data.durationDays !== undefined ? Number(data.durationDays) : undefined,
-        couponCode: String(data.couponCode || 'PASS'),
-        studentName: studentDisplayName,
-        studentEmail: verifiedStudentEmail,
-        activatedOn: data.activatedOn || data.activatedAt || new Date(),
-        validUntil: String(data.validUntil || 'Active'),
-        plansConfig: livePlansConfig,
-        appUrl,
-      });
-      const rStudent = await dispatchViaResendWithRetry({
-        env,
-        to: verifiedStudentEmail,
-        ownerUid: targetStudentUid,
-        template: studentTpl,
-        idempotencyKey: `coupon_pass_activated:${recordId}:student`,
         eventType,
         recipientRole: 'student',
         recordId,

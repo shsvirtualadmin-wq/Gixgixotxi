@@ -37,7 +37,6 @@ export type NotificationType =
   | 'new_follower'
   | 'follow'
   | 'following'
-  | 'new_message'
   | 'comment'
   | 'reply'
   | 'like'
@@ -481,16 +480,6 @@ export function normalizeNotificationType(
   if (rt === 'like' || rt === 'post_like' || t.includes('liked your') || t.includes('upvoted your')) {
     return 'like';
   }
-  if (
-    rt === 'new_message' ||
-    rt === 'message' ||
-    rt === 'chat_request' ||
-    rt === 'chat_request_accepted' ||
-    t.includes('message request') ||
-    t.includes('new message from')
-  ) {
-    return 'new_message';
-  }
 
   // Post notifications
   if (
@@ -565,8 +554,7 @@ export function isPostNotificationItem(
     n.type === 'crew' ||
     n.type === 'system' ||
     n.type === 'new_follower' ||
-    n.type === 'follow' ||
-    n.type === 'new_message'
+    n.type === 'follow'
   ) {
     return false;
   }
@@ -583,6 +571,24 @@ function buildSnapshot(state: InternalStoreState): NotificationStoreSnapshot {
   const sanitizedUserList: AppNotification[] = [];
 
   const collectUserNotification = (raw: AppNotification, id: string) => {
+    const rawTypeStr = String(raw.rawType || raw.type || '').trim().toLowerCase();
+    const rawLinkStr = String(raw.link || '').trim().toLowerCase();
+    const rawTitleLower = String(raw.title || '').trim().toLowerCase();
+    if (
+      rawTypeStr === 'new_message' ||
+      rawTypeStr === 'message' ||
+      rawTypeStr === 'chat_message' ||
+      rawTypeStr === 'chat_request' ||
+      rawTypeStr === 'chat_request_accepted' ||
+      rawTypeStr === 'message_request' ||
+      rawLinkStr.startsWith('/messages') ||
+      rawLinkStr.startsWith('/dashboard/messages') ||
+      rawTitleLower.includes('message request') ||
+      rawTitleLower.includes('new message from')
+    ) {
+      return;
+    }
+
     const isRead = Boolean(raw.read) || state.optimisticReadIds.has(id);
     const sanitizedTitle = sanitizeNotificationText(raw.title, raw.authorName);
     const sanitizedMessage = sanitizeNotificationText(raw.message, raw.authorName);

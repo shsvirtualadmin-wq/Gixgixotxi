@@ -288,20 +288,19 @@ export const PrivacyPage: React.FC = () => {
                   </tr>
                   <tr>
                     <td className="p-3 align-top">
-                      <strong className="text-[var(--text)]">Commons &amp; Chat</strong>
+                      <strong className="text-[var(--text)]">Commons &amp; Community</strong>
                       <br />
                       Commons posts, comments, likes, saves, uploaded PDFs/images, reports,
-                      follows, direct chat requests, and chat messages.
+                      and follows.
                     </td>
                     <td className="p-3 align-top">
-                      Enable peer-to-peer note sharing, Boardly Examiner programs,
-                      and student messaging.
+                      Enable peer-to-peer note sharing, community discussions, and Boardly Examiner
+                      programs.
                     </td>
                     <td className="p-3 align-top">
-                      Boardly community &amp; messaging records (`commons_posts`, `commons_post_comments`, `commons_post_likes`,
+                      Boardly community records (`commons_posts`, `commons_post_comments`, `commons_post_likes`,
                       `commons_post_saves`, `commons_post_reports`, `notifications`,
-                      uploaded files, `applications`,
-                      `follows`, `chatRequests`, `conversations` &amp; `messages`).
+                      uploaded files, `applications`, and `follows`).
                     </td>
                     <td className="p-3 align-top">
                       Boardly cloud storage. Kept until deleted by you or removed by
@@ -489,8 +488,7 @@ export const PrivacyPage: React.FC = () => {
                 SHS Virtual Academy can view user profiles, Commons posts/comments, community
                 reports, Captain/Crew applications, manual payment verification requests, security
                 audit logs (such as 2FA resets), and AI Study Buddy logs (`study_buddy_logs`) for
-                moderation, support, and payment verification. Direct messages between students are
-                stored on our cloud servers and are not end-to-end encrypted.
+                moderation, support, and payment verification.
               </li>
             </ul>
           </section>

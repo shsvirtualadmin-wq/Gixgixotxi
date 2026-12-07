@@ -85,10 +85,6 @@ export function DashboardShell() {
   const isAiRoute =
     location.pathname === '/dashboard/ai' || location.pathname.startsWith('/dashboard/ai/');
   const searchParams = new URLSearchParams(location.search);
-  const isInsideChatRoute =
-    /^\/(dashboard\/)?messages\/[^/]+/.test(location.pathname) ||
-    ((location.pathname === '/dashboard/messages' || location.pathname === '/messages') &&
-      Boolean(searchParams.get('uid') || searchParams.get('conversationId')));
   const isStreakRoute =
     location.pathname === '/dashboard/streak' ||
     location.pathname === '/dashboard/streaks';
@@ -97,11 +93,6 @@ export function DashboardShell() {
     location.pathname === '/dashboard/' ||
     location.pathname === '/menu' ||
     location.pathname === '/dashboard/menu';
-  const isMessagesRoute =
-    location.pathname === '/dashboard/messages' ||
-    location.pathname.startsWith('/dashboard/messages/') ||
-    location.pathname === '/messages' ||
-    location.pathname.startsWith('/messages/');
   const isNotificationsRoute =
     location.pathname === '/dashboard/notifications' ||
     location.pathname === '/notifications';
@@ -110,13 +101,12 @@ export function DashboardShell() {
     location.pathname.startsWith('/dashboard/captain/') ||
     location.pathname === '/dashboard/ambassador' ||
     location.pathname.startsWith('/dashboard/ambassador/');
-  const hideBottomNavSpace = isSettingsRoute || isAiRoute || isInsideChatRoute;
+  const hideBottomNavSpace = isSettingsRoute || isAiRoute;
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
     !isSettingsRoute &&
     !isProfileRoute &&
     !isAiRoute &&
-    !isInsideChatRoute &&
     !isCaptainRoute &&
     !isAdBlockedRoute(location.pathname) &&
     ((showAds && adsConfig.adsEnabled && Boolean(adsConfig.slots.sidebar_desktop?.enabled)) ||
@@ -227,7 +217,7 @@ export function DashboardShell() {
     );
   }
 
-  const showTopBar = !isProfileRoute && !isSettingsRoute && !isInsideChatRoute;
+  const showTopBar = !isProfileRoute && !isSettingsRoute;
   const hasDockedBottomNav = !isSettingsRoute && !hideBottomNavSpace;
 
   const guestNoticeBanner = isGuest && !guestNoteDismissed && (
@@ -265,7 +255,6 @@ export function DashboardShell() {
         isCommonsRoute ||
         isStreakRoute ||
         isOverviewRoute ||
-        isMessagesRoute ||
         isNotificationsRoute
           ? 'max-w-none p-0'
           : isProfileRoute
@@ -281,7 +270,7 @@ export function DashboardShell() {
     </main>
   );
 
-  const showDesktopNavSidebar = !isInsideChatRoute;
+  const showDesktopNavSidebar = true;
   const showDesktopRightRail =
     !canShowDesktopSidebar && isOverviewRoute && isAuthenticated;
 
