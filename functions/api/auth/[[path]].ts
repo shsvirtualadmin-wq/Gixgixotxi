@@ -47,6 +47,10 @@ import {
   type VerifiedFirebaseToken,
 } from '../../_utils/firestoreRestAdmin';
 import {
+  email01bAuthCode,
+  email03dSecurityAlert,
+} from '../../../src/lib/emails';
+import {
   d1BindingMissingResponse,
   hasD1Binding,
   isLocalDevOrTestRequest,
@@ -612,99 +616,21 @@ export function normalizeAuthProfileLayout(val: unknown): string {
 
 // ─── Resend Email Builder & Dispatcher ────────────────────────────────────────
 
-function escapeHtml(raw: string): string {
-  return String(raw || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 function buildVerificationEmailContent(params: {
   code: string;
   purpose: string;
   studentName: string;
+  studentEmail?: string;
   fallbackVerifyUrl?: string;
 }): { subject: string; html: string; text: string } {
-  const { code, purpose, studentName, fallbackVerifyUrl } = params;
-  const safeName = escapeHtml(studentName || 'Student');
-  const isSignup = purpose === 'signup';
-  const isRecovery = purpose === '2fa_recovery';
-
-  const subject = isSignup
-    ? 'Verify your Boardly account — 6-digit verification code'
-    : isRecovery
-    ? 'Boardly 2FA Recovery — 6-digit verification code'
-    : 'Your Boardly two-step login code';
-
-  const heading = isSignup
-    ? 'Verify your email address'
-    : isRecovery
-    ? 'Confirm your 2FA recovery request'
-    : 'Confirm your sign-in';
-  const intro = isSignup
-    ? `Welcome to Boardly, ${safeName}. Enter the 6-digit verification code below to activate your account:`
-    : isRecovery
-    ? `Hi ${safeName}, enter the 6-digit code below to schedule turning off two-step verification after a 24-hour security wait:`
-    : `Hi ${safeName}, enter the 6-digit verification code below to complete signing in to your Boardly account:`;
-
-  const fallbackHtml =
-    isSignup && fallbackVerifyUrl
-      ? `
-        <div style="margin-top: 24px; padding-top: 20px; border-top: 1px solid #222226; text-align: center;">
-          <p style="margin: 0 0 12px; font-size: 13px; color: #9a9aa3;">
-            Having trouble entering the code? You can also verify your email by clicking the button below:
-          </p>
-          <a href="${escapeHtml(fallbackVerifyUrl)}"
-             style="display: inline-block; padding: 12px 24px; border-radius: 999px; background-color: #e11d2e; color: #ffffff; font-weight: 700; font-size: 13px; text-decoration: none;">
-            Verify Email Address
-          </a>
-        </div>`
-      : '';
-
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(subject)}</title>
-</head>
-<body style="margin: 0; padding: 24px 12px; background-color: #060607; color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-  <div style="max-width: 480px; margin: 0 auto; background-color: #111114; border: 1px solid rgba(255,255,255,0.1); border-radius: 24px; padding: 32px 24px;">
-    <div style="font-size: 18px; font-weight: 800; letter-spacing: 0.04em; color: #f4f4f5; margin-bottom: 20px;">
-      BOARDLY<span style="color: #e11d2e;">.</span>
-    </div>
-    <h1 style="margin: 0 0 12px; font-size: 22px; font-weight: 700; color: #f4f4f5;">
-      ${heading}
-    </h1>
-    <p style="margin: 0 0 24px; font-size: 14px; line-height: 1.6; color: #9a9aa3;">
-      ${intro}
-    </p>
-    <div style="background-color: #18181c; border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 20px;">
-      <div style="font-family: 'Courier New', Courier, monospace; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #f4f4f5;">
-        ${escapeHtml(code)}
-      </div>
-    </div>
-    <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #9a9aa3;">
-      This code expires in <strong>10 minutes</strong> and can only be used once. Never share this code with anyone.
-    </p>
-    ${fallbackHtml}
-  </div>
-</body>
-</html>`;
-
-  const text = `${heading}\n\n${
-    isSignup
-      ? `Welcome to Boardly, ${studentName || 'Student'}.`
-      : `Hi ${studentName || 'Student'},`
-  }\n\nYour 6-digit verification code is: ${code}\n\nThis code expires in 10 minutes and can only be used once.${
-    isSignup && fallbackVerifyUrl
-      ? `\n\nOr verify your email using this link:\n${fallbackVerifyUrl}`
-      : ''
-  }`;
-
-  return { subject, html, text };
+  const built = email01bAuthCode({
+    code: params.code,
+    purpose: params.purpose,
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    fallbackVerifyUrl: params.fallbackVerifyUrl,
+  });
+  return { subject: built.subject, html: built.html, text: built.text };
 }
 
 async function defaultResendEmailSender(
@@ -973,29 +899,19 @@ export interface HandleAuthApiRequestOptions {
 
 function buildSecurityAlertEmailContent(params: {
   studentName: string;
+  studentEmail?: string;
   title: string;
   message: string;
   eventType: string;
 }): { subject: string; html: string; text: string } {
-  const safeName = escapeHtml(params.studentName || 'Student');
-  const safeTitle = escapeHtml(params.title);
-  const safeMsg = escapeHtml(params.message);
-  const subject = `Boardly Security Alert — ${params.title}`;
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8" /><title>${escapeHtml(subject)}</title></head>
-<body style="margin:0;padding:24px 12px;background-color:#060607;color:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <div style="max-width:480px;margin:0 auto;background-color:#111114;border:1px solid rgba(255,255,255,0.1);border-radius:24px;padding:32px 24px;">
-    <div style="font-size:18px;font-weight:800;letter-spacing:0.04em;color:#f4f4f5;margin-bottom:20px;">BOARDLY<span style="color:#e11d2e;">.</span></div>
-    <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#f4f4f5;">${safeTitle}</h1>
-    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#9a9aa3;">Hi ${safeName},</p>
-    <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#e4e4e7;">${safeMsg}</p>
-    <p style="margin:0;font-size:12px;line-height:1.5;color:#9a9aa3;">If you did not make this change, please review your security settings on Boardly immediately.</p>
-  </div>
-</body>
-</html>`;
-  const text = `${params.title}\n\nHi ${params.studentName || 'Student'},\n\n${params.message}\n\nIf you did not make this change, please review your security settings on Boardly immediately.`;
-  return { subject, html, text };
+  const built = email03dSecurityAlert({
+    studentName: params.studentName,
+    studentEmail: params.studentEmail,
+    title: params.title,
+    message: params.message,
+    eventType: params.eventType,
+  });
+  return { subject: built.subject, html: built.html, text: built.text };
 }
 
 function parseDeviceMetadataFromRequest(request: Request): {

@@ -13,6 +13,18 @@ import {
   type VerifiedFirebaseToken,
 } from '../_utils/firestoreRestAdmin';
 import {
+  email02Welcome,
+  email03bPasswordChanged,
+  email03cNewLogin,
+  email07Receipt,
+  email08CouponPass,
+  email11LimitReached,
+  email12ExaminerApproved,
+  email13ExaminerDeclined,
+  email15Announcement,
+  getPlanEmailStyle,
+  resolvePaidPlanTier,
+  resolvePlanBillingCycle,
   buildKobanPurchaseRequestStudentEmail,
   buildKobanPurchaseRequestAdminEmail,
   buildKobanPurchaseApprovedStudentEmail,
@@ -40,20 +52,6 @@ import {
   type KobanReceiptSubType,
   type SubjectBreakdownRow,
   type RenderedEmailTemplate,
-} from '../../src/lib/emailTemplates';
-import {
-  email02Welcome,
-  email03bPasswordChanged,
-  email03cNewLogin,
-  email07Receipt,
-  email08CouponPass,
-  email11LimitReached,
-  email12ExaminerApproved,
-  email13ExaminerDeclined,
-  email15Announcement,
-  getPlanEmailStyle,
-  resolvePaidPlanTier,
-  resolvePlanBillingCycle,
 } from '../../src/lib/emails';
 import {
   resolveCallerIsAdmin,

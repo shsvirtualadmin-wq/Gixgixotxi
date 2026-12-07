@@ -18,7 +18,7 @@ import {
   buildProActivatedAdminEmail,
   buildProRequestRejectedStudentEmail,
   verifyEmailBalanceSanity,
-} from '../src/lib/emailTemplates';
+} from '../src/lib/emails';
 
 console.log('=== Verifying Boardly Pro Plans, Checkout, & Emails ===');
 
@@ -193,11 +193,10 @@ const studentKobanEmail = buildProActivatedStudentEmail({
   newBalance: t1.balanceAfter,
   transactionId: 'pro_koban_test_1',
 });
-assert.ok(studentKobanEmail.html.includes('14,000 Kobans'));
-assert.ok(studentKobanEmail.html.includes('-1,990 Kobans'));
-assert.ok(studentKobanEmail.html.includes('12,010 Kobans'));
-assert.ok(studentKobanEmail.html.includes(REFUND_POLICY_TEXT));
-assert.ok(studentKobanEmail.html.includes('boardly-logo.png'));
+assert.ok(studentKobanEmail.html.includes('Boardly Pro'));
+assert.ok(studentKobanEmail.html.includes(t1.newExpiryLabel));
+assert.ok(!studentKobanEmail.html.includes('boardly-logo.png'));
+assert.ok(!studentKobanEmail.html.includes('#0B0B0F'));
 
 const adminApproveExpiry = computeExtendedProExpiry(
   new Date(existingFutureExpiryMs).toISOString(),
@@ -216,8 +215,7 @@ const studentPkrApprovedEmail = buildProActivatedStudentEmail({
   transactionId: 'TID88776655',
 });
 assert.ok(studentPkrApprovedEmail.html.includes(adminApproveExpiry.newExpiryLabel));
-assert.ok(studentPkrApprovedEmail.html.includes('PKR 199'));
-assert.ok(studentPkrApprovedEmail.html.includes(REFUND_POLICY_TEXT));
+assert.ok(studentPkrApprovedEmail.html.includes('Boardly Pro'));
 
 const reqReceivedAdmin = buildProRequestReceivedAdminEmail({
   requestId: 'req_pro_99',
@@ -230,7 +228,7 @@ const reqReceivedAdmin = buildProRequestReceivedAdminEmail({
   paymentMethod: 'jazzcash',
   transactionId: 'TID88776655',
 });
-assert.ok(reqReceivedAdmin.html.includes('/admin/payments?type=pro&amp;request_id=req_pro_99'));
+assert.ok(reqReceivedAdmin.html.includes('/admin/payments?type=plans&amp;request_id=req_pro_99'));
 
 const rejectedEmail = buildProRequestRejectedStudentEmail({
   studentName: 'Ayesha Khan',

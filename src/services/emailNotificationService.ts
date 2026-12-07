@@ -14,7 +14,7 @@ import type {
   TransactionalEmailEventType,
   KobanReceiptSubType,
   SubjectBreakdownRow,
-} from '@/lib/emailTemplates';
+} from '@/lib/emails';
 import type { AttemptQuestion } from '@/types';
 
 export interface EmailNotificationPreferences {
