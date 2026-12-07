@@ -1,0 +1,638 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, X } from 'lucide-react';
+import type { D1UniversityRow } from '@/constants/d1Universities';
+import { findUniversityCriteria } from '@/constants/universityCriteria';
+import { getUniversityTestSpec } from '@/services/universityMcqService';
+import {
+  UniversityLogoBox,
+  getUniversityInitials,
+  normalizeUniversityLogoUrl,
+} from '@/components/ui/UniversityLogoBox';
+import {
+  MAX_CUSTOM_MINUTES,
+  MIN_CUSTOM_MINUTES,
+  buildMarkingDisplay,
+  buildSectionsViewModel,
+  buildTimePresets,
+  computeLiveTestStats,
+  formatCleanNumber,
+  resolveUniversityFullName,
+  validateCustomMinutes,
+  type UniTopicTreeSubject,
+} from './configureTestHelpers';
+
+type TimeOptionKey = 'official' | 'pct75' | 'pct50' | 'custom';
+
+export interface ConfigureTestSheetProps {
+  university: D1UniversityRow;
+  topicsTree: UniTopicTreeSubject[];
+  loadingTopics: boolean;
+  selectedSubject: string;
+  selectedTopic: string;
+  onSelectSubject: (subject: string) => void;
+  onSelectTopic: (topic: string) => void;
+  onStartTest: (durationMinutes: number) => void;
+  onClose: () => void;
+  loadingMcqs: boolean;
+  testError: string | null;
+  t: (key: string, params?: Record<string, string | number>) => string;
+  formatNumber: (n: number) => string;
+}
+
+export function ConfigureTestSheet({
+  university,
+  topicsTree,
+  loadingTopics,
+  selectedSubject,
+  selectedTopic,
+  onSelectSubject,
+  onSelectTopic,
+  onStartTest,
+  onClose,
+  loadingMcqs,
+  testError,
+  t,
+  formatNumber,
+}: ConfigureTestSheetProps) {
+  const spec = useMemo(() => getUniversityTestSpec(university), [university]);
+  const criteria = useMemo(() => findUniversityCriteria(university), [university]);
+  const timePresets = useMemo(() => buildTimePresets(spec.durationMinutes), [spec.durationMinutes]);
+  const marking = useMemo(() => buildMarkingDisplay(spec), [spec]);
+  const sectionsModel = useMemo(() => buildSectionsViewModel(criteria), [criteria]);
+  const fullName = useMemo(
+    () => resolveUniversityFullName(university, criteria),
+    [university, criteria]
+  );
+
+  const [timeOption, setTimeOption] = useState<TimeOptionKey>('official');
+  const [customMinutesInput, setCustomMinutesInput] = useState<string>(
+    String(timePresets.official)
+  );
+
+  // Reset time selection when university changes
+  useEffect(() => {
+    setTimeOption('official');
+    setCustomMinutesInput(String(timePresets.official));
+  }, [university.id, timePresets.official]);
+
+  // Close cleanly on Escape key
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const customValidation = useMemo(
+    () => validateCustomMinutes(customMinutesInput),
+    [customMinutesInput]
+  );
+
+  const selectedMinutes = useMemo<number | null>(() => {
+    if (timeOption === 'official') return timePresets.official;
+    if (timeOption === 'pct75') return timePresets.preset75;
+    if (timeOption === 'pct50') return timePresets.preset50;
+    return customValidation.valid ? customValidation.minutes : null;
+  }, [timeOption, timePresets, customValidation]);
+
+  const isTimeValid = selectedMinutes !== null;
+
+  const stats = useMemo(
+    () =>
+      computeLiveTestStats({
+        uniMcqCount: Number(university.mcq_count || 0),
+        topicsTree,
+        selectedSubject,
+        selectedTopic,
+        positiveMarks: spec.positiveMarks,
+      }),
+    [university.mcq_count, topicsTree, selectedSubject, selectedTopic, spec.positiveMarks]
+  );
+
+  const activeSubjectEntry = useMemo(
+    () =>
+      selectedSubject !== 'all'
+        ? topicsTree.find((s) => s.subject === selectedSubject) || null
+        : null,
+    [selectedSubject, topicsTree]
+  );
+
+  const normalizedLogoUrl = useMemo(
+    () => normalizeUniversityLogoUrl(university.logo_url),
+    [university.logo_url]
+  );
+  const [logoImgLoaded, setLogoImgLoaded] = useState(false);
+  const [logoImgFailed, setLogoImgFailed] = useState(false);
+
+  useEffect(() => {
+    setLogoImgLoaded(false);
+    setLogoImgFailed(false);
+  }, [normalizedLogoUrl]);
+
+  const headerPillLabel =
+    university.name.replace(/\s*\(.*?\)\s*/g, '').trim() || university.name;
+  const initials = useMemo(() => getUniversityInitials(university.name), [university.name]);
+
+  const canStart = !loadingMcqs && isTimeValid && stats.sessionQuestions > 0;
+
+  const handleStartClick = () => {
+    if (!canStart || selectedMinutes === null) return;
+    onStartTest(selectedMinutes);
+  };
+
+  const handleSelectTimeOption = (next: TimeOptionKey) => {
+    if (next === 'custom' && timeOption !== 'custom') {
+      const seedMinutes =
+        timeOption === 'pct75'
+          ? timePresets.preset75
+          : timeOption === 'pct50'
+          ? timePresets.preset50
+          : timePresets.official;
+      setCustomMinutesInput(String(seedMinutes));
+    }
+    setTimeOption(next);
+  };
+
+  const formattedMarks = Number.isInteger(stats.sessionMarks)
+    ? formatNumber(stats.sessionMarks)
+    : formatCleanNumber(stats.sessionMarks);
+
+  return (
+    <div
+      className="relative flex flex-col w-full h-full min-h-0 overflow-hidden bg-[rgba(17,17,20,0.45)] dark:bg-[rgba(0,0,0,0.62)]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      {/* Top floating university pill + X close button (stays visible above sheet) */}
+      <header
+        className="shrink-0 w-full px-4 sm:px-6 flex items-center justify-between gap-3 z-10 pointer-events-none"
+        style={{
+          paddingTop: 'max(14px, env(safe-area-inset-top, 14px))',
+          paddingBottom: '12px',
+        }}
+      >
+        <div
+          className="pointer-events-auto nt-chip nt-chip--exam inline-flex items-center gap-2.5 !h-[44px] !min-h-[44px] !max-h-[44px] !pl-2 !pr-4 shadow-[0_2px_10px_rgba(0,0,0,0.08)]"
+          title={university.name}
+        >
+          <UniversityLogoBox
+            name={university.name}
+            logoUrl={university.logo_url}
+            size="xs"
+            eager
+            className="!w-[28px] !h-[28px] !rounded-[9px]"
+          />
+          <span className="font-extrabold text-[15px] tracking-tight truncate">
+            {headerPillLabel}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close configure test"
+          className="pointer-events-auto nt-chip nt-chip--icon !w-[44px] !h-[44px] !min-w-[44px] !min-h-[44px] !max-h-[44px] shadow-[0_2px_10px_rgba(0,0,0,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+        >
+          <X size={18} />
+        </button>
+      </header>
+
+      {/* Sheet (mobile bottom sheet) / Centered modal (desktop) */}
+      <div
+        className="flex-1 min-h-0 w-full flex items-end sm:items-center justify-center sm:px-6 sm:pb-6"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            onClose();
+          }
+        }}
+      >
+        <section
+          aria-label={t('dashboard.setupTest')}
+          onClick={(e) => e.stopPropagation()}
+          className="w-full sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-white dark:bg-[#141418] rounded-t-[30px] sm:rounded-[28px] shadow-[0_-10px_30px_rgba(0,0,0,0.15)] sm:shadow-[0_24px_60px_rgba(0,0,0,0.24)] dark:shadow-[0_-12px_36px_rgba(0,0,0,0.6)] sm:border sm:border-black/[0.08] dark:sm:border-white/[0.09] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200"
+        >
+          {/* Mobile drag handle */}
+          <div className="sm:hidden shrink-0 pt-2.5 pb-1.5 flex justify-center" aria-hidden="true">
+            <div className="w-[44px] h-[5px] rounded-full bg-[#d4d4d9] dark:bg-[#3a3a44]" />
+          </div>
+
+          {/* Scrollable sheet body */}
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-2 sm:pt-6 pb-5">
+            {/* 2. Header row */}
+            <div className="flex items-center gap-3.5">
+              <div
+                className="relative w-[62px] h-[62px] rounded-[18px] shrink-0 flex items-center justify-center overflow-hidden select-none"
+                style={{
+                  background: logoImgLoaded
+                    ? 'var(--surface)'
+                    : 'linear-gradient(145deg, #e8222d, #b50f19)',
+                  boxShadow: logoImgLoaded
+                    ? '0 4px 12px rgba(17, 19, 24, 0.08)'
+                    : '0 6px 14px rgba(217, 20, 31, 0.30)',
+                  border: logoImgLoaded ? '1px solid var(--border)' : 'none',
+                }}
+              >
+                {!logoImgLoaded && (
+                  <span className="text-white font-extrabold text-[19px] tracking-tight leading-none px-1 truncate">
+                    {initials}
+                  </span>
+                )}
+                {normalizedLogoUrl && !logoImgFailed && (
+                  <img
+                    src={normalizedLogoUrl}
+                    alt={`${university.name} logo`}
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onLoad={(e) => {
+                      if (e.currentTarget.naturalWidth > 0) {
+                        setLogoImgLoaded(true);
+                      } else {
+                        setLogoImgFailed(true);
+                      }
+                    }}
+                    onError={() => {
+                      setLogoImgFailed(true);
+                      setLogoImgLoaded(false);
+                    }}
+                    className={
+                      logoImgLoaded
+                        ? 'w-full h-full object-contain p-2'
+                        : 'absolute opacity-0 pointer-events-none w-0 h-0'
+                    }
+                  />
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 text-start">
+                <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--accent)]">
+                  {t('dashboard.setupTest')}
+                </div>
+                <h2 className="text-[24px] sm:text-[26px] font-extrabold text-[#111318] dark:text-[#f5f5f7] leading-[1.15] tracking-tight truncate mt-0.5">
+                  {university.name}
+                </h2>
+                {fullName && (
+                  <p className="text-[13px] text-[#6b6b73] dark:text-[#9c9ca6] leading-snug mt-0.5 line-clamp-2">
+                    {fullName}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* 3. Stats tiles (live Questions, Marks, Minutes) */}
+            <div className="grid grid-cols-3 gap-2.5 mt-4">
+              <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
+                <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
+                  {formatNumber(stats.sessionQuestions)}
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8a8a92] dark:text-[#9c9ca6] mt-1">
+                  Questions
+                </div>
+              </div>
+
+              <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
+                <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
+                  {formattedMarks}
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8a8a92] dark:text-[#9c9ca6] mt-1">
+                  Marks
+                </div>
+              </div>
+
+              <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
+                <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
+                  {selectedMinutes !== null ? formatNumber(selectedMinutes) : '—'}
+                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8a8a92] dark:text-[#9c9ca6] mt-1">
+                  Minutes
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Marking line */}
+            <div className="flex items-center flex-wrap gap-2 mt-3 text-[13px] text-[#333338] dark:text-[#d4d4dc] text-start">
+              <span className="inline-flex items-center rounded-full bg-[#fde8ea] dark:bg-[rgba(215,25,33,0.20)] text-[var(--accent)] dark:text-[#ff6b72] font-bold px-2.5 py-1 text-[12.5px] leading-none tabular-nums ltr-nums shrink-0">
+                {marking.pillText}
+              </span>
+              <span className="leading-snug">{marking.sentence}</span>
+            </div>
+
+            {/* 5. Sections block (rendered only when real university section config exists) */}
+            {sectionsModel && (
+              <div className="mt-[18px] text-start">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+                  Sections
+                </h3>
+
+                {sectionsModel.mcqRows.length > 0 && (
+                  <div
+                    className="flex gap-[3px] h-[8px] w-full"
+                    role="img"
+                    aria-label={`Section distribution across ${sectionsModel.mcqRows.length} MCQ sections`}
+                  >
+                    {sectionsModel.mcqRows.map((sec) => (
+                      <span
+                        key={sec.key}
+                        className="rounded-[4px] h-full min-w-[4px]"
+                        style={{
+                          flexGrow: sec.count,
+                          flexBasis: 0,
+                          backgroundColor: sec.color,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-1.5">
+                  {sectionsModel.rows.map((sec) => (
+                    <div
+                      key={sec.key}
+                      className="flex items-center gap-2.5 py-[9px] border-b border-[#f0f0f2] dark:border-[#24242b] last:border-b-0"
+                    >
+                      <span
+                        className="w-[10px] h-[10px] rounded-full shrink-0"
+                        style={{ backgroundColor: sec.color }}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className={`text-[14.5px] sm:text-[15px] font-semibold truncate ${
+                          sec.isMcq
+                            ? 'text-[#111318] dark:text-[#f5f5f7]'
+                            : 'text-[#6b6b73] dark:text-[#9c9ca6]'
+                        }`}
+                      >
+                        {sec.name}
+                      </span>
+                      <span className="text-[12px] text-[#8a8a92] dark:text-[#9c9ca6] whitespace-nowrap shrink-0">
+                        {sec.note}
+                      </span>
+                      <span className="flex-1 min-w-2" />
+                      <span
+                        className={`text-[15px] font-bold tabular-nums ltr-nums shrink-0 ${
+                          sec.isMcq
+                            ? 'text-[#111318] dark:text-[#f5f5f7]'
+                            : 'text-[#8a8a92] dark:text-[#71717a]'
+                        }`}
+                      >
+                        {sec.isMcq || sec.count > 0 ? formatNumber(sec.count) : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+
+                {sectionsModel.hasNonMcq && (
+                  <p className="text-[12px] text-[#6b6b73] dark:text-[#9c9ca6] mt-2">
+                    Practice covers the MCQ sections only.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* 6. Subjects (single horizontally scrollable row on mobile with right-edge bleed, wrapped on desktop) */}
+            <div className="mt-[18px] text-start">
+              <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+                {t('dashboard.subjects')}
+              </h3>
+
+              {loadingTopics ? (
+                <div
+                  className="flex flex-nowrap sm:flex-wrap gap-2 overflow-hidden -mx-5 px-5 sm:mx-0 sm:px-0"
+                  aria-hidden="true"
+                >
+                  <div className="h-[44px] w-36 rounded-full skeleton-shimmer shrink-0" />
+                  <div className="h-[44px] w-40 rounded-full skeleton-shimmer shrink-0" />
+                  <div className="h-[44px] w-28 rounded-full skeleton-shimmer shrink-0" />
+                </div>
+              ) : (
+                <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible -mx-5 px-5 sm:mx-0 sm:px-0 pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                  <button
+                    type="button"
+                    aria-pressed={selectedSubject === 'all'}
+                    onClick={() => {
+                      onSelectSubject('all');
+                      onSelectTopic('all');
+                    }}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                      selectedSubject === 'all'
+                        ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
+                        : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                    }`}
+                  >
+                    {t('dashboard.allSubjects')} ({formatNumber(stats.totalBankCount)})
+                  </button>
+
+                  {topicsTree.map((s) => {
+                    const isSelected = selectedSubject === s.subject;
+                    return (
+                      <button
+                        key={s.subject}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          onSelectSubject(s.subject);
+                          onSelectTopic('all');
+                        }}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                          isSelected
+                            ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
+                            : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                        }`}
+                      >
+                        {s.subject} ({formatNumber(s.total)})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Topics row (shown when a single subject is selected) */}
+            {selectedSubject !== 'all' && activeSubjectEntry && (
+              <div className="mt-4 text-start">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+                  {t('dashboard.topics')}
+                </h3>
+
+                <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible -mx-5 px-5 sm:mx-0 sm:px-0 pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+                  <button
+                    type="button"
+                    aria-pressed={selectedTopic === 'all'}
+                    onClick={() => onSelectTopic('all')}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                      selectedTopic === 'all'
+                        ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
+                        : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                    }`}
+                  >
+                    {t('dashboard.allTopics')} ({formatNumber(activeSubjectEntry.total)})
+                  </button>
+
+                  {activeSubjectEntry.topics.map((topicItem) => {
+                    const isSelected = selectedTopic === topicItem.topic;
+                    return (
+                      <button
+                        key={topicItem.topic}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectTopic(topicItem.topic)}
+                        className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                          isSelected
+                            ? 'bg-[#fde8ea] border-[1.5px] border-[#f3a7ad] text-[var(--accent)] dark:bg-[rgba(215,25,33,0.18)] dark:border-[rgba(255,107,114,0.48)] dark:text-[#ff6b72]'
+                            : 'bg-[#f1f1f3] border-[1.5px] border-[#dcdce0] text-[#222226] hover:bg-[#e8e8ec] dark:bg-[#222228] dark:border-[#34343e] dark:text-[#e4e4e7] dark:hover:bg-[#2b2b33]'
+                        }`}
+                      >
+                        {topicItem.topic} ({formatNumber(topicItem.count)})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 7. Time selector */}
+            <div className="mt-[18px] text-start">
+              <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
+                Time
+              </h3>
+
+              <div
+                role="radiogroup"
+                aria-label="Test duration"
+                className="grid grid-cols-4 gap-1 bg-[#f1f1f3] dark:bg-[#1e1e24] rounded-[15px] p-[5px]"
+              >
+                {(
+                  [
+                    { key: 'official' as const, label: 'Official' },
+                    { key: 'pct75' as const, label: `${formatNumber(timePresets.preset75)} min` },
+                    { key: 'pct50' as const, label: `${formatNumber(timePresets.preset50)} min` },
+                    { key: 'custom' as const, label: 'Custom' },
+                  ] as const
+                ).map((opt) => {
+                  const isActive = timeOption === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      onClick={() => handleSelectTimeOption(opt.key)}
+                      className={`min-h-[44px] px-1 rounded-[12px] text-[13px] sm:text-[14px] font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                        isActive
+                          ? 'bg-[var(--accent)] text-white shadow-[0_3px_8px_rgba(201,20,29,0.35)]'
+                          : 'text-[#55555d] dark:text-[#a1a1aa] hover:text-[#111318] dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {timeOption === 'custom' && (
+                <div className="mt-2.5 space-y-1.5">
+                  <div className="flex items-center gap-2.5 rounded-[14px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#dcdce0] dark:border-[#34343e] px-3.5 py-1.5 focus-within:border-[var(--accent)] transition-colors">
+                    <label
+                      htmlFor="configure-test-custom-minutes"
+                      className="text-[13px] font-medium text-[#55555d] dark:text-[#a1a1aa] whitespace-nowrap"
+                    >
+                      Minutes
+                    </label>
+                    <input
+                      id="configure-test-custom-minutes"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_CUSTOM_MINUTES}
+                      max={MAX_CUSTOM_MINUTES}
+                      step={1}
+                      value={customMinutesInput}
+                      onChange={(e) => setCustomMinutesInput(e.target.value)}
+                      placeholder={String(timePresets.official)}
+                      aria-invalid={!customValidation.valid}
+                      className="flex-1 min-w-0 min-h-[38px] bg-transparent text-[15px] font-bold text-[#111318] dark:text-[#f5f5f7] tabular-nums ltr-nums focus:outline-none"
+                    />
+                    <span className="text-[12px] text-[#8a8a92] dark:text-[#9c9ca6] whitespace-nowrap">
+                      {MIN_CUSTOM_MINUTES}–{MAX_CUSTOM_MINUTES} min
+                    </span>
+                  </div>
+                  {!customValidation.valid && customValidation.error && (
+                    <p
+                      role="alert"
+                      className="text-[12px] font-medium text-[var(--accent)] dark:text-[#ff6b72] px-1"
+                    >
+                      {customValidation.error}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Existing error notice (e.g., daily limit or fetch error) */}
+            {testError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-[16px] bg-[#fde8ea] dark:bg-[rgba(215,25,33,0.16)] border border-[#f3a7ad] dark:border-[rgba(255,107,114,0.35)] p-3.5 text-xs text-[var(--accent)] dark:text-[#ff858b] flex flex-wrap items-center justify-between gap-2 text-start"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle size={15} className="shrink-0" />
+                  <span>{testError}</span>
+                </div>
+                <button
+                  type="button"
+                  disabled={!canStart}
+                  onClick={handleStartClick}
+                  className="inline-flex items-center justify-center min-h-[36px] px-3.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-white hover:opacity-90 cursor-pointer disabled:opacity-55 shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 8. Fixed bottom Start area */}
+          <div
+            className="shrink-0 px-5 sm:px-7 pt-3 bg-white dark:bg-[#141418] border-t border-black/[0.06] dark:border-white/[0.08]"
+            style={{
+              paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))',
+            }}
+          >
+            <button
+              type="button"
+              disabled={!canStart}
+              onClick={handleStartClick}
+              className="w-full min-h-[54px] px-5 py-3.5 rounded-full text-white font-bold text-[16px] sm:text-[17px] flex items-center justify-center gap-1.5 transition-all active:scale-[0.99] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--accent)]"
+              style={{
+                background: 'linear-gradient(180deg, #e8222d, #c4111b)',
+                boxShadow: canStart ? '0 10px 20px rgba(217, 20, 31, 0.32)' : 'none',
+              }}
+            >
+              <span>{t('dashboard.startTest')}</span>
+              {selectedMinutes !== null ? (
+                <span className="font-medium opacity-90 tabular-nums ltr-nums">
+                  · {formatNumber(selectedMinutes)} min →
+                </span>
+              ) : (
+                <span className="font-medium opacity-90">→</span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] mt-1 rounded-full text-[14px] font-semibold text-[#6b6b73] dark:text-[#9c9ca6] hover:text-[#111318] dark:hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

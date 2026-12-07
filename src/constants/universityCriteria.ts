@@ -6,6 +6,7 @@ export interface SectionCriteria {
   negativePenalty: number;
   hasPenalty: boolean;
   badgeLabel: string;
+  isMcq?: boolean;
 }
 
 export interface UniversityCriteria {
@@ -333,6 +334,85 @@ export const TARGET_UNIVERSITY_CRITERIA: UniversityCriteria[] = [
 
 export function getBlueprint(uniNameOrId?: unknown): UniversityCriteria {
   return getUniversityCriteria(uniNameOrId);
+}
+
+function normalizeCriteriaLookupKey(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^uni_/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/[()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const STRICT_CRITERIA_ALIASES: Record<string, string> = {
+  'fast': 'FAST-NUCES',
+  'fast nuces': 'FAST-NUCES',
+  'giki': 'GIKI',
+  'nust': 'NUST NET',
+  'nust net': 'NUST NET',
+  'net nust': 'NUST NET',
+  'net': 'NUST NET',
+  'lums': 'LUMS',
+  'lums lcat': 'LUMS',
+  'lcat': 'LUMS',
+  'ned': 'NED',
+  'ned uet': 'NED',
+  'ned university': 'NED',
+  'mdcat': 'MDCAT',
+  'pmdc mdcat': 'MDCAT',
+  'ecat': 'ECAT',
+  'uet ecat': 'ECAT',
+  'pieas': 'PIEAS',
+  'comsats': 'COMSATS',
+};
+
+/**
+ * Strict university criteria lookup that returns `null` when a university
+ * has no official section blueprint configured (never falls back to FAST-NUCES
+ * or the generic "Any" drill pattern).
+ */
+export function findUniversityCriteria(uniNameOrId?: unknown): UniversityCriteria | null {
+  if (!uniNameOrId) return null;
+
+  const candidates: string[] = [];
+  if (typeof uniNameOrId === 'string') {
+    candidates.push(uniNameOrId);
+  } else if (typeof uniNameOrId === 'object' && uniNameOrId !== null) {
+    const obj = uniNameOrId as Record<string, unknown>;
+    for (const field of [obj.slug, obj.id, obj.name, obj.shortName]) {
+      if (typeof field === 'string' && field.trim()) {
+        candidates.push(field);
+      }
+    }
+  } else {
+    candidates.push(String(uniNameOrId));
+  }
+
+  for (const raw of candidates) {
+    const normalized = normalizeCriteriaLookupKey(raw);
+    if (!normalized || normalized === 'any' || normalized === 'general') continue;
+
+    const aliasId = STRICT_CRITERIA_ALIASES[normalized];
+    if (aliasId) {
+      const aliased = TARGET_UNIVERSITY_CRITERIA.find((c) => c.id === aliasId);
+      if (aliased) return aliased;
+    }
+
+    const exact = TARGET_UNIVERSITY_CRITERIA.find((c) => {
+      if (c.id === 'Any') return false;
+      return (
+        normalizeCriteriaLookupKey(c.id) === normalized ||
+        normalizeCriteriaLookupKey(c.name) === normalized ||
+        normalizeCriteriaLookupKey(c.shortName) === normalized
+      );
+    });
+    if (exact) return exact;
+  }
+
+  return null;
 }
 
 export function getUniversityCriteria(uniNameOrId?: unknown): UniversityCriteria {

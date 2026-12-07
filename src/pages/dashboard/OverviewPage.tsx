@@ -7,10 +7,8 @@ import { useWallet } from '@/hooks/useWallet';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { useBodyScrollLock, safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import {
-  ArrowRight,
   X,
   Clock,
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
   Flag,
@@ -59,6 +57,7 @@ import type { GradedAttemptQuestion } from '@/services/ambassadorTestService';
 import { AdSlot } from '@/components/AdSlot';
 import { AD_SLOTS } from '@/config/ads';
 import { DesktopQuestionSidePanel } from '@/components/test/DesktopQuestionSidePanel';
+import { ConfigureTestSheet } from '@/components/test/ConfigureTestSheet';
 import {
   UniversityLogoBox,
   preloadUniversityLogosInBatches,
@@ -536,7 +535,12 @@ export function OverviewPage() {
   );
 
   const startUniversityD1Test = useCallback(
-    async (uni: D1UniversityRow, subjectFilter: string, topicFilter: string) => {
+    async (
+      uni: D1UniversityRow,
+      subjectFilter: string,
+      topicFilter: string,
+      customDurationMinutes?: number
+    ) => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
       if (!effectivePlan.isSuperAdmin && effectiveTodayTests >= dailyTestLimit) {
         setTestError(
@@ -546,9 +550,15 @@ export function OverviewPage() {
       }
 
       const spec = getUniversityTestSpec(uni);
+      const effectiveDurationMinutes =
+        typeof customDurationMinutes === 'number' &&
+        Number.isFinite(customDurationMinutes) &&
+        customDurationMinutes >= 1
+          ? Math.round(customDurationMinutes)
+          : spec.durationMinutes;
       setLoadingMcqs(true);
       setTestError(null);
-      setRemainingSeconds(spec.durationMinutes * 60);
+      setRemainingSeconds(effectiveDurationMinutes * 60);
       setElapsedSeconds(0);
       setTestStage('loading');
       try {
@@ -595,7 +605,7 @@ export function OverviewPage() {
         setFlaggedMap({});
         setVerifiedMap({});
         setTestResultSummary(null);
-        setRemainingSeconds(spec.durationMinutes * 60);
+        setRemainingSeconds(effectiveDurationMinutes * 60);
         setElapsedSeconds(0);
         setTestStage('running');
       } catch (err: any) {
@@ -1540,8 +1550,32 @@ export function OverviewPage() {
                 </footer>
               )}
             </>
+          ) : testStage === 'overview' ? (
+            /* STAGE A: REDESIGNED CONFIGURE TEST SHEET / DESKTOP MODAL */
+            <ConfigureTestSheet
+              university={activeUni}
+              topicsTree={uniTopicsTree}
+              loadingTopics={loadingTopics}
+              selectedSubject={selectedSubject}
+              selectedTopic={selectedTopic}
+              onSelectSubject={setSelectedSubject}
+              onSelectTopic={setSelectedTopic}
+              onStartTest={(durationMinutes) =>
+                void startUniversityD1Test(
+                  activeUni,
+                  selectedSubject,
+                  selectedTopic,
+                  durationMinutes
+                )
+              }
+              onClose={handleRequestCloseRunner}
+              loadingMcqs={loadingMcqs}
+              testError={testError}
+              t={t}
+              formatNumber={formatNumber}
+            />
           ) : (
-            /* OVERVIEW & RESULTS STAGES */
+            /* RESULTS STAGE */
             <>
               <header
                 className="shrink-0 w-full border-b border-[var(--nt-border)] bg-[var(--nt-surface)] px-3 sm:px-5 flex items-center justify-between gap-2"
@@ -1563,11 +1597,6 @@ export function OverviewPage() {
                       {activeUni.name.replace(/\s*\(.*?\)\s*/g, '').trim() || activeUni.name}
                     </span>
                   </div>
-                  <div className="min-w-0 hidden sm:block">
-                    <p className="text-xs text-[var(--nt-muted)] truncate leading-tight">
-                      {getUniversityTestSpec(activeUni).patternLabel}
-                    </p>
-                  </div>
                 </div>
 
                 <button
@@ -1583,211 +1612,6 @@ export function OverviewPage() {
               <div className="flex-1 min-h-0 flex flex-row overflow-hidden">
                 <main className="flex-1 min-w-0 overflow-y-auto px-4 py-5 sm:px-6 sm:py-7">
                   <div className="w-full max-w-[960px] mx-auto">
-                    {/* STAGE A: OVERVIEW / SUBJECT FILTER SETUP */}
-                    {testStage === 'overview' && (
-                      <div className="cockpit-surface-card p-5 sm:p-7 space-y-6">
-                        <div className="flex items-center gap-3.5">
-                          <UniversityLogoBox
-                            name={activeUni.name}
-                            logoUrl={activeUni.logo_url}
-                            size="md"
-                            eager
-                          />
-                          <div className="space-y-0.5 min-w-0 text-start">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--accent)]">
-                              {t('dashboard.setupTest')}
-                            </span>
-                            <h3
-                              className="text-lg sm:text-xl font-bold text-[var(--text)] truncate"
-                            >
-                              {activeUni.name}
-                            </h3>
-                            <p className="text-xs sm:text-sm text-[var(--text-muted)] truncate">
-                              {getUniversityTestSpec(activeUni).patternLabel}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-3">
-                          <div className="cockpit-subrow p-3.5 space-y-1">
-                            <span className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">
-                              {t('nav.mcqs')}
-                            </span>
-                            <div
-                              className="text-sm sm:text-base font-bold text-[var(--text)] tabular-nums ltr-nums"
-                              style={{ fontFamily: 'var(--font-heading)' }}
-                            >
-                              {t('dashboard.mcqsCount', { count: formatNumber(Number(activeUni.mcq_count || 0)) })}
-                            </div>
-                          </div>
-                          <div className="cockpit-subrow p-3.5 space-y-1">
-                            <span className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">
-                              {t('dashboard.timeLimit')}
-                            </span>
-                            <div
-                              className="text-sm sm:text-base font-bold text-[var(--text)] tabular-nums ltr-nums"
-                              style={{ fontFamily: 'var(--font-heading)' }}
-                            >
-                              {formatDurationClock(
-                                getUniversityTestSpec(activeUni).durationMinutes * 60
-                              )}
-                            </div>
-                          </div>
-                          <div className="cockpit-subrow p-3.5 space-y-1">
-                            <span className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">
-                              {t('test.score')}
-                            </span>
-                            <div
-                              className="text-sm sm:text-base font-bold text-[var(--text)] tabular-nums ltr-nums"
-                              style={{ fontFamily: 'var(--font-heading)' }}
-                            >
-                              {getUniversityTestSpec(activeUni).markingLabel}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2.5">
-                          <label
-                            className="block text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider text-start"
-                            style={{ fontFamily: 'var(--font-heading)' }}
-                          >
-                            {t('dashboard.subjects')}
-                          </label>
-                          {loadingTopics ? (
-                            <div className="flex flex-wrap gap-2" aria-hidden="true">
-                              <div className="h-9 w-32 rounded-full skeleton-shimmer" />
-                              <div className="h-9 w-28 rounded-full skeleton-shimmer" />
-                              <div className="h-9 w-24 rounded-full skeleton-shimmer" />
-                              <div className="h-9 w-28 rounded-full skeleton-shimmer" />
-                            </div>
-                          ) : (
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedSubject('all');
-                                  setSelectedTopic('all');
-                                }}
-                                className={`cockpit-uni-pill min-h-[38px] px-3.5 cursor-pointer ${
-                                  selectedSubject === 'all'
-                                    ? 'cockpit-uni-pill--live'
-                                    : 'cockpit-uni-pill--soon'
-                                }`}
-                              >
-                                {t('dashboard.allSubjects')} ({formatNumber(Number(activeUni.mcq_count || 0))})
-                              </button>
-                              {uniTopicsTree.map((s) => (
-                                <button
-                                  key={s.subject}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedSubject(s.subject);
-                                    setSelectedTopic('all');
-                                  }}
-                                  className={`cockpit-uni-pill min-h-[38px] px-3.5 cursor-pointer ${
-                                    selectedSubject === s.subject
-                                      ? 'cockpit-uni-pill--live'
-                                      : 'cockpit-uni-pill--soon'
-                                  }`}
-                                >
-                                  {s.subject} ({formatNumber(s.total)})
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        {selectedSubject !== 'all' && (
-                          <div className="space-y-2.5">
-                            <label
-                              className="block text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider text-start"
-                              style={{ fontFamily: 'var(--font-heading)' }}
-                            >
-                              {t('dashboard.topics')}
-                            </label>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedTopic('all')}
-                                className={`cockpit-uni-pill min-h-[36px] px-3 cursor-pointer ${
-                                  selectedTopic === 'all'
-                                    ? 'cockpit-uni-pill--live'
-                                    : 'cockpit-uni-pill--soon'
-                                }`}
-                              >
-                                {t('dashboard.allTopics')}
-                              </button>
-                              {(
-                                uniTopicsTree.find((x) => x.subject === selectedSubject)?.topics ||
-                                []
-                              ).map((topicItem) => (
-                                <button
-                                  key={topicItem.topic}
-                                  type="button"
-                                  onClick={() => setSelectedTopic(topicItem.topic)}
-                                  className={`cockpit-uni-pill min-h-[36px] px-3 cursor-pointer ${
-                                    selectedTopic === topicItem.topic
-                                      ? 'cockpit-uni-pill--live'
-                                      : 'cockpit-uni-pill--soon'
-                                  }`}
-                                >
-                                  {topicItem.topic} ({formatNumber(topicItem.count)})
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {testError && (
-                          <div className="cockpit-subrow p-3.5 text-xs text-[var(--accent)] flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <AlertCircle size={15} className="shrink-0" />
-                              <span>{testError}</span>
-                            </div>
-                            <button
-                              type="button"
-                              disabled={loadingMcqs}
-                              onClick={() =>
-                                void startUniversityD1Test(
-                                  activeUni,
-                                  selectedSubject,
-                                  selectedTopic
-                                )
-                              }
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 cursor-pointer disabled:opacity-60 shrink-0"
-                            >
-                              Retry
-                            </button>
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-end gap-3 pt-2">
-                          <button
-                            type="button"
-                            onClick={() => setActiveUni(null)}
-                            className="inline-flex items-center justify-center min-h-[48px] px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold cockpit-subrow text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
-                          >
-                            {t('common.cancel')}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={loadingMcqs}
-                            onClick={() =>
-                              void startUniversityD1Test(
-                                activeUni,
-                                selectedSubject,
-                                selectedTopic
-                              )
-                            }
-                            className="relative overflow-hidden inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-2.5 rounded-full text-xs sm:text-sm font-semibold bg-[var(--accent)] text-[var(--accent-contrast)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-75"
-                          >
-                            <span>{t('dashboard.startTest')}</span>
-                            <ArrowRight size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
                     {/* STAGE D: TEST RESULTS + PDF DOWNLOAD (ANSWERS + SCORE) */}
                     {testStage === 'results' && testResultSummary && (
                       <div className="space-y-5 pb-8">

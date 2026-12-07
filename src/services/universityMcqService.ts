@@ -2402,8 +2402,26 @@ const UNIVERSITY_SPEC_MAP: Record<string, D1UniversityTestSpec> = {
   },
 };
 
+const UNIVERSITY_SPEC_ALIASES: Record<string, string> = {
+  'ned-university': 'ned',
+  'lums-lcat': 'lums',
+  'bahria-university': 'bahria',
+  aku: 'aga-khan',
+  ecat: 'uet-ecat',
+};
+
+function resolveUniversitySpecKey(uni: D1UniversityRow): string {
+  const raw = (uni.slug || uni.id.replace(/^uni_/, '').replace(/_/g, '-')).toLowerCase().trim();
+  return UNIVERSITY_SPEC_ALIASES[raw] || raw;
+}
+
+export function hasOfficialUniversityTestSpec(uni: D1UniversityRow): boolean {
+  const key = resolveUniversitySpecKey(uni);
+  return Boolean(UNIVERSITY_SPEC_MAP[key]);
+}
+
 export function getUniversityTestSpec(uni: D1UniversityRow): D1UniversityTestSpec {
-  const key = (uni.slug || uni.id.replace(/^uni_/, '')).toLowerCase();
+  const key = resolveUniversitySpecKey(uni);
   return (
     UNIVERSITY_SPEC_MAP[key] || {
       durationMinutes: 90,
