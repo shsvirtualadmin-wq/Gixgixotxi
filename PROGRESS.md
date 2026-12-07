@@ -20,7 +20,7 @@ Mark each item done (`[x]`) **only after user confirmation** that it works on bo
 - [x] **22. Followers count is inconsistent**: make follow/unfollow atomic (transaction/batch) and read count and list from the same source of truth; provide read-only dry-run report for mismatched existing counts.
 
 ### REMAINING BUGS (7–15)
-- [ ] **7. Friend request fails ("Request failed")**: check network response, Firestore security rules, missing fields, and self-request checks.
+- [x] **7. Friend request fails ("Request failed")**: check network response, Firestore security rules, missing fields, and self-request checks.
 - [ ] **8. Microphone focus issue**: investigate and report before fixing.
 - [ ] **9. Study tools showing fake success**: dictionary, focus card, flashcards, PDFs, etc. must check and report real success or real errors.
 - [ ] **10. Google Drive connection**: verify OAuth flow, scopes, token storage, and importing notes from Drive into study area.
