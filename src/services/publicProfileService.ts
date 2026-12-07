@@ -16,6 +16,7 @@ import { auth, db } from '@/lib/firebase';
 import { sanitizeStudentDisplayName } from '@/utils/privacy';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
 import { normalizeFrameId, resolveSafeAvatarUrl } from '@/lib/userAvatarSerializer';
+import { canUseCustomMedia, sanitizeCustomMediaUrl } from '@/lib/userMedia';
 import { SUPER_ADMIN_UID, SUPER_ADMIN_NAME, isAdminAccount } from '@/constants/superAdmin';
 import { BOARDLY_BOT_ACCOUNTS } from '@/config/botsConfig';
 import { resolveUnifiedPlanStatus } from '@/config/plans';
@@ -279,6 +280,32 @@ export function broadcastPublicProfileUpdate(
     if (!merged.equippedAvatar) {
       merged.avatar = safeUploadedUrl || null;
     }
+  }
+  if (
+    'bannerUrl' in partial ||
+    'banner_url' in partial ||
+    'customBannerUrl' in partial ||
+    'banner' in partial ||
+    'equippedBanner' in partial ||
+    (partial.equipped && 'banner' in partial.equipped)
+  ) {
+    const rawBanner =
+      (partial as any).customBannerUrl ??
+      (partial as any).bannerUrl ??
+      (partial as any).banner_url ??
+      partial.equippedBanner ??
+      partial.banner ??
+      partial.equipped?.banner ??
+      null;
+    const safeBannerUrl = sanitizeCustomMediaUrl(rawBanner);
+    (merged as any).bannerUrl = safeBannerUrl;
+    (merged as any).customBannerUrl = safeBannerUrl;
+    merged.equippedBanner = safeBannerUrl;
+    merged.banner = safeBannerUrl;
+    merged.equipped = {
+      ...(merged.equipped || { effect: null, frame: null, nameplate: null, avatar: null, banner: null }),
+      banner: safeBannerUrl,
+    };
   }
   if ('frame' in partial || 'equippedFrame' in partial || (partial.equipped && 'frame' in partial.equipped)) {
     const rawFrame =
@@ -657,16 +684,31 @@ export function normalizePublicProfileDoc(
     p.nameplate ||
     null;
 
-  const equippedBanner =
-    u.equipped?.banner ||
-    u.equippedBanner ||
-    p.equippedBanner ||
-    p.equipped?.banner ||
-    wEquipped.banner ||
-    w.equippedBanner ||
-    u.banner ||
-    p.banner ||
-    null;
+  const rawBannerCandidates = [
+    u.customBannerUrl,
+    p.customBannerUrl,
+    u.bannerUrl,
+    u.banner_url,
+    p.bannerUrl,
+    p.banner_url,
+    u.equipped?.banner,
+    u.equippedBanner,
+    p.equippedBanner,
+    p.equipped?.banner,
+    wEquipped.banner,
+    w.equippedBanner,
+    u.banner,
+    p.banner,
+  ];
+  let uploadedBannerUrl: string | null = null;
+  for (const cand of rawBannerCandidates) {
+    const safe = sanitizeCustomMediaUrl(cand);
+    if (safe) {
+      uploadedBannerUrl = safe;
+      break;
+    }
+  }
+  const equippedBanner = uploadedBannerUrl;
 
   const equippedEffect =
     u.equipped?.effect ||
@@ -797,25 +839,131 @@ export function normalizePublicProfileDoc(
     lastActiveAt: u.lastActiveDate || p.lastActiveAt || null,
     stats,
     publicStats: stats,
-    avatar: equippedAvatar || resolvedAvatarUrl || null,
+    avatar: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? uploadedAvatarUrl || null : null;
+    })(),
     avatarKey: u.avatarKey || p.avatarKey || wEquipped.avatarKey || null,
     avatarVariant: u.avatarVariant || p.avatarVariant || wEquipped.avatarVariant || null,
-    avatarUrl: resolvedAvatarUrl,
-    photoURL: resolvedPhotoURL,
+    avatarUrl: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? uploadedAvatarUrl || null : null;
+    })(),
+    photoURL: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? resolvedPhotoURL : null;
+    })(),
+    bannerUrl: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? equippedBanner : null;
+    })(),
+    customBannerUrl: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? equippedBanner : null;
+    })(),
     equippedAvatar,
     equippedFrame,
     equippedNameplate,
-    equippedBanner,
+    equippedBanner: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? equippedBanner : null;
+    })(),
     equippedEffect,
     frame: equippedFrame,
     nameplate: equippedNameplate,
-    banner: equippedBanner,
+    banner: (() => {
+      const eligible = canUseCustomMedia(
+        {
+          uid,
+          plan: resolvedSubscriptionPlan,
+          planTier: resolvedSubscriptionPlan,
+          role: resolvedRole,
+          isAdmin: isAdminFlag,
+          isSuperAdmin,
+        },
+        { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+      );
+      return eligible ? equippedBanner : null;
+    })(),
     effectId: equippedEffect,
     equipped: {
       avatar: equippedAvatar,
       frame: equippedFrame,
       nameplate: equippedNameplate,
-      banner: equippedBanner,
+      banner: (() => {
+        const eligible = canUseCustomMedia(
+          {
+            uid,
+            plan: resolvedSubscriptionPlan,
+            planTier: resolvedSubscriptionPlan,
+            role: resolvedRole,
+            isAdmin: isAdminFlag,
+            isSuperAdmin,
+          },
+          { planTier: resolvedSubscriptionPlan, isAdmin: isAdminFlag || isSuperAdmin }
+        );
+        return eligible ? equippedBanner : null;
+      })(),
       effect: equippedEffect,
     },
     badges: rawBadges,
@@ -1480,6 +1628,29 @@ export async function syncUserPublicProfile(
         ''
     ).trim();
 
+    const explicitPhotoProvided =
+      'photoURL' in input || 'avatarUrl' in input || 'customAvatarUrl' in input;
+    const explicitBannerProvided =
+      'bannerUrl' in input ||
+      'customBannerUrl' in input ||
+      'equippedBanner' in input ||
+      'banner' in input;
+    const sanitizedPhotoUrl = explicitPhotoProvided
+      ? sanitizeCustomMediaUrl(input.customAvatarUrl ?? input.avatarUrl ?? input.photoURL)
+      : sanitizeCustomMediaUrl(
+          existingData.customAvatarUrl ?? existingData.avatarUrl ?? existingData.photoURL
+        );
+    const sanitizedBannerUrl = explicitBannerProvided
+      ? sanitizeCustomMediaUrl(
+          input.customBannerUrl ?? input.bannerUrl ?? input.equippedBanner ?? input.banner
+        )
+      : sanitizeCustomMediaUrl(
+          existingData.customBannerUrl ??
+            existingData.bannerUrl ??
+            existingData.equippedBanner ??
+            existingData.banner
+        );
+
     const payload: Record<string, any> = {
       uid,
       displayName: cleanDisplayName || sanitizeStudentDisplayName(existingData.name || 'Student', shortId),
@@ -1495,23 +1666,35 @@ export async function syncUserPublicProfile(
       avatar: equippedAvatar,
       avatarKey: input.avatarKey ?? existingData.avatarKey ?? null,
       avatarVariant: input.avatarVariant ?? existingData.avatarVariant ?? null,
-      avatarUrl: equippedAvatar,
       equippedAvatar,
       equippedFrame,
       equippedNameplate,
-      equippedBanner,
       equippedEffect,
       frame: equippedFrame,
       nameplate: equippedNameplate,
-      banner: equippedBanner,
       effectId: equippedEffect,
       equipped: {
         avatar: equippedAvatar,
         frame: equippedFrame,
         nameplate: equippedNameplate,
-        banner: equippedBanner,
+        ...(explicitBannerProvided ? { banner: sanitizedBannerUrl } : {}),
         effect: equippedEffect,
       },
+      ...(explicitPhotoProvided
+        ? {
+            photoURL: sanitizedPhotoUrl,
+            avatarUrl: sanitizedPhotoUrl,
+            customAvatarUrl: sanitizedPhotoUrl,
+          }
+        : {}),
+      ...(explicitBannerProvided
+        ? {
+            bannerUrl: sanitizedBannerUrl,
+            customBannerUrl: sanitizedBannerUrl,
+            equippedBanner: sanitizedBannerUrl,
+            banner: sanitizedBannerUrl,
+          }
+        : {}),
       equippedStreakBadges:
         input.equippedStreakBadges ?? existingData.equippedStreakBadges ?? [],
       updatedAt: serverTimestamp(),

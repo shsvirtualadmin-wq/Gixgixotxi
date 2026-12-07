@@ -88,6 +88,7 @@ import {
   writeOptimisticWalletSnapshot,
   invalidateSwrCache,
 } from '@/lib/swrCache';
+import { sanitizeCustomMediaUrl } from '@/lib/userMedia';
 import {
   seedSecurityStatusFromServer,
   preloadSecurityAndSettingsForUid,
@@ -1086,7 +1087,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           const snap = docOutcome.value;
           if (snap && typeof snap.exists === 'function' && snap.exists()) {
-            loadedProfile = { ...(snap.data() as UserProfile), photoURL: null };
+            const rawDoc = snap.data() as UserProfile & Record<string, any>;
+            const safeCustomPhoto = sanitizeCustomMediaUrl(
+              rawDoc.customAvatarUrl ?? rawDoc.avatarUrl ?? rawDoc.avatar_url ?? rawDoc.photoURL
+            );
+            const safeCustomBanner = sanitizeCustomMediaUrl(
+              rawDoc.customBannerUrl ?? rawDoc.bannerUrl ?? rawDoc.banner_url ?? rawDoc.equippedBanner ?? rawDoc.banner
+            );
+            loadedProfile = {
+              ...rawDoc,
+              photoURL: safeCustomPhoto,
+              avatarUrl: safeCustomPhoto,
+              bannerUrl: safeCustomBanner,
+            };
           } else if (snap && typeof snap.exists === 'function' && !snap.exists()) {
             // Truly new user: initialize clean defaults including deterministic starter avatar (never copy Google photoURL or write protected fields from client)
             const seedDisplay = fallbackName || undefined;
@@ -2257,10 +2270,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               role: updated.role || 'student',
               projectId: TARGET_PROJECT_ID,
               photoURL:
-                updated.photoURL ||
-                (updated as any).avatarUrl ||
-                firebaseUser.photoURL ||
-                null,
+                sanitizeCustomMediaUrl(
+                  updated.photoURL || (updated as any).avatarUrl || null
+                ),
               equippedAvatar:
                 updated.equipped?.avatar ||
                 (updated as any).equippedAvatar ||
@@ -3777,12 +3789,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         username: curProfile?.username || null,
         role: curProfile?.role || null,
         projectId: data.projectId || TARGET_PROJECT_ID,
-        photoURL:
+        photoURL: sanitizeCustomMediaUrl(
           curProfile?.photoURL ||
-          (curProfile as any)?.avatarUrl ||
-          activeUser.photoURL ||
-          data.photoURL ||
-          null,
+            (curProfile as any)?.avatarUrl ||
+            data.photoURL ||
+            null
+        ),
         equippedAvatar:
           curProfile?.equipped?.avatar ||
           (curProfile as any)?.equippedAvatar ||
@@ -4191,7 +4203,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           username: data.username || null,
           role: resolvedRole,
           projectId: data.projectId || TARGET_PROJECT_ID,
-          photoURL: data.photoURL ?? switchedUser.photoURL ?? null,
+          photoURL: sanitizeCustomMediaUrl(data.photoURL ?? null),
           equippedAvatar: data.equippedAvatar ?? undefined,
           equippedFrameId: data.equippedFrameId ?? undefined,
           sessionId: data.sessionId || account.sessionId || null,

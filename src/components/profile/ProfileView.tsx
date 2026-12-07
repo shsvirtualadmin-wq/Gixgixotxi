@@ -24,6 +24,10 @@ import {
   Settings,
   ChevronLeft,
   RefreshCw,
+  Lock,
+  Sparkles,
+  Image as ImageIcon,
+  Trash2,
 } from 'lucide-react';
 import type { PublicProfile, EquippedCosmetics } from '@/types';
 import {
@@ -42,6 +46,14 @@ import {
   getCanonicalFollowList,
 } from '@/services/followService';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
+import { Banner } from '@/components/ui/UserMedia';
+import {
+  canUseCustomMedia,
+  getAvatar,
+  getBanner,
+  sanitizeCustomMediaUrl,
+  writeCachedUserMedia,
+} from '@/lib/userMedia';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { PlanBadgeSkeleton } from '@/components/layout/PlanBadge';
@@ -108,11 +120,11 @@ function normalizeFollowListItem(raw: any): FollowListItem | null {
   const rawAvatar = typeof raw?.avatar === 'string' ? raw.avatar.trim() : '';
   const isAvatarUrl = /^(https?:\/\/|data:image\/|\/)/i.test(rawAvatar);
   const resolvedPhotoURL =
-    typeof raw?.photoURL === 'string' && raw.photoURL.trim()
-      ? raw.photoURL.trim()
-      : isAvatarUrl
-        ? rawAvatar
-        : '';
+    sanitizeCustomMediaUrl(raw?.customAvatarUrl) ||
+    sanitizeCustomMediaUrl(raw?.avatarUrl) ||
+    sanitizeCustomMediaUrl(raw?.photoURL) ||
+    (isAvatarUrl ? sanitizeCustomMediaUrl(rawAvatar) : null) ||
+    '';
   const resolvedEquippedAvatar =
     typeof raw?.equippedAvatar === 'string' && raw.equippedAvatar.trim()
       ? raw.equippedAvatar.trim()
@@ -249,7 +261,10 @@ interface EnrichedProfile extends PublicProfile {
   status?: string;
   accent?: string;
   shortId?: string;
-  bannerUrl?: string;
+  avatarUrl?: string | null;
+  customAvatarUrl?: string | null;
+  bannerUrl?: string | null;
+  customBannerUrl?: string | null;
   equippedAvatar?: string;
   equippedFrame?: string;
   equippedBanner?: string;
@@ -344,6 +359,17 @@ function buildImmediateOwnSeed(
       .replace(/^#+/, '')
       .trim();
 
+  const sanitizedOwnPhoto =
+    sanitizeCustomMediaUrl(ownProfile?.customAvatarUrl) ??
+    sanitizeCustomMediaUrl(ownProfile?.avatarUrl) ??
+    sanitizeCustomMediaUrl(ownProfile?.photoURL);
+  const sanitizedOwnBanner =
+    sanitizeCustomMediaUrl(ownProfile?.customBannerUrl) ??
+    sanitizeCustomMediaUrl(ownProfile?.bannerUrl) ??
+    sanitizeCustomMediaUrl(ownProfile?.banner_url) ??
+    sanitizeCustomMediaUrl(ownProfile?.equippedBanner) ??
+    sanitizeCustomMediaUrl(ownProfile?.banner);
+
   const canonicalLoadout = getEquippedLoadout({
     uid,
     equipped: walletEquipped,
@@ -356,7 +382,7 @@ function buildImmediateOwnSeed(
     avatar: ownProfile?.avatar,
     frame: ownProfile?.frame,
     banner: ownProfile?.banner,
-    photoURL: ownProfile?.photoURL || currentUser?.photoURL || null,
+    photoURL: sanitizedOwnPhoto,
   });
 
   const equippedAvatar =
@@ -364,7 +390,7 @@ function buildImmediateOwnSeed(
       ? 'custom'
       : canonicalLoadout.avatar || 'avatar-1';
   const equippedFrame = canonicalLoadout.frame || 'none';
-  const equippedBanner = canonicalLoadout.banner || 'none';
+  const equippedBanner = sanitizedOwnBanner || canonicalLoadout.banner || 'none';
   const equippedEffect = canonicalLoadout.effect || 'none';
   const equippedTitle =
     walletEquipped?.title || ownProfile?.equippedTitle || 'title-rookie';
@@ -379,7 +405,11 @@ function buildImmediateOwnSeed(
     role: ownProfile?.role || 'student',
     customRole: ownProfile?.customRole || undefined,
     equippedAvatar,
-    photoURL: canonicalLoadout.photoURL || '',
+    photoURL: sanitizeCustomMediaUrl(canonicalLoadout.photoURL) || '',
+    avatarUrl: sanitizeCustomMediaUrl(canonicalLoadout.photoURL) || null,
+    customAvatarUrl: sanitizeCustomMediaUrl(canonicalLoadout.photoURL) || null,
+    bannerUrl: sanitizedOwnBanner || null,
+    customBannerUrl: sanitizedOwnBanner || null,
     equippedFrame,
     equippedBanner,
     equippedTitle,
@@ -584,7 +614,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+
+  const canEditCustomMedia = useMemo(() => {
+    if (!isOwnProfile || isGuest) return false;
+    return canUseCustomMedia(profile ?? ownProfile ?? null, {
+      planTier: liveEffectivePlan.subscriptionPlan,
+      isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
+      isGuest,
+    });
+  }, [
+    isOwnProfile,
+    isGuest,
+    profile,
+    ownProfile,
+    liveEffectivePlan.subscriptionPlan,
+    liveEffectivePlan.badgeIsAdmin,
+    isAdmin,
+    isSuperAdmin,
+  ]);
 
   const callerStaffRank = useMemo(() => {
     const claimRank = isSuperAdmin
@@ -679,6 +729,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   walletEquippedRef.current = wallet.equipped;
   const myProBadgeRef = useRef({ visible: myProBadgeVisible, design: myProBadgeDesign });
   myProBadgeRef.current = { visible: myProBadgeVisible, design: myProBadgeDesign };
+  const ownMediaEntitlementRef = useRef({
+    planTier: liveEffectivePlan.subscriptionPlan,
+    isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
+  });
+  ownMediaEntitlementRef.current = {
+    planTier: liveEffectivePlan.subscriptionPlan,
+    isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
+  };
 
   useBodyScrollLock(Boolean(isEditing || followListModal), 'profile-submodal');
 
@@ -782,7 +840,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       role: propData.role || 'student',
       customRole: propData.customRole || 'Student',
       equippedAvatar: propData.equippedAvatar || propData.avatar || 'avatar-1',
-      photoURL: propData.photoURL || '',
+      photoURL: sanitizeCustomMediaUrl(propData.photoURL ?? propData.avatarUrl) || '',
+      avatarUrl: sanitizeCustomMediaUrl(propData.photoURL ?? propData.avatarUrl) || null,
+      bannerUrl: sanitizeCustomMediaUrl(propData.bannerUrl ?? propData.equippedBanner) || null,
       equippedFrame: propData.equippedFrame || propData.frame || 'none',
       equippedBanner: propData.equippedBanner || 'none',
       equippedTitle: propData.equippedTitle || 'title-rookie',
@@ -875,6 +935,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             realName: op.realName ?? op.name ?? currentUser.displayName,
             username: op.username,
           });
+          const ownMediaAllowed = canUseCustomMedia(op, {
+            planTier: ownMediaEntitlementRef.current.planTier,
+            isAdmin: ownMediaEntitlementRef.current.isAdmin,
+            isGuest,
+          });
+          const safeOwnPhoto = ownMediaAllowed
+            ? sanitizeCustomMediaUrl(op.customAvatarUrl ?? op.avatarUrl ?? op.photoURL)
+            : null;
+          const safeOwnBanner = ownMediaAllowed
+            ? sanitizeCustomMediaUrl(
+                op.customBannerUrl ?? op.bannerUrl ?? op.banner_url ?? op.equippedBanner ?? op.banner
+              )
+            : null;
           void syncPublicProfile(uid, {
             display_name: ownDisplayName,
             displayName: ownDisplayName,
@@ -882,7 +955,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             role: op.role,
             customRole: op.customRole,
             equippedAvatar: op.equippedAvatar || op.avatar || 'avatar-1',
-            photoURL: op.photoURL || currentUser.photoURL || '',
+            ...(ownMediaAllowed
+              ? {
+                  photoURL: safeOwnPhoto,
+                  avatarUrl: safeOwnPhoto,
+                  customAvatarUrl: safeOwnPhoto,
+                  bannerUrl: safeOwnBanner,
+                  customBannerUrl: safeOwnBanner,
+                  equippedBanner: safeOwnBanner,
+                }
+              : {}),
             equippedFrame: op.equippedFrame || op.frame,
             streak: op.streak,
             score: op.score,
@@ -1011,11 +1093,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           ? 'custom'
           : rawAvatarCandidate || 'avatar-1';
 
-        const resolvedPhotoURL = isCustomUploadedAvatar
-          ? rawAvatarCandidate
-          : uData?.photoURL ||
-            pubData?.photoURL ||
-            (isOwnProfile ? currentUser?.photoURL || '' : '');
+        const resolvedPhotoURL =
+          (isCustomUploadedAvatar ? sanitizeCustomMediaUrl(rawAvatarCandidate) : null) ||
+          sanitizeCustomMediaUrl(uData?.customAvatarUrl) ||
+          sanitizeCustomMediaUrl(uData?.avatarUrl) ||
+          sanitizeCustomMediaUrl(uData?.photoURL) ||
+          sanitizeCustomMediaUrl(pubData?.customAvatarUrl) ||
+          sanitizeCustomMediaUrl(pubData?.avatarUrl) ||
+          sanitizeCustomMediaUrl(pubData?.photoURL) ||
+          '';
 
         const resolvedFrame =
           (isOwnProfile ? walletEquippedRef.current?.frame : undefined) ||
@@ -1033,6 +1119,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           uData?.equippedBanner ||
           pubData?.equippedBanner ||
           'none';
+
+        const resolvedBannerUrl =
+          sanitizeCustomMediaUrl(uData?.customBannerUrl) ||
+          sanitizeCustomMediaUrl(uData?.bannerUrl) ||
+          sanitizeCustomMediaUrl(uData?.banner_url) ||
+          sanitizeCustomMediaUrl(pubData?.customBannerUrl) ||
+          sanitizeCustomMediaUrl(pubData?.bannerUrl) ||
+          sanitizeCustomMediaUrl(pubData?.banner_url) ||
+          sanitizeCustomMediaUrl(resolvedBanner) ||
+          null;
 
         const resolvedEffect =
           (isOwnProfile ? walletEquippedRef.current?.effect : undefined) ||
@@ -1105,8 +1201,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           customRole: resolvedCustomRole || undefined,
           equippedAvatar: resolvedEquippedAvatar,
           photoURL: resolvedPhotoURL,
+          avatarUrl: resolvedPhotoURL || null,
+          customAvatarUrl: resolvedPhotoURL || null,
+          bannerUrl: resolvedBannerUrl,
+          customBannerUrl: resolvedBannerUrl,
           equippedFrame: resolvedFrame,
-          equippedBanner: resolvedBanner,
+          equippedBanner: resolvedBannerUrl || resolvedBanner,
           equippedTitle: resolvedTitle,
           nameplate: resolvedNameplate,
           equippedBadges: uData?.equippedBadges || pubData?.equippedBadges || ['first_login'],
@@ -1289,7 +1389,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             customRole: data.customRole ?? prev.customRole,
             bio: data.bio ?? prev.bio,
             status: data.status ?? prev.status,
-            photoURL: data.photoURL ?? prev.photoURL,
+            photoURL:
+              data.photoURL !== undefined || data.avatarUrl !== undefined
+                ? sanitizeCustomMediaUrl(data.customAvatarUrl ?? data.avatarUrl ?? data.photoURL) || ''
+                : prev.photoURL,
+            avatarUrl:
+              data.photoURL !== undefined || data.avatarUrl !== undefined
+                ? sanitizeCustomMediaUrl(data.customAvatarUrl ?? data.avatarUrl ?? data.photoURL)
+                : prev.avatarUrl,
+            bannerUrl:
+              data.bannerUrl !== undefined || data.customBannerUrl !== undefined || data.equippedBanner !== undefined
+                ? sanitizeCustomMediaUrl(data.customBannerUrl ?? data.bannerUrl ?? data.equippedBanner)
+                : prev.bannerUrl,
+            customBannerUrl:
+              data.bannerUrl !== undefined || data.customBannerUrl !== undefined || data.equippedBanner !== undefined
+                ? sanitizeCustomMediaUrl(data.customBannerUrl ?? data.bannerUrl ?? data.equippedBanner)
+                : prev.customBannerUrl,
             equippedAvatar: data.equippedAvatar || prev.equippedAvatar,
             equippedFrame: data.equippedFrame ?? prev.equippedFrame,
             equippedBanner: data.equippedBanner ?? prev.equippedBanner,
@@ -1371,9 +1486,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         bio: op.bio ?? base.bio,
         status: op.status ?? base.status,
         equippedAvatar: nextAvatar,
-        photoURL: op.photoURL ?? base.photoURL,
+        photoURL:
+          sanitizeCustomMediaUrl(op.customAvatarUrl ?? op.avatarUrl ?? op.photoURL) ??
+          sanitizeCustomMediaUrl(base.photoURL) ??
+          '',
+        avatarUrl:
+          sanitizeCustomMediaUrl(op.customAvatarUrl ?? op.avatarUrl ?? op.photoURL) ??
+          sanitizeCustomMediaUrl(base.avatarUrl ?? base.photoURL) ??
+          null,
+        bannerUrl:
+          sanitizeCustomMediaUrl(
+            op.customBannerUrl ?? op.bannerUrl ?? op.banner_url ?? op.equippedBanner ?? op.banner
+          ) ??
+          sanitizeCustomMediaUrl(base.customBannerUrl ?? base.bannerUrl ?? base.equippedBanner) ??
+          null,
+        customBannerUrl:
+          sanitizeCustomMediaUrl(
+            op.customBannerUrl ?? op.bannerUrl ?? op.banner_url ?? op.equippedBanner ?? op.banner
+          ) ??
+          sanitizeCustomMediaUrl(base.customBannerUrl ?? base.bannerUrl ?? base.equippedBanner) ??
+          null,
         equippedFrame: nextFrame,
-        equippedBanner: nextBanner,
+        equippedBanner:
+          sanitizeCustomMediaUrl(
+            op.customBannerUrl ?? op.bannerUrl ?? op.banner_url ?? op.equippedBanner ?? op.banner
+          ) || nextBanner,
         equippedTitle: nextTitle,
         nameplate: nextNameplate,
         equippedBadges: op.equippedBadges ?? base.equippedBadges,
@@ -1605,7 +1742,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
+    if (!canEditCustomMedia) {
+      setEditError('Upgrade to Pro to upload a custom profile photo.');
+      return;
+    }
     if (!file.type.startsWith('image/')) {
       setEditError(t('profile.invalidImageError'));
       return;
@@ -1650,52 +1792,355 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         reader.readAsDataURL(file);
       });
 
-      const idToken = await currentUser.getIdToken();
-      const uploadResp = await withTimeout(
-        fetch('/api/profile/avatar', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({ dataUrl }),
-        }),
-        PROFILE_REQUEST_TIMEOUT_MS,
-        'Avatar upload'
-      );
-
-      let finalPhotoUrl = dataUrl;
-      if (uploadResp.ok) {
-        const payload = await uploadResp.json();
-        if (payload?.avatarUrl) finalPhotoUrl = payload.avatarUrl;
+      let finalPhotoUrl: string | null = dataUrl;
+      try {
+        const idToken = await currentUser.getIdToken();
+        const uploadResp = await withTimeout(
+          fetch('/api/profile/avatar', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ dataUrl }),
+          }),
+          PROFILE_REQUEST_TIMEOUT_MS,
+          'Avatar upload'
+        );
+        if (uploadResp.ok) {
+          const payload = await uploadResp.json().catch(() => null);
+          if (payload?.avatarUrl) {
+            finalPhotoUrl = sanitizeCustomMediaUrl(payload.avatarUrl) || dataUrl;
+          }
+        }
+      } catch {
+        // Fallback to compressed dataUrl if optional upload API is unavailable
       }
 
-      if (!finalPhotoUrl.startsWith('data:')) {
+      const safePhotoUrl = sanitizeCustomMediaUrl(finalPhotoUrl);
+      if (!safePhotoUrl) {
+        throw new Error('Could not process profile photo.');
+      }
+
+      if (!safePhotoUrl.startsWith('data:')) {
         try {
-          await updateFirebaseAuthProfile(currentUser, { photoURL: finalPhotoUrl });
+          await updateFirebaseAuthProfile(currentUser, { photoURL: safePhotoUrl });
         } catch {
           // ignore
         }
       }
 
-      setProfile((prev) =>
-        prev ? { ...prev, photoURL: finalPhotoUrl, equippedAvatar: 'custom' } : prev
+      const currentBannerUrl = sanitizeCustomMediaUrl(
+        profile?.customBannerUrl ?? profile?.bannerUrl ?? profile?.equippedBanner
       );
+      await withTimeout(
+        updateAuthContextProfile({
+          photoURL: safePhotoUrl,
+          avatarUrl: safePhotoUrl,
+          customAvatarUrl: safePhotoUrl,
+          avatar: safePhotoUrl,
+          equippedAvatar: 'custom',
+        } as any),
+        PROFILE_REQUEST_TIMEOUT_MS,
+        'Save profile photo'
+      );
+
+      void syncPublicProfile(uid, {
+        photoURL: safePhotoUrl,
+        avatarUrl: safePhotoUrl,
+        customAvatarUrl: safePhotoUrl,
+        avatar: safePhotoUrl,
+        equippedAvatar: 'custom',
+      }).catch(() => {});
+
+      writeCachedUserMedia({
+        uid,
+        avatarUrl: safePhotoUrl,
+        bannerUrl: currentBannerUrl,
+        canUseCustom: true,
+      });
+
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next: EnrichedProfile = {
+          ...prev,
+          photoURL: safePhotoUrl,
+          avatarUrl: safePhotoUrl,
+          customAvatarUrl: safePhotoUrl,
+          equippedAvatar: 'custom',
+        };
+        writeCachedProfile(uid, next);
+        return next;
+      });
       setEditAvatar('custom');
-      if (uid) {
-        broadcastPublicProfileUpdate(uid, {
-          avatar: finalPhotoUrl,
-          avatarUrl: finalPhotoUrl,
-          avatar_url: finalPhotoUrl,
-          photoURL: finalPhotoUrl,
-          equippedAvatar: null,
-        });
-        invalidateCommonsPostsCache();
-      }
+      broadcastPublicProfileUpdate(uid, {
+        avatar: safePhotoUrl,
+        avatarUrl: safePhotoUrl,
+        avatar_url: safePhotoUrl,
+        photoURL: safePhotoUrl,
+        equippedAvatar: null,
+      });
+      invalidateCommonsPostsCache();
     } catch (err: any) {
       setEditError(err?.message || 'Failed to upload image.');
     } finally {
       setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    if (!currentUser || !uid || !isOwnProfile) return;
+    setUploadingPhoto(true);
+    setEditError('');
+    try {
+      const currentBannerUrl = canEditCustomMedia
+        ? sanitizeCustomMediaUrl(
+            profile?.customBannerUrl ?? profile?.bannerUrl ?? profile?.equippedBanner
+          )
+        : null;
+      await withTimeout(
+        updateAuthContextProfile({
+          photoURL: null,
+          avatarUrl: null,
+          customAvatarUrl: null,
+          avatar: 'avatar-1',
+          equippedAvatar: 'avatar-1',
+        } as any),
+        PROFILE_REQUEST_TIMEOUT_MS,
+        'Remove profile photo'
+      );
+      void syncPublicProfile(uid, {
+        photoURL: null,
+        avatarUrl: null,
+        customAvatarUrl: null,
+        avatar: 'avatar-1',
+        equippedAvatar: 'avatar-1',
+      }).catch(() => {});
+
+      writeCachedUserMedia({
+        uid,
+        avatarUrl: null,
+        bannerUrl: currentBannerUrl,
+        canUseCustom: canEditCustomMedia,
+      });
+
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next: EnrichedProfile = {
+          ...prev,
+          photoURL: '',
+          avatarUrl: null,
+          customAvatarUrl: null,
+          equippedAvatar: 'avatar-1',
+        };
+        writeCachedProfile(uid, next);
+        return next;
+      });
+      setEditAvatar('avatar-1');
+      broadcastPublicProfileUpdate(uid, {
+        avatar: 'avatar-1',
+        avatarUrl: null,
+        avatar_url: null,
+        photoURL: null,
+        equippedAvatar: 'avatar-1',
+      });
+      invalidateCommonsPostsCache();
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to remove profile photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (bannerInputRef.current) bannerInputRef.current.value = '';
+    if (!file || !currentUser || !uid) return;
+    if (!canEditCustomMedia) {
+      setEditError('Upgrade to Pro to upload a custom profile banner.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setEditError(t('profile.invalidImageError'));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setEditError(t('profile.imageUnder5mbError'));
+      return;
+    }
+
+    setUploadingBanner(true);
+    setEditError('');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 1200;
+            const maxH = 400;
+            let w = img.width;
+            let h = img.height;
+            const scale = Math.min(1, maxW / Math.max(1, w), maxH / Math.max(1, h));
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return reject(new Error('Canvas context unavailable'));
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/webp', 0.84));
+          };
+          img.onerror = () => reject(new Error('Failed to decode banner image'));
+          img.src = ev.target?.result as string;
+        };
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+
+      let finalBannerUrl: string | null = dataUrl;
+      try {
+        const idToken = await currentUser.getIdToken();
+        const uploadResp = await withTimeout(
+          fetch('/api/profile/banner', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ dataUrl }),
+          }),
+          PROFILE_REQUEST_TIMEOUT_MS,
+          'Banner upload'
+        );
+        if (uploadResp.ok) {
+          const payload = await uploadResp.json().catch(() => null);
+          if (payload?.bannerUrl) {
+            finalBannerUrl = sanitizeCustomMediaUrl(payload.bannerUrl) || dataUrl;
+          }
+        }
+      } catch {
+        // Fallback to compressed dataUrl if optional upload API is unavailable
+      }
+
+      const safeBannerUrl = sanitizeCustomMediaUrl(finalBannerUrl);
+      if (!safeBannerUrl) {
+        throw new Error('Could not process banner image.');
+      }
+
+      const currentAvatarUrl = sanitizeCustomMediaUrl(
+        profile?.customAvatarUrl ?? profile?.avatarUrl ?? profile?.photoURL
+      );
+
+      await withTimeout(
+        updateAuthContextProfile({
+          bannerUrl: safeBannerUrl,
+          customBannerUrl: safeBannerUrl,
+          equippedBanner: safeBannerUrl,
+          banner: safeBannerUrl,
+        } as any),
+        PROFILE_REQUEST_TIMEOUT_MS,
+        'Save profile banner'
+      );
+
+      void syncPublicProfile(uid, {
+        bannerUrl: safeBannerUrl,
+        customBannerUrl: safeBannerUrl,
+        equippedBanner: safeBannerUrl,
+        banner: safeBannerUrl,
+      }).catch(() => {});
+
+      writeCachedUserMedia({
+        uid,
+        avatarUrl: currentAvatarUrl,
+        bannerUrl: safeBannerUrl,
+        canUseCustom: true,
+      });
+
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next: EnrichedProfile = {
+          ...prev,
+          bannerUrl: safeBannerUrl,
+          customBannerUrl: safeBannerUrl,
+          equippedBanner: safeBannerUrl,
+        };
+        writeCachedProfile(uid, next);
+        return next;
+      });
+      setEditBanner(safeBannerUrl);
+      broadcastPublicProfileUpdate(uid, {
+        banner: safeBannerUrl,
+        bannerUrl: safeBannerUrl,
+        customBannerUrl: safeBannerUrl,
+        equippedBanner: safeBannerUrl,
+      });
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to upload banner image.');
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleRemoveBanner = async () => {
+    if (!currentUser || !uid || !isOwnProfile) return;
+    setUploadingBanner(true);
+    setEditError('');
+    try {
+      const currentAvatarUrl = canEditCustomMedia
+        ? sanitizeCustomMediaUrl(
+            profile?.customAvatarUrl ?? profile?.avatarUrl ?? profile?.photoURL
+          )
+        : null;
+
+      await withTimeout(
+        updateAuthContextProfile({
+          bannerUrl: null,
+          customBannerUrl: null,
+          equippedBanner: 'none',
+          banner: 'none',
+        } as any),
+        PROFILE_REQUEST_TIMEOUT_MS,
+        'Remove profile banner'
+      );
+
+      void syncPublicProfile(uid, {
+        bannerUrl: null,
+        customBannerUrl: null,
+        equippedBanner: null,
+        banner: null,
+      }).catch(() => {});
+
+      writeCachedUserMedia({
+        uid,
+        avatarUrl: currentAvatarUrl,
+        bannerUrl: null,
+        canUseCustom: canEditCustomMedia,
+      });
+
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const next: EnrichedProfile = {
+          ...prev,
+          bannerUrl: null,
+          customBannerUrl: null,
+          equippedBanner: 'none',
+        };
+        writeCachedProfile(uid, next);
+        return next;
+      });
+      setEditBanner('none');
+      broadcastPublicProfileUpdate(uid, {
+        banner: null,
+        bannerUrl: null,
+        customBannerUrl: null,
+        equippedBanner: null,
+      });
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to remove profile banner.');
+    } finally {
+      setUploadingBanner(false);
     }
   };
 
@@ -1819,7 +2264,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         equippedCosmetics: nextEquippedCosmetics,
       };
 
-      // 2. Propagate server-confirmed values to AuthContext, Firestore, and live caches
+      // 2. Propagate server-confirmed values to AuthContext, Firestore, and live caches.
+      //    Only write custom avatar/banner fields when the user's plan allows custom media
+      //    so Free users updating display name/username/bio never trigger Firestore rule rejections.
+      const allowedCustomPhoto = canEditCustomMedia
+        ? sanitizeCustomMediaUrl(profile.customAvatarUrl ?? profile.avatarUrl ?? profile.photoURL)
+        : null;
+      const allowedCustomBanner = canEditCustomMedia
+        ? sanitizeCustomMediaUrl(
+            editBanner !== 'none'
+              ? editBanner
+              : profile.customBannerUrl ?? profile.bannerUrl ?? profile.equippedBanner
+          )
+        : null;
+
       await withTimeout(
         updateAuthContextProfile({
           display_name: nextProfile.displayName,
@@ -1830,15 +2288,23 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           status: confirmedStatus,
           role: confirmedRole as any,
           customRole: confirmedCustomRole || undefined,
-          avatar: editAvatar === 'custom' ? profile.photoURL || 'custom' : editAvatar,
-          equippedAvatar: editAvatar,
-          photoURL: editAvatar === 'custom' ? profile.photoURL || '' : profile.photoURL || '',
           frame: editFrame,
           equippedFrame: editFrame,
-          banner: editBanner,
-          equippedBanner: editBanner,
           equippedBadges: editBadges,
           equipped: nextEquippedCosmetics,
+          ...(canEditCustomMedia
+            ? {
+                avatar: editAvatar === 'custom' ? allowedCustomPhoto || 'custom' : editAvatar,
+                equippedAvatar: editAvatar,
+                photoURL: allowedCustomPhoto,
+                avatarUrl: allowedCustomPhoto,
+                customAvatarUrl: allowedCustomPhoto,
+                banner: allowedCustomBanner || 'none',
+                equippedBanner: allowedCustomBanner || 'none',
+                bannerUrl: allowedCustomBanner,
+                customBannerUrl: allowedCustomBanner,
+              }
+            : {}),
         } as any),
         PROFILE_REQUEST_TIMEOUT_MS,
         'Sync profile'
@@ -1850,7 +2316,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         wallet.equipMultipleCosmetics({
           avatar: editAvatar !== 'custom' ? editAvatar : null,
           frame: editFrame !== 'none' ? editFrame : null,
-          banner: editBanner !== 'none' ? editBanner : null,
+          banner: canEditCustomMedia && editBanner !== 'none' ? editBanner : null,
           effect: editEffect !== 'none' ? editEffect : null,
         }),
         syncPublicProfile(uid, {
@@ -1861,19 +2327,31 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           status: confirmedStatus,
           role: confirmedRole,
           customRole: confirmedCustomRole,
-          avatar: editAvatar === 'custom' ? profile.photoURL || 'custom' : editAvatar,
-          equippedAvatar: editAvatar,
           frame: editFrame,
           equippedFrame: editFrame,
-          banner: editBanner,
-          equippedBanner: editBanner,
           badges: editBadges,
           equipped: nextEquippedCosmetics,
+          ...(canEditCustomMedia
+            ? {
+                avatar: editAvatar === 'custom' ? allowedCustomPhoto || 'custom' : editAvatar,
+                equippedAvatar: editAvatar,
+                photoURL: allowedCustomPhoto,
+                avatarUrl: allowedCustomPhoto,
+                customAvatarUrl: allowedCustomPhoto,
+                banner: allowedCustomBanner || null,
+                equippedBanner: allowedCustomBanner || null,
+                bannerUrl: allowedCustomBanner,
+                customBannerUrl: allowedCustomBanner,
+              }
+            : {}),
         }),
       ]);
 
-      const resolvedBroadcastAvatar =
-        editAvatar === 'custom' ? profile.photoURL || null : editAvatar;
+      const resolvedBroadcastAvatar = canEditCustomMedia
+        ? editAvatar === 'custom'
+          ? allowedCustomPhoto
+          : editAvatar
+        : null;
       broadcastPublicProfileUpdate(uid, {
         display_name: nextProfile.displayName,
         displayName: nextProfile.displayName,
@@ -1883,14 +2361,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         bio: nextProfile.bio,
         status: confirmedStatus,
         avatar: resolvedBroadcastAvatar,
-        equippedAvatar: editAvatar === 'custom' ? null : editAvatar,
-        avatarUrl: editAvatar === 'custom' ? profile.photoURL || null : null,
-        avatar_url: editAvatar === 'custom' ? profile.photoURL || null : null,
-        photoURL: editAvatar === 'custom' ? profile.photoURL || null : null,
+        equippedAvatar: canEditCustomMedia && editAvatar === 'custom' ? null : editAvatar,
+        avatarUrl: allowedCustomPhoto,
+        avatar_url: allowedCustomPhoto,
+        photoURL: allowedCustomPhoto,
         frame: editFrame,
         equippedFrame: editFrame,
-        banner: editBanner,
-        equippedBanner: editBanner,
+        banner: allowedCustomBanner,
+        bannerUrl: allowedCustomBanner,
+        customBannerUrl: allowedCustomBanner,
+        equippedBanner: allowedCustomBanner,
       });
       invalidateCommonsPostsCache();
 
@@ -2087,18 +2567,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="relative z-10 max-w-[640px] mx-auto px-4 pt-3 pb-8 space-y-5">
         {/* 1. PROFILE HERO CARD */}
         <section className="relative rounded-[32px] bg-[var(--card)] border border-[var(--border)] shadow-[var(--settings-card-shadow)] overflow-hidden">
-          {/* Clean Brand Gradient Banner */}
-          <div className="relative h-32 sm:h-40 w-full overflow-hidden bg-gradient-to-br from-[#D71921]/25 via-[#18181f] to-[#3a4cff]/25">
-            <div
-              className="pointer-events-none absolute inset-0 opacity-25"
-              style={{
-                backgroundImage:
-                  'radial-gradient(rgba(255,255,255,0.35) 1px, transparent 1px)',
-                backgroundSize: '10px 10px',
-              }}
-            />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/45 to-transparent" />
-          </div>
+          {/* Unified Plan-Aware Profile Banner */}
+          <Banner
+            uid={profile.uid}
+            user={profile}
+            isSelf={isOwnProfile}
+            planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+            isAdmin={isOwnProfile ? isTargetAdmin : undefined}
+            isGuest={isOwnProfile ? isGuest : undefined}
+            className="h-32 sm:h-40 w-full"
+          />
 
           {/* Main Hero Body */}
           <div className="relative px-4 sm:px-6 pb-5 pt-0">
@@ -2109,6 +2587,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <BoardlyAvatar
                     size={88}
                     uid={profile.uid}
+                    user={profile}
+                    isSelf={isOwnProfile}
+                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+                    isAdmin={isOwnProfile ? isTargetAdmin : undefined}
+                    isGuest={isOwnProfile ? isGuest : undefined}
                     customPhotoURL={profile.photoURL}
                     alt={displayName}
                   />
@@ -2496,6 +2979,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <BoardlyAvatar
                             size={40}
                             uid={u.uid}
+                            user={u as any}
                             equippedAvatar={u.equippedAvatar}
                             customPhotoURL={u.photoURL}
                             equippedFrameId={u.equippedFrame}
@@ -2604,36 +3088,166 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   </div>
                 )}
 
-                {/* Custom Photo Upload */}
+                {/* Custom Photo Upload (Pro / Max only) */}
                 <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)]">
                   <BoardlyAvatar
                     size={60}
                     uid={profile.uid}
+                    user={profile}
+                    isSelf={isOwnProfile}
+                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+                    isAdmin={isOwnProfile ? isTargetAdmin : undefined}
+                    isGuest={isOwnProfile ? isGuest : undefined}
                     equippedAvatar={editAvatar}
                     customPhotoURL={profile.photoURL}
                     equippedFrameId={editFrame}
                   />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[14px] font-semibold text-[var(--text)]">{t('profile.profilePhoto')}</div>
+                    <div className="flex items-center gap-2">
+                      <div className="text-[14px] font-semibold text-[var(--text)]">
+                        {t('profile.profilePhoto')}
+                      </div>
+                      {!canEditCustomMedia && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
+                          <Lock className="w-3 h-3" />
+                          Pro
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
-                      {t('profile.profilePhotoDesc')}
+                      {canEditCustomMedia
+                        ? t('profile.profilePhotoDesc')
+                        : 'Custom profile photos are available on Pro and Max plans.'}
                     </p>
-                    <div className="mt-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePhotoUpload}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        disabled={uploadingPhoto}
-                        onClick={() => fileInputRef.current?.click()}
-                        className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--card)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] text-[var(--text)] cursor-pointer disabled:opacity-50"
-                      >
-                        {uploadingPhoto ? t('profile.uploading') : t('profile.uploadPhoto')}
-                      </button>
+                    <div className="mt-2 flex items-center gap-2 flex-wrap">
+                      {canEditCustomMedia ? (
+                        <>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handlePhotoUpload}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingPhoto}
+                            onClick={() => fileInputRef.current?.click()}
+                            className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--card)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] text-[var(--text)] cursor-pointer disabled:opacity-50"
+                          >
+                            {uploadingPhoto ? t('profile.uploading') : t('profile.uploadPhoto')}
+                          </button>
+                          {getAvatar(profile, {
+                            planTier: liveEffectivePlan.subscriptionPlan,
+                            isAdmin: isTargetAdmin,
+                            isGuest,
+                          }).kind === 'custom' && (
+                            <button
+                              type="button"
+                              disabled={uploadingPhoto}
+                              onClick={() => void handleRemovePhoto()}
+                              className="min-h-[38px] px-3.5 rounded-full text-[13px] font-medium bg-[var(--card)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--danger)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeEditModal();
+                            navigate(isGuest ? '/pricing' : '/dashboard/plan');
+                          }}
+                          className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--accent)] text-white hover:opacity-95 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Upgrade to Pro</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Custom Profile Banner Upload (Pro / Max only) */}
+                <div className="p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)] space-y-3">
+                  <Banner
+                    uid={profile.uid}
+                    user={profile}
+                    isSelf={isOwnProfile}
+                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+                    isAdmin={isOwnProfile ? isTargetAdmin : undefined}
+                    isGuest={isOwnProfile ? isGuest : undefined}
+                    className="h-24 w-full rounded-xl"
+                  />
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[14px] font-semibold text-[var(--text)]">
+                          Profile Banner
+                        </span>
+                        {!canEditCustomMedia && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
+                            <Lock className="w-3 h-3" />
+                            Pro
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
+                        {canEditCustomMedia
+                          ? 'Upload a wide image to personalize your profile header.'
+                          : 'Upgrade to Pro or Max to upload a custom profile banner.'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {canEditCustomMedia ? (
+                        <>
+                          <input
+                            ref={bannerInputRef}
+                            type="file"
+                            accept="image/*"
+                            onChange={handleBannerUpload}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            disabled={uploadingBanner}
+                            onClick={() => bannerInputRef.current?.click()}
+                            className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--card)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] text-[var(--text)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            <span>{uploadingBanner ? t('profile.uploading') : 'Upload Banner'}</span>
+                          </button>
+                          {getBanner(profile, {
+                            planTier: liveEffectivePlan.subscriptionPlan,
+                            isAdmin: isTargetAdmin,
+                            isGuest,
+                          }).kind === 'custom' && (
+                            <button
+                              type="button"
+                              disabled={uploadingBanner}
+                              onClick={() => void handleRemoveBanner()}
+                              className="min-h-[38px] px-3.5 rounded-full text-[13px] font-medium bg-[var(--card)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--danger)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeEditModal();
+                            navigate(isGuest ? '/pricing' : '/dashboard/plan');
+                          }}
+                          className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--accent)] text-white hover:opacity-95 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Upgrade to Pro</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

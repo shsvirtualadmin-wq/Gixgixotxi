@@ -380,16 +380,16 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
       getEquippedLoadout({
         uid: user?.uid,
         equipped: walletEquipped,
-        photoURL: profile?.photoURL || user?.photoURL || null,
+        photoURL: profile?.avatarUrl || profile?.photoURL || null,
         avatar: profile?.avatar,
         equippedAvatar: profile?.equippedAvatar,
         frame: profile?.frame,
         equippedFrame: profile?.equippedFrame,
-        banner: profile?.banner,
+        banner: profile?.bannerUrl || profile?.banner,
         nameplate: profile?.nameplate,
         effect: (profile as { effect?: string } | null)?.effect,
       }),
-    [user?.uid, user?.photoURL, walletEquipped, profile]
+    [user?.uid, walletEquipped, profile]
   );
 
   useEffect(() => {
@@ -1982,7 +1982,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
                 displayName: currentDisplayName || profile?.username || '',
                 username: profile?.username || null,
                 role: profile?.role || (isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : 'student'),
-                photoURL: equippedLoadout.photoURL || user.photoURL || null,
+                photoURL: equippedLoadout.photoURL || null,
                 equippedAvatar: equippedLoadout.avatar || null,
                 equippedFrameId: equippedLoadout.frame || null,
               });

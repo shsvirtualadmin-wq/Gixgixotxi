@@ -69,9 +69,9 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
         equippedFrame: (profile as Record<string, unknown> | null)?.equippedFrame as
           | string
           | undefined,
-        photoURL: profile?.photoURL || user?.photoURL,
+        photoURL: profile?.photoURL || null,
       }),
-    [user?.uid, user?.photoURL, equipped, profile]
+    [user?.uid, equipped, profile]
   );
 
   // Resolve real equipped avatar ID (store cosmetic or chosen dot-matrix preset).
@@ -260,6 +260,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
           onClick={handleOpenProfile}
         >
           <UserAvatar
+            isSelf
             user={{
               uid: uid || undefined,
               displayName:
@@ -274,7 +275,6 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
               avatarUrl: resolvedPhotoURL,
               frame: resolvedFrameId,
             }}
-            preferExplicitProps
             priority={10}
             fallbackInitials={avatarInitial}
             size={42}

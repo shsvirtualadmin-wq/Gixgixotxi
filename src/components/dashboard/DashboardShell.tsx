@@ -8,6 +8,7 @@ import { DashboardBottomNav } from './DashboardBottomNav';
 import { DashboardSidebar } from './DashboardSidebar';
 import { DashboardRightRail } from './DashboardRightRail';
 import { DashboardErrorBoundary } from './DashboardErrorBoundary';
+import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { BoardlyLoader, BoardlySuspenseBoundary } from '@/components/ui/BoardlyLoader';
 import { scheduleIdleTabPrefetch } from '@/lib/routePrefetch';
@@ -286,7 +287,11 @@ export function DashboardShell() {
         noindex={true}
       />
 
-      {showDesktopNavSidebar && <DashboardSidebar />}
+      {showDesktopNavSidebar && (
+        <SafeComponentBoundary name="DashboardSidebar" resetKey={location.pathname}>
+          <DashboardSidebar />
+        </SafeComponentBoundary>
+      )}
 
       <div
         className={`${
@@ -295,9 +300,21 @@ export function DashboardShell() {
             : 'flex-1 min-w-0 w-full flex flex-col'
         }`}
       >
-        {showTopBar && <AppHeader />}
-        {!isGuest && <VerificationBanner />}
-        {!isGuest && <LegalUpdateNoticeBanner />}
+        {showTopBar && (
+          <SafeComponentBoundary name="AppHeader" resetKey={location.pathname}>
+            <AppHeader />
+          </SafeComponentBoundary>
+        )}
+        {!isGuest && (
+          <SafeComponentBoundary name="VerificationBanner" resetKey={location.pathname}>
+            <VerificationBanner />
+          </SafeComponentBoundary>
+        )}
+        {!isGuest && (
+          <SafeComponentBoundary name="LegalUpdateNoticeBanner" resetKey={location.pathname}>
+            <LegalUpdateNoticeBanner />
+          </SafeComponentBoundary>
+        )}
         {guestNoticeBanner}
         {canShowDesktopSidebar ? (
           <div className="w-full max-w-[1680px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
@@ -314,7 +331,9 @@ export function DashboardShell() {
         ) : showDesktopRightRail ? (
           <div className="w-full max-w-[1680px] mx-auto flex-1 flex items-start min-w-0">
             {mainElement}
-            <DashboardRightRail />
+            <SafeComponentBoundary name="DashboardRightRail" resetKey={location.pathname}>
+              <DashboardRightRail />
+            </SafeComponentBoundary>
           </div>
         ) : (
           mainElement
@@ -322,7 +341,11 @@ export function DashboardShell() {
       </div>
 
       {/* Unified Student Pill Navigation — visible on mobile/tablet (<1024px), hidden on desktop (>=1024px) and Settings */}
-      {!isSettingsRoute && <DashboardBottomNav />}
+      {!isSettingsRoute && (
+        <SafeComponentBoundary name="DashboardBottomNav" resetKey={location.pathname}>
+          <DashboardBottomNav />
+        </SafeComponentBoundary>
+      )}
 
       {upgradeModalOpen && (
         <Suspense fallback={null}>

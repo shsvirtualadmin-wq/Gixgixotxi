@@ -66,26 +66,58 @@ service cloud.firestore {
       );
     }
 
-    // Helper functions for checking paid plan tiers (pro or plus) without throwing on missing fields
+    // Checks if an expiry value is null/unset or strictly in the future
+    function isUnexpiredOrNull(val) {
+      return val == null ||
+        (val is timestamp && val > request.time) ||
+        (val is int && val > request.time.toMillis()) ||
+        (val is float && val > request.time.toMillis()) ||
+        (val is string && val.size() > 0);
+    }
+
+    // Helper functions for checking paid plan tiers (pro, plus, or max) without throwing on missing fields
     function isPaidPlan(uid) {
       return exists(/databases/$(database)/documents/users/$(uid)) && (
-        get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') in ['pro', 'plus'] ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') in ['pro', 'plus'] ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('isPremium', false) == true ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('isPro', false) == true ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true
+        (
+          (
+            get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') == 'max' ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'max' ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('isMax', false) == true
+          ) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('maxUntil', null))
+        ) ||
+        (
+          (
+            get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') == 'plus' ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'plus' ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true
+          ) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('plusUntil', null))
+        ) ||
+        (
+          (
+            get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') == 'pro' ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'pro' ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('isPro', false) == true ||
+            get(/databases/$(database)/documents/users/$(uid)).data.get('isPremium', false) == true
+          ) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('proUntil', null)) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('planExpiresAt', null)) &&
+          isUnexpiredOrNull(get(/databases/$(database)/documents/users/$(uid)).data.get('premiumExpiresAt', null))
+        )
       );
     }
 
     function isPlusPlan(uid) {
       return exists(/databases/$(database)/documents/users/$(uid)) && (
-        get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') == 'plus' ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') == 'plus' ||
-        get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true
+        get(/databases/$(database)/documents/users/$(uid)).data.get('plan', 'free') in ['plus', 'max'] ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('planTier', 'free') in ['plus', 'max'] ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isPlus', false) == true ||
+        get(/databases/$(database)/documents/users/$(uid)).data.get('isMax', false) == true
       );
     }
 
-    // Blocks owner updates to any protected role, admin, superAdmin, captain, claimsUpdatedAt, plan, pro, plus, aiUsage, or wallet fields
+    // Blocks owner updates to any protected role, admin, superAdmin, captain, claimsUpdatedAt, plan, pro, plus, max, aiUsage, or wallet fields
     function ownerUpdatesOnlySafeUserFields() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
         'role',
@@ -103,17 +135,21 @@ service cloud.firestore {
         'isPro',
         'plus',
         'isPlus',
+        'max',
+        'isMax',
         'tier',
         'kobans',
         'kobanBalance',
         'proUntil',
         'plusUntil',
+        'maxUntil',
         'paid_until',
         'planExpiresAt',
         'premiumExpiresAt',
         'isPremium',
         'proPlanId',
         'plusPlanId',
+        'maxPlanId',
         'premiumSource',
         'planStartedAt',
         'appliedCouponCode',
@@ -128,7 +164,7 @@ service cloud.firestore {
       ]);
     }
 
-    // Blocks owner from creating a user doc with role, isAdmin, superAdmin, isCaptain, claimsUpdatedAt, plan, pro, plus, or aiUsage
+    // Blocks owner from creating a user doc with role, isAdmin, superAdmin, isCaptain, claimsUpdatedAt, plan, pro, plus, max, or aiUsage
     function ownerCreatesOnlySafeUserFields() {
       return (
         (!('role' in request.resource.data) || request.resource.data.role in ['student', 'user']) &&
@@ -146,17 +182,21 @@ service cloud.firestore {
         (!('isPro' in request.resource.data) || request.resource.data.isPro == false) &&
         (!('plus' in request.resource.data) || request.resource.data.plus == false) &&
         (!('isPlus' in request.resource.data) || request.resource.data.isPlus == false) &&
+        (!('max' in request.resource.data) || request.resource.data.max == false) &&
+        (!('isMax' in request.resource.data) || request.resource.data.isMax == false) &&
         (!('tier' in request.resource.data) || request.resource.data.tier == 'free') &&
         (!('kobans' in request.resource.data) || request.resource.data.kobans == 0) &&
         (!('kobanBalance' in request.resource.data) || request.resource.data.kobanBalance == 0) &&
         (!('proUntil' in request.resource.data) || request.resource.data.proUntil == null) &&
         (!('plusUntil' in request.resource.data) || request.resource.data.plusUntil == null) &&
+        (!('maxUntil' in request.resource.data) || request.resource.data.maxUntil == null) &&
         (!('paid_until' in request.resource.data) || request.resource.data.paid_until == null) &&
         (!('planExpiresAt' in request.resource.data) || request.resource.data.planExpiresAt == null) &&
         (!('premiumExpiresAt' in request.resource.data) || request.resource.data.premiumExpiresAt == null) &&
         (!('isPremium' in request.resource.data) || request.resource.data.isPremium == false) &&
         (!('proPlanId' in request.resource.data) || request.resource.data.proPlanId == null) &&
         (!('plusPlanId' in request.resource.data) || request.resource.data.plusPlanId == null) &&
+        (!('maxPlanId' in request.resource.data) || request.resource.data.maxPlanId == null) &&
         (!('planStartedAt' in request.resource.data) || request.resource.data.planStartedAt == null) &&
         (!('appliedCouponCode' in request.resource.data) || request.resource.data.appliedCouponCode == null) &&
         (!('AppliedCouponCode' in request.resource.data) || request.resource.data.AppliedCouponCode == null) &&
@@ -165,7 +205,8 @@ service cloud.firestore {
       );
     }
 
-    // Validates that any updated avatar / avatarId / equippedAvatar is either in the free system avatar allowlist or in the user's owned items
+    // Validates that any updated avatar / avatarId / equippedAvatar is either in the free system avatar allowlist,
+    // a custom paid-plan avatar, or in the user's owned items
     function isFreeSystemAvatar(avatarVal) {
       return avatarVal == null || avatarVal == '' || avatarVal == 'none' || avatarVal in [
         'skull-01', 'skull-02',
@@ -182,8 +223,76 @@ service cloud.firestore {
       ];
     }
 
+    function isClearedMediaValue(val) {
+      return val == null || val == '' || val == 'none' || val == 'default';
+    }
+
+    function isBlockedGooglePhotoUrl(val) {
+      return val is string && val.matches('(?i).*(googleusercontent\\.com|ggpht\\.com).*');
+    }
+
+    function isAllowedCustomMediaWrite(uid, val) {
+      return isClearedMediaValue(val) || (!isBlockedGooglePhotoUrl(val) && isPaidPlan(uid));
+    }
+
+    // Rejects custom avatar/banner URL writes on initial create (new non-admin users start on Free plan)
+    function validCustomMediaCreate(data) {
+      return (!('photoURL' in data) || isClearedMediaValue(data.photoURL)) &&
+        (!('avatarUrl' in data) || isClearedMediaValue(data.avatarUrl)) &&
+        (!('avatar_url' in data) || isClearedMediaValue(data.avatar_url)) &&
+        (!('customAvatarUrl' in data) || isClearedMediaValue(data.customAvatarUrl)) &&
+        (!('banner' in data) || isClearedMediaValue(data.banner)) &&
+        (!('bannerUrl' in data) || isClearedMediaValue(data.bannerUrl)) &&
+        (!('banner_url' in data) || isClearedMediaValue(data.banner_url)) &&
+        (!('customBannerUrl' in data) || isClearedMediaValue(data.customBannerUrl)) &&
+        (!('equippedBanner' in data) || isClearedMediaValue(data.equippedBanner)) &&
+        (!('equipped' in data) || !(data.equipped is map) || !('banner' in data.equipped) || isClearedMediaValue(data.equipped.banner));
+    }
+
+    // Rejects writes to custom avatar or banner fields unless the user holds an active Pro/Plus/Max plan
+    // (clearing/resetting to null/empty/none is always allowed so downgraded users can reset cleanly)
+    function validCustomMediaUpdate(uid, newData, oldData) {
+      return (
+        !newData.diff(oldData).affectedKeys().hasAny(['photoURL']) ||
+        isAllowedCustomMediaWrite(uid, newData.photoURL)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['avatarUrl']) ||
+        isAllowedCustomMediaWrite(uid, newData.avatarUrl)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['avatar_url']) ||
+        isAllowedCustomMediaWrite(uid, newData.avatar_url)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['customAvatarUrl']) ||
+        isAllowedCustomMediaWrite(uid, newData.customAvatarUrl)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['banner']) ||
+        isAllowedCustomMediaWrite(uid, newData.banner)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['bannerUrl']) ||
+        isAllowedCustomMediaWrite(uid, newData.bannerUrl)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['banner_url']) ||
+        isAllowedCustomMediaWrite(uid, newData.banner_url)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['customBannerUrl']) ||
+        isAllowedCustomMediaWrite(uid, newData.customBannerUrl)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['equippedBanner']) ||
+        isAllowedCustomMediaWrite(uid, newData.equippedBanner)
+      ) && (
+        !newData.diff(oldData).affectedKeys().hasAny(['equipped']) ||
+        !(newData.equipped is map) ||
+        !('banner' in newData.equipped) ||
+        isAllowedCustomMediaWrite(uid, newData.equipped.banner)
+      );
+    }
+
     function isAllowedUserAvatar(uid, avatarVal) {
       return isFreeSystemAvatar(avatarVal) ||
+        (
+          !isBlockedGooglePhotoUrl(avatarVal) &&
+          isPaidPlan(uid)
+        ) ||
         (
           exists(/databases/$(database)/documents/wallets/$(uid)) &&
           'owned' in get(/databases/$(database)/documents/wallets/$(uid)).data &&
@@ -236,7 +345,8 @@ service cloud.firestore {
 
     // =========================================================================
     // 1. USERS & USER SUBCOLLECTIONS
-    //    Users cannot write role, isAdmin, superAdmin, plan, or pro on their own docs.
+    //    Users cannot write role, isAdmin, superAdmin, plan, pro, plus, or max on their own docs.
+    //    Free users cannot write custom avatar or banner URLs.
     //    Nobody can grant superAdmin from the client.
     // =========================================================================
     match /users/{userId} {
@@ -244,7 +354,13 @@ service cloud.firestore {
       allow create: if clientDoesNotGrantSuperAdmin() && (
         isSuperAdmin() ||
         (isAdmin() && !('role' in request.resource.data)) ||
-        (isOwner(userId) && ownerCreatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeCreateForUser(request.resource.data))
+        (
+          isOwner(userId) &&
+          ownerCreatesOnlySafeUserFields() &&
+          validAvatarFieldsForUser(userId, request.resource.data) &&
+          validCustomMediaCreate(request.resource.data) &&
+          validPlusBadgeCreateForUser(request.resource.data)
+        )
       );
       allow update: if (
         signedIn() &&
@@ -255,7 +371,13 @@ service cloud.firestore {
         clientDoesNotGrantSuperAdmin() && (
           isSuperAdmin() ||
           (isAdmin() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isAdmin', 'superAdmin', 'isSuperAdmin'])) ||
-          (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data))
+          (
+            isOwner(userId) &&
+            ownerUpdatesOnlySafeUserFields() &&
+            validAvatarFieldsForUser(userId, request.resource.data) &&
+            validCustomMediaUpdate(userId, request.resource.data, resource.data) &&
+            validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data)
+          )
         )
       );
       allow delete: if isSuperAdmin();
@@ -703,12 +825,14 @@ service cloud.firestore {
         isOwner(userId) &&
         (!('balance' in request.resource.data) || request.resource.data.balance == 0) &&
         (!('owned' in request.resource.data) || request.resource.data.owned.size() == 0) &&
-        validAvatarFieldsForUser(userId, request.resource.data)
+        validAvatarFieldsForUser(userId, request.resource.data) &&
+        validCustomMediaCreate(request.resource.data)
       );
       allow update: if isAdmin() || (
         isOwner(userId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['equipped', 'updatedAt']) &&
-        validAvatarFieldsForUser(userId, request.resource.data)
+        validAvatarFieldsForUser(userId, request.resource.data) &&
+        validCustomMediaUpdate(userId, request.resource.data, resource.data)
       );
       allow delete: if isSuperAdmin();
 
@@ -1095,7 +1219,13 @@ service cloud.firestore {
       allow read: if true;
       allow create: if clientDoesNotGrantSuperAdmin() && (
         isSuperAdmin() ||
-        (isOwner(userId) && ownerCreatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeCreateForUser(request.resource.data))
+        (
+          isOwner(userId) &&
+          ownerCreatesOnlySafeUserFields() &&
+          validAvatarFieldsForUser(userId, request.resource.data) &&
+          validCustomMediaCreate(request.resource.data) &&
+          validPlusBadgeCreateForUser(request.resource.data)
+        )
       );
       allow update: if (
         signedIn() &&
@@ -1105,7 +1235,13 @@ service cloud.firestore {
       ) || (
         clientDoesNotGrantSuperAdmin() && (
           isSuperAdmin() ||
-          (isOwner(userId) && ownerUpdatesOnlySafeUserFields() && validAvatarFieldsForUser(userId, request.resource.data) && validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data))
+          (
+            isOwner(userId) &&
+            ownerUpdatesOnlySafeUserFields() &&
+            validAvatarFieldsForUser(userId, request.resource.data) &&
+            validCustomMediaUpdate(userId, request.resource.data, resource.data) &&
+            validPlusBadgeUpdateForUser(userId, request.resource.data, resource.data)
+          )
         )
       );
       allow delete: if isSuperAdmin();

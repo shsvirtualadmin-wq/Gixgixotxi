@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useLiveUserProfile } from '@/hooks/useLiveUserProfile';
 import type { PlanLikeUser, PlanTier } from '@/lib/planTier';
+import { SafeComponentBoundary } from './SafeComponentBoundary';
 import {
   isAdminRoleValue,
   isExaminerRoleValue,
@@ -112,7 +113,7 @@ const OwnLiveUserBadges: React.FC<{
   const effectivePlan = useEffectivePlan();
 
   if (isGuest) return null;
-  if (effectivePlan.badgeState === 'loading') {
+  if (!effectivePlan || effectivePlan.badgeState === 'loading') {
     const px = resolveBadgeSkeletonPx(size);
     return (
       <span
@@ -129,9 +130,12 @@ const OwnLiveUserBadges: React.FC<{
   }
 
   const resolved = resolveUserBadges({
-    planTier: effectivePlan.badgePlanTier,
-    isAdmin: effectivePlan.badgeIsAdmin,
-    isExaminer: typeof explicitExaminer === 'boolean' ? explicitExaminer : effectivePlan.badgeIsExaminer,
+    planTier: effectivePlan.badgePlanTier ?? null,
+    isAdmin: Boolean(effectivePlan.badgeIsAdmin),
+    isExaminer:
+      typeof explicitExaminer === 'boolean'
+        ? explicitExaminer
+        : Boolean(effectivePlan.badgeIsExaminer),
   });
 
   return renderBadgeElements(resolved, size, showLabels, className);
@@ -200,8 +204,13 @@ const LiveUserBadges: React.FC<{
   showLabels,
   className,
 }) {
-  const { user: authUser, isGuest, isAdmin, isSuperAdmin, isExaminer } = useAuth();
-  const cleanUid = uid.trim();
+  const authCtx = useAuth();
+  const authUser = authCtx?.user ?? null;
+  const isGuest = Boolean(authCtx?.isGuest);
+  const isAdmin = Boolean(authCtx?.isAdmin);
+  const isSuperAdmin = Boolean(authCtx?.isSuperAdmin);
+  const isExaminer = Boolean(authCtx?.isExaminer);
+  const cleanUid = typeof uid === 'string' ? uid.trim() : '';
 
   if (!cleanUid || cleanUid === 'anonymous' || cleanUid.startsWith('guest_')) {
     return null;
@@ -242,7 +251,7 @@ const LiveUserBadges: React.FC<{
  *    (never auto-granted to Admins or paid plans, and Examiner role never adds a fake Pro badge).
  * 3. When `uid` is passed, badges are resolved at display time from the user's current live plan & role.
  */
-export const UserBadges: React.FC<UserBadgesProps> = React.memo(function UserBadges({
+const UserBadgesInner: React.FC<UserBadgesProps> = React.memo(function UserBadgesInner({
   uid,
   preferExplicitProps = false,
   planTier,
@@ -282,6 +291,14 @@ export const UserBadges: React.FC<UserBadgesProps> = React.memo(function UserBad
   });
 
   return renderBadgeElements(resolved, size, showLabels, className);
+});
+
+export const UserBadges: React.FC<UserBadgesProps> = React.memo(function UserBadges(props) {
+  return (
+    <SafeComponentBoundary name="UserBadges" fallback={null} resetKey={props.uid ?? null}>
+      <UserBadgesInner {...props} />
+    </SafeComponentBoundary>
+  );
 });
 
 export default UserBadges;

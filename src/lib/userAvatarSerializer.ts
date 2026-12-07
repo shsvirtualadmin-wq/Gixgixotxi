@@ -13,6 +13,16 @@ import { isValidAvatar } from './matrixAvatarsData';
 const PLACEHOLDER_STRINGS = new Set(['', 'none', 'null', 'undefined', 'custom', 'default']);
 
 /**
+ * Returns true if the URL points to a Google/Gmail OAuth profile photo.
+ */
+export function isGoogleAvatarUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const lower = raw.trim().toLowerCase();
+  if (!lower) return false;
+  return lower.includes('googleusercontent.com') || lower.includes('ggpht.com');
+}
+
+/**
  * Blocks Google/Gmail OAuth photo URLs and unsafe URI schemes so external account photos
  * or XSS vectors never leak as Boardly avatars.
  */
@@ -21,8 +31,7 @@ export function isBlockedAvatarUrl(raw: unknown): boolean {
   const lower = raw.trim().toLowerCase();
   if (!lower) return false;
   if (
-    lower.includes('googleusercontent.com') ||
-    lower.includes('ggpht.com') ||
+    isGoogleAvatarUrl(lower) ||
     lower.startsWith('javascript:') ||
     lower.startsWith('vbscript:')
   ) {

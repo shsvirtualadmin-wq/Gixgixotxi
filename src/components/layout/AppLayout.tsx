@@ -8,6 +8,7 @@ import { AppHeader } from './AppHeader';
 import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
 import { DashboardSidebar } from '../dashboard/DashboardSidebar';
 import { BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
+import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { useNavStore } from '@/lib/navStore';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import { AdSlot } from '@/components/AdSlot';
@@ -120,7 +121,11 @@ export function AppLayout({ children }: AppLayoutProps) {
     >
       <BackgroundCanvas />
 
-      {showDesktopNavSidebar && <DashboardSidebar />}
+      {showDesktopNavSidebar && (
+        <SafeComponentBoundary name="DashboardSidebar" resetKey={pathname}>
+          <DashboardSidebar />
+        </SafeComponentBoundary>
+      )}
 
       <div
         className={
@@ -129,9 +134,21 @@ export function AppLayout({ children }: AppLayoutProps) {
             : 'flex-1 min-w-0 w-full flex flex-col'
         }
       >
-        {showTopBar && <AppHeader />}
-        {!isGuest && <VerificationBanner />}
-        {!isGuest && <LegalUpdateNoticeBanner />}
+        {showTopBar && (
+          <SafeComponentBoundary name="AppHeader" resetKey={pathname}>
+            <AppHeader />
+          </SafeComponentBoundary>
+        )}
+        {!isGuest && (
+          <SafeComponentBoundary name="VerificationBanner" resetKey={pathname}>
+            <VerificationBanner />
+          </SafeComponentBoundary>
+        )}
+        {!isGuest && (
+          <SafeComponentBoundary name="LegalUpdateNoticeBanner" resetKey={pathname}>
+            <LegalUpdateNoticeBanner />
+          </SafeComponentBoundary>
+        )}
         {canShowDesktopSidebar ? (
           <div className="w-full max-w-[1440px] mx-auto flex-1 flex items-start justify-center lg:gap-6 min-w-0">
             {mainElement}
@@ -149,7 +166,9 @@ export function AppLayout({ children }: AppLayoutProps) {
         )}
       </div>
 
-      <DashboardBottomNav />
+      <SafeComponentBoundary name="DashboardBottomNav" resetKey={pathname}>
+        <DashboardBottomNav />
+      </SafeComponentBoundary>
     </div>
   );
 }

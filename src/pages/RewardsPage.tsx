@@ -24,6 +24,7 @@ import {
 } from '@/components/auth/EmailVerificationRequiredCard';
 import { useWallet } from '@/hooks/useWallet';
 import { PageMeta } from '@/components/ui/PageMeta';
+import { Avatar } from '@/components/ui/UserMedia';
 import {
   GlassCard,
   PillRow,
@@ -1530,23 +1531,19 @@ export function RewardsPage() {
                     >
                       {/* Left: Avatar/Initials + Name + Status + Live Time Ago */}
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div
-                          className="relative h-11 w-11 rounded-full border flex items-center justify-center shrink-0 overflow-hidden font-dot text-sm font-black"
-                          style={{
-                            backgroundColor: 'var(--pill-chip-bg)',
-                            borderColor: 'var(--pill-chip-border)',
-                            color: 'var(--text)',
-                          }}
-                        >
-                          {w.avatarUrl ? (
-                            <img
-                              src={w.avatarUrl}
-                              alt={w.displayName}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span>{w.initials}</span>
-                          )}
+                        <div className="relative h-11 w-11 shrink-0">
+                          <Avatar
+                            uid={(w as any).uid || (w as any).userId || null}
+                            user={{
+                              uid: (w as any).uid || (w as any).userId || null,
+                              displayName: w.displayName,
+                              avatarUrl: w.avatarUrl,
+                            }}
+                            name={w.displayName}
+                            fallbackInitials={w.initials}
+                            size={44}
+                            className="border border-[var(--pill-chip-border)]"
+                          />
                           <span
                             className="absolute bottom-0.5 end-0.5 h-2.5 w-2.5 rounded-full border"
                             style={{

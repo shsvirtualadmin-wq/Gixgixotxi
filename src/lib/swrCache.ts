@@ -15,6 +15,7 @@
  */
 
 import { clearCachedUserBadge, PLAN_BADGE_CACHE_KEY } from '@/lib/planBadgeCache';
+import { clearCachedUserMedia } from '@/lib/userMedia';
 
 export interface SwrEntry<T> {
   data: T;
@@ -350,6 +351,7 @@ export function clearAllUserPlanCaches(uid?: string | null): void {
   try {
     clearOptimisticUserSnapshot(uid);
     clearUserBadgeCache(uid);
+    clearCachedUserMedia(uid);
     const lsKeys: string[] = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);

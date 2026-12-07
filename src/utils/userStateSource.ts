@@ -7,6 +7,8 @@
  * Pure TypeScript (safe in browser and Node unit tests).
  */
 
+import { sanitizeCustomMediaUrl } from '../lib/userMedia';
+
 export interface EquippedLoadout {
   avatar: string | null;
   frame: string | null;
@@ -212,7 +214,9 @@ export function getEquippedLoadout(
     cleanStr(input.equippedEffect) ??
     cleanStr(input.effect);
 
-  const explicitPhotoURL = cleanStr(input.photoURL) ?? cleanStr(input.avatarUrl);
+  const explicitPhotoURL =
+    sanitizeCustomMediaUrl(input.photoURL) ?? sanitizeCustomMediaUrl(input.avatarUrl);
+  const cachedPhotoURL = sanitizeCustomMediaUrl(cached?.photoURL);
 
   // If canonical cached wallet loadout exists for this uid, prefer its slot values
   // (including explicit `null` when user unequipped a slot) unless caller passed an
@@ -224,7 +228,7 @@ export function getEquippedLoadout(
       banner: cached.banner ?? explicitBanner ?? null,
       nameplate: cached.nameplate ?? explicitNameplate ?? null,
       effect: cached.effect ?? explicitEffect ?? null,
-      photoURL: cached.photoURL ?? explicitPhotoURL ?? null,
+      photoURL: cachedPhotoURL ?? explicitPhotoURL ?? null,
     };
   }
 
@@ -234,7 +238,7 @@ export function getEquippedLoadout(
     banner: explicitBanner ?? cached?.banner ?? null,
     nameplate: explicitNameplate ?? cached?.nameplate ?? null,
     effect: explicitEffect ?? cached?.effect ?? null,
-    photoURL: explicitPhotoURL ?? cached?.photoURL ?? null,
+    photoURL: explicitPhotoURL ?? cachedPhotoURL ?? null,
   };
 }
 
@@ -282,9 +286,9 @@ export function setCachedEquippedLoadout(
         : null,
     photoURL:
       loadout.photoURL !== undefined
-        ? cleanStr(loadout.photoURL)
+        ? sanitizeCustomMediaUrl(loadout.photoURL)
         : merge
-        ? existing.photoURL
+        ? sanitizeCustomMediaUrl(existing.photoURL)
         : null,
   };
 

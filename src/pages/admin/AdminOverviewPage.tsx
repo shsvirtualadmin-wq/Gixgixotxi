@@ -20,6 +20,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import { UserBadges } from '@/components/ui/UserBadges';
+import { Avatar } from '@/components/ui/UserMedia';
 import { AdminDiagnosticBanner, type AdminDiagnosticError } from '@/components/admin/AdminDiagnosticBanner';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import {
@@ -1458,23 +1459,19 @@ export function AdminOverviewPage() {
                       }}
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div
-                          className="relative h-10 w-10 rounded-full border flex items-center justify-center shrink-0 overflow-hidden font-dot text-xs font-black"
-                          style={{
-                            backgroundColor: 'var(--pill-card-bg)',
-                            borderColor: 'var(--pill-card-border)',
-                            color: 'var(--text)',
-                          }}
-                        >
-                          {item.avatarUrl ? (
-                            <img
-                              src={item.avatarUrl}
-                              alt={item.displayName}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <span>{item.initials}</span>
-                          )}
+                        <div className="relative h-10 w-10 shrink-0">
+                          <Avatar
+                            uid={(item as any).uid || (item as any).userId || null}
+                            user={{
+                              uid: (item as any).uid || (item as any).userId || null,
+                              displayName: item.displayName,
+                              avatarUrl: item.avatarUrl,
+                            }}
+                            name={item.displayName}
+                            fallbackInitials={item.initials}
+                            size={40}
+                            className="border border-[var(--pill-card-border)]"
+                          />
                           <span
                             className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full border"
                             style={{

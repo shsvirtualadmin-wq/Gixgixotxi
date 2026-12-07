@@ -232,7 +232,6 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         (p?.photoURL as string | undefined) ||
         liveOwnPublicProfile?.avatarUrl ||
         liveOwnPublicProfile?.photoURL ||
-        user.photoURL ||
         undefined,
     });
     return {

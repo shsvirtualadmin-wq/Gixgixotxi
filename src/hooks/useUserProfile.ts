@@ -78,6 +78,10 @@ export interface UserProfileHookResult {
     status?: string;
     accent?: string;
     photoURL?: string | null;
+    avatarUrl?: string | null;
+    customAvatarUrl?: string | null;
+    bannerUrl?: string | null;
+    customBannerUrl?: string | null;
     academicTrack?: string;
     subjects?: string[];
     profileCompleted?: boolean;
@@ -707,10 +711,33 @@ export function useUserProfile(): UserProfileHookResult {
         localPayload.accent = String(updates.accent);
         firestorePayload.accent = String(updates.accent);
       }
-      if (updates.photoURL !== undefined) {
-        const cleanPhoto = sanitizeCustomMediaUrl(updates.photoURL);
+      if (
+        updates.photoURL !== undefined ||
+        updates.avatarUrl !== undefined ||
+        updates.customAvatarUrl !== undefined
+      ) {
+        const cleanPhoto = sanitizeCustomMediaUrl(
+          updates.customAvatarUrl ?? updates.avatarUrl ?? updates.photoURL
+        );
         localPayload.photoURL = cleanPhoto;
+        localPayload.avatarUrl = cleanPhoto;
+        localPayload.customAvatarUrl = cleanPhoto;
         firestorePayload.photoURL = cleanPhoto;
+        firestorePayload.avatarUrl = cleanPhoto;
+        firestorePayload.customAvatarUrl = cleanPhoto;
+      }
+      if (updates.bannerUrl !== undefined || updates.customBannerUrl !== undefined) {
+        const cleanBanner = sanitizeCustomMediaUrl(
+          updates.customBannerUrl ?? updates.bannerUrl
+        );
+        localPayload.bannerUrl = cleanBanner;
+        localPayload.customBannerUrl = cleanBanner;
+        localPayload.equippedBanner = cleanBanner;
+        localPayload.banner = cleanBanner;
+        firestorePayload.bannerUrl = cleanBanner;
+        firestorePayload.customBannerUrl = cleanBanner;
+        firestorePayload.equippedBanner = cleanBanner;
+        firestorePayload.banner = cleanBanner;
       }
       if (updates.avatarKey !== undefined) {
         localPayload.avatarKey = updates.avatarKey;

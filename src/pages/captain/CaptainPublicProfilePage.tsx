@@ -131,6 +131,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
           <div className="flex items-center gap-4">
             <BoardlyAvatar
               uid={captainProfile?.uid || username}
+              user={captainProfile}
               photoURL={captainProfile?.avatarUrl || captainProfile?.photoURL || null}
               name={displayName}
               size={64}

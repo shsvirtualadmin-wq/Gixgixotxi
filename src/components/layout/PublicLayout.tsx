@@ -14,6 +14,7 @@ import { AppHeader } from './AppHeader';
 import { AppLayout } from './AppLayout';
 import { Footer } from './Footer';
 import { BoardlyLoader, BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
+import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
 import { RotatingBoardlyAd } from '@/components/BoardlyAd';
 
 /**
@@ -96,14 +97,18 @@ export function PublicLayout() {
           className="flex-1 w-full flex flex-col"
           style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)' }}
         >
-          <AppHeader />
+          <SafeComponentBoundary name="PublicAppHeader" resetKey={pathname}>
+            <AppHeader />
+          </SafeComponentBoundary>
           <BoardlySuspenseBoundary variant="page">
             <Outlet />
           </BoardlySuspenseBoundary>
         </main>
       ) : (
         <>
-          {isHomePage ? <Navbar /> : <PublicPageHeader />}
+          <SafeComponentBoundary name="PublicNavbar" resetKey={pathname}>
+            {isHomePage ? <Navbar /> : <PublicPageHeader />}
+          </SafeComponentBoundary>
           {isHomePage ? (
             <div className="flex-1 flex flex-col">
               <BoardlySuspenseBoundary variant="page">
@@ -125,7 +130,11 @@ export function PublicLayout() {
           )}
         </>
       )}
-      {!isLoadingSession && <Footer />}
+      {!isLoadingSession && (
+        <SafeComponentBoundary name="PublicFooter" resetKey={pathname}>
+          <Footer />
+        </SafeComponentBoundary>
+      )}
     </div>
   );
 }

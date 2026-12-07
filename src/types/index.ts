@@ -13,6 +13,13 @@ export interface UserProfile {
   nickname?: string | null;
   username?: string | null;
   photoURL?: string | null;
+  avatarUrl?: string | null;
+  avatar_url?: string | null;
+  customAvatarUrl?: string | null;
+  bannerUrl?: string | null;
+  banner_url?: string | null;
+  customBannerUrl?: string | null;
+  equippedBanner?: string | null;
   role: UserRole | string;
   customRole?: string | null;
   plan: UserPlan;
@@ -178,6 +185,10 @@ export interface PublicProfile {
   avatarVariant?: string | null;
   avatarUrl?: string | null;
   photoURL?: string | null;
+  bannerUrl?: string | null;
+  banner_url?: string | null;
+  customBannerUrl?: string | null;
+  equippedBanner?: string | null;
   crewId?: string | null;
   role?: UserRole | string;
   equipped?: EquippedCosmetics;

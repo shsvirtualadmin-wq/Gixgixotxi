@@ -6,6 +6,13 @@ import { useUserProfile, forceRefreshUserProfile } from './useUserProfile';
 import { usePlansConfig } from './usePlansConfig';
 import { clearAllUserPlanCaches, readOptimisticUserSnapshot } from '@/lib/swrCache';
 import { readCachedUserBadge, writeCachedUserBadge } from '@/lib/planBadgeCache';
+import {
+  canUseCustomMedia,
+  clearCachedUserMedia,
+  getAvatar,
+  getBanner,
+  writeCachedUserMedia,
+} from '@/lib/userMedia';
 import { invalidatePublicProfileCache } from '@/services/publicProfileService';
 import {
   resolveUnifiedPlanStatus,
@@ -600,18 +607,49 @@ export function useEffectivePlan(): EffectivePlanResult {
         isAdmin: isAdminOrSuper,
         isExaminer: liveBadgeIsExaminer,
       });
+
+      const mergedMediaSubject = {
+        ...(rawProfile || {}),
+        uid: currentUid,
+        plan: resolved.subscriptionPlan,
+        planTier: resolved.subscriptionPlan,
+      };
+      const eligibleForCustomMedia = canUseCustomMedia(mergedMediaSubject, {
+        planTier: liveBadgeTier,
+        isAdmin: isAdminOrSuper,
+        isGuest: Boolean(isGuest),
+      });
+      const resolvedAvatar = getAvatar(mergedMediaSubject, {
+        planTier: liveBadgeTier,
+        isAdmin: isAdminOrSuper,
+        isGuest: Boolean(isGuest),
+      });
+      const resolvedBanner = getBanner(mergedMediaSubject, {
+        planTier: liveBadgeTier,
+        isAdmin: isAdminOrSuper,
+        isGuest: Boolean(isGuest),
+      });
+      writeCachedUserMedia({
+        uid: currentUid,
+        canUseCustom: eligibleForCustomMedia,
+        avatarUrl: eligibleForCustomMedia ? resolvedAvatar.url : null,
+        bannerUrl: eligibleForCustomMedia ? resolvedBanner.url : null,
+      });
     }
   }, [
     currentUid,
+    isGuest,
     isSignedInRealUser,
     isWaitingForLiveProfile,
     isWaitingForElevatedClaims,
     resolved.plan,
+    resolved.subscriptionPlan,
     liveBadgeTier,
     isAdminOrSuper,
     liveBadgeIsExaminer,
     authProfile?.uid,
     authProfile?.plan,
+    rawProfile,
   ]);
 
   if (isWaitingForLiveProfile) {

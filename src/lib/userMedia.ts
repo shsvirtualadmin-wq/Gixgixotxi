@@ -1,6 +1,6 @@
-import { resolveUserBadgePlanTier, isAdminRoleValue } from '@/lib/userBadges';
-import { isGoogleAvatarUrl } from '@/lib/userAvatarSerializer';
-import type { PlanLikeUser, PlanTier } from '@/lib/planTier';
+import { resolveUserBadgePlanTier, isAdminRoleValue } from './userBadges';
+import { isGoogleAvatarUrl } from './userAvatarSerializer';
+import type { PlanLikeUser, PlanTier } from './planTier';
 
 export const USER_MEDIA_CACHE_KEY = 'boardly_user_media_cache_v1';
 const LAST_KNOWN_UID_KEY = 'boardly_last_known_uid_v2';
@@ -131,6 +131,11 @@ export function sanitizeCustomMediaUrl(raw: unknown): string | null {
       : null;
   }
 
+  // Normalize bare R2 object keys (e.g. `avatars/uid/pfp.webp` or `banners/uid/bg.webp`)
+  if (/^(avatars|banners|posts|uploads)\/[^\s]+$/i.test(trimmed)) {
+    return `/api/r2/${trimmed}`;
+  }
+
   // Allow safe relative paths (e.g. /api/r2/avatars/..., /uploads/...)
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
     return trimmed;
@@ -142,6 +147,28 @@ export function sanitizeCustomMediaUrl(raw: unknown): string | null {
   }
 
   return null;
+}
+
+const mediaCacheListeners = new Set<() => void>();
+
+function notifyUserMediaCacheListeners(): void {
+  for (const listener of mediaCacheListeners) {
+    try {
+      listener();
+    } catch {
+      // Ignore subscriber errors
+    }
+  }
+}
+
+/**
+ * Subscribes to same-tab updates of the signed-in user's media cache (upload, reset, plan downgrade, logout).
+ */
+export function subscribeUserMediaCache(listener: () => void): () => void {
+  mediaCacheListeners.add(listener);
+  return () => {
+    mediaCacheListeners.delete(listener);
+  };
 }
 
 /**
@@ -392,6 +419,7 @@ export function writeCachedUserMedia(
       updatedAt: Date.now(),
     };
     window.localStorage.setItem(USER_MEDIA_CACHE_KEY, JSON.stringify(record));
+    notifyUserMediaCacheListeners();
   } catch {
     // Ignore storage quota or private-mode errors
   }
@@ -407,10 +435,12 @@ export function clearCachedUserMedia(uid?: string | null): void {
       const existing = readCachedUserMedia(uid.trim());
       if (!existing || existing.uid === uid.trim()) {
         window.localStorage.removeItem(USER_MEDIA_CACHE_KEY);
+        notifyUserMediaCacheListeners();
       }
       return;
     }
     window.localStorage.removeItem(USER_MEDIA_CACHE_KEY);
+    notifyUserMediaCacheListeners();
   } catch {
     // Ignore storage errors
   }

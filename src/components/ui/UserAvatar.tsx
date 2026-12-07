@@ -1,7 +1,9 @@
 import React from 'react';
 import { BoardlyAvatar, type BoardlyAvatarProps } from '@/components/ui/BoardlyAvatar';
+import type { UserMediaSubject } from '@/lib/userMedia';
+import type { PlanTier } from '@/lib/planTier';
 
-export interface UserAvatarSubject {
+export interface UserAvatarSubject extends UserMediaSubject {
   uid?: string | null;
   id?: string | null;
   authorUid?: string | null;
@@ -24,6 +26,9 @@ export interface UserAvatarSubject {
   equipped?: {
     avatar?: string | null;
     frame?: string | null;
+    banner?: string | null;
+    nameplate?: string | null;
+    effect?: string | null;
   } | null;
   isAnonymous?: boolean;
 }
@@ -37,19 +42,23 @@ export interface UserAvatarProps {
   loading?: boolean;
   preferExplicitProps?: boolean;
   isAnonymous?: boolean;
+  isSelf?: boolean;
+  planTier?: PlanTier | string | null;
+  isAdmin?: boolean;
+  isGuest?: boolean;
   fallbackMode?: 'initial' | 'matrix';
   fallbackInitials?: string | null;
 }
 
 /**
  * Canonical shared <UserAvatar user size /> component used across Boardly
- * (Sidebar, AppHeader, Commons Feed/Composer/Posts/Comments/Replies/Stories/Search, Messages, Profile).
+ * (Sidebar, AppHeader, Commons Feed/Composer/Posts/Comments/Replies/Stories/Search, Profile, Leaderboards).
  *
- * Resolution order:
- *  1. Equipped Locker avatar (store cosmetic `pfp_*`/`eclipse-wyrm` or chosen free dot-matrix key)
- *  2. Uploaded `avatar_url` (with graceful onError fallback)
- *  3. Initial-letter fallback (with deterministic hue)
- * Always renders the user's equipped frame/ring when present.
+ * Enforces the single source of truth via userMedia.ts getAvatar():
+ *  - Free / guest / downgraded users ALWAYS render the canonical default Boardly PFP.
+ *  - Pro / Plus / Max / Admin users render their custom uploaded PFP if set, otherwise default.
+ *  - Never falls back to Google photoURL.
+ *  - Renders instantly from localStorage cache for the signed-in user, or a neutral skeleton while loading with no cache.
  */
 export const UserAvatar: React.FC<UserAvatarProps> = React.memo(({
   user,
@@ -60,39 +69,51 @@ export const UserAvatar: React.FC<UserAvatarProps> = React.memo(({
   loading = false,
   preferExplicitProps = false,
   isAnonymous,
+  isSelf = false,
+  planTier,
+  isAdmin,
+  isGuest,
   fallbackMode = 'initial',
   fallbackInitials,
 }) => {
-  const anon = Boolean(isAnonymous ?? user?.isAnonymous);
-  const uid = anon ? null : user?.uid ?? user?.authorUid ?? user?.id ?? null;
+  const safeUser = user && typeof user === 'object' ? user : null;
+  const anon = Boolean(isAnonymous ?? safeUser?.isAnonymous);
+  const uid = anon ? null : safeUser?.uid ?? safeUser?.authorUid ?? safeUser?.id ?? null;
   const displayName =
-    user?.displayName ?? user?.name ?? user?.authorName ?? user?.username ?? null;
+    safeUser?.displayName ??
+    safeUser?.display_name ??
+    safeUser?.name ??
+    safeUser?.authorName ??
+    safeUser?.username ??
+    null;
   const equippedAvatar = anon
     ? null
-    : user?.equipped?.avatar ??
-      user?.equippedAvatar ??
-      user?.authorEquippedAvatar ??
+    : safeUser?.equipped?.avatar ??
+      safeUser?.equippedAvatar ??
+      safeUser?.authorEquippedAvatar ??
       null;
-  const avatar = anon ? null : user?.avatar ?? user?.authorAvatar ?? null;
+  const avatar = anon ? null : safeUser?.avatar ?? safeUser?.authorAvatar ?? null;
   const avatarUrl = anon
     ? null
-    : user?.avatar_url ??
-      user?.avatarUrl ??
-      user?.authorAvatarUrl ??
-      user?.photoURL ??
-      user?.authorPhotoURL ??
+    : safeUser?.customAvatarUrl ??
+      safeUser?.avatar_url ??
+      safeUser?.avatarUrl ??
+      safeUser?.authorAvatarUrl ??
+      safeUser?.photoURL ??
+      safeUser?.authorPhotoURL ??
       null;
   const frame = anon
     ? null
-    : user?.equipped?.frame ??
-      user?.equippedFrame ??
-      user?.frame ??
-      user?.authorFrame ??
+    : safeUser?.equipped?.frame ??
+      safeUser?.equippedFrame ??
+      safeUser?.frame ??
+      safeUser?.authorFrame ??
       null;
 
   return (
     <BoardlyAvatar
       uid={uid}
+      user={safeUser}
       name={displayName}
       equippedAvatar={equippedAvatar}
       avatar={avatar}
@@ -105,6 +126,10 @@ export const UserAvatar: React.FC<UserAvatarProps> = React.memo(({
       loading={loading}
       preferExplicitProps={preferExplicitProps}
       isAnonymous={anon}
+      isSelf={isSelf}
+      planTier={planTier}
+      isAdmin={isAdmin}
+      isGuest={isGuest}
       fallbackMode={fallbackMode}
       fallbackInitials={fallbackInitials}
     />

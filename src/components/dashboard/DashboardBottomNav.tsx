@@ -611,7 +611,6 @@ function DashboardBottomNavComponent() {
       if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
       if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
       if (twClearTimerRef.current !== null) window.clearTimeout(twClearTimerRef.current);
-      if (badgeExitTimerRef.current !== null) window.clearTimeout(badgeExitTimerRef.current);
     };
   }, []);
 

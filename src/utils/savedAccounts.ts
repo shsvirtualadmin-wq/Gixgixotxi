@@ -9,6 +9,7 @@
  */
 
 import { TARGET_PROJECT_ID } from '../lib/firebaseConfig';
+import { sanitizeCustomMediaUrl } from '../lib/userMedia';
 
 export type SavedAccountLiveStatus = 'loading' | 'active' | 'expired' | 'error';
 
@@ -189,7 +190,7 @@ function sanitizeStoredEntry(raw: Record<string, unknown>): SavedAccountEntry {
     username,
     role: typeof raw.role === 'string' && raw.role.trim() ? raw.role.trim() : null,
     projectId: typeof raw.projectId === 'string' && raw.projectId.trim() ? raw.projectId.trim() : null,
-    photoURL: typeof raw.photoURL === 'string' && raw.photoURL.trim() ? raw.photoURL.trim() : null,
+    photoURL: sanitizeCustomMediaUrl(raw.photoURL),
     equippedAvatar:
       typeof raw.equippedAvatar === 'string' && raw.equippedAvatar.trim()
         ? raw.equippedAvatar.trim()
@@ -351,7 +352,10 @@ export function upsertSavedAccount(
     username: normalizedUsername,
     role: account.role !== undefined ? (account.role || null) : (prevMatch?.role ?? null),
     projectId: String(account.projectId || prevMatch?.projectId || TARGET_PROJECT_ID).trim(),
-    photoURL: account.photoURL !== undefined ? (account.photoURL || null) : (prevMatch?.photoURL ?? null),
+    photoURL:
+      account.photoURL !== undefined
+        ? sanitizeCustomMediaUrl(account.photoURL)
+        : sanitizeCustomMediaUrl(prevMatch?.photoURL),
     equippedAvatar:
       account.equippedAvatar !== undefined
         ? (account.equippedAvatar || null)

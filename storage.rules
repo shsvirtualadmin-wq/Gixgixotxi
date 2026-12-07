@@ -38,17 +38,58 @@ service firebase.storage {
         );
     }
 
-    // 1. User Avatars / Profile Pictures (max 5 MB, images only, owner-only write)
+    function isUnexpiredOrNull(val) {
+      return val == null ||
+        (val is timestamp && val > request.time) ||
+        (val is int && val > request.time.toMillis()) ||
+        (val is float && val > request.time.toMillis()) ||
+        (val is string && val.size() > 0);
+    }
+
+    // Only active Pro, Plus, or Max members (or Admins) may upload custom avatars and banners
+    function isPaidPlan(userId) {
+      return firestore.exists(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)) && (
+        (
+          (
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('plan', 'free') == 'max' ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planTier', 'free') == 'max' ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('isMax', false) == true
+          ) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('maxUntil', null))
+        ) ||
+        (
+          (
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('plan', 'free') == 'plus' ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planTier', 'free') == 'plus' ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('isPlus', false) == true
+          ) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('plusUntil', null))
+        ) ||
+        (
+          (
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('plan', 'free') == 'pro' ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planTier', 'free') == 'pro' ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('isPro', false) == true ||
+            firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('isPremium', false) == true
+          ) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('proUntil', null)) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('planExpiresAt', null)) &&
+          isUnexpiredOrNull(firestore.get(/databases/ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712/documents/users/$(userId)).data.get('premiumExpiresAt', null))
+        )
+      );
+    }
+
+    // 1. User Avatars / Profile Pictures (max 5 MB, images only, active Pro/Plus/Max or Admin write)
     match /avatars/{userId}/{allPaths=**} {
       allow read: if true;
-      allow create, update: if (isOwner(userId) || isAdmin()) && isValidImageUpload(5 * 1024 * 1024);
+      allow create, update: if (isAdmin() || (isOwner(userId) && isPaidPlan(userId))) && isValidImageUpload(5 * 1024 * 1024);
       allow delete: if isOwner(userId) || isAdmin();
     }
 
-    // 2. User Profile Banners (max 5 MB, images only, owner-only write)
+    // 2. User Profile Banners (max 5 MB, images only, active Pro/Plus/Max or Admin write)
     match /banners/{userId}/{allPaths=**} {
       allow read: if true;
-      allow create, update: if (isOwner(userId) || isAdmin()) && isValidImageUpload(5 * 1024 * 1024);
+      allow create, update: if (isAdmin() || (isOwner(userId) && isPaidPlan(userId))) && isValidImageUpload(5 * 1024 * 1024);
       allow delete: if isOwner(userId) || isAdmin();
     }
 

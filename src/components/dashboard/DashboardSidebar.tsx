@@ -114,8 +114,8 @@ function DashboardSidebarComponent() {
   const resolvedPhotoUrl =
     livePublicProfile?.avatarUrl ||
     livePublicProfile?.photoURL ||
+    profile?.avatarUrl ||
     profile?.photoURL ||
-    user?.photoURL ||
     null;
 
   const { displayName, handleLabel, avatarInitial } = useMemo(() => {
@@ -275,12 +275,12 @@ function DashboardSidebarComponent() {
         >
           <span className={`bds-profile-av${resolvedPhotoUrl ? ' is-equipped' : ''}`}>
             <UserAvatar
+              isSelf={isAuthenticated || authStatus === 'loading'}
               user={{
                 uid: uid || undefined,
                 displayName,
                 avatarUrl: resolvedPhotoUrl,
               }}
-              preferExplicitProps
               fallbackInitials={avatarInitial}
               size={36}
             />
