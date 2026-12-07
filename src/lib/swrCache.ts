@@ -14,6 +14,8 @@
  *    started in `index.html` before the React bundle finishes downloading.
  */
 
+import { clearCachedUserBadge, PLAN_BADGE_CACHE_KEY } from '@/lib/planBadgeCache';
+
 export interface SwrEntry<T> {
   data: T;
   updatedAt: number;
@@ -193,7 +195,7 @@ export function readOptimisticUserSnapshot(expectedUid?: string | null): Optimis
         ? parsed.displayName.trim()
         : null;
     const safePlan: OptimisticUserSnapshot['plan'] =
-      parsed.plan === 'plus' || parsed.plan === 'pro' || parsed.plan === 'free'
+      parsed.plan === 'max' || parsed.plan === 'plus' || parsed.plan === 'pro' || parsed.plan === 'free'
         ? parsed.plan
         : 'free';
     return {
@@ -224,7 +226,10 @@ export function writeOptimisticUserSnapshot(snapshot: Omit<OptimisticUserSnapsho
         ? snapshot.displayName.trim()
         : null;
     const safePlan: OptimisticUserSnapshot['plan'] =
-      snapshot.plan === 'plus' || snapshot.plan === 'pro' || snapshot.plan === 'free'
+      snapshot.plan === 'max' ||
+      snapshot.plan === 'plus' ||
+      snapshot.plan === 'pro' ||
+      snapshot.plan === 'free'
         ? snapshot.plan
         : snapshot.plan === 'premium'
         ? 'pro'
@@ -320,6 +325,7 @@ export function writeUserBadgeCache(
 export function clearUserBadgeCache(uid?: string | null): void {
   if (typeof window === 'undefined') return;
   try {
+    clearCachedUserBadge();
     if (uid) {
       window.localStorage.removeItem(getUserBadgeCacheKey(uid));
       return;
@@ -372,6 +378,7 @@ export function clearAllUserPlanCaches(uid?: string | null): void {
         k.startsWith('boardly_user_badge_cache_') ||
         k.startsWith('boardly_last_known_user_') ||
         k.startsWith('boardly_last_known_wallet_') ||
+        k === PLAN_BADGE_CACHE_KEY ||
         k === LAST_KNOWN_UID_KEY
       ) {
         lsKeys.push(k);

@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUserProfile, forceRefreshUserProfile } from './useUserProfile';
 import { usePlansConfig } from './usePlansConfig';
 import { clearAllUserPlanCaches, readOptimisticUserSnapshot } from '@/lib/swrCache';
+import { readCachedUserBadge, writeCachedUserBadge } from '@/lib/planBadgeCache';
 import { invalidatePublicProfileCache } from '@/services/publicProfileService';
 import {
   resolveUnifiedPlanStatus,
@@ -51,6 +52,16 @@ export interface EffectivePlanResult {
   paymentRequests?: any[];
   hasAtLeast: (required: PlanTier) => boolean;
   plusAndAbove: boolean;
+  /**
+   * Badge render state:
+   * - 'ready': Live Firestore profile (and claims) resolved
+   * - 'cached': Immediately rendered from user's localStorage badge cache while Firestore loads
+   * - 'loading': No localStorage cache yet and Firestore hasn't arrived (render neutral skeleton, never a default tier)
+   */
+  badgeState: 'loading' | 'cached' | 'ready';
+  badgePlanTier: PlanTier | null;
+  badgeIsAdmin: boolean;
+  badgeIsExaminer: boolean;
 }
 
 export const SUPER_ADMIN_EMAILS: string[] = [];
@@ -174,6 +185,10 @@ function makeResult(
     refreshPlanStatus: noopRefresh,
     hasAtLeast: (required: PlanTier) => planRank(tier) >= planRank(required),
     plusAndAbove: isPlusVal,
+    badgeState: 'ready',
+    badgePlanTier: isSuperAdmin ? 'max' : subscriptionTier,
+    badgeIsAdmin: isSuperAdmin,
+    badgeIsExaminer: false,
   };
 }
 
@@ -375,13 +390,16 @@ export function useEffectivePlan(): EffectivePlanResult {
     isAdmin: authIsAdmin,
     isSuperAdmin: authIsSuperAdmin,
     isExaminer: authIsExaminer,
+    tokenClaims,
   } = useAuth();
   const { profile, loading: profileLoading, hasLiveSnapshot, error: profileError } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
 
-  const currentEmail = authUser?.email || auth.currentUser?.email || profile?.email;
-  const currentUid = authUser?.uid || auth.currentUser?.uid || profile?.uid;
-  const currentRole = profile?.role;
+  const rawEmail = authUser?.email || auth.currentUser?.email || profile?.email;
+  const currentEmail = typeof rawEmail === 'string' ? rawEmail : undefined;
+  const rawUid = authUser?.uid || auth.currentUser?.uid || profile?.uid;
+  const currentUid = typeof rawUid === 'string' ? rawUid.trim() : '';
+  const currentRole = typeof profile?.role === 'string' ? profile.role : undefined;
 
   const isAdminOrSuper = Boolean(authIsSuperAdmin || authIsAdmin);
   const prevLivePlanRef = useRef<{ uid: string; plan: PlanTier } | null>(null);
@@ -459,7 +477,10 @@ export function useEffectivePlan(): EffectivePlanResult {
   const paymentEntry = currentUid ? paymentRequestsRegistry.get(currentUid) : undefined;
   const nowMs = Date.now() + (paymentEntry?.serverTimeOffsetMs || 0);
 
-  const rawProfile = profile as Record<string, any> | null;
+  const rawProfile =
+    profile && typeof profile === 'object' && !Array.isArray(profile)
+      ? (profile as Record<string, any>)
+      : null;
   const expCandidates = [
     parseExpiryMillis(rawProfile?.maxUntil),
     parseExpiryMillis(rawProfile?.plusUntil),
@@ -525,6 +546,21 @@ export function useEffectivePlan(): EffectivePlanResult {
     authStatus === 'loading' ||
     (isSignedInRealUser && (!hasLiveSnapshot || profileLoading));
 
+  const cachedBadge = !isGuest ? readCachedUserBadge(currentUid) : null;
+  const liveBadgeTier: PlanTier = isAdminOrSuper ? 'max' : resolved.subscriptionPlan;
+  const liveBadgeIsExaminer = Boolean(authIsExaminer);
+
+  // If the user was previously verified as an Admin or Examiner in cache and tokenClaims haven't finished
+  // verifying yet after a reload, hold the cached badge briefly so an admin whose Firestore doc says
+  // plan='pro' never flashes "PRO" before their admin claim resolves.
+  const isWaitingForElevatedClaims = Boolean(
+    isSignedInRealUser &&
+      !isWaitingForLiveProfile &&
+      !tokenClaims?.verified &&
+      cachedBadge &&
+      (cachedBadge.isAdmin || cachedBadge.isExaminer)
+  );
+
   useEffect(() => {
     if (!currentUid || isWaitingForLiveProfile) return;
 
@@ -552,10 +588,31 @@ export function useEffectivePlan(): EffectivePlanResult {
     if (prev && prev.uid === currentUid && prev.plan !== resolved.plan) {
       clearPlanCache(currentUid);
       clearAllUserPlanCaches(currentUid);
+      clearCachedUserMedia(currentUid);
       invalidatePublicProfileCache(currentUid);
     }
     prevLivePlanRef.current = { uid: currentUid, plan: resolved.plan };
-  }, [currentUid, isSignedInRealUser, isWaitingForLiveProfile, resolved.plan, authProfile?.uid, authProfile?.plan]);
+
+    if (isSignedInRealUser && !isWaitingForElevatedClaims) {
+      writeCachedUserBadge({
+        uid: currentUid,
+        planTier: liveBadgeTier,
+        isAdmin: isAdminOrSuper,
+        isExaminer: liveBadgeIsExaminer,
+      });
+    }
+  }, [
+    currentUid,
+    isSignedInRealUser,
+    isWaitingForLiveProfile,
+    isWaitingForElevatedClaims,
+    resolved.plan,
+    liveBadgeTier,
+    isAdminOrSuper,
+    liveBadgeIsExaminer,
+    authProfile?.uid,
+    authProfile?.plan,
+  ]);
 
   if (isWaitingForLiveProfile) {
     return {
@@ -578,17 +635,42 @@ export function useEffectivePlan(): EffectivePlanResult {
       status: 'loading',
       error: null,
       hasAtLeast: (req: PlanTier) => req === 'free',
+      badgeState: cachedBadge ? 'cached' : 'loading',
+      badgePlanTier: cachedBadge ? cachedBadge.planTier : null,
+      badgeIsAdmin: cachedBadge ? cachedBadge.isAdmin : false,
+      badgeIsExaminer: cachedBadge ? cachedBadge.isExaminer : false,
     };
   }
 
+  const finalBadgeState: EffectivePlanResult['badgeState'] = isWaitingForElevatedClaims
+    ? 'cached'
+    : 'ready';
+  const finalBadgePlanTier: PlanTier = isWaitingForElevatedClaims && cachedBadge
+    ? cachedBadge.planTier
+    : liveBadgeTier;
+  const finalBadgeIsAdmin = isWaitingForElevatedClaims && cachedBadge
+    ? cachedBadge.isAdmin
+    : isAdminOrSuper;
+  const finalBadgeIsExaminer = isWaitingForElevatedClaims && cachedBadge
+    ? cachedBadge.isExaminer
+    : liveBadgeIsExaminer;
+
+  const enrichedResult: EffectivePlanResult = {
+    ...withRefresh,
+    badgeState: finalBadgeState,
+    badgePlanTier: finalBadgePlanTier,
+    badgeIsAdmin: finalBadgeIsAdmin,
+    badgeIsExaminer: finalBadgeIsExaminer,
+  };
+
   if (isAdminOrSuper) {
-    if (currentUid) planMemoryCache.set(currentUid, withRefresh);
-    return withRefresh;
+    if (currentUid) planMemoryCache.set(currentUid, enrichedResult);
+    return enrichedResult;
   }
 
   if (profileError) {
     return {
-      ...withRefresh,
+      ...enrichedResult,
       loading: false,
       planLoaded: true,
       status: 'error',
@@ -597,10 +679,10 @@ export function useEffectivePlan(): EffectivePlanResult {
   }
 
   if (currentUid) {
-    planMemoryCache.set(currentUid, withRefresh);
+    planMemoryCache.set(currentUid, enrichedResult);
   }
 
-  return withRefresh;
+  return enrichedResult;
 }
 
 export default useEffectivePlan;

@@ -37,10 +37,13 @@ export const LINE_LOADER_POOLS: Record<LineLoaderContext, readonly string[]> = {
 };
 
 export function inferLoaderContextFromPath(pathname?: string): LineLoaderContext {
-  const clean = (
-    pathname ||
-    (typeof window !== 'undefined' ? window.location.pathname : '')
-  ).toLowerCase();
+  const raw =
+    typeof pathname === 'string' && pathname
+      ? pathname
+      : typeof window !== 'undefined' && typeof window.location?.pathname === 'string'
+      ? window.location.pathname
+      : '';
+  const clean = raw.toLowerCase();
 
   if (clean.startsWith('/login') || clean.startsWith('/forgot-password')) {
     return 'login';
@@ -76,7 +79,11 @@ export function inferLoaderContextFromMessages(
   message?: string,
   messages?: string[]
 ): LineLoaderContext {
-  const sample = `${message || ''} ${(messages || []).join(' ')}`.toLowerCase();
+  const msgPart = typeof message === 'string' ? message : '';
+  const listPart = Array.isArray(messages)
+    ? messages.filter((m): m is string => typeof m === 'string').join(' ')
+    : '';
+  const sample = `${msgPart} ${listPart}`.toLowerCase();
   if (sample.includes('universit') || sample.includes('bank')) {
     return 'universities';
   }

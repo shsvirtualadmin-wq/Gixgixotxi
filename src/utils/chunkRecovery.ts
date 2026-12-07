@@ -7,7 +7,7 @@ export function isChunkLoadError(errOrMsg: unknown): boolean {
     errOrMsg instanceof Error
       ? `${errOrMsg.name} ${errOrMsg.message}`
       : String(errOrMsg || '');
-  return /failed to fetch dynamically imported module|chunkloaderror|loading chunk [\w-]+ failed|importing a module script failed|error loading dynamically imported module|dynamically imported module|unable to preload css|failed to load stylesheet/i.test(
+  return /failed to fetch dynamically imported module|chunkloaderror|loading (css )?chunk [\w-]+ failed|importing a module script failed|failed to load module script|error loading dynamically imported module|dynamically imported module|unable to preload css|failed to load stylesheet|unexpected token ['"]?<|mime type of ["']?text\/html/i.test(
     msg
   );
 }

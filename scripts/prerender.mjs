@@ -1351,16 +1351,12 @@ function main() {
   const syllabus = parseSyllabusChapters();
   const { posts, comments } = loadPublicPosts();
 
-  // 1. Write clean SPA fallback `dist/_spa.html` (NO homepage canonical, default noindex until client PageMeta sets real route meta)
-  const spaShellHtml = buildPageHtml(templateHtml, {
-    title: 'Boardly — Smart Exam Prep & Student Community',
-    description:
-      'Practice Pakistani board and university entrance exam MCQs, review formula sheets, and learn together on Boardly.',
-    canonicalPath: '',
-    noindex: true,
-    bodyHtml: '<div class="b-boot-shell" aria-hidden="true"></div>',
-  });
-  fs.writeFileSync(path.join(DIST_DIR, '_spa.html'), spaShellHtml, 'utf8');
+  // 1. Dynamic SPA routes now serve /index.html directly (avoiding Cloudflare Pages Pretty URL /_spa redirects).
+  // Remove any leftover dist/_spa.html from previous builds if present.
+  const legacySpaPath = path.join(DIST_DIR, '_spa.html');
+  if (fs.existsSync(legacySpaPath)) {
+    fs.unlinkSync(legacySpaPath);
+  }
 
   // 2. Write real `dist/404.html` (noindex, follow, no homepage canonical)
   const notFoundHtml = buildPageHtml(templateHtml, {
@@ -1528,7 +1524,7 @@ function main() {
   }
 
   console.log(
-    `[prerender] Done: ${prerenderCount} HTML routes prerendered (+ _spa.html, 404.html). ` +
+    `[prerender] Done: ${prerenderCount} HTML routes prerendered (+ 404.html). ` +
       `Sitemaps written (${staticSitemapEntries.length} static + ${indexablePostCount} substantial posts = ${allCombinedEntries.length} indexable URLs; ${thinPostCount} thin posts marked noindex & excluded).`
   );
 }

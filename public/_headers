@@ -25,6 +25,16 @@
   Expires: 0
   Vary: User-Agent
 
+/_spa
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+
+/_spa.html
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+  Expires: 0
+
 /commons
   Cache-Control: no-cache, no-store, must-revalidate
   Pragma: no-cache

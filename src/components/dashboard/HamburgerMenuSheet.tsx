@@ -64,6 +64,7 @@ export function clearCachedAuthAndAdminStorage() {
       'boardly_admin_cache',
       'boardly_last_route',
       'boardly_pro_badge_v1',
+      'boardly_plan_badge_cache_v1',
       'boardly_koban_style_v1',
       'boardly_active_session_id_v1',
     ];

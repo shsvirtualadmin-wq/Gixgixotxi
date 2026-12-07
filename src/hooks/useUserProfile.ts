@@ -14,18 +14,30 @@ import { invalidateCommonsPostsCache } from '@/services/commonsService';
 import { ensureUserShortId } from '@/utils/shortId';
 import { readOptimisticWalletSnapshot, writeOptimisticUserSnapshot } from '@/lib/swrCache';
 import { isValidAvatar } from '@/lib/matrixAvatarsData';
+import { sanitizeCustomMediaUrl } from '@/lib/userMedia';
 import type { UserProfile } from '@/types/index';
 
 function getLocalCachedProfile(uid: string): UserProfile | null {
+  if (typeof uid !== 'string' || !uid.trim()) return null;
   try {
     const raw =
       localStorage.getItem(`cached_profile_${uid}`) ||
       localStorage.getItem(`boardly_user_profile_${uid}`);
-    if (raw) return JSON.parse(raw);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      try {
+        localStorage.removeItem(`cached_profile_${uid}`);
+        localStorage.removeItem(`boardly_user_profile_${uid}`);
+      } catch {
+        // Ignore cleanup errors
+      }
+      return null;
+    }
+    return parsed as UserProfile;
   } catch {
-    // Ignore storage read errors
+    return null;
   }
-  return null;
 }
 
 function setLocalCachedProfile(uid: string, profile: UserProfile): void {
@@ -136,20 +148,25 @@ export function forceRefreshUserProfile(uid?: string | null): Promise<void> {
           ...(sharedState.profile || {}),
           ...data,
           uid: targetUid,
-          photoURL: null,
+          photoURL: sanitizeCustomMediaUrl(data.photoURL ?? data.avatarUrl ?? data.avatar_url),
+          avatarUrl: sanitizeCustomMediaUrl(data.avatarUrl ?? data.avatar_url ?? data.photoURL),
+          bannerUrl: sanitizeCustomMediaUrl(data.bannerUrl ?? data.banner_url ?? data.customBannerUrl),
           role: data.role || 'student',
           // Always overwrite ALL subscription/plan fields strictly from the live profile record
           plan: data.plan || 'free',
           planTier: data.planTier ?? undefined,
           isPro: data.isPro ?? undefined,
           isPlus: data.isPlus ?? undefined,
+          isMax: data.isMax ?? undefined,
           isPremium: Boolean(data.isPremium),
           proUntil: data.proUntil ?? undefined,
           plusUntil: data.plusUntil ?? undefined,
+          maxUntil: data.maxUntil ?? undefined,
           planExpiresAt: data.planExpiresAt ?? undefined,
           premiumExpiresAt: data.premiumExpiresAt ?? undefined,
           proPlanId: data.proPlanId ?? undefined,
           plusPlanId: data.plusPlanId ?? undefined,
+          maxPlanId: data.maxPlanId ?? undefined,
         };
         sharedState.docExists = true;
         sharedState.fetchStatus = 'success';
@@ -284,20 +301,25 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
           ...(sharedState.profile || {}),
           ...data,
           uid,
-          photoURL: null,
+          photoURL: sanitizeCustomMediaUrl(data.photoURL ?? data.avatarUrl ?? data.avatar_url),
+          avatarUrl: sanitizeCustomMediaUrl(data.avatarUrl ?? data.avatar_url ?? data.photoURL),
+          bannerUrl: sanitizeCustomMediaUrl(data.bannerUrl ?? data.banner_url ?? data.customBannerUrl),
           role: data.role || authProfileFallback?.role || 'student',
           // Overwrite ALL plan fields cleanly from the live profile record so downgrades/upgrades reflect immediately
           plan: data.plan || 'free',
           planTier: data.planTier ?? undefined,
           isPro: data.isPro ?? undefined,
           isPlus: data.isPlus ?? undefined,
+          isMax: data.isMax ?? undefined,
           isPremium: Boolean(data.isPremium),
           proUntil: data.proUntil ?? undefined,
           plusUntil: data.plusUntil ?? undefined,
+          maxUntil: data.maxUntil ?? undefined,
           planExpiresAt: data.planExpiresAt ?? undefined,
           premiumExpiresAt: data.premiumExpiresAt ?? undefined,
           proPlanId: data.proPlanId ?? undefined,
           plusPlanId: data.plusPlanId ?? undefined,
+          maxPlanId: data.maxPlanId ?? undefined,
           customRole: data.customRole ?? authProfileFallback?.customRole,
         };
         sharedState.docExists = true;
@@ -443,12 +465,19 @@ export function seedSharedUserProfileCache(
   profile: UserProfile,
   options?: { silent?: boolean; isLive?: boolean }
 ): void {
-  if (!uid || !profile) return;
+  if (typeof uid !== 'string' || !uid.trim() || !profile || typeof profile !== 'object') return;
+  const rawProf = profile as UserProfile & Record<string, any>;
   const clean: UserProfile = {
     ...(sharedState.profile || {}),
     ...profile,
     uid,
-    photoURL: null,
+    photoURL: sanitizeCustomMediaUrl(rawProf.photoURL ?? rawProf.avatarUrl ?? rawProf.avatar_url),
+    ...(rawProf.avatarUrl !== undefined
+      ? { avatarUrl: sanitizeCustomMediaUrl(rawProf.avatarUrl) }
+      : {}),
+    ...(rawProf.bannerUrl !== undefined
+      ? { bannerUrl: sanitizeCustomMediaUrl(rawProf.bannerUrl) }
+      : {}),
   };
   sharedState.profile = clean;
   sharedState.docExists = true;
@@ -679,8 +708,9 @@ export function useUserProfile(): UserProfileHookResult {
         firestorePayload.accent = String(updates.accent);
       }
       if (updates.photoURL !== undefined) {
-        localPayload.photoURL = updates.photoURL;
-        firestorePayload.photoURL = updates.photoURL;
+        const cleanPhoto = sanitizeCustomMediaUrl(updates.photoURL);
+        localPayload.photoURL = cleanPhoto;
+        firestorePayload.photoURL = cleanPhoto;
       }
       if (updates.avatarKey !== undefined) {
         localPayload.avatarKey = updates.avatarKey;

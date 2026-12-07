@@ -13352,6 +13352,13 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
     app.use(
       express.static(distPath, {
         index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith(".html")) {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+            res.setHeader("Pragma", "no-cache");
+            res.setHeader("Expires", "0");
+          }
+        },
       })
     );
 

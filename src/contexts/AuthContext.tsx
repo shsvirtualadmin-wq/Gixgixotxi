@@ -3582,6 +3582,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               key === 'boardly_last_known_user_v1' ||
               key === 'boardly_last_known_wallet_v1' ||
               key === 'boardly_last_known_uid_v2' ||
+              key === 'boardly_plan_badge_cache_v1' ||
               key.startsWith('boardly_last_known_user_v2_') ||
               key.startsWith('boardly_last_known_wallet_v2_') ||
               key.startsWith('cached_profile_') ||

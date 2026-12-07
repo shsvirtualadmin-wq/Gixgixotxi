@@ -35,7 +35,7 @@ import {
   type PublicUserProfile,
 } from '@/services/publicProfileService';
 import { UserAvatar } from '@/components/ui/UserAvatar';
-import { PlanBadge } from '@/components/layout/PlanBadge';
+import { PlanBadge, PlanBadgeSkeleton } from '@/components/layout/PlanBadge';
 import { UserBadges } from '@/components/ui/UserBadges';
 
 function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
@@ -52,9 +52,9 @@ function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
 }
 
 function DashboardSidebarComponent() {
-  const { user, profileLoading, authStatus, isAdmin, isSuperAdmin, isExaminer } = useAuth();
+  const { user, profileLoading, authStatus, isGuest } = useAuth();
   const { profile } = useUserProfile();
-  const { subscriptionPlan } = useEffectivePlan();
+  const { badgeState, badgePlanTier, badgeIsAdmin, badgeIsExaminer } = useEffectivePlan();
   const { requireAuth } = useAuthGate();
   const { t } = useLanguage();
   const location = useLocation();
@@ -288,14 +288,18 @@ function DashboardSidebarComponent() {
           <span className="bds-profile-meta">
             <span className="inline-flex items-center gap-1 min-w-0">
               <strong className="bds-profile-name truncate">{displayName}</strong>
-              {isAuthenticated && (
-                <UserBadges
-                  preferExplicitProps
-                  planTier={subscriptionPlan}
-                  isAdmin={isAdmin || isSuperAdmin}
-                  isExaminer={isExaminer}
-                  size={14}
-                />
+              {isAuthenticated && !isGuest && (
+                badgeState === 'loading' ? (
+                  <PlanBadgeSkeleton compact size={14} />
+                ) : (
+                  <UserBadges
+                    preferExplicitProps
+                    planTier={badgePlanTier}
+                    isAdmin={badgeIsAdmin}
+                    isExaminer={badgeIsExaminer}
+                    size={14}
+                  />
+                )
               )}
             </span>
             <span className="bds-profile-handle">{handleLabel}</span>

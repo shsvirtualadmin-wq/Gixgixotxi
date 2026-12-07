@@ -78,6 +78,22 @@ function renderBadgeElements(
   );
 }
 
+function resolveBadgeSkeletonPx(size: number | 'xs' | 'sm' | 'md' | 'lg'): number {
+  if (typeof size === 'number' && Number.isFinite(size) && size > 0) return size;
+  switch (size) {
+    case 'xs':
+      return 15;
+    case 'sm':
+      return 18;
+    case 'md':
+      return 21;
+    case 'lg':
+      return 25;
+    default:
+      return 18;
+  }
+}
+
 const OwnLiveUserBadges: React.FC<{
   isGuest: boolean;
   isAdmin: boolean;
@@ -88,8 +104,6 @@ const OwnLiveUserBadges: React.FC<{
   className: string;
 }> = React.memo(function OwnLiveUserBadges({
   isGuest,
-  isAdmin,
-  isExaminer,
   explicitExaminer,
   size,
   showLabels,
@@ -98,12 +112,26 @@ const OwnLiveUserBadges: React.FC<{
   const effectivePlan = useEffectivePlan();
 
   if (isGuest) return null;
-  if (effectivePlan.loading && !effectivePlan.planLoaded) return null;
+  if (effectivePlan.badgeState === 'loading') {
+    const px = resolveBadgeSkeletonPx(size);
+    return (
+      <span
+        className={`inline-block rounded-full bg-[var(--border)]/70 animate-pulse shrink-0 align-middle ${className}`.trim()}
+        style={
+          showLabels
+            ? { width: `${Math.max(44, Math.round(px * 2.6))}px`, height: `${Math.max(20, px + 4)}px` }
+            : { width: `${px}px`, height: `${px}px` }
+        }
+        data-plan-badge-skeleton="true"
+        aria-hidden="true"
+      />
+    );
+  }
 
   const resolved = resolveUserBadges({
-    planTier: effectivePlan.subscriptionPlan,
-    isAdmin,
-    isExaminer: typeof explicitExaminer === 'boolean' ? explicitExaminer : isExaminer,
+    planTier: effectivePlan.badgePlanTier,
+    isAdmin: effectivePlan.badgeIsAdmin,
+    isExaminer: typeof explicitExaminer === 'boolean' ? explicitExaminer : effectivePlan.badgeIsExaminer,
   });
 
   return renderBadgeElements(resolved, size, showLabels, className);

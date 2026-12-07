@@ -1,6 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalContext';
 import { useReferralCapture } from './hooks/useReferral';
@@ -54,7 +54,11 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
             if (remaining > 0) {
               setTimeout(() => attempt(remaining - 1), 500);
             } else {
-              if (isChunkLoadError(error) && performCacheBustingReload(false)) {
+              const shouldReloadForChunk =
+                isChunkLoadError(error) ||
+                error instanceof TypeError ||
+                error instanceof SyntaxError;
+              if (shouldReloadForChunk && performCacheBustingReload(false)) {
                 return;
               }
               reject(error);
@@ -241,7 +245,7 @@ const ZenryuDevPreviewPage = lazyWithRetry(() =>
   import('./components/dashboard/DragonCompanion').then((m) => ({ default: m.ZenryuDevPreviewPage }))
 );
 
-import { BoardlySuspenseBoundary } from './components/ui/BoardlyLoader';
+import { BoardlyLoader, BoardlySuspenseBoundary } from './components/ui/BoardlyLoader';
 import { AuthGateProvider } from './contexts/AuthGateContext';
 import { KobanStyleProvider } from './contexts/KobanStyleContext';
 import { DeviceUnlockGate } from './components/security/DeviceUnlockGate';
@@ -249,6 +253,16 @@ import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 import './styles/glass.css';
+
+function SpaRecoveryRedirect() {
+  const authCtx = useAuth();
+  const authStatus = authCtx?.authStatus ?? 'loading';
+  const user = authCtx?.user ?? null;
+  if (authStatus === 'loading') {
+    return <BoardlyLoader variant="page" />;
+  }
+  return <Navigate to={user ? '/dashboard' : '/'} replace />;
+}
 
 function AppInner() {
   useReferralCapture();
@@ -262,6 +276,10 @@ function AppInner() {
       <ScrollToTop />
       <BoardlySuspenseBoundary variant="overlay">
         <Routes>
+          {/* Recover gracefully if a browser cached an old Cloudflare Pages 308 redirect to /_spa */}
+          <Route path="/_spa" element={<SpaRecoveryRedirect />} />
+          <Route path="/_spa.html" element={<SpaRecoveryRedirect />} />
+
           {import.meta.env.DEV && (
             <Route path="/dev/zenryu" element={<ZenryuDevPreviewPage />} />
           )}

@@ -1,14 +1,40 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Logo } from '@/components/ui/Logo';
+import { BoardlyLoader } from '@/components/ui/BoardlyLoader';
 import { Home, ArrowLeft } from 'lucide-react';
 import { useHomeUrl, useSmartBack } from '@/utils/homeUrl';
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 
+const PROTECTED_ROUTE_PREFIXES = [
+  '/dashboard',
+  '/admin',
+  '/superadmin',
+  '/settings',
+  '/profile',
+  '/_spa',
+];
+
 export function NotFoundPage() {
+  const authCtx = useAuth();
+  const authStatus = authCtx?.authStatus ?? 'loading';
+  const user = authCtx?.user ?? null;
+  const profileLoading = Boolean(authCtx?.profileLoading);
+  const location = useLocation();
   const homeUrl = useHomeUrl();
   const handleBack = useSmartBack();
   const { t } = useLanguage();
+
+  const pathname = typeof location?.pathname === 'string' ? location.pathname : '';
+  const isProtectedPath = PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  // Never flash a 404 screen while Firebase Auth or protected route state is still resolving.
+  if (authStatus === 'loading' || (isProtectedPath && Boolean(user) && profileLoading)) {
+    return <BoardlyLoader variant="page" />;
+  }
 
   return (
     <>

@@ -44,6 +44,7 @@ import {
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlySelect';
 import { UserBadges } from '@/components/ui/UserBadges';
+import { PlanBadgeSkeleton } from '@/components/layout/PlanBadge';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { type PlanTier } from '@/lib/planTier';
 import { resolveUserBadges } from '@/lib/userBadges';
@@ -2040,15 +2041,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const levelInfo = computeLevelFromStats(profile.stats || {});
 
   // Single source of truth for user badges (shared across every screen):
-  // - Own profile reads live subscriptionPlan / role flags from AuthContext + useEffectivePlan().
+  // - Own profile uses localStorage-cached or live Firestore badge state from useEffectivePlan()
+  //   (showing a neutral skeleton if no cache exists yet — never flashing a default tier).
   // - Other profiles resolve strictly from current live profile data via resolveUserBadges().
+  const isOwnBadgeLoading = isOwnProfile && !isGuest && liveEffectivePlan.badgeState === 'loading';
   const resolvedHeaderBadges = isOwnProfile
-    ? resolveUserBadges({
-        planTier: isGuest ? 'free' : liveEffectivePlan.subscriptionPlan,
-        isAdmin: !isGuest && Boolean(isAdmin || isSuperAdmin),
-        isExaminer: !isGuest && Boolean(isExaminer),
-        isGuest,
-      })
+    ? isOwnBadgeLoading
+      ? { planTier: null, isAdmin: false, isExaminer: false }
+      : resolveUserBadges({
+          planTier: isGuest ? 'free' : liveEffectivePlan.badgePlanTier,
+          isAdmin: !isGuest && liveEffectivePlan.badgeIsAdmin,
+          isExaminer: !isGuest && liveEffectivePlan.badgeIsExaminer,
+          isGuest,
+        })
     : resolveUserBadges({ user: profile });
 
   const targetPlan: PlanTier = resolvedHeaderBadges.planTier ?? 'free';
@@ -2134,14 +2139,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <h2 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-[var(--text)] leading-tight break-words">
                   {displayName}
                 </h2>
-                <UserBadges
-                  planTier={targetPlan}
-                  isAdmin={isTargetAdmin}
-                  isExaminer={isTargetExaminer}
-                  preferExplicitProps
-                  size={18}
-                  showLabels
-                />
+                {isOwnBadgeLoading ? (
+                  <PlanBadgeSkeleton size={18} />
+                ) : (
+                  <UserBadges
+                    planTier={targetPlan}
+                    isAdmin={isTargetAdmin}
+                    isExaminer={isTargetExaminer}
+                    preferExplicitProps
+                    size={18}
+                    showLabels
+                  />
+                )}
               </div>
               {usernameHandle && (
                 <p className="text-[14px] font-medium text-[var(--text-muted)]">

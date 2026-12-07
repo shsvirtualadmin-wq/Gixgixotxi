@@ -31,43 +31,48 @@
 /captain/* /examiners/:splat 301
 /events/arena /arena 301
 
-# Dynamic SPA routes (served via /_spa.html so they never inherit homepage canonical)
-/mcqs/* /_spa.html 200
-/material/* /_spa.html 200
-/formulas/* /_spa.html 200
-/commons/* /_spa.html 200
-/examiners/* /_spa.html 200
-/grand-line/* /_spa.html 200
-/arena/* /_spa.html 200
-/login /_spa.html 200
-/signup /_spa.html 200
-/forgot-password /_spa.html 200
-/verify-email /_spa.html 200
-/onboarding /_spa.html 200
-/dashboard /_spa.html 200
-/dashboard/* /_spa.html 200
-/practice /_spa.html 200
-/test/* /_spa.html 200
-/results /_spa.html 200
-/messages /_spa.html 200
-/notifications /_spa.html 200
-/saved /_spa.html 200
-/bookmarks /_spa.html 200
-/bookmarks/* /_spa.html 200
-/settings /_spa.html 200
-/settings/* /_spa.html 200
-/profile /_spa.html 200
-/profile/* /_spa.html 200
-/u/* /_spa.html 200
-/join/* /_spa.html 200
-/verify/* /_spa.html 200
-/wallet /_spa.html 200
-/checkout /_spa.html 200
-/admin /_spa.html 200
-/admin/* /_spa.html 200
-/superadmin /_spa.html 200
-/superadmin/* /_spa.html 200
-/410 /_spa.html 200
+# Dynamic SPA routes — serve /index.html with HTTP 200 directly.
+# (Never rewrite to another .html file like /_spa.html, because Cloudflare Pages
+# Pretty URLs strips the .html extension with a 308 redirect to /_spa.)
+/_spa /index.html 200
+/_spa.html /index.html 200
+/mcqs/* /index.html 200
+/material/* /index.html 200
+/formulas/* /index.html 200
+/commons/* /index.html 200
+/examiners/* /index.html 200
+/grand-line/* /index.html 200
+/arena/* /index.html 200
+/login /index.html 200
+/signup /index.html 200
+/forgot-password /index.html 200
+/verify-email /index.html 200
+/onboarding /index.html 200
+/dashboard /index.html 200
+/dashboard/* /index.html 200
+/practice /index.html 200
+/test/* /index.html 200
+/results /index.html 200
+/messages /index.html 200
+/messages/* /index.html 200
+/notifications /index.html 200
+/saved /index.html 200
+/bookmarks /index.html 200
+/bookmarks/* /index.html 200
+/settings /index.html 200
+/settings/* /index.html 200
+/profile /index.html 200
+/profile/* /index.html 200
+/u/* /index.html 200
+/join/* /index.html 200
+/verify/* /index.html 200
+/wallet /index.html 200
+/checkout /index.html 200
+/admin /index.html 200
+/admin/* /index.html 200
+/superadmin /index.html 200
+/superadmin/* /index.html 200
+/410 /index.html 200
 
 # Real HTTP 404 for unknown or removed routes (/crew, /store, typos, etc.)
 /* /404.html 404
