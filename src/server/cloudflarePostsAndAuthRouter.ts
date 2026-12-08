@@ -11905,7 +11905,6 @@ ${postSitemaps}
   app.post('/api/rewards/admin/mode', delegateToRewardsWorker);
   app.put('/api/rewards/admin/mode', delegateToRewardsWorker);
   app.patch('/api/rewards/admin/mode', delegateToRewardsWorker);
-  app.post('/api/rewards/daily/claim', delegateToRewardsWorker);
   app.post('/api/rewards/milestone/claim', delegateToRewardsWorker);
   app.post('/api/rewards/referral/attach', delegateToRewardsWorker);
   app.post('/api/rewards/referral/accept', delegateToRewardsWorker);

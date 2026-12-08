@@ -6578,21 +6578,6 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   will-change: scale, translate;
 }
 
-/* 6. Day Discs */
-.rw-day-disc {
-  scale: 1 1;
-  transition:
-    scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    border-color 150ms ease,
-    background-color 150ms ease;
-}
-
-.rw-day-disc:active,
-.rw-day-disc.is-pressed {
-  scale: 1.12 1.12;
-  will-change: scale;
-}
-
 @keyframes rw-tab-enter {
   from {
     opacity: 0;
@@ -6616,7 +6601,6 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   .rw-jelly-btn.is-wobbling,
   .rw-jelly-faq,
   .rw-jelly-faq.is-wobbling,
-  .rw-day-disc,
   .rw-tap-ripple,
   .rw-balance-bumping {
     animation: none !important;
@@ -6624,9 +6608,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
   }
   .rw-tab-indicator.is-pressed,
   .rw-jelly-btn.is-pressed,
-  .rw-jelly-faq.is-pressed,
-  .rw-day-disc:active,
-  .rw-day-disc.is-pressed {
+  .rw-jelly-faq.is-pressed {
     scale: 1 1 !important;
   }
 }

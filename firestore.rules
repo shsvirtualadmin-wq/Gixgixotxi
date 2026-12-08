@@ -448,11 +448,6 @@ service cloud.firestore {
         allow write: if isAdmin();
       }
 
-      match /dailyClaims/{dateKey} {
-        allow read: if isOwner(userId) || isAdmin();
-        allow write: if isAdmin();
-      }
-
       // Boardly AI Mentors — Chat History (Owner-only read/write, never stores raw attachments)
       match /aiChats/{chatId} {
         allow read, delete: if isOwner(userId);

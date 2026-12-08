@@ -3,14 +3,13 @@
  *
  * Implements:
  * - GET  /api/rewards/state
- * - POST /api/rewards/daily/claim
  * - POST /api/rewards/milestone/claim
  * - POST /api/rewards/referral/attach
  * - POST /api/rewards/referral/accept
  * - POST /api/rewards/admin/mode
  *
  * Architecture & Security Invariants:
- * - All Rewards state, settings, mode ("off" | "admin_only" | "everyone"), daily claims,
+ * - All Rewards state, settings, mode ("off" | "admin_only" | "everyone"),
  *   milestone claims, referral codes, and referrals live in Cloudflare D1 (`env.DB`).
  * - Reuses the exact D1 user verification helper (`authenticateD1RewardsUser`) and Super Admin
  *   check used by the existing MCQ / D1 endpoints.
@@ -25,15 +24,12 @@
  */
 
 import {
-  DEFAULT_DAILY_LADDER,
   DEFAULT_MILESTONES,
   DEFAULT_REWARDS_CONFIG,
-  computeDailyProgressState,
   computeMilestonesState,
   generateDeterministicReferralCode,
   getPktDateString,
   getPktMonthRangeMs,
-  getPreviousPktDateString,
   isValidReferralCodeFormat,
   normalizeReferralCode,
   type ReferralRecordPublic,
@@ -141,8 +137,6 @@ function sanitizeDisplayName(
 
 const DEFAULT_CONFIG_JSON = JSON.stringify({
   timezone: DEFAULT_REWARDS_CONFIG.timezone,
-  resetOnMiss: DEFAULT_REWARDS_CONFIG.resetOnMiss,
-  dailyLadder: DEFAULT_REWARDS_CONFIG.dailyLadder,
   milestones: DEFAULT_REWARDS_CONFIG.milestones,
   referral: DEFAULT_REWARDS_CONFIG.referral,
 });
@@ -150,7 +144,7 @@ const DEFAULT_CONFIG_JSON = JSON.stringify({
 const initializedD1Schemas = new WeakSet<object>();
 
 /**
- * Ensures all 5 D1 Rewards tables exist and seeds default `mode = 'off'` and `config` JSON
+ * Ensures all 4 D1 Rewards tables exist and seeds default `mode = 'off'` and `config` JSON
  * using `INSERT OR IGNORE` so existing Super Admin choices are never overwritten.
  */
 export async function ensureRewardsD1Schema(db: RewardsD1Database): Promise<void> {
@@ -162,21 +156,6 @@ export async function ensureRewardsD1Schema(db: RewardsD1Database): Promise<void
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS reward_daily_claims (
-      uid TEXT NOT NULL,
-      pkt_date TEXT NOT NULL,
-      day_number INTEGER NOT NULL,
-      amount INTEGER NOT NULL,
-      credit_status TEXT NOT NULL DEFAULT 'pending',
-      created_at INTEGER NOT NULL,
-      PRIMARY KEY (uid, pkt_date)
-    )`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_reward_daily_claims_uid_created
-      ON reward_daily_claims(uid, created_at DESC)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_reward_daily_claims_uid_pkt_date
-      ON reward_daily_claims(uid, pkt_date DESC)`),
-    db.prepare(`CREATE INDEX IF NOT EXISTS idx_reward_daily_claims_uid_status
-      ON reward_daily_claims(uid, credit_status)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS reward_milestone_claims (
       uid TEXT NOT NULL,
       milestone_id TEXT NOT NULL,
@@ -292,11 +271,6 @@ export async function loadD1RewardsSettings(
   const mode: RewardsMode =
     rawMode === 'everyone' || rawMode === 'admin_only' || rawMode === 'off' ? rawMode : 'off';
 
-  const ladder =
-    Array.isArray(rawConfigObj.dailyLadder) && rawConfigObj.dailyLadder.length === 30
-      ? rawConfigObj.dailyLadder.map((n: unknown) => Math.max(0, Math.floor(Number(n) || 0)))
-      : [...DEFAULT_DAILY_LADDER];
-
   const milestonesMap: Record<string, number> = {
     ...DEFAULT_REWARDS_CONFIG.milestones,
     ...(rawConfigObj.milestones && typeof rawConfigObj.milestones === 'object'
@@ -313,8 +287,6 @@ export async function loadD1RewardsSettings(
     enabled: mode !== 'off',
     mode,
     timezone: String(rawConfigObj.timezone || DEFAULT_REWARDS_CONFIG.timezone),
-    dailyLadder: ladder,
-    resetOnMiss: rawConfigObj.resetOnMiss === true,
     milestones: milestonesMap,
     referral: {
       inviterReward: Number(
@@ -464,57 +436,6 @@ export async function ensureD1UserReferralCode(
     .bind(uid)
     .first<{ uid: string; code: string }>();
   return finalRow?.code || fallback;
-}
-
-/**
- * Computes the user's 30-day check-in progress from D1 `reward_daily_claims`.
- */
-export async function computeD1DailyProgressForUser(
-  db: RewardsD1Database,
-  uid: string,
-  config: RewardsConfig,
-  nowMs: number
-) {
-  const { results } = await db
-    .prepare(
-      'SELECT pkt_date, day_number, amount, credit_status, created_at FROM reward_daily_claims WHERE uid = ?1 ORDER BY pkt_date DESC LIMIT 400'
-    )
-    .bind(uid)
-    .all<{
-      pkt_date: string;
-      day_number: number;
-      amount: number;
-      credit_status: string;
-      created_at: number;
-    }>();
-
-  const rows = (results || []).filter((r) => r.credit_status === 'credited');
-  const totalClaims = rows.length;
-  const lastClaimPktDate = rows[0]?.pkt_date || null;
-
-  let streakClaimsSinceReset = totalClaims;
-  if (config.resetOnMiss && rows.length > 0) {
-    let consecutive = 1;
-    let cursorDate = rows[0].pkt_date;
-    for (let i = 1; i < rows.length; i++) {
-      const expectedPrev = getPreviousPktDateString(cursorDate);
-      if (rows[i].pkt_date === expectedPrev) {
-        consecutive++;
-        cursorDate = rows[i].pkt_date;
-      } else {
-        break;
-      }
-    }
-    streakClaimsSinceReset = consecutive;
-  }
-
-  return computeDailyProgressState({
-    totalClaims,
-    streakClaimsSinceReset,
-    lastClaimPktDate,
-    nowMs,
-    config,
-  });
 }
 
 /**
@@ -710,8 +631,8 @@ async function tryProcessConfirmedReferralPayout(params: {
       paidNow: false,
       inviterCreditedNow,
       inviteeCreditedNow,
-      errorCode: 'SERVER_NOT_READY',
-      errorMessage: 'Rewards are being set up',
+      errorCode: 'WALLET_SYNC_UNAVAILABLE',
+      errorMessage: 'Reward wallet sync is temporarily unavailable. Your reward is queued and will retry automatically.',
     };
   }
 
@@ -760,56 +681,7 @@ export async function retryPendingFirestoreCredits(params: {
 
   let newlyCreditedAmount = 0;
 
-  // 1. Retry pending daily claims
-  const { results: pendingDaily } = await db
-    .prepare(
-      "SELECT pkt_date, day_number, amount, credit_status FROM reward_daily_claims WHERE uid = ?1 AND credit_status = 'pending'"
-    )
-    .bind(uid)
-    .all<{ pkt_date: string; day_number: number; amount: number; credit_status: string }>();
-
-  for (const row of pendingDaily || []) {
-    try {
-      const ledgerId = `reward_daily_${uid}_${row.pkt_date}`;
-      const res = await creditKobansIdempotentInFirestore({
-        store,
-        uid,
-        ledgerId,
-        type: 'reward_daily',
-        amount: row.amount,
-        reason: `Daily Check-in — Day ${row.day_number} (${row.pkt_date})`,
-        extraLedgerFields: {
-          dayNumber: row.day_number,
-          pktDate: row.pkt_date,
-        },
-        notification: {
-          id: `daily_${uid}_${row.pkt_date}`,
-          title: `Day ${row.day_number} Check-in Reward Claimed!`,
-          message: `+${row.amount.toLocaleString()} Kobans added to your wallet for your Day ${row.day_number} check-in.`,
-          link: '/rewards',
-        },
-      });
-      if (res.credited) {
-        await db
-          .prepare(
-            'UPDATE reward_daily_claims SET credit_status = ?1 WHERE uid = ?2 AND pkt_date = ?3'
-          )
-          .bind('credited', uid, row.pkt_date)
-          .run();
-        if (!res.alreadyCredited) {
-          newlyCreditedAmount += row.amount;
-        }
-      }
-    } catch (err: any) {
-      console.error(
-        `[Rewards Retry Daily Credit Error] uid=${uid} pkt_date=${row.pkt_date}:`,
-        err?.message || err
-      );
-      onFirestoreError?.(err);
-    }
-  }
-
-  // 2. Retry pending milestone claims
+  // 1. Retry pending milestone claims
   const { results: pendingMilestones } = await db
     .prepare(
       "SELECT milestone_id, amount, credit_status FROM reward_milestone_claims WHERE uid = ?1 AND credit_status = 'pending'"
@@ -1000,20 +872,13 @@ async function handleRewardsApiRequestInner(
       });
     }
 
-    const daily = computeDailyProgressState({
-      totalClaims: 0,
-      lastClaimPktDate: null,
-      nowMs,
-      config,
-    });
     const milestones = computeMilestonesState({
       mcqsAnswered: 0,
       claimedIds: {},
       config,
     });
     const stateResp: RewardsStateResponse = {
-      state: !serverConfigured ? 'server_not_ready' : mode === 'everyone' ? 'ready' : 'disabled',
-      statusMessage: !serverConfigured ? 'Rewards are being set up' : undefined,
+      state: mode === 'everyone' && serverConfigured ? 'ready' : 'disabled',
       serverConfigured,
       mode,
       canClaim: false,
@@ -1021,8 +886,6 @@ async function handleRewardsApiRequestInner(
       comingSoon: mode !== 'everyone' || !serverConfigured,
       timezone: config.timezone,
       balance: 0,
-      daily,
-      dailyLadder: config.dailyLadder,
       mcqsAnswered: 0,
       milestones,
       referral: {
@@ -1336,11 +1199,6 @@ async function handleRewardsApiRequestInner(
             .bind(uid),
           db
             .prepare(
-              'SELECT pkt_date, day_number, amount, credit_status, created_at FROM reward_daily_claims WHERE uid = ?1 ORDER BY pkt_date DESC'
-            )
-            .bind(uid),
-          db
-            .prepare(
               'SELECT milestone_id, amount, credit_status, created_at FROM reward_milestone_claims WHERE uid = ?1'
             )
             .bind(uid),
@@ -1378,27 +1236,19 @@ async function handleRewardsApiRequestInner(
     }
 
     const codeRows = (d1BatchResults[0]?.results || []) as Array<{ uid: string; code: string }>;
-    let dailyClaimRows = (d1BatchResults[1]?.results || []) as Array<{
-      pkt_date: string;
-      day_number: number;
-      amount: number;
-      credit_status: string;
-      created_at: number;
-    }>;
-    let milestoneClaimRows = (d1BatchResults[2]?.results || []) as Array<{
+    let milestoneClaimRows = (d1BatchResults[1]?.results || []) as Array<{
       milestone_id: string;
       amount: number;
       credit_status: string;
       created_at: number;
     }>;
-    const referralRows = (d1BatchResults[3]?.results || []) as Array<Record<string, any>>;
-    const paidCountRows = (d1BatchResults[4]?.results || []) as Array<{ cnt: number }>;
+    const referralRows = (d1BatchResults[2]?.results || []) as Array<Record<string, any>>;
+    const paidCountRows = (d1BatchResults[3]?.results || []) as Array<{ cnt: number }>;
 
     // Only retry pending Firestore credits if at least one row is actually 'pending'
     const hasPendingCredits =
       !isGuestCaller &&
-      (dailyClaimRows.some((r) => r.credit_status === 'pending') ||
-        milestoneClaimRows.some((r) => r.credit_status === 'pending'));
+      milestoneClaimRows.some((r) => r.credit_status === 'pending');
 
     let walletDoc = initialWalletDoc;
     if (hasPendingCredits) {
@@ -1414,11 +1264,6 @@ async function handleRewardsApiRequestInner(
         db.batch([
           db
             .prepare(
-              'SELECT pkt_date, day_number, amount, credit_status, created_at FROM reward_daily_claims WHERE uid = ?1 ORDER BY pkt_date DESC'
-            )
-            .bind(uid),
-          db
-            .prepare(
               'SELECT milestone_id, amount, credit_status, created_at FROM reward_milestone_claims WHERE uid = ?1'
             )
             .bind(uid),
@@ -1427,8 +1272,7 @@ async function handleRewardsApiRequestInner(
           ? store.getDoc(`wallets/${uid}`).catch(() => initialWalletDoc)
           : Promise.resolve(initialWalletDoc),
       ]);
-      dailyClaimRows = (reReadBatch[0]?.results || []) as typeof dailyClaimRows;
-      milestoneClaimRows = (reReadBatch[1]?.results || []) as typeof milestoneClaimRows;
+      milestoneClaimRows = (reReadBatch[0]?.results || []) as typeof milestoneClaimRows;
       walletDoc = refreshedWallet;
     }
 
@@ -1438,33 +1282,6 @@ async function handleRewardsApiRequestInner(
       : existingCode && isValidReferralCodeFormat(existingCode)
       ? existingCode
       : await ensureD1UserReferralCode(db, uid);
-
-    // Compute daily progress directly from batched dailyClaimRows
-    const creditedDailyRows = dailyClaimRows.filter((r) => r.credit_status === 'credited');
-    const totalClaims = creditedDailyRows.length;
-    const lastClaimPktDate = creditedDailyRows[0]?.pkt_date || null;
-    let streakClaimsSinceReset = totalClaims;
-    if (config.resetOnMiss && creditedDailyRows.length > 0) {
-      let consecutive = 1;
-      let cursorDate = creditedDailyRows[0].pkt_date;
-      for (let i = 1; i < creditedDailyRows.length; i++) {
-        const expectedPrev = getPreviousPktDateString(cursorDate);
-        if (creditedDailyRows[i].pkt_date === expectedPrev) {
-          consecutive++;
-          cursorDate = creditedDailyRows[i].pkt_date;
-        } else {
-          break;
-        }
-      }
-      streakClaimsSinceReset = consecutive;
-    }
-    const daily = computeDailyProgressState({
-      totalClaims,
-      streakClaimsSinceReset,
-      lastClaimPktDate,
-      nowMs,
-      config,
-    });
 
     const mcqsAnswered = isGuestCaller
       ? Math.max(rawMcqsAnswered, Number(d1User.totalQuestionsSolved || 0))
@@ -1643,15 +1460,11 @@ async function handleRewardsApiRequestInner(
     const responsePayload: RewardsStateResponse = {
       state: isGuestCaller
         ? 'guest_locked'
-        : !effectiveServerReady
-        ? 'server_not_ready'
         : effectiveCanClaim
         ? 'ready'
         : 'disabled',
       statusMessage: isGuestCaller
         ? 'Create a free account to claim rewards'
-        : !effectiveServerReady
-        ? 'Rewards are being set up'
         : undefined,
       serverConfigured: effectiveServerReady,
       mode,
@@ -1661,8 +1474,6 @@ async function handleRewardsApiRequestInner(
       guestLocked: isGuestCaller,
       timezone: config.timezone,
       balance: currentBalance,
-      daily,
-      dailyLadder: config.dailyLadder,
       mcqsAnswered,
       milestones,
       referral: {
@@ -1696,7 +1507,6 @@ async function handleRewardsApiRequestInner(
       fallbackName?: string | null;
       uDoc: Record<string, any> | null;
       uNameEntry?: { uid: string; username?: string; email?: string };
-      dailyList: Array<{ pkt_date: string; created_at: number }>;
       attemptList: Array<{
         attempt_id: string;
         total_questions: number;
@@ -1706,7 +1516,7 @@ async function handleRewardsApiRequestInner(
       nudgeValue?: string | null;
       remindValue?: string | null;
     }) => {
-      const { targetUid, fallbackName, uDoc, uNameEntry, dailyList, attemptList, nudgeValue, remindValue } = params;
+      const { targetUid, fallbackName, uDoc, uNameEntry, attemptList, nudgeValue, remindValue } = params;
       const displayName = sanitizeDisplayName(
         uDoc,
         uNameEntry?.username || fallbackName || `Student ${targetUid.slice(0, 5).toUpperCase()}`
@@ -1726,13 +1536,9 @@ async function handleRewardsApiRequestInner(
       const attempts = [...attemptList].sort(
         (a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)
       );
-      const claims = [...dailyList].sort(
-        (a, b) => Number(b.created_at || 0) - Number(a.created_at || 0)
-      );
 
       const latestAttempt = attempts[0];
       const prevAttempt = attempts[1];
-      const latestClaim = claims[0];
 
       const docLastActiveMs = Math.max(
         0,
@@ -1744,18 +1550,16 @@ async function handleRewardsApiRequestInner(
         parseTimestampMs(uDoc?.updatedAt) || 0
       );
       const latestAttemptMs = parseTimestampMs(latestAttempt?.created_at) || 0;
-      const latestClaimMs = parseTimestampMs(latestClaim?.created_at) || 0;
-      const latestActivityMs = Math.max(latestAttemptMs, latestClaimMs, docLastActiveMs);
+      const latestActivityMs = Math.max(latestAttemptMs, docLastActiveMs);
       const hasRealActivity = latestActivityMs > 0;
 
       const pktToday = getPktDateString(nowMs);
       const practicedToday =
-        (hasRealActivity && getPktDateString(latestActivityMs) === pktToday) ||
-        claims.some((c) => c.pkt_date === pktToday);
+        hasRealActivity && getPktDateString(latestActivityMs) === pktToday;
 
       const streakCount = Math.max(
         0,
-        Number(uDoc?.streak ?? uDoc?.currentStreak ?? claims.length ?? 0)
+        Number(uDoc?.streak ?? uDoc?.currentStreak ?? 0)
       );
 
       const msSinceLast = hasRealActivity ? Math.max(0, nowMs - latestActivityMs) : null;
@@ -1859,7 +1663,7 @@ async function handleRewardsApiRequestInner(
       };
     };
 
-    // Batch loader: 4 D1 IN (...) queries total for the entire page instead of 5*N N+1 queries
+    // Batch loader: 3 D1 IN (...) queries total for the entire page
     const buildWingmateStatusItemsBatch = async (
       entries: Array<[string, string | null]>,
       callerUid: string
@@ -1874,7 +1678,7 @@ async function handleRewardsApiRequestInner(
       }
       const keyPlaceholders = settingKeys.map((_, i) => `?${i + 1}`).join(', ');
 
-      const [uDocs, uNameRes, dailyRes, attemptRes, settingsRes] = await Promise.all([
+      const [uDocs, uNameRes, attemptRes, settingsRes] = await Promise.all([
         Promise.all(
           targetUids.map((tUid) =>
             store ? store.getDoc(`users/${tUid}`).catch(() => null) : Promise.resolve(null)
@@ -1884,11 +1688,6 @@ async function handleRewardsApiRequestInner(
           .prepare(`SELECT uid, username, email FROM user_usernames WHERE uid IN (${uidPlaceholders})`)
           .bind(...targetUids)
           .all<{ uid: string; username?: string; email?: string }>()
-          .catch(() => ({ results: [] })),
-        db
-          .prepare(`SELECT uid, pkt_date, created_at FROM reward_daily_claims WHERE uid IN (${uidPlaceholders})`)
-          .bind(...targetUids)
-          .all<{ uid: string; pkt_date: string; created_at: number }>()
           .catch(() => ({ results: [] })),
         db
           .prepare(
@@ -1915,15 +1714,6 @@ async function handleRewardsApiRequestInner(
         if (r.uid && !uNameMap.has(String(r.uid))) uNameMap.set(String(r.uid), r);
       }
 
-      const dailyMap = new Map<string, Array<{ pkt_date: string; created_at: number }>>();
-      for (const r of dailyRes.results || []) {
-        const k = String(r.uid || '');
-        if (!k) continue;
-        const arr = dailyMap.get(k) || [];
-        arr.push({ pkt_date: r.pkt_date, created_at: r.created_at });
-        dailyMap.set(k, arr);
-      }
-
       const attemptMap = new Map<
         string,
         Array<{ attempt_id: string; total_questions: number; created_at: number; answered_rows?: number }>
@@ -1947,7 +1737,6 @@ async function handleRewardsApiRequestInner(
           fallbackName: fallback,
           uDoc: (uDocs[idx] as Record<string, any> | null) || null,
           uNameEntry: uNameMap.get(targetUid),
-          dailyList: dailyMap.get(targetUid) || [],
           attemptList: attemptMap.get(targetUid) || [],
           nudgeValue: settingsMap.get(`wingmate_nudge:${callerUid}:${targetUid}`) ?? null,
           remindValue: settingsMap.get(`wingmate_remind:${targetUid}`) ?? null,
@@ -2334,12 +2123,12 @@ async function handleRewardsApiRequestInner(
     return jsonResponse(
       {
         ok: false,
-        state: 'server_not_ready',
+        state: 'disabled',
         comingSoon: true,
         mode,
         canClaim: false,
-        error: 'Rewards are being set up',
-        code: 'SERVER_NOT_READY',
+        error: 'Reward wallet sync is temporarily unavailable. Please try again shortly.',
+        code: 'WALLET_SYNC_UNAVAILABLE',
       },
       503
     );
@@ -2376,142 +2165,7 @@ async function handleRewardsApiRequestInner(
     );
   }
 
-  // ─── ENDPOINT 2: POST /api/rewards/daily/claim ─────────────────────────────
-  if (subPath === 'daily/claim' || subPath === 'claim-daily' || subPath === 'daily-claim') {
-    const pktDate = getPktDateString(nowMs);
-    const dailyState = await computeD1DailyProgressForUser(db, uid, config, nowMs);
-
-    if (dailyState.claimedToday) {
-      return jsonResponse(
-        {
-          ok: false,
-          error: 'You have already claimed your daily reward today.',
-          code: 'ALREADY_CLAIMED_TODAY',
-        },
-        409
-      );
-    }
-
-    let dayNumber = dailyState.nextDayNumber;
-    let rewardAmount = dailyState.nextRewardAmount;
-
-    // Step 1 (Claim-First in D1): Insert into `reward_daily_claims` with `credit_status = 'pending'`.
-    // PRIMARY KEY (uid, pkt_date) guarantees that concurrent requests for the same day fail with UNIQUE error!
-    try {
-      await db
-        .prepare(
-          `INSERT INTO reward_daily_claims (uid, pkt_date, day_number, amount, credit_status, created_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
-        )
-        .bind(uid, pktDate, dayNumber, rewardAmount, 'pending', nowMs)
-        .run();
-    } catch (insertErr: any) {
-      const msg = String(insertErr?.message || '');
-      if (msg.includes('UNIQUE') || msg.includes('PRIMARY KEY') || msg.includes('constraint')) {
-        const existingRow = await db
-          .prepare(
-            'SELECT day_number, amount, credit_status, created_at FROM reward_daily_claims WHERE uid = ?1 AND pkt_date = ?2 LIMIT 1'
-          )
-          .bind(uid, pktDate)
-          .first<{
-            day_number: number;
-            amount: number;
-            credit_status: string;
-            created_at: number;
-          }>();
-        if (
-          !existingRow ||
-          existingRow.credit_status === 'credited' ||
-          Math.abs(nowMs - Number(existingRow.created_at || 0)) < 1500
-        ) {
-          return jsonResponse(
-            {
-              ok: false,
-              error: 'You have already claimed your daily reward today.',
-              code: 'ALREADY_CLAIMED_TODAY',
-            },
-            409
-          );
-        }
-        dayNumber = Number(existingRow.day_number || dayNumber);
-        rewardAmount = Number(existingRow.amount || rewardAmount);
-      } else {
-        throw insertErr;
-      }
-    }
-
-    // Step 2 (Credit-Second in Firestore): Credit Kobans with deterministic ledger ID
-    const ledgerId = `reward_daily_${uid}_${pktDate}`;
-    try {
-      const creditRes = await creditKobansIdempotentInFirestore({
-        store,
-        uid,
-        ledgerId,
-        type: 'reward_daily',
-        amount: rewardAmount,
-        reason: `Daily Check-in — Day ${dayNumber} (${pktDate})`,
-        extraLedgerFields: {
-          dayNumber,
-          pktDate,
-        },
-        notification: {
-          id: `daily_${uid}_${pktDate}`,
-          title: `Day ${dayNumber} Check-in Reward Claimed!`,
-          message: `+${rewardAmount.toLocaleString()} Kobans added to your wallet for your Day ${dayNumber} check-in.`,
-          link: '/rewards',
-        },
-      });
-
-      // Step 3: Mark D1 row `credit_status = 'credited'`
-      await db
-        .prepare(
-          'UPDATE reward_daily_claims SET credit_status = ?1 WHERE uid = ?2 AND pkt_date = ?3'
-        )
-        .bind('credited', uid, pktDate)
-        .run();
-
-      return jsonResponse(
-        {
-          ok: true,
-          dayNumber,
-          rewardAmount,
-          delta: creditRes.delta,
-          balanceBefore: creditRes.balanceBefore,
-          newBalance: creditRes.balanceAfter,
-          balanceAfter: creditRes.balanceAfter,
-          ledgerId: creditRes.ledgerId,
-          pktDate,
-          creditStatus: 'credited',
-        },
-        200
-      );
-    } catch (creditErr: any) {
-      // Log raw Google/Firestore error ONLY on the server; never send raw JSON/error details to browser!
-      console.error(
-        `[Rewards Daily Claim Firestore Error] uid=${uid} pktDate=${pktDate}:`,
-        creditErr?.message || creditErr
-      );
-      return jsonResponse(
-        {
-          ok: false,
-          state: 'server_not_ready',
-          canClaim: false,
-          comingSoon: true,
-          pendingRetry: true,
-          dayNumber,
-          rewardAmount,
-          pktDate,
-          creditStatus: 'pending',
-          error: 'Rewards are being set up',
-          code: 'CREDIT_PENDING_RETRY',
-          failSafeCode: 'SERVER_NOT_READY',
-        },
-        502
-      );
-    }
-  }
-
-  // ─── ENDPOINT 3: POST /api/rewards/milestone/claim ─────────────────────────
+  // ─── ENDPOINT 2: POST /api/rewards/milestone/claim ─────────────────────────
   if (subPath === 'milestone/claim') {
     // Super Admins are excluded from claiming student MCQ milestones in 'everyone' mode,
     // EXCEPT when testing in 'admin_only' mode.
@@ -2648,16 +2302,15 @@ async function handleRewardsApiRequestInner(
       return jsonResponse(
         {
           ok: false,
-          state: 'server_not_ready',
+          state: 'disabled',
           canClaim: false,
           comingSoon: true,
           pendingRetry: true,
           milestoneId,
           rewardAmount,
           creditStatus: 'pending',
-          error: 'Rewards are being set up',
+          error: 'Reward wallet sync is temporarily unavailable. Your reward will retry automatically.',
           code: 'CREDIT_PENDING_RETRY',
-          failSafeCode: 'SERVER_NOT_READY',
         },
         502
       );

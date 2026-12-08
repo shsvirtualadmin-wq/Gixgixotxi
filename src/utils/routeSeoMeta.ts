@@ -597,7 +597,7 @@ export function resolveStaticOrPatternRouteMeta(
     '/rewards': {
       title: 'Boardly Rewards',
       description:
-        'Earn up to 7,550 Kobans every 30 days with the Boardly daily check-in, unlock MCQ practice milestones, and invite classmates for +5,000 Kobans.',
+        'Earn Kobans through MCQ practice milestones, rally your Wingmates study squad, and invite classmates for +5,000 Kobans on Boardly.',
     },
     '/captains': {
       title: 'Boardly Examiners Program — Lead Your Campus | Boardly',

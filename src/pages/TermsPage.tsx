@@ -403,7 +403,7 @@ export const TermsPage: React.FC = () => {
               </li>
               <li>
                 <strong>Earning Kobans &amp; Referral Rules:</strong> Registered users (excluding
-                guests) may earn Kobans through daily check-ins, MCQ practice milestones, and
+                guests) may earn Kobans through MCQ practice milestones and
                 verified student referrals when the Rewards program is active. Referral rewards
                 require two-way confirmation, require the invited student to complete at least 20
                 MCQs, are capped at a maximum of 10 paid referrals per calendar month, and are

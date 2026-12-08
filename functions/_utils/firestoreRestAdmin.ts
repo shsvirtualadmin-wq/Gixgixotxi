@@ -2230,17 +2230,6 @@ export async function creditKobansIdempotentInFirestore(params: {
 
 export interface InMemoryD1Tables {
   reward_settings: Map<string, { key: string; value: string }>;
-  reward_daily_claims: Map<
-    string,
-    {
-      uid: string;
-      pkt_date: string;
-      day_number: number;
-      amount: number;
-      credit_status: string;
-      created_at: number;
-    }
-  >;
   reward_milestone_claims: Map<
     string,
     {
@@ -2674,7 +2663,6 @@ export interface InMemoryD1Tables {
 export class InMemoryD1Database implements RewardsD1Database {
   public tables: InMemoryD1Tables = {
     reward_settings: new Map(),
-    reward_daily_claims: new Map(),
     reward_milestone_claims: new Map(),
     referral_codes: new Map(),
     referrals: new Map(),
@@ -2999,14 +2987,20 @@ export class InMemoryD1Database implements RewardsD1Database {
         }
         return { success: true, meta: { changes } };
       },
-    };
+      _isSelect: /^(SELECT|WITH|PRAGMA)\b/i.test(normalized),
+    } as RewardsD1PreparedStatement & { _isSelect: boolean };
     return stmt;
   }
 
   async batch(statements: RewardsD1PreparedStatement[]): Promise<any[]> {
     const out: any[] = [];
     for (const s of statements) {
-      out.push(await s.run());
+      if ((s as any)._isSelect) {
+        const { results } = await s.all();
+        out.push({ results, success: true, meta: { changes: 0 } });
+      } else {
+        out.push(await s.run());
+      }
     }
     return out;
   }
@@ -3066,29 +3060,7 @@ export class InMemoryD1Database implements RewardsD1Database {
       return Array.from(this.tables.user_roles.values()).map((r) => ({ ...r }));
     }
 
-    // 4. reward_daily_claims
-    if (upper.includes('FROM REWARD_DAILY_CLAIMS')) {
-      if (upper.includes('WHERE UID IN')) {
-        const uidSet = new Set(args.map((a) => String(a ?? '')));
-        return Array.from(this.tables.reward_daily_claims.values())
-          .filter((r) => uidSet.has(String(r.uid)))
-          .sort((a, b) => b.pkt_date.localeCompare(a.pkt_date))
-          .map((r) => ({ ...r }));
-      }
-      const uid = String(args[0] ?? '');
-      let rows = Array.from(this.tables.reward_daily_claims.values()).filter((r) => r.uid === uid);
-      if (upper.includes('AND PKT_DATE =')) {
-        const pktDate = String(args[1] ?? '');
-        rows = rows.filter((r) => r.pkt_date === pktDate);
-      }
-      if (upper.includes("AND CREDIT_STATUS = 'PENDING'")) {
-        rows = rows.filter((r) => r.credit_status === 'pending');
-      }
-      rows.sort((a, b) => b.pkt_date.localeCompare(a.pkt_date));
-      return rows.map((r) => ({ ...r }));
-    }
-
-    // 5. reward_milestone_claims
+    // 4. reward_milestone_claims
     if (upper.includes('FROM REWARD_MILESTONE_CLAIMS')) {
       const uid = String(args[0] ?? '');
       let rows = Array.from(this.tables.reward_milestone_claims.values()).filter(
@@ -4024,41 +3996,7 @@ export class InMemoryD1Database implements RewardsD1Database {
       return 1;
     }
 
-    // 2. reward_daily_claims (PRIMARY KEY (uid, pkt_date))
-    if (upper.startsWith('INSERT INTO REWARD_DAILY_CLAIMS')) {
-      const uid = String(args[0]);
-      const pkt_date = String(args[1]);
-      const day_number = Number(args[2]);
-      const amount = Number(args[3]);
-      const credit_status = String(args[4] ?? 'pending');
-      const created_at = Number(args[5] ?? Date.now());
-      const pk = `${uid}::${pkt_date}`;
-      if (this.tables.reward_daily_claims.has(pk)) {
-        throw new Error('UNIQUE constraint failed: reward_daily_claims.uid, reward_daily_claims.pkt_date');
-      }
-      this.tables.reward_daily_claims.set(pk, {
-        uid,
-        pkt_date,
-        day_number,
-        amount,
-        credit_status,
-        created_at,
-      });
-      return 1;
-    }
-
-    if (upper.startsWith('UPDATE REWARD_DAILY_CLAIMS')) {
-      const credit_status = String(args[0]);
-      const uid = String(args[1]);
-      const pkt_date = String(args[2]);
-      const pk = `${uid}::${pkt_date}`;
-      const existing = this.tables.reward_daily_claims.get(pk);
-      if (!existing) return 0;
-      existing.credit_status = credit_status;
-      return 1;
-    }
-
-    // 2b. user_roles (uid PRIMARY KEY)
+    // 2. user_roles (uid PRIMARY KEY)
     if (upper.includes('INTO USER_ROLES')) {
       const uid = String(args[0] ?? '');
       if (!uid) return 0;

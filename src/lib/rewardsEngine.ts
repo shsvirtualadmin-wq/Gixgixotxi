@@ -11,48 +11,6 @@ export const PKT_OFFSET_MS = 5 * 60 * 60 * 1000; // UTC+5 (Pakistan Standard Tim
 /** Unambiguous uppercase alphanumeric alphabet (excludes 0, O, 1, I) */
 export const REFERRAL_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-/**
- * 30-day check-in schedule:
- * Day 1 = 50, Day 2 = 100, Day 3 = 200, Day 4 = 400,
- * Days 5–29 = 200 each except Days 7, 14, 21, 28 = 400,
- * Day 30 = 1000.
- * Total per 30-day cycle = 7,550 Kobans.
- */
-export const DEFAULT_DAILY_LADDER: readonly number[] = [
-  50,   // Day 1
-  100,  // Day 2
-  200,  // Day 3
-  400,  // Day 4 (chest)
-  200,  // Day 5
-  200,  // Day 6
-  400,  // Day 7 (chest)
-  200,  // Day 8
-  200,  // Day 9
-  200,  // Day 10
-  200,  // Day 11
-  200,  // Day 12
-  200,  // Day 13
-  400,  // Day 14 (chest)
-  200,  // Day 15
-  200,  // Day 16
-  200,  // Day 17
-  200,  // Day 18
-  200,  // Day 19
-  200,  // Day 20
-  400,  // Day 21 (chest)
-  200,  // Day 22
-  200,  // Day 23
-  200,  // Day 24
-  200,  // Day 25
-  200,  // Day 26
-  200,  // Day 27
-  400,  // Day 28 (chest)
-  200,  // Day 29
-  1000, // Day 30 (grand chest)
-] as const;
-
-export const CHEST_DAYS: ReadonlySet<number> = new Set([4, 7, 14, 21, 28, 30]);
-
 export interface MilestoneDefinition {
   id: string;
   threshold: number;
@@ -107,8 +65,6 @@ export interface RewardsConfig {
   enabled: boolean;
   mode?: RewardsMode;
   timezone: string;
-  dailyLadder: number[];
-  resetOnMiss: boolean;
   milestones: Record<string, number>;
   referral: ReferralConfig;
 }
@@ -117,8 +73,6 @@ export const DEFAULT_REWARDS_CONFIG: RewardsConfig = {
   enabled: false,
   mode: 'off',
   timezone: REWARDS_TIMEZONE,
-  dailyLadder: [...DEFAULT_DAILY_LADDER],
-  resetOnMiss: false,
   milestones: {
     '50': 100,
     '100': 250,
@@ -136,7 +90,6 @@ export const DEFAULT_REWARDS_CONFIG: RewardsConfig = {
 };
 
 export type RewardLedgerEntryType =
-  | 'reward_daily'
   | 'reward_milestone'
   | 'reward_referral_inviter'
   | 'reward_referral_invitee';
@@ -169,20 +122,6 @@ export interface ReferralRecordPublic {
   completedAtMs?: number | null;
 }
 
-export interface DailyProgressState {
-  totalClaims: number;
-  effectiveCycleClaims: number;
-  completedDaysInCycle: number;
-  nextDayNumber: number; // 1..30
-  nextRewardAmount: number;
-  claimedToday: boolean;
-  lastClaimPktDate: string | null;
-  currentPktDate: string;
-  secondsUntilNextPktMidnight: number;
-  cycleTotalKobans: number;
-  wasResetForMiss: boolean;
-}
-
 export interface MilestoneItemState {
   id: string;
   threshold: number;
@@ -196,7 +135,7 @@ export interface MilestoneItemState {
   progress: number;
 }
 
-export type RewardsSystemState = 'ready' | 'server_not_ready' | 'disabled' | 'guest_locked';
+export type RewardsSystemState = 'ready' | 'disabled' | 'guest_locked';
 
 export interface RewardsStateResponse {
   state?: RewardsSystemState;
@@ -211,8 +150,6 @@ export interface RewardsStateResponse {
   guestLocked?: boolean;
   timezone: string;
   balance: number;
-  daily: DailyProgressState;
-  dailyLadder: number[];
   mcqsAnswered: number;
   milestones: MilestoneItemState[];
   referral: {
@@ -293,80 +230,10 @@ export function getSecondsUntilNextPktMidnight(nowMs: number = Date.now()): numb
 }
 
 /**
- * Deterministic document ID for daily check-in claim: `${uid}_${pktDate}`
- */
-export function buildDailyClaimDocId(uid: string, pktDate: string): string {
-  return `${uid}_${pktDate}`;
-}
-
-/**
  * Deterministic document ID for milestone claim: `${uid}_${milestoneId}`
  */
 export function buildMilestoneClaimDocId(uid: string, milestoneId: string): string {
   return `${uid}_${milestoneId}`;
-}
-
-/**
- * Computes the user's 30-day check-in state on the server.
- */
-export function computeDailyProgressState(params: {
-  totalClaims: number;
-  streakClaimsSinceReset?: number;
-  lastClaimPktDate: string | null;
-  nowMs?: number;
-  config?: Partial<RewardsConfig>;
-}): DailyProgressState {
-  const nowMs = params.nowMs ?? Date.now();
-  const ladder =
-    Array.isArray(params.config?.dailyLadder) && params.config!.dailyLadder.length === 30
-      ? params.config!.dailyLadder
-      : [...DEFAULT_DAILY_LADDER];
-  const resetOnMiss = Boolean(params.config?.resetOnMiss ?? DEFAULT_REWARDS_CONFIG.resetOnMiss);
-
-  const currentPktDate = getPktDateString(nowMs);
-  const yesterdayPktDate = getPreviousPktDateString(currentPktDate);
-  const lastClaimPktDate = params.lastClaimPktDate || null;
-  const claimedToday = lastClaimPktDate === currentPktDate;
-
-  const rawTotalClaims = Math.max(0, Math.floor(Number(params.totalClaims) || 0));
-  const rawStreakClaims = Math.max(
-    0,
-    Math.floor(Number(params.streakClaimsSinceReset ?? rawTotalClaims) || 0)
-  );
-
-  let effectiveCycleClaims = resetOnMiss ? rawStreakClaims : rawTotalClaims;
-  let wasResetForMiss = false;
-
-  if (
-    resetOnMiss &&
-    lastClaimPktDate &&
-    lastClaimPktDate !== currentPktDate &&
-    lastClaimPktDate !== yesterdayPktDate
-  ) {
-    effectiveCycleClaims = 0;
-    wasResetForMiss = true;
-  }
-
-  const nextDayNumber = (effectiveCycleClaims % 30) + 1;
-  const completedDaysInCycle = claimedToday
-    ? ((effectiveCycleClaims - 1 + 30) % 30) + 1
-    : effectiveCycleClaims % 30;
-  const nextRewardAmount = ladder[nextDayNumber - 1] ?? 200;
-  const cycleTotalKobans = ladder.reduce((acc, v) => acc + Number(v || 0), 0);
-
-  return {
-    totalClaims: rawTotalClaims,
-    effectiveCycleClaims,
-    completedDaysInCycle,
-    nextDayNumber,
-    nextRewardAmount,
-    claimedToday,
-    lastClaimPktDate,
-    currentPktDate,
-    secondsUntilNextPktMidnight: getSecondsUntilNextPktMidnight(nowMs),
-    cycleTotalKobans,
-    wasResetForMiss,
-  };
 }
 
 /**

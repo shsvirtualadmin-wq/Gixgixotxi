@@ -8702,7 +8702,6 @@ export async function handleAuthApiRequest(
       d1PlusBadgesRes,
       d1TestAttemptsRes,
       d1DailyUsageRes,
-      d1RewardClaimsRes,
       d1GuestsActivityRes,
     ] = await Promise.all([
       db
@@ -8744,10 +8743,6 @@ export async function handleAuthApiRequest(
           practice_attempts: number;
           questions_solved: number;
         }>()
-        .catch(() => ({ results: [] })),
-      db
-        .prepare('SELECT uid, pkt_date, day_number FROM reward_daily_claims ORDER BY pkt_date DESC LIMIT 5000')
-        .all<{ uid: string; pkt_date: string; day_number: number }>()
         .catch(() => ({ results: [] })),
       db
         .prepare('SELECT uid, total_questions_solved, streak FROM guest_accounts ORDER BY last_active_at DESC LIMIT 2000')
@@ -8847,15 +8842,6 @@ export async function handleAuthApiRequest(
         typeof row.pkt_date === 'string' &&
         /^\d{4}-\d{2}-\d{2}$/.test(row.pkt_date)
       ) {
-        acc.activeDates.add(row.pkt_date);
-      }
-    }
-
-    for (const row of d1RewardClaimsRes.results || []) {
-      const uid = String(row.uid || '').trim();
-      if (!uid) continue;
-      const acc = ensureAcc(uid);
-      if (typeof row.pkt_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.pkt_date)) {
         acc.activeDates.add(row.pkt_date);
       }
     }

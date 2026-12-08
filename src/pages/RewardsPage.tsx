@@ -6,7 +6,6 @@ import {
   Copy,
   Check,
   Share2,
-  Clock,
   ShieldCheck,
   ArrowRight,
   AlertCircle,
@@ -15,7 +14,6 @@ import {
   BellRing,
   Sparkles,
   RefreshCw,
-  Gift,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -31,15 +29,11 @@ import {
   TabPills,
   KobanBadge,
   KobanCoinSvg,
-  TreasureChestSvg,
   getJellyHandlers,
   spawnClaimCoinBurst,
   type TabPillItem,
 } from '@/components/ui/RewardsPrimitives';
 import {
-  CHEST_DAYS,
-  DEFAULT_DAILY_LADDER,
-  getSecondsUntilNextPktMidnight,
   normalizeReferralCode,
   type RewardsStateResponse,
 } from '@/lib/rewardsEngine';
@@ -47,7 +41,6 @@ import {
   acceptPendingReferral,
   attachReferralCode,
   buildFallbackClientState,
-  claimDailyReward,
   fetchRewardsState,
   fetchWingmatesFeed,
   getPendingReferralCode,
@@ -65,10 +58,9 @@ const LazyGuestUpgradeModal = React.lazy(() =>
   }))
 );
 
-type RewardsTabId = 'checkin' | 'wingmates' | 'invite' | 'faq';
+type RewardsTabId = 'wingmates' | 'invite' | 'faq';
 
 const FAQ_IDS = [
-  'faq-missed-day',
   'faq-wingmates',
   'faq-two-way',
   'faq-payout',
@@ -76,13 +68,10 @@ const FAQ_IDS = [
 
 function parseTabFromHash(hash: string): RewardsTabId {
   const clean = hash.replace(/^#/, '').toLowerCase();
-  if (clean === 'wingmates' || clean === 'milestones') {
-    return 'wingmates';
-  }
-  if (clean === 'invite' || clean === 'faq' || clean === 'checkin') {
+  if (clean === 'invite' || clean === 'faq') {
     return clean;
   }
-  return 'checkin';
+  return 'wingmates';
 }
 
 function formatLiveTimeAgo(
@@ -101,31 +90,6 @@ function formatLiveTimeAgo(
   return t('time.daysAgo', { count: diffDays });
 }
 
-function formatCountdownHms(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const hrs = Math.floor(safe / 3600);
-  const mins = Math.floor((safe % 3600) / 60);
-  const secs = safe % 60;
-  return [hrs, mins, secs].map((v) => String(v).padStart(2, '0')).join(':');
-}
-
-function getDiscPressHandlers() {
-  return {
-    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
-      e.currentTarget.classList.add('is-pressed');
-    },
-    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
-      e.currentTarget.classList.remove('is-pressed');
-    },
-    onPointerLeave: (e: React.PointerEvent<HTMLElement>) => {
-      e.currentTarget.classList.remove('is-pressed');
-    },
-    onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
-      e.currentTarget.classList.remove('is-pressed');
-    },
-  };
-}
-
 export function RewardsPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -135,15 +99,14 @@ export function RewardsPage() {
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
 
   const rewardsTabs: TabPillItem<RewardsTabId>[] = [
-    { id: 'checkin', label: t('rewards.tabCheckin') },
     { id: 'wingmates', label: t('rewards.tabWingmates') },
     { id: 'invite', label: t('rewards.tabInvite') },
     { id: 'faq', label: t('rewards.tabFaq') },
   ];
 
-  // Tab state synced with URL hash (#checkin, #milestones, #invite, #faq)
+  // Tab state synced with URL hash (#wingmates, #invite, #faq)
   const [activeTab, setActiveTab] = useState<RewardsTabId>(() =>
-    typeof window !== 'undefined' ? parseTabFromHash(window.location.hash) : 'checkin'
+    typeof window !== 'undefined' ? parseTabFromHash(window.location.hash) : 'wingmates'
   );
 
   // Single-open FAQ accordion state
@@ -156,13 +119,8 @@ export function RewardsPage() {
     () => initialCachedRef.current || buildFallbackClientState(user?.uid)
   );
   const [loading, setLoading] = useState<boolean>(() => !initialCachedRef.current);
-  const [countdownSec, setCountdownSec] = useState<number>(() =>
-    initialCachedRef.current?.daily?.secondsUntilNextPktMidnight ||
-      getSecondsUntilNextPktMidnight()
-  );
 
   // Action feedback states
-  const [claimingDaily, setClaimingDaily] = useState(false);
   const [manualCodeInput, setManualCodeInput] = useState<string>(
     () => getPendingReferralCode() || ''
   );
@@ -191,11 +149,9 @@ export function RewardsPage() {
 
   // Refs for claim coin burst & balance count-up animation
   const balanceNumberRef = useRef<HTMLSpanElement | null>(null);
-  const dailyClaimBtnRef = useRef<HTMLButtonElement | null>(null);
   const confirmBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // Synchronous in-flight locks to prevent double claims on rapid taps
-  const claimingDailyLockRef = useRef<boolean>(false);
+  // Synchronous in-flight locks to prevent double actions on rapid taps
   const attachingCodeLockRef = useRef<boolean>(false);
   const confirmingRefLockRef = useRef<string | null>(null);
 
@@ -206,14 +162,6 @@ export function RewardsPage() {
     !hasLoadError &&
     !isGuestAccount &&
     (state.mode === 'off' || (state.mode === 'admin_only' && !isAdmin));
-  const isServerNotReady =
-    !loading &&
-    !hasLoadError &&
-    !isGuestAccount &&
-    (state.state === 'server_not_ready' || !state.serverConfigured);
-  const isClaimBlocked = Boolean(
-    loading || hasLoadError || isComingSoon || isServerNotReady || isGuestAccount
-  );
   const isReferralActionBlocked = Boolean(
     loading || hasLoadError || isComingSoon || isGuestAccount
   );
@@ -327,9 +275,6 @@ export function RewardsPage() {
       const fetched = await fetchRewardsState(user?.uid);
       initialCachedRef.current = fetched;
       setState(fetched);
-      if (fetched.daily?.secondsUntilNextPktMidnight) {
-        setCountdownSec(fetched.daily.secondsUntilNextPktMidnight);
-      }
       if (fetched.loadError) {
         setBannerNotice({
           type: 'error',
@@ -359,78 +304,6 @@ export function RewardsPage() {
       });
     }
   }, [user?.uid, loadState]);
-
-  // Tick PKT midnight countdown every second
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCountdownSec(getSecondsUntilNextPktMidnight());
-    }, 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleClaimDaily = async () => {
-    if (!user) {
-      navigate('/signup');
-      return;
-    }
-    if (
-      isClaimBlocked ||
-      state.daily.claimedToday ||
-      claimingDaily ||
-      claimingDailyLockRef.current
-    ) {
-      return;
-    }
-
-    claimingDailyLockRef.current = true;
-    const startBalance = liveBalance;
-    const sourceBtn = dailyClaimBtnRef.current;
-
-    setClaimingDaily(true);
-    setBannerNotice(null);
-    try {
-      const res = await claimDailyReward();
-      if (res.ok) {
-        const [refreshedState] = await Promise.all([loadState(true), refreshWallet()]);
-        const rewardDelta =
-          res.rewardAmount || state.daily.nextRewardAmount || 0;
-        const confirmedServerBalance =
-          typeof res.newBalance === 'number'
-            ? res.newBalance
-            : typeof refreshedState?.balance === 'number' &&
-              refreshedState.balance > startBalance
-            ? refreshedState.balance
-            : startBalance + rewardDelta;
-
-        spawnClaimCoinBurst(sourceBtn, balanceNumberRef.current);
-        prevLiveBalanceRef.current = confirmedServerBalance;
-        runBalanceCountUp(startBalance, confirmedServerBalance);
-
-        setBannerNotice({
-          type: 'success',
-          text: t('rewards.claimedDayNotice', {
-            day: formatNumber(res.dayNumber),
-            amount: formatNumber(rewardDelta),
-          }),
-        });
-      } else {
-        console.error('[RewardsPage] Daily check-in claim failed:', res);
-        setBannerNotice({
-          type: 'error',
-          text: res.error || t('rewards.claimFailed'),
-        });
-      }
-    } catch (err: any) {
-      console.error('[RewardsPage] Unexpected error during daily claim:', err);
-      setBannerNotice({
-        type: 'error',
-        text: err?.message || t('rewards.claimFailed'),
-      });
-    } finally {
-      claimingDailyLockRef.current = false;
-      setClaimingDaily(false);
-    }
-  };
 
   const loadWingmates = useCallback(async (silent = false) => {
     if (!user?.uid || isGuestAccount) {
@@ -689,17 +562,6 @@ export function RewardsPage() {
     `Join me on Boardly for FSc, MDCAT, NET & ECAT MCQ practice! Use my code ${state.referral.myCode} to get +1,000 bonus Kobans: ${state.referral.shareUrl}`
   )}`;
 
-  const ladder =
-    Array.isArray(state.dailyLadder) && state.dailyLadder.length === 30
-      ? state.dailyLadder
-      : DEFAULT_DAILY_LADDER;
-
-  const days1To29 = ladder.slice(0, 29);
-  const day30Amount = ladder[29] ?? 1000;
-
-  const dailyBtnDisabled = Boolean(
-    isClaimBlocked || state.daily.claimedToday || claimingDaily
-  );
   const attachBtnDisabled = Boolean(
     isReferralActionBlocked || attachingCode || !manualCodeInput.trim()
   );
@@ -715,7 +577,7 @@ export function RewardsPage() {
     >
       <PageMeta
         title="Boardly Rewards"
-        description="Earn up to 7,550 Kobans every 30 days with the Boardly daily check-in, unlock MCQ practice milestones, and invite classmates for +5,000 Kobans."
+        description="Earn Kobans through MCQ practice milestones, rally your Wingmates study squad, and invite classmates for +5,000 Kobans on Boardly."
         canonicalPath="/rewards"
       />
 
@@ -759,30 +621,6 @@ export function RewardsPage() {
               <span>Manage in Admin</span>
               <ArrowRight size={14} />
             </Link>
-          </div>
-        )}
-
-        {/* ─── SERVER WALLET SYNC NOT READY BANNER ────────────────────────── */}
-        {isServerNotReady && !isComingSoon && (
-          <div
-            data-testid="rewards-server-not-ready-banner"
-            role="status"
-            className="flex items-start sm:items-center gap-3 rounded-[28px] border px-5 py-4"
-            style={{
-              backgroundColor: 'var(--rw-card)',
-              borderColor: 'var(--rw-gold)',
-              color: 'var(--rw-text)',
-            }}
-          >
-            <AlertCircle size={18} className="shrink-0 mt-0.5 sm:mt-0" style={{ color: 'var(--rw-gold)' }} />
-            <div className="text-xs sm:text-sm">
-              <p className="font-bold">
-                {state.statusMessage || 'Rewards wallet sync is being configured'}
-              </p>
-              <p className="mt-0.5 text-xs" style={{ color: 'var(--rw-muted)' }}>
-                Daily check-in claims require the server Firebase service account. Friend referral codes can still be attached and confirmed.
-              </p>
-            </div>
           </div>
         )}
 
@@ -898,14 +736,6 @@ export function RewardsPage() {
             </Link>
           </div>
 
-          {/* Cycle Cap Line */}
-          <p
-            className="text-xs sm:text-sm font-medium"
-            style={{ color: 'var(--rw-muted)' }}
-          >
-            {t('rewards.cycleCapLine')}
-          </p>
-
           {/* Action Feedback Notice */}
           {bannerNotice && isEmailVerificationRequiredError(bannerNotice.text) ? (
             <div className="w-full text-start">
@@ -998,315 +828,7 @@ export function RewardsPage() {
           </div>
         )}
 
-        {/* ─── 3. CHECK-IN TAB (#checkin) ─────────────────────────────────── */}
-        {activeTab === 'checkin' && (
-          <section
-            key="checkin"
-            aria-labelledby="daily-checkin-heading"
-            className="rw-tab-panel space-y-5"
-          >
-            <div className="px-1">
-              <span
-                className="block text-[11px] font-bold uppercase tracking-widest"
-                style={{ color: 'var(--rw-muted)' }}
-              >
-                {t('rewards.dailyStreakLadder')}
-              </span>
-              <h2
-                id="daily-checkin-heading"
-                className="font-dot text-xl sm:text-2xl font-extrabold mt-0.5"
-                style={{ color: 'var(--rw-text)' }}
-              >
-                {t('rewards.thirtyDayCheckin')}
-              </h2>
-            </div>
-
-            {/* Reset Countdown to 00:00 PKT */}
-            <PillRow
-              leftSlot={
-                <Clock
-                  size={16}
-                  className="shrink-0"
-                  style={{ color: 'var(--rw-red)' }}
-                />
-              }
-              label={t('rewards.nextResetPkt')}
-              value={
-                <span
-                  data-testid="pkt-countdown"
-                  className="font-mono text-sm sm:text-base font-bold tabular-nums ltr-nums"
-                >
-                  {formatCountdownHms(countdownSec)}
-                </span>
-              }
-            />
-
-            {/* Full-Width Red Glass Claim Button */}
-            <button
-              ref={dailyClaimBtnRef}
-              type="button"
-              data-testid="daily-claim-btn"
-              disabled={dailyBtnDisabled}
-              {...getJellyHandlers(dailyBtnDisabled, handleClaimDaily)}
-              className="rw-jelly-btn rw-btn-red-glass w-full h-14 min-h-[56px] rounded-full inline-flex items-center justify-center gap-2.5 px-6 text-sm sm:text-base font-heading font-bold disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--rw-red)]"
-            >
-              {isGuestAccount ? <Lock size={18} /> : <Gift size={18} />}
-              <span>
-                {hasLoadError
-                  ? t('rewards.failedLoadSettings')
-                  : loading
-                  ? t('common.loading')
-                  : isGuestAccount
-                  ? t('rewards.guestLockTitle')
-                  : isComingSoon
-                  ? t('rewards.comingSoon')
-                  : isServerNotReady
-                  ? state.statusMessage || 'Rewards are being set up'
-                  : state.daily.claimedToday
-                  ? t('rewards.claimedDayBtn', { day: formatNumber(state.daily.completedDaysInCycle) })
-                  : claimingDaily
-                  ? t('rewards.claiming')
-                  : t('rewards.claimDayBtn', {
-                      day: formatNumber(state.daily.nextDayNumber),
-                      amount: formatNumber(state.daily.nextRewardAmount),
-                    })}
-              </span>
-            </button>
-
-            {/* 5-Column Grid of Round Discs for Days 1–29 + Full-Width Day 30 Row Below */}
-            <div data-testid="daily-30-grid" className="space-y-4 pt-1">
-              <div
-                className="grid grid-cols-5"
-                style={{ gap: '16px 8px' }}
-              >
-                {days1To29.map((amount, idx) => {
-                  const dayNum = idx + 1;
-                  const isChest = CHEST_DAYS.has(dayNum);
-                  const isCompleted = state.daily.claimedToday
-                    ? dayNum <= state.daily.completedDaysInCycle
-                    : dayNum < state.daily.nextDayNumber;
-                  const isToday =
-                    !state.daily.claimedToday && dayNum === state.daily.nextDayNumber;
-
-                  // Determine disc visual style based on state
-                  let discStyle: React.CSSProperties;
-                  if (isCompleted) {
-                    // Claimed days: solid gold disc (#f5c542)
-                    discStyle = {
-                      backgroundColor: 'var(--rw-disc-claimed-bg)',
-                      color: 'var(--rw-disc-claimed-check)',
-                    };
-                  } else if (isToday) {
-                    // Next claimable day: solid red disc
-                    discStyle = {
-                      backgroundColor: 'var(--rw-red)',
-                      color: 'var(--rw-on-red)',
-                    };
-                  } else if (isChest) {
-                    // Future chest days (4, 7, 14, 21, 28): gold-outlined disc
-                    discStyle = {
-                      backgroundColor: 'var(--rw-disc-future-bg)',
-                      border: '1.5px solid var(--rw-gold)',
-                    };
-                  } else {
-                    // Regular future locked days: clear disc with visible dashed outline
-                    discStyle = {
-                      backgroundColor: 'var(--rw-disc-future-bg)',
-                      border: '1.5px dashed var(--rw-disc-outline)',
-                    };
-                  }
-
-                  const amountColor = isCompleted
-                    ? 'var(--rw-gold)'
-                    : isToday
-                    ? 'var(--rw-red)'
-                    : isChest
-                    ? 'var(--rw-gold)'
-                    : 'var(--rw-text)';
-
-                  const dayLabelColor = isToday
-                    ? 'var(--rw-red)'
-                    : isCompleted
-                    ? 'var(--rw-gold)'
-                    : 'var(--rw-muted)';
-
-                  return (
-                    <div
-                      key={dayNum}
-                      data-testid={`daily-tile-${dayNum}`}
-                      className="col-span-1 flex flex-col items-center text-center select-none"
-                    >
-                      {/* Round Disc (max-width 84px on desktop, ~56px on mobile) */}
-                      <div
-                        {...getDiscPressHandlers()}
-                        className="rw-day-disc w-14 h-14 sm:w-[76px] sm:h-[76px] md:w-[84px] md:h-[84px] max-w-[84px] aspect-square rounded-full flex items-center justify-center cursor-pointer"
-                        style={discStyle}
-                      >
-                        {isCompleted ? (
-                          <Check
-                            size={28}
-                            strokeWidth={3}
-                            aria-label="Claimed"
-                            style={{ color: 'var(--rw-disc-claimed-check)' }}
-                          />
-                        ) : isChest ? (
-                          <TreasureChestSvg size={30} />
-                        ) : isToday ? (
-                          <KobanCoinSvg amber size={30} className="w-1/2 h-1/2" />
-                        ) : (
-                          <KobanCoinSvg amber size={28} className="w-1/2 h-1/2" />
-                        )}
-
-                        {/* Small lock badge on bottom-right corner for future days */}
-                        {!isCompleted && !isToday && (
-                          <span
-                            className="absolute -bottom-0.5 -right-0.5 w-5 h-5 rounded-full border flex items-center justify-center pointer-events-none"
-                            style={{
-                              backgroundColor: 'var(--rw-card)',
-                              borderColor: isChest
-                                ? 'var(--rw-gold)'
-                                : 'var(--rw-disc-outline)',
-                              color: isChest ? 'var(--rw-gold)' : 'var(--rw-muted)',
-                            }}
-                            aria-hidden="true"
-                          >
-                            <Lock size={10} />
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Reward amount under the disc (+200) */}
-                      <span
-                        className="font-dot text-xs sm:text-sm font-extrabold tabular-nums ltr-nums leading-tight mt-2"
-                        style={{ color: amountColor }}
-                      >
-                        +{formatNumber(amount)}
-                      </span>
-
-                      {/* "Day N" under the amount */}
-                      <span
-                        className="text-[11px] font-semibold leading-tight mt-0.5"
-                        style={{ color: dayLabelColor }}
-                      >
-                        {t('rewards.dayLabel', { day: formatNumber(dayNum) })}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Day 30 Grand Chest — Full-Width Row Below the Grid */}
-              {(() => {
-                const dayNum = 30;
-                const isCompleted = state.daily.claimedToday
-                  ? dayNum <= state.daily.completedDaysInCycle
-                  : dayNum < state.daily.nextDayNumber;
-                const isToday =
-                  !state.daily.claimedToday && dayNum === state.daily.nextDayNumber;
-
-                return (
-                  <div
-                    data-testid="daily-tile-30"
-                    className="w-full rounded-[24px] border px-4 sm:px-5 py-4 flex items-center justify-between gap-3"
-                    style={{
-                      backgroundColor: 'var(--rw-card)',
-                      borderColor: isToday
-                        ? 'var(--rw-red)'
-                        : isCompleted
-                        ? 'var(--rw-gold)'
-                        : 'var(--rw-gold)',
-                    }}
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div
-                        {...getDiscPressHandlers()}
-                        className="rw-day-disc w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center shrink-0"
-                        style={
-                          isCompleted
-                            ? {
-                                backgroundColor: 'var(--rw-disc-claimed-bg)',
-                                color: 'var(--rw-disc-claimed-check)',
-                              }
-                            : isToday
-                            ? {
-                                backgroundColor: 'var(--rw-red)',
-                                color: 'var(--rw-on-red)',
-                              }
-                            : {
-                                backgroundColor: 'var(--rw-disc-future-bg)',
-                                border: '1.5px solid var(--rw-gold)',
-                              }
-                        }
-                      >
-                        {isCompleted ? (
-                          <Check
-                            size={24}
-                            strokeWidth={3}
-                            style={{ color: 'var(--rw-disc-claimed-check)' }}
-                          />
-                        ) : (
-                          <TreasureChestSvg grand size={28} />
-                        )}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="font-dot text-xs sm:text-sm font-extrabold uppercase tracking-wider"
-                            style={{
-                              color: isToday ? 'var(--rw-red)' : 'var(--rw-gold)',
-                            }}
-                          >
-                            {t('rewards.day30GrandChest')}
-                          </span>
-                          {isToday && (
-                            <span
-                              className="rounded-full px-2 py-0.5 text-[9px] font-extrabold uppercase"
-                              style={{
-                                backgroundColor: 'var(--rw-red)',
-                                color: 'var(--rw-on-red)',
-                              }}
-                            >
-                              {t('common.next')}
-                            </span>
-                          )}
-                        </div>
-                        <span
-                          className="block text-xs truncate mt-0.5"
-                          style={{ color: 'var(--rw-muted)' }}
-                        >
-                          {t('rewards.grandChestSub')}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <KobanBadge amount={day30Amount} size="md" />
-                      {isCompleted ? (
-                        <CheckCircle2
-                          size={16}
-                          style={{ color: 'var(--rw-gold)' }}
-                          aria-label={t('common.done')}
-                        />
-                      ) : !isToday ? (
-                        <Lock size={14} style={{ color: 'var(--rw-muted)' }} />
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            <p
-              className="text-center text-xs font-medium pt-1"
-              style={{ color: 'var(--rw-muted)' }}
-            >
-              {t('rewards.cumulativeNote')}
-            </p>
-          </section>
-        )}
-
-        {/* ─── 4. WINGMATES TAB (#wingmates) ──────────────────────────────── */}
+        {/* ─── 3. WINGMATES TAB (#wingmates) ──────────────────────────────── */}
         {activeTab === 'wingmates' && (
           <section
             key="wingmates"

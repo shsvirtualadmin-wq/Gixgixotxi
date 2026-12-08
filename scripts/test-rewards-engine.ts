@@ -1,24 +1,25 @@
 /**
- * Phase 5 Verification Suite for Boardly Rewards (Cloudflare D1 Storage + Firestore Credit)
+ * Verification Suite for Boardly Rewards (Cloudflare D1 Storage + Firestore Credit)
  *
  * Tests:
- * 1. 30-day check-in schedule, wrap to Day 1 after Day 30, PKT 23:59 vs 00:00 boundary.
+ * 1. PKT 23:59 vs 00:00 date boundary and referral code format helpers.
  * 2. Super Admin 3-way switch (`POST /api/rewards/admin/mode`):
  *    - Non-admin receives 403.
  *    - "off" blocks everyone; "admin_only" allows Super Admin only; "everyone" allows students.
- * 3. Concurrency test: 5 simultaneous daily claims for the same day in D1 -> 1 credit, 4 HTTP 409s.
- * 4. Failure & Retry test (Claim-First in D1, Credit-Second in Firestore):
+ * 3. Removed daily check-in endpoint (`POST /api/rewards/daily/claim`) returns 404 NOT_FOUND.
+ * 4. Read-Only D1 MCQ Milestones test (50, 100, 250, 500) + concurrency/duplicate 409 + zero writes to MCQ tables.
+ * 5. Failure & Retry test (Claim-First in D1, Credit-Second in Firestore) on milestone claims:
  *    - Simulated Firestore failure leaves D1 row `credit_status = 'pending'`.
  *    - Subsequent retry credits Firestore once (`credit_status = 'credited'`) and never twice.
- * 5. Read-Only D1 MCQ Milestones test (50, 100, 250, 500) + zero writes to MCQ tables.
  * 6. Full two-way Referral flow with two non-admin accounts through to +5,000 / +1,000 payout,
  *    plus rejection of self-referral, double attach, wrong code, expired referral, and monthly cap.
+ * 7. Health check, sanitized wallet sync fail-safe without "Rewards are being set up" / "server_not_ready",
+ *    Wingmates feed without daily check-in dependency, and getJellyHandlers regression test.
  */
 
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_DAILY_LADDER,
-  computeDailyProgressState,
+  DEFAULT_MILESTONES,
   getPktDateString,
   isValidReferralCodeFormat,
   normalizeReferralCode,
@@ -31,7 +32,6 @@ import {
 } from '../functions/_utils/firestoreRestAdmin';
 import {
   handleRewardsApiRequest,
-  resetRateLimitsForTests,
 } from '../functions/api/rewards/[[path]]';
 
 // ─── Mock Transactional Firestore Store (with Failure Injection Support) ─────
@@ -198,41 +198,21 @@ async function callApi(params: {
 }
 
 async function runAllTests() {
-  console.log('=== Boardly Rewards D1 + Firestore Phase 5 Verification Suite ===\n');
+  console.log('=== Boardly Rewards D1 + Firestore Verification Suite ===\n');
 
-  // ─── 1. Unit Tests: 30-Day Schedule, Wrap, PKT Midnight Boundary ────────────
-  console.log('1. Testing 30-day schedule, wrap after Day 30, and PKT 23:59 vs 00:00...');
-  assert.equal(DEFAULT_DAILY_LADDER.length, 30);
-  const sum30 = DEFAULT_DAILY_LADDER.reduce((a, b) => a + b, 0);
-  assert.equal(sum30, 7550, '30-day cycle total must equal 7,550 Kobans');
-  assert.equal(DEFAULT_DAILY_LADDER[0], 50);
-  assert.equal(DEFAULT_DAILY_LADDER[1], 100);
-  assert.equal(DEFAULT_DAILY_LADDER[2], 200);
-  assert.equal(DEFAULT_DAILY_LADDER[3], 400);
-  assert.equal(DEFAULT_DAILY_LADDER[6], 400);
-  assert.equal(DEFAULT_DAILY_LADDER[13], 400);
-  assert.equal(DEFAULT_DAILY_LADDER[20], 400);
-  assert.equal(DEFAULT_DAILY_LADDER[27], 400);
-  assert.equal(DEFAULT_DAILY_LADDER[29], 1000);
+  // ─── 1. Unit Tests: PKT Boundary & Referral Code Helpers ────────────────────
+  console.log('1. Testing PKT 23:59 vs 00:00 boundary, milestones schedule, and referral code helpers...');
+  assert.equal(DEFAULT_MILESTONES.length, 4);
 
   const pkt2359 = Date.UTC(2026, 2, 29, 18, 59, 59); // 2026-03-29 23:59:59 PKT
   const pkt0000 = Date.UTC(2026, 2, 29, 19, 0, 0);   // 2026-03-30 00:00:00 PKT
   assert.equal(getPktDateString(pkt2359), '2026-03-29');
   assert.equal(getPktDateString(pkt0000), '2026-03-30');
 
-  // Wrap after Day 30 -> Day 1
-  const after30 = computeDailyProgressState({
-    totalClaims: 30,
-    lastClaimPktDate: '2026-03-29',
-    nowMs: pkt0000,
-  });
-  assert.equal(after30.nextDayNumber, 1, 'After 30 claims, next day must wrap to Day 1');
-  assert.equal(after30.nextRewardAmount, 50);
-
   assert.equal(normalizeReferralCode('bld-7k9m2p'), 'BLD-7K9M2P');
   assert.equal(isValidReferralCodeFormat('BLD-7K9M2P'), true);
   assert.equal(isValidReferralCodeFormat('BLD-0O1I23'), false);
-  console.log('   ✓ Passed 30-day schedule, wrap after Day 30, and PKT boundary tests.\n');
+  console.log('   ✓ Passed PKT boundary and referral code helper tests.\n');
 
   // ─── 2. Super Admin Mode Switch Tests ("off" | "admin_only" | "everyone") ───
   console.log('2. Testing Super Admin mode switch (403 for non-admin, off / admin_only / everyone)...');
@@ -259,6 +239,15 @@ async function runAllTests() {
     updated_at: nowBase - 60_000,
     created_at: nowBase - 60_000,
   });
+  db.tables.user_roles.set('uid_charlie', {
+    uid: 'uid_charlie',
+    email: 'charlie@student.edu.pk',
+    role: 'student',
+    custom_role: null,
+    is_posting_banned: 0,
+    updated_at: nowBase - 60_000,
+    created_at: nowBase - 60_000,
+  });
   db.tables.user_roles.set('A5YMRimdHRcmeDWutxtUGt2e4hf2', {
     uid: 'A5YMRimdHRcmeDWutxtUGt2e4hf2',
     email: 'shsvirtualadmin@gmail.com',
@@ -269,14 +258,36 @@ async function runAllTests() {
     created_at: nowBase - 60_000,
   });
 
+  // Seed Alice with 55 MCQs and Super Admin with 55 MCQs for mode gating checks
+  db.tables.test_attempts.set('att_alice_1', {
+    id: 'att_alice_1',
+    test_id: 'test_1',
+    user_uid: 'uid_alice',
+    user_name: 'Alice Khan',
+    score: 48,
+    total_questions: 55,
+    created_at: nowBase,
+  });
+  db.tables.test_attempts.set('att_admin_1', {
+    id: 'att_admin_1',
+    test_id: 'test_admin_1',
+    user_uid: 'A5YMRimdHRcmeDWutxtUGt2e4hf2',
+    user_name: 'Super Admin',
+    score: 50,
+    total_questions: 55,
+    created_at: nowBase,
+  });
+
   await store.setDoc('users/uid_alice', { displayName: 'Alice Khan', kobans: 100 });
   await store.setDoc('wallets/uid_alice', { balance: 100, owned: [] });
   await store.setDoc('users/uid_bob', { displayName: 'Bob Ahmed', kobans: 0 });
   await store.setDoc('wallets/uid_bob', { balance: 0, owned: [] });
+  await store.setDoc('users/uid_charlie', { displayName: 'Charlie Raza', kobans: 0 });
+  await store.setDoc('wallets/uid_charlie', { balance: 0, owned: [] });
   await store.setDoc('users/A5YMRimdHRcmeDWutxtUGt2e4hf2', { displayName: 'Super Admin', kobans: 500 });
   await store.setDoc('wallets/A5YMRimdHRcmeDWutxtUGt2e4hf2', { balance: 500, owned: [] });
 
-  // 2a. Default mode seeded in D1 is 'off' -> nobody can claim
+  // 2a. Default mode seeded in D1 is 'off' -> nobody can claim; state excludes daily check-in fields
   const stateOffAlice = await callApi({
     db,
     store,
@@ -286,16 +297,19 @@ async function runAllTests() {
   });
   assert.equal(stateOffAlice.json.mode, 'off');
   assert.equal(stateOffAlice.json.canClaim, false);
+  assert.equal('daily' in stateOffAlice.json, false, 'State must not include daily check-in fields');
+  assert.equal('dailyLadder' in stateOffAlice.json, false, 'State must not include dailyLadder');
 
   const claimWhenOff = await callApi({
     db,
     store,
-    path: '/api/rewards/daily/claim',
+    path: '/api/rewards/milestone/claim',
     method: 'POST',
     token: 'token_alice',
+    body: { id: '50' },
     nowMs: nowBase,
   });
-  assert.equal(claimWhenOff.status, 503, 'Claim when mode=off must return 503');
+  assert.equal(claimWhenOff.status, 503, 'Milestone claim when mode=off must return 503');
 
   // 2b. Non-admin calling POST /api/rewards/admin/mode gets 403
   const nonAdminModeAttempt = await callApi({
@@ -328,9 +342,10 @@ async function runAllTests() {
   const aliceClaimInAdminOnly = await callApi({
     db,
     store,
-    path: '/api/rewards/daily/claim',
+    path: '/api/rewards/milestone/claim',
     method: 'POST',
     token: 'token_alice',
+    body: { id: '50' },
     nowMs: nowBase,
   });
   assert.equal(aliceClaimInAdminOnly.status, 503);
@@ -338,13 +353,14 @@ async function runAllTests() {
   const adminClaimInAdminOnly = await callApi({
     db,
     store,
-    path: '/api/rewards/daily/claim',
+    path: '/api/rewards/milestone/claim',
     method: 'POST',
     token: 'token_superadmin',
+    body: { id: '50' },
     nowMs: nowBase,
   });
-  assert.equal(adminClaimInAdminOnly.status, 200, 'Super Admin can claim in admin_only mode');
-  assert.equal(adminClaimInAdminOnly.json.newBalance, 550);
+  assert.equal(adminClaimInAdminOnly.status, 200, 'Super Admin can claim milestone in admin_only mode');
+  assert.equal(adminClaimInAdminOnly.json.newBalance, 600);
 
   // 2d. Super Admin switches mode to 'everyone'
   const setEveryone = await callApi({
@@ -360,116 +376,46 @@ async function runAllTests() {
   assert.equal(setEveryone.json.mode, 'everyone');
   console.log('   ✓ Passed Super Admin 3-way switch ("off", "admin_only", "everyone") & 403 protection.\n');
 
-  // ─── 3. Concurrency Test: 5 Simultaneous Daily Claims -> 1 Credit ───────────
-  console.log('3. Testing 5 simultaneous daily claims in D1 (PRIMARY KEY (uid, pkt_date))...');
+  // ─── 3. Removed Daily Check-In Endpoint Returns 404 ─────────────────────────
+  console.log('3. Testing removed daily check-in endpoint returns 404...');
+  const removedDailyEndpoint = await callApi({
+    db,
+    store,
+    path: '/api/rewards/daily/claim',
+    method: 'POST',
+    token: 'token_alice',
+    nowMs: nowBase,
+  });
+  assert.equal(removedDailyEndpoint.status, 404, 'Removed /api/rewards/daily/claim must return 404');
+  assert.equal(removedDailyEndpoint.json.code, 'NOT_FOUND');
+  console.log('   ✓ Confirmed POST /api/rewards/daily/claim returns 404 NOT_FOUND.\n');
+
+  // ─── 4. Concurrency + Read-Only D1 MCQ Milestones Test ──────────────────────
+  console.log('4. Testing 5 simultaneous milestone claims (1 credit, 4 HTTP 409s) & zero MCQ writes...');
+  const nextDayMs = nowBase + 24 * 60 * 60 * 1000;
+  const attemptsSizeBefore = db.tables.test_attempts.size;
+  const answersSizeBefore = db.tables.attempt_answers.size;
+
   const concurrentResults = await Promise.all(
     Array.from({ length: 5 }, () =>
       callApi({
         db,
         store,
-        path: '/api/rewards/daily/claim',
+        path: '/api/rewards/milestone/claim',
         method: 'POST',
         token: 'token_alice',
-        nowMs: nowBase,
+        body: { id: '50' },
+        nowMs: nextDayMs,
       })
     )
   );
 
   const successes = concurrentResults.filter((r) => r.status === 200);
   const conflicts = concurrentResults.filter((r) => r.status === 409);
-  assert.equal(successes.length, 1, 'Exactly 1 of 5 simultaneous claims must succeed');
+  assert.equal(successes.length, 1, 'Exactly 1 of 5 simultaneous milestone claims must succeed');
   assert.equal(conflicts.length, 4, 'Remaining 4 simultaneous claims must return 409');
-
-  const aliceWallet = await store.getDoc('wallets/uid_alice');
-  assert.equal(aliceWallet?.balance, 150, 'Alice balance must increment by +50 exactly once (100 -> 150)');
-  const aliceDailyRow = db.tables.reward_daily_claims.get('uid_alice::2026-03-30');
-  assert.equal(aliceDailyRow?.credit_status, 'credited');
-  console.log('   ✓ Passed 5-way concurrency test (1 credit, 4 HTTP 409s).\n');
-
-  // ─── 4. Failure & Retry Test (Claim-First in D1, Credit-Second in Firestore) ─
-  console.log('4. Testing Claim-First in D1 + Firestore failure & automatic retry...');
-  const nextDayMs = nowBase + 24 * 60 * 60 * 1000; // 2026-03-31 PKT (Day 2 = +100 Kobans)
-  store.failNextTransactions = 1; // Inject Firestore failure on the claim's credit step!
-
-  const failedCreditRes = await callApi({
-    db,
-    store,
-    path: '/api/rewards/daily/claim',
-    method: 'POST',
-    token: 'token_alice',
-    nowMs: nextDayMs,
-  });
-  assert.equal(failedCreditRes.status, 502, 'Simulated Firestore failure must return 502 CREDIT_PENDING_RETRY');
-  assert.equal(failedCreditRes.json.creditStatus, 'pending');
-
-  // Verify D1 row is saved with credit_status = 'pending' and Firestore balance is still 150
-  const pendingRow = db.tables.reward_daily_claims.get('uid_alice::2026-03-31');
-  assert.equal(pendingRow?.credit_status, 'pending');
-  assert.equal(pendingRow?.amount, 100);
-  assert.equal((await store.getDoc('wallets/uid_alice'))?.balance, 150);
-
-  // Now call GET /api/rewards/state -> automatic retry must credit +100 once and mark 'credited'!
-  const retryState1 = await callApi({
-    db,
-    store,
-    path: '/api/rewards/state',
-    token: 'token_alice',
-    nowMs: nextDayMs + 1000,
-  });
-  assert.equal(retryState1.status, 200);
-  assert.equal(retryState1.json.balance, 250, 'Retry must credit Day 2 (+100) -> 250 Kobans');
-  assert.equal(db.tables.reward_daily_claims.get('uid_alice::2026-03-31')?.credit_status, 'credited');
-
-  // Call GET /api/rewards/state a second time -> confirm it NEVER double-pays!
-  const retryState2 = await callApi({
-    db,
-    store,
-    path: '/api/rewards/state',
-    token: 'token_alice',
-    nowMs: nextDayMs + 2000,
-  });
-  assert.equal(retryState2.json.balance, 250, 'Second state call must never double-pay');
-  console.log('   ✓ Passed Claim-First / Credit-Second failure & retry test (credited once, never twice).\n');
-
-  // ─── 5. Read-Only D1 MCQ Milestones Test ────────────────────────────────────
-  console.log('5. Testing read-only D1 MCQ count & milestone claim...');
-  db.tables.test_attempts.set('att_alice_1', {
-    id: 'att_alice_1',
-    test_id: 'test_1',
-    user_uid: 'uid_alice',
-    user_name: 'Alice Khan',
-    score: 48,
-    total_questions: 55,
-    created_at: nowBase,
-  });
-  const attemptsSizeBefore = db.tables.test_attempts.size;
-  const answersSizeBefore = db.tables.attempt_answers.size;
-
-  const claimM50 = await callApi({
-    db,
-    store,
-    path: '/api/rewards/milestone/claim',
-    method: 'POST',
-    token: 'token_alice',
-    body: { id: '50' },
-    nowMs: nextDayMs,
-  });
-  assert.equal(claimM50.status, 200);
-  assert.equal(claimM50.json.rewardAmount, 100);
-  assert.equal(claimM50.json.newBalance, 350);
+  assert.equal((await store.getDoc('wallets/uid_alice'))?.balance, 200, 'Alice balance increments +100 once (100 -> 200)');
   assert.equal(db.tables.reward_milestone_claims.get('uid_alice::mcq_50')?.credit_status, 'credited');
-
-  // Duplicate milestone claim must fail with 409
-  const dupM50 = await callApi({
-    db,
-    store,
-    path: '/api/rewards/milestone/claim',
-    method: 'POST',
-    token: 'token_alice',
-    body: { id: 'mcq_50' },
-    nowMs: nextDayMs,
-  });
-  assert.equal(dupM50.status, 409);
 
   // Unreached 100-MCQ milestone must fail with 400
   const unreachedM100 = await callApi({
@@ -486,7 +432,72 @@ async function runAllTests() {
   // Confirm zero writes to D1 MCQ tables
   assert.equal(db.tables.test_attempts.size, attemptsSizeBefore, 'MCQ test_attempts table must have zero writes');
   assert.equal(db.tables.attempt_answers.size, answersSizeBefore, 'MCQ attempt_answers table must have zero writes');
-  console.log('   ✓ Passed read-only D1 MCQ milestone tests (zero writes to MCQ tables).\n');
+  console.log('   ✓ Passed 5-way milestone concurrency test & read-only D1 MCQ checks.\n');
+
+  // ─── 5. Failure & Retry Test (Claim-First in D1, Credit-Second in Firestore) ─
+  console.log('5. Testing Claim-First in D1 + Firestore failure & automatic retry...');
+  db.tables.test_attempts.set('att_alice_2', {
+    id: 'att_alice_2',
+    test_id: 'test_2',
+    user_uid: 'uid_alice',
+    user_name: 'Alice Khan',
+    score: 50,
+    total_questions: 55,
+    created_at: nextDayMs,
+  });
+  store.failNextTransactions = 1; // Inject Firestore failure on 100-MCQ milestone (+250 Kobans)
+
+  const failedCreditRes = await callApi({
+    db,
+    store,
+    path: '/api/rewards/milestone/claim',
+    method: 'POST',
+    token: 'token_alice',
+    body: { id: '100' },
+    nowMs: nextDayMs,
+  });
+  assert.equal(failedCreditRes.status, 502, 'Simulated Firestore failure must return 502 CREDIT_PENDING_RETRY');
+  assert.equal(failedCreditRes.json.creditStatus, 'pending');
+  assert.equal(failedCreditRes.json.code, 'CREDIT_PENDING_RETRY');
+  assert.equal(failedCreditRes.json.state, 'disabled');
+  assert.equal(
+    JSON.stringify(failedCreditRes.json).includes('Rewards are being set up'),
+    false,
+    'Legacy setup banner message must never appear'
+  );
+  assert.equal(
+    JSON.stringify(failedCreditRes.json).includes('SIMULATED_FIRESTORE'),
+    false,
+    'Raw server/Firestore error must never be sent to the browser'
+  );
+
+  const pendingRow = db.tables.reward_milestone_claims.get('uid_alice::mcq_100');
+  assert.equal(pendingRow?.credit_status, 'pending');
+  assert.equal(pendingRow?.amount, 250);
+  assert.equal((await store.getDoc('wallets/uid_alice'))?.balance, 200);
+
+  // Now call GET /api/rewards/state -> automatic retry must credit +250 once and mark 'credited'!
+  const retryState1 = await callApi({
+    db,
+    store,
+    path: '/api/rewards/state',
+    token: 'token_alice',
+    nowMs: nextDayMs + 1000,
+  });
+  assert.equal(retryState1.status, 200);
+  assert.equal(retryState1.json.balance, 450, 'Retry must credit MCQ 100 (+250) -> 450 Kobans');
+  assert.equal(db.tables.reward_milestone_claims.get('uid_alice::mcq_100')?.credit_status, 'credited');
+
+  // Call GET /api/rewards/state a second time -> confirm it NEVER double-pays!
+  const retryState2 = await callApi({
+    db,
+    store,
+    path: '/api/rewards/state',
+    token: 'token_alice',
+    nowMs: nextDayMs + 2000,
+  });
+  assert.equal(retryState2.json.balance, 450, 'Second state call must never double-pay');
+  console.log('   ✓ Passed Claim-First / Credit-Second failure & retry test (credited once, never twice).\n');
 
   // ─── 6. Full Two-Way Referral Flow Test (+5,000 Inviter / +1,000 Invitee) ───
   console.log('6. Testing full two-way Referral flow (attach, two-way accept, 20 D1 MCQs -> +5,000 / +1,000)...');
@@ -610,7 +621,7 @@ async function runAllTests() {
     token: 'token_alice',
     nowMs: nextDayMs + 1000,
   });
-  assert.equal(aliceAfterBobMcqs.json.balance, 5350, 'Alice must receive +5,000 Kobans (350 -> 5,350)');
+  assert.equal(aliceAfterBobMcqs.json.balance, 5450, 'Alice must receive +5,000 Kobans (450 -> 5,450)');
   assert.equal((await store.getDoc('wallets/uid_bob'))?.balance, 1000, 'Bob must receive +1,000 Kobans (0 -> 1,000)');
   assert.equal(db.tables.referrals.get(referralId)?.status, 'paid');
   assert.equal(db.tables.referrals.get(referralId)?.inviter_credit_status, 'credited');
@@ -627,7 +638,7 @@ async function runAllTests() {
     nowMs: nextDayMs + 2000,
   });
   assert.equal(repeatAccept.status, 200);
-  assert.equal((await store.getDoc('wallets/uid_alice'))?.balance, 5350);
+  assert.equal((await store.getDoc('wallets/uid_alice'))?.balance, 5450);
   assert.equal((await store.getDoc('wallets/uid_bob'))?.balance, 1000);
 
   // 6h. Expired referral test (> 14 days old)
@@ -723,10 +734,9 @@ async function runAllTests() {
   assert.equal(cap11Accept.json.paid, false);
   console.log('   ✓ Passed full two-way Referral flow, monthly cap (10/month), expiry, and anti-abuse tests.\n');
 
-  // ─── 7. Part A4 Fail-Safe, Part A5 Health Check & Part A6 Non-Admin Day 1 Proof ─
-  console.log('7. Testing Part A4 fail-safe, Part A5 GET /api/rewards/health, and Part A6 non-admin Day 1 claim...');
+  // ─── 7. Health Check, Wingmates Feed & Jelly Handler Regression ─────────────
+  console.log('7. Testing GET /api/rewards/health and Wingmates feed without daily check-in...');
 
-  // A5: Non-admin calling GET /api/rewards/health must receive 403
   const healthNonAdmin = await callApi({
     db,
     store,
@@ -736,7 +746,6 @@ async function runAllTests() {
   });
   assert.equal(healthNonAdmin.status, 403, 'Non-admin must get 403 on GET /api/rewards/health');
 
-  // A5: Super Admin calling GET /api/rewards/health receives 200 ok
   const healthSuperAdmin = await callApi({
     db,
     store,
@@ -747,65 +756,22 @@ async function runAllTests() {
   assert.equal(healthSuperAdmin.status, 200);
   assert.equal(healthSuperAdmin.json.ok, true);
   assert.equal(healthSuperAdmin.json.reason, 'ok');
-  assert.equal(healthSuperAdmin.json.targetProjectId, 'gen-lang-client-0365509316');
-  assert.equal(
-    healthSuperAdmin.json.targetDatabaseId,
-    'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712'
+
+  const aliceWingmates = await callApi({
+    db,
+    store,
+    path: '/api/rewards/wingmates',
+    token: 'token_alice',
+    nowMs: nextDayMs + 1000,
+  });
+  assert.equal(aliceWingmates.status, 200);
+  assert.equal(aliceWingmates.json.ok, true);
+  assert.ok(Array.isArray(aliceWingmates.json.wingmates));
+  assert.ok(
+    aliceWingmates.json.wingmates.some((w: any) => w.uid === 'uid_bob'),
+    'Bob must appear in Alice wingmates feed'
   );
-
-  // A4: When Firestore fails with 403 PERMISSION_DENIED on claim, server returns sanitized error + state='server_not_ready'
-  await store.setDoc('users/uid_charlie', { displayName: 'Charlie Raza', kobans: 0 });
-  await store.setDoc('wallets/uid_charlie', { balance: 0, owned: [] });
-  store.failNextTransactions = 1;
-
-  const charlieFailSafeClaim = await callApi({
-    db,
-    store,
-    path: '/api/rewards/daily/claim',
-    method: 'POST',
-    token: 'token_charlie',
-    nowMs: nextDayMs,
-  });
-  assert.equal(charlieFailSafeClaim.status, 502);
-  assert.equal(charlieFailSafeClaim.json.state, 'server_not_ready');
-  assert.equal(charlieFailSafeClaim.json.comingSoon, true);
-  assert.equal(charlieFailSafeClaim.json.canClaim, false);
-  assert.equal(charlieFailSafeClaim.json.error, 'Rewards are being set up');
-  assert.equal(
-    JSON.stringify(charlieFailSafeClaim.json).includes('SIMULATED_FIRESTORE'),
-    false,
-    'Raw server/Firestore error must never be sent to the browser'
-  );
-
-  // A6: Non-admin (Charlie) retries Day 1 claim after server recovery (>= 1500ms later):
-  // credits +50 once (0 -> 50) and updates balance; a second claim on the same day is rejected with 409!
-  const charlieDay1Success = await callApi({
-    db,
-    store,
-    path: '/api/rewards/daily/claim',
-    method: 'POST',
-    token: 'token_charlie',
-    nowMs: nextDayMs + 2500,
-  });
-  assert.equal(charlieDay1Success.status, 200, 'Non-admin Day 1 claim must succeed once Firestore recovers');
-  assert.equal(charlieDay1Success.json.dayNumber, 1);
-  assert.equal(charlieDay1Success.json.rewardAmount, 50);
-  assert.equal(charlieDay1Success.json.newBalance, 50, 'Day 1 claim must credit +50 once (0 -> 50)');
-  assert.equal((await store.getDoc('wallets/uid_charlie'))?.balance, 50);
-  assert.equal((await store.getDoc('users/uid_charlie'))?.kobans, 50);
-
-  const charlieDay1Duplicate = await callApi({
-    db,
-    store,
-    path: '/api/rewards/daily/claim',
-    method: 'POST',
-    token: 'token_charlie',
-    nowMs: nextDayMs + 3500,
-  });
-  assert.equal(charlieDay1Duplicate.status, 409, 'Second Day 1 claim on the same day must be rejected with 409');
-  assert.equal(charlieDay1Duplicate.json.code, 'ALREADY_CLAIMED_TODAY');
-  assert.equal((await store.getDoc('wallets/uid_charlie'))?.balance, 50, 'Balance must remain 50 after rejected second claim');
-  console.log('   ✓ Passed Part A4 fail-safe, Part A5 /api/rewards/health, and Part A6 non-admin Day 1 (+50 once, second claim 409).\n');
+  console.log('   ✓ Passed /api/rewards/health and Wingmates feed checks.\n');
 
   // Reset mode back to 'off' in D1 as default
   await callApi({
@@ -858,7 +824,7 @@ async function runAllTests() {
   );
   console.log('   ✓ Passed getJellyHandlers onClick forwarding & disabled guard regression test.\n');
 
-  console.log('ALL PHASE 5 D1 + FIRESTORE REWARDS TESTS PASSED SUCCESSFULLY!');
+  console.log('ALL D1 + FIRESTORE REWARDS TESTS PASSED SUCCESSFULLY!');
 }
 
 runAllTests().catch((err) => {

@@ -3785,6 +3785,22 @@
       "verified_auth_time": 0,
       "verified_at": 1796768105396,
       "updated_at": 1796768105396
+    },
+    {
+      "user_id": "uid_alice",
+      "email_hash": "alice@student.edu.pk",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796770266444,
+      "updated_at": 1796770266444
+    },
+    {
+      "user_id": "uid_bob",
+      "email_hash": "bob@student.edu.pk",
+      "email_verified": 1,
+      "verified_auth_time": 0,
+      "verified_at": 1796770371948,
+      "updated_at": 1796770371948
     }
   ],
   "user_koban_style": [
@@ -4181,10 +4197,10 @@
       "uid": "A5YMRimdHRcmeDWutxtUGt2e4hf2",
       "email": "shsvirtualadmin@gmail.com",
       "role": "superadmin",
-      "custom_role": "Superadmin",
+      "custom_role": null,
       "is_posting_banned": 0,
-      "updated_at": 1775000000000,
-      "created_at": 1775000000000
+      "updated_at": 1774810740000,
+      "created_at": 1774810740000
     },
     {
       "uid": "uid_student",
@@ -4248,6 +4264,33 @@
       "is_posting_banned": 0,
       "updated_at": 1796609211386,
       "created_at": 1796609211386
+    },
+    {
+      "uid": "uid_alice",
+      "email": "alice@student.edu.pk",
+      "role": "student",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1774810740000,
+      "created_at": 1774810740000
+    },
+    {
+      "uid": "uid_bob",
+      "email": "bob@student.edu.pk",
+      "role": "student",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1774810740000,
+      "created_at": 1774810740000
+    },
+    {
+      "uid": "uid_charlie",
+      "email": "charlie@student.edu.pk",
+      "role": "student",
+      "custom_role": null,
+      "is_posting_banned": 0,
+      "updated_at": 1774810740000,
+      "created_at": 1774810740000
     }
   ],
   "passkeys": [

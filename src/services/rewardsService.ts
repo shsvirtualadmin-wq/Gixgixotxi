@@ -8,12 +8,9 @@
 
 import { auth } from '@/lib/firebase';
 import {
-  DEFAULT_DAILY_LADDER,
   DEFAULT_REWARDS_CONFIG,
-  computeDailyProgressState,
   computeMilestonesState,
   generateDeterministicReferralCode,
-  getSecondsUntilNextPktMidnight,
   isValidReferralCodeFormat,
   normalizeReferralCode,
   type RewardsMode,
@@ -122,14 +119,7 @@ async function getAuthHeaders(forceRefresh = false): Promise<Record<string, stri
 }
 
 export function buildFallbackClientState(uid?: string | null): RewardsStateResponse {
-  const nowMs = Date.now();
   const myCode = uid ? generateDeterministicReferralCode(uid, 0) : 'BLD-7K9M2P';
-  const daily = computeDailyProgressState({
-    totalClaims: 0,
-    lastClaimPktDate: null,
-    nowMs,
-    config: DEFAULT_REWARDS_CONFIG,
-  });
   const milestones = computeMilestonesState({
     mcqsAnswered: 0,
     claimedIds: {},
@@ -137,8 +127,7 @@ export function buildFallbackClientState(uid?: string | null): RewardsStateRespo
   });
 
   return {
-    state: 'server_not_ready',
-    statusMessage: 'Rewards are being set up',
+    state: 'disabled',
     serverConfigured: false,
     mode: 'off',
     canClaim: false,
@@ -146,8 +135,6 @@ export function buildFallbackClientState(uid?: string | null): RewardsStateRespo
     comingSoon: true,
     timezone: DEFAULT_REWARDS_CONFIG.timezone,
     balance: 0,
-    daily,
-    dailyLadder: [...DEFAULT_DAILY_LADDER],
     mcqsAnswered: 0,
     milestones,
     referral: {
@@ -165,7 +152,7 @@ export function buildFallbackClientState(uid?: string | null): RewardsStateRespo
 
 // ─── Memory + localStorage SWR Cache Keyed by UID (Cleared on Sign Out) ──────
 
-const REWARDS_CACHE_LS_PREFIX = 'boardly_rewards_summary_v1_';
+const REWARDS_CACHE_LS_PREFIX = 'boardly_rewards_summary_v2_';
 const REWARDS_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const rewardsMemoryCache = new Map<string, { data: RewardsStateResponse; updatedAt: number }>();
 const inFlightRewardsSummary = new Map<string, Promise<RewardsStateResponse>>();
@@ -179,13 +166,7 @@ export function readCachedRewardsState(uid?: string | null): RewardsStateRespons
   const key = getRewardsCacheKey(uid);
   const mem = rewardsMemoryCache.get(key);
   if (mem && Date.now() - mem.updatedAt <= REWARDS_CACHE_MAX_AGE_MS) {
-    return {
-      ...mem.data,
-      daily: {
-        ...mem.data.daily,
-        secondsUntilNextPktMidnight: getSecondsUntilNextPktMidnight(),
-      },
-    };
+    return mem.data;
   }
   if (typeof window === 'undefined') return null;
   try {
@@ -196,7 +177,7 @@ export function readCachedRewardsState(uid?: string | null): RewardsStateRespons
       !parsed ||
       typeof parsed !== 'object' ||
       !parsed.data ||
-      !parsed.data.daily ||
+      !parsed.data.referral ||
       !Array.isArray(parsed.data.milestones)
     ) {
       return null;
@@ -206,13 +187,7 @@ export function readCachedRewardsState(uid?: string | null): RewardsStateRespons
       return null;
     }
     rewardsMemoryCache.set(key, parsed);
-    return {
-      ...parsed.data,
-      daily: {
-        ...parsed.data.daily,
-        secondsUntilNextPktMidnight: getSecondsUntilNextPktMidnight(),
-      },
-    };
+    return parsed.data;
   } catch {
     return null;
   }
@@ -296,7 +271,7 @@ async function fetchRewardsSummaryNetwork(uid?: string | null): Promise<RewardsS
       };
     }
 
-    if (data && typeof data === 'object' && data.daily && Array.isArray(data.milestones)) {
+    if (data && typeof data === 'object' && data.referral && Array.isArray(data.milestones)) {
       if (resolvedUid && (!data.serverConfigured || data.referral?.myCode === 'BLD-7K9M2P')) {
         const deterministic = generateDeterministicReferralCode(resolvedUid, 0);
         data.referral = {
@@ -305,9 +280,8 @@ async function fetchRewardsSummaryNetwork(uid?: string | null): Promise<RewardsS
           shareUrl: `https://boardly.cfd/join/${deterministic}`,
         };
       }
-      if (data.state === 'server_not_ready' || !data.serverConfigured) {
-        data.state = 'server_not_ready';
-        data.statusMessage = 'Rewards are being set up';
+      if (!data.serverConfigured && data.state !== 'guest_locked') {
+        data.state = 'disabled';
         data.canClaim = false;
         data.enabled = false;
         data.comingSoon = true;
@@ -363,107 +337,6 @@ export function prefetchRewardsSummary(uid?: string | null): void {
   void fetchRewardsState(uid).catch(() => {});
 }
 
-export async function claimDailyReward(): Promise<{
-  ok: boolean;
-  httpStatus?: number;
-  dayNumber?: number;
-  rewardAmount?: number;
-  newBalance?: number;
-  balanceBefore?: number;
-  balanceAfter?: number;
-  error?: string;
-  code?: string;
-  state?: 'server_not_ready' | 'disabled' | 'guest_locked';
-  comingSoon?: boolean;
-  guestLocked?: boolean;
-}> {
-  const url = '/api/rewards/daily/claim';
-  try {
-    const headers = await getAuthHeaders();
-    const res = await fetch(url, {
-      method: 'POST',
-      headers,
-      credentials: 'include',
-      body: JSON.stringify({}),
-    });
-    const rawText = await res.text();
-    let data: any = null;
-    try {
-      data = rawText ? JSON.parse(rawText) : null;
-    } catch {
-      data = null;
-    }
-
-    if (!res.ok || !data?.ok) {
-      const hasStructuredError = Boolean(data && typeof data === 'object' && (data.error || data.message));
-      const serverMsg =
-        (data && typeof data === 'object' && (data.error || data.message)) ||
-        rawText.slice(0, 200).trim() ||
-        res.statusText ||
-        'Daily check-in claim failed';
-      console.error('[Rewards Daily Claim Failed]', {
-        url,
-        method: 'POST',
-        status: res.status,
-        statusText: res.statusText,
-        response: data ?? rawText,
-      });
-      return {
-        ok: false,
-        httpStatus: res.status,
-        error: hasStructuredError ? String(serverMsg) : `HTTP ${res.status}: ${serverMsg}`,
-        code: data?.code || `HTTP_${res.status}`,
-        state: data?.state,
-        comingSoon: Boolean(data?.comingSoon),
-        guestLocked: Boolean(data?.guestLocked || data?.code === 'GUEST_REWARDS_FORBIDDEN'),
-      };
-    }
-
-    if (auth.currentUser && typeof data.rewardAmount === 'number') {
-      const deltaAmount = Number(data.delta ?? data.rewardAmount);
-      const newBalance = Number(data.balanceAfter ?? data.newBalance ?? 0);
-      const balanceBefore =
-        typeof data.balanceBefore === 'number'
-          ? data.balanceBefore
-          : Math.max(0, newBalance - deltaAmount);
-      if (newBalance === balanceBefore + deltaAmount) {
-        notifyKobanReceipt({
-          recordId: String(data.ledgerId || `daily_claim_${auth.currentUser.uid}_day_${data.dayNumber || Date.now()}`),
-          studentUid: auth.currentUser.uid,
-          studentName: auth.currentUser.displayName || undefined,
-          studentEmail: auth.currentUser.email || undefined,
-          deltaAmount,
-          balanceBefore,
-          newBalance,
-          transactionId: String(data.ledgerId || `daily_${auth.currentUser.uid}_${data.pktDate || Date.now()}`),
-          reason: `Daily Check-In Claim (Day ${data.dayNumber || 1})`,
-          subType: 'daily_claim',
-        });
-      }
-      if (typeof window !== 'undefined' && Number.isFinite(newBalance)) {
-        window.dispatchEvent(
-          new CustomEvent('boardly:wallet-refresh', { detail: { balanceAfter: newBalance } })
-        );
-      }
-    }
-    return {
-      ...data,
-      httpStatus: res.status,
-    };
-  } catch (err: any) {
-    console.error('[Rewards Daily Claim Network Error]', {
-      url,
-      method: 'POST',
-      error: err?.message || String(err),
-    });
-    return {
-      ok: false,
-      error: `Request failed: ${err?.message || 'Unable to reach /api/rewards/daily/claim'}`,
-      code: 'NETWORK_ERROR',
-    };
-  }
-}
-
 export async function claimMilestoneReward(milestoneId: string): Promise<{
   ok: boolean;
   httpStatus?: number;
@@ -474,7 +347,7 @@ export async function claimMilestoneReward(milestoneId: string): Promise<{
   balanceAfter?: number;
   error?: string;
   code?: string;
-  state?: 'server_not_ready' | 'disabled' | 'guest_locked';
+  state?: 'disabled' | 'guest_locked';
   comingSoon?: boolean;
   guestLocked?: boolean;
 }> {
@@ -575,7 +448,7 @@ export async function attachReferralCode(code: string): Promise<{
   inviterDisplayName?: string;
   error?: string;
   code?: string;
-  state?: 'server_not_ready' | 'disabled' | 'guest_locked';
+  state?: 'disabled' | 'guest_locked';
   comingSoon?: boolean;
   guestLocked?: boolean;
 }> {
@@ -678,7 +551,7 @@ export async function acceptPendingReferral(
   message?: string;
   error?: string;
   code?: string;
-  state?: 'server_not_ready' | 'disabled' | 'guest_locked';
+  state?: 'disabled' | 'guest_locked';
   comingSoon?: boolean;
   guestLocked?: boolean;
 }> {

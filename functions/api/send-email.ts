@@ -1448,11 +1448,10 @@ export async function handleSendEmailRequest(
   // ───────────────────────────────────────────────────────────────────────────
   else if (eventType === 'koban_receipt') {
     const deltaAmount = Math.floor(Number(data.deltaAmount ?? data.delta ?? data.amount ?? 0));
-    const subType = (data.subType || 'daily_claim') as KobanReceiptSubType;
+    const subType = (data.subType || 'milestone_claim') as KobanReceiptSubType;
     const reason = String(data.reason || 'Wallet activity');
     const txId = String(data.transactionId || data.ledgerId || recordId);
-    const isSmallClaim =
-      subType === 'daily_claim' || subType === 'daily_checkin' || subType === 'milestone_claim';
+    const isSmallClaim = subType === 'milestone_claim';
     const items = Array.isArray(data.items)
       ? data.items.map((it: any) => ({
           id: it?.id ? String(it.id) : undefined,
@@ -1497,7 +1496,7 @@ export async function handleSendEmailRequest(
       );
     }
 
-    // 3A. To Student (respects smallKobanReceipts preference for daily/milestone claims)
+    // 3A. To Student (respects smallKobanReceipts preference for milestone claims)
     if (!isSmallClaim || emailPrefs.smallKobanReceipts) {
       if (verifiedStudentEmail) {
         const studentTpl = buildKobanReceiptStudentEmail({
@@ -1532,10 +1531,9 @@ export async function handleSendEmailRequest(
     }
 
     // 3B. To Admins ONLY for store_purchase, admin_grant, or |delta| >= KOBAN_ALERT_THRESHOLD
-    // NEVER email admins for daily check-in claims or captain_allotment (receipt goes strictly to the captain who received the Kobans)
+    // NEVER email admins for milestone claims or captain_allotment (receipt goes strictly to the recipient)
     const shouldAlertAdmin =
-      subType !== 'daily_claim' &&
-      subType !== 'daily_checkin' &&
+      subType !== 'milestone_claim' &&
       subType !== 'captain_allotment' &&
       (subType === 'store_purchase' ||
         subType === 'admin_grant' ||

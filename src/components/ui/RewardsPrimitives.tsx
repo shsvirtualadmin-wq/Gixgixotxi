@@ -179,61 +179,6 @@ export function KobanCoinSvg({
   return <KobanIcon size={size} animated={false} decorative className={className} />;
 }
 
-export function TreasureChestSvg({
-  grand = false,
-  size = 22,
-  className = '',
-}: {
-  grand?: boolean;
-  size?: number;
-  className?: string;
-}) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 28 28"
-      fill="none"
-      className={`inline-block shrink-0 ${className}`}
-      aria-hidden="true"
-    >
-      <rect
-        x="3"
-        y="11"
-        width="22"
-        height="13"
-        rx="2.5"
-        style={{
-          fill: grand ? 'var(--rw-red)' : 'var(--rw-card)',
-          stroke: 'var(--rw-gold)',
-        }}
-        strokeWidth="1.75"
-      />
-      <path
-        d="M3 11C3 7.5 6.5 5 14 5C21.5 5 25 7.5 25 11H3Z"
-        style={{
-          fill: grand ? 'var(--rw-red)' : 'var(--rw-gold)',
-          stroke: 'var(--rw-gold)',
-        }}
-        strokeWidth="1.75"
-      />
-      <rect
-        x="11.5"
-        y="9.5"
-        width="5"
-        height="6"
-        rx="1.2"
-        style={{
-          fill: 'var(--rw-gold)',
-          stroke: 'var(--rw-card)',
-        }}
-        strokeWidth="1.2"
-      />
-      <circle cx="14" cy="12.5" r="1" style={{ fill: 'var(--rw-card)' }} />
-    </svg>
-  );
-}
-
 // ─── 1. GlassCard ────────────────────────────────────────────────────────────
 
 export interface GlassCardProps extends React.HTMLAttributes<HTMLElement> {
@@ -663,10 +608,11 @@ export function TabPills<T extends string = string>({
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointerInteraction}
         onPointerCancel={finishPointerInteraction}
-        className="relative grid grid-cols-4 items-center w-full p-1.5 rounded-full border select-none overflow-visible"
+        className="relative grid items-center w-full p-1.5 rounded-full border select-none overflow-visible"
         style={{
           backgroundColor: 'var(--rw-card)',
           borderColor: 'var(--rw-border)',
+          gridTemplateColumns: `repeat(${Math.max(1, tabs.length)}, minmax(0, 1fr))`,
           touchAction: 'pan-y',
           overflow: 'visible',
         }}

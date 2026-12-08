@@ -72,7 +72,7 @@ export function ScrollToTop() {
 
     if (hash) {
       const id = decodeURIComponent(hash.replace(/^#/, ''));
-      if (id === 'checkin' || id === 'milestones' || id === 'invite' || id === 'faq') {
+      if (id === 'wingmates' || id === 'milestones' || id === 'invite' || id === 'faq') {
         return clearCleanupHandles;
       }
       const scrollToAnchor = () => {

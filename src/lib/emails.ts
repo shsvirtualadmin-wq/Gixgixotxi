@@ -2174,8 +2174,6 @@ export type KobanReceiptSubType =
   | 'store_purchase'
   | 'pro_pass_purchase'
   | 'plus_pass_purchase'
-  | 'daily_claim'
-  | 'daily_checkin'
   | 'milestone_claim'
   | 'referral_reward'
   | 'admin_grant'
@@ -2243,8 +2241,6 @@ export const EMAIL_EVENT_LABELS: Record<string, string> = {
   KOBAN_PURCHASE_APPROVED: 'Koban purchase approved',
   KOBAN_PURCHASE_REJECTED: 'Koban purchase rejected',
   KOBAN_PURCHASE_REQUEST: 'Koban purchase request',
-  DAILY_CHECKIN: 'Daily check-in',
-  DAILY_CLAIM: 'Daily check-in',
   MILESTONE_CLAIM: 'Milestone reward',
   REFERRAL_REWARD: 'Referral reward',
   REFERRAL_REWARD_CREDITED: 'Referral reward',
@@ -2913,10 +2909,7 @@ export function buildKobanReceiptStudentEmail(params: {
     ? `+${absAmount.toLocaleString()} Kobans received`
     : `-${absAmount.toLocaleString()} Kobans spent`;
   const timeStr = formatEmailPktDateTime(params.timestamp);
-  const isSmallOptional =
-    subTypeVal === 'daily_claim' ||
-    subTypeVal === 'daily_checkin' ||
-    subTypeVal === 'milestone_claim';
+  const isSmallOptional = subTypeVal === 'milestone_claim';
 
   const lineItems = Array.isArray(params.items)
     ? params.items.filter((it) => it && typeof it.name === 'string')

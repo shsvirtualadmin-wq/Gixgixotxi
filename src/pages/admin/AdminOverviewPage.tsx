@@ -1760,7 +1760,7 @@ export function AdminOverviewPage() {
                     <Pill tone="accent">Super Admin</Pill>
                   </div>
                   <p className="text-[13px] text-[var(--sa-mu)] mt-1 m-0">
-                    Choose who can claim daily check-ins, MCQ milestones, and referral bonuses on{' '}
+                    Choose who can claim MCQ milestones and referral bonuses on{' '}
                     <Link to="/rewards" className="text-[var(--sa-ink)] underline">
                       /rewards
                     </Link>

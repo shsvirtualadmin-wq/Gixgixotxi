@@ -35,7 +35,7 @@ const KOBANS_FAQS = [
   },
   {
     q: 'How can I earn Kobans for free?',
-    a: 'You can earn Kobans every day via daily check-ins, study streaks, and reward milestones on the Rewards page. Once you reach the required balance, redeem them directly for Boardly Pro, Plus, or Max.',
+    a: 'You can earn Kobans through MCQ practice milestones and two-way classmate referrals on the Rewards page. Once you reach the required balance, redeem them directly for Boardly Pro, Plus, or Max.',
   },
   {
     q: 'What are the rules for students under 18 years old?',
@@ -119,7 +119,7 @@ export function KobansPage() {
             </h1>
 
             <p className="text-sm sm:text-base text-[var(--muted)] max-w-2xl mx-auto leading-relaxed">
-              Kobans are Boardly&apos;s virtual study credits. Earn Kobans through daily check-ins and streaks on the Rewards page, then redeem them directly toward Boardly Pro, Plus, or Max study plans.
+              Kobans are Boardly&apos;s virtual study credits. Earn Kobans through MCQ practice milestones and classmate referrals on the Rewards page, then redeem them directly toward Boardly Pro, Plus, or Max study plans.
             </p>
           </div>
 
@@ -240,9 +240,9 @@ export function KobansPage() {
               <span className="w-7 h-7 rounded-full bg-[#D71920] text-white font-dot text-xs font-bold flex items-center justify-center">
                 1
               </span>
-              <h3 className="font-heading font-bold text-base text-[var(--text)]">Check In Daily</h3>
+              <h3 className="font-heading font-bold text-base text-[var(--text)]">Earn via Practice &amp; Referrals</h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Claim daily check-in rewards and streak milestones on the <strong className="text-[var(--text)]">Rewards</strong> page to grow your Koban balance.
+                Unlock MCQ practice milestones and classmate referral bonuses on the <strong className="text-[var(--text)]">Rewards</strong> page to grow your Koban balance.
               </p>
             </div>
 

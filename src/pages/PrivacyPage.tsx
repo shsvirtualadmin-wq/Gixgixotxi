@@ -325,8 +325,8 @@ export const PrivacyPage: React.FC = () => {
                     </td>
                     <td className="p-3 align-top">
                       Boardly billing &amp; reward records (`wallets`, `wallets/{'{uid}'}/ledger`, `payments`,
-                      `pro_requests`, `kobanRequests`, `reward_daily_claims`,
-                      `reward_milestone_claims`, `referral_codes`, `referrals`).
+                      `pro_requests`, `kobanRequests`, `reward_milestone_claims`, `referral_codes`,
+                      `referrals`).
                     </td>
                     <td className="p-3 align-top">
                       Boardly cloud servers and Resend (for transactional purchase and plan
