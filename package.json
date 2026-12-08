@@ -56,5 +56,10 @@
     "tailwindcss": "^4.1.14",
     "typescript": "~5.8.2",
     "vite": "^6.2.3"
+  },
+  "overrides": {
+    "firebase-admin": {
+      "google-auth-library": "11.3.4"
+    }
   }
 }
