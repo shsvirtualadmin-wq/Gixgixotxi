@@ -4,8 +4,6 @@
    [data-admin-glass-portal="1"]. Zero rules leak outside /admin or /superadmin.
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Doto:wght@700&family=Inter:wght@400;500;600;700&display=swap');
-
 /* ── 1. Theme Variables (Strictly Scoped to Admin Shell & Portals) ───────── */
 
 [data-admin-shell="true"],

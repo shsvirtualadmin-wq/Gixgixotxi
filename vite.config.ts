@@ -2032,8 +2032,36 @@ RULES:
   };
 }
 
+function criticalCssOrderPlugin() {
+  return {
+    name: 'boardly-critical-css-order',
+    transformIndexHtml: {
+      order: 'post' as const,
+      handler(html: string) {
+        let out = html;
+        // Ensure Cloudflare Rocket Loader never defers module or inline bootstrap scripts
+        out = out.replace(/<script(?![^>]*data-cfasync=)([^>]*)>/gi, '<script data-cfasync="false"$1>');
+        // Move Vite-injected stylesheet links before the main module script in <head> for earliest render-blocking fetch
+        const sheetMatches = out.match(/<link\s+rel="stylesheet"[^>]*href="\/assets\/[^"]+\.css"[^>]*>/gi);
+        if (sheetMatches && sheetMatches.length > 0) {
+          for (const tag of sheetMatches) {
+            out = out.replace(tag, '');
+          }
+          const joined = sheetMatches.join('\n    ');
+          if (/<script[^>]*type="module"/i.test(out)) {
+            out = out.replace(/(\s*<script[^>]*type="module")/i, `\n    ${joined}$1`);
+          } else {
+            out = out.replace(/<\/head>/i, `    ${joined}\n  </head>`);
+          }
+        }
+        return out;
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), aiTutorPlugin()],
+  plugins: [react(), tailwindcss(), aiTutorPlugin(), criticalCssOrderPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -2075,7 +2103,7 @@ export default defineConfig({
     target: 'es2020',
     minify: 'esbuild',
     cssMinify: 'esbuild',
-    cssCodeSplit: true,
+    cssCodeSplit: false,
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {

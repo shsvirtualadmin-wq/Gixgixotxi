@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark" data-theme="dark" style="background-color:#09090d;color:#f5f5f7;color-scheme:dark;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <script>
+    <script data-cfasync="false">
       (function () {
         try {
           var saved =
@@ -21,9 +21,13 @@
           if (theme === 'dark') {
             root.classList.add('dark');
             root.classList.remove('light');
+            root.style.backgroundColor = '#09090d';
+            root.style.color = '#f5f5f7';
           } else {
             root.classList.add('light');
             root.classList.remove('dark');
+            root.style.backgroundColor = '#f5f6f8';
+            root.style.color = '#111318';
           }
           var metaColor = theme === 'dark' ? '#09090d' : '#f5f6f8';
           var metaEl = document.querySelector('meta[name="theme-color"]');
@@ -34,6 +38,29 @@
             m.name = 'theme-color';
             m.content = metaColor;
             document.head.appendChild(m);
+          }
+          // Apply Boardly UI Mode (classic vs glass + ui-lite) synchronously before first paint
+          var uiMode = localStorage.getItem('boardlyUI') === 'glass' ? 'glass' : 'classic';
+          var uiLiteRaw = localStorage.getItem('boardlyUILite');
+          var uiLite =
+            uiLiteRaw === '1' ||
+            uiLiteRaw === 'true' ||
+            (uiLiteRaw !== '0' &&
+              uiLiteRaw !== 'false' &&
+              ((typeof navigator.deviceMemory === 'number' &&
+                navigator.deviceMemory > 0 &&
+                navigator.deviceMemory <= 4) ||
+                (typeof navigator.hardwareConcurrency === 'number' &&
+                  navigator.hardwareConcurrency > 0 &&
+                  navigator.hardwareConcurrency <= 4)));
+          if (uiMode === 'glass') {
+            root.classList.add('ui-glass');
+            if (uiLite) root.classList.add('ui-lite');
+            root.setAttribute('data-boardly-ui', 'glass');
+            root.setAttribute('data-boardly-ui-lite', uiLite ? '1' : '0');
+          } else {
+            root.classList.remove('ui-glass', 'ui-lite');
+            root.setAttribute('data-boardly-ui', 'classic');
           }
           var smoothSaved = localStorage.getItem('boardly-smooth-mode');
           var reducedMotion =
@@ -78,7 +105,7 @@
           root.setAttribute('lang', htmlLangMap[finalLang]);
           root.setAttribute('dir', finalLang === 'ur' || finalLang === 'ar' ? 'rtl' : 'ltr');
           root.setAttribute('data-lang', finalLang);
-          // Load non-Latin Noto script fonts ONLY when active language requires them (display=swap, non-blocking)
+          // Load non-Latin Noto script fonts ONLY when active language requires them (display=swap)
           var scriptFontHref = '';
           if (finalLang === 'ur' || finalLang === 'ar') {
             scriptFontHref =
@@ -95,8 +122,6 @@
             fontLink.id = 'boardly-script-font-' + finalLang;
             fontLink.rel = 'stylesheet';
             fontLink.href = scriptFontHref;
-            fontLink.media = 'print';
-            fontLink.onload = function () { fontLink.media = 'all'; };
             document.head.appendChild(fontLink);
           }
           // Kick off first-screen public API fetches in parallel with JS download
@@ -214,65 +239,135 @@
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin />
 
-    <!-- Non-blocking Google Fonts (font-display: swap); non-Latin scripts load on demand -->
+    <!-- Preload local display font & primary Google Fonts (font-display: swap) -->
+    <link rel="preload" href="/fonts/Oblata-Display-Regular.otf" as="font" type="font/otf" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      crossorigin
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+    />
     <link
       href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
       rel="stylesheet"
-      media="print"
-      onload="this.media='all'"
+      crossorigin
     />
-    <noscript>
-      <link
-        href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
-        rel="stylesheet"
-      />
-    </noscript>
 
-    <!-- Google AdSense script is loaded dynamically only when ads are allowed for the viewer (never for Pro/Plus with Ad-free ON) -->
-
-    <!-- Critical First-Paint App Shell & Skeleton CSS (0ms before JS loads) -->
+    <!-- Critical First-Paint Dark Theme, Font Fallback Metrics & Full-Screen Loading Splash CSS -->
     <style>
-      html[data-theme="dark"] { background-color: #09090d; color: #f5f5f7; }
-      html[data-theme="light"] { background-color: #f5f6f8; color: #111318; }
-      html, body, #root { min-height: 100dvh; }
-      body { margin: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; -webkit-font-smoothing: antialiased; }
-      @keyframes b-shimmer { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.95; } }
-      .b-boot-shell { max-width: 672px; margin: 0 auto; padding: 14px 14px 104px; box-sizing: border-box; }
-      .b-boot-card {
-        border-radius: 26px;
-        padding: 16px;
-        margin-bottom: 12px;
-        border: 1px solid rgba(255,255,255,0.14);
-        background: #13131a;
+      @font-face {
+        font-family: 'Space Grotesk Fallback';
+        src: local('Arial'), local('Helvetica Neue'), local('Roboto'), local('Segoe UI');
+        size-adjust: 102%;
+        ascent-override: 95%;
+        descent-override: 24%;
+        line-gap-override: 0%;
       }
-      html[data-theme="light"] .b-boot-card {
-        border: 1px solid rgba(17,19,24,0.12);
-        background: #ffffff;
+      @font-face {
+        font-family: 'Inter Fallback';
+        src: local('Arial'), local('Helvetica Neue'), local('Roboto'), local('Segoe UI');
+        size-adjust: 107%;
+        ascent-override: 90%;
+        descent-override: 22%;
+        line-gap-override: 0%;
+      }
+      @font-face {
+        font-family: 'Space Mono Fallback';
+        src: local('Courier New'), local('SFMono-Regular'), local('Menlo'), local('Consolas');
+        size-adjust: 104%;
+        ascent-override: 96%;
+        descent-override: 24%;
+        line-gap-override: 0%;
+      }
+      :root {
+        --bg: #09090d;
+        --surface: #13131a;
+        --text: #f5f5f7;
+        --text-muted: #b0b4c0;
+        --border: rgba(255, 255, 255, 0.12);
+        --accent: #D71921;
+        --skeleton: rgba(255, 255, 255, 0.08);
+      }
+      html, body {
+        margin: 0;
+        padding: 0;
+        min-height: 100dvh;
+        background-color: #09090d;
+        color: #f5f5f7;
+        color-scheme: dark;
+        font-family: 'Space Grotesk', 'Space Grotesk Fallback', 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      html[data-theme="dark"], html[data-theme="dark"] body {
+        background-color: #09090d;
+        color: #f5f5f7;
+      }
+      html[data-theme="light"] {
+        --bg: #f5f6f8;
+        --surface: #ffffff;
+        --text: #111318;
+        --text-muted: #4b505d;
+        --border: rgba(17, 19, 24, 0.12);
+        --accent: #c9141d;
+        --skeleton: rgba(17, 19, 24, 0.08);
+        color-scheme: light;
+      }
+      html[data-theme="light"], html[data-theme="light"] body {
+        background-color: #f5f6f8;
+        color: #111318;
+      }
+      #root { min-height: 100dvh; }
+      @keyframes b-shimmer { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.9; } }
+      @keyframes b-spin { to { transform: rotate(360deg); } }
+      .b-boot-screen {
+        min-height: 100dvh;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+        box-sizing: border-box;
+        background-color: var(--bg, #09090d);
+        color: var(--text, #f5f5f7);
+      }
+      .b-boot-center {
+        width: 100%;
+        max-width: 340px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+      }
+      .b-boot-logo {
+        height: 44px;
+        width: auto;
+        color: var(--text, #f5f5f7);
+        display: block;
+      }
+      .b-boot-spinner {
+        width: 26px;
+        height: 26px;
+        border-radius: 9999px;
+        border: 2.5px solid rgba(215, 25, 33, 0.22);
+        border-top-color: var(--accent, #D71921);
+        animation: b-spin 0.75s linear infinite;
+      }
+      .b-boot-skeleton-card {
+        width: 100%;
+        border-radius: 22px;
+        padding: 16px;
+        box-sizing: border-box;
+        background: var(--surface, #13131a);
+        border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
       }
       .b-boot-bar {
         border-radius: 8px;
-        background: rgba(255,255,255,0.09);
-        animation: b-shimmer 1.5s ease-in-out infinite;
-      }
-      html[data-theme="light"] .b-boot-bar {
-        background: rgba(0,0,0,0.07);
-      }
-      .b-boot-row { display: flex; align-items: center; gap: 12px; }
-      .b-boot-circle { width: 40px; height: 40px; border-radius: 9999px; flex-shrink: 0; }
-      .b-boot-dock {
-        position: fixed;
-        left: 50%;
-        bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-        transform: translateX(-50%);
-        width: min(92vw, 420px);
-        height: 60px;
-        border-radius: 9999px;
-        border: 1px solid rgba(255,255,255,0.1);
-        background: rgba(18,18,22,0.88);
-      }
-      html[data-theme="light"] .b-boot-dock {
-        border: 1px solid rgba(0,0,0,0.08);
-        background: rgba(255,255,255,0.9);
+        background: var(--skeleton, rgba(255, 255, 255, 0.08));
+        animation: b-shimmer 1.4s ease-in-out infinite;
       }
     </style>
 
@@ -288,51 +383,43 @@
       }
     </script>
   </head>
-  <body>
+  <body style="margin:0;background-color:var(--bg,#09090d);color:var(--text,#f5f5f7);">
     <div id="root">
-      <!-- Inline App Shell Skeleton painted on frame 1 before JS parses -->
-      <div class="b-boot-shell" aria-hidden="true">
-        <div class="b-boot-card" style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:9999px;">
-          <div class="b-boot-bar" style="width:110px;height:20px;"></div>
-          <div class="b-boot-row" style="gap:8px;">
-            <div class="b-boot-bar" style="width:68px;height:34px;border-radius:9999px;"></div>
-            <div class="b-boot-bar b-boot-circle" style="width:36px;height:36px;"></div>
-          </div>
-        </div>
-        <div class="b-boot-card">
-          <div class="b-boot-row">
-            <div class="b-boot-bar b-boot-circle"></div>
-            <div class="b-boot-bar" style="flex:1;height:38px;border-radius:9999px;"></div>
-          </div>
-        </div>
-        <div class="b-boot-card">
-          <div class="b-boot-row" style="margin-bottom:14px;">
-            <div class="b-boot-bar b-boot-circle"></div>
-            <div style="flex:1;">
-              <div class="b-boot-bar" style="width:45%;height:13px;margin-bottom:7px;"></div>
-              <div class="b-boot-bar" style="width:28%;height:10px;"></div>
+      <!-- Full-screen dark loading screen painted on Frame 1 before JS/auth/theme settle -->
+      <div id="b-app-boot-splash" class="b-boot-screen" role="status" aria-live="polite" aria-busy="true" aria-label="Loading Boardly">
+        <div class="b-boot-center">
+          <svg class="b-boot-logo" role="img" aria-label="Boardly" viewBox="0 0 1768 824" fill="currentColor">
+            <rect x="228" y="286" width="319" height="322" rx="76" ry="76" fill="none" stroke="currentColor" stroke-width="9.5" />
+            <g fill="currentColor">
+              <circle cx="315" cy="361" r="13"/><circle cx="315" cy="389" r="13"/><circle cx="315" cy="417" r="13"/><circle cx="315" cy="445" r="13"/><circle cx="315" cy="472" r="13"/><circle cx="315" cy="500" r="13"/><circle cx="315" cy="527" r="13"/><circle cx="315" cy="555" r="13"/>
+              <circle cx="344" cy="361" r="13"/><circle cx="344" cy="389" r="13"/><circle cx="344" cy="417" r="13"/><circle cx="344" cy="445" r="13"/><circle cx="344" cy="472" r="13"/><circle cx="344" cy="500" r="13"/><circle cx="344" cy="527" r="13"/><circle cx="344" cy="555" r="13"/>
+              <circle cx="372" cy="361" r="13"/><circle cx="372" cy="389" r="13"/><circle cx="372" cy="445" r="13"/><circle cx="372" cy="555" r="13"/>
+              <circle cx="400" cy="361" r="13"/><circle cx="400" cy="389" r="13"/><circle cx="400" cy="445" r="13"/><circle cx="400" cy="472" r="13"/><circle cx="400" cy="555" r="13"/>
+              <circle cx="428" cy="361" r="13"/><circle cx="428" cy="389" r="13"/><circle cx="428" cy="445" r="13"/><circle cx="428" cy="472" r="13"/><circle cx="428" cy="555" r="13"/>
+              <circle cx="455" cy="418" r="13"/><circle cx="455" cy="473" r="13"/><circle cx="456" cy="389" r="13"/><circle cx="456" cy="500" r="13"/><circle cx="456" cy="528" r="13"/>
+              <circle cx="596" cy="507" r="13"/><circle cx="597" cy="448" r="13"/><circle cx="597" cy="478" r="13"/><circle cx="621" cy="418" r="13"/><circle cx="621" cy="536" r="13"/><circle cx="649" cy="418" r="13"/><circle cx="649" cy="536" r="13"/><circle cx="677" cy="418" r="13"/><circle cx="677" cy="536" r="13"/><circle cx="705" cy="418" r="13"/><circle cx="705" cy="536" r="13"/><circle cx="732" cy="449" r="13"/><circle cx="732" cy="478" r="13"/><circle cx="732" cy="507" r="13"/>
+              <circle cx="785" cy="507" r="13"/><circle cx="813" cy="476" r="13"/><circle cx="813" cy="536" r="13"/><circle cx="814" cy="417" r="13"/><circle cx="841" cy="476" r="13"/><circle cx="841" cy="536" r="13"/><circle cx="843" cy="417" r="13"/><circle cx="869" cy="476" r="13"/><circle cx="869" cy="535" r="13"/><circle cx="872" cy="417" r="13"/><circle cx="898" cy="476" r="13"/><circle cx="898" cy="535" r="13"/><circle cx="900" cy="417" r="13"/><circle cx="926" cy="446" r="13"/><circle cx="926" cy="476" r="13"/><circle cx="926" cy="506" r="13"/><circle cx="926" cy="535" r="13"/>
+              <circle cx="996" cy="418" r="13"/><circle cx="996" cy="449" r="13"/><circle cx="996" cy="480" r="13"/><circle cx="996" cy="510" r="13"/><circle cx="996" cy="538" r="13"/><circle cx="1026" cy="417" r="13"/><circle cx="1056" cy="417" r="13"/><circle cx="1086" cy="417" r="13"/><circle cx="1110" cy="444" r="13"/>
+              <circle cx="1155" cy="507" r="13"/><circle cx="1156" cy="446" r="13"/><circle cx="1156" cy="477" r="13"/><circle cx="1189" cy="536" r="13"/><circle cx="1190" cy="418" r="13"/><circle cx="1217" cy="536" r="13"/><circle cx="1218" cy="418" r="13"/><circle cx="1244" cy="418" r="13"/><circle cx="1244" cy="536" r="13"/><circle cx="1271" cy="536" r="13"/><circle cx="1298" cy="348" r="13"/><circle cx="1298" cy="380" r="13"/><circle cx="1298" cy="413" r="13"/><circle cx="1298" cy="445" r="13"/><circle cx="1298" cy="478" r="13"/><circle cx="1298" cy="509" r="13"/><circle cx="1298" cy="536" r="13"/>
+              <circle cx="1361" cy="348" r="13"/><circle cx="1361" cy="380" r="13"/><circle cx="1361" cy="412" r="13"/><circle cx="1361" cy="443" r="13"/><circle cx="1361" cy="474" r="13"/><circle cx="1361" cy="505" r="13"/><circle cx="1361" cy="535" r="13"/><circle cx="1392" cy="535" r="13"/>
+              <circle cx="1432" cy="419" r="13"/><circle cx="1432" cy="448" r="13"/><circle cx="1432" cy="477" r="13"/><circle cx="1432" cy="506" r="13"/><circle cx="1454" cy="538" r="13"/><circle cx="1463" cy="606" r="13"/><circle cx="1485" cy="538" r="13"/><circle cx="1493" cy="605" r="13"/><circle cx="1515" cy="538" r="13"/><circle cx="1523" cy="605" r="13"/><circle cx="1559" cy="419" r="13"/><circle cx="1559" cy="448" r="13"/><circle cx="1559" cy="477" r="13"/><circle cx="1559" cy="507" r="13"/><circle cx="1559" cy="538" r="13"/><circle cx="1559" cy="569" r="13"/>
+            </g>
+          </svg>
+          <div class="b-boot-spinner" aria-hidden="true"></div>
+          <div class="b-boot-skeleton-card" aria-hidden="true">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <div class="b-boot-bar" style="width:34px;height:34px;border-radius:9999px;flex-shrink:0;"></div>
+              <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                <div class="b-boot-bar" style="width:58%;height:11px;"></div>
+                <div class="b-boot-bar" style="width:36%;height:9px;"></div>
+              </div>
             </div>
+            <div class="b-boot-bar" style="width:88%;height:10px;"></div>
+            <div class="b-boot-bar" style="width:64%;height:10px;"></div>
           </div>
-          <div class="b-boot-bar" style="width:82%;height:15px;margin-bottom:9px;"></div>
-          <div class="b-boot-bar" style="width:100%;height:12px;margin-bottom:7px;"></div>
-          <div class="b-boot-bar" style="width:66%;height:12px;margin-bottom:14px;"></div>
-          <div class="b-boot-bar" style="width:100%;height:132px;border-radius:16px;"></div>
         </div>
-        <div class="b-boot-card">
-          <div class="b-boot-row" style="margin-bottom:14px;">
-            <div class="b-boot-bar b-boot-circle"></div>
-            <div style="flex:1;">
-              <div class="b-boot-bar" style="width:52%;height:13px;margin-bottom:7px;"></div>
-              <div class="b-boot-bar" style="width:32%;height:10px;"></div>
-            </div>
-          </div>
-          <div class="b-boot-bar" style="width:76%;height:15px;margin-bottom:9px;"></div>
-          <div class="b-boot-bar" style="width:94%;height:12px;margin-bottom:7px;"></div>
-          <div class="b-boot-bar" style="width:58%;height:12px;"></div>
-        </div>
-        <div class="b-boot-dock"></div>
       </div>
     </div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script data-cfasync="false" type="module" src="/src/main.tsx"></script>
   </body>
 </html>

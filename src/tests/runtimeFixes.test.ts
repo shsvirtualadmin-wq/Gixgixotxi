@@ -106,3 +106,28 @@ test('ProfileView does not seed followersCount from stale user doc counts and sh
   assert.match(src, /authStatus === 'loading'/);
   assert.match(src, /getCachedCanonicalFollowList\(/);
 });
+
+test('index.html enforces pre-paint dark theme, font preloads with fallback metrics, Rocket Loader opt-out, and full-screen loading splash', () => {
+  const html = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf-8');
+  assert.match(html, /<html[^>]*class="dark"[^>]*data-theme="dark"[^>]*background-color:#09090d/i);
+  assert.match(html, /<body[^>]*background-color:var\(--bg,#09090d\)/i);
+  assert.match(html, /<script data-cfasync="false">/);
+  assert.match(html, /<script data-cfasync="false" type="module" src="\/src\/main\.tsx"><\/script>/);
+  assert.match(html, /rel="preload"[^>]*Oblata-Display-Regular\.otf/);
+  assert.match(html, /rel="preload"[^>]*as="style"[^>]*fonts\.googleapis\.com/);
+  assert.match(html, /display=swap/);
+  assert.match(html, /font-family:\s*'Space Grotesk Fallback'[\s\S]*?size-adjust:/);
+  assert.match(html, /id="b-app-boot-splash"/);
+  assert.match(html, /class="b-boot-spinner"/);
+});
+
+test('App.tsx gates routes behind AppBootSplash until styles, theme, and auth are ready, and vite.config disables CSS splitting', () => {
+  const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf-8');
+  assert.match(appSrc, /hasMainStylesheetToken/);
+  assert.match(appSrc, /authStatus !== 'loading'/);
+  assert.match(appSrc, /if \(!isAppReady\)[\s\S]*?<AppBootSplash/);
+
+  const viteSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf-8');
+  assert.match(viteSrc, /cssCodeSplit:\s*false/);
+  assert.match(viteSrc, /data-cfasync="false"/);
+});

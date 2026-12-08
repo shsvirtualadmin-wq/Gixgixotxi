@@ -6,6 +6,7 @@ import {
   type LineLoaderContext,
 } from './LineLoader';
 import { RoutePageSkeleton } from './Skeleton';
+import { AppBootSplash } from './AppBootSplash';
 
 export const APP_LOADER_MESSAGES = [...LINE_LOADER_POOLS.generic];
 
@@ -47,25 +48,30 @@ export const BoardlyLoader: React.FC<BoardlyLoaderProps> = ({
 
 export interface BoardlySuspenseBoundaryProps {
   children: React.ReactNode;
-  variant?: 'page' | 'overlay' | 'inline' | 'section';
+  variant?: 'page' | 'overlay' | 'inline' | 'section' | 'boot';
   context?: LineLoaderContext;
   message?: string;
   messages?: string[];
 }
 
 /**
- * Lightweight Suspense Boundary that renders an inline route-matched gray skeleton
- * while a code chunk downloads — never a full-screen overlay or text loader.
+ * Lightweight Suspense Boundary that renders a full-screen dark splash on initial
+ * boot (`variant="boot"`) or an inline route-matched gray skeleton on nested routes.
  */
 export const BoardlySuspenseBoundary: React.FC<BoardlySuspenseBoundaryProps> = ({
   children,
+  variant = 'page',
 }) => {
   return (
     <React.Suspense
       fallback={
-        <div className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 pt-3">
-          <RoutePageSkeleton />
-        </div>
+        variant === 'boot' ? (
+          <AppBootSplash />
+        ) : (
+          <div className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 pt-3">
+            <RoutePageSkeleton />
+          </div>
+        )
       }
     >
       {children}
