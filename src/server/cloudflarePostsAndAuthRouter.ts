@@ -4623,39 +4623,126 @@ ${postSitemaps}
   // ==========================================================================
   // D1 FOLLOWS & NOTIFICATIONS ROUTES (/api/followers, /api/following, /api/follows)
   // ==========================================================================
+  const UUID_ALIAS_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  const normalizeFollowEmail = (val: unknown): string =>
+    typeof val === 'string' ? val.trim().toLowerCase() : '';
+
+  const buildLocalEmailAliasIndex = (store: D1Store) => {
+    const tables = getSharedLocalD1Database().tables;
+    const uidToEmail = new Map<string, string>();
+    const emailToUids = new Map<string, string[]>();
+
+    const recordPair = (rawUid: unknown, rawEmail: unknown) => {
+      const uid = String(rawUid || '').trim();
+      const email = normalizeFollowEmail(rawEmail);
+      if (!uid || !email) return;
+      if (!uidToEmail.has(uid)) uidToEmail.set(uid, email);
+      const list = emailToUids.get(email) || [];
+      if (!list.includes(uid)) {
+        list.push(uid);
+        emailToUids.set(email, list);
+      }
+    };
+
+    for (const row of tables.user_usernames.values()) {
+      recordPair((row as any)?.uid, (row as any)?.email);
+    }
+    for (const row of tables.user_roles.values()) {
+      recordPair((row as any)?.uid, (row as any)?.email);
+    }
+    for (const row of tables.guest_accounts.values()) {
+      recordPair((row as any)?.uid, (row as any)?.email);
+    }
+    for (const row of Array.isArray(store.userRoles) ? store.userRoles : []) {
+      recordPair((row as any)?.uid, (row as any)?.email);
+    }
+
+    const resolveAliases = (targetUid: string, hintEmail?: string | null): Set<string> => {
+      const aliases = new Set<string>([targetUid]);
+      const emails = new Set<string>();
+      const known = uidToEmail.get(targetUid);
+      if (known) emails.add(known);
+      const cleanHint = normalizeFollowEmail(hintEmail);
+      if (cleanHint) emails.add(cleanHint);
+      for (const email of emails) {
+        for (const u of emailToUids.get(email) || []) {
+          aliases.add(u);
+        }
+      }
+      return aliases;
+    };
+
+    const resolveCanonical = (rawUid: string): string => {
+      const email = uidToEmail.get(rawUid);
+      if (!email) return rawUid;
+      const group = emailToUids.get(email) || [rawUid];
+      const nonUuid = group.find((id) => !UUID_ALIAS_RE.test(id) && !id.startsWith('guest_'));
+      return nonUuid || group[0] || rawUid;
+    };
+
+    return { resolveAliases, resolveCanonical };
+  };
+
   const buildLocalFollowListPayload = (
     store: D1Store,
     mode: 'followers' | 'following',
     targetUid: string,
     rawLimit: unknown,
-    rawOffset: unknown
+    rawOffset: unknown,
+    hintEmail?: string | null
   ) => {
     const parsedLimit = Number.parseInt(String(rawLimit ?? '50'), 10);
     const pageLimit = Number.isFinite(parsedLimit)
       ? Math.min(50, Math.max(1, parsedLimit))
       : 50;
     const parsedOffset = Number.parseInt(String(rawOffset ?? '0'), 10);
-    const pageOffset = Number.isFinite(parsedOffset) ? Math.max(0, parsedOffset) : 0;
+    const pageOffset = Number.parseInt(String(parsedOffset), 10) > 0 ? parsedOffset : 0;
 
-    const matchingRows = (Array.isArray(store.follows) ? store.follows : [])
+    const { resolveAliases, resolveCanonical } = buildLocalEmailAliasIndex(store);
+    const targetAliases = resolveAliases(targetUid, hintEmail);
+
+    const rawMatchingRows = (Array.isArray(store.follows) ? store.follows : [])
       .filter((f) =>
         mode === 'followers'
-          ? f.following_uid === targetUid
-          : f.follower_uid === targetUid
+          ? targetAliases.has(String(f.following_uid || '').trim())
+          : targetAliases.has(String(f.follower_uid || '').trim())
       )
       .sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
 
-    const total = matchingRows.length;
-    const pageRows = matchingRows.slice(pageOffset, pageOffset + pageLimit);
-    const pageUids = pageRows
-      .map((f) => String(mode === 'followers' ? f.follower_uid : f.following_uid).trim())
-      .filter(Boolean);
+    const dedupedByCanonical = new Map<
+      string,
+      { uid: string; created_at: number }
+    >();
+    for (const f of rawMatchingRows) {
+      const rawCounterpart = String(
+        mode === 'followers' ? f.follower_uid : f.following_uid
+      ).trim();
+      if (!rawCounterpart || targetAliases.has(rawCounterpart)) continue;
+      const canonicalUid = resolveCanonical(rawCounterpart);
+      if (targetAliases.has(canonicalUid)) continue;
+      const prev = dedupedByCanonical.get(canonicalUid);
+      const ts = Number(f.created_at || 0);
+      if (!prev) {
+        dedupedByCanonical.set(canonicalUid, { uid: canonicalUid, created_at: ts });
+      } else if (ts > prev.created_at) {
+        prev.created_at = ts;
+      }
+    }
+
+    const dedupedRows = Array.from(dedupedByCanonical.values()).sort(
+      (a, b) => b.created_at - a.created_at
+    );
+
+    const total = dedupedRows.length;
+    const pageRows = dedupedRows.slice(pageOffset, pageOffset + pageLimit);
+    const pageUids = pageRows.map((f) => f.uid);
 
     const liveMap = resolveLiveAuthorsBatchSync(pageUids, store);
     const tables = getSharedLocalD1Database().tables;
 
     const users = pageRows.map((f) => {
-      const rowUid = String(mode === 'followers' ? f.follower_uid : f.following_uid).trim();
+      const rowUid = f.uid;
       const live = liveMap.get(rowUid);
       const gRow = tables.guest_accounts.get(rowUid);
       const proRow = tables.user_pro_badge.get(rowUid);
@@ -4707,6 +4794,7 @@ ${postSitemaps}
   };
 
   app.get('/api/followers', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const store = loadD1Store();
     if (!Array.isArray(store.follows)) store.follows = [];
     const targetUid = String(
@@ -4717,12 +4805,15 @@ ${postSitemaps}
         .status(400)
         .json({ success: false, ok: false, error: 'uid query parameter is required.' });
     }
+    const verified = await verifyFirebaseJwtZeroFirestore(req).catch(() => null);
+    const hintEmail = verified?.uid === targetUid ? (verified as any).email || null : null;
     const data = buildLocalFollowListPayload(
       store,
       'followers',
       targetUid,
       req.query.limit,
-      req.query.offset
+      req.query.offset,
+      hintEmail
     );
     return res.status(200).json({
       success: true,
@@ -4739,6 +4830,7 @@ ${postSitemaps}
   });
 
   app.get('/api/following', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const store = loadD1Store();
     if (!Array.isArray(store.follows)) store.follows = [];
     const targetUid = String(
@@ -4749,12 +4841,15 @@ ${postSitemaps}
         .status(400)
         .json({ success: false, ok: false, error: 'uid query parameter is required.' });
     }
+    const verified = await verifyFirebaseJwtZeroFirestore(req).catch(() => null);
+    const hintEmail = verified?.uid === targetUid ? (verified as any).email || null : null;
     const data = buildLocalFollowListPayload(
       store,
       'following',
       targetUid,
       req.query.limit,
-      req.query.offset
+      req.query.offset,
+      hintEmail
     );
     return res.status(200).json({
       success: true,
@@ -4771,24 +4866,33 @@ ${postSitemaps}
   });
 
   app.get('/api/follows', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const store = loadD1Store();
     if (!Array.isArray(store.follows)) store.follows = [];
     const followerUid = String(req.query.followerUid || '').trim();
     const followingUid = String(req.query.followingUid || '').trim();
 
     if (followerUid && followingUid) {
+      const { resolveAliases } = buildLocalEmailAliasIndex(store);
+      const followerAliases = resolveAliases(followerUid);
+      const followingAliases = resolveAliases(followingUid);
       const isFollowing = store.follows.some(
-        (f) => f.follower_uid === followerUid && f.following_uid === followingUid
+        (f) =>
+          followerAliases.has(String(f.follower_uid || '').trim()) &&
+          followingAliases.has(String(f.following_uid || '').trim())
       );
       return res.status(200).json({ success: true, isFollowing });
     }
     if (followingUid) {
+      const verified = await verifyFirebaseJwtZeroFirestore(req).catch(() => null);
+      const hintEmail = verified?.uid === followingUid ? (verified as any).email || null : null;
       const data = buildLocalFollowListPayload(
         store,
         'followers',
         followingUid,
         req.query.limit,
-        req.query.offset
+        req.query.offset,
+        hintEmail
       );
       return res.status(200).json({
         success: true,
@@ -4803,12 +4907,15 @@ ${postSitemaps}
       });
     }
     if (followerUid) {
+      const verified = await verifyFirebaseJwtZeroFirestore(req).catch(() => null);
+      const hintEmail = verified?.uid === followerUid ? (verified as any).email || null : null;
       const data = buildLocalFollowListPayload(
         store,
         'following',
         followerUid,
         req.query.limit,
-        req.query.offset
+        req.query.offset,
+        hintEmail
       );
       return res.status(200).json({
         success: true,
@@ -13205,6 +13312,12 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
     });
     req.params = paramsObj;
 
+    if (typeof res.set !== 'function') {
+      res.set = (name: string, value: string | number | readonly string[]) => {
+        res.setHeader(name, value as any);
+        return res;
+      };
+    }
     if (typeof res.status !== 'function') {
       res.status = (code: number) => {
         res.statusCode = code;

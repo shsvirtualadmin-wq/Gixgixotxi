@@ -2,8 +2,10 @@ import {
   buildAiFailurePayload,
   callAiUpstream,
   classifyAiError,
+  FRIENDLY_AI_UNAVAILABLE_MESSAGE,
   hasAnyAiProviderKey,
   resolveConfiguredAiModel,
+  resolveConfiguredFallbackModels,
   sanitizeAiErrorDetail,
 } from './aiGateway.js';
 
@@ -11,6 +13,7 @@ interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_API_KEYS?: string;
   GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODEL?: string;
   GEMINI_PROXY_BASE_URL?: string;
   GEMINI_BACKUP_PROXY_URL?: string;
   AI_PROXY_SECRET?: string;
@@ -104,85 +107,100 @@ export async function onRequestPost(context: { request: Request; env: Env }): Pr
       contents.shift();
     }
 
-    const primaryModel = resolveConfiguredAiModel(context.env);
+    const modelsToTry = resolveConfiguredFallbackModels(context.env);
+    const primaryModel = modelsToTry[0] || resolveConfiguredAiModel(context.env);
     const cfColo = String((context.request as Request & { cf?: { colo?: string } })?.cf?.colo || '');
-    const upstream = await callAiUpstream({
-      env: context.env,
-      model: primaryModel,
-      stream: false,
-      timeoutMs: 12_000,
-      requestId: `tutor_${Date.now().toString(36)}`,
-      cfColo,
-      geminiPayload: {
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents,
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 1200,
+
+    let lastStage = 'upstream_error';
+    let lastCode = 'UPSTREAM_UNAVAILABLE';
+    let lastDetail = '';
+    let lastStatus = 502;
+    let lastModel = primaryModel;
+
+    for (const model of modelsToTry) {
+      lastModel = model;
+      const upstream = await callAiUpstream({
+        env: context.env,
+        model,
+        stream: false,
+        timeoutMs: 20_000,
+        requestId: `tutor_${Date.now().toString(36)}`,
+        cfColo,
+        geminiPayload: {
+          systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents,
+          generationConfig: {
+            temperature: 0.3,
+            maxOutputTokens: 1200,
+          },
         },
-      },
-    });
+      });
 
-    if (upstream.ok && upstream.response) {
-      const data = (await upstream.response.json().catch(() => ({}))) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const replyText =
-        data.candidates?.[0]?.content?.parts
-          ?.filter((p) => p && typeof p.text === 'string')
-          .map((p) => p.text)
-          .join('')
-          .trim() || '';
+      if (upstream.ok && upstream.response) {
+        const data = (await upstream.response.json().catch(() => ({}))) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const replyText =
+          data.candidates?.[0]?.content?.parts
+            ?.filter((p) => p && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
+            .trim() || '';
 
-      if (replyText) {
-        return new Response(
-          JSON.stringify({
-            reply: replyText,
-            model: upstream.model || primaryModel,
-            timestamp: new Date().toISOString(),
-          }),
-          { status: 200, headers: corsHeaders }
-        );
+        if (replyText) {
+          return new Response(
+            JSON.stringify({
+              reply: replyText,
+              model: upstream.model || model,
+              timestamp: new Date().toISOString(),
+            }),
+            { status: 200, headers: corsHeaders }
+          );
+        }
+
+        lastStage = 'upstream_error';
+        lastCode = 'EMPTY_ANSWER';
+        lastStatus = 502;
+        lastDetail = `Model ${model} returned an empty response.`;
+        console.error(`[AI Tutor] stage=upstream_error code=EMPTY_ANSWER model=${model} detail=${lastDetail}`);
+        continue;
       }
 
-      const emptyDetail = `Model ${primaryModel} returned an empty response.`;
-      console.error(`[AI Tutor] stage=upstream_error code=EMPTY_ANSWER detail=${emptyDetail}`);
-      return new Response(
-        JSON.stringify(
-          buildAiFailurePayload({
-            stage: 'upstream_error',
-            code: 'EMPTY_ANSWER',
-            detail: emptyDetail,
-            env: context.env,
-          })
-        ),
-        { status: 502, headers: corsHeaders }
-      );
+      lastStage = upstream.stage || 'upstream_error';
+      lastCode = upstream.code || 'UPSTREAM_UNAVAILABLE';
+      lastStatus = upstream.status || 502;
+      lastDetail = sanitizeAiErrorDetail(upstream.detail || upstream.upstreamMessage || '', context.env);
+      if (
+        lastStage === 'missing_key' ||
+        lastStage === 'auth' ||
+        lastStage === 'region_blocked' ||
+        lastStage === 'bad_request'
+      ) {
+        break;
+      }
     }
 
-    const stage = upstream.stage || 'upstream_error';
-    const code = upstream.code || 'UPSTREAM_UNAVAILABLE';
-    const detail = sanitizeAiErrorDetail(upstream.detail || upstream.upstreamMessage || '', context.env);
     const statusOut =
-      stage === 'missing_key' || stage === 'region_blocked'
+      lastStage === 'missing_key' || lastStage === 'region_blocked'
         ? 503
-        : stage === 'timeout'
+        : lastStage === 'timeout'
           ? 504
-          : stage === 'quota'
+          : lastStage === 'quota'
             ? 429
-            : stage === 'bad_request'
+            : lastStage === 'bad_request'
               ? 400
               : 502;
 
     console.error(
-      `[AI Tutor] upstream failed stage=${stage} code=${code} model=${primaryModel} colo=${cfColo || 'unknown'} status=${upstream.status} detail=${detail}`
+      `[AI Tutor] upstream failed stage=${lastStage} code=${lastCode} model=${lastModel} colo=${cfColo || 'unknown'} status=${lastStatus} detail=${lastDetail}`
     );
     return new Response(
       JSON.stringify(
         buildAiFailurePayload({
-          stage,
-          code,
-          detail,
+          stage: lastStage,
+          code: lastCode,
+          detail: lastDetail,
+          friendlyMessage: FRIENDLY_AI_UNAVAILABLE_MESSAGE,
           env: context.env,
         })
       ),

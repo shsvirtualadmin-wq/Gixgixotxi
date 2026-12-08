@@ -1252,7 +1252,7 @@ export async function handleCommonsMentorQuestion(request, env) {
         env,
         model,
         stream: false,
-        timeoutMs: 18_000,
+        timeoutMs: 20_000,
         requestId: reqId,
         cfColo,
         geminiPayload: {
@@ -1487,7 +1487,7 @@ export async function handleAiMentorsRequest(request, env) {
           env,
           model: audioModel,
           stream: false,
-          timeoutMs: 18_000,
+          timeoutMs: 20_000,
           requestId: `tr_${Date.now().toString(36)}`,
           cfColo,
           geminiPayload: {
@@ -2148,7 +2148,7 @@ export async function handleAiMentorsRequest(request, env) {
   };
 
   const tGeminiStart = Date.now();
-  const MAX_UPSTREAM_SELECT_BUDGET_MS = 52_000;
+  const MAX_UPSTREAM_SELECT_BUDGET_MS = 65_000;
   let usedModel = modelCandidates[0] || executionPlan.model;
   let geminiRes = null;
   let lastErrorBody = '';
@@ -2171,12 +2171,7 @@ export async function handleAiMentorsRequest(request, env) {
       break;
     }
 
-    const hasMoreFallbacks = idx < modelCandidates.length - 1;
-    // Allow generous time for Gemini thinking + structured JSON headers before failing over
-    const attemptTimeoutMs = Math.min(
-      remainingBudgetMs,
-      hasMoreFallbacks && idx === 0 ? executionPlan.firstAttemptTimeoutMs : 24_000
-    );
+    const attemptTimeoutMs = Math.min(remainingBudgetMs, 20_000);
     // If primary candidate timed out, downgrade fallback candidate to lowest-latency thinking
     const fallbackThinkingOverride = idx > 0 && lastErrorWasTimeout ? 'MINIMAL' : null;
 
@@ -2328,10 +2323,7 @@ export async function handleAiMentorsRequest(request, env) {
       `[AI Mentor Server] returning error requestId=${requestId} total=${tTtfb - tStart}ms stage=${classified.stage} code=${classified.code} status=${lastErrorStatus || classified.httpStatus} model=${usedModel} route=${usedRoute} colo=${cfColo || 'unknown'} detail=${safeDetail}`
     );
 
-    const friendlyMessage =
-      classified.stage === 'quota'
-        ? 'Too many requests. Try again in a minute.'
-        : FRIENDLY_AI_UNAVAILABLE_MESSAGE;
+    const friendlyMessage = FRIENDLY_AI_UNAVAILABLE_MESSAGE;
 
     return jsonResponse(
       buildAiFailurePayload({

@@ -45,6 +45,34 @@ function createMockD1(state: MockDbState) {
         async all<T = any>(): Promise<{ results: T[] }> {
           const normalized = sql.replace(/\s+/g, ' ').trim();
 
+          // Email <-> UID lookup queries for Supabase UUID <-> Firebase UID alias resolution
+          if (/SELECT uid, LOWER\(TRIM\(email\)\) AS email FROM (user_usernames|user_roles|guest_accounts) WHERE uid IN/i.test(normalized)) {
+            const tableName = normalized.match(/FROM (user_usernames|user_roles|guest_accounts)/i)?.[1] as
+              | 'user_usernames'
+              | 'user_roles'
+              | 'guest_accounts';
+            const results = bindings
+              .map((uid) => state[tableName].get(String(uid)))
+              .filter((r): r is Record<string, any> => Boolean(r && typeof r.email === 'string' && r.email.trim()))
+              .map((r) => ({ uid: r.uid, email: r.email.trim().toLowerCase() })) as T[];
+            return { results };
+          }
+          if (/SELECT uid, LOWER\(TRIM\(email\)\) AS email FROM (user_usernames|user_roles|guest_accounts) WHERE LOWER\(TRIM\(email\)\) IN/i.test(normalized)) {
+            const tableName = normalized.match(/FROM (user_usernames|user_roles|guest_accounts)/i)?.[1] as
+              | 'user_usernames'
+              | 'user_roles'
+              | 'guest_accounts';
+            const emailSet = new Set(bindings.map((e) => String(e || '').trim().toLowerCase()));
+            const results: T[] = [];
+            for (const row of state[tableName].values()) {
+              const rowEmail = typeof row.email === 'string' ? row.email.trim().toLowerCase() : '';
+              if (rowEmail && emailSet.has(rowEmail)) {
+                results.push({ uid: row.uid, email: rowEmail } as T);
+              }
+            }
+            return { results };
+          }
+
           // COUNT(*) FROM follows
           if (/SELECT COUNT\(\*\) AS cnt FROM follows WHERE following_uid = \?1/i.test(normalized)) {
             const targetUid = String(bindings[0] || '');
@@ -57,15 +85,19 @@ function createMockD1(state: MockDbState) {
             return { results: [{ cnt } as T] };
           }
 
-          // Paginated LEFT JOIN query on follows
+          // Paginated LEFT JOIN query on follows (= ?1 or IN (...))
           if (/FROM follows f LEFT JOIN user_usernames/i.test(normalized)) {
-            const isFollowers = /WHERE f\.following_uid = \?1/i.test(normalized);
-            const targetUid = String(bindings[0] || '');
-            const limit = Number(bindings[1] ?? 50);
-            const offset = Number(bindings[2] ?? 0);
+            const isFollowers = /WHERE f\.following_uid (= \?1|IN \()/i.test(normalized);
+            const targetUids = new Set(
+              bindings.slice(0, Math.max(1, bindings.length - 2)).map((u) => String(u || ''))
+            );
+            const limit = Number(bindings[bindings.length - 2] ?? 50);
+            const offset = Number(bindings[bindings.length - 1] ?? 0);
 
             const matching = state.follows
-              .filter((f) => (isFollowers ? f.following_uid === targetUid : f.follower_uid === targetUid))
+              .filter((f) =>
+                isFollowers ? targetUids.has(f.following_uid) : targetUids.has(f.follower_uid)
+              )
               .sort((a, b) => b.created_at - a.created_at)
               .slice(offset, offset + limit);
 
@@ -383,4 +415,87 @@ test('GET /api/followers and /api/following reject missing uid with 400', async 
 
   const r2 = await worker.fetch(new Request('https://boardly.cfd/api/following'), env, {} as any);
   assert.equal(r2.status, 400);
+});
+
+test('GET /api/followers & /api/following map legacy Supabase UUIDs to Firebase UIDs by email and preserve count == list parity', async () => {
+  const oldTargetUuid = '11111111-1111-4111-8111-111111111111';
+  const firebaseTargetUid = 'fbTargetUid999';
+  const oldAliceUuid = '22222222-2222-4222-8222-222222222222';
+  const firebaseAliceUid = 'fbAliceUid111';
+  const bobFirebaseUid = 'fbBobUid222';
+
+  const state: MockDbState = {
+    follows: [
+      // Historical follow pointing to old Supabase UUID from Alice's old UUID
+      { follower_uid: oldAliceUuid, following_uid: oldTargetUuid, created_at: 1700000001000 },
+      // Duplicate follow from Alice's new Firebase UID to target's new Firebase UID (should dedup to 1)
+      { follower_uid: firebaseAliceUid, following_uid: firebaseTargetUid, created_at: 1700000002000 },
+      // Bob followed target's old Supabase UUID
+      { follower_uid: bobFirebaseUid, following_uid: oldTargetUuid, created_at: 1700000003000 },
+      // Self-follow across old UUID -> Firebase UID must be excluded
+      { follower_uid: oldTargetUuid, following_uid: firebaseTargetUid, created_at: 1700000004000 },
+      // Following edge stored under old target UUID
+      { follower_uid: oldTargetUuid, following_uid: bobFirebaseUid, created_at: 1700000005000 },
+    ],
+    user_usernames: new Map([
+      [
+        oldTargetUuid,
+        { uid: oldTargetUuid, email: 'Owner@Example.com', username_display: 'OwnerOld', display_name: 'Owner' },
+      ],
+      [
+        firebaseTargetUid,
+        { uid: firebaseTargetUid, email: 'owner@example.com', username_display: 'OwnerNew', display_name: 'Owner' },
+      ],
+      [
+        oldAliceUuid,
+        { uid: oldAliceUuid, email: 'alice@example.com', username_display: 'AliceOld', display_name: 'Alice' },
+      ],
+      [
+        firebaseAliceUid,
+        { uid: firebaseAliceUid, email: 'ALICE@example.com', username_display: 'Alice', display_name: 'Alice Khan' },
+      ],
+      [
+        bobFirebaseUid,
+        { uid: bobFirebaseUid, email: 'bob@example.com', username_display: 'Bob', display_name: 'Bob Ali' },
+      ],
+    ]),
+    guest_accounts: new Map(),
+    user_roles: new Map(),
+    user_pro_badge: new Map(),
+    user_plus_badge: new Map(),
+    user_subscriptions: new Map(),
+    user_wallets: new Map(),
+  };
+
+  const env = { DB: createMockD1(state) } as any;
+
+  const followersRes = await worker.fetch(
+    new Request(`https://boardly.cfd/api/followers?uid=${firebaseTargetUid}&limit=50&offset=0`),
+    env,
+    {} as any
+  );
+  assert.equal(followersRes.status, 200);
+  assert.equal(followersRes.headers.get('cache-control'), 'no-store');
+  const followersData: any = await followersRes.json();
+
+  assert.equal(followersData.total, 2);
+  assert.equal(followersData.followersCount, 2);
+  assert.equal(followersData.followers.length, 2);
+  assert.deepEqual(
+    followersData.followers.map((u: any) => u.uid),
+    [bobFirebaseUid, firebaseAliceUid]
+  );
+
+  const followingRes = await worker.fetch(
+    new Request(`https://boardly.cfd/api/following?uid=${firebaseTargetUid}&limit=50&offset=0`),
+    env,
+    {} as any
+  );
+  assert.equal(followingRes.status, 200);
+  assert.equal(followingRes.headers.get('cache-control'), 'no-store');
+  const followingData: any = await followingRes.json();
+  assert.equal(followingData.total, 1);
+  assert.equal(followingData.followingCount, 1);
+  assert.equal(followingData.following.length, 1);
+  assert.equal(followingData.following[0].uid, bobFirebaseUid);
 });

@@ -32,27 +32,40 @@ export interface FollowUserSummary {
   photoURL?: string | null;
   equippedAvatar?: string | null;
   frame?: string | null;
+  equippedFrame?: string | null;
   nameplate?: string | null;
   banner?: string | null;
+  level?: number;
   role?: string;
   customRole?: string | null;
+  plusBadge?: number | null;
+  plus_badge_id?: number | null;
+  plus_badge_design?: number | null;
+  plus_badge_visible?: boolean;
+  proBadge?: string | null;
+  proBadgeDesign?: string | null;
+  proBadgeVisible?: boolean;
+  followedAt?: number;
   targetUniversity?: string | null;
   board?: string | null;
   shortId?: string;
   badges?: string[];
 }
 
-// Fast in-memory cache for follow counts & status to make profile reopening instant
-const followCountsMemoryCache = new Map<
-  string,
-  { followersCount: number; followingCount: number; ts: number }
->();
+export interface CanonicalFollowListResult {
+  ids: string[];
+  total: number;
+  users: FollowUserSummary[];
+}
+
+// Fast in-memory cache for isFollowing status & user's following IDs
 const isFollowingMemoryCache = new Map<string, { following: boolean; ts: number }>();
 // Synchronous memory + localStorage cache for user's following list
 const followingIdsMemoryCache = new Map<string, { ids: string[]; ts: number }>();
 const FOLLOW_CACHE_TTL_MS = 60_000;
 const FOLLOWING_IDS_STORAGE_PREFIX = 'boardly_following_ids_v1_';
 const DEFAULT_CANONICAL_FOLLOW_LIMIT = 500;
+export const DEFAULT_FOLLOW_TIMEOUT_MS = 10_000;
 
 export interface FollowMutationResult {
   following: boolean;
@@ -65,6 +78,60 @@ function toNonNegInt(value: unknown): number {
   const num = Number(value);
   if (!Number.isFinite(num) || num < 0) return 0;
   return Math.floor(num);
+}
+
+function withFollowSignalTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs = DEFAULT_FOLLOW_TIMEOUT_MS,
+  signal?: AbortSignal,
+  label = 'Follow request'
+): Promise<T> {
+  if (signal?.aborted) {
+    return Promise.reject(new Error(`${label} aborted`));
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      clearTimeout(timer);
+      if (signal && onAbort) {
+        signal.removeEventListener('abort', onAbort);
+      }
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+
+    const onAbort = signal
+      ? () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error(`${label} aborted`));
+        }
+      : null;
+
+    if (signal && onAbort) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    promise.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+    );
+  });
 }
 
 /**
@@ -180,12 +247,10 @@ export function setCachedFollowingIds(userId: string, ids: Iterable<string>): st
 
 export function invalidateFollowCache(uid?: string): void {
   if (!uid) {
-    followCountsMemoryCache.clear();
     isFollowingMemoryCache.clear();
     followingIdsMemoryCache.clear();
     return;
   }
-  followCountsMemoryCache.delete(uid);
   followingIdsMemoryCache.delete(uid);
   for (const key of isFollowingMemoryCache.keys()) {
     if (key.startsWith(`${uid}_`) || key.endsWith(`_${uid}`)) {
@@ -435,7 +500,7 @@ async function performFollowStateChange(
     }
   }
 
-  // Re-read authoritative counts from the canonical `follows` collection so UI counts
+  // Re-read authoritative counts from the canonical `follows` sources so UI counts
   // immediately match the exact list length even if a pre-existing stored counter was drifted.
   invalidateFollowCache(targetUserId);
   invalidateFollowCache(currentUserId);
@@ -446,16 +511,17 @@ async function performFollowStateChange(
   let authoritativeActorFollowing = txResult.followingCount;
 
   try {
-    const [targetFollowerIds, actorFollowingIds] = await Promise.all([
-      getFollowerIds(targetUserId, DEFAULT_CANONICAL_FOLLOW_LIMIT),
-      getFollowingIds(currentUserId, DEFAULT_CANONICAL_FOLLOW_LIMIT, { forceRefresh: true }),
+    const [targetFollowersList, actorFollowingList] = await Promise.all([
+      getCanonicalFollowList(targetUserId, 'followers', DEFAULT_CANONICAL_FOLLOW_LIMIT),
+      getCanonicalFollowList(currentUserId, 'following', DEFAULT_CANONICAL_FOLLOW_LIMIT),
     ]);
-    authoritativeTargetFollowers = targetFollowerIds.length;
-    authoritativeActorFollowing = actorFollowingIds.length;
+    authoritativeTargetFollowers = targetFollowersList.total;
+    authoritativeActorFollowing = actorFollowingList.total;
+    setCachedFollowingIds(currentUserId, actorFollowingList.ids);
 
     updateNotificationStoreFollowingIds(
       currentUserId,
-      new Set(actorFollowingIds),
+      new Set(actorFollowingList.ids),
       !nextFollowing ? targetUserId : undefined
     );
   } catch {
@@ -479,21 +545,7 @@ async function performFollowStateChange(
     ts: Date.now(),
   });
 
-  const prevTargetCounts = followCountsMemoryCache.get(targetUserId);
-  followCountsMemoryCache.set(targetUserId, {
-    followersCount: authoritativeTargetFollowers,
-    followingCount: prevTargetCounts?.followingCount ?? 0,
-    ts: Date.now(),
-  });
-
-  const prevCurrentCounts = followCountsMemoryCache.get(currentUserId);
-  followCountsMemoryCache.set(currentUserId, {
-    followersCount: prevCurrentCounts?.followersCount ?? 0,
-    followingCount: authoritativeActorFollowing,
-    ts: Date.now(),
-  });
-
-  // Best-effort fire-and-forget D1 mirror for legacy notification pipelines (never authoritative for counts/lists)
+  // Best-effort fire-and-forget D1 mirror for notification & D1 follow list sync
   if (txResult.changed) {
     void (async () => {
       try {
@@ -576,13 +628,131 @@ export async function toggleFollowUser(
   );
 }
 
+async function fetchFollowListFromD1Api(
+  userId: string,
+  direction: 'followers' | 'following',
+  maxCount: number,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<{ ids: string[]; users: FollowUserSummary[] }> {
+  if (typeof fetch !== 'function') {
+    throw new Error('fetch unavailable');
+  }
+  const timeoutMs = Math.max(1000, options?.timeoutMs ?? DEFAULT_FOLLOW_TIMEOUT_MS);
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort(options?.signal?.reason);
+  if (options?.signal) {
+    if (options.signal.aborted) {
+      controller.abort(options.signal.reason);
+    } else {
+      options.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => {
+    controller.abort(new Error(`Follow API timed out after ${Math.round(timeoutMs / 1000)}s`));
+  }, timeoutMs);
+
+  try {
+    let token: string | null = null;
+    if (auth.currentUser) {
+      token = await Promise.race([
+        auth.currentUser.getIdToken(false).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 1500)),
+      ]);
+    }
+
+    const endpoint = direction === 'followers' ? '/api/followers' : '/api/following';
+    const pageLimit = Math.min(50, Math.max(1, maxCount));
+    const collectedUsers: FollowUserSummary[] = [];
+    const collectedIds: string[] = [];
+    const seenIds = new Set<string>();
+
+    let offset = 0;
+    let hasMore = true;
+    const maxPages = Math.ceil(Math.max(1, maxCount) / pageLimit);
+
+    for (let page = 0; page < maxPages && hasMore; page++) {
+      const url = `${endpoint}?uid=${encodeURIComponent(userId)}&limit=${pageLimit}&offset=${offset}&_t=${Date.now()}`;
+      const res = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller.signal,
+        headers: {
+          'Cache-Control': 'no-cache',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!res.ok) {
+        throw new Error(`Follow API failed with status ${res.status}`);
+      }
+      const json: any = await res.json().catch(() => null);
+      if (!json || json.success === false) {
+        throw new Error(json?.error || 'Invalid follow API response');
+      }
+
+      const rawList = Array.isArray(direction === 'followers' ? json.followers : json.following)
+        ? (direction === 'followers' ? json.followers : json.following)
+        : [];
+      const rawIds = Array.isArray(direction === 'followers' ? json.followerIds : json.followingIds)
+        ? (direction === 'followers' ? json.followerIds : json.followingIds)
+        : [];
+
+      for (const item of rawList) {
+        const uId = String(item?.uid || '').trim();
+        if (!uId || uId === userId || seenIds.has(uId)) continue;
+        seenIds.add(uId);
+        collectedIds.push(uId);
+        collectedUsers.push({
+          uid: uId,
+          displayName: String(item.displayName || item.username || 'Student'),
+          username: item.username ?? null,
+          avatar: item.avatar ?? null,
+          equippedAvatar: item.avatar ?? null,
+          frame: item.frame ?? null,
+          equippedFrame: item.frame ?? null,
+          level: typeof item.level === 'number' ? item.level : 1,
+          role: item.role ?? 'student',
+          customRole: item.customRole ?? null,
+          plusBadge: item.plusBadge ?? null,
+          plus_badge_id: item.plus_badge_id ?? item.plusBadge ?? null,
+          plus_badge_design: item.plus_badge_design ?? item.plusBadge ?? null,
+          plus_badge_visible: item.plus_badge_visible ?? true,
+          proBadge: item.proBadge ?? null,
+          proBadgeDesign: item.proBadgeDesign ?? null,
+          proBadgeVisible: item.proBadgeVisible ?? true,
+          followedAt: typeof item.followedAt === 'number' ? item.followedAt : undefined,
+        });
+      }
+
+      for (const rawId of rawIds) {
+        const uId = String(rawId || '').trim();
+        if (!uId || uId === userId || seenIds.has(uId)) continue;
+        seenIds.add(uId);
+        collectedIds.push(uId);
+      }
+
+      hasMore = Boolean(json.hasMore) && rawList.length > 0 && collectedIds.length < maxCount;
+      offset += rawList.length > 0 ? rawList.length : pageLimit;
+    }
+
+    return {
+      ids: collectedIds.slice(0, maxCount),
+      users: collectedUsers.slice(0, maxCount),
+    };
+  } finally {
+    clearTimeout(timer);
+    if (options?.signal) {
+      options.signal.removeEventListener('abort', onExternalAbort);
+    }
+  }
+}
+
 /**
  * Single source of truth for a user's following list: top-level Firestore `follows` collection.
  */
 export async function getFollowingIds(
   userId: string,
   maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT,
-  options?: { forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean; signal?: AbortSignal; timeoutMs?: number }
 ): Promise<string[]> {
   if (!userId || userId.startsWith('guest_')) return [];
 
@@ -593,8 +763,11 @@ export async function getFollowingIds(
     }
   }
 
-  const followsSnap = await getDocs(
-    query(collection(db, 'follows'), where('followerId', '==', userId), limit(maxCount))
+  const followsSnap = await withFollowSignalTimeout(
+    getDocs(query(collection(db, 'follows'), where('followerId', '==', userId), limit(maxCount))),
+    options?.timeoutMs ?? DEFAULT_FOLLOW_TIMEOUT_MS,
+    options?.signal,
+    'Following'
   );
   const ids = extractCanonicalFollowIds(followsSnap.docs, userId, 'following');
   const finalIds = setCachedFollowingIds(userId, ids);
@@ -606,38 +779,136 @@ export async function getFollowingIds(
  */
 export async function getFollowerIds(
   userId: string,
-  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<string[]> {
   if (!userId) return [];
 
-  const followsSnap = await getDocs(
-    query(collection(db, 'follows'), where('followingId', '==', userId), limit(maxCount))
+  const followsSnap = await withFollowSignalTimeout(
+    getDocs(query(collection(db, 'follows'), where('followingId', '==', userId), limit(maxCount))),
+    options?.timeoutMs ?? DEFAULT_FOLLOW_TIMEOUT_MS,
+    options?.signal,
+    'Followers'
   );
   return extractCanonicalFollowIds(followsSnap.docs, userId, 'followers').slice(0, maxCount);
 }
 
 /**
- * Returns both the canonical ordered ID list and exact total count from the same Firestore
- * `follows` query, ensuring profile counters and follower/following modals can never diverge.
+ * Fetches both D1 (`/api/followers` or `/api/following`, with email-based Supabase-UUID -> Firebase-UID alias mapping)
+ * and Firestore `follows` in parallel with a 10s timeout + AbortSignal, returning deduplicated IDs,
+ * exact total count from that same result, and pre-hydrated user summaries.
  */
 export async function getCanonicalFollowList(
   userId: string,
   direction: 'followers' | 'following',
-  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
-): Promise<{ ids: string[]; total: number }> {
-  if (!userId) return { ids: [], total: 0 };
-  const ids =
+  maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
+): Promise<CanonicalFollowListResult> {
+  if (!userId) return { ids: [], total: 0, users: [] };
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_FOLLOW_TIMEOUT_MS;
+
+  const apiPromise =
+    typeof window !== 'undefined' || typeof fetch === 'function'
+      ? fetchFollowListFromD1Api(userId, direction, maxCount, {
+          signal: options?.signal,
+          timeoutMs,
+        })
+      : Promise.reject(new Error('No fetch'));
+
+  // Give Firestore up to `timeoutMs`, OR a short 2.5s grace window after D1 finishes so hung Firestore never blocks UI
+  const firestorePromise =
     direction === 'followers'
-      ? await getFollowerIds(userId, maxCount)
-      : await getFollowingIds(userId, maxCount, { forceRefresh: true });
-  return { ids, total: ids.length };
+      ? getFollowerIds(userId, maxCount, { signal: options?.signal, timeoutMs })
+      : getFollowingIds(userId, maxCount, {
+          forceRefresh: true,
+          signal: options?.signal,
+          timeoutMs,
+        });
+
+  let apiResult: PromiseSettledResult<{ ids: string[]; users: FollowUserSummary[] }> = {
+    status: 'rejected',
+    reason: new Error('Not started'),
+  };
+  let fsResult: PromiseSettledResult<string[]> = {
+    status: 'rejected',
+    reason: new Error('Not started'),
+  };
+
+  const fsSettledPromise = firestorePromise.then(
+    (value): PromiseSettledResult<string[]> => ({ status: 'fulfilled', value }),
+    (reason): PromiseSettledResult<string[]> => ({ status: 'rejected', reason })
+  );
+
+  try {
+    const apiData = await apiPromise;
+    apiResult = { status: 'fulfilled', value: apiData };
+    // D1 succeeded; wait briefly (up to 2000ms) for Firestore to join any unmirrored edges, without hanging 10s
+    fsResult = await Promise.race([
+      fsSettledPromise,
+      new Promise<PromiseSettledResult<string[]>>((resolve) =>
+        setTimeout(() => resolve({ status: 'rejected', reason: new Error('Firestore grace elapsed') }), 2000)
+      ),
+    ]);
+  } catch (apiErr) {
+    apiResult = { status: 'rejected', reason: apiErr };
+    if (options?.signal?.aborted) {
+      throw apiErr instanceof Error ? apiErr : new Error('Aborted');
+    }
+    fsResult = await fsSettledPromise;
+  }
+
+  if (apiResult.status === 'rejected' && fsResult.status === 'rejected') {
+    const err = apiResult.reason || fsResult.reason;
+    throw err instanceof Error ? err : new Error('Could not load follow list.');
+  }
+
+  const userById = new Map<string, FollowUserSummary>();
+  const orderedIds: string[] = [];
+  const seen = new Set<string>();
+
+  if (apiResult.status === 'fulfilled') {
+    for (const u of apiResult.value.users) {
+      if (!u.uid || u.uid === userId || seen.has(u.uid)) continue;
+      seen.add(u.uid);
+      orderedIds.push(u.uid);
+      userById.set(u.uid, u);
+    }
+    for (const id of apiResult.value.ids) {
+      if (!id || id === userId || seen.has(id)) continue;
+      seen.add(id);
+      orderedIds.push(id);
+    }
+  }
+
+  if (fsResult.status === 'fulfilled') {
+    for (const id of fsResult.value) {
+      if (!id || id === userId || seen.has(id)) continue;
+      seen.add(id);
+      orderedIds.push(id);
+    }
+  }
+
+  const finalIds = orderedIds.slice(0, maxCount);
+  const finalUsers = finalIds
+    .map((id) => userById.get(id))
+    .filter((u): u is FollowUserSummary => Boolean(u));
+
+  if (direction === 'following') {
+    setCachedFollowingIds(userId, finalIds);
+  }
+
+  return {
+    ids: finalIds,
+    total: finalIds.length,
+    users: finalUsers,
+  };
 }
 
 export async function getFollowers(
   userId: string,
   maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
 ): Promise<Array<{ uid: string; followerId: string }>> {
-  const ids = await getFollowerIds(userId, maxCount);
+  const { ids } = await getCanonicalFollowList(userId, 'followers', maxCount);
   return ids.map((id) => ({ uid: id, followerId: id }));
 }
 
@@ -645,7 +916,7 @@ export async function getFollowing(
   userId: string,
   maxCount = DEFAULT_CANONICAL_FOLLOW_LIMIT
 ): Promise<Array<{ uid: string; targetId: string }>> {
-  const ids = await getFollowingIds(userId, maxCount);
+  const { ids } = await getCanonicalFollowList(userId, 'following', maxCount);
   return ids.map((id) => ({ uid: id, targetId: id }));
 }
 
@@ -654,11 +925,17 @@ export async function getFollowing(
  */
 export async function getUsersByIds(
   uids: string[],
-  maxCount = 50
+  maxCount = 50,
+  options?: { signal?: AbortSignal; timeoutMs?: number }
 ): Promise<FollowUserSummary[]> {
   if (!uids || uids.length === 0) return [];
   const cleanUids = Array.from(new Set(uids.filter(Boolean))).slice(0, maxCount);
-  const profilesMap: Map<string, PublicProfile> = await getPublicProfiles(cleanUids);
+  const profilesMap: Map<string, PublicProfile> = await withFollowSignalTimeout(
+    getPublicProfiles(cleanUids),
+    options?.timeoutMs ?? DEFAULT_FOLLOW_TIMEOUT_MS,
+    options?.signal,
+    'Follow profiles'
+  );
 
   return cleanUids.map((uid) => {
     const p = profilesMap.get(uid);
@@ -673,6 +950,7 @@ export async function getUsersByIds(
       photoURL: null,
       equippedAvatar: p?.equippedAvatar || resolveCosmeticItemId(p?.avatar, 'avatar') || null,
       frame: p?.equippedFrame || p?.frame || null,
+      equippedFrame: p?.equippedFrame || p?.frame || null,
       nameplate: p?.equippedNameplate || p?.nameplate || null,
       banner: p?.equippedBanner || p?.banner || null,
       role: p?.role || 'student',
@@ -686,42 +964,32 @@ export async function getUsersByIds(
 }
 
 /**
- * Fetches accurate follower and following counts strictly from the single canonical
- * Firestore `follows` collection — read-only (zero silent background writes) and
- * guaranteed to match `getFollowerIds` / `getFollowingIds`.
+ * Fetches accurate follower and following counts strictly from the same canonical query as
+ * `getCanonicalFollowList`, with zero stale count cache so counters and modal lists always match.
  */
 export async function getFollowCounts(
   userId: string,
   _seedUserData?: Record<string, any> | null,
   _seedPublicData?: Record<string, any> | null,
-  options?: { forceRefresh?: boolean }
+  options?: { forceRefresh?: boolean; signal?: AbortSignal; timeoutMs?: number }
 ): Promise<{ followersCount: number; followingCount: number }> {
   if (!userId) return { followersCount: 0, followingCount: 0 };
 
-  if (!options?.forceRefresh) {
-    const cached = followCountsMemoryCache.get(userId);
-    if (cached && Date.now() - cached.ts < 15_000) {
-      return {
-        followersCount: cached.followersCount,
-        followingCount: cached.followingCount,
-      };
-    }
-  }
-
-  const [followerIds, followingIds] = await Promise.all([
-    getFollowerIds(userId, DEFAULT_CANONICAL_FOLLOW_LIMIT),
-    getFollowingIds(userId, DEFAULT_CANONICAL_FOLLOW_LIMIT, { forceRefresh: true }),
+  const [followersRes, followingRes] = await Promise.all([
+    getCanonicalFollowList(userId, 'followers', DEFAULT_CANONICAL_FOLLOW_LIMIT, {
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+    }),
+    getCanonicalFollowList(userId, 'following', DEFAULT_CANONICAL_FOLLOW_LIMIT, {
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+    }),
   ]);
 
-  const followersCount = followerIds.length;
-  const followingCount = followingIds.length;
+  updateNotificationStoreFollowingIds(userId, new Set(followingRes.ids));
 
-  updateNotificationStoreFollowingIds(userId, new Set(followingIds));
-  followCountsMemoryCache.set(userId, {
-    followersCount,
-    followingCount,
-    ts: Date.now(),
-  });
-
-  return { followersCount, followingCount };
+  return {
+    followersCount: followersRes.total,
+    followingCount: followingRes.total,
+  };
 }

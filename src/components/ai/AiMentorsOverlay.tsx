@@ -735,7 +735,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
             ? params.replaceMsgId
             : `e_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           role: 'model',
-          text: err?.message || 'AI is temporarily unavailable, try again',
+          text: err?.message || 'AI Mentor is busy, please retry',
           isError: true,
           errorStage: err instanceof AiMentorApiError ? err.stage : undefined,
           errorDetail:
@@ -1327,12 +1327,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                       {msg.isError ? (
                         <div className="bai-err">
                           <div>{msg.text}</div>
-                          {showAdminErrorDetails && (msg.errorStage || msg.errorDetail) && (
-                            <div className="bai-err-detail">
-                              Details: {msg.errorStage ? `[${msg.errorStage}] ` : ''}
-                              {msg.errorDetail || 'No upstream error detail returned.'}
-                            </div>
-                          )}
                           {msg.retryPayload && (
                             <button
                               type="button"

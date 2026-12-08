@@ -21,7 +21,7 @@
 
 import aiConfig from '../../ai-config.json';
 
-export const FRIENDLY_AI_UNAVAILABLE_MESSAGE = 'AI is temporarily unavailable, try again';
+export const FRIENDLY_AI_UNAVAILABLE_MESSAGE = 'AI Mentor is busy, please retry';
 
 export const AI_ERROR_STAGES = Object.freeze([
   'missing_key',
@@ -57,10 +57,11 @@ export function resolveConfiguredAiModel(env) {
 
 export function resolveConfiguredFallbackModels(env) {
   const primary = resolveConfiguredAiModel(env);
+  const envFallback = String(env?.GEMINI_FALLBACK_MODEL || '').trim().replace(/^models\//i, '');
   const cfgList = Array.isArray(aiConfig?.FALLBACK_MODELS) ? aiConfig.FALLBACK_MODELS : [];
   return Array.from(
     new Set(
-      [primary, aiConfig?.FALLBACK_MODEL, DEFAULT_CONFIGURED_FAST_MODEL, ...cfgList]
+      [primary, envFallback, aiConfig?.FALLBACK_MODEL, DEFAULT_CONFIGURED_FAST_MODEL, ...cfgList]
         .map((m) => String(m || '').trim().replace(/^models\//i, ''))
         .filter(Boolean)
     )
@@ -340,6 +341,15 @@ export function buildAiFailurePayload({
     detail: safeDetail,
     ...extra,
   };
+}
+
+const DEFAULT_RETRY_DELAYS_MS = Object.freeze([1000, 3000]);
+const RETRYABLE_UPSTREAM_STATUSES = new Set([429, 500, 503]);
+
+function sleepMs(ms) {
+  const wait = Math.max(0, Number(ms) || 0);
+  if (wait <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, wait));
 }
 
 async function fetchWithAbortTimeout(url, options, timeoutMs, fetchImpl = fetch) {
@@ -627,7 +637,8 @@ export async function callAiUpstream({
   model,
   geminiPayload,
   stream = false,
-  timeoutMs = 25_000,
+  timeoutMs = 20_000,
+  retryDelaysMs = DEFAULT_RETRY_DELAYS_MS,
   requestId = '',
   cfColo = '',
   fetchImpl = fetch,
@@ -644,6 +655,8 @@ export async function callAiUpstream({
   const primaryBase = primaryProxyBase || DEFAULT_GEMINI_ORIGIN;
   const primaryRoute = primaryIsProxy ? 'pinned-proxy' : 'direct-gemini';
   const normalizedPayload = sanitizeGeminiPayloadForModel(geminiPayload, resolvedModel);
+  const delays = Array.isArray(retryDelaysMs) ? retryDelaysMs.slice(0, 2) : DEFAULT_RETRY_DELAYS_MS;
+  const maxPrimaryAttempts = 1 + delays.length;
 
   // Fast-fail if no provider credentials or proxy are configured at all
   if (!apiKey && !primaryIsProxy && !backupProxyBase && !openRouterCfg.apiKey) {
@@ -676,75 +689,97 @@ export async function callAiUpstream({
   let primaryClassified = null;
 
   // 1. Primary Gemini route (pinned proxy if configured, else Google endpoint)
+  // Retries up to 2 times on HTTP 429, 500, and 503 (waiting 1s, then 3s) with a fresh 20s timeout per attempt.
   if (apiKey || primaryIsProxy) {
     const primaryUrl = buildGeminiTargetUrl(primaryBase, resolvedModel, stream);
-    try {
-      const res = await fetchWithAbortTimeout(
-        primaryUrl,
-        {
-          method: 'POST',
-          headers: buildGeminiHeaders(apiKey, proxySecret, primaryIsProxy),
-          body: JSON.stringify(normalizedPayload),
-        },
-        timeoutMs,
-        fetchImpl
-      );
+    const headers = buildGeminiHeaders(apiKey, proxySecret, primaryIsProxy);
+    const bodyJson = JSON.stringify(normalizedPayload);
 
-      if (res.ok) {
-        return {
-          ok: true,
-          response: res,
-          status: res.status,
-          provider: 'gemini',
-          route: primaryRoute,
-          model: resolvedModel,
-          locationBlocked: false,
-          recoveredFromLocationError: false,
-        };
-      }
-
-      lastStatus = res.status;
-      lastErrorBody = await res.text().catch(() => '');
-      lastResponse = res;
-      locationBlocked = isLocationNotSupportedError(res.status, lastErrorBody);
-      primaryClassified = classifyAiError({
-        status: lastStatus,
-        errorBody: lastErrorBody,
-        timedOut: false,
-        locationBlocked,
-        model: resolvedModel,
-        env,
-      });
-
-      logger.error(
-        `[AI Gateway] primary failed stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
-          `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
-          `model=${resolvedModel} status=${res.status} locationBlocked=${locationBlocked} detail=${primaryClassified.detail}`
-      );
-      if (primaryClassified.stage === 'model_not_found') {
-        logger.error(
-          `[AI Gateway] [model_not_found] Gemini model "${resolvedModel}" is unavailable or not found (HTTP ${res.status}). Update GEMINI_MODEL env var. detail=${primaryClassified.detail}`
+    for (let attemptIdx = 0; attemptIdx < maxPrimaryAttempts; attemptIdx++) {
+      timedOut = false;
+      try {
+        const res = await fetchWithAbortTimeout(
+          primaryUrl,
+          {
+            method: 'POST',
+            headers,
+            body: bodyJson,
+          },
+          timeoutMs,
+          fetchImpl
         );
+
+        if (res.ok) {
+          return {
+            ok: true,
+            response: res,
+            status: res.status,
+            provider: 'gemini',
+            route: primaryRoute,
+            model: resolvedModel,
+            locationBlocked: false,
+            recoveredFromLocationError: false,
+          };
+        }
+
+        lastStatus = res.status;
+        lastErrorBody = await res.text().catch(() => '');
+        lastResponse = res;
+        locationBlocked = isLocationNotSupportedError(res.status, lastErrorBody);
+        primaryClassified = classifyAiError({
+          status: lastStatus,
+          errorBody: lastErrorBody,
+          timedOut: false,
+          locationBlocked,
+          model: resolvedModel,
+          env,
+        });
+
+        logger.error(
+          `[AI Gateway] primary failed attempt=${attemptIdx + 1}/${maxPrimaryAttempts} stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
+            `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
+            `model=${resolvedModel} status=${res.status} locationBlocked=${locationBlocked} detail=${primaryClassified.detail}`
+        );
+        if (primaryClassified.stage === 'model_not_found') {
+          logger.error(
+            `[AI Gateway] [model_not_found] Gemini model "${resolvedModel}" is unavailable or not found (HTTP ${res.status}). Update GEMINI_MODEL env var. detail=${primaryClassified.detail}`
+          );
+        }
+
+        if (
+          !locationBlocked &&
+          RETRYABLE_UPSTREAM_STATUSES.has(res.status) &&
+          attemptIdx < maxPrimaryAttempts - 1
+        ) {
+          const waitMs = delays[attemptIdx] ?? 1000;
+          logger.warn(
+            `[AI Gateway] retrying transient HTTP ${res.status} after ${waitMs}ms requestId=${requestId} model=${resolvedModel} nextAttempt=${attemptIdx + 2}/${maxPrimaryAttempts}`
+          );
+          await sleepMs(waitMs);
+          continue;
+        }
+        break;
+      } catch (err) {
+        timedOut = err?.name === 'AbortError' || /aborted/i.test(String(err?.message || ''));
+        lastStatus = timedOut ? 504 : 502;
+        lastErrorBody = timedOut
+          ? `Upstream AI request timed out after ${timeoutMs}ms (model=${resolvedModel}, route=${primaryRoute}).`
+          : err?.message || String(err);
+        primaryClassified = classifyAiError({
+          status: lastStatus,
+          errorBody: lastErrorBody,
+          timedOut,
+          locationBlocked: false,
+          model: resolvedModel,
+          env,
+        });
+        logger.error(
+          `[AI Gateway] primary exception attempt=${attemptIdx + 1}/${maxPrimaryAttempts} stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
+            `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
+            `model=${resolvedModel} timeout=${timedOut} timeoutMs=${timeoutMs} detail=${primaryClassified.detail}`
+        );
+        break;
       }
-    } catch (err) {
-      timedOut = err?.name === 'AbortError' || /aborted/i.test(String(err?.message || ''));
-      lastStatus = timedOut ? 504 : 502;
-      lastErrorBody = timedOut
-        ? `Upstream AI request timed out after ${timeoutMs}ms (model=${resolvedModel}, route=${primaryRoute}).`
-        : err?.message || String(err);
-      primaryClassified = classifyAiError({
-        status: lastStatus,
-        errorBody: lastErrorBody,
-        timedOut,
-        locationBlocked: false,
-        model: resolvedModel,
-        env,
-      });
-      logger.error(
-        `[AI Gateway] primary exception stage=${primaryClassified.stage} code=${primaryClassified.code} ` +
-          `requestId=${requestId} route=${primaryRoute} colo=${cfColo || 'unknown'} ` +
-          `model=${resolvedModel} timeout=${timedOut} timeoutMs=${timeoutMs} detail=${primaryClassified.detail}`
-      );
     }
   } else {
     lastStatus = 503;

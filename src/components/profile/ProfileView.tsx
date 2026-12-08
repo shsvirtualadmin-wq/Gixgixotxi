@@ -81,7 +81,7 @@ import { useBodyScrollLock } from '@/utils/scrollLock';
 import { ProfilePostsSection } from './ProfilePostsSection';
 import { useLanguage } from '@/contexts/LanguageContext';
 
-const PROFILE_REQUEST_TIMEOUT_MS = 8000;
+const PROFILE_REQUEST_TIMEOUT_MS = 10_000;
 const FOLLOW_LIST_PAGE_SIZE = 50;
 const PROFILE_SWR_PREFIX = 'boardly_profile_swr_v1_';
 
@@ -455,9 +455,8 @@ function ProfileSkeleton() {
       <div className="rounded-[32px] bg-[var(--card)] border border-[var(--border)] overflow-hidden shadow-[var(--settings-card-shadow)]">
         <div className="h-36 sm:h-40 w-full bg-[var(--border)]/50" />
         <div className="px-5 pb-5">
-          <div className="-mt-12 mb-3 flex items-end justify-between">
+          <div className="-mt-12 mb-2.5 flex items-end">
             <div className="w-[92px] h-[92px] rounded-full bg-[var(--border)] ring-4 ring-[var(--card)]" />
-            <div className="h-8 w-32 rounded-full bg-[var(--border)]/70" />
           </div>
           <div className="space-y-2 mt-2">
             <div className="h-6 w-48 rounded-lg bg-[var(--border)]/80" />
@@ -567,6 +566,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const followListAbortRef = useRef<AbortController | null>(null);
   const followListOffsetRef = useRef(0);
   const followListAllUidsRef = useRef<string[]>([]);
+  const followListUsersByIdRef = useRef<Map<string, any>>(new Map());
 
   const closeFollowListModal = useCallback(() => {
     followListReqIdRef.current += 1;
@@ -768,6 +768,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         followListAbortRef.current.abort();
         followListAbortRef.current = null;
       }
+      setFollowListLoading(false);
+      setFollowListLoadingMore(false);
     };
   }, [uid]);
 
@@ -1314,16 +1316,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     };
   }, [uid, isOwnProfile, isGuest, previewMode, authProfileLoading, currentUser, reloadToken, hydrateEditFields]);
 
-  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (single canonical Firestore `follows` source of truth)
+  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (single canonical query across D1 + Firestore, 10s timeout)
   const currentUserUid = currentUser?.uid ?? null;
   const loadFollows = useCallback(async () => {
     if (!uid || isGuest || previewMode) return;
     const reqId = ++followsReqIdRef.current;
     setFollowsError(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      controller.abort(new Error('Follow counts timed out'));
+    }, PROFILE_REQUEST_TIMEOUT_MS);
+
     try {
       const [counts, followingStatus] = await Promise.all([
         withTimeout(
-          getFollowCounts(uid, undefined, undefined, { forceRefresh: true }),
+          getFollowCounts(uid, undefined, undefined, {
+            forceRefresh: true,
+            signal: controller.signal,
+            timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
+          }),
           PROFILE_REQUEST_TIMEOUT_MS,
           'Followers'
         ),
@@ -1358,6 +1369,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       if (followsReqIdRef.current === reqId) {
         setFollowsError(tRef.current('profile.followsRefreshError'));
       }
+    } finally {
+      window.clearTimeout(timer);
     }
   }, [uid, isGuest, previewMode, currentUserUid, isOwnProfile]);
 
@@ -1620,6 +1633,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
     const controller = new AbortController();
     followListAbortRef.current = controller;
+    const timeoutTimer = window.setTimeout(() => {
+      controller.abort(new Error(`Follow list timed out after ${Math.round(PROFILE_REQUEST_TIMEOUT_MS / 1000)}s`));
+    }, PROFILE_REQUEST_TIMEOUT_MS);
 
     setFollowListModal(type);
     setFollowListError(null);
@@ -1633,6 +1649,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setFollowListTotal(null);
       followListOffsetRef.current = 0;
       followListAllUidsRef.current = [];
+      followListUsersByIdRef.current = new Map();
     }
 
     const fallbackErrorMsg =
@@ -1644,7 +1661,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       if (!isAppend) {
         const canonical = await withTimeout(
-          getCanonicalFollowList(uid, type, 500),
+          getCanonicalFollowList(uid, type, 500, {
+            signal: controller.signal,
+            timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
+          }),
           PROFILE_REQUEST_TIMEOUT_MS,
           type === 'followers' ? 'Followers' : 'Following'
         );
@@ -1652,36 +1672,53 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         allUids = canonical.ids;
         totalCount = canonical.total;
         followListAllUidsRef.current = allUids;
+        const prehydrated = new Map<string, any>();
+        for (const u of canonical.users || []) {
+          if (u?.uid) prehydrated.set(u.uid, u);
+        }
+        followListUsersByIdRef.current = prehydrated;
       }
 
       const pageUids = allUids.slice(offset, offset + FOLLOW_LIST_PAGE_SIZE);
       let normalizedItems: FollowListItem[] = [];
 
       if (pageUids.length > 0) {
-        const profileMap = await withTimeout(
-          getPublicProfiles(pageUids),
-          PROFILE_REQUEST_TIMEOUT_MS,
-          'Follow profiles'
-        ).catch(() => new Map<string, PublicProfile>());
+        const prehydratedMap = followListUsersByIdRef.current;
+        const missingUids = pageUids.filter((tUid) => !prehydratedMap.has(tUid));
+        const profileMap =
+          missingUids.length > 0
+            ? await withTimeout(
+                getPublicProfiles(missingUids),
+                PROFILE_REQUEST_TIMEOUT_MS,
+                'Follow profiles'
+              ).catch(() => new Map<string, PublicProfile>())
+            : new Map<string, PublicProfile>();
         if (reqId !== followListReqIdRef.current) return;
 
         normalizedItems = pageUids
           .map((tUid) => {
+            const apiUser = prehydratedMap.get(tUid);
             const prof = profileMap.get(tUid);
             return normalizeFollowListItem(
-              prof
+              apiUser
                 ? {
-                    ...prof,
+                    ...apiUser,
                     uid: tUid,
-                    level: prof.stats?.level ?? (prof as any).level ?? 1,
+                    level: apiUser.level ?? prof?.stats?.level ?? 1,
                   }
-                : {
-                    uid: tUid,
-                    displayName: 'Student',
-                    username: '',
-                    avatar: 'avatar-1',
-                    level: 1,
-                  }
+                : prof
+                  ? {
+                      ...prof,
+                      uid: tUid,
+                      level: prof.stats?.level ?? (prof as any).level ?? 1,
+                    }
+                  : {
+                      uid: tUid,
+                      displayName: 'Student',
+                      username: '',
+                      avatar: 'avatar-1',
+                      level: 1,
+                    }
             );
           })
           .filter((item): item is FollowListItem => item !== null);
@@ -1732,8 +1769,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       console.error('[ProfileView][FollowList] Failed to load:', err);
       setFollowListError(fallbackErrorMsg);
     } finally {
-      if (reqId === followListReqIdRef.current) {
+      window.clearTimeout(timeoutTimer);
+      if (followListAbortRef.current === controller) {
         followListAbortRef.current = null;
+      }
+      if (reqId === followListReqIdRef.current) {
         setFollowListLoading(false);
         setFollowListLoadingMore(false);
       }
@@ -2580,8 +2620,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           {/* Main Hero Body */}
           <div className="relative px-4 sm:px-6 pb-5 pt-0">
-            {/* Overlapping Avatar + Student ID Chip */}
-            <div className="relative -mt-12 sm:-mt-14 mb-3 flex items-end justify-between gap-2 flex-wrap">
+            {/* Overlapping Avatar */}
+            <div className="relative -mt-12 sm:-mt-14 mb-2 flex items-end">
               <div className="relative inline-flex items-center justify-center shrink-0">
                 <div className="rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md">
                   <BoardlyAvatar
@@ -2598,20 +2638,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 </div>
                 <span className="absolute -bottom-1 right-0 z-20 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--accent)] text-white font-doto-title text-[11px] tracking-wider border-2 border-[var(--card)] shadow-sm">
                   LV {levelInfo.level}
-                </span>
-              </div>
-
-              <div
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12px] font-bold tracking-wide max-w-full"
-                style={{
-                  background: 'var(--koban-bg)',
-                  borderColor: 'var(--koban-border)',
-                  color: 'var(--koban)',
-                }}
-              >
-                <Crown className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate font-inter-num">
-                  {rawUsername} #{canonicalShortId}
                 </span>
               </div>
             </div>

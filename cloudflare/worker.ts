@@ -3258,11 +3258,158 @@ ${urls
         return jsonResponse({ success: false, ok: false, error: 'D1 binding missing' }, 503, cors);
       }
 
+      const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+      const normalizeEmail = (val: unknown): string =>
+        typeof val === 'string' ? val.trim().toLowerCase() : '';
+
+      const pickPreferredCanonicalUid = (candidates: string[]): string => {
+        const clean = Array.from(new Set(candidates.map((c) => String(c || '').trim()).filter(Boolean)));
+        if (clean.length === 0) return '';
+        if (clean.length === 1) return clean[0];
+        // Prefer Firebase-style (non-UUID, non-guest) UIDs over legacy Supabase UUIDs
+        const nonUuid = clean.find((id) => !UUID_RE.test(id) && !id.startsWith('guest_'));
+        return nonUuid || clean[0];
+      };
+
+      const lookupEmailsForUids = async (
+        db: D1Database,
+        uids: string[]
+      ): Promise<Map<string, string>> => {
+        const result = new Map<string, string>();
+        const cleanUids = Array.from(new Set(uids.map((u) => String(u || '').trim()).filter(Boolean)));
+        if (cleanUids.length === 0) return result;
+
+        const CHUNK_SIZE = 80;
+        for (let i = 0; i < cleanUids.length; i += CHUNK_SIZE) {
+          const chunk = cleanUids.slice(i, i + CHUNK_SIZE);
+          const placeholders = chunk.map((_, idx) => `?${idx + 1}`).join(', ');
+          const queries = [
+            `SELECT uid, LOWER(TRIM(email)) AS email FROM user_usernames WHERE uid IN (${placeholders}) AND TRIM(COALESCE(email, '')) != ''`,
+            `SELECT uid, LOWER(TRIM(email)) AS email FROM user_roles WHERE uid IN (${placeholders}) AND TRIM(COALESCE(email, '')) != ''`,
+            `SELECT uid, LOWER(TRIM(email)) AS email FROM guest_accounts WHERE uid IN (${placeholders}) AND TRIM(COALESCE(email, '')) != ''`,
+          ];
+
+          for (const sql of queries) {
+            try {
+              const res = await db
+                .prepare(sql)
+                .bind(...chunk)
+                .all<{ uid: string; email: string }>();
+              for (const row of res.results || []) {
+                const rowUid = String(row.uid || '').trim();
+                const rowEmail = normalizeEmail(row.email);
+                if (rowUid && rowEmail && !result.has(rowUid)) {
+                  result.set(rowUid, rowEmail);
+                }
+              }
+            } catch {
+              // Optional table/column may not exist in older schemas
+            }
+          }
+        }
+        return result;
+      };
+
+      const lookupUidsForEmails = async (
+        db: D1Database,
+        emails: string[]
+      ): Promise<Map<string, string[]>> => {
+        const result = new Map<string, string[]>();
+        const cleanEmails = Array.from(new Set(emails.map(normalizeEmail).filter(Boolean)));
+        if (cleanEmails.length === 0) return result;
+
+        const CHUNK_SIZE = 80;
+        for (let i = 0; i < cleanEmails.length; i += CHUNK_SIZE) {
+          const chunk = cleanEmails.slice(i, i + CHUNK_SIZE);
+          const placeholders = chunk.map((_, idx) => `?${idx + 1}`).join(', ');
+          const queries = [
+            `SELECT uid, LOWER(TRIM(email)) AS email FROM user_usernames WHERE LOWER(TRIM(email)) IN (${placeholders})`,
+            `SELECT uid, LOWER(TRIM(email)) AS email FROM user_roles WHERE LOWER(TRIM(email)) IN (${placeholders})`,
+            `SELECT uid, LOWER(TRIM(email)) AS email FROM guest_accounts WHERE LOWER(TRIM(email)) IN (${placeholders})`,
+          ];
+
+          for (const sql of queries) {
+            try {
+              const res = await db
+                .prepare(sql)
+                .bind(...chunk)
+                .all<{ uid: string; email: string }>();
+              for (const row of res.results || []) {
+                const rowUid = String(row.uid || '').trim();
+                const rowEmail = normalizeEmail(row.email);
+                if (!rowUid || !rowEmail) continue;
+                const existing = result.get(rowEmail) || [];
+                if (!existing.includes(rowUid)) {
+                  existing.push(rowUid);
+                  result.set(rowEmail, existing);
+                }
+              }
+            } catch {
+              // Optional table/column may not exist in older schemas
+            }
+          }
+        }
+        return result;
+      };
+
+      const resolveUidAliasesByEmail = async (
+        db: D1Database,
+        targetUid: string,
+        hintEmail?: string | null
+      ): Promise<string[]> => {
+        const aliases = new Set<string>([targetUid]);
+        const emails = new Set<string>();
+        const cleanHint = normalizeEmail(hintEmail);
+        if (cleanHint) emails.add(cleanHint);
+
+        const foundEmails = await lookupEmailsForUids(db, [targetUid]);
+        for (const e of foundEmails.values()) {
+          if (e) emails.add(e);
+        }
+
+        if (emails.size > 0) {
+          const emailMap = await lookupUidsForEmails(db, Array.from(emails));
+          for (const uids of emailMap.values()) {
+            for (const u of uids) {
+              if (u) aliases.add(u);
+            }
+          }
+        }
+
+        return Array.from(aliases);
+      };
+
+      const resolveCanonicalCounterpartMap = async (
+        db: D1Database,
+        uids: string[]
+      ): Promise<Map<string, string>> => {
+        const canonicalByRaw = new Map<string, string>();
+        const cleanUids = Array.from(new Set(uids.map((u) => String(u || '').trim()).filter(Boolean)));
+        if (cleanUids.length === 0) return canonicalByRaw;
+
+        const uidToEmail = await lookupEmailsForUids(db, cleanUids);
+        if (uidToEmail.size === 0) return canonicalByRaw;
+
+        const emailToUids = await lookupUidsForEmails(db, Array.from(uidToEmail.values()));
+        for (const rawUid of cleanUids) {
+          const email = uidToEmail.get(rawUid);
+          if (!email) continue;
+          const group = emailToUids.get(email) || [rawUid];
+          const preferred = pickPreferredCanonicalUid(group);
+          if (preferred) {
+            canonicalByRaw.set(rawUid, preferred);
+          }
+        }
+        return canonicalByRaw;
+      };
+
       const queryFollowListFromD1 = async (
         mode: 'followers' | 'following',
         targetUid: string,
         rawLimit: string | null,
-        rawOffset: string | null
+        rawOffset: string | null,
+        hintEmail?: string | null
       ) => {
         const parsedLimit = Number.parseInt(String(rawLimit ?? '50'), 10);
         const pageLimit = Number.isFinite(parsedLimit)
@@ -3274,11 +3421,18 @@ ${urls
         const filterCol = mode === 'followers' ? 'following_uid' : 'follower_uid';
         const joinCol = mode === 'followers' ? 'follower_uid' : 'following_uid';
 
-        const countRow = await env.DB!
-          .prepare(`SELECT COUNT(*) AS cnt FROM follows WHERE ${filterCol} = ?1`)
-          .bind(targetUid)
-          .first<{ cnt: number }>();
-        const total = Number(countRow?.cnt ?? 0);
+        const aliases = await resolveUidAliasesByEmail(env.DB!, targetUid, hintEmail);
+        const aliasSet = new Set(aliases);
+        const singleAlias = aliases.length <= 1;
+        const whereClause = singleAlias
+          ? `f.${filterCol} = ?1`
+          : `f.${filterCol} IN (${aliases.map((_, idx) => `?${idx + 1}`).join(', ')})`;
+        const queryFetchLimit = 5000;
+        const limitPlaceholder = singleAlias ? '?2' : `?${aliases.length + 1}`;
+        const offsetPlaceholder = singleAlias ? '?3' : `?${aliases.length + 2}`;
+        const bindArgs = singleAlias
+          ? [targetUid, queryFetchLimit, 0]
+          : [...aliases, queryFetchLimit, 0];
 
         let joinedRows: Record<string, any>[] = [];
         let usedFullLeftJoin = false;
@@ -3315,11 +3469,11 @@ ${urls
                LEFT JOIN user_roles ur ON ur.uid = f.${joinCol}
                LEFT JOIN user_pro_badge pb ON pb.user_id = f.${joinCol}
                LEFT JOIN user_plus_badge plb ON plb.user_id = f.${joinCol}
-               WHERE f.${filterCol} = ?1
+               WHERE ${whereClause}
                ORDER BY f.created_at DESC
-               LIMIT ?2 OFFSET ?3`
+               LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`
             )
-            .bind(targetUid, pageLimit, pageOffset)
+            .bind(...bindArgs)
             .all<Record<string, any>>();
           joinedRows = fullRes.results || [];
           usedFullLeftJoin = true;
@@ -3331,23 +3485,70 @@ ${urls
                  f.${joinCol} AS uid,
                  f.created_at AS followed_at
                FROM follows f
-               WHERE f.${filterCol} = ?1
+               WHERE ${whereClause}
                ORDER BY f.created_at DESC
-               LIMIT ?2 OFFSET ?3`
+               LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`
             )
-            .bind(targetUid, pageLimit, pageOffset)
+            .bind(...bindArgs)
             .all<Record<string, any>>();
           joinedRows = baseRes.results || [];
         }
 
-        const pageUids = joinedRows
+        // Map legacy Supabase UUID counterparts -> canonical Firebase UID by email & deduplicate
+        const rawCounterpartUids = joinedRows
           .map((r) => String(r.uid || '').trim())
-          .filter(Boolean);
+          .filter((u) => Boolean(u) && !aliasSet.has(u));
+        const canonicalMap = await resolveCanonicalCounterpartMap(env.DB!, rawCounterpartUids);
+
+        const dedupedByCanonical = new Map<string, Record<string, any>>();
+        for (const r of joinedRows) {
+          const rawUid = String(r.uid || '').trim();
+          if (!rawUid || aliasSet.has(rawUid)) continue;
+          const canonicalUid = canonicalMap.get(rawUid) || rawUid;
+          if (aliasSet.has(canonicalUid)) continue;
+
+          const existing = dedupedByCanonical.get(canonicalUid);
+          if (!existing) {
+            dedupedByCanonical.set(canonicalUid, { ...r, uid: canonicalUid, _rawUid: rawUid });
+          } else {
+            // Merge non-null profile fields if canonical alias row had metadata while legacy row didn't
+            const nextFollowedAt = Math.max(
+              Number(existing.followed_at || 0),
+              Number(r.followed_at || 0)
+            );
+            const preferIncomingProfile = rawUid === canonicalUid;
+            dedupedByCanonical.set(canonicalUid, {
+              ...existing,
+              ...(preferIncomingProfile
+                ? Object.fromEntries(
+                    Object.entries(r).filter(([, v]) => v !== null && v !== undefined && v !== '')
+                  )
+                : {}),
+              uid: canonicalUid,
+              followed_at: nextFollowedAt,
+            });
+          }
+        }
+
+        const dedupedRows = Array.from(dedupedByCanonical.values()).sort(
+          (a, b) => Number(b.followed_at || 0) - Number(a.followed_at || 0)
+        );
+        const total = dedupedRows.length;
+        const pageRows = dedupedRows.slice(pageOffset, pageOffset + pageLimit);
+        const pageUids = pageRows.map((r) => String(r.uid || '').trim()).filter(Boolean);
+
+        // Check if any canonical UID differs from _rawUid and needs live profile enrichment
+        const remappedPageUids = pageRows
+          .filter((r) => r._rawUid && r._rawUid !== r.uid)
+          .map((r) => String(r.uid || '').trim());
 
         const nowMs = Date.now();
-        const [fallbackAuthors, proBadgesMap, plusBadgesMap] = await Promise.all([
+        const [fallbackAuthors, remappedAuthors, proBadgesMap, plusBadgesMap] = await Promise.all([
           !usedFullLeftJoin && pageUids.length > 0
             ? resolveWorkerLiveAuthorsBatch(env.DB, pageUids)
+            : Promise.resolve(new Map<string, WorkerLiveAuthor>()),
+          usedFullLeftJoin && remappedPageUids.length > 0
+            ? resolveWorkerLiveAuthorsBatch(env.DB, remappedPageUids)
             : Promise.resolve(new Map<string, WorkerLiveAuthor>()),
           pageUids.length > 0
             ? resolveProBadgesBatch(pageUids, env.DB as any, env as any, nowMs).catch(
@@ -3380,31 +3581,31 @@ ${urls
           return Math.max(1, Math.floor(Math.max(0, xp) / 500) + 1);
         };
 
-        const users = joinedRows
+        const users = pageRows
           .map((r) => {
             const rowUid = String(r.uid || '').trim();
             if (!rowUid) return null;
-            const live = fallbackAuthors.get(rowUid);
+            const live = remappedAuthors.get(rowUid) || fallbackAuthors.get(rowUid);
             const username =
+              live?.username ||
               r.uu_username_display ||
               r.uu_username_lower ||
               r.ga_username ||
-              live?.username ||
               null;
             const displayName =
+              live?.displayName ||
               r.uu_display_name ||
               r.ga_display_name ||
-              live?.displayName ||
               username ||
               'Student';
             const avatar =
-              sanitizeStoreAvatarId(r.uu_avatar, live?.avatar) ||
+              sanitizeStoreAvatarId(live?.avatar || r.uu_avatar, live?.avatar) ||
               (typeof r.uu_avatar === 'string' && r.uu_avatar.trim() ? r.uu_avatar.trim() : null);
-            const frame = r.uu_frame || live?.frame || null;
-            const rawRole = r.ur_role || r.uu_role || r.ga_role || live?.role || 'student';
+            const frame = live?.frame || r.uu_frame || null;
+            const rawRole = live?.role || r.ur_role || r.uu_role || r.ga_role || 'student';
             const role =
               rawRole === 'super_admin' ? 'superadmin' : String(rawRole || 'student');
-            const customRole = r.ur_custom_role || r.uu_custom_role || live?.customRole || null;
+            const customRole = live?.customRole || r.ur_custom_role || r.uu_custom_role || null;
 
             const rawProStr =
               typeof r.pro_badge_design === 'string' && r.pro_badge_design.trim()
@@ -3486,6 +3687,15 @@ ${urls
         };
       };
 
+      const resolveVerifiedHintEmail = async (targetUid: string): Promise<string | null> => {
+        if (!req.headers.get('authorization')) return null;
+        const verified = await verifyFirebaseIdToken(req, env).catch(() => null);
+        if (verified?.uid === targetUid && verified.email) {
+          return verified.email;
+        }
+        return null;
+      };
+
       if (
         (url.pathname === '/api/followers' || url.pathname === '/api/followers/') &&
         req.method === 'GET'
@@ -3500,14 +3710,16 @@ ${urls
           return jsonResponse(
             { success: false, ok: false, error: 'uid query parameter is required.' },
             400,
-            cors
+            { ...cors, 'Cache-Control': 'no-store' }
           );
         }
+        const hintEmail = await resolveVerifiedHintEmail(targetUid);
         const data = await queryFollowListFromD1(
           'followers',
           targetUid,
           url.searchParams.get('limit'),
-          url.searchParams.get('offset')
+          url.searchParams.get('offset'),
+          hintEmail
         );
         return jsonResponse(
           {
@@ -3541,14 +3753,16 @@ ${urls
           return jsonResponse(
             { success: false, ok: false, error: 'uid query parameter is required.' },
             400,
-            cors
+            { ...cors, 'Cache-Control': 'no-store' }
           );
         }
+        const hintEmail = await resolveVerifiedHintEmail(targetUid);
         const data = await queryFollowListFromD1(
           'following',
           targetUid,
           url.searchParams.get('limit'),
-          url.searchParams.get('offset')
+          url.searchParams.get('offset'),
+          hintEmail
         );
         return jsonResponse(
           {
@@ -3572,10 +3786,18 @@ ${urls
         const followerUid = (url.searchParams.get('followerUid') || '').trim();
         const followingUid = (url.searchParams.get('followingUid') || '').trim();
         if (followerUid && followingUid) {
+          const [followerAliases, followingAliases] = await Promise.all([
+            resolveUidAliasesByEmail(env.DB, followerUid),
+            resolveUidAliasesByEmail(env.DB, followingUid),
+          ]);
+          const f1Placeholders = followerAliases.map((_, i) => `?${i + 1}`).join(', ');
+          const f2Placeholders = followingAliases
+            .map((_, i) => `?${followerAliases.length + i + 1}`)
+            .join(', ');
           const row = await env.DB.prepare(
-            'SELECT 1 as ok FROM follows WHERE follower_uid = ? AND following_uid = ? LIMIT 1'
+            `SELECT 1 as ok FROM follows WHERE follower_uid IN (${f1Placeholders}) AND following_uid IN (${f2Placeholders}) LIMIT 1`
           )
-            .bind(followerUid, followingUid)
+            .bind(...followerAliases, ...followingAliases)
             .first<{ ok: number }>();
           return jsonResponse(
             { success: true, isFollowing: Boolean(row?.ok) },
@@ -3584,11 +3806,13 @@ ${urls
           );
         }
         if (followingUid) {
+          const hintEmail = await resolveVerifiedHintEmail(followingUid);
           const data = await queryFollowListFromD1(
             'followers',
             followingUid,
             url.searchParams.get('limit'),
-            url.searchParams.get('offset')
+            url.searchParams.get('offset'),
+            hintEmail
           );
           return jsonResponse(
             {
@@ -3607,11 +3831,13 @@ ${urls
           );
         }
         if (followerUid) {
+          const hintEmail = await resolveVerifiedHintEmail(followerUid);
           const data = await queryFollowListFromD1(
             'following',
             followerUid,
             url.searchParams.get('limit'),
-            url.searchParams.get('offset')
+            url.searchParams.get('offset'),
+            hintEmail
           );
           return jsonResponse(
             {
@@ -3629,7 +3855,10 @@ ${urls
             { ...cors, 'Cache-Control': 'no-store' }
           );
         }
-        return jsonResponse({ success: true, follows: [] }, 200, cors);
+        return jsonResponse({ success: true, follows: [] }, 200, {
+          ...cors,
+          'Cache-Control': 'no-store',
+        });
       }
 
       if (req.method === 'POST') {
@@ -3695,16 +3924,12 @@ ${urls
             .run();
         }
 
-        const cntRow = await env.DB.prepare(
-          'SELECT COUNT(*) as cnt FROM follows WHERE following_uid = ?'
-        )
-          .bind(followingUid)
-          .first<{ cnt: number }>();
+        const followSummary = await queryFollowListFromD1('followers', followingUid, '1', '0');
         return jsonResponse(
           {
             success: true,
             following,
-            followersCount: Number(cntRow?.cnt ?? 0),
+            followersCount: followSummary.total,
           },
           200,
           { ...cors, 'Cache-Control': 'no-store' }

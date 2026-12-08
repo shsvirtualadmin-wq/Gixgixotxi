@@ -1298,15 +1298,11 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
                         </>
                       ) : (
                         <div className="cm-mc-body">
-                          <CommonsMarkdown text={aiEntry.text || ''} />
-                          {aiEntry.status === 'error' &&
-                            showAdminDetails &&
-                            (aiEntry.stage || aiEntry.detail) && (
-                              <div className="cm-mc-debug">
-                                Details: {aiEntry.stage ? `[${aiEntry.stage}] ` : ''}
-                                {aiEntry.detail || 'No upstream detail'}
-                              </div>
-                            )}
+                          {aiEntry.status === 'error' ? (
+                            <div>{COMMONS_AI_ERROR_MESSAGE}</div>
+                          ) : (
+                            <CommonsMarkdown text={aiEntry.text || ''} />
+                          )}
                         </div>
                       )}
                     </section>

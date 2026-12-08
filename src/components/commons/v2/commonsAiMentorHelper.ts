@@ -1,7 +1,7 @@
 export const COMMONS_AI_ENDPOINT = '/api/ai/commons-mentor';
-export const COMMONS_AI_TIMEOUT_MS = 15_000;
+export const COMMONS_AI_TIMEOUT_MS = 70_000;
 export const COMMONS_AI_MAX_QUERY_LENGTH = 240;
-export const COMMONS_AI_ERROR_MESSAGE = 'AI is temporarily unavailable, try again';
+export const COMMONS_AI_ERROR_MESSAGE = 'AI Mentor is busy, please retry';
 
 export type CommonsAiMentorResult =
   | {

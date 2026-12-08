@@ -64,28 +64,20 @@ export type AiErrorStage =
 function formatActionableAiErrorMessage(
   stage: AiErrorStage | undefined,
   status: number,
-  fallback = 'AI is temporarily unavailable, try again'
+  fallback = 'AI Mentor is busy, please retry'
 ): string {
   switch (stage) {
+    case 'bad_request':
+      return 'Could not process that message format. Try shortening your prompt or removing attachments and retry.';
     case 'timeout':
-      return 'The AI mentor took too long to respond. Tap Retry or switch to Quick depth.';
     case 'quota':
-      return 'AI mentor is experiencing high demand right now. Wait a few seconds and tap Retry.';
     case 'region_blocked':
-      return 'AI mentor routing hit a temporary region issue. Tap Retry to reconnect.';
     case 'missing_key':
     case 'auth':
     case 'model_not_found':
-      return 'AI mentor service is currently reconnecting. Please try again in a moment.';
-    case 'bad_request':
-      return 'Could not process that message format. Try shortening your prompt or removing attachments and retry.';
+    case 'upstream_error':
+      return 'AI Mentor is busy, please retry';
     default:
-      if (status === 408 || status === 504) {
-        return 'The AI mentor took too long to respond. Tap Retry or switch to Quick depth.';
-      }
-      if (status === 429) {
-        return 'AI mentor is experiencing high demand right now. Wait a few seconds and tap Retry.';
-      }
       if (status === 0) {
         return 'Could not reach Boardly AI. Check your internet connection and tap Retry.';
       }
@@ -766,7 +758,7 @@ export async function sendAiMentorMessage(params: {
       if (!finalText) {
         console.error(`[AI Mentor Client] empty SSE answer requestId=${requestId}`);
         throw new AiMentorApiError(
-          'AI is temporarily unavailable, try again',
+          'AI Mentor is busy, please retry',
           502,
           {
             code: 'EMPTY_ANSWER',
@@ -829,7 +821,7 @@ export async function sendAiMentorMessage(params: {
     if (!answerText) {
       console.error(`[AI Mentor Client] empty JSON answer requestId=${requestId}`);
       throw new AiMentorApiError(
-        'AI is temporarily unavailable, try again',
+        'AI Mentor is busy, please retry',
         502,
         {
           code: 'EMPTY_ANSWER',

@@ -1054,5 +1054,133 @@ test('8. /api/ai works for BOTH admin and normal non-admin accounts when Service
   }
 });
 
+test('9. Retries on 429/500/503 up to 2 times (1s, then 3s), uses GEMINI_FALLBACK_MODEL from env, and returns "AI Mentor is busy, please retry"', async () => {
+  assert.equal(FRIENDLY_AI_UNAVAILABLE_MESSAGE, 'AI Mentor is busy, please retry');
+
+  const fallbackModels = resolveConfiguredFallbackModels({
+    GEMINI_MODEL: 'gemini-4-hydrogen',
+    GEMINI_FALLBACK_MODEL: 'gemini-3.1-flash-lite',
+  });
+  assert.equal(fallbackModels[0], 'gemini-4-hydrogen');
+  assert.equal(fallbackModels[1], 'gemini-3.1-flash-lite');
+
+  const routerPlan = resolveAiDepthExecution({
+    mentorId: 0,
+    depthId: 1,
+    env: {
+      GEMINI_MODEL: 'gemini-4-hydrogen',
+      GEMINI_FALLBACK_MODEL: 'gemini-3.1-flash-lite',
+    },
+  });
+  assert.equal(routerPlan.modelCandidates[0], 'gemini-4-hydrogen');
+  assert.equal(routerPlan.modelCandidates[1], 'gemini-3.1-flash-lite');
+
+  // Verify callAiUpstream retries 503 -> 429 -> 200 with real 1s and 3s waits
+  const callTimestamps: number[] = [];
+  const resRetry = await callAiUpstream({
+    env: { GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456' },
+    model: 'gemini-4-hydrogen',
+    stream: false,
+    requestId: 'req_retry_backoff',
+    geminiPayload: { contents: [{ role: 'user', parts: [{ text: 'Hi' }] }] },
+    fetchImpl: async () => {
+      callTimestamps.push(Date.now());
+      if (callTimestamps.length === 1) {
+        return new Response(JSON.stringify({ error: { message: 'high demand' } }), { status: 503 });
+      }
+      if (callTimestamps.length === 2) {
+        return new Response(JSON.stringify({ error: { message: 'rate limit' } }), { status: 429 });
+      }
+      return new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Recovered!' }] } }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    },
+    logger: silentLogger,
+  });
+
+  assert.equal(resRetry.ok, true);
+  assert.equal(callTimestamps.length, 3);
+  const gap1 = callTimestamps[1] - callTimestamps[0];
+  const gap2 = callTimestamps[2] - callTimestamps[1];
+  assert.ok(gap1 >= 900, `Expected first retry wait ~1000ms, got ${gap1}ms`);
+  assert.ok(gap2 >= 2800, `Expected second retry wait ~3000ms, got ${gap2}ms`);
+
+  // Verify handleCommonsMentorQuestion falls back to GEMINI_FALLBACK_MODEL when primary returns 500 x3
+  const origFetch = globalThis.fetch;
+  const origError = console.error;
+  const origWarn = console.warn;
+  const seenModels: string[] = [];
+  const loggedServerErrors: string[] = [];
+  console.error = (...args: unknown[]) => loggedServerErrors.push(args.map(String).join(' '));
+  console.warn = () => {};
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    seenModels.push(url);
+    if (url.includes('/gemini-primary-test:')) {
+      return new Response(JSON.stringify({ error: { message: 'high demand' } }), { status: 500 });
+    }
+    if (url.includes('/gemini-fallback-flash-test:')) {
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'Answer from fallback Flash model.' }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response('{}', { status: 503 });
+  }) as typeof fetch;
+
+  try {
+    const cmRes = await handleCommonsMentorQuestion(
+      new Request('https://boardly.cfd/api/ai/commons-mentor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: 'What is Newton first law?', subject: 'Physics' }),
+      }),
+      {
+        GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456',
+        GEMINI_MODEL: 'gemini-primary-test',
+        GEMINI_FALLBACK_MODEL: 'gemini-fallback-flash-test',
+      }
+    );
+    assert.equal(cmRes.status, 200);
+    const body = (await cmRes.json()) as Record<string, unknown>;
+    assert.equal(body.answer, 'Answer from fallback Flash model.');
+    assert.equal(body.model, 'gemini-fallback-flash-test');
+    assert.equal(
+      seenModels.filter((u) => u.includes('/gemini-primary-test:')).length,
+      3,
+      'Expected 1 initial + 2 retries on primary model'
+    );
+    assert.ok(seenModels.some((u) => u.includes('/gemini-fallback-flash-test:')));
+    assert.ok(loggedServerErrors.some((l) => l.includes('high demand')));
+
+    // Verify all models failing returns "AI Mentor is busy, please retry"
+    seenModels.length = 0;
+    const cmFailRes = await handleCommonsMentorQuestion(
+      new Request('https://boardly.cfd/api/ai/commons-mentor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: 'What is inertia?', subject: 'Physics' }),
+      }),
+      {
+        GEMINI_API_KEY: 'AIzaTestKeyForUnitTestsOnly123456',
+        GEMINI_MODEL: 'gemini-primary-test',
+        GEMINI_FALLBACK_MODEL: 'gemini-primary-test',
+      }
+    );
+    assert.equal(cmFailRes.status, 502);
+    const failBody = (await cmFailRes.json()) as Record<string, unknown>;
+    assert.equal(failBody.error, 'AI Mentor is busy, please retry');
+  } finally {
+    globalThis.fetch = origFetch;
+    console.error = origError;
+    console.warn = origWarn;
+  }
+});
+
+
 
 

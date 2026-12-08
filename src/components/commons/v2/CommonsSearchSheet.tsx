@@ -16,6 +16,7 @@ import { CommonsMathText } from './CommonsMathText';
 import { CommonsPostCardV2 } from './CommonsPostCardV2';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { useBodyScrollLock } from '@/utils/scrollLock';
 import {
   buildBoardlyAiChatUrl,
   COMMONS_AI_ERROR_MESSAGE,
@@ -80,6 +81,7 @@ function isImageFile(f: CommonsFileAttachment): boolean {
 interface CommonsSearchSheetProps {
   isOpen: boolean;
   initialQuery?: string;
+  anchorRef?: React.RefObject<HTMLElement | null>;
   posts: CommonsPost[];
   currentUserId?: string | null;
   isAdmin?: boolean;
@@ -97,6 +99,7 @@ interface CommonsSearchSheetProps {
 export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   isOpen,
   initialQuery = '',
+  anchorRef,
   posts,
   currentUserId,
   isAdmin = false,
@@ -113,6 +116,80 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 390
+  );
+  const [desktopAnchorRect, setDesktopAnchorRect] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: string;
+  } | null>(null);
+
+  const isDesktop = viewportWidth >= 1024;
+  useBodyScrollLock(isOpen && !isDesktop, 'commons-search-sheet');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    handleResize();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !isDesktop) {
+      setDesktopAnchorRect(null);
+      return;
+    }
+
+    const updateAnchorRect = () => {
+      const el = anchorRef?.current;
+      if (!el) {
+        setDesktopAnchorRect(null);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) {
+        setDesktopAnchorRect(null);
+        return;
+      }
+      const width = Math.round(rect.width);
+      const top = Math.max(8, Math.round(rect.bottom + 8));
+      const left = Math.max(12, Math.min(Math.round(rect.left), window.innerWidth - width - 12));
+      const availableBelow = Math.max(220, Math.round(window.innerHeight - top - 16));
+      const maxHeightPx = Math.min(Math.round(window.innerHeight * 0.7), availableBelow);
+      setDesktopAnchorRect({
+        top,
+        left,
+        width,
+        maxHeight: `${maxHeightPx}px`,
+      });
+    };
+
+    updateAnchorRect();
+    window.addEventListener('resize', updateAnchorRect);
+    window.addEventListener('scroll', updateAnchorRect, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('resize', updateAnchorRect);
+      window.removeEventListener('scroll', updateAnchorRect, true);
+    };
+  }, [isOpen, isDesktop, anchorRef]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOpen, onClose]);
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
   const [inputValue, setInputValue] = useState('');
@@ -501,22 +578,7 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
           </div>
         ) : (
           <div className="cm-mc-body">
-            <div>{aiEntry?.text || COMMONS_AI_ERROR_MESSAGE}</div>
-            {isAdmin && (aiEntry?.stage || aiEntry?.detail) && (
-              <div
-                style={{
-                  marginTop: 6,
-                  fontSize: 11,
-                  lineHeight: 1.4,
-                  opacity: 0.72,
-                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                  wordBreak: 'break-word',
-                }}
-              >
-                Details: {aiEntry.stage ? `[${aiEntry.stage}] ` : ''}
-                {aiEntry.detail || 'No upstream detail'}
-              </div>
-            )}
+            <div>{COMMONS_AI_ERROR_MESSAGE}</div>
           </div>
         )}
 
@@ -580,14 +642,33 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
       { id: 'People', count: matchedPeople.length },
     ];
 
+  const panelStyle: React.CSSProperties = {
+    '--cm-ac': 'var(--cm-red)',
+    ...(isDesktop && desktopAnchorRect
+      ? {
+          top: `${desktopAnchorRect.top}px`,
+          left: `${desktopAnchorRect.left}px`,
+          width: `${desktopAnchorRect.width}px`,
+          maxHeight: desktopAnchorRect.maxHeight,
+        }
+      : {}),
+  } as React.CSSProperties;
+
   return createPortal(
-    <div
-      className="cm-portal cm-ss on"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Search Boardly"
-      style={{ '--cm-ac': 'var(--cm-red)' } as React.CSSProperties}
-    >
+    <>
+      <div
+        className="cm-portal cm-ss-backdrop"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <div
+        ref={panelRef}
+        className={`cm-portal cm-ss on${isDesktop && desktopAnchorRect ? ' is-desktop-dropdown' : ''}`}
+        role="dialog"
+        aria-modal={isDesktop ? undefined : true}
+        aria-label="Search Boardly"
+        style={panelStyle}
+      >
       <div className="cm-sbar">
         <button type="button" className="cm-rb" aria-label="Back" onClick={handleBack}>
           <CommonsIcon name="back" size={22} />
@@ -974,7 +1055,8 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
           </>
         )}
       </div>
-    </div>,
+      </div>
+    </>,
     document.body
   );
 };

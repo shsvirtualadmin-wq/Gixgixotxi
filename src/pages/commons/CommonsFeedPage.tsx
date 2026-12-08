@@ -481,6 +481,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   const [composerInitial, setComposerInitial] = useState<ComposerInitialState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInitialQuery, setSearchInitialQuery] = useState('');
+  const searchBarRef = useRef<HTMLButtonElement | null>(null);
   const [activePostView, setActivePostView] = useState<{
     post: CommonsPost;
     jumpToComments?: boolean;
@@ -1303,9 +1304,11 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
         {/* 2. SEARCH PILL */}
         <button
+          ref={searchBarRef}
           type="button"
           className="cm-sp"
           aria-label="Search Boardly or ask AI Mentor"
+          aria-expanded={searchOpen}
           onClick={() => {
             setSearchInitialQuery('');
             setSearchOpen(true);
@@ -1843,6 +1846,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       <CommonsSearchSheet
         isOpen={searchOpen}
         initialQuery={searchInitialQuery}
+        anchorRef={searchBarRef}
         posts={allKnownPosts}
         currentUserId={user?.uid}
         isAdmin={isAdmin}

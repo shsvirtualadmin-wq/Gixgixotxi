@@ -124,7 +124,7 @@ test('2b. "Visual animation of pendulum" and diagram commands route to "Open in 
   }
 });
 
-test('3. Empty result and forced HTTP 400 location failure resolve to friendly error ("AI is temporarily unavailable, try again") and end loading', async () => {
+test('3. Empty result and forced HTTP 400 location failure resolve to friendly error ("AI Mentor is busy, please retry") and end loading', async () => {
   let loading = true;
   const mockEmptyFetch: typeof fetch = async () =>
     new Response(JSON.stringify({ answer: '   ' }), {
@@ -149,7 +149,7 @@ test('3. Empty result and forced HTTP 400 location failure resolve to friendly e
   assert.equal(emptyResult.mode, 'error');
   if (!emptyResult.ok) {
     assert.equal(emptyResult.reason, 'empty_response');
-    assert.equal(emptyResult.error, 'AI is temporarily unavailable, try again');
+    assert.equal(emptyResult.error, 'AI Mentor is busy, please retry');
     assert.equal(emptyResult.error, COMMONS_AI_ERROR_MESSAGE);
   }
 
@@ -179,7 +179,7 @@ test('3. Empty result and forced HTTP 400 location failure resolve to friendly e
   assert.equal(forcedResult.ok, false);
   if (!forcedResult.ok) {
     assert.equal(forcedResult.reason, 'http_error');
-    assert.equal(forcedResult.error, 'AI is temporarily unavailable, try again');
+    assert.equal(forcedResult.error, 'AI Mentor is busy, please retry');
   }
 });
 

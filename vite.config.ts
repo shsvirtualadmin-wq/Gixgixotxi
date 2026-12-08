@@ -504,10 +504,13 @@ function aiTutorPlugin() {
             try {
               const body = JSON.parse(rawBody || '{}');
               const BOARDY_AI_MODEL =
-                String(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite')
+                String(process.env.GEMINI_MODEL || 'gemini-4-hydrogen')
                   .trim()
-                  .replace(/^models\//i, '') || 'gemini-3.5-flash-lite';
-              const BOARDY_AI_FALLBACK_MODEL = BOARDY_AI_MODEL;
+                  .replace(/^models\//i, '') || 'gemini-4-hydrogen';
+              const BOARDY_AI_FALLBACK_MODEL =
+                String(process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite')
+                  .trim()
+                  .replace(/^models\//i, '') || 'gemini-3.1-flash-lite';
 
               // If structured MCQ derivation request
               const isMcqDerivation = body.mode === 'mcq_derivation' || body.questionText;
@@ -573,24 +576,62 @@ Provide the step-by-step solution following your exact output format.`;
               }
 
               if (apiKey) {
+                const retryDelays = [1000, 3000];
+                const retryableStatuses = new Set([429, 500, 503]);
+                const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
                 const callGemini = async (model: string) => {
-                  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-                  const r = await fetch(url, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-                      contents: [{ role: 'user', parts: [{ text: promptContent }] }],
-                      generationConfig: {
-                        temperature: 0.2,
-                        maxOutputTokens: 1500,
-                        thinkingConfig: { thinkingBudget: 1024 },
-                      },
-                    }),
-                  });
-                  if (!r.ok) {
-                    const errBody = await r.text();
-                    console.error(`[vite ai-tutor] Gemini API error (${model}): status ${r.status}`, errBody);
+                  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+                  const isGemini4 = /^gemini-4-/i.test(model);
+                  const genCfg: Record<string, any> = {
+                    maxOutputTokens: 1500,
+                    thinkingConfig: isGemini4 ? { thinkingLevel: 'LOW' } : { thinkingBudget: 1024 },
+                  };
+                  if (!isGemini4) genCfg.temperature = 0.2;
+
+                  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 20_000);
+                    let r: Response;
+                    try {
+                      r = await fetch(url, {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          'x-goog-api-key': apiKey,
+                        },
+                        body: JSON.stringify({
+                          system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+                          contents: [{ role: 'user', parts: [{ text: promptContent }] }],
+                          generationConfig: genCfg,
+                        }),
+                        signal: controller.signal,
+                      });
+                    } catch (fetchErr: any) {
+                      clearTimeout(timer);
+                      const isTimeout = fetchErr?.name === 'AbortError';
+                      console.error(
+                        `[vite ai-tutor] Gemini ${isTimeout ? 'timeout (20s)' : 'network error'} (${model}) attempt=${attempt + 1}:`,
+                        fetchErr?.message || fetchErr
+                      );
+                      const err: any = new Error(isTimeout ? 'Upstream request timed out' : (fetchErr?.message || 'Network error'));
+                      err.status = isTimeout ? 504 : 502;
+                      throw err;
+                    } finally {
+                      clearTimeout(timer);
+                    }
+
+                    if (r.ok) {
+                      const data: any = await r.json();
+                      return data.candidates?.[0]?.content?.parts?.[0]?.text;
+                    }
+
+                    const errBody = await r.text().catch(() => '');
+                    console.error(`[vite ai-tutor] Gemini API error (${model}) attempt=${attempt + 1} status=${r.status}:`, errBody);
+                    if (retryableStatuses.has(r.status) && attempt < retryDelays.length) {
+                      await sleep(retryDelays[attempt]);
+                      continue;
+                    }
                     let parsedReason = `Gemini status ${r.status}`;
                     try {
                       const parsed = JSON.parse(errBody);
@@ -601,8 +642,6 @@ Provide the step-by-step solution following your exact output format.`;
                     err.reason = parsedReason;
                     throw err;
                   }
-                  const data: any = await r.json();
-                  return data.candidates?.[0]?.content?.parts?.[0]?.text;
                 };
 
                 try {
@@ -618,42 +657,19 @@ Provide the step-by-step solution following your exact output format.`;
                     return;
                   }
                 } catch (gErr: any) {
-                  const errMsg = String(gErr?.reason || gErr?.message || '');
-                  const lowerMsg = errMsg.toLowerCase();
-                  const isModelNotFound =
-                    gErr?.status === 404 ||
-                    lowerMsg.includes('model_not_found') ||
-                    ((lowerMsg.includes('model') || lowerMsg.includes('models/')) &&
-                      (lowerMsg.includes('not found') ||
-                        lowerMsg.includes('no longer available') ||
-                        lowerMsg.includes('not supported')));
-                  if (isModelNotFound) {
-                    console.error(
-                      `[vite ai-tutor] [model_not_found] Gemini model "${BOARDY_AI_MODEL}" is unavailable (HTTP ${gErr?.status || 404}). Check GEMINI_MODEL env var. detail=${errMsg}`
-                    );
-                    res.writeHead(502, { 'Content-Type': 'application/json' });
-                    res.end(
-                      JSON.stringify({
-                        error: 'AI is temporarily unavailable, try again',
-                        status: 502,
-                        code: 'MODEL_NOT_FOUND',
-                      })
-                    );
-                    return;
-                  }
                   console.error('[vite ai-tutor] Boardly AI error:', gErr?.status, gErr?.reason || gErr?.message);
-                  res.writeHead(gErr?.status || 500, { 'Content-Type': 'application/json' });
+                  res.writeHead(gErr?.status || 502, { 'Content-Type': 'application/json' });
                   res.end(
                     JSON.stringify({
-                      error: gErr?.reason || gErr?.message || 'AI generation failed',
-                      status: gErr?.status || 500,
+                      error: 'AI Mentor is busy, please retry',
+                      status: gErr?.status || 502,
                       code:
                         gErr?.status === 429
                           ? 'RATE_LIMIT'
-                          : gErr?.status === 400 || gErr?.status === 401 || gErr?.status === 403
-                          ? 'BAD_KEY'
-                          : gErr?.status === 503
-                          ? 'MODEL_UNAVAILABLE'
+                          : gErr?.status === 504
+                          ? 'UPSTREAM_TIMEOUT'
+                          : gErr?.status === 404
+                          ? 'MODEL_NOT_FOUND'
                           : 'AI_ERROR',
                     })
                   );

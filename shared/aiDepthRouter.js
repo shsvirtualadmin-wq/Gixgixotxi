@@ -158,6 +158,7 @@ export function resolveAiDepthExecution({
   const DEFAULT_MODEL = 'gemini-4-hydrogen';
   const normalizeModel = (val) => String(val || '').trim().replace(/^models\//i, '');
   const envDefaultModel = normalizeModel(env?.GEMINI_MODEL);
+  const envFallbackModel = normalizeModel(env?.GEMINI_FALLBACK_MODEL);
 
   let primaryModel;
   let depthFallbacks;
@@ -206,6 +207,7 @@ export function resolveAiDepthExecution({
   const globalFallbacks = Array.isArray(aiConfig.FALLBACK_MODELS) ? aiConfig.FALLBACK_MODELS : [];
   const rawCandidates = [
     primaryModel,
+    envFallbackModel,
     ...depthFallbacks,
     aiConfig.FALLBACK_MODEL,
     ...globalFallbacks,

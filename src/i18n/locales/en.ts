@@ -476,7 +476,7 @@ export const en: TranslationDictionary = {
   'profile.wallet': 'Wallet',
   'profile.followersTitle': 'Followers',
   'profile.followingTitle': 'Following',
-  'profile.noFollowers': 'No followers yet.',
+  'profile.noFollowers': 'No followers yet',
   'profile.noFollowing': 'Not following anyone yet.',
   'profile.copyHandle': 'Copy handle',
   'profile.studyHeatmap': 'Study heatmap',
