@@ -15,10 +15,9 @@ import {
   Users,
 } from 'lucide-react';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '@/services/firebase';
+import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import { invalidatePublicProfileCache } from '@/services/publicProfileService';
-import { invalidateChatPermissionCache } from '@/services/chatService';
 import type { DmPrivacySetting } from '@/types';
 import { SettingsPage } from './SettingsPage';
 import { SettingsGroup } from './SettingsGroup';
@@ -96,9 +95,9 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
   scrollContainer = 'window',
 }) => {
   const { t } = useLanguage();
-  const { user, userProfile, isGuest } = useAuth();
+  const { user, profile, isGuest } = useAuth();
   const [dmPrivacy, setDmPrivacy] = useState<DmPrivacySetting>(() =>
-    normalizeDmPrivacy(userProfile?.dmPrivacy)
+    normalizeDmPrivacy(profile?.dmPrivacy)
   );
   const [dmLoading, setDmLoading] = useState(false);
   const [dmSaving, setDmSaving] = useState(false);
@@ -116,7 +115,7 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
         if (!active) return;
         const fromUser = userSnap?.exists() ? userSnap.data()?.dmPrivacy : undefined;
         const fromPub = pubSnap?.exists() ? pubSnap.data()?.dmPrivacy : undefined;
-        setDmPrivacy(normalizeDmPrivacy(fromUser ?? fromPub ?? userProfile?.dmPrivacy));
+        setDmPrivacy(normalizeDmPrivacy(fromUser ?? fromPub ?? profile?.dmPrivacy));
       })
       .finally(() => {
         if (active) setDmLoading(false);
@@ -124,7 +123,7 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
     return () => {
       active = false;
     };
-  }, [user?.uid, isGuest, userProfile?.dmPrivacy]);
+  }, [user?.uid, isGuest, profile?.dmPrivacy]);
 
   const handleSelectDmPrivacy = async (nextValue: DmPrivacySetting) => {
     if (!user?.uid || isGuest || dmSaving || nextValue === dmPrivacy) return;
@@ -146,7 +145,6 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
         ),
       ]);
       invalidatePublicProfileCache(user.uid);
-      invalidateChatPermissionCache();
       setDmFeedback({
         type: 'success',
         text: 'Direct message privacy saved.',
