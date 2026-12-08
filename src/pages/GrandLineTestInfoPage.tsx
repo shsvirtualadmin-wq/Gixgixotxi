@@ -62,7 +62,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
   }>();
   const testId = extractIdFromSlug(idSlug || slug || rawTestId || '');
   const navigate = useNavigate();
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, isAdmin, authStatus, profileLoading } = useAuth();
   const { requireAuth } = useAuthGate();
   const nowMs = useServerSyncedClock(1000);
 
@@ -166,6 +166,21 @@ export const GrandLineTestInfoPage: React.FC = () => {
 
   const effectiveStatus = test ? computeGrandLineTestStatus(test, nowMs) : 'draft';
   const countdownLabel = test ? getGrandLineCountdownLabel(test, nowMs) : null;
+
+  const isAuthResolving = authStatus === 'loading' || (Boolean(user) && profileLoading);
+  if (test && effectiveStatus === 'draft' && isAuthResolving) {
+    return (
+      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4">
+        <div className="max-w-4xl mx-auto space-y-6">
+          <BubbleLoader
+            variant="top-bar"
+            messages={['Loading drill syllabus & rankings...']}
+          />
+          <div className="glass-panel p-8 h-64 animate-pulse" />
+        </div>
+      </div>
+    );
+  }
 
   if (!test || (effectiveStatus === 'draft' && !isAdmin && user?.uid !== test.captainUid)) {
     return <NotFoundPage />;

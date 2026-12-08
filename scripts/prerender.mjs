@@ -1358,21 +1358,12 @@ function main() {
     fs.unlinkSync(legacySpaPath);
   }
 
-  // 2. Write real `dist/404.html` (noindex, follow, no homepage canonical)
-  const notFoundHtml = buildPageHtml(templateHtml, {
-    title: 'Page Not Found (404) — Boardly',
-    description: 'The requested page could not be found on Boardly.',
-    canonicalPath: '',
-    noindex: true,
-    bodyHtml: renderSharedShell({
-      heading: '404 — Page Not Found',
-      bodyHtml: `
-        <p>The page you are looking for does not exist or has been moved.</p>
-        <p><a href="/">Return Home</a> &middot; <a href="/mcqs">Browse Subject MCQs</a> &middot; <a href="/material">Study Material Library</a> &middot; <a href="/commons">Boardly Commons</a></p>
-      `,
-    }),
-  });
-  fs.writeFileSync(path.join(DIST_DIR, '404.html'), notFoundHtml, 'utf8');
+  // 2. Do NOT emit dist/404.html: on Cloudflare Pages, a 404.html file disables SPA fallback mode
+  // and paints static "404 — Page Not Found" HTML before React boots on client-side routes.
+  const legacyNotFoundPath = path.join(DIST_DIR, '404.html');
+  if (fs.existsSync(legacyNotFoundPath)) {
+    fs.unlinkSync(legacyNotFoundPath);
+  }
 
   // 3. Build static & hub pages
   const staticPages = buildStaticPages(syllabus, posts);
@@ -1524,7 +1515,7 @@ function main() {
   }
 
   console.log(
-    `[prerender] Done: ${prerenderCount} HTML routes prerendered (+ 404.html). ` +
+    `[prerender] Done: ${prerenderCount} HTML routes prerendered (SPA fallback via /index.html). ` +
       `Sitemaps written (${staticSitemapEntries.length} static + ${indexablePostCount} substantial posts = ${allCombinedEntries.length} indexable URLs; ${thinPostCount} thin posts marked noindex & excluded).`
   );
 }

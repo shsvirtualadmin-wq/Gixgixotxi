@@ -13373,7 +13373,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       return res.sendFile(path.join(distPath, "ad.html"));
     });
 
-    // SPA fallback: Always serve index.html with route-specific OpenGraph & canonical tags injected
+    // SPA fallback: Always serve index.html with HTTP 200 and route-specific OpenGraph & canonical tags injected
     app.get("*", (req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.setHeader("Pragma", "no-cache");
@@ -13381,11 +13381,10 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       try {
         const indexPath = path.join(distPath, "index.html");
         const rawHtml = fs.readFileSync(indexPath, "utf-8");
-        const routeMeta = resolveServerRouteMeta(req.path || "/");
         const enrichedHtml = injectRouteMetaIntoHtml(rawHtml, req.path || "/");
-        res.status(routeMeta.statusCode || 200).type("text/html").send(enrichedHtml);
+        res.status(200).type("text/html").send(enrichedHtml);
       } catch {
-        res.sendFile(path.join(distPath, "index.html"));
+        res.status(200).sendFile(path.join(distPath, "index.html"));
       }
     });
   }

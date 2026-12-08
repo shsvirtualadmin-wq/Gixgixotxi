@@ -70,5 +70,5 @@
 /superadmin/* /index.html 200
 /410 /index.html 200
 
-# Real HTTP 404 for unknown or removed routes (/crew, /store, typos, etc.)
-/* /404.html 404
+# SPA fallback: serve /index.html with HTTP 200 for all non-asset routes; React Router handles true 404s after auth/data checks finish
+/* /index.html 200
