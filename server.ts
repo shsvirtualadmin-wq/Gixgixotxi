@@ -13362,20 +13362,37 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       })
     );
 
-    // Return 404 for missing assets under /assets/ so dynamic import immediately detects missing chunk rather than parsing HTML
-    app.use("/assets", (req, res) => {
-      res.status(404).type("text/plain").send("Asset chunk not found (hash updated)");
+    // Return 404 for missing static assets so stale HTML/module imports immediately fail with 404 rather than parsing index.html
+    app.use((req, res, next) => {
+      const p = String(req.path || '');
+      if (
+        p.startsWith('/assets/') ||
+        p.startsWith('/og/') ||
+        p.startsWith('/fonts/') ||
+        /\.(?:js|mjs|cjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp4|webm|pdf|json|xml|txt|webmanifest|wasm)$/i.test(
+          p
+        )
+      ) {
+        return res
+          .status(404)
+          .set('Cache-Control', 'no-store, no-cache, must-revalidate')
+          .type('text/plain')
+          .send('Asset not found');
+      }
+      next();
     });
 
     // Serve standalone 30s vertical video ad page at /ad without SPA fallback
     app.get(["/ad", "/ad/"], (_req, res) => {
-      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
       return res.sendFile(path.join(distPath, "ad.html"));
     });
 
     // SPA fallback: Always serve index.html with HTTP 200 and route-specific OpenGraph & canonical tags injected
     app.get("*", (req, res) => {
-      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
       try {

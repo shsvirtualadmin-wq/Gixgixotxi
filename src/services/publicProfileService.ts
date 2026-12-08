@@ -1088,6 +1088,10 @@ export function normalizePublicProfileDoc(
 
 async function fetchD1ProfilesBatch(uids: string[]): Promise<Record<string, Record<string, any>>> {
   if (!uids || uids.length === 0) return {};
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => {
+    controller?.abort();
+  }, 8000);
   try {
     const clean = Array.from(new Set(uids.map((u) => String(u || '').trim()).filter(Boolean))).slice(
       0,
@@ -1096,7 +1100,10 @@ async function fetchD1ProfilesBatch(uids: string[]): Promise<Record<string, Reco
     if (clean.length === 0) return {};
     const res = await fetch(
       `/api/auth/resolve-profiles?uids=${encodeURIComponent(clean.join(','))}`,
-      { headers: { Accept: 'application/json' } }
+      {
+        headers: { Accept: 'application/json' },
+        signal: controller?.signal,
+      }
     );
     if (!res.ok) return {};
     const data = await res.json();
@@ -1105,6 +1112,8 @@ async function fetchD1ProfilesBatch(uids: string[]): Promise<Record<string, Reco
     }
   } catch {
     // Non-fatal
+  } finally {
+    clearTimeout(timer);
   }
   return {};
 }

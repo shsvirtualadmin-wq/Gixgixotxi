@@ -22,6 +22,7 @@ import {
   MessageCircle,
   Palette,
   Pencil,
+  RefreshCw,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
@@ -34,6 +35,7 @@ import {
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
+import { useUserProfile } from '@/hooks/useUserProfile';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
   LANGUAGE_META,
@@ -321,6 +323,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     profile,
     authStatus,
     profileLoading,
+    profileError,
     isGuest,
     isAdmin,
     isSuperAdmin,
@@ -328,12 +331,26 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     isExaminer,
     signOutUser,
     updateProfile,
+    retryProfile,
     registerCurrentAccountSwitchSession,
     refreshSavedAccountsStatus,
     switchToSavedAccount,
     removeSavedAccountSession,
   } = useAuth();
-  const { isPro, isPlus, isMax, isPaid, planTier, planStatus } = useEffectivePlan();
+  const { error: userProfileError, retryFetch: retryUserProfileFetch } = useUserProfile();
+  const {
+    isPro,
+    isPlus,
+    isMax,
+    isPaid,
+    planTier,
+    planStatus,
+    loading: planLoading,
+    planLoaded,
+    status: planResolveStatus,
+    error: planError,
+    refreshPlanStatus,
+  } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
   const { kobanBalance, balanceLoaded, equipped: walletEquipped } = useWallet();
   const aiCredits = useAiCredits();
@@ -494,11 +511,46 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   // Display name & study role editing state
   const currentDisplayName = getDisplayName(profile, '');
+  const isPlanKnown = Boolean(
+    isGuest ||
+      authStatus === 'unauthenticated' ||
+      (planLoaded && !planLoading && planResolveStatus !== 'error' && !planError)
+  );
+  const isWaitingForAccountData =
+    !isGuest &&
+    (authStatus === 'loading' ||
+      profileLoading ||
+      (Boolean(user?.uid) && !isPlanKnown && !planError && !profileError && !userProfileError));
+
+  const [accountLoadTimedOut, setAccountLoadTimedOut] = useState(false);
+  useEffect(() => {
+    if (!isWaitingForAccountData) {
+      setAccountLoadTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAccountLoadTimedOut(true);
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [isWaitingForAccountData]);
+
+  const hasAccountLoadError = Boolean(
+    !isGuest && (profileError || userProfileError || planError || accountLoadTimedOut)
+  );
   const isProfileIdentityLoading =
+    !hasAccountLoadError &&
     (authStatus === 'loading' || profileLoading) &&
     !currentDisplayName &&
     !profile?.username &&
     !profile?.email;
+
+  const handleRetryAccountLoad = useCallback(() => {
+    setAccountLoadTimedOut(false);
+    retryProfile();
+    retryUserProfileFetch();
+    void refreshPlanStatus();
+  }, [retryProfile, retryUserProfileFetch, refreshPlanStatus]);
+
   const currentUsernameHandle = getUsernameHandle(profile);
   const [displayNameDraft, setDisplayNameDraft] = useState(currentDisplayName);
   const [savingDisplayName, setSavingDisplayName] = useState(false);
@@ -642,7 +694,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   const planLabel = formatPlanLabel(planTier, {
     isGuest,
-    loading: isProfileIdentityLoading,
+    loading: !isPlanKnown,
     freeLabel: t('common.free'),
     guestLabel: t('common.guest'),
   });
@@ -1009,12 +1061,42 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           </button>
         </div>
 
+        {hasAccountLoadError && (
+          <div
+            className="mb-4 flex items-center justify-between gap-3 rounded-[24px] px-4 py-3.5"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1px solid var(--danger-border, var(--border))',
+              boxShadow: 'var(--settings-card-shadow)',
+            }}
+          >
+            <div className="min-w-0">
+              <p className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+                {t('common.somethingWrong')}
+              </p>
+              <p className="text-[12.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {(planError || profileError?.message || userProfileError?.message) ||
+                  'Could not finish loading your account details.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRetryAccountLoad}
+              className="inline-flex items-center gap-1.5 shrink-0 rounded-full px-4 py-2 text-[13px] font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>{t('common.retry')}</span>
+            </button>
+          </div>
+        )}
+
         <SettingsGroup>
           <SettingsRow
             icon={<Mail />}
             label={t('settings.email')}
             value={
-              authStatus === 'loading' && !user?.email && !profile?.email
+              !hasAccountLoadError && authStatus === 'loading' && !user?.email && !profile?.email
                 ? t('common.loading')
                 : user?.email ||
                   profile?.email ||
@@ -1037,46 +1119,62 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           <SettingsRow
             icon={<Crown />}
             label={t('settings.plansBilling')}
-            value={planLabel || t('common.loading')}
-            onClick={() => navigateTo('/dashboard/plan')}
+            value={
+              isPlanKnown
+                ? planLabel
+                : hasAccountLoadError
+                  ? t('common.retry')
+                  : t('common.loading')
+            }
+            onClick={() => (hasAccountLoadError ? handleRetryAccountLoad() : navigateTo('/dashboard/plan'))}
           />
-          {!isPaid ? (
-            <SettingsRow
-              icon={<Sparkles />}
-              label={t('plans.upgradeToPro')}
-              tone="accent"
-              onClick={() => navigateTo('/dashboard/plan')}
-            />
-          ) : !isPlus && !isSuperAdmin ? (
-            <SettingsRow
-              icon={<Sparkles />}
-              label={t('plans.upgradeToPlus')}
-              subtitle={`${formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month`}
-              tone="accent"
-              onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
-            />
-          ) : !isMax && !isSuperAdmin ? (
-            <SettingsRow
-              icon={<Crown />}
-              label="Upgrade to Boardly Max"
-              subtitle={`${formatNumber(plansConfig.max.aiCreditsPerMonth)} AI credits/month`}
-              tone="accent"
-              onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
-            />
-          ) : null}
+          {isPlanKnown && (
+            !isPaid ? (
+              <SettingsRow
+                icon={<Sparkles />}
+                label={t('plans.upgradeToPro')}
+                tone="accent"
+                onClick={() => navigateTo('/dashboard/plan')}
+              />
+            ) : !isPlus && !isSuperAdmin ? (
+              <SettingsRow
+                icon={<Sparkles />}
+                label={t('plans.upgradeToPlus')}
+                subtitle={`${formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month`}
+                tone="accent"
+                onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
+              />
+            ) : !isMax && !isSuperAdmin ? (
+              <SettingsRow
+                icon={<Crown />}
+                label="Upgrade to Boardly Max"
+                subtitle={`${formatNumber(plansConfig.max.aiCreditsPerMonth)} AI credits/month`}
+                tone="accent"
+                onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
+              />
+            ) : null
+          )}
         </SettingsGroup>
 
         <SettingsGroup label={t('plans.adFree')}>
           <SettingsToggleRow
             icon={<Sparkles />}
             label={t('plans.adFree')}
-            subtitle={isPaid ? 'Included with your plan' : 'Contains ads on Free'}
-            checked={adFreeEnabled}
+            subtitle={
+              !isPlanKnown
+                ? hasAccountLoadError
+                  ? '—'
+                  : t('common.loading')
+                : isPaid
+                  ? 'Included with your plan'
+                  : 'Contains ads on Free'
+            }
+            checked={isPlanKnown ? adFreeEnabled : false}
             disabled
-            isLast={isPaid}
+            isLast={!isPlanKnown || isPaid}
             onChange={() => {}}
           />
-          {!isPaid && (
+          {isPlanKnown && !isPaid && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
@@ -1252,13 +1350,21 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           <SettingsToggleRow
             icon={<Sparkles />}
             label={t('plans.adFree')}
-            subtitle={isPaid ? 'Included with your plan' : 'Contains ads on Free'}
-            checked={adFreeEnabled}
+            subtitle={
+              !isPlanKnown
+                ? hasAccountLoadError
+                  ? '—'
+                  : t('common.loading')
+                : isPaid
+                  ? 'Included with your plan'
+                  : 'Contains ads on Free'
+            }
+            checked={isPlanKnown ? adFreeEnabled : false}
             disabled
-            isLast={isPaid}
+            isLast={!isPlanKnown || isPaid}
             onChange={() => {}}
           />
-          {!isPaid && (
+          {isPlanKnown && !isPaid && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
@@ -1326,7 +1432,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               />
             );
           })()}
-          {planTier === 'free' && (
+          {isPlanKnown && planTier === 'free' && (
             <SettingsRow
               icon={<Crown />}
               label={t('plans.upgradeToPro')}
@@ -1335,7 +1441,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               onClick={() => navigateTo('/dashboard/plan#boardly-pro-card')}
             />
           )}
-          {planTier === 'pro' && (
+          {isPlanKnown && planTier === 'pro' && (
             <SettingsRow
               icon={<Sparkles />}
               label={t('plans.upgradeToPlus')}
@@ -1344,7 +1450,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
             />
           )}
-          {planTier === 'plus' && (
+          {isPlanKnown && planTier === 'plus' && (
             <SettingsRow
               icon={<Crown />}
               label="Upgrade to Boardly Max"
@@ -1578,7 +1684,8 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         onClick={() => setSwitchAccountOpen(true)}
       />
     ),
-    !isPaid &&
+    isPlanKnown &&
+      !isPaid &&
       matchesSearch(t('plans.upgradeToPro'), 'upgrade to pro', 'pro', 'plus', 'subscription', 'plan') && (
         <SettingsRow
           key="upgrade"
@@ -1588,7 +1695,8 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           onClick={() => navigateTo('/dashboard/plan')}
         />
       ),
-    isPaid &&
+    isPlanKnown &&
+      isPaid &&
       !isPlus &&
       !isSuperAdmin &&
       matchesSearch(t('plans.upgradeToPlus'), 'upgrade to plus', 'plus', 'pro', 'subscription', 'plan') && (
@@ -1600,7 +1708,8 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           onClick={() => navigateTo('/dashboard/plan#boardly-plus-card')}
         />
       ),
-    isPlus &&
+    isPlanKnown &&
+      isPlus &&
       !isMax &&
       !isSuperAdmin &&
       matchesSearch('upgrade to max', 'boardly max', 'max', 'subscription', 'plan') && (
@@ -1612,7 +1721,8 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
           onClick={() => navigateTo('/dashboard/plan#boardly-max-card')}
         />
       ),
-    isMax &&
+    isPlanKnown &&
+      isMax &&
       matchesSearch('boardly max', 'max', 'subscription', 'plan') && (
         <SettingsRow
           key="active-max"
@@ -1877,13 +1987,21 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
               <SettingsToggleRow
                 icon={<Sparkles />}
                 label={t('plans.adFree')}
-                subtitle={isPaid ? 'Included with your plan' : 'Contains ads on Free'}
-                checked={adFreeEnabled}
+                subtitle={
+                  !isPlanKnown
+                    ? hasAccountLoadError
+                      ? '—'
+                      : t('common.loading')
+                    : isPaid
+                      ? 'Included with your plan'
+                      : 'Contains ads on Free'
+                }
+                checked={isPlanKnown ? adFreeEnabled : false}
                 disabled
-                isLast={isPaid}
+                isLast={!isPlanKnown || isPaid}
                 onChange={() => {}}
               />
-              {!isPaid && (
+              {isPlanKnown && !isPaid && (
                 <SettingsRow
                   icon={<Crown />}
                   label={t('plans.upgradeToPro')}

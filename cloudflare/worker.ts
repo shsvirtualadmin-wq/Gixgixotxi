@@ -2831,7 +2831,7 @@ async function executeD1BotRun(
   });
 }
 
-export default {
+const worker = {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin');
@@ -3677,6 +3677,15 @@ ${urls
           })
           .filter(Boolean);
 
+        const excludedAliasIds = Array.from(
+          new Set([
+            ...aliasSet,
+            ...Array.from(canonicalMap.entries())
+              .filter(([raw, canon]) => Boolean(raw) && raw !== canon)
+              .map(([raw]) => raw),
+          ])
+        );
+
         return {
           total,
           limit: pageLimit,
@@ -3684,6 +3693,8 @@ ${urls
           hasMore: pageOffset + users.length < total,
           ids: pageUids,
           users,
+          aliasMap: Object.fromEntries(canonicalMap.entries()),
+          excludedAliasIds,
         };
       };
 
@@ -3733,6 +3744,8 @@ ${urls
             hasMore: data.hasMore,
             followerIds: data.ids,
             followers: data.users,
+            aliasMap: data.aliasMap,
+            excludedAliasIds: data.excludedAliasIds,
           },
           200,
           { ...cors, 'Cache-Control': 'no-store' }
@@ -3776,6 +3789,8 @@ ${urls
             hasMore: data.hasMore,
             followingIds: data.ids,
             following: data.users,
+            aliasMap: data.aliasMap,
+            excludedAliasIds: data.excludedAliasIds,
           },
           200,
           { ...cors, 'Cache-Control': 'no-store' }
@@ -8433,11 +8448,95 @@ ${urls
       }
     }
 
-    // 3. API Routes under /api/posts (delegate non-/api/posts routes to jsWorker so no route 404s with "Not Found")
+    // 2c. Non-API static assets & SPA HTML shell (never return index.html for missing assets; never cache index.html)
+    if (!url.pathname.startsWith('/api/')) {
+      const reqPath = url.pathname;
+      if (reqPath === '/ads.txt' && (req.method === 'GET' || req.method === 'HEAD')) {
+        if ((env as any).ASSETS?.fetch) {
+          const assetRes = await (env as any).ASSETS.fetch(req).catch(() => null);
+          if (assetRes && assetRes.status === 200) {
+            const headers = new Headers(assetRes.headers);
+            headers.set('Content-Type', 'text/plain; charset=utf-8');
+            return new Response(req.method === 'HEAD' ? null : assetRes.body, {
+              status: 200,
+              headers,
+            });
+          }
+        }
+        return new Response(
+          req.method === 'HEAD'
+            ? null
+            : 'google.com, pub-6994939022289204, DIRECT, f08c47fec0942fa0\n',
+          {
+            status: 200,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          }
+        );
+      }
+
+      const isStaticAssetReq =
+        reqPath.startsWith('/assets/') ||
+        reqPath.startsWith('/og/') ||
+        reqPath.startsWith('/fonts/') ||
+        reqPath.startsWith('/.well-known/') ||
+        /\.(?:js|mjs|cjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|mp4|webm|mp3|wav|pdf|json|xml|txt|webmanifest|wasm)$/i.test(
+          reqPath
+        );
+
+      if (
+        (req.method === 'GET' || req.method === 'HEAD') &&
+        (env as any).ASSETS?.fetch
+      ) {
+        if (isStaticAssetReq) {
+          const assetRes = await (env as any).ASSETS.fetch(req).catch(() => null);
+          const ct = String(assetRes?.headers?.get('content-type') || '').toLowerCase();
+          if (!assetRes || assetRes.status === 404 || ct.includes('text/html')) {
+            return new Response('Not Found', {
+              status: 404,
+              headers: {
+                'Content-Type': 'text/plain; charset=utf-8',
+                'Cache-Control': 'no-store, no-cache, must-revalidate',
+              },
+            });
+          }
+          return assetRes;
+        }
+
+        const indexRes = await (env as any).ASSETS.fetch(
+          new Request(new URL('/index.html', req.url), {
+            method: 'GET',
+            headers: { Accept: 'text/html' },
+          })
+        );
+        const headers = new Headers(indexRes.headers);
+        headers.set('Content-Type', 'text/html; charset=utf-8');
+        headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+        headers.set('Pragma', 'no-cache');
+        headers.set('Expires', '0');
+        headers.set('Vary', 'User-Agent');
+        return new Response(req.method === 'HEAD' ? null : indexRes.body, {
+          status: indexRes.status,
+          statusText: indexRes.statusText,
+          headers,
+        });
+      }
+
+      return new Response('Not Found', {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      });
+    }
+
+    // 3. API Routes under /api/posts (delegate non-/api/posts API routes to jsWorker so no route 404s with "Not Found")
     if (!url.pathname.startsWith('/api/posts')) {
-      const jsResp = await jsWorker.fetch(req as any, env as any);
-      if (jsResp.status !== 404) {
-        return jsResp;
+      if (jsWorker && (jsWorker as any) !== worker && typeof jsWorker.fetch === 'function') {
+        const jsResp = await jsWorker.fetch(req as any, env as any);
+        if (jsResp.status !== 404) {
+          return jsResp;
+        }
       }
       return jsonResponse({ error: `Not Found: ${req.method} ${url.pathname}` }, 404, cors);
     }
@@ -9929,30 +10028,6 @@ ${urls
         return jsonResponse({ success: true, reportId: id }, 201, cors);
       }
 
-      if (path === '/ads.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
-        if ((env as any).ASSETS?.fetch) {
-          const assetRes = await (env as any).ASSETS.fetch(request);
-          if (assetRes && assetRes.status === 200) {
-            const headers = new Headers(assetRes.headers);
-            headers.set('Content-Type', 'text/plain; charset=utf-8');
-            return new Response(assetRes.body, { status: 200, headers });
-          }
-        }
-        return new Response('google.com, pub-6994939022289204, DIRECT, f08c47fec0942fa0\n', {
-          status: 200,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        });
-      }
-
-      if (
-        request.method === 'GET' &&
-        !path.startsWith('/api/') &&
-        path !== '/ads.txt' &&
-        (env as any).ASSETS?.fetch
-      ) {
-        return (env as any).ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
-      }
-
       return jsonResponse({ error: 'Endpoint not found' }, 404, cors);
     } catch (err: any) {
       console.error('[CloudflareWorker] Unhandled exception:', err);
@@ -10047,4 +10122,6 @@ ${urls
     );
   },
 };
+
+export default worker;
 

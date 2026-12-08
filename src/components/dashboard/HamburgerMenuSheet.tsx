@@ -107,8 +107,22 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
   const { user, profile, authStatus, profileLoading, isGuest, isAdmin, isSuperAdmin } = useAuth();
   const { t, formatNumber } = useLanguage();
   const { isDark, toggle: toggleTheme } = useTheme();
-  const { isPro, isPlus, isMax } = useEffectivePlan();
+  const {
+    isPro,
+    isPlus,
+    isMax,
+    loading: planLoading,
+    planLoaded,
+    status: planResolveStatus,
+    error: planError,
+  } = useEffectivePlan();
   const { kobanBalance, balanceLoaded } = useWallet();
+
+  const isPlanSettled = Boolean(
+    isGuest ||
+      authStatus === 'unauthenticated' ||
+      (planLoaded && !planLoading && planResolveStatus !== 'error' && !planError)
+  );
 
   const displayName = getDisplayName(
     {
@@ -152,7 +166,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
           <ChevronRight className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
         </button>
 
-        {!isPro ? (
+        {!isPlanSettled ? null : !isPro ? (
           <button
             type="button"
             onClick={() => onNavigate('/dashboard/plan')}

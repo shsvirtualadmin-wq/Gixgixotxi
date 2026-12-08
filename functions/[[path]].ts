@@ -48,10 +48,24 @@ export async function onRequest(context: {
 
   // Normal users: pass through to static assets, with clean HTTP 200 SPA fallback for non-asset routes
   const response = await context.next();
+
+  if (isStaticAssetPathname(url.pathname)) {
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (response.status === 404 || contentType.includes('text/html')) {
+      return new Response('Not Found', {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      });
+    }
+    return response;
+  }
+
   if (
     (method === 'GET' || method === 'HEAD') &&
     response.status === 404 &&
-    !isStaticAssetPathname(url.pathname) &&
     context.env?.ASSETS &&
     typeof context.env.ASSETS.fetch === 'function'
   ) {
@@ -66,7 +80,7 @@ export async function onRequest(context: {
     if (indexResponse && indexResponse.ok) {
       const headers = new Headers(indexResponse.headers);
       headers.set('Content-Type', 'text/html; charset=utf-8');
-      headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+      headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
       headers.set('Pragma', 'no-cache');
       headers.set('Expires', '0');
       headers.set('Vary', 'User-Agent');
@@ -76,6 +90,23 @@ export async function onRequest(context: {
         headers,
       });
     }
+  }
+
+  const responseContentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (
+    (method === 'GET' || method === 'HEAD') &&
+    (responseContentType.includes('text/html') || url.pathname === '/' || url.pathname === '/index.html')
+  ) {
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+    headers.set('Pragma', 'no-cache');
+    headers.set('Expires', '0');
+    headers.set('Vary', 'User-Agent');
+    return new Response(method === 'HEAD' ? null : response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
   }
 
   return response;

@@ -44,6 +44,8 @@ import {
   checkIsFollowing,
   getFollowCounts,
   getCanonicalFollowList,
+  getCachedCanonicalFollowList,
+  getCachedFollowCount,
 } from '@/services/followService';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { Banner } from '@/components/ui/UserMedia';
@@ -542,17 +544,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [reloadToken, setReloadToken] = useState(0);
   const [activeTab, setActiveTab] = useState<ProfileTabId>('overview');
 
-  // Independent follows state (non-blocking)
+  // Independent follows state (non-blocking; seeded strictly from canonical query cache, never stale user doc counters)
   const [isFollowing, setIsFollowing] = useState(false);
   const [followLoading, setFollowLoading] = useState(false);
   const [followsError, setFollowsError] = useState<string | null>(null);
-  const [followersCount, setFollowersCount] = useState<number>(() => toSafeCount(profile?.followersCount));
-  const [followingCount, setFollowingCount] = useState<number>(() => toSafeCount(profile?.followingCount));
+  const [followersCount, setFollowersCount] = useState<number | null>(() => {
+    if (previewMode) return toSafeCount(propData?.followersCount);
+    return uid ? getCachedFollowCount(uid, 'followers') : null;
+  });
+  const [followingCount, setFollowingCount] = useState<number | null>(() => {
+    if (previewMode) return toSafeCount(propData?.followingCount);
+    return uid ? getCachedFollowCount(uid, 'following') : null;
+  });
   const [, setPostsCount] = useState(0);
   const followsReqIdRef = useRef(0);
   const followsResolvedUidRef = useRef<string | null>(null);
   const tRef = useRef(t);
   tRef.current = t;
+  const authStatusRef = useRef(authStatus);
+  authStatusRef.current = authStatus;
 
   // Followers / Following Modal state
   const [followListModal, setFollowListModal] = useState<'followers' | 'following' | null>(null);
@@ -900,8 +910,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     if (immediateSeed) {
       setProfile(immediateSeed);
-      setFollowersCount(toSafeCount(immediateSeed.followersCount));
-      setFollowingCount(toSafeCount(immediateSeed.followingCount));
       hydrateEditFields(immediateSeed);
       setBasicsLoading(false);
     } else {
@@ -1294,10 +1302,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         };
 
         setProfile(enriched);
-        if (followsResolvedUidRef.current !== uid) {
-          setFollowersCount(toSafeCount(enriched.followersCount));
-          setFollowingCount(toSafeCount(enriched.followingCount));
-        }
         hydrateEditFields(enriched);
         writeCachedProfile(uid, enriched);
         setBasicsError(null);
@@ -1316,66 +1320,79 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     };
   }, [uid, isOwnProfile, isGuest, previewMode, authProfileLoading, currentUser, reloadToken, hydrateEditFields]);
 
-  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (single canonical query across D1 + Firestore, 10s timeout)
+  // Reset canonical follow counts on profile switch so stale user counts never flash
+  useEffect(() => {
+    if (previewMode) return;
+    followsResolvedUidRef.current = null;
+    setFollowersCount(uid ? getCachedFollowCount(uid, 'followers') : null);
+    setFollowingCount(uid ? getCachedFollowCount(uid, 'following') : null);
+  }, [uid, previewMode]);
+
+  // 2. INDEPENDENT NON-BLOCKING FOLLOWS LOAD (waits for Firebase auth restore; single canonical query shared with modal)
   const currentUserUid = currentUser?.uid ?? null;
-  const loadFollows = useCallback(async () => {
-    if (!uid || isGuest || previewMode) return;
-    const reqId = ++followsReqIdRef.current;
-    setFollowsError(null);
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      controller.abort(new Error('Follow counts timed out'));
-    }, PROFILE_REQUEST_TIMEOUT_MS);
+  const loadFollows = useCallback(
+    async (forceRefresh = false) => {
+      if (!uid || isGuest || previewMode) return;
+      if (authStatus === 'loading') return;
 
-    try {
-      const [counts, followingStatus] = await Promise.all([
-        withTimeout(
-          getFollowCounts(uid, undefined, undefined, {
-            forceRefresh: true,
-            signal: controller.signal,
-            timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
-          }),
-          PROFILE_REQUEST_TIMEOUT_MS,
-          'Followers'
-        ),
-        currentUserUid && !isOwnProfile
-          ? withTimeout(
-              checkIsFollowing(currentUserUid, uid, { forceRefresh: true }),
-              PROFILE_REQUEST_TIMEOUT_MS,
-              'Follow status'
-            )
-          : Promise.resolve(false),
-      ]);
-      if (followsReqIdRef.current !== reqId) return;
+      const reqId = ++followsReqIdRef.current;
+      setFollowsError(null);
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => {
+        controller.abort(new Error('Follow counts timed out'));
+      }, PROFILE_REQUEST_TIMEOUT_MS);
 
-      followsResolvedUidRef.current = uid;
-      setFollowersCount(counts.followersCount);
-      setFollowingCount(counts.followingCount);
-      if (currentUserUid && !isOwnProfile) {
-        setIsFollowing(followingStatus);
+      try {
+        const [counts, followingStatus] = await Promise.all([
+          withTimeout(
+            getFollowCounts(uid, undefined, undefined, {
+              forceRefresh,
+              signal: controller.signal,
+              timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
+            }),
+            PROFILE_REQUEST_TIMEOUT_MS,
+            'Followers'
+          ),
+          currentUserUid && !isOwnProfile
+            ? withTimeout(
+                checkIsFollowing(currentUserUid, uid, { forceRefresh }),
+                PROFILE_REQUEST_TIMEOUT_MS,
+                'Follow status'
+              )
+            : Promise.resolve(false),
+        ]);
+        if (followsReqIdRef.current !== reqId) return;
+
+        followsResolvedUidRef.current = uid;
+        setFollowersCount(counts.followersCount);
+        setFollowingCount(counts.followingCount);
+        if (currentUserUid && !isOwnProfile) {
+          setIsFollowing(followingStatus);
+        }
+
+        setProfile((prev) => {
+          if (!prev) return prev;
+          const next = {
+            ...prev,
+            followersCount: counts.followersCount,
+            followingCount: counts.followingCount,
+          };
+          writeCachedProfile(uid, next);
+          return next;
+        });
+      } catch {
+        if (followsReqIdRef.current === reqId) {
+          setFollowsError(tRef.current('profile.followsRefreshError'));
+        }
+      } finally {
+        window.clearTimeout(timer);
       }
-
-      setProfile((prev) => {
-        if (!prev) return prev;
-        const next = {
-          ...prev,
-          followersCount: counts.followersCount,
-          followingCount: counts.followingCount,
-        };
-        writeCachedProfile(uid, next);
-        return next;
-      });
-    } catch {
-      if (followsReqIdRef.current === reqId) {
-        setFollowsError(tRef.current('profile.followsRefreshError'));
-      }
-    } finally {
-      window.clearTimeout(timer);
-    }
-  }, [uid, isGuest, previewMode, currentUserUid, isOwnProfile]);
+    },
+    [uid, isGuest, previewMode, authStatus, currentUserUid, isOwnProfile]
+  );
 
   useEffect(() => {
-    void loadFollows();
+    void loadFollows(false);
   }, [loadFollows]);
 
   // 3. Real-time listener for publicProfiles/{uid} (merges cleanly without causing reload flicker)
@@ -1619,10 +1636,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const openFollowList = async (
     type: 'followers' | 'following',
-    options?: { append?: boolean }
+    options?: { append?: boolean; forceRefresh?: boolean }
   ) => {
     if (!uid || previewMode) return;
     const isAppend = Boolean(options?.append);
+    const forceRefresh = Boolean(options?.forceRefresh);
     const offset = isAppend ? followListOffsetRef.current : 0;
 
     // Cancel any previous in-flight request so closing & reopening never gets stuck
@@ -1634,13 +1652,51 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     const controller = new AbortController();
     followListAbortRef.current = controller;
     const timeoutTimer = window.setTimeout(() => {
-      controller.abort(new Error(`Follow list timed out after ${Math.round(PROFILE_REQUEST_TIMEOUT_MS / 1000)}s`));
+      controller.abort(
+        new Error(`Follow list timed out after ${Math.round(PROFILE_REQUEST_TIMEOUT_MS / 1000)}s`)
+      );
     }, PROFILE_REQUEST_TIMEOUT_MS);
+
+    // Fast path: if initial open and canonical list + prehydrated users are already cached from loadFollows(), render immediately with no skeletons
+    const cachedCanonical =
+      !isAppend && !forceRefresh ? getCachedCanonicalFollowList(uid, type, 500) : null;
+    const cachedPageUids = cachedCanonical
+      ? cachedCanonical.ids.slice(0, FOLLOW_LIST_PAGE_SIZE)
+      : [];
+    const cachedPrehydrated = new Map<string, any>();
+    if (cachedCanonical) {
+      for (const u of cachedCanonical.users || []) {
+        if (u?.uid) cachedPrehydrated.set(u.uid, u);
+      }
+    }
+    const canRenderCachedImmediately =
+      Boolean(cachedCanonical) &&
+      (cachedPageUids.length === 0 || cachedPageUids.every((tUid) => cachedPrehydrated.has(tUid)));
 
     setFollowListModal(type);
     setFollowListError(null);
     if (isAppend) {
       setFollowListLoadingMore(true);
+    } else if (canRenderCachedImmediately && cachedCanonical) {
+      const immediateItems = cachedPageUids
+        .map((tUid) => {
+          const apiUser = cachedPrehydrated.get(tUid);
+          return normalizeFollowListItem({ ...apiUser, uid: tUid, level: apiUser?.level ?? 1 });
+        })
+        .filter((item): item is FollowListItem => item !== null);
+      followListAllUidsRef.current = cachedCanonical.ids;
+      followListUsersByIdRef.current = cachedPrehydrated;
+      followListOffsetRef.current = cachedPageUids.length;
+      setFollowListUsers(immediateItems);
+      setFollowListTotal(cachedCanonical.total);
+      setFollowListHasMore(cachedPageUids.length < cachedCanonical.total);
+      setFollowListLoading(false);
+      setFollowListLoadingMore(false);
+      window.clearTimeout(timeoutTimer);
+      if (followListAbortRef.current === controller) {
+        followListAbortRef.current = null;
+      }
+      return;
     } else {
       setFollowListLoading(true);
       setFollowListLoadingMore(false);
@@ -1656,12 +1712,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       type === 'followers' ? t('profile.loadFollowersError') : t('profile.loadFollowingError');
 
     try {
+      // Wait briefly for Firebase Auth restore if still initializing so D1 receives Bearer token
+      if (authStatusRef.current === 'loading') {
+        const authWaitStart = Date.now();
+        while (
+          authStatusRef.current === 'loading' &&
+          !controller.signal.aborted &&
+          reqId === followListReqIdRef.current &&
+          Date.now() - authWaitStart < 4000
+        ) {
+          await new Promise<void>((r) => window.setTimeout(r, 120));
+        }
+      }
+      if (reqId !== followListReqIdRef.current) return;
+
       let allUids = followListAllUidsRef.current;
       let totalCount = allUids.length;
 
       if (!isAppend) {
         const canonical = await withTimeout(
           getCanonicalFollowList(uid, type, 500, {
+            forceRefresh,
             signal: controller.signal,
             timeoutMs: PROFILE_REQUEST_TIMEOUT_MS,
           }),
@@ -1688,8 +1759,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         const profileMap =
           missingUids.length > 0
             ? await withTimeout(
-                getPublicProfiles(missingUids),
-                PROFILE_REQUEST_TIMEOUT_MS,
+                new Promise<Map<string, PublicProfile>>((resolve, reject) => {
+                  if (controller.signal.aborted) {
+                    reject(new Error('Aborted'));
+                    return;
+                  }
+                  const onAbort = () => reject(new Error('Aborted'));
+                  controller.signal.addEventListener('abort', onAbort, { once: true });
+                  getPublicProfiles(missingUids)
+                    .then(resolve, reject)
+                    .finally(() => {
+                      controller.signal.removeEventListener('abort', onAbort);
+                    });
+                }),
+                8000,
                 'Follow profiles'
               ).catch(() => new Map<string, PublicProfile>())
             : new Map<string, PublicProfile>();
@@ -2712,7 +2795,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-transparent px-1 py-1 text-center hover:bg-[var(--settings-row-hover)] rounded-lg transition-colors cursor-pointer"
               >
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {formatNumber(toSafeCount(followersCount))}
+                  {followersCount === null ? '—' : formatNumber(followersCount)}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.followers')}
@@ -2725,7 +2808,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 className="w-full bg-transparent px-1 py-1 text-center hover:bg-[var(--settings-row-hover)] rounded-lg transition-colors cursor-pointer"
               >
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {formatNumber(toSafeCount(followingCount))}
+                  {followingCount === null ? '—' : formatNumber(followingCount)}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.following')}
@@ -2738,7 +2821,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <span>{followsError}</span>
                 <button
                   type="button"
-                  onClick={() => void loadFollows()}
+                  onClick={() => void loadFollows(true)}
                   className="text-[var(--accent)] font-medium hover:underline cursor-pointer"
                 >
                   {t('common.retry')}
@@ -2971,7 +3054,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   <p className="text-[13px] text-[var(--text-muted)]">{followListError}</p>
                   <button
                     type="button"
-                    onClick={() => void openFollowList(followListModal)}
+                    onClick={() => void openFollowList(followListModal, { forceRefresh: true })}
                     className="px-4 py-2 rounded-full bg-[var(--accent)] text-white text-[13px] font-semibold cursor-pointer"
                   >
                     {t('common.retry')}

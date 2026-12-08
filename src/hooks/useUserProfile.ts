@@ -266,7 +266,7 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
   broadcastState();
 
   activeTimeoutTimer = setTimeout(() => {
-    if (!sharedState.hasReceivedSnapshot) {
+    if (!sharedState.hasLiveSnapshot) {
       console.warn(`[useUserProfile] Snapshot timeout (8s) on ${path}. Falling back to cached state.`);
       const duration = Date.now() - startTime;
       sharedState.hasReceivedSnapshot = true;
@@ -274,7 +274,7 @@ function startSubscription(uid: string, authProfileFallback?: UserProfile | null
       sharedState.fetchDurationMs = duration;
       sharedState.error = {
         code: 'timeout',
-        message: 'Profile fetch timed out after 8s. Showing cached profile.',
+        message: 'Profile fetch timed out after 8s.',
         path,
       };
       if (authProfileFallback && !sharedState.profile) {
@@ -525,7 +525,7 @@ export function useUserProfile(): UserProfileHookResult {
   }, [updateLocalProfile]);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (authStatus === 'loading' || !user?.uid) return;
 
     const onUpdate = () => {
       setTick((t) => t + 1);
@@ -540,7 +540,7 @@ export function useUserProfile(): UserProfileHookResult {
         releaseSubscription();
       }
     };
-  }, [user?.uid]);
+  }, [authStatus, user?.uid]);
 
   // Keep AuthContext profile synchronized whenever Firestore user doc updates plan/expiry/role/name/username/adFreeEnabled
   useEffect(() => {
@@ -624,6 +624,9 @@ export function useUserProfile(): UserProfileHookResult {
 
   const retryFetch = useCallback(() => {
     if (user?.uid) {
+      sharedState.error = null;
+      sharedState.fetchStatus = 'loading';
+      broadcastState();
       startSubscription(user.uid, authProfile, true);
       forceRefreshUserProfile(user.uid).catch(() => {});
     }

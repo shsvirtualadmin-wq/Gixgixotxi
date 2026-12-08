@@ -79,6 +79,31 @@ import {
   type LiveSavedAccountInfo,
   type SavedAccountEntry,
 } from '@/utils/savedAccounts';
+
+function withAuthTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`));
+    }, ms);
+    promise.then(
+      (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 import {
   readOptimisticUserSnapshot,
   writeOptimisticUserSnapshot,
@@ -882,9 +907,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const idTokenResult =
         !shouldForceTokenResult && initialTokenResult?.claims
           ? initialTokenResult
-          : await targetUser
-              .getIdTokenResult(shouldForceTokenResult)
-              .catch(() => initialTokenResult ?? targetUser.getIdTokenResult(false));
+          : await withAuthTimeout(
+              targetUser
+                .getIdTokenResult(shouldForceTokenResult)
+                .catch(() => initialTokenResult ?? targetUser.getIdTokenResult(false)),
+              8000,
+              'Token claims'
+            );
       if (!idTokenResult || !idTokenResult.claims) {
         throw new Error('Empty ID token result');
       }
@@ -2059,62 +2088,92 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         );
         preloadSecurityAndSettingsForUid(firebaseUser.uid, false);
 
-        // Run verification gate, Firestore profile load, and D1 `/api/auth/me` in parallel instead of a sequential waterfall
-        const [, , meCheck] = await Promise.all([
-          evaluateUserVerificationGate(firebaseUser, false).catch(() => false),
-          loadProfileRef.current(firebaseUser).catch((err) => {
-            console.warn('[Boardly Auth] onAuthStateChanged profile load error:', err);
-          }),
-          (async () => {
+        setProfileError(null);
+        try {
+          // Run verification gate, Firestore profile load, and D1 `/api/auth/me` in parallel with 9.5s timeout bounds
+          const meController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const meTimer = setTimeout(() => meController?.abort(), 9500);
+          let profileTimedOutOrErrored = false;
+
+          const [, , meCheck] = await Promise.all([
+            withAuthTimeout(
+              evaluateUserVerificationGate(firebaseUser, false),
+              9500,
+              'Verification status'
+            ).catch(() => false),
+            withAuthTimeout(
+              loadProfileRef.current(firebaseUser),
+              9500,
+              'Profile load'
+            ).catch((err) => {
+              profileTimedOutOrErrored = true;
+              console.warn('[Boardly Auth] onAuthStateChanged profile load error:', err);
+            }),
+            (async () => {
+              try {
+                const idToken = await withAuthTimeout(
+                  firebaseUser.getIdToken(),
+                  6000,
+                  'Auth token'
+                );
+                const meRes = await fetch('/api/auth/me', {
+                  method: 'GET',
+                  credentials: 'include',
+                  signal: meController?.signal,
+                  headers: { Authorization: `Bearer ${idToken}` },
+                });
+                const meData = await meRes.json().catch(() => ({}));
+                return { status: meRes.status, ok: meRes.ok, meData, idToken };
+              } catch {
+                return null;
+              } finally {
+                clearTimeout(meTimer);
+              }
+            })(),
+          ]);
+
+          if (!isMounted || seq !== authSeqRef.current) return;
+
+          if (profileTimedOutOrErrored && (!profileRef.current || profileRef.current.uid !== firebaseUser.uid)) {
+            setProfileError(new Error('Account details took too long to load. Please retry.'));
+          }
+
+          // Only sign out if the server explicitly rejected the token with 401
+          if (meCheck?.status === 401) {
+            clearOptimisticUserSnapshot();
             try {
-              const idToken = await firebaseUser.getIdToken();
-              const meRes = await fetch('/api/auth/me', {
-                method: 'GET',
-                credentials: 'include',
-                headers: { Authorization: `Bearer ${idToken}` },
-              });
-              const meData = await meRes.json().catch(() => ({}));
-              return { status: meRes.status, ok: meRes.ok, meData, idToken };
+              localStorage.removeItem('boardly_user_authenticated');
             } catch {
-              return null;
+              // Ignore
             }
-          })(),
-        ]);
-
-        if (!isMounted || seq !== authSeqRef.current) return;
-
-        // Only sign out if the server explicitly rejected the token with 401
-        if (meCheck?.status === 401) {
-          clearOptimisticUserSnapshot();
-          try {
-            localStorage.removeItem('boardly_user_authenticated');
-          } catch {
-            // Ignore
-          }
-          setTokenClaims({
-            superAdmin: false,
-            admin: false,
-            captain: false,
-            verified: false,
-            rawClaims: {},
-          });
-          setAuthStatus('unauthenticated');
-          setUser(null);
-          setProfile(null);
-          setProfileLoading(false);
-          await firebaseSignOut(auth).catch(() => {});
-          return;
-        }
-
-        // Apply server-side username, display_name, customRole, twoFactorStatus, and trusted role from `/api/auth/me`
-        if (meCheck?.ok && meCheck.meData?.user) {
-          const { meData, idToken } = meCheck;
-          const twoFactorPayload = meData.twoFactorStatus || meData.user.twoFactorStatus;
-          if (twoFactorPayload) {
-            seedSecurityStatusFromServer(firebaseUser.uid, twoFactorPayload);
+            setTokenClaims({
+              superAdmin: false,
+              admin: false,
+              captain: false,
+              verified: false,
+              rawClaims: {},
+            });
+            setAuthStatus('unauthenticated');
+            setUser(null);
+            setProfile(null);
+            setProfileLoading(false);
+            await firebaseSignOut(auth).catch(() => {});
+            return;
           }
 
-          const idTokenResult = await firebaseUser.getIdTokenResult(false).catch(() => null);
+          // Apply server-side username, display_name, customRole, twoFactorStatus, and trusted role from `/api/auth/me`
+          if (meCheck?.ok && meCheck.meData?.user) {
+            const { meData, idToken } = meCheck;
+            const twoFactorPayload = meData.twoFactorStatus || meData.user.twoFactorStatus;
+            if (twoFactorPayload) {
+              seedSecurityStatusFromServer(firebaseUser.uid, twoFactorPayload);
+            }
+
+            const idTokenResult = await withAuthTimeout(
+              firebaseUser.getIdTokenResult(false),
+              6000,
+              'Token claims'
+            ).catch(() => null);
           let trustedRoleFromClaims: UserProfile['role'] | null = null;
           let hasAdminClaim = false;
           let hasSuperAdminClaim = false;
@@ -2353,12 +2412,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } else {
             setUsernamePromptState({ open: false, allowSkip: false, suggested: '' });
           }
+          }
+        } finally {
+          if (isMounted && seq === authSeqRef.current) {
+            setProfileLoading(false);
+          }
         }
-        setProfileLoading(false);
       } else {
-        // Wait for Firebase Auth persistence hydration to settle before concluding user === null
+        // Wait for Firebase Auth persistence hydration to settle (bounded at 6s) before concluding user === null
         if (typeof (auth as any).authStateReady === 'function') {
-          await (auth as any).authStateReady().catch(() => {});
+          await withAuthTimeout(
+            (auth as any).authStateReady(),
+            6000,
+            'Auth state restore'
+          ).catch(() => {});
         }
         if (!isMounted || seq !== authSeqRef.current) return;
         if (auth.currentUser) {
@@ -2366,20 +2433,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        // Check explicit guest session first
-        const hasValidGuest = await resolveServerGuestSession();
+        // Check explicit guest session first (bounded at 6s)
+        const hasValidGuest = await withAuthTimeout(
+          resolveServerGuestSession(),
+          6000,
+          'Guest session'
+        ).catch(() => false);
         if (!isMounted || seq !== authSeqRef.current) return;
         if (hasValidGuest) {
           return;
         }
 
-        // Verify with `/api/auth/me` before clearing cached session state.
+        // Verify with `/api/auth/me` before clearing cached session state (bounded at 6s).
         // Only clear session markers when the server explicitly confirms unauthenticated (401 or authenticated: false).
         let serverConfirmedUnauthenticated = false;
+        const meNullController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const meNullTimer = setTimeout(() => meNullController?.abort(), 6000);
         try {
           const meRes = await fetch('/api/auth/me', {
             method: 'GET',
             credentials: 'include',
+            signal: meNullController?.signal,
           });
           const meData = await meRes.json().catch(() => ({}));
           if (meRes.status === 401 || (meRes.ok && meData?.authenticated === false)) {
@@ -2388,6 +2462,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } catch {
           // Transient network error: preserve cached optimistic state without wiping localStorage
           serverConfirmedUnauthenticated = false;
+        } finally {
+          clearTimeout(meNullTimer);
         }
 
         if (!isMounted || seq !== authSeqRef.current) return;
@@ -4475,6 +4551,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const retryProfile = useCallback(() => {
+    setProfileError(null);
+    if (!profileRef.current) {
+      setProfileLoading(true);
+    }
     setRetryCount((c) => c + 1);
   }, []);
 

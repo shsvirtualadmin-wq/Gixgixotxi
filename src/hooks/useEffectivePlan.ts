@@ -652,6 +652,34 @@ export function useEffectivePlan(): EffectivePlanResult {
     rawProfile,
   ]);
 
+  if (profileError && isSignedInRealUser && !hasLiveSnapshot && !isAdminOrSuper) {
+    return {
+      ...withRefresh,
+      isPro: false,
+      isPlus: false,
+      isMax: false,
+      isPaid: false,
+      isUnlimited: false,
+      isSuperAdmin: false,
+      plusAndAbove: false,
+      source: 'none',
+      plan: 'free',
+      planTier: 'free',
+      subscriptionPlan: 'free',
+      planLabel: '',
+      crewPlanTier: 'free',
+      loading: false,
+      planLoaded: false,
+      status: 'error',
+      error: profileError?.message || 'Failed to resolve plan',
+      hasAtLeast: (req: PlanTier) => req === 'free',
+      badgeState: cachedBadge ? 'cached' : 'loading',
+      badgePlanTier: cachedBadge ? cachedBadge.planTier : null,
+      badgeIsAdmin: cachedBadge ? cachedBadge.isAdmin : false,
+      badgeIsExaminer: cachedBadge ? cachedBadge.isExaminer : false,
+    };
+  }
+
   if (isWaitingForLiveProfile) {
     return {
       ...withRefresh,
@@ -666,7 +694,7 @@ export function useEffectivePlan(): EffectivePlanResult {
       plan: 'free',
       planTier: 'free',
       subscriptionPlan: 'free',
-      planLabel: 'Free',
+      planLabel: '',
       crewPlanTier: 'free',
       loading: true,
       planLoaded: false,
@@ -710,7 +738,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     return {
       ...enrichedResult,
       loading: false,
-      planLoaded: true,
+      planLoaded: false,
       status: 'error',
       error: profileError?.message || 'Failed to resolve plan',
     };

@@ -116,14 +116,18 @@ const TIER_VISUAL: Record<
 };
 
 export function PlansBillingPage() {
-  const { user, isGuest } = useAuth();
+  const { user, authStatus, isGuest, profileError, retryProfile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { profile } = useUserProfile();
+  const { profile, error: userProfileError, retryFetch: retryUserProfileFetch } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
   const {
     plan: currentPlan,
     planStatus,
+    loading: planLoading,
+    planLoaded,
+    status: planResolveStatus,
+    error: planError,
     paymentRequests: streamedPaymentRequests,
     refreshPlanStatus,
   } = useEffectivePlan();
@@ -218,6 +222,39 @@ export function PlansBillingPage() {
     (profile as any)?.premiumExpiresAt ??
     (profile as any)?.proUntil ??
     null;
+
+  const isPlanKnown = Boolean(
+    isGuest ||
+      authStatus === 'unauthenticated' ||
+      (planLoaded && !planLoading && planResolveStatus !== 'error' && !planError)
+  );
+  const isWaitingForPlan =
+    !isGuest &&
+    (authStatus === 'loading' ||
+      (Boolean(user?.uid) && !isPlanKnown && !planError && !profileError && !userProfileError));
+
+  const [planLoadTimedOut, setPlanLoadTimedOut] = useState(false);
+  useEffect(() => {
+    if (!isWaitingForPlan) {
+      setPlanLoadTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPlanLoadTimedOut(true);
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [isWaitingForPlan]);
+
+  const hasPlanLoadError = Boolean(
+    !isGuest && !isPlanKnown && (planError || profileError || userProfileError || planLoadTimedOut)
+  );
+
+  const handleRetryPlanLoad = useCallback(() => {
+    setPlanLoadTimedOut(false);
+    retryProfile();
+    retryUserProfileFetch();
+    void refreshPlanStatus();
+  }, [retryProfile, retryUserProfileFetch, refreshPlanStatus]);
 
   const isPendingVerification = planStatus.state === 'pending';
   const isPersonalMax = planStatus.isPersonalMax || planStatus.isSuperAdmin;
@@ -407,6 +444,64 @@ export function PlansBillingPage() {
             />
           )}
         </SettingsGroup>
+      ) : hasPlanLoadError ? (
+        <section className="mb-6" data-testid="your-plan-error-card">
+          <div
+            className="rounded-[28px] p-5 flex items-center justify-between gap-3"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1.5px solid var(--danger-border, var(--border))',
+              boxShadow: 'var(--settings-card-shadow)',
+            }}
+          >
+            <div className="min-w-0">
+              <div className="text-[16px] font-semibold" style={{ color: 'var(--text)' }}>
+                {t('common.somethingWrong')}
+              </div>
+              <p className="mt-1 text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
+                {planError ||
+                  profileError?.message ||
+                  userProfileError?.message ||
+                  'Could not verify your current plan. Please retry.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRetryPlanLoad}
+              className="inline-flex items-center gap-1.5 shrink-0 rounded-full px-4 py-2.5 text-[13.5px] font-semibold text-white cursor-pointer transition-opacity hover:opacity-90"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <RefreshCw className="h-4 w-4" />
+              <span>{t('common.retry')}</span>
+            </button>
+          </div>
+        </section>
+      ) : !isPlanKnown ? (
+        <section className="mb-6" data-testid="your-plan-loading-card">
+          <h2
+            className="mb-2 ps-4 text-[14px] font-medium leading-snug"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {t('plans.yourPlan')}
+          </h2>
+          <div
+            className="rounded-[28px] p-5 animate-pulse space-y-3"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1.5px solid var(--border)',
+              boxShadow: 'var(--settings-card-shadow)',
+            }}
+            aria-busy="true"
+            aria-label={t('common.loading')}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="h-6 w-40 rounded-full bg-[var(--border)]" />
+              <div className="h-6 w-20 rounded-full bg-[var(--border)]" />
+            </div>
+            <div className="h-4 w-56 rounded-full bg-[var(--border)]" />
+            <div className="h-12 w-full rounded-2xl bg-[var(--border)]" />
+          </div>
+        </section>
       ) : (
         <section className="mb-6" data-testid="your-plan-card">
           <h2
@@ -726,8 +821,8 @@ export function PlansBillingPage() {
         />
       </SettingsGroup>
 
-      {/* 3. CHOOSE YOUR PLAN — 4 plans matching boardly_plans_page.html */}
-      {!isPendingVerification && (
+      {/* 3. CHOOSE YOUR PLAN — hidden until plan is resolved so paid users never see Get Pro while loading */}
+      {!isPendingVerification && isPlanKnown && (
         <section className="mb-8 space-y-5" data-testid="choose-your-plan-section">
           <div className="text-center space-y-1 pt-1">
             <h2 className="text-[22px] font-bold tracking-tight" style={{ color: 'var(--text)' }}>

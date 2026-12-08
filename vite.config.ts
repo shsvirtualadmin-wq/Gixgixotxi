@@ -1921,7 +1921,9 @@ RULES:
           if (fs.existsSync(adHtmlPath)) {
             res.writeHead(200, {
               'Content-Type': 'text/html; charset=utf-8',
-              'Cache-Control': 'no-cache',
+              'Cache-Control': 'no-store, no-cache, must-revalidate',
+              Pragma: 'no-cache',
+              Expires: '0',
             });
             res.end(fs.readFileSync(adHtmlPath));
             return;
@@ -1944,10 +1946,68 @@ RULES:
         if (!existsInPublic && !existsInDist) {
           res.writeHead(404, {
             'Content-Type': 'text/plain; charset=utf-8',
-            'Cache-Control': 'no-store',
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
           });
           res.end('Not Found');
           return;
+        }
+        next();
+      });
+      server.middlewares.use((req: any, res: any, next: any) => {
+        const cleanPath = String(req.url || '').split('?')[0];
+        if (
+          !cleanPath.startsWith('/src/') &&
+          !cleanPath.startsWith('/node_modules/') &&
+          !cleanPath.startsWith('/@') &&
+          !cleanPath.startsWith('/api/') &&
+          !cleanPath.startsWith('/__') &&
+          /\.(?:js|mjs|cjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|wasm|webmanifest)$/i.test(
+            cleanPath
+          )
+        ) {
+          const rel = decodeURIComponent(cleanPath).replace(/^\/+/, '');
+          const inPublic = path.join(__dirname, 'public', rel);
+          const inRoot = path.join(__dirname, rel);
+          const exists =
+            (fs.existsSync(inPublic) && !fs.statSync(inPublic).isDirectory()) ||
+            (fs.existsSync(inRoot) && !fs.statSync(inRoot).isDirectory());
+          if (!exists) {
+            res.writeHead(404, {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store, no-cache, must-revalidate',
+            });
+            res.end('Not Found');
+            return;
+          }
+        }
+        next();
+      });
+    },
+    configurePreviewServer(server: any) {
+      server.middlewares.use((req: any, res: any, next: any) => {
+        const cleanPath = String(req.url || '').split('?')[0];
+        if (
+          cleanPath.startsWith('/assets/') ||
+          cleanPath.startsWith('/og/') ||
+          cleanPath.startsWith('/fonts/') ||
+          /\.(?:js|mjs|cjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|eot|wasm|webmanifest)$/i.test(
+            cleanPath
+          )
+        ) {
+          const rel = decodeURIComponent(cleanPath).replace(/^\/+/, '');
+          const inDist = path.join(__dirname, 'dist', rel);
+          if (!fs.existsSync(inDist) || fs.statSync(inDist).isDirectory()) {
+            res.writeHead(404, {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store, no-cache, must-revalidate',
+            });
+            res.end('Not Found');
+            return;
+          }
+        } else if (!cleanPath.startsWith('/api/')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
         }
         next();
       });
