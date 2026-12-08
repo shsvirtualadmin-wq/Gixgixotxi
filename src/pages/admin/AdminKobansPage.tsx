@@ -29,7 +29,7 @@ import { KobanIcon } from '@/components/koban/KobanIcon';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
 import { getPlanDisplayLabel, getUserPlanTier } from '@/config/postLimits';
 import { RequestAccessSheet } from '@/components/admin/RequestAccessSheet';
-import { AdminOverlay } from '@/components/admin/AdminGlassPrimitives';
+import { AdminButton, AdminOverlay, AdminPageHeader } from '@/components/admin/AdminGlassPrimitives';
 import {
   fetchKobanRequests,
   approveKobanRequest,
@@ -647,51 +647,42 @@ export function AdminKobansPage() {
 
   return (
     <div data-admin-page="kobans" className="akb-page-shell">
-      {/* Ambient red blurred blobs behind the page so glass surfaces read clearly */}
-      <div className="akb-ambient-blobs" aria-hidden="true">
-        <div className="akb-blob akb-blob--top" />
-        <div className="akb-blob akb-blob--bottom" />
-      </div>
-
       <div className="akb-container">
-        {/* ─── HEADER CARD ─────────────────────────────────────────────────── */}
-        <header className="akb-glass-card">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h1 className="akb-page-title">Kobans</h1>
-                <span className="akb-rate-chip">
-                  <KobanIcon size={13} />
-                  <span>10 Kobans = PKR 1</span>
-                </span>
-                <span className="akb-rate-chip">
-                  <span>Pro: {plansConfig.pro.priceKobansMonthly.toLocaleString()}</span>
-                  <span>·</span>
-                  <span className="text-amber-600 dark:text-amber-400 font-bold">
-                    Plus: {plansConfig.plus.priceKobansMonthly.toLocaleString()}
-                  </span>
-                </span>
-              </div>
-              <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-snug m-0">
-                Search student wallets, adjust balances, and review mobile payment requests.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleRefreshPage}
-              disabled={requestsLoading || searchingUsers || ledgerLoading}
-              aria-label="Refresh"
-              title="Refresh"
-              className="akb-refresh-btn"
-            >
-              <RefreshCw
-                size={17}
-                className={requestsLoading || searchingUsers || ledgerLoading ? 'animate-spin' : ''}
-              />
-            </button>
+        {/* ─── HEADER ──────────────────────────────────────────────────────── */}
+        <div className="space-y-2.5">
+          <AdminPageHeader
+            title="Kobans"
+            subtitle="Search student wallets, adjust balances, and review mobile payment requests."
+            actions={
+              <AdminButton
+                variant="secondary"
+                onClick={handleRefreshPage}
+                disabled={requestsLoading || searchingUsers || ledgerLoading}
+                aria-label="Refresh"
+                title="Refresh"
+              >
+                <RefreshCw
+                  size={15}
+                  className={requestsLoading || searchingUsers || ledgerLoading ? 'animate-spin' : ''}
+                />
+                <span>Refresh</span>
+              </AdminButton>
+            }
+          />
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="akb-rate-chip">
+              <KobanIcon size={13} />
+              <span>10 Kobans = PKR 1</span>
+            </span>
+            <span className="akb-rate-chip">
+              <span>Pro: {plansConfig.pro.priceKobansMonthly.toLocaleString()}</span>
+              <span>·</span>
+              <span className="font-bold">
+                Plus: {plansConfig.plus.priceKobansMonthly.toLocaleString()}
+              </span>
+            </span>
           </div>
-        </header>
+        </div>
 
         {/* ─── FEEDBACK BANNERS ────────────────────────────────────────────── */}
         {actionSuccess && (
@@ -1741,7 +1732,7 @@ export function AdminKobansPage() {
         {selectedUser && (
           <div className="space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-[#E8353B]/15 border border-[#E8353B]/35 flex items-center justify-center text-[#E8353B] shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-[var(--sa-sf)] border border-[var(--sa-bd)] flex items-center justify-center text-[var(--sa-a1)] shrink-0">
                 <Sparkles size={19} />
               </div>
               <p className="text-xs text-[var(--text-secondary)] m-0 leading-relaxed">

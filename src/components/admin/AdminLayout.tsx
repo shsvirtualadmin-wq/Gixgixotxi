@@ -1,17 +1,20 @@
-import { useState, useEffect, Suspense, useCallback, useMemo, useRef, type ComponentType } from 'react';
+import {
+  useState,
+  useEffect,
+  Suspense,
+  useCallback,
+  useMemo,
+  type ComponentType,
+} from 'react';
 import { NavLink, Outlet, Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import {
-  LayoutDashboard,
+  Home,
   Users,
   Database,
   FileCheck2,
   CreditCard,
   Terminal,
-  MoreHorizontal,
   LogOut,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
   ShieldAlert,
   ArrowLeft,
   Activity,
@@ -22,10 +25,15 @@ import {
   MessageSquare,
   BookOpen,
   Sparkles,
-  Layers,
+  Eye,
+  Menu,
+  X,
+  Sun,
+  Moon,
+  Wallet,
+  Radio,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getDisplayInitial, getDisplayName } from '@/utils/displayName';
 import { RoutePageSkeleton } from '@/components/ui/Skeleton';
 import {
   buildFullPath,
@@ -33,11 +41,7 @@ import {
   evaluateAdminRouteAccess,
   persistPostLoginRedirect,
 } from '@/utils/routeGuards';
-import { Button } from '@/components/ui/Button';
-import { Logo } from '@/components/ui/Logo';
-import { BOARDLY_EXAMINERS_NAME } from '@/constants/branding';
-import { KobanIcon } from '@/components/koban/KobanIcon';
-import { useBodyScrollLock, safetyCleanupScrollLocks } from '@/utils/scrollLock';
+import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import {
   scheduleIdleAdminPrefetchAll,
   prefetchAdminRouteOnInteraction,
@@ -47,28 +51,13 @@ import {
 } from '@/services/adminTabCache';
 import { clearGenericErrorToasts } from '@/lib/api';
 import type { PermissionKey } from '@/constants/permissions';
-import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
-import {
-  AdminAmbientBubbles,
-  AdminOverlay,
-  BottomNav,
-  useAdminButtonBubble,
-} from '@/components/admin/AdminGlassPrimitives';
+import { AdminThemeProvider, useAdminTheme } from '@/components/admin/AdminThemeContext';
 import '@/styles/adminGlass.css';
-
-const AdminKobanNavIcon = ({
-  size = 16,
-  className = '',
-}: {
-  size?: number | string;
-  className?: string;
-}) => (
-  <KobanIcon size={typeof size === 'number' ? size : 16} decorative className={className} />
-);
 
 interface AdminNavItem {
   to: string;
   label: string;
+  group: string;
   icon: ComponentType<{ size?: number | string; className?: string }>;
   end?: boolean;
   permission?: PermissionKey;
@@ -76,51 +65,130 @@ interface AdminNavItem {
   badgeKey?: 'accessRequests' | 'moderation';
 }
 
-/**
- * Primary tabs for the mobile bottom nav (plus the "More" slot):
- * Overview | Questions | Formulas | Applications | More
- */
-const BOTTOM_PRIMARY_NAV: AdminNavItem[] = [
-  { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/admin/questions', label: 'Questions', icon: Database, permission: 'mcq.manage' },
-  { to: '/admin/formulas', label: 'Formulas', icon: BookOpen, permission: 'mcq.manage' },
-  { to: '/admin/applications', label: 'Applications', icon: FileCheck2, permission: 'users.role' },
+const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  // Overview
+  { to: '/admin', label: 'Home', group: 'Overview', icon: Home, end: true },
+
+  // People
+  {
+    to: '/admin/users',
+    label: 'Users',
+    group: 'People',
+    icon: Users,
+    permission: 'users.view',
+    superAdminOnly: true,
+  },
+  {
+    to: '/admin/examiners',
+    label: 'Examiners',
+    group: 'People',
+    icon: Award,
+    permission: 'tests.manage',
+    superAdminOnly: true,
+  },
+  {
+    to: '/admin/applications',
+    label: 'Applications',
+    group: 'People',
+    icon: FileCheck2,
+    permission: 'users.role',
+  },
+  {
+    to: '/admin/access-requests',
+    label: 'Access requests',
+    group: 'People',
+    icon: KeyRound,
+    permission: 'audit.view',
+    superAdminOnly: true,
+    badgeKey: 'accessRequests',
+  },
+
+  // Money
+  {
+    to: '/admin/payments',
+    label: 'Payments',
+    group: 'Money',
+    icon: CreditCard,
+    permission: 'users.plan',
+  },
+  {
+    to: '/admin/kobans',
+    label: 'Wallets',
+    group: 'Money',
+    icon: Wallet,
+    permission: 'coupons.grant',
+    superAdminOnly: true,
+  },
+  {
+    to: '/admin/plans',
+    label: 'Plans',
+    group: 'Money',
+    icon: Sparkles,
+    permission: 'users.plan',
+    superAdminOnly: true,
+  },
+
+  // Content
+  {
+    to: '/admin/questions',
+    label: 'Questions',
+    group: 'Content',
+    icon: Database,
+    permission: 'mcq.manage',
+  },
+  {
+    to: '/admin/formulas',
+    label: 'Formulas',
+    group: 'Content',
+    icon: BookOpen,
+    permission: 'mcq.manage',
+  },
+  {
+    to: '/admin/commons',
+    label: 'Commons',
+    group: 'Content',
+    icon: MessageSquare,
+    permission: 'content.delete',
+    badgeKey: 'moderation',
+  },
+
+  // Growth
+  {
+    to: '/admin/announcements',
+    label: 'Announcements',
+    group: 'Growth',
+    icon: Megaphone,
+    permission: 'announcements.manage',
+    superAdminOnly: true,
+  },
+  {
+    to: '/admin/ads',
+    label: 'Ads',
+    group: 'Growth',
+    icon: Radio,
+  },
+
+  // System
+  {
+    to: '/admin/health',
+    label: 'Health',
+    group: 'System',
+    icon: Activity,
+    superAdminOnly: true,
+  },
+  {
+    to: '/admin/audit-logs',
+    label: 'Audit logs',
+    group: 'System',
+    icon: Terminal,
+    permission: 'audit.view',
+    superAdminOnly: true,
+  },
 ];
 
-/**
- * Primary items featured in the "More" menu (in exact requested order) and desktop sidebar.
- */
-const MORE_MAIN_NAV: AdminNavItem[] = [
-  { to: '/admin/users', label: 'Users', icon: Users, permission: 'users.view', superAdminOnly: true },
-  { to: '/admin/payments', label: 'Payments', icon: CreditCard, permission: 'users.plan' },
-  { to: '/admin/ads', label: 'Ads', icon: Megaphone },
-  { to: '/admin/announcements', label: 'Announcements', icon: Megaphone, permission: 'announcements.manage', superAdminOnly: true },
-  { to: '/admin/access-requests', label: 'Access Requests', icon: KeyRound, permission: 'audit.view', superAdminOnly: true, badgeKey: 'accessRequests' },
-  { to: '/superadmin', label: 'Superadmin Area', icon: ShieldAlert, superAdminOnly: true, end: true },
-];
-
-/**
- * Secondary admin tools (kept accessible so zero existing routes are lost).
- */
-const SECONDARY_NAV: AdminNavItem[] = [
-  { to: '/admin/commons', label: 'Moderation', icon: MessageSquare, permission: 'content.delete', badgeKey: 'moderation' },
-  { to: '/admin/plans', label: 'Plans & Pricing', icon: Sparkles, permission: 'users.plan', superAdminOnly: true },
-  { to: '/admin/kobans', label: 'Kobans', icon: AdminKobanNavIcon, permission: 'coupons.grant', superAdminOnly: true },
-  { to: '/admin/examiners', label: BOARDLY_EXAMINERS_NAME, icon: Award, permission: 'tests.manage', superAdminOnly: true },
-  { to: '/admin/audit-logs', label: 'Audit log', icon: Terminal, permission: 'audit.view', superAdminOnly: true },
-  { to: '/admin/health', label: 'Health & Tests', icon: Activity, superAdminOnly: true },
-];
-
-const ALL_SIDEBAR_NAV: AdminNavItem[] = [
-  ...BOTTOM_PRIMARY_NAV,
-  ...MORE_MAIN_NAV,
-  ...SECONDARY_NAV,
-];
-
-export function AdminLayout() {
+function AdminLayoutInner() {
   const {
     user,
-    profile,
     authStatus,
     isGuest,
     profileLoading,
@@ -132,65 +200,28 @@ export function AdminLayout() {
     otpVerificationState,
     signOutUser,
   } = useAuth();
+  const { theme, isDark, toggleTheme } = useAdminTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
   const cachedBadges = getCachedAdminNavBadges();
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(
     cachedBadges?.pendingRequestsCount ?? 0
   );
   const [pendingModerationCount, setPendingModerationCount] = useState(
     cachedBadges?.pendingModerationCount ?? 0
   );
-  const [isActivelyScrolling, setIsActivelyScrolling] = useState(false);
-  const scrollIdleTimerRef = useRef<number | null>(null);
-  const { enabled: glassEnabled, toggle: toggleAdminGlass } = useAdminGlassFlag();
 
-  // Delegated glossy iOS button touch-bubble + haptic feedback (respects prefers-reduced-motion)
-  useAdminButtonBubble(glassEnabled);
-  useBodyScrollLock(isMoreOpen, 'admin-more-sheet');
-
-  // Passive scroll listener: lowers bottom-nav blur while actively scrolling
+  // Close mobile menu and clean locks on route change
   useEffect(() => {
-    const onScroll = () => {
-      setIsActivelyScrolling(true);
-      if (scrollIdleTimerRef.current !== null) {
-        window.clearTimeout(scrollIdleTimerRef.current);
-      }
-      scrollIdleTimerRef.current = window.setTimeout(() => {
-        setIsActivelyScrolling(false);
-        scrollIdleTimerRef.current = null;
-      }, 160);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      if (scrollIdleTimerRef.current !== null) {
-        window.clearTimeout(scrollIdleTimerRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    setIsMoreOpen(false);
+    setMobileNavOpen(false);
     safetyCleanupScrollLocks();
     clearGenericErrorToasts();
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
-  useEffect(() => {
-    if (isMoreOpen) {
-      document.body.setAttribute('data-fullscreen-modal-open', 'true');
-    } else {
-      document.body.removeAttribute('data-fullscreen-modal-open');
-    }
-    return () => {
-      document.body.removeAttribute('data-fullscreen-modal-open');
-    };
-  }, [isMoreOpen]);
-
-  // Combined SWR badge loader — NO setInterval polling! Refreshes only on mount + explicit custom events.
+  // Combined SWR badge loader (mount + explicit events only)
   const canModerateCommons = isSuperAdmin || hasPermission('content.delete');
   useEffect(() => {
     if (!user || (!isAdmin && !isSuperAdmin)) {
@@ -240,7 +271,7 @@ export function AdminLayout() {
     };
   }, [user, isAdmin, isSuperAdmin, canModerateCommons]);
 
-  // Prefetch admin tab chunks and SWR data during idle time once AdminLayout is verified
+  // Prefetch admin tab chunks and SWR data during idle time
   useEffect(() => {
     if (!profileLoading && user && isSessionVerified && isAdmin) {
       return scheduleIdleAdminPrefetchAll(user.uid, isSuperAdmin);
@@ -248,7 +279,7 @@ export function AdminLayout() {
   }, [profileLoading, user, isSessionVerified, isAdmin, isSuperAdmin]);
 
   const handleSignOut = async () => {
-    setIsMoreOpen(false);
+    setMobileNavOpen(false);
     await signOutUser({ force: true });
     try {
       sessionStorage.removeItem('boardly_post_login_redirect');
@@ -258,61 +289,35 @@ export function AdminLayout() {
     navigate('/login', { replace: true });
   };
 
-  const adminDisplayName = getDisplayName({
-    display_name: profile?.display_name ?? profile?.displayName,
-    realName: profile?.realName ?? profile?.name ?? user?.displayName,
-    username: profile?.username,
-  });
-
-  const userInitial = getDisplayInitial(
-    {
-      display_name: profile?.display_name ?? profile?.displayName,
-      realName: profile?.realName ?? profile?.name ?? user?.displayName,
-      username: profile?.username,
-    },
-    'A'
-  );
-
-  // Filter superAdmin-only items for non-superAdmins in sidebar & More menu
-  const visibleMoreMainNav = useMemo(
-    () => MORE_MAIN_NAV.filter((item) => !item.superAdminOnly || isSuperAdmin),
-    [isSuperAdmin]
-  );
-  const visibleSecondaryNav = useMemo(
-    () => SECONDARY_NAV.filter((item) => !item.superAdminOnly || isSuperAdmin),
-    [isSuperAdmin]
-  );
-  const visibleSidebarNav = useMemo(
-    () => ALL_SIDEBAR_NAV.filter((item) => !item.superAdminOnly || isSuperAdmin),
+  const visibleNavItems = useMemo(
+    () => ADMIN_NAV_ITEMS.filter((item) => !item.superAdminOnly || isSuperAdmin),
     [isSuperAdmin]
   );
 
-  const activeNavItem = visibleSidebarNav.find((item) => {
-    const base = item.to.split('?')[0];
-    return item.end ? location.pathname === base : location.pathname.startsWith(base);
-  });
-  const mobileTitle = activeNavItem?.label || (isSuperAdmin ? 'Super Admin' : 'Admin');
+  const groupedNav = useMemo(() => {
+    const groups: Array<{ name: string; items: AdminNavItem[] }> = [];
+    for (const item of visibleNavItems) {
+      const existing = groups.find((g) => g.name === item.group);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        groups.push({ name: item.group, items: [item] });
+      }
+    }
+    return groups;
+  }, [visibleNavItems]);
 
-  // Active tab detection for the bottom nav (Overview | Questions | Formulas | Applications | More)
-  const mobileActivePrimaryIdx = BOTTOM_PRIMARY_NAV.findIndex((item) => {
-    const base = item.to.split('?')[0];
-    return item.end ? location.pathname === base : location.pathname.startsWith(base);
-  });
-
-  const isMoreSectionActive =
-    mobileActivePrimaryIdx < 0 &&
-    ([...visibleMoreMainNav, ...visibleSecondaryNav].some((item) => {
+  const activeNavItem = useMemo(() => {
+    return visibleNavItems.find((item) => {
       const base = item.to.split('?')[0];
-      return item.end ? location.pathname === base : location.pathname.startsWith(base);
-    }) ||
-      location.pathname.startsWith('/admin/signatures'));
+      if (item.end) {
+        return location.pathname === base || (base === '/admin' && location.pathname === '/admin/');
+      }
+      return location.pathname.startsWith(base);
+    });
+  }, [visibleNavItems, location.pathname]);
 
-  const mobileActiveTabIdx =
-    mobileActivePrimaryIdx >= 0
-      ? mobileActivePrimaryIdx
-      : isMoreSectionActive
-      ? BOTTOM_PRIMARY_NAV.length
-      : -1;
+  const mobilePageLabel = activeNavItem?.label || (isSuperAdmin ? 'Super Admin' : 'Admin');
 
   const isNavItemLocked = useCallback(
     (item: AdminNavItem): boolean => {
@@ -335,33 +340,6 @@ export function AdminLayout() {
       return 0;
     },
     [isSuperAdmin, pendingRequestsCount, canModerateCommons, pendingModerationCount]
-  );
-
-  const handlePrefetch = useCallback(
-    (to: string) => {
-      prefetchAdminRouteOnInteraction(to, user?.uid);
-    },
-    [user?.uid]
-  );
-
-  const handleOpenMore = useCallback(() => {
-    setIsMoreOpen(true);
-  }, []);
-
-  const bottomNavItems = useMemo(
-    () =>
-      BOTTOM_PRIMARY_NAV.map((item) => {
-        const locked = isNavItemLocked(item);
-        return {
-          to: item.to,
-          label: item.label,
-          icon: item.icon,
-          end: item.end,
-          locked,
-          badgeCount: locked ? 0 : getPendingBadgeCount(item),
-        };
-      }),
-    [isNavItemLocked, getPendingBadgeCount]
   );
 
   // Fail-closed route guard before rendering any admin shell or children
@@ -401,409 +379,156 @@ export function AdminLayout() {
   return (
     <div
       data-admin-shell="true"
-      data-admin-glass={glassEnabled ? '1' : '0'}
-      className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] flex flex-col md:flex-row antialiased overflow-x-clip"
+      data-admin-glass="1"
+      data-admin-theme={theme}
     >
-      <AdminAmbientBubbles enabled={glassEnabled} />
-
-      {/* ─── DESKTOP LEFT SIDEBAR (240px) ─────────────────────────────────── */}
-      <aside
-        className={`hidden md:flex md:w-[240px] md:flex-col md:fixed md:inset-y-0 md:left-0 border-r z-30 ${
-          glassEnabled
-            ? 'ag-sidebar border-[var(--ag-border)]'
-            : 'glass border-[var(--glass-border)]'
-        }`}
-      >
-        {/* Sidebar Header */}
-        <div
-          className={`h-16 px-5 border-b flex items-center justify-between ${
-            glassEnabled ? 'border-[var(--ag-border)]' : 'border-[var(--glass-border)]'
-          }`}
+      <div className="sa-app">
+        {/* ─── BORDERLESS, TRANSPARENT NAVIGATION BAR (Desktop Sidebar + Mobile Collapsible) ─── */}
+        <nav
+          aria-label="Super Admin"
+          className={`sa-nav ${mobileNavOpen ? 'open' : ''}`}
         >
-          <Link to="/admin" className="flex items-center" aria-label="Boardly Admin">
-            <Logo size="admin" />
-          </Link>
-          <span
-            className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${
-              isSuperAdmin
-                ? 'border-[var(--accent-red-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
-            }`}
-          >
-            {isSuperAdmin ? 'Super Admin' : 'Admin'}
-          </span>
-        </div>
-
-        {/* Sidebar Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          {visibleSidebarNav.map((item) => {
-            const { to, label, icon: Icon, end } = item;
-            const locked = isNavItemLocked(item);
-            const badgeCount = locked ? 0 : getPendingBadgeCount(item);
-            return (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                onMouseEnter={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                onFocus={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                onTouchStart={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-[14px] text-[13px] font-semibold transition-colors ${
-                    locked ? 'opacity-65' : ''
-                  } ${
-                    isActive
-                      ? glassEnabled
-                        ? 'bg-[#E8353B]/14 text-[var(--text)] border border-[#E8353B]/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
-                        : 'glass-row text-[var(--text)] border-[var(--glass-border)]'
-                      : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] border border-transparent'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon
-                      size={16}
-                      className={
-                        isActive
-                          ? 'text-[var(--accent-text)]'
-                          : 'text-[var(--muted)]'
-                      }
-                    />
-                    <span className="flex-1 whitespace-nowrap">{label}</span>
-                    {locked && (
-                      <Lock size={12} className="text-[var(--warning)] shrink-0" aria-label="Locked" />
-                    )}
-                    {badgeCount > 0 && (
-                      <span
-                        className="px-1.5 py-0.5 rounded-full text-white text-[10px] font-mono font-bold leading-none shrink-0 ag-tabular bg-[var(--accent)]"
-                      >
-                        {badgeCount}
-                      </span>
-                    )}
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Sidebar Footer */}
-        <div
-          className={`p-3 border-t ${
-            glassEnabled ? 'border-[var(--ag-border)]' : 'border-[var(--border)]'
-          }`}
-        >
-          <div
-            className={`p-2.5 rounded-[18px] border flex flex-col gap-2 ${
-              glassEnabled
-                ? 'ag-flat-card border-[var(--ag-border)]'
-                : 'bg-[var(--card)] border-[var(--border)]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-red-border)] flex items-center justify-center text-[12px] font-bold text-[var(--accent-text)] shrink-0">
-                {userInitial}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[12px] text-[var(--text)] truncate font-bold">
-                  {adminDisplayName}
-                </p>
-                <p className="text-[11px] text-[var(--text-muted)] truncate">
-                  {user?.email || 'admin@boardly.cfd'}
-                </p>
-                <div className="mt-1">
-                  <span
-                    className={`inline-block text-[10px] font-mono uppercase px-1.5 py-0.5 rounded-full border ${
-                      isSuperAdmin
-                        ? 'border-[var(--accent-red-border)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                        : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
-                    }`}
-                  >
-                    {isSuperAdmin ? 'Super Admin' : 'Admin (Limited)'}
-                  </span>
-                </div>
-              </div>
+          <div className="sa-nav-top">
+            <div className="sa-nav-head">
+              <Link to="/admin" className="sa-lg" aria-label="Boardly Super Admin Home">
+                Boardly<i aria-hidden="true" />
+              </Link>
+            </div>
+            <div className="sa-sb">
+              {isSuperAdmin ? 'Super Admin' : 'Admin'}
             </div>
 
-            <div className="flex items-center gap-1.5 pt-1.5 border-t border-[var(--border)]">
-              <Link
-                to="/dashboard"
-                className="flex-1 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[var(--text-muted)] hover:text-[var(--text)] py-1.5 rounded-[10px] hover:bg-[var(--settings-row-hover)] transition-colors border border-transparent hover:border-[var(--border)]"
-                title="Open student dashboard"
-              >
-                <ExternalLink size={12} />
-                <span>Student view</span>
-              </Link>
+            <div className="sa-nav-controls">
               <button
                 type="button"
-                onClick={toggleAdminGlass}
-                className="flex items-center justify-center p-1.5 text-[var(--text-muted)] hover:text-[var(--text)] rounded-[10px] hover:bg-[var(--settings-row-hover)] transition-colors cursor-pointer"
-                title={glassEnabled ? 'Admin appearance: New (switch to Classic)' : 'Admin appearance: Classic (switch to New)'}
-                aria-label={glassEnabled ? 'Switch to Classic admin appearance' : 'Switch to New admin appearance'}
+                className="sa-bt sa-so sa-mbtn"
+                aria-expanded={mobileNavOpen}
+                aria-controls="sa-nav-links-panel"
+                onClick={() => setMobileNavOpen((prev) => !prev)}
               >
-                <Layers size={13} className={glassEnabled ? 'text-[#E8353B]' : ''} />
+                {mobileNavOpen ? <X size={16} /> : <Menu size={16} />}
+                <span className="truncate">{mobilePageLabel}</span>
               </button>
+
               <button
                 type="button"
-                onClick={handleSignOut}
-                className="flex items-center justify-center p-1.5 text-[var(--text-muted)] hover:text-[var(--danger)] rounded-[10px] hover:bg-[var(--settings-row-hover)] transition-colors cursor-pointer"
-                title="Sign out"
-                aria-label="Sign out"
+                data-testid="admin-theme-toggle"
+                className="sa-bt sa-so sa-thm"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
               >
-                <LogOut size={13} />
+                {isDark ? <Sun size={16} /> : <Moon size={16} />}
               </button>
             </div>
           </div>
-        </div>
-      </aside>
 
-      {/* ─── MOBILE TOP BAR (Transparent floating wrapper, zero full-width bar) ──── */}
-      <header
-        data-scroll-hide-top="true"
-        className="md:hidden sticky top-0 z-30 pt-[calc(8px+env(safe-area-inset-top,0px))] pb-1 pointer-events-none bg-transparent border-0 shadow-none backdrop-blur-none ag-mobile-header"
-      >
-        <div className="h-[54px] px-4 flex items-center justify-between gap-2 pointer-events-none bg-transparent">
-          <button
-            type="button"
-            onClick={() => navigate('/dashboard')}
-            aria-label="Back to student dashboard"
-            className={
-              glassEnabled
-                ? 'ag-ios-btn ag-ios-btn--icon dashboard-topbar-icon-btn allow-backdrop-blur !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0 pointer-events-auto'
-                : 'w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 transition-all shrink-0 cursor-pointer pointer-events-auto'
-            }
-          >
-            <ChevronLeft size={20} strokeWidth={2} />
-          </button>
-
-          <div className="min-w-0 max-w-[60%] text-center pointer-events-auto px-3.5 py-1.5 rounded-full dashboard-topbar-pill allow-backdrop-blur">
-            <h1
-              className={`leading-tight text-[var(--text)] truncate ${
-                glassEnabled ? 'ag-dot-heading text-[16px]' : 'text-[16px] font-semibold'
-              }`}
-            >
-              {mobileTitle}
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0 pointer-events-none">
-            {isSuperAdmin && pendingRequestsCount > 0 && (
-              <Link
-                to="/admin/access-requests"
-                aria-label={`${pendingRequestsCount} pending access requests`}
-                className={
-                  glassEnabled
-                    ? 'ag-ios-btn ag-ios-btn--primary !w-10 !h-10 !min-w-[40px] !min-h-[40px] !p-0 !rounded-full text-[12px] font-mono font-bold shrink-0 ag-tabular pointer-events-auto'
-                    : 'w-10 h-10 rounded-full bg-[var(--accent)] text-white flex items-center justify-center text-[12px] font-bold shrink-0 ag-tabular pointer-events-auto'
-                }
-              >
-                {pendingRequestsCount}
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsMoreOpen(true)}
-              aria-label="More admin sections"
-              className={
-                glassEnabled
-                  ? 'ag-ios-btn ag-ios-btn--icon dashboard-topbar-icon-btn allow-backdrop-blur !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0 pointer-events-auto'
-                  : 'w-10 h-10 rounded-full dashboard-topbar-icon-btn allow-backdrop-blur flex items-center justify-center text-[var(--text)] hover:opacity-90 transition-all shrink-0 cursor-pointer pointer-events-auto'
-              }
-            >
-              <MoreHorizontal size={20} strokeWidth={2} />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* ─── MAIN CONTENT VIEWPORT ─────────────────────────────────────────── */}
-      <main className="ag-main-viewport flex-1 md:ml-[240px] min-w-0 min-h-[calc(100dvh-3.5rem)] md:min-h-[100dvh] p-4 sm:p-6 md:p-8 pb-32 sm:pb-36 md:pb-12 max-w-[1400px] w-full mx-auto overflow-x-hidden">
-        {!isAdmin && !isSuperAdmin ? (
-          <div className="flex items-center justify-center py-12 px-4">
-            <div className="max-w-[480px] w-full p-6 sm:p-8 rounded-[24px] ag-glass-card text-center">
-              <div className="w-14 h-14 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)] flex items-center justify-center mx-auto mb-5">
-                <ShieldAlert size={28} />
-              </div>
-              <h1 className="text-[22px] font-bold text-[var(--text)] mb-3">
-                Admin access restricted
-              </h1>
-              <p className="text-[14px] text-[var(--text-muted)] leading-relaxed mb-5">
-                This portal is strictly reserved for Boardly administrators.
-                Your account (<strong className="text-[var(--text)] font-semibold">{user?.email}</strong>) does not have administrator authority.
-              </p>
-              <Link to="/dashboard" className="inline-block w-full">
-                <Button variant="secondary" size="md" className="w-full justify-center">
-                  <ArrowLeft size={16} /> Return to student dashboard
-                </Button>
-              </Link>
-            </div>
-          </div>
-        ) : (
-          <div className="w-full min-h-[calc(100dvh-5rem)] bg-transparent relative">
-            <Suspense
-              fallback={
-                <div className="w-full min-h-[60dvh] bg-transparent">
-                  <RoutePageSkeleton pathname={location.pathname} />
-                </div>
-              }
-            >
-              <Outlet />
-            </Suspense>
-          </div>
-        )}
-      </main>
-
-      {/* ─── MOBILE FLOATING PILL BOTTOM NAV (Mounted once outside page content) ──── */}
-      <BottomNav
-        items={bottomNavItems}
-        activeTabIndex={mobileActiveTabIdx}
-        isMoreActive={isMoreSectionActive}
-        onPrefetch={handlePrefetch}
-        onOpenMore={handleOpenMore}
-        glassEnabled={glassEnabled}
-        isScrolling={isActivelyScrolling}
-      />
-
-      {/* ─── MOBILE "MORE" BOTTOM SHEET (Shared Solid Opaque Overlay #161616 / #3a3a3a) ─── */}
-      <AdminOverlay
-        open={isMoreOpen}
-        onClose={() => setIsMoreOpen(false)}
-        mode="sheet"
-        title="More"
-        subtitle={adminDisplayName}
-        maxWidthClass="max-w-[640px]"
-        ariaLabel="More admin sections"
-      >
-        <div className="space-y-4">
-          {/* Quick Student View Link */}
-          <Link
-            to="/dashboard"
-            onClick={() => setIsMoreOpen(false)}
-            className="ag-overlay-item border border-[var(--border)] bg-[var(--surface-raised)] rounded-[16px] justify-between"
-          >
-            <span className="flex items-center gap-3 min-w-0">
-              <ExternalLink size={18} className="text-[var(--accent-text)] shrink-0" />
-              <span className="font-bold text-[14.5px]">Student view</span>
-            </span>
-            <ChevronRight size={17} className="text-[var(--text-muted)] shrink-0" />
-          </Link>
-
-          {/* Primary More Sections (Users, Payments, Ads, Announcements, Access Requests, Superadmin Area) */}
-          <div className="space-y-1.5">
-            <div className="px-1 ag-mono-label text-[10px] text-[var(--text-muted)]">
-              Admin sections
-            </div>
-            <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface-raised)] overflow-hidden divide-y divide-[var(--border)]">
-              {visibleMoreMainNav.map((item) => {
-                const { to, label, icon: Icon } = item;
-                const locked = isNavItemLocked(item);
-                const badgeCount = locked ? 0 : getPendingBadgeCount(item);
-                const base = to.split('?')[0];
-                const active = item.end ? location.pathname === base : location.pathname.startsWith(base);
-                const displayLabel = label;
-                return (
-                  <Link
-                    key={to}
-                    to={to}
-                    onMouseEnter={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                    onTouchStart={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                    onClick={() => setIsMoreOpen(false)}
-                    className={`min-h-[52px] px-4 flex items-center justify-between gap-3 text-[14.5px] transition-colors hover:bg-[var(--surface-hover)] ${
-                      locked ? 'opacity-55' : ''
-                    } ${active ? 'text-[var(--accent-text)] font-bold' : 'text-[var(--text-primary)] font-semibold'}`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Icon size={18} className={active ? 'text-[var(--accent-text)] shrink-0' : 'text-[var(--text-muted)] shrink-0'} />
-                      <span className="truncate">{displayLabel}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {locked && <Lock size={14} className="text-[var(--warning)]" />}
-                      {badgeCount > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-white text-[11px] font-mono font-bold leading-none ag-tabular">
-                          {badgeCount}
-                        </span>
-                      )}
-                      <ChevronRight size={17} className="text-[var(--text-muted)]" />
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Secondary Admin Tools */}
-          {visibleSecondaryNav.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="px-1 ag-mono-label text-[10px] text-[var(--text-muted)]">
-                More tools
-              </div>
-              <div className="rounded-[18px] border border-[var(--border)] bg-[var(--surface-raised)] overflow-hidden divide-y divide-[var(--border)]">
-                {visibleSecondaryNav.map((item) => {
-                  const { to, label, icon: Icon } = item;
+          <div id="sa-nav-links-panel" className="sa-nav-links">
+            {groupedNav.map((group) => (
+              <div key={group.name} className="contents">
+                <div className="sa-g">{group.name}</div>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
                   const locked = isNavItemLocked(item);
                   const badgeCount = locked ? 0 : getPendingBadgeCount(item);
-                  const base = to.split('?')[0];
-                  const active = location.pathname.startsWith(base);
                   return (
-                    <Link
-                      key={to}
-                      to={to}
-                      onMouseEnter={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                      onTouchStart={() => prefetchAdminRouteOnInteraction(to, user?.uid)}
-                      onClick={() => setIsMoreOpen(false)}
-                      className={`min-h-[48px] px-4 flex items-center justify-between gap-3 text-[14px] transition-colors hover:bg-[var(--surface-hover)] ${
-                        locked ? 'opacity-55' : ''
-                      } ${active ? 'text-[var(--accent-text)] font-bold' : 'text-[var(--text-primary)] font-medium'}`}
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      onMouseEnter={() => prefetchAdminRouteOnInteraction(item.to, user?.uid)}
+                      onFocus={() => prefetchAdminRouteOnInteraction(item.to, user?.uid)}
+                      onTouchStart={() => prefetchAdminRouteOnInteraction(item.to, user?.uid)}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={({ isActive }) =>
+                        `sa-ni ${isActive ? 'on' : ''} ${locked ? 'opacity-65' : ''}`
+                      }
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Icon size={17} className={active ? 'text-[var(--accent-text)] shrink-0' : 'text-[var(--text-muted)] shrink-0'} />
-                        <span className="truncate">{label}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {locked && <Lock size={13} className="text-[var(--warning)]" />}
-                        {badgeCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-white text-[11px] font-mono font-bold leading-none ag-tabular">
-                            {badgeCount}
-                          </span>
-                        )}
-                        <ChevronRight size={16} className="text-[var(--text-muted)]" />
-                      </div>
-                    </Link>
+                      <Icon size={17} className="shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                      {locked && (
+                        <Lock
+                          size={13}
+                          className="sa-ni-lock shrink-0"
+                          aria-label="Requires approval"
+                        />
+                      )}
+                      {badgeCount > 0 && (
+                        <span className="sa-ni-badge">{badgeCount}</span>
+                      )}
+                    </NavLink>
                   );
                 })}
               </div>
-            </div>
-          )}
+            ))}
 
-          {/* Appearance Toggle (New / Classic) + Sign out */}
-          <div className="space-y-2.5 pt-1">
-            <button
-              type="button"
-              onClick={toggleAdminGlass}
-              className="ag-ios-btn ag-ios-btn--secondary w-full !justify-between !px-4 !min-h-[50px]"
+            {/* Dashed Student view link — opens existing Student Dashboard untouched */}
+            <Link
+              to="/dashboard"
+              onClick={() => setMobileNavOpen(false)}
+              className="sa-ni s"
+              title="Open existing student view"
             >
-              <span className="flex items-center gap-3">
-                <Layers size={18} className={glassEnabled ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'} />
-                <span>Admin appearance</span>
-              </span>
-              <span className="px-2.5 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-red-border)] text-[var(--accent-text)] text-[11px] font-mono font-bold uppercase">
-                {glassEnabled ? 'New' : 'Classic'}
-              </span>
-            </button>
+              <Eye size={17} className="shrink-0" />
+              <span className="truncate">Student view</span>
+            </Link>
 
             <button
               type="button"
               onClick={handleSignOut}
-              className="ag-ios-btn ag-ios-btn--danger w-full !min-h-[50px]"
+              className="sa-ni text-[var(--sa-mu)] hover:text-[var(--sa-bd)]"
+              title="Sign out"
             >
-              <LogOut size={18} />
-              <span>Sign out</span>
+              <LogOut size={16} className="shrink-0" />
+              <span className="truncate">Sign out</span>
             </button>
           </div>
-        </div>
-      </AdminOverlay>
+        </nav>
+
+        {/* ─── MAIN CONTENT VIEWPORT ─────────────────────────────────────────── */}
+        <main className="sa-main">
+          {!isAdmin && !isSuperAdmin ? (
+            <div className="flex items-center justify-center py-12 px-4">
+              <div className="sa-cd max-w-[460px] w-full text-center items-center p-6 sm:p-8">
+                <div className="w-14 h-14 rounded-full bg-[var(--sa-bdb)] text-[var(--sa-bd)] flex items-center justify-center">
+                  <ShieldAlert size={28} />
+                </div>
+                <h1 className="ag-dot-heading text-[24px] m-0">Admin access restricted</h1>
+                <p className="text-[14px] text-[var(--sa-mu)] leading-relaxed m-0">
+                  This portal is strictly reserved for Boardly administrators. Your account (
+                  <strong className="text-[var(--sa-ink)] font-semibold">{user?.email}</strong>)
+                  does not have administrator authority.
+                </p>
+                <Link to="/dashboard" className="sa-bt sa-pr w-full justify-center mt-2">
+                  <ArrowLeft size={16} />
+                  <span>Return to student dashboard</span>
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="w-full min-w-0">
+              <Suspense
+                fallback={
+                  <div className="w-full min-h-[60dvh]">
+                    <RoutePageSkeleton pathname={location.pathname} />
+                  </div>
+                }
+              >
+                <Outlet />
+              </Suspense>
+            </div>
+          )}
+        </main>
+      </div>
     </div>
+  );
+}
+
+export function AdminLayout() {
+  return (
+    <AdminThemeProvider>
+      <AdminLayoutInner />
+    </AdminThemeProvider>
   );
 }
 

@@ -69,13 +69,13 @@ import {
   extractProfileStreakCount,
 } from '@/lib/adminUsersHelpers';
 import {
+  AdminPageHeader,
   GlassCard,
-  DotHeading,
   Pill,
   Skeleton,
   SkeletonListRows,
 } from '@/components/admin/AdminGlassPrimitives';
-import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 import { formatRoleLabel, pluralize } from '@/utils/adminLabels';
 
 const PAGE_SIZE = 20;
@@ -166,7 +166,7 @@ function UserActionsMenu({
   copiedUid,
   onCopyId,
 }: UserActionsMenuProps) {
-  const { enabled: glassEnabled } = useAdminGlassFlag();
+  const { theme } = useAdminTheme();
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -226,7 +226,9 @@ function UserActionsMenu({
 
   return createPortal(
     <div
-      data-admin-glass-portal={glassEnabled ? '1' : '0'}
+      data-admin-portal="true"
+      data-admin-glass-portal="1"
+      data-admin-theme={theme}
       className="fixed inset-0 z-[9998]"
       style={{ zIndex: 9998 }}
     >
@@ -935,7 +937,8 @@ export function AdminUsersPage() {
     hasPermission,
     profileLoading,
   } = useAuth();
-  const { enabled: glassEnabled } = useAdminGlassFlag();
+  const { theme } = useAdminTheme();
+  const glassEnabled = true;
   const hasAdminAccess = Boolean(
     isAdmin || authIsSuperAdmin || tokenClaims?.admin === true || tokenClaims?.superAdmin === true
   );
@@ -1276,7 +1279,7 @@ export function AdminUsersPage() {
         byUid.set(u.uid, u);
       }
       let cursor = lastDocRef.current;
-      let more = hasMoreRef.current;
+      let more: boolean = Boolean(hasMoreRef.current);
       let dirTotal = totalDirectoryCountRef.current;
       const merged2fa: Record<string, UserTwoFactorSummary> = {};
 
@@ -1900,151 +1903,146 @@ export function AdminUsersPage() {
   return (
     <div data-admin-page="users" className="flex flex-col gap-3.5 w-full max-w-full min-w-0 pb-24 md:pb-6">
       {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
-      <div className="flex items-start justify-between flex-wrap gap-3">
-        <div className="min-w-0">
-          <DotHeading as="h1" size="page">
-            All Users
-          </DotHeading>
-          <p className="font-heading text-[13px] text-[var(--muted)] mt-0.5">
-            Manage registrations, roles, plans, and status.
-          </p>
-        </div>
+      <AdminPageHeader
+        title="Users"
+        subtitle="Manage registrations, roles, plans, and status."
+        actions={
+          <>
+            {/* Maintenance Tools Dropdown */}
+            <div className="relative" ref={toolsMenuRef}>
+              <button
+                type="button"
+                data-pressable
+                data-testid="admin-users-tools-btn"
+                aria-haspopup="menu"
+                aria-expanded={toolsMenuOpen}
+                onClick={() => setToolsMenuOpen((v) => !v)}
+                className="sa-bt sa-bg"
+                title="Directory maintenance tools"
+              >
+                <Wrench size={14} />
+                <span>Tools</span>
+                {(cleaningOrphans || backfillingProfiles || backfilling) && (
+                  <span
+                    aria-label="Task running"
+                    className="w-1.5 h-1.5 rounded-full bg-[var(--sa-a1)] animate-pulse"
+                  />
+                )}
+                <ChevronDown
+                  size={13}
+                  className={`transition-transform duration-150 ${
+                    toolsMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap">
-          {/* Maintenance Tools Dropdown */}
-          <div className="relative" ref={toolsMenuRef}>
+              {toolsMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-64 rounded-2xl bg-[var(--sa-card)] border border-[var(--sa-bd)] shadow-2xl p-1.5 z-50"
+                >
+                  <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-[0.1em] text-[var(--sa-mu)]">
+                    Directory Maintenance
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={backfilling}
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void handleBackfillNames();
+                    }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--sa-t)] hover:bg-[var(--sa-sf)] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <UserCheck size={14} className="text-[var(--sa-mu)] shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium leading-tight">
+                        {backfilling ? 'Filling names…' : 'Fill missing names'}
+                      </div>
+                      <div className="text-[11px] text-[var(--sa-mu)] truncate">
+                        Sync blank display names
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={backfillingProfiles}
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void handleBackfillPublicProfiles();
+                    }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--sa-t)] hover:bg-[var(--sa-sf)] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <Shield size={14} className="text-[var(--sa-mu)] shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium leading-tight">
+                        {backfillingProfiles ? 'Syncing profiles…' : 'Backfill public profiles'}
+                      </div>
+                      <div className="text-[11px] text-[var(--sa-mu)] truncate">
+                        Refresh privacy-safe cards
+                      </div>
+                    </div>
+                  </button>
+
+                  {isSuperAdmin && (
+                    <>
+                      <div className="my-1 border-t border-[var(--sa-bd)]" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="admin-users-cleanup-orphans-item"
+                        disabled={cleaningOrphans}
+                        onClick={() => {
+                          setToolsMenuOpen(false);
+                          setCleanupConfirmOpen(true);
+                        }}
+                        className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--sa-bd-fg)] hover:bg-[var(--sa-bd-bg)] disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={14} className="shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="font-semibold leading-tight">
+                            {cleaningOrphans ? 'Cleaning orphans…' : 'Clean Up Orphans'}
+                          </div>
+                          <div className="text-[11px] opacity-80 truncate">
+                            Remove profiles without auth
+                          </div>
+                        </div>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               data-pressable
-              data-testid="admin-users-tools-btn"
-              aria-haspopup="menu"
-              aria-expanded={toolsMenuOpen}
-              onClick={() => setToolsMenuOpen((v) => !v)}
-              className="press-scale relative flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-transparent hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] transition-colors cursor-pointer whitespace-nowrap"
-              title="Directory maintenance tools"
+              onClick={handleExportCsv}
+              disabled={filteredUsers.length === 0}
+              className="sa-bt sa-bg"
+              title="Export filtered users including joined date, plan & expiry to CSV"
             >
-              <Wrench size={14} className="text-[var(--muted)]" />
-              <span>Tools</span>
-              {(cleaningOrphans || backfillingProfiles || backfilling) && (
-                <span
-                  aria-label="Task running"
-                  className="w-1.5 h-1.5 rounded-full bg-[#D71921] animate-pulse"
-                />
-              )}
-              <ChevronDown
-                size={13}
-                className={`text-[var(--muted)] transition-transform duration-150 ${
-                  toolsMenuOpen ? 'rotate-180' : ''
-                }`}
-              />
+              <Download size={14} />
+              <span>Export CSV</span>
             </button>
 
-            {toolsMenuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 mt-1.5 w-64 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-1.5 z-50"
-              >
-                <div className="px-2.5 py-1.5 text-[10px] font-mono uppercase tracking-[0.1em] text-[var(--muted)]">
-                  Directory Maintenance
-                </div>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={backfilling}
-                  onClick={() => {
-                    setToolsMenuOpen(false);
-                    void handleBackfillNames();
-                  }}
-                  className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <UserCheck size={14} className="text-[var(--muted)] shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium leading-tight">
-                      {backfilling ? 'Filling names…' : 'Fill missing names'}
-                    </div>
-                    <div className="text-[11px] text-[var(--muted)] truncate">
-                      Sync blank display names
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={backfillingProfiles}
-                  onClick={() => {
-                    setToolsMenuOpen(false);
-                    void handleBackfillPublicProfiles();
-                  }}
-                  className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <Shield size={14} className="text-[var(--muted)] shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium leading-tight">
-                      {backfillingProfiles ? 'Syncing profiles…' : 'Backfill public profiles'}
-                    </div>
-                    <div className="text-[11px] text-[var(--muted)] truncate">
-                      Refresh privacy-safe cards
-                    </div>
-                  </div>
-                </button>
-
-                {isSuperAdmin && (
-                  <>
-                    <div className="my-1 border-t border-[var(--border)]" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="admin-users-cleanup-orphans-item"
-                      disabled={cleaningOrphans}
-                      onClick={() => {
-                        setToolsMenuOpen(false);
-                        setCleanupConfirmOpen(true);
-                      }}
-                      className="w-full min-h-[44px] flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-[12px] font-heading text-[#D71921] hover:bg-[#D71921]/10 disabled:opacity-50 transition-colors cursor-pointer"
-                    >
-                      <Trash2 size={14} className="shrink-0" />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold leading-tight">
-                          {cleaningOrphans ? 'Cleaning orphans…' : 'Clean Up Orphans'}
-                        </div>
-                        <div className="text-[11px] text-[#D71921]/75 truncate">
-                          Remove profiles without auth
-                        </div>
-                      </div>
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            data-pressable
-            onClick={handleExportCsv}
-            disabled={filteredUsers.length === 0}
-            className="press-scale flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-transparent hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-medium text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
-            title="Export filtered users including joined date, plan & expiry to CSV"
-          >
-            <Download size={14} className="text-[var(--muted)]" />
-            <span>Export CSV</span>
-          </button>
-
-          <button
-            type="button"
-            data-pressable
-            onClick={() => loadUsers({ force: true })}
-            disabled={loading}
-            className="press-scale relative overflow-hidden flex items-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 rounded-xl bg-[var(--card)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[12px] font-heading font-semibold text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin text-[#D71921]' : ''} />
-            <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
-            {loading && <ButtonLineLoader />}
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              data-pressable
+              onClick={() => loadUsers({ force: true })}
+              disabled={loading}
+              className="sa-bt sa-bs relative overflow-hidden"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin text-[var(--sa-a1)]' : ''} />
+              <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
+              {loading && <ButtonLineLoader />}
+            </button>
+          </>
+        }
+      />
 
       <AdminDiagnosticBanner
         error={error}
@@ -2406,10 +2404,10 @@ export function AdminUsersPage() {
               variant="glass"
               padding="sm"
               data-testid="users-bulk-actions-bar"
-              className="border-[#E8353B]/45 flex items-center justify-between flex-wrap gap-3"
+              className="border-[var(--sa-a1)]/40 flex items-center justify-between flex-wrap gap-3"
             >
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[#E8353B] text-white font-mono text-[11px] font-bold">
+                <span className="inline-flex items-center justify-center min-w-[24px] h-6 px-2 rounded-full bg-[var(--sa-a1)] text-white font-mono text-[11px] font-bold">
                   {selectedUids.size}
                 </span>
                 <span className="text-xs font-heading font-semibold text-[var(--text)]">
@@ -2422,11 +2420,7 @@ export function AdminUsersPage() {
                   data-pressable
                   disabled={bulkApplying}
                   onClick={() => void handleBulkPlanAction('pro')}
-                  className={
-                    glassEnabled
-                      ? 'ag-ios-btn ag-ios-btn--primary !min-h-[40px] !py-1.5 !px-3.5 !rounded-full !text-xs'
-                      : 'press-scale min-h-[40px] px-3.5 rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white text-xs font-heading font-semibold disabled:opacity-50 cursor-pointer transition-colors'
-                  }
+                  className="ag-ios-btn ag-ios-btn--primary !min-h-[40px] !py-1.5 !px-3.5 !rounded-full !text-xs"
                 >
                   Grant Pro (30d)
                 </button>
@@ -2812,15 +2806,18 @@ export function AdminUsersPage() {
         typeof document !== 'undefined' &&
         createPortal(
           <div
+            data-admin-portal="true"
+            data-admin-glass-portal="1"
+            data-admin-theme={theme}
             role="dialog"
             aria-modal="true"
             aria-label="Filter and sort users"
             data-testid="users-filters-bottom-sheet"
-            className="fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-[var(--overlay)] backdrop-blur-[2px]"
+            className="sa-modal-wrap fixed inset-0 z-[80] flex items-end md:items-center justify-center bg-[var(--overlay)] backdrop-blur-[2px]"
             onClick={() => setMobileFiltersOpen(false)}
           >
             <div
-              className="w-full max-w-lg max-h-[85dvh] flex flex-col rounded-t-[24px] md:rounded-[24px] bg-[var(--card)] border-t md:border border-[var(--border)] shadow-2xl overflow-hidden"
+              className="w-full max-w-lg max-h-[85dvh] flex flex-col rounded-t-[24px] md:rounded-[24px] bg-[var(--sa-card)] border-t md:border border-[var(--sa-bd)] shadow-2xl overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Drag handle + Header */}
@@ -3065,29 +3062,32 @@ export function AdminUsersPage() {
         typeof document !== 'undefined' &&
         createPortal(
           <div
+            data-admin-portal="true"
+            data-admin-glass-portal="1"
+            data-admin-theme={theme}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="cleanup-orphans-title"
             data-testid="cleanup-orphans-confirm-dialog"
-            className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-[var(--overlay)] backdrop-blur-[2px]"
+            className="sa-modal-wrap fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[var(--overlay)] backdrop-blur-[2px]"
             onClick={() => !cleaningOrphans && setCleanupConfirmOpen(false)}
           >
             <div
-              className="w-full max-w-md rounded-2xl bg-[var(--card)] border border-[#D71921]/40 shadow-2xl p-5 space-y-4"
+              className="w-full max-w-md rounded-t-[24px] sm:rounded-2xl bg-[var(--sa-card)] border border-[var(--sa-bd)] shadow-2xl p-5 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#D71921]/12 border border-[#D71921]/30 flex items-center justify-center text-[#D71921] shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[var(--sa-bd-bg)] border border-[var(--sa-bd-br)] flex items-center justify-center text-[var(--sa-bd-fg)] shrink-0">
                   <Trash2 size={18} />
                 </div>
                 <div className="min-w-0">
                   <h3
                     id="cleanup-orphans-title"
-                    className="font-heading text-[15px] font-bold text-[var(--text)]"
+                    className="font-heading text-[15px] font-bold text-[var(--sa-t)]"
                   >
                     Clean Up Orphan Profiles?
                   </h3>
-                  <p className="font-heading text-[13px] text-[var(--muted)] mt-1 leading-relaxed">
+                  <p className="font-heading text-[13px] text-[var(--sa-mu)] mt-1 leading-relaxed">
                     This will scan user directory records and permanently remove orphan profiles that no longer have an active auth account. This action cannot be undone.
                   </p>
                 </div>
@@ -3098,7 +3098,7 @@ export function AdminUsersPage() {
                   type="button"
                   disabled={cleaningOrphans}
                   onClick={() => setCleanupConfirmOpen(false)}
-                  className="min-h-[44px] px-4 rounded-xl border border-[var(--border)] text-[13px] font-heading font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50 cursor-pointer"
+                  className="sa-bt sa-bg"
                 >
                   Cancel
                 </button>
@@ -3110,7 +3110,7 @@ export function AdminUsersPage() {
                     setCleanupConfirmOpen(false);
                     void handleCleanupOrphans();
                   }}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#D71921] hover:bg-[#b8141b] text-white text-[13px] font-heading font-bold shadow-lg shadow-[#D71921]/25 disabled:opacity-50 cursor-pointer"
+                  className="sa-bt sa-bd-solid"
                 >
                   {cleaningOrphans ? 'Cleaning…' : 'Clean Up Orphans'}
                 </button>

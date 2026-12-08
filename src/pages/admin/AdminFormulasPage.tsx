@@ -69,11 +69,11 @@ import { MathText, validateMath } from '../../components/ui/MathText';
 import { ButtonLineLoader } from '../../components/ui/LineLoader';
 import { useBodyScrollLock } from '../../utils/scrollLock';
 import {
-  DotHeading,
+  AdminPageHeader,
   GlassCard,
   SkeletonListRows,
 } from '../../components/admin/AdminGlassPrimitives';
-import { useAdminGlassFlag } from '../../utils/adminGlassFlag';
+import { useAdminTheme } from '../../components/admin/AdminThemeContext';
 
 type PrimaryTab = 'formulas' | 'health' | 'reports';
 
@@ -250,7 +250,7 @@ const AdminFormulaCard = React.memo(function AdminFormulaCard({
 });
 
 export const AdminFormulasPage: React.FC = () => {
-  const { enabled: glassEnabled } = useAdminGlassFlag();
+  const { theme } = useAdminTheme();
   // Primary tabs: Formulas | Health | Reports
   const [activeTab, setActiveTab] = useState<PrimaryTab>('formulas');
 
@@ -800,7 +800,8 @@ export const AdminFormulasPage: React.FC = () => {
       return;
     }
     if (!formulaLatexValidation.valid) {
-      showBanner('error', `Invalid LaTeX: ${formulaLatexValidation.error}`);
+      const errMsg = 'error' in formulaLatexValidation ? formulaLatexValidation.error : 'Check syntax';
+      showBanner('error', `Invalid LaTeX: ${errMsg}`);
       return;
     }
 
@@ -1092,22 +1093,11 @@ export const AdminFormulasPage: React.FC = () => {
           </div>
         )}
 
-        {/* 1. Compact Glass Header */}
-        <GlassCard variant="glass" padding="md">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <DotHeading as="h1" size="page">
-              Formula Bank
-            </DotHeading>
-            <span className="aqb-admin-chip">Admin</span>
-          </div>
-          <p className="mt-1 text-[13.5px] text-[var(--text-secondary)] leading-snug">
-            Manage formula sheets by category &amp; chapter.
-          </p>
-          <p className="mt-2.5 text-xs font-bold tracking-tight text-[var(--text-muted)] ag-tabular">
-            {categories.length} categories · {chapters.length} chapters ·{' '}
-            {totalFormulasAllCategories.toLocaleString()} formulas
-          </p>
-        </GlassCard>
+        {/* 1. Page Header */}
+        <AdminPageHeader
+          title="Formula bank"
+          subtitle={`${categories.length} categories · ${chapters.length} chapters · ${totalFormulasAllCategories.toLocaleString()} formulas`}
+        />
 
         {/* 2. Segmented Glass Tabs + Right-End Refresh Icon Button (exact match to Question Bank) */}
         <div className="aqb-tabs-row">
@@ -1996,7 +1986,9 @@ export const AdminFormulasPage: React.FC = () => {
       {bulkModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-fullscreen-modal="true"
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
+          data-admin-portal="true"
+          data-admin-glass-portal="1"
+          data-admin-theme={theme}
           className="aqb-sheet-backdrop"
           onClick={() => !importingChunked && setBulkModalOpen(false)}
           role="dialog"
@@ -2597,7 +2589,9 @@ export const AdminFormulasPage: React.FC = () => {
       {categorySheetOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-fullscreen-modal="true"
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
+          data-admin-portal="true"
+          data-admin-glass-portal="1"
+          data-admin-theme={theme}
           className="aqb-sheet-backdrop"
           onClick={() => setCategorySheetOpen(false)}
         >
@@ -2720,7 +2714,9 @@ export const AdminFormulasPage: React.FC = () => {
       {categoryModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-fullscreen-modal="true"
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
+          data-admin-portal="true"
+          data-admin-glass-portal="1"
+          data-admin-theme={theme}
           className="aqb-sheet-backdrop"
           onClick={() => setCategoryModalOpen(false)}
         >
@@ -2808,7 +2804,9 @@ export const AdminFormulasPage: React.FC = () => {
       {chapterModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-fullscreen-modal="true"
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
+          data-admin-portal="true"
+          data-admin-glass-portal="1"
+          data-admin-theme={theme}
           className="aqb-sheet-backdrop"
           onClick={() => setChapterModalOpen(false)}
         >
@@ -2904,7 +2902,9 @@ export const AdminFormulasPage: React.FC = () => {
       {formulaModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           data-fullscreen-modal="true"
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
+          data-admin-portal="true"
+          data-admin-glass-portal="1"
+          data-admin-theme={theme}
           className="aqb-sheet-backdrop"
           onClick={() => setFormulaModalOpen(false)}
         >
@@ -2972,7 +2972,7 @@ export const AdminFormulasPage: React.FC = () => {
                 />
                 {!formulaLatexValidation.valid && (
                   <p className="mt-1 text-xs font-semibold text-red-500">
-                    LaTeX Error: {formulaLatexValidation.error}
+                    LaTeX Error: {'error' in formulaLatexValidation ? formulaLatexValidation.error : 'Invalid syntax'}
                   </p>
                 )}
               </div>

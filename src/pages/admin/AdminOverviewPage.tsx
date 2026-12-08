@@ -64,6 +64,8 @@ import type { RewardsMode } from '@/lib/rewardsEngine';
 import type { AuditLog } from '@/types';
 import {
   AdminButton,
+  AdminConfirmDialog,
+  AdminPageHeader,
   DotHeading,
   GlassCard,
   Pill,
@@ -71,7 +73,6 @@ import {
   Skeleton,
 } from '@/components/admin/AdminGlassPrimitives';
 import { formatAuditActionLabel, pluralize } from '@/utils/adminLabels';
-import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
 
 type RadarFilterId = 'all' | 'active' | 'at_risk' | 'inactive';
 
@@ -176,7 +177,6 @@ function isTransientCardError(parsed: { status: string | number; message: string
 
 export function AdminOverviewPage() {
   const { user, isAdmin, isSuperAdmin, profileLoading } = useAuth();
-  const { enabled: glassEnabled } = useAdminGlassFlag();
   const initialOverview = getCachedAdminOverview();
   const initialUsersAndPlans = getCachedOverviewUsersAndPlansSnapshot();
   const initialLiveBank = getCachedLiveQuestionBankStats();
@@ -890,29 +890,50 @@ export function AdminOverviewPage() {
     );
   };
 
-  return (
-    <div data-admin-page="overview" className="flex flex-col gap-6 w-full max-w-full">
-      {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <DotHeading as="h1" size="page">
-            Admin overview
-          </DotHeading>
-          <p className="font-heading text-[13px] text-[var(--muted)] mt-1">
-            System metrics, question bank management, and pending queues.
-          </p>
-        </div>
+  const pendingPaymentsCount = paymentsCard.data?.pendingPayments ?? 0;
+  const pendingAppsCount = applicationsCard.data?.totalPending ?? 0;
+  const pendingReviewsCount = reviewsCard.data?.pendingReviews ?? 0;
+  const totalNeedsAttention =
+    pendingPaymentsCount + pendingAppsCount + pendingReviewsCount;
+  const attentionLoading =
+    (profileLoading ||
+      paymentsCard.loading ||
+      applicationsCard.loading ||
+      reviewsCard.loading) &&
+    !paymentsCard.data &&
+    !applicationsCard.data &&
+    !reviewsCard.data;
 
-        <AdminButton
-          variant="secondary"
-          onClick={() => loadData({ force: true })}
-          disabled={isRefreshing}
-        >
-          <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
-          <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
-          {isRefreshing && <ButtonLineLoader />}
-        </AdminButton>
-      </div>
+  // Derive 7 bar heights from real subject distribution (or graceful baseline while loading)
+  const subjectBars = (() => {
+    const subjects = questionBankCard.data?.subjects ?? [];
+    if (subjects.length === 0) {
+      return [38, 56, 44, 72, 64, 86, 54];
+    }
+    const top7 = subjects.slice(0, 7);
+    const maxCount = Math.max(1, ...top7.map((s) => s.count));
+    const normalized = top7.map((s) => Math.max(24, Math.round((s.count / maxCount) * 100)));
+    while (normalized.length < 7) normalized.push(32);
+    return normalized;
+  })();
+
+  return (
+    <section data-admin-page="overview" className="sa-pg w-full max-w-full">
+      {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
+      <AdminPageHeader
+        title="Needs attention"
+        subtitle="Everything waiting for you, live platform metrics, and pending queues."
+        actions={
+          <AdminButton
+            variant="secondary"
+            onClick={() => loadData({ force: true })}
+            disabled={isRefreshing}
+          >
+            <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+            <span>{isRefreshing ? 'Refreshing…' : 'Refresh'}</span>
+          </AdminButton>
+        }
+      />
 
       <AdminDiagnosticBanner
         error={bannerError}
@@ -921,122 +942,245 @@ export function AdminOverviewPage() {
         retrying={isRefreshing}
       />
 
-      {/* ─── 6 INDEPENDENT STAT CARDS ───────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        {/* 1. Registered users (includes active guests — shared with Users page) */}
-        <GlassCard variant="hero" padding="md" className="col-span-2 flex flex-col justify-between min-h-[144px]">
+      {/* ─── DARK DOT-MATRIX HERO CARD WITH EQUALIZER ───────────────────────── */}
+      <div className="sa-hero">
+        <div>
+          <span className="sa-hl">Waiting for you</span>
+          <b className="sa-bg-num" data-testid="admin-overview-total-attention">
+            {attentionLoading ? '—' : totalNeedsAttention.toLocaleString()}
+          </b>
+          <span className="sa-hl">
+            items across payments, applications &amp; reviews
+          </span>
+        </div>
+
+        <div>
+          <div className="sa-sp" aria-hidden="true">
+            {subjectBars.map((h, idx) => (
+              <i key={idx} style={{ height: `${h}%` }} />
+            ))}
+          </div>
+          <span className="sa-hl mt-2">
+            {attemptsCard.data
+              ? `${attemptsCard.data.totalAttempts.toLocaleString()} total test attempts`
+              : questionBankCard.data
+                ? `${questionBankCard.data.totalQuestions.toLocaleString()} live MCQs`
+                : 'Live platform activity'}
+          </span>
+        </div>
+      </div>
+
+      {/* ─── 5 QUICK QUEUE & METRIC TILES (.sa-qg) ──────────────────────────── */}
+      <div className="sa-qg">
+        <Link to="/admin/payments" className="sa-q">
+          <span className="sa-ti sa-av">
+            <CreditCard size={18} />
+          </span>
+          <b data-testid="admin-overview-pending-payments">
+            {paymentsCard.loading && !paymentsCard.data
+              ? '—'
+              : paymentsCard.error
+                ? '!'
+                : pendingPaymentsCount.toLocaleString()}
+          </b>
+          <span className="sa-l">Payments</span>
+        </Link>
+
+        <Link to="/admin/applications" className="sa-q">
+          <span className="sa-ti sa-av">
+            <Award size={18} />
+          </span>
+          <b data-testid="admin-overview-pending-applications">
+            {applicationsCard.loading && !applicationsCard.data
+              ? '—'
+              : applicationsCard.error
+                ? '!'
+                : pendingAppsCount.toLocaleString()}
+          </b>
+          <span className="sa-l">Applications</span>
+        </Link>
+
+        <Link to="/admin/commons" className="sa-q">
+          <span className="sa-ti sa-av">
+            <FileCheck2 size={18} />
+          </span>
+          <b data-testid="admin-overview-pending-reviews">
+            {reviewsCard.loading && !reviewsCard.data
+              ? '—'
+              : reviewsCard.error
+                ? '!'
+                : pendingReviewsCount.toLocaleString()}
+          </b>
+          <span className="sa-l">Reviews &amp; flags</span>
+        </Link>
+
+        <Link to="/admin/questions" className="sa-q">
+          <span className="sa-ti sa-av">
+            <Database size={18} />
+          </span>
+          <b data-testid="admin-overview-total-questions">
+            {questionBankCard.loading && !questionBankCard.data
+              ? '—'
+              : questionBankCard.error
+                ? '!'
+                : (questionBankCard.data?.totalQuestions ?? 0).toLocaleString()}
+          </b>
+          <span className="sa-l">Questions</span>
+        </Link>
+
+        <Link to={isSuperAdmin ? '/admin/users' : '/admin/applications'} className="sa-q">
+          <span className="sa-ti sa-av">
+            <Users size={18} />
+          </span>
+          <b data-testid="admin-overview-total-users">
+            {usersAndPlansCard.loading && !usersAndPlansCard.data
+              ? '—'
+              : usersAndPlansCard.error
+                ? '!'
+                : (usersAndPlansCard.data?.users.totalUsers ?? 0).toLocaleString()}
+          </b>
+          <span className="sa-l">Total accounts</span>
+        </Link>
+      </div>
+
+      {/* ─── TWO-COLUMN RECENT ACTIVITY + SHORTCUTS (.sa-two) ───────────────── */}
+      <div className="sa-two">
+        <div className="sa-cd">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-heading text-[13px] text-[var(--muted)]">
-              Total accounts
-            </span>
-            <Users size={16} className="text-[#E8353B] shrink-0" />
+            <h3>Recent activity</h3>
+            {isSuperAdmin && (
+              <Link
+                to="/admin/audit-logs"
+                className="text-[12px] font-semibold text-[var(--sa-a1)] hover:underline inline-flex items-center gap-1"
+              >
+                <span>View all logs</span>
+                <ArrowRight size={12} />
+              </Link>
+            )}
+          </div>
+
+          {(profileLoading || recentLogsCard.loading) && !recentLogsCard.data ? (
+            <div className="space-y-2.5" aria-label="Loading audit logs">
+              {[0, 1, 2, 3].map((idx) => (
+                <div key={idx} className="flex items-center gap-3">
+                  <Skeleton className="w-8 h-8 rounded-full shrink-0" />
+                  <div className="space-y-1.5 flex-1">
+                    <Skeleton className="h-3.5 w-40" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-3 w-14" />
+                </div>
+              ))}
+            </div>
+          ) : recentLogsCard.error && !recentLogsCard.data ? (
+            <div className="ag-flat-card p-3 flex items-center justify-between gap-2 text-xs text-[var(--sa-bd)]">
+              <span>{recentLogsCard.error.message}</span>
+              <button
+                type="button"
+                onClick={() => void loadRecentLogs(true)}
+                className="font-semibold underline cursor-pointer shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          ) : !recentLogsCard.data || recentLogsCard.data.length === 0 ? (
+            <p className="text-[13px] text-[var(--sa-mu)] py-3 m-0">
+              No recent admin actions recorded yet.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {recentLogsCard.data.slice(0, 5).map((log, i) => {
+                const label = formatAuditActionLabel(log.action);
+                const actor = log.targetEmail || log.targetUid || log.adminEmail || 'Owner';
+                return (
+                  <div key={log.id || i} className="sa-ar">
+                    <span className="sa-av" aria-hidden="true">
+                      {(label[0] || 'A').toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {label}
+                      <small className="truncate">{actor}</small>
+                    </span>
+                    <span className="sa-l">{formatLogTime(log)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="sa-cd">
+          <h3>Shortcuts</h3>
+          <Link to="/admin/payments" className="sa-bt sa-ac !justify-start">
+            <CreditCard size={15} />
+            <span>Approve payments</span>
+          </Link>
+          <Link to="/admin/commons" className="sa-bt sa-so !justify-start">
+            <FileCheck2 size={15} />
+            <span>Review flagged posts</span>
+          </Link>
+          {isSuperAdmin && (
+            <>
+              <Link to="/admin/announcements" className="sa-bt sa-so !justify-start">
+                <Megaphone size={15} />
+                <span>Send announcement</span>
+              </Link>
+              <Link to="/admin/health" className="sa-bt sa-so !justify-start">
+                <Activity size={15} />
+                <span>Run health check</span>
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* ─── PLATFORM METRICS & ACCOUNT BREAKDOWN ───────────────────────────── */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <GlassCard padding="md" className="flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[13px] text-[var(--sa-mu)] font-medium">Account mix</span>
+            <Users size={15} className="text-[var(--sa-mu)]" />
           </div>
           {renderCardMetric(
             usersAndPlansCard,
             (d: OverviewUsersAndPlansSnapshot) => d.users.totalUsers,
-            () => void loadUsersAndPlansCard(true),
-            'admin-overview-total-users'
+            () => void loadUsersAndPlansCard(true)
           )}
-          {(profileLoading || usersAndPlansCard.loading) && !usersAndPlansCard.data ? (
-            <div className="flex flex-wrap items-center gap-1.5 mb-2" aria-label="Loading user breakdown">
-              <Skeleton className="h-5 w-14 rounded-full" />
-              <Skeleton className="h-5 w-12 rounded-full" />
-              <Skeleton className="h-5 w-12 rounded-full" />
+          {usersAndPlansCard.data && !usersAndPlansCard.error && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {typeof usersAndPlansCard.data.users.freeCount === 'number' && (
+                <Pill tone="neutral">
+                  Free {usersAndPlansCard.data.users.freeCount.toLocaleString()}
+                </Pill>
+              )}
+              {typeof usersAndPlansCard.data.users.proCount === 'number' && (
+                <Pill tone="accent">
+                  Pro {usersAndPlansCard.data.users.proCount.toLocaleString()}
+                </Pill>
+              )}
+              {typeof usersAndPlansCard.data.users.plusCount === 'number' && (
+                <Pill tone="warning">
+                  Plus {usersAndPlansCard.data.users.plusCount.toLocaleString()}
+                </Pill>
+              )}
+              {typeof usersAndPlansCard.data.users.maxCount === 'number' && (
+                <Pill tone="success">
+                  Max {usersAndPlansCard.data.users.maxCount.toLocaleString()}
+                </Pill>
+              )}
+              {typeof usersAndPlansCard.data.users.guestCount === 'number' && (
+                <Pill tone="neutral">
+                  {pluralize(usersAndPlansCard.data.users.guestCount, 'guest', 'guests')}
+                </Pill>
+              )}
             </div>
-          ) : usersAndPlansCard.data && !usersAndPlansCard.error ? (
-            (() => {
-              const u = usersAndPlansCard.data.users;
-              const freeVal = u.freeCount;
-              const proVal = u.proCount;
-              const plusVal = u.plusCount;
-              const maxVal = u.maxCount;
-              const guestVal = u.guestCount;
-              const hasAnyPlanChip =
-                typeof freeVal === 'number' ||
-                typeof proVal === 'number' ||
-                typeof plusVal === 'number' ||
-                typeof maxVal === 'number' ||
-                typeof guestVal === 'number';
-              if (!hasAnyPlanChip) return null;
-              return (
-                <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                  {typeof freeVal === 'number' && (
-                    <Pill tone="neutral">Free {freeVal.toLocaleString()}</Pill>
-                  )}
-                  {typeof proVal === 'number' && (
-                    <Pill tone="accent">Pro {proVal.toLocaleString()}</Pill>
-                  )}
-                  {typeof plusVal === 'number' && (
-                    <Pill tone="warning">Plus {plusVal.toLocaleString()}</Pill>
-                  )}
-                  {typeof maxVal === 'number' && (
-                    <Pill tone="success">Max {maxVal.toLocaleString()}</Pill>
-                  )}
-                  {typeof guestVal === 'number' && (
-                    <Pill tone="neutral">
-                      {pluralize(guestVal, 'guest', 'guests')}
-                    </Pill>
-                  )}
-                </div>
-              );
-            })()
-          ) : null}
-          {isSuperAdmin ? (
-            <Link
-              to="/admin/users"
-              className="font-heading text-[12px] text-[var(--text)] hover:text-[#E8353B] flex items-center gap-1 mt-auto pt-1 transition-colors"
-            >
-              <span>Manage users</span>
-              <ArrowRight size={12} />
-            </Link>
-          ) : (
-            <span className="font-heading text-[12px] text-[var(--muted)] mt-auto pt-1">
-              Platform accounts
-            </span>
           )}
         </GlassCard>
 
-        {/* 2. Questions in pool */}
-        <GlassCard variant="glass" padding="md" className="flex flex-col justify-between min-h-[144px]">
+        <GlassCard padding="md" className="flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-heading text-[13px] text-[var(--muted)]">
-              Questions in pool
-            </span>
-            <Database size={16} className="text-[var(--text)] shrink-0" />
-          </div>
-          {renderCardMetric(
-            questionBankCard,
-            (d) => d.totalQuestions,
-            () => void loadQuestionBankCard(true),
-            'admin-overview-total-questions'
-          )}
-          {(profileLoading || questionBankCard.loading) && !questionBankCard.data ? (
-            <Skeleton className="h-3.5 w-32 mb-2" />
-          ) : questionBankCard.data &&
-            !questionBankCard.error &&
-            typeof questionBankCard.data.totalUniversities === 'number' &&
-            typeof questionBankCard.data.liveUniversities === 'number' ? (
-            <div className="text-[11px] font-mono text-[var(--muted)] mb-2 ag-tabular">
-              {questionBankCard.data.liveUniversities} of {questionBankCard.data.totalUniversities}{' '}
-              universities live
-            </div>
-          ) : null}
-          <Link
-            to="/admin/questions"
-            className="font-heading text-[12px] text-[var(--text)] hover:text-[#E8353B] flex items-center gap-1 mt-auto pt-1 transition-colors"
-          >
-            <span>Inspect questions</span>
-            <ArrowRight size={12} />
-          </Link>
-        </GlassCard>
-
-        {/* 3. Test attempts */}
-        <GlassCard variant="glass" padding="md" className="flex flex-col justify-between min-h-[144px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-heading text-[13px] text-[var(--muted)]">
-              Test attempts
-            </span>
-            <Activity size={16} className="text-[var(--text)] shrink-0" />
+            <span className="text-[13px] text-[var(--sa-mu)] font-medium">Test attempts</span>
+            <Activity size={15} className="text-[var(--sa-mu)]" />
           </div>
           {renderCardMetric(
             attemptsCard,
@@ -1044,88 +1188,38 @@ export function AdminOverviewPage() {
             () => void loadAttemptsCard(true),
             'admin-overview-total-attempts'
           )}
-          <span className="font-heading text-[12px] text-[var(--muted)] mt-auto pt-1">
+          <span className="text-[12px] text-[var(--sa-mu)]">
             {attemptsCard.data
-              ? pluralize(attemptsCard.data.totalAttempts, 'submission')
+              ? pluralize(attemptsCard.data.totalAttempts, 'student submission')
               : 'Student submissions'}
           </span>
         </GlassCard>
 
-        {/* 4. Pending applications */}
-        <GlassCard variant="glass" padding="md" className="flex flex-col justify-between min-h-[144px]">
+        <GlassCard padding="md" className="flex flex-col justify-between gap-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-heading text-[13px] text-[var(--muted)]">
-              Pending applications
-            </span>
-            <Award size={16} className="text-[var(--text)] shrink-0" />
+            <span className="text-[13px] text-[var(--sa-mu)] font-medium">University banks</span>
+            <Database size={15} className="text-[var(--sa-mu)]" />
           </div>
           {renderCardMetric(
-            applicationsCard,
-            (d) => d.totalPending,
-            () => void loadApplicationsCard(true),
-            'admin-overview-pending-applications'
+            questionBankCard,
+            (d) => d.totalQuestions,
+            () => void loadQuestionBankCard(true)
           )}
-          <Link
-            to="/admin/applications"
-            className="font-heading text-[12px] text-[var(--text)] hover:text-[#E8353B] flex items-center gap-1 mt-auto pt-1 transition-colors"
-          >
-            <span>Review queue</span>
-            <ArrowRight size={12} />
-          </Link>
-        </GlassCard>
-
-        {/* 5. Pending payments */}
-        <GlassCard variant="glass" padding="md" className="flex flex-col justify-between min-h-[144px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-heading text-[13px] text-[var(--muted)]">
-              Pending payments
-            </span>
-            <CreditCard size={16} className="text-[var(--text)] shrink-0" />
-          </div>
-          {renderCardMetric(
-            paymentsCard,
-            (d) => d.pendingPayments,
-            () => void loadPaymentsCard(true),
-            'admin-overview-pending-payments'
-          )}
-          <Link
-            to="/admin/payments"
-            className="font-heading text-[12px] text-[var(--text)] hover:text-[#E8353B] flex items-center gap-1 mt-auto pt-1 transition-colors"
-          >
-            <span>Verify payments</span>
-            <ArrowRight size={12} />
-          </Link>
-        </GlassCard>
-
-        {/* 6. Pending reviews */}
-        <GlassCard variant="glass" padding="md" className="col-span-2 md:col-span-1 lg:col-span-2 flex flex-col justify-between min-h-[144px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-heading text-[13px] text-[var(--muted)]">
-              Pending reviews
-            </span>
-            <FileCheck2 size={16} className="text-[var(--text)] shrink-0" />
-          </div>
-          {renderCardMetric(
-            reviewsCard,
-            (d) => d.pendingReviews,
-            () => void loadReviewsCard(true),
-            'admin-overview-pending-reviews'
-          )}
-          <Link
-            to="/admin/commons"
-            className="font-heading text-[12px] text-[var(--text)] hover:text-[#E8353B] flex items-center gap-1 mt-auto pt-1 transition-colors"
-          >
-            <span>Moderate reviews</span>
-            <ArrowRight size={12} />
-          </Link>
+          <span className="text-[12px] text-[var(--sa-mu)] ag-tabular">
+            {questionBankCard.data &&
+            typeof questionBankCard.data.liveUniversities === 'number' &&
+            typeof questionBankCard.data.totalUniversities === 'number'
+              ? `${questionBankCard.data.liveUniversities} of ${questionBankCard.data.totalUniversities} universities live`
+              : 'Live D1 question banks'}
+          </span>
         </GlassCard>
       </div>
 
       {/* ─── SUBSCRIPTION ANALYTICS (FREE / PRO / PLUS / MAX) ────────────────── */}
-      <GlassCard variant="glass" padding="md" className="space-y-4">
+      <GlassCard padding="md" className="space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
-            <Sparkles size={16} className="text-amber-500" />
+            <Sparkles size={16} className="text-[var(--sa-a1)]" />
             <DotHeading as="h2" size="section">
               Boardly Plans Snapshot
             </DotHeading>
@@ -1133,7 +1227,7 @@ export function AdminOverviewPage() {
           {isSuperAdmin && (
             <Link
               to="/admin/plans"
-              className="font-heading text-[12px] text-[#E8353B] hover:underline inline-flex items-center gap-1"
+              className="text-[12.5px] font-semibold text-[var(--sa-a1)] hover:underline inline-flex items-center gap-1"
             >
               <span>Edit plans &amp; pricing</span>
               <ArrowRight size={12} />
@@ -1148,16 +1242,16 @@ export function AdminOverviewPage() {
             aria-label="Loading plan analytics"
           >
             {[
-              { label: 'Active Free', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
-              { label: 'Active Pro', border: 'border-[#E8353B]/30', labelClass: 'text-[#E8353B]' },
-              { label: 'Active Plus', border: 'border-violet-500/40', labelClass: 'text-violet-500' },
-              { label: 'Active Max', border: 'border-emerald-500/40', labelClass: 'text-emerald-500' },
-              { label: 'Expiring ≤7d', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
-              { label: 'Pro / Plus / Max PKR', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
-              { label: 'Tier Upgrades', border: 'border-[var(--border)]', labelClass: 'text-[var(--muted)]' },
-            ].map((tile) => (
-              <div key={tile.label} className={`ag-flat-card p-3 rounded-2xl border ${tile.border}`}>
-                <div className={`font-mono text-[10px] uppercase ${tile.labelClass}`}>{tile.label}</div>
+              'Active Free',
+              'Active Pro',
+              'Active Plus',
+              'Active Max',
+              'Expiring ≤7d',
+              'Pro / Plus / Max PKR',
+              'Tier Upgrades',
+            ].map((label) => (
+              <div key={label} className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px]">{label}</div>
                 <Skeleton className="h-7 w-14 mt-1.5" />
               </div>
             ))}
@@ -1169,7 +1263,7 @@ export function AdminOverviewPage() {
             return (
               <div
                 data-testid="plans-snapshot-error"
-                className="p-3.5 rounded-[16px] ag-flat-card border border-[var(--red)]/40 text-[var(--red)] text-xs font-mono flex items-center justify-between gap-3"
+                className="ag-flat-card p-3.5 text-[var(--sa-bd)] text-xs flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <AlertTriangle size={14} className="shrink-0" />
@@ -1191,49 +1285,45 @@ export function AdminOverviewPage() {
           }
           return (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-2.5 text-xs">
-              <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
-                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Active Free</div>
-                <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px]">Active Free</div>
+                <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.freeCount.toLocaleString()}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-[#E8353B]/35">
-                <div className="font-mono text-[10px] uppercase text-[#E8353B]">Active Pro</div>
-                <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px] !text-[var(--sa-a1)]">Active Pro</div>
+                <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.proCount.toLocaleString()}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-violet-500/40">
-                <div className="font-mono text-[10px] uppercase text-violet-500">
-                  Active Plus
-                </div>
-                <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px] !text-[var(--sa-wn)]">Active Plus</div>
+                <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.plusCount.toLocaleString()}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-emerald-500/40">
-                <div className="font-mono text-[10px] uppercase text-emerald-500">
-                  Active Max
-                </div>
-                <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px] !text-[var(--sa-ok)]">Active Max</div>
+                <div className="ag-dot-heading text-[22px] mt-1">
                   {(plans.maxCount ?? 0).toLocaleString()}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
-                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Expiring ≤7d</div>
-                <div className="font-dot text-xl font-extrabold text-[var(--text)] mt-1 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px]">Expiring ≤7d</div>
+                <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.expiringSoonCount.toLocaleString()}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
-                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Pro / Plus / Max PKR</div>
-                <div className="font-mono text-[11px] font-bold text-[var(--text)] mt-1.5 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px]">Pro / Plus / Max PKR</div>
+                <div className="font-semibold text-[12px] text-[var(--sa-ink)] mt-2 ag-tabular">
                   {`${plans.proRevenuePkr.toLocaleString()} / ${plans.plusRevenuePkr.toLocaleString()} / ${(plans.maxRevenuePkr ?? 0).toLocaleString()}`}
                 </div>
               </div>
-              <div className="ag-flat-card p-3 rounded-2xl border border-[var(--border)]">
-                <div className="font-mono text-[10px] uppercase text-[var(--muted)]">Tier Upgrades</div>
-                <div className="font-dot text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-1 tabular-nums">
+              <div className="ag-flat-card p-3">
+                <div className="ag-mono-label text-[10px]">Tier Upgrades</div>
+                <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.proToPlusConversions.toLocaleString()}
                 </div>
               </div>
@@ -1242,9 +1332,8 @@ export function AdminOverviewPage() {
         })()}
       </GlassCard>
 
-      {/* ─── WINGMATES RADAR (ALL USERS LIVE FEED + FILTERS + SEND REMINDER) ─── */}
+      {/* ─── WINGMATES RADAR (LIVE STUDENT FEED + SEND REMINDER) ────────────── */}
       <GlassCard
-        variant="glass"
         padding="md"
         data-testid="wingmates-radar-section"
         aria-labelledby="wingmates-radar-heading"
@@ -1252,9 +1341,7 @@ export function AdminOverviewPage() {
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <span className="block font-mono text-[10px] font-bold uppercase tracking-widest text-[var(--muted)]">
-              Cockpit Live Feed · All Students
-            </span>
+            <span className="ag-mono-label block">Live Feed · All Students</span>
             <DotHeading as="h2" size="section" className="mt-0.5">
               <span id="wingmates-radar-heading">Wingmates Radar</span>
             </DotHeading>
@@ -1273,76 +1360,50 @@ export function AdminOverviewPage() {
               ]}
             />
 
-            <button
-              type="button"
+            <AdminButton
+              variant="icon"
               onClick={() => void loadWingmatesRadar()}
               disabled={radarLoading}
-              className="p-2 rounded-full ag-flat-card text-[var(--text)] cursor-pointer disabled:opacity-50"
               title="Refresh Wingmates Radar"
+              aria-label="Refresh Wingmates Radar"
             >
-              <RefreshCw size={13} className={radarLoading ? 'animate-spin' : ''} />
-            </button>
+              <RefreshCw size={14} className={radarLoading ? 'animate-spin' : ''} />
+            </AdminButton>
           </div>
         </div>
 
         {/* Counters Strip */}
-        <div
-          className="grid grid-cols-3 gap-2.5"
-          data-testid="wingmates-radar-counters"
-        >
+        <div className="grid grid-cols-3 gap-2.5" data-testid="wingmates-radar-counters">
           {(
             [
               {
                 label: 'Practicing now',
                 value: radarCounters?.practicingNow,
-                color: 'var(--rw-green)',
+                toneClass: '!text-[var(--sa-ok)]',
               },
               {
                 label: 'Streak at risk',
                 value: radarCounters?.streakAtRisk,
-                color: 'var(--rw-gold)',
+                toneClass: '!text-[var(--sa-wn)]',
               },
               {
                 label: 'Inactive 2+ days',
                 value: radarCounters?.inactive2PlusDays,
-                color: 'var(--rw-red)',
+                toneClass: '!text-[var(--sa-bd)]',
               },
             ] as const
           ).map((counter) => (
-            <div
-              key={counter.label}
-              className="rounded-[20px] border px-3.5 py-2.5 flex flex-col justify-between"
-              style={{
-                backgroundColor: 'var(--pill-chip-bg)',
-                borderColor: 'var(--pill-chip-border)',
-              }}
-            >
-              <span
-                className="font-mono text-[10px] font-bold uppercase tracking-wider truncate"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {counter.label}
-              </span>
+            <div key={counter.label} className="ag-flat-card px-3.5 py-3 flex flex-col gap-1">
+              <span className="ag-mono-label text-[10px] truncate">{counter.label}</span>
               {(profileLoading || radarLoading) && !radarCounters ? (
-                <div
-                  className="h-6 w-12 rounded-md animate-pulse mt-1"
-                  style={{ backgroundColor: 'var(--pill-card-bg)' }}
-                />
+                <Skeleton className="h-6 w-12 mt-0.5" />
               ) : radarError ||
                 !radarCounters ||
                 typeof counter.value !== 'number' ||
                 !Number.isFinite(counter.value) ? (
-                <span
-                  className="font-mono text-[11px] font-bold mt-1"
-                  style={{ color: 'var(--rw-red)' }}
-                >
-                  Unavailable
-                </span>
+                <span className="text-xs font-semibold text-[var(--sa-bd)]">Unavailable</span>
               ) : (
-                <span
-                  className="font-dot text-lg sm:text-xl font-black tabular-nums mt-0.5"
-                  style={{ color: counter.color }}
-                >
+                <span className={`ag-dot-heading text-[24px] leading-none ${counter.toneClass}`}>
                   {counter.value.toLocaleString()}
                 </span>
               )}
@@ -1356,207 +1417,145 @@ export function AdminOverviewPage() {
             {[0, 1, 2].map((idx) => (
               <div
                 key={idx}
-                className="rounded-[999px] border px-4 py-3 flex items-center justify-between gap-3 animate-pulse"
-                style={{
-                  backgroundColor: 'var(--pill-chip-bg)',
-                  borderColor: 'var(--pill-chip-border)',
-                }}
+                className="ag-flat-card px-4 py-3 flex items-center justify-between gap-3"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div
-                    className="h-10 w-10 rounded-full shrink-0"
-                    style={{ backgroundColor: 'var(--pill-card-bg)' }}
-                  />
+                <div className="flex items-center gap-3 flex-1">
+                  <Skeleton className="h-10 w-10 rounded-full shrink-0" />
                   <div className="space-y-1.5 flex-1">
-                    <div
-                      className="h-3 w-28 rounded-full"
-                      style={{ backgroundColor: 'var(--pill-card-bg)' }}
-                    />
-                    <div
-                      className="h-2.5 w-40 rounded-full"
-                      style={{ backgroundColor: 'var(--pill-card-bg)' }}
-                    />
+                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-3 w-40" />
                   </div>
                 </div>
-                <div
-                  className="h-8 w-28 rounded-full shrink-0"
-                  style={{ backgroundColor: 'var(--pill-card-bg)' }}
-                />
+                <Skeleton className="h-8 w-24 rounded-full shrink-0" />
               </div>
             ))}
           </div>
         ) : radarError ? (
           <div
             data-testid="wingmates-radar-error"
-            className="rounded-[20px] border p-4 flex items-center justify-between gap-3 text-xs"
-            style={{
-              backgroundColor: 'var(--pill-chip-bg)',
-              borderColor: 'var(--rw-red)',
-              color: 'var(--rw-red)',
-            }}
+            className="ag-flat-card p-4 flex items-center justify-between gap-3 text-xs text-[var(--sa-bd)]"
           >
             <span>{radarError}</span>
-            <button
-              type="button"
-              onClick={() => void loadWingmatesRadar()}
-              className="font-mono font-bold underline cursor-pointer shrink-0"
-            >
+            <AdminButton variant="secondary" onClick={() => void loadWingmatesRadar()}>
               Retry
-            </button>
+            </AdminButton>
           </div>
-        ) : (
-          (() => {
-            const filteredRadar = radarItems.filter((item) => {
-              if (radarFilter === 'all') return true;
-              return item.filterCategory === radarFilter;
-            });
+        ) : (() => {
+          const filteredRadar = radarItems.filter((item) => {
+            if (radarFilter === 'all') return true;
+            return item.filterCategory === radarFilter;
+          });
 
-            if (filteredRadar.length === 0) {
-              return (
-                <div
-                  data-testid="wingmates-radar-empty"
-                  className="rounded-[20px] border p-5 text-center text-xs font-mono"
-                  style={{
-                    backgroundColor: 'var(--pill-chip-bg)',
-                    borderColor: 'var(--pill-chip-border)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  No users match the selected Wingmates Radar filter.
-                </div>
-              );
-            }
-
+          if (filteredRadar.length === 0) {
             return (
               <div
-                data-testid="wingmates-radar-list"
-                className="space-y-2 max-h-[380px] overflow-y-auto pr-1"
+                data-testid="wingmates-radar-empty"
+                className="ag-flat-card p-5 text-center text-xs text-[var(--sa-mu)]"
               >
-                {filteredRadar.map((item) => {
-                  const isSending = remindingUid === item.uid;
-                  const alreadyReminded = Boolean(
-                    remindedUids[item.uid] ||
-                      (item.lastRemindedAtMs &&
-                        liveClockMs - item.lastRemindedAtMs < 24 * 60 * 60 * 1000)
-                  );
-                  const dotColor =
-                    item.statusType === 'practicing_now'
-                      ? 'var(--rw-green)'
-                      : item.statusType === 'finished_test' ||
-                        item.statusType === 'back_after_days'
-                      ? 'var(--rw-gold)'
-                      : 'var(--rw-red)';
-
-                  return (
-                    <div
-                      key={item.uid}
-                      data-testid={`wingmates-radar-row-${item.uid}`}
-                      className="rounded-[999px] border px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3"
-                      style={{
-                        backgroundColor: 'var(--pill-chip-bg)',
-                        borderColor: 'var(--pill-chip-border)',
-                        color: 'var(--text)',
-                      }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="relative h-10 w-10 shrink-0">
-                          <Avatar
-                            uid={(item as any).uid || (item as any).userId || null}
-                            user={{
-                              uid: (item as any).uid || (item as any).userId || null,
-                              displayName: item.displayName,
-                              avatarUrl: item.avatarUrl,
-                            }}
-                            name={item.displayName}
-                            fallbackInitials={item.initials}
-                            size={40}
-                            className="border border-[var(--pill-card-border)]"
-                          />
-                          <span
-                            className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full border"
-                            style={{
-                              backgroundColor: dotColor,
-                              borderColor: 'var(--pill-chip-bg)',
-                            }}
-                          />
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="text-xs sm:text-sm font-bold truncate"
-                              style={{ color: 'var(--text)' }}
-                            >
-                              {item.displayName}
-                            </span>
-                            <span
-                              className="font-mono text-[10px] font-bold uppercase tracking-wider shrink-0"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              · {formatLiveTimeAgo(item.lastEventAtMs, liveClockMs)}
-                            </span>
-                          </div>
-                          <p
-                            className="text-[11px] sm:text-xs truncate mt-0.5"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            {item.statusText}
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        data-testid={`wingmates-radar-remind-btn-${item.uid}`}
-                        disabled={isSending || alreadyReminded}
-                        onClick={() => void handleSendRadarReminder(item)}
-                        className="h-8 px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed transition-opacity duration-150"
-                        style={
-                          alreadyReminded
-                            ? {
-                                backgroundColor: 'var(--pill-card-bg)',
-                                color: 'var(--text-muted)',
-                                border: '1px solid var(--pill-card-border)',
-                              }
-                            : {
-                                backgroundColor: 'var(--accent)',
-                                color: 'var(--rw-on-red)',
-                                border: '1px solid var(--accent)',
-                              }
-                        }
-                      >
-                        <BellRing size={11} />
-                        <span>
-                          {isSending
-                            ? 'Sending...'
-                            : alreadyReminded
-                            ? 'Reminded'
-                            : 'Send reminder'}
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
+                No users match the selected Wingmates Radar filter.
               </div>
             );
-          })()
-        )}
+          }
+
+          return (
+            <div
+              data-testid="wingmates-radar-list"
+              className="space-y-2 max-h-[380px] overflow-y-auto pr-1"
+            >
+              {filteredRadar.map((item) => {
+                const isSending = remindingUid === item.uid;
+                const alreadyReminded = Boolean(
+                  remindedUids[item.uid] ||
+                    (item.lastRemindedAtMs &&
+                      liveClockMs - item.lastRemindedAtMs < 24 * 60 * 60 * 1000)
+                );
+                const dotColor =
+                  item.statusType === 'practicing_now'
+                    ? 'var(--sa-ok)'
+                    : item.statusType === 'finished_test' ||
+                        item.statusType === 'back_after_days'
+                      ? 'var(--sa-wn)'
+                      : 'var(--sa-bd)';
+
+                return (
+                  <div
+                    key={item.uid}
+                    data-testid={`wingmates-radar-row-${item.uid}`}
+                    className="ag-list-row px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap"
+                  >
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="relative h-10 w-10 shrink-0">
+                        <Avatar
+                          uid={(item as any).uid || (item as any).userId || null}
+                          user={{
+                            uid: (item as any).uid || (item as any).userId || null,
+                            displayName: item.displayName,
+                            avatarUrl: item.avatarUrl,
+                          }}
+                          name={item.displayName}
+                          fallbackInitials={item.initials}
+                          size={40}
+                          className="border border-[var(--sa-ln)]"
+                        />
+                        <span
+                          className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--sa-cd)]"
+                          style={{ backgroundColor: dotColor }}
+                        />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[13.5px] font-semibold text-[var(--sa-ink)] truncate">
+                            {item.displayName}
+                          </span>
+                          <span className="text-[11px] text-[var(--sa-mu)] shrink-0">
+                            · {formatLiveTimeAgo(item.lastEventAtMs, liveClockMs)}
+                          </span>
+                        </div>
+                        <p className="text-[12px] text-[var(--sa-mu)] truncate mt-0.5 m-0">
+                          {item.statusText}
+                        </p>
+                      </div>
+                    </div>
+
+                    <AdminButton
+                      variant={alreadyReminded ? 'done' : 'accent'}
+                      data-testid={`wingmates-radar-remind-btn-${item.uid}`}
+                      disabled={isSending || alreadyReminded}
+                      onClick={() => void handleSendRadarReminder(item)}
+                      className="shrink-0"
+                    >
+                      <BellRing size={13} />
+                      <span>
+                        {isSending
+                          ? 'Sending…'
+                          : alreadyReminded
+                            ? 'Reminded'
+                            : 'Send reminder'}
+                      </span>
+                    </AdminButton>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
       </GlassCard>
 
-      {/* ─── REGISTERED USERS PREVIEW (SUPER ADMIN ONLY) ───────────────────── */}
+      {/* ─── REGISTERED USERS PREVIEW (SUPER ADMIN ONLY) ────────────────────── */}
       {isSuperAdmin && (
-        <GlassCard variant="glass" padding="md" className="flex flex-col gap-3">
+        <GlassCard padding="md" className="flex flex-col gap-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
-              <Users size={16} className="text-[#E8353B] shrink-0" />
+              <Users size={16} className="text-[var(--sa-a1)] shrink-0" />
               <DotHeading as="h2" size="section" className="flex items-center gap-1.5">
                 <span>Users directory</span>
                 {(profileLoading || usersAndPlansCard.loading) && !usersAndPlansCard.data ? (
                   <Skeleton className="inline-block h-4 w-10" />
                 ) : usersAndPlansCard.error || !usersAndPlansCard.data ? (
-                  <span className="text-xs font-mono text-[var(--red)]">(Error)</span>
+                  <span className="text-xs text-[var(--sa-bd)]">(Error)</span>
                 ) : (
-                  <span className="tabular-nums ag-tabular">
+                  <span className="ag-tabular">
                     ({usersAndPlansCard.data.users.totalUsers.toLocaleString()})
                   </span>
                 )}
@@ -1564,7 +1563,7 @@ export function AdminOverviewPage() {
             </div>
             <Link
               to="/admin/users"
-              className="font-heading text-[12px] font-bold text-[#E8353B] hover:underline flex items-center gap-1"
+              className="text-[12.5px] font-semibold text-[var(--sa-a1)] hover:underline flex items-center gap-1"
             >
               <span>Open full users directory</span>
               <ArrowRight size={13} />
@@ -1576,18 +1575,18 @@ export function AdminOverviewPage() {
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="p-3 rounded-[14px] bg-[var(--card-2)] border border-[var(--border)] flex items-center justify-between gap-3 animate-pulse"
+                  className="ag-flat-card p-3 flex items-center justify-between gap-3"
                 >
                   <div className="flex flex-col gap-1.5 flex-1">
-                    <div className="h-3.5 w-28 rounded bg-[var(--surface-hover)]" />
-                    <div className="h-2.5 w-20 rounded bg-[var(--surface-hover)]" />
+                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-2.5 w-20" />
                   </div>
-                  <div className="h-5 w-16 rounded-md bg-[var(--surface-hover)]" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
                 </div>
               ))}
             </div>
           ) : usersAndPlansCard.error || !usersAndPlansCard.data ? (
-            <div className="p-3 rounded-[14px] bg-[var(--card-2)] border border-[var(--red)]/40 text-[var(--red)] text-xs font-mono flex items-center justify-between">
+            <div className="ag-flat-card p-3 text-[var(--sa-bd)] text-xs flex items-center justify-between">
               <span>
                 {usersAndPlansCard.error?.source} ({usersAndPlansCard.error?.status}):{' '}
                 {usersAndPlansCard.error?.message}
@@ -1601,7 +1600,7 @@ export function AdminOverviewPage() {
               </button>
             </div>
           ) : usersAndPlansCard.data.users.previewUsers === null ? (
-            <div className="p-3 rounded-[14px] bg-[var(--card-2)] border border-[var(--red)]/40 text-[var(--red)] text-xs font-mono flex items-center justify-between">
+            <div className="ag-flat-card p-3 text-[var(--sa-bd)] text-xs flex items-center justify-between">
               <span>Could not load users directory preview.</span>
               <button
                 type="button"
@@ -1612,9 +1611,7 @@ export function AdminOverviewPage() {
               </button>
             </div>
           ) : usersAndPlansCard.data.users.previewUsers.length === 0 ? (
-            <p className="text-xs font-mono text-[var(--muted)] py-2">
-              No users found in directory.
-            </p>
+            <p className="text-xs text-[var(--sa-mu)] py-2">No users found in directory.</p>
           ) : (
             <div
               data-testid="admin-overview-users-list"
@@ -1622,35 +1619,33 @@ export function AdminOverviewPage() {
             >
               {usersAndPlansCard.data.users.previewUsers.slice(0, 6).map((u) => {
                 const badge = u.twoFactorStatus?.badgeLabel || 'Off';
+                const tone =
+                  badge === 'Recovery pending'
+                    ? 'warning'
+                    : badge === 'Off'
+                      ? 'neutral'
+                      : 'success';
                 return (
                   <Link
                     key={u.uid}
                     to="/admin/users"
-                    className="p-3 rounded-[14px] bg-[var(--card-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] flex items-center justify-between gap-3 transition-colors"
+                    className="ag-list-row p-3.5 flex items-center justify-between gap-3 no-underline"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="font-heading font-semibold text-xs text-[var(--text)] truncate">
+                        <span className="font-semibold text-[13px] text-[var(--sa-ink)] truncate">
                           {getUserDisplayName(u)}
                         </span>
                         <UserBadges user={u as any} size={13} />
                       </div>
-                      <div className="text-[11px] font-mono text-[var(--muted)] truncate">
+                      <div className="text-[11.5px] text-[var(--sa-mu)] truncate">
                         {u.username ? `@${u.username}` : u.email || u.uid}
                       </div>
                     </div>
-                    <span
-                      className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
-                        badge === 'Recovery pending'
-                          ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                          : badge === 'Off'
-                          ? 'bg-[var(--surface-hover)] text-[var(--muted)] border-[var(--border)]'
-                          : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                      }`}
-                    >
-                      <ShieldCheck size={10} />
+                    <Pill tone={tone} className="shrink-0">
+                      <ShieldCheck size={11} className="mr-1" />
                       2FA: {badge}
-                    </span>
+                    </Pill>
                   </Link>
                 );
               })}
@@ -1659,46 +1654,43 @@ export function AdminOverviewPage() {
         </GlassCard>
       )}
 
-      {/* ─── QUESTIONS PER SUBJECT BREAKDOWN (ONE UNIFIED LIST, NOT 40 CARDS) ── */}
-      <GlassCard variant="glass" padding="md" className="flex flex-col gap-4">
+      {/* ─── QUESTIONS PER SUBJECT BREAKDOWN ────────────────────────────────── */}
+      <GlassCard padding="md" className="flex flex-col gap-4">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <DotHeading as="h2" size="section">
             Questions by subject
           </DotHeading>
           <div className="flex items-center gap-2">
             {(profileLoading || questionBankCard.loading) && !questionBankCard.data ? (
-              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-5 w-28 rounded-full" />
             ) : questionBankCard.data && typeof questionBankCard.data.totalQuestions === 'number' ? (
               <Pill tone="neutral">
                 Live counts · {questionBankCard.data.totalQuestions.toLocaleString()} MCQs
               </Pill>
             ) : null}
-            <button
-              type="button"
+            <AdminButton
+              variant="icon"
               onClick={() => void loadQuestionBankCard(true)}
               disabled={questionBankCard.loading}
-              className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
               title="Refresh subject counts"
+              aria-label="Refresh subject counts"
             >
               <RefreshCw size={13} className={questionBankCard.loading ? 'animate-spin' : ''} />
-            </button>
+            </AdminButton>
           </div>
         </div>
 
         {(profileLoading || questionBankCard.loading) && !questionBankCard.data ? (
-          <div className="ag-flat-card rounded-[18px] divide-y divide-[var(--border)] overflow-hidden">
+          <div className="ag-flat-card divide-y divide-[var(--sa-ln)] overflow-hidden">
             {CORE_SUBJECTS.map((subj) => (
-              <div
-                key={subj}
-                className="px-4 py-3 flex items-center justify-between gap-4"
-              >
-                <span className="font-heading text-[13px] text-[var(--muted)]">{subj}</span>
+              <div key={subj} className="px-4 py-3 flex items-center justify-between gap-4">
+                <span className="text-[13px] text-[var(--sa-mu)]">{subj}</span>
                 <Skeleton className="h-4 w-12" />
               </div>
             ))}
           </div>
         ) : questionBankCard.error || !questionBankCard.data ? (
-          <div className="p-3 rounded-[14px] ag-flat-card border border-[var(--red)]/40 text-[var(--red)] text-xs font-mono flex items-center justify-between">
+          <div className="ag-flat-card p-3 text-[var(--sa-bd)] text-xs flex items-center justify-between">
             <span>
               {questionBankCard.error
                 ? `${questionBankCard.error.source} (${questionBankCard.error.status}): ${questionBankCard.error.message}`
@@ -1712,8 +1704,8 @@ export function AdminOverviewPage() {
               Retry
             </button>
           </div>
-        ) : questionBankCard.data && questionBankCard.data.subjects.length === 0 ? (
-          <div className="p-3 rounded-[14px] ag-flat-card border border-[var(--border)] text-[var(--muted)] text-xs font-mono flex items-center justify-between">
+        ) : questionBankCard.data.subjects.length === 0 ? (
+          <div className="ag-flat-card p-3 text-[var(--sa-mu)] text-xs flex items-center justify-between">
             <span>
               {questionBankCard.data.totalQuestions > 0
                 ? 'Subject breakdown unavailable for this question bank snapshot.'
@@ -1722,80 +1714,54 @@ export function AdminOverviewPage() {
             <button
               type="button"
               onClick={() => void loadQuestionBankCard(true)}
-              className="underline font-bold ml-3 text-[var(--text)] cursor-pointer"
+              className="underline font-bold ml-3 text-[var(--sa-ink)] cursor-pointer"
             >
               Retry
             </button>
           </div>
         ) : (
-          <div className="ag-flat-card rounded-[18px] overflow-hidden">
-            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 border-collapse">
-              {(questionBankCard.data?.subjects ?? []).map((entry) => (
-                <li
-                  key={entry.subject}
-                  className="px-4 py-2.5 flex items-center justify-between gap-3 border-b border-[var(--border)] hover:bg-[var(--surface-hover)]/40 transition-colors"
-                >
-                  <span className="font-heading text-[13px] text-[var(--text)]">
-                    {entry.subject}
-                  </span>
-                  <span className="tabular-nums ag-tabular text-[14px] font-bold text-[var(--text)] shrink-0">
-                    {entry.count.toLocaleString()}
-                  </span>
-                </li>
-              ))}
-            </ul>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {questionBankCard.data.subjects.map((entry) => (
+              <div
+                key={entry.subject}
+                className="ag-flat-card px-4 py-3 flex items-center justify-between gap-3"
+              >
+                <span className="text-[13px] font-medium text-[var(--sa-ink)] truncate">
+                  {entry.subject}
+                </span>
+                <span className="ag-dot-heading text-[18px] shrink-0">
+                  {entry.count.toLocaleString()}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </GlassCard>
 
-      {/* ─── SUPERADMIN-ONLY CONTROLS ────────────────────────────────────────── */}
+      {/* ─── SUPERADMIN-ONLY CONTROLS (Rewards Mode + Seed Balanced Pool) ───── */}
       {isSuperAdmin && (
         <>
-          {/* Broadcast Announcements */}
-          <GlassCard variant="glass" padding="md" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-2xl bg-[#E8353B]/12 border border-[#E8353B]/30 flex items-center justify-center text-[#E8353B] shrink-0">
-                <Megaphone size={20} />
-              </div>
-              <div>
-                <h2 className="font-heading font-semibold text-[15px] text-[var(--text)] flex items-center gap-2 flex-wrap">
-                  <DotHeading as="div" size="section">Superadmin Announcements</DotHeading>
-                  <Pill tone="accent">Broadcast</Pill>
-                </h2>
-                <p className="text-[12px] text-[var(--muted)] mt-0.5">
-                  Post announcements to every Boardly student. Appears instantly in their in-app Notifications page.
-                </p>
-              </div>
-            </div>
-            <Link
-              to="/admin/announcements"
-              className="px-4 py-2.5 rounded-xl bg-[#E8353B] hover:bg-[#D4292F] text-white font-heading font-bold text-xs flex items-center gap-2 shadow-sm transition-all shrink-0 cursor-pointer whitespace-nowrap"
-            >
-              <span>Post &amp; Manage Announcements</span>
-              <ArrowRight size={14} />
-            </Link>
-          </GlassCard>
-
           {/* Boardly Rewards Mode Switch */}
           <GlassCard
-            variant="glass"
             padding="md"
             data-testid="admin-rewards-mode-card"
             className="flex flex-col gap-4"
           >
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="flex items-start gap-3.5">
-                <div className="w-10 h-10 rounded-2xl bg-[#E8353B]/12 border border-[#E8353B]/30 flex items-center justify-center text-[#E8353B] shrink-0">
-                  <Gift size={20} />
+              <div className="flex items-start gap-3">
+                <div className="sa-ti sa-av !mb-0 text-[var(--sa-a1)]">
+                  <Gift size={18} />
                 </div>
                 <div>
-                  <h2 className="font-heading font-semibold text-[15px] text-[var(--text)] flex items-center gap-2 flex-wrap">
-                    <DotHeading as="div" size="section">Rewards</DotHeading>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <DotHeading as="h2" size="section">
+                      Rewards
+                    </DotHeading>
                     <Pill tone="accent">Super Admin</Pill>
-                  </h2>
-                  <p className="text-[12px] text-[var(--muted)] mt-0.5">
-                    Control who can claim daily check-ins, MCQ milestones, and referral bonuses on{' '}
-                    <Link to="/rewards" className="text-[var(--text)] underline">
+                  </div>
+                  <p className="text-[13px] text-[var(--sa-mu)] mt-1 m-0">
+                    Choose who can claim daily check-ins, MCQ milestones, and referral bonuses on{' '}
+                    <Link to="/rewards" className="text-[var(--sa-ink)] underline">
                       /rewards
                     </Link>
                     . Changes apply immediately.
@@ -1806,24 +1772,24 @@ export function AdminOverviewPage() {
               {(profileLoading || rewardsModeLoading) && !rewardsMode ? (
                 <div
                   data-testid="rewards-mode-loading"
-                  className="inline-flex items-center gap-1.5 p-1.5 rounded-[14px] ag-flat-card shrink-0"
+                  className="inline-flex items-center gap-1.5 p-1.5 rounded-full bg-[var(--sa-sf)] shrink-0"
                   aria-label="Loading rewards mode"
                 >
-                  <Skeleton className="h-8 w-14 rounded-[10px]" />
-                  <Skeleton className="h-8 w-32 rounded-[10px]" />
-                  <Skeleton className="h-8 w-20 rounded-[10px]" />
+                  <Skeleton className="h-8 w-14 rounded-full" />
+                  <Skeleton className="h-8 w-32 rounded-full" />
+                  <Skeleton className="h-8 w-20 rounded-full" />
                 </div>
               ) : (
                 <div
                   role="group"
                   aria-label="Rewards mode switch"
                   data-testid="rewards-mode-segmented-control"
-                  className="inline-flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 rounded-[14px] ag-flat-card shrink-0"
+                  className="sa-seg shrink-0"
                 >
                   {(
                     [
                       { id: 'off', label: 'Off' },
-                      { id: 'admin_only', label: 'Admin only (testing)' },
+                      { id: 'admin_only', label: 'Admin only' },
                       { id: 'everyone', label: 'Everyone' },
                     ] as const
                   ).map((opt) => {
@@ -1835,11 +1801,7 @@ export function AdminOverviewPage() {
                         data-testid={`rewards-mode-btn-${opt.id}`}
                         disabled={updatingRewardsMode}
                         onClick={() => handleSelectRewardsMode(opt.id)}
-                        className={`px-3.5 py-2 rounded-[10px] text-[12px] font-heading font-bold transition-all cursor-pointer whitespace-nowrap ${
-                          active
-                            ? 'bg-[#E8353B] text-white shadow-sm'
-                            : 'text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)]'
-                        }`}
+                        className={active ? 'on' : ''}
                       >
                         {opt.label}
                       </button>
@@ -1851,65 +1813,56 @@ export function AdminOverviewPage() {
 
             <div
               data-testid="admin-rewards-health-panel"
-              className="ag-flat-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-[16px]"
+              className="ag-flat-card flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5"
             >
-              <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                 {(profileLoading || rewardsHealthLoading) && !rewardsHealth ? (
                   <Skeleton className="h-4 w-4 rounded-full shrink-0" />
                 ) : rewardsHealth?.ok ? (
-                  <CheckCircle2 size={16} className="text-emerald-500 shrink-0 mt-0.5 sm:mt-0" />
+                  <CheckCircle2 size={16} className="text-[var(--sa-ok)] shrink-0" />
                 ) : (
-                  <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5 sm:mt-0" />
+                  <AlertTriangle size={16} className="text-[var(--sa-wn)] shrink-0" />
                 )}
-                <div className="min-w-0 text-[12px]">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-heading font-semibold text-[var(--text)]">
-                      Reward credit health:
-                    </span>
-                    {(profileLoading || rewardsHealthLoading) && !rewardsHealth ? (
-                      <span
-                        data-testid="admin-rewards-health-loading"
-                        className="inline-block h-5 w-20 rounded-full ag-skeleton"
-                        aria-label="Loading rewards health"
-                      />
-                    ) : (
-                      <span
-                        data-testid="admin-rewards-health-status"
-                        className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-full border ${
-                          rewardsHealth?.ok
-                            ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
-                            : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
-                        }`}
-                      >
-                        {checkingRewardsHealth
-                          ? 'Checking…'
-                          : rewardsHealth
+                <span className="text-[13px] font-semibold text-[var(--sa-ink)]">
+                  Reward credit health:
+                </span>
+                {(profileLoading || rewardsHealthLoading) && !rewardsHealth ? (
+                  <span
+                    data-testid="admin-rewards-health-loading"
+                    className="inline-block h-5 w-20 rounded-full ag-skeleton"
+                    aria-label="Loading rewards health"
+                  />
+                ) : (
+                  <span data-testid="admin-rewards-health-status">
+                    <Pill tone={rewardsHealth?.ok ? 'success' : 'warning'}>
+                      {checkingRewardsHealth
+                        ? 'Checking…'
+                        : rewardsHealth
                           ? rewardsHealth.ok
                             ? 'Healthy'
                             : rewardsHealth.reason
                           : 'Unavailable'}
-                      </span>
-                    )}
-                  </div>
-                </div>
+                    </Pill>
+                  </span>
+                )}
               </div>
 
-              <button
-                type="button"
+              <AdminButton
+                variant="secondary"
                 data-testid="admin-rewards-health-btn"
                 disabled={checkingRewardsHealth}
                 onClick={handleRunRewardsHealthCheck}
-                className="px-3 py-1.5 rounded-[10px] bg-[var(--card)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[11px] font-heading font-bold text-[var(--text)] flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                className="shrink-0"
               >
-                <RefreshCw size={12} className={checkingRewardsHealth ? 'animate-spin' : ''} />
+                <RefreshCw size={13} className={checkingRewardsHealth ? 'animate-spin' : ''} />
                 <span>{checkingRewardsHealth ? 'Checking…' : 'Check Health'}</span>
-              </button>
+              </AdminButton>
             </div>
 
             {rewardsModeSuccess && (
               <div
                 data-testid="rewards-mode-success"
-                className="flex items-center gap-2 p-3 rounded-[12px] border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 text-[13px] font-heading"
+                className="flex items-center gap-2 p-3 rounded-2xl bg-[var(--sa-okb)] text-[var(--sa-ok)] text-[13px] font-semibold"
               >
                 <CheckCircle2 size={16} className="shrink-0" />
                 <span>{rewardsModeSuccess}</span>
@@ -1919,7 +1872,7 @@ export function AdminOverviewPage() {
             {rewardsModeError && (
               <div
                 data-testid="rewards-mode-error"
-                className="flex items-center gap-2 p-3 rounded-[12px] border border-red-500/40 bg-red-500/10 text-red-500 text-[13px] font-heading"
+                className="flex items-center gap-2 p-3 rounded-2xl bg-[var(--sa-bdb)] text-[var(--sa-bd)] text-[13px] font-semibold"
               >
                 <AlertTriangle size={16} className="shrink-0" />
                 <span>{rewardsModeError}</span>
@@ -1928,222 +1881,96 @@ export function AdminOverviewPage() {
           </GlassCard>
 
           {/* Seed Balanced Question Pool Tool */}
-          <GlassCard variant="glass" padding="md" className="flex flex-col gap-4">
+          <GlassCard padding="md" className="flex flex-col gap-4">
             <div className="flex items-start justify-between flex-wrap gap-4">
               <div className="max-w-[680px]">
-                <h2 className="font-heading font-semibold text-[16px] text-[var(--text)] mb-1">
+                <DotHeading as="h2" size="section" className="mb-1">
                   Seed balanced question pool
-                </h2>
-                <p className="font-heading text-[13px] text-[var(--muted)] leading-relaxed mb-3">
-                  Adds missing questions so every subject has 125 or more. Existing questions are never changed or deleted.
+                </DotHeading>
+                <p className="text-[13px] text-[var(--sa-mu)] leading-relaxed mb-3 m-0">
+                  Adds missing questions so every subject has 125 or more. Existing questions are
+                  never changed or deleted.
                 </p>
 
                 <div className="flex flex-wrap gap-1.5">
                   {SUBJECT_TARGET_PILLS.map((pill) => (
-                    <span
-                      key={pill}
-                      className="font-heading text-[11px] px-2.5 py-1 rounded-full border border-[var(--border)] text-[var(--muted)] bg-[var(--card-2)]"
-                    >
+                    <Pill key={pill} tone="neutral">
                       {pill}
-                    </span>
+                    </Pill>
                   ))}
                 </div>
               </div>
 
               <div className="shrink-0 w-full sm:w-auto">
-                <button
-                  type="button"
+                <AdminButton
+                  variant="primary"
                   onClick={() => setIsConfirmSeedOpen(true)}
                   disabled={seeding}
-                  className="relative overflow-hidden w-full sm:w-auto px-4 py-2.5 rounded-[12px] border border-[var(--border)] bg-transparent hover:bg-[var(--surface-hover)] text-[13px] font-heading font-medium text-[var(--text)] transition-colors disabled:opacity-50"
+                  className="w-full sm:w-auto"
                 >
-                  {seeding ? 'Seeding in progress...' : 'Seed balanced question pool'}
+                  <span>{seeding ? 'Seeding in progress…' : 'Seed balanced question pool'}</span>
                   {seeding && <ButtonLineLoader />}
-                </button>
+                </AdminButton>
               </div>
             </div>
 
             {seedProgress && (
-              <div className="pt-2 border-t border-[var(--border)] space-y-2">
-                <div className="flex items-center justify-between text-[12px] font-heading text-[var(--muted)]">
-                  <span>Writing questions to pool...</span>
-                  <span className="font-dot text-[13px] font-bold text-[var(--text)]">
-                    {seedProgress.done} / {seedProgress.total} ({Math.round((seedProgress.done / seedProgress.total) * 100)}%)
-                  </span>
-                </div>
+              <div className="pt-2 border-t border-[var(--sa-ln)] flex items-center justify-between text-[12.5px] text-[var(--sa-mu)]">
+                <span>Writing questions to pool…</span>
+                <span className="ag-dot-heading text-[16px]">
+                  {seedProgress.done} / {seedProgress.total} (
+                  {Math.round((seedProgress.done / seedProgress.total) * 100)}%)
+                </span>
               </div>
             )}
 
             {seedSuccess && (
-              <div className="flex items-center gap-2 p-3 rounded-[12px] border border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] text-[13px] font-heading">
+              <div className="flex items-center gap-2 p-3 rounded-2xl bg-[var(--sa-okb)] text-[var(--sa-ok)] text-[13px] font-semibold">
                 <CheckCircle2 size={16} />
                 <span>{seedSuccess}</span>
               </div>
             )}
 
             {seedError && (
-              <div className="flex items-center gap-2 p-3 rounded-[12px] border border-[var(--red)]/40 bg-[var(--card-2)] text-[var(--red)] text-[13px] font-heading">
+              <div className="flex items-center gap-2 p-3 rounded-2xl bg-[var(--sa-bdb)] text-[var(--sa-bd)] text-[13px] font-semibold">
                 <AlertTriangle size={16} />
                 <span>{seedError}</span>
-              </div>
-            )}
-          </GlassCard>
-
-          {/* Audit Trail Card */}
-          <GlassCard variant="glass" padding="md" className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <DotHeading as="h2" size="section">
-                Recent audit trail
-              </DotHeading>
-              <Link
-                to="/admin/audit-logs"
-                className="font-heading text-[12px] text-[var(--text)] hover:text-[#E8353B] flex items-center gap-1 transition-colors"
-              >
-                <span>View all logs</span>
-                <ArrowRight size={12} />
-              </Link>
-            </div>
-
-            {(profileLoading || recentLogsCard.loading) && !recentLogsCard.data ? (
-              <div className="space-y-2" aria-label="Loading audit logs">
-                {[0, 1, 2].map((idx) => (
-                  <div
-                    key={idx}
-                    className="ag-list-row p-3 rounded-[16px] flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5 flex-1">
-                      <Skeleton className="h-5 w-32 rounded-full" />
-                      <Skeleton className="h-4 w-40" />
-                    </div>
-                    <Skeleton className="h-3.5 w-16" />
-                  </div>
-                ))}
-              </div>
-            ) : recentLogsCard.error && !recentLogsCard.data ? (
-              <div className="p-3 rounded-[14px] ag-flat-card border border-[var(--red)]/40 text-[var(--red)] text-xs font-mono flex items-center justify-between">
-                <span>
-                  {recentLogsCard.error.source} ({recentLogsCard.error.status}):{' '}
-                  {recentLogsCard.error.message}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void loadRecentLogs(true)}
-                  className="underline font-bold ml-3 cursor-pointer"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : !recentLogsCard.data || recentLogsCard.data.length === 0 ? (
-              <p className="font-heading text-[13px] text-[var(--muted)] py-4 text-center">
-                No admin actions yet
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {recentLogsCard.data.map((log, i) => (
-                  <div
-                    key={log.id || i}
-                    className="ag-list-row p-3 rounded-[16px] flex items-center justify-between gap-3 text-[13px] font-heading"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-wrap sm:flex-nowrap">
-                      <Pill tone="neutral" title={log.action}>
-                        {formatAuditActionLabel(log.action)}
-                      </Pill>
-                      <span className="text-[var(--text)] truncate">
-                        {log.targetEmail || log.targetUid || log.adminEmail}
-                      </span>
-                    </div>
-                    <span className="text-[12px] text-[var(--muted)] shrink-0 ag-tabular">
-                      {formatLogTime(log)}
-                    </span>
-                  </div>
-                ))}
               </div>
             )}
           </GlassCard>
         </>
       )}
 
-      {/* ─── CONFIRMATION DIALOG FOR SEEDING ─────────────────────────────────── */}
-      {isConfirmSeedOpen && (
-        <div
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
-        >
-          <div
-            className="ag-overlay-backdrop"
-            onClick={() => setIsConfirmSeedOpen(false)}
-          />
-          <div className="ag-overlay-panel w-full max-w-[420px] rounded-[24px] p-6 space-y-4">
-            <h3 className="font-bold text-[17px] text-[var(--text-primary)]">
-              Seed balanced question pool?
-            </h3>
-            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
-              This will add missing standard entrance test questions so every subject has at least 125 MCQs. Existing questions are never modified or overwritten.
-            </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <AdminButton
-                variant="secondary"
-                onClick={() => setIsConfirmSeedOpen(false)}
-              >
-                Cancel
-              </AdminButton>
-              <AdminButton
-                variant="primary"
-                onClick={handleConfirmSeed}
-              >
-                Confirm and seed
-              </AdminButton>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ─── CONFIRMATION DIALOG FOR SEEDING ────────────────────────────────── */}
+      <AdminConfirmDialog
+        open={isConfirmSeedOpen}
+        onClose={() => setIsConfirmSeedOpen(false)}
+        onConfirm={handleConfirmSeed}
+        title="Seed balanced question pool?"
+        description="This will add missing standard entrance test questions so every subject has at least 125 MCQs. Existing questions are never modified or overwritten."
+        confirmLabel="Confirm and seed"
+        danger={false}
+        busy={seeding}
+      />
 
-      {/* ─── CONFIRMATION DIALOG FOR REWARDS MODE CHANGE ─────────────────────── */}
-      {pendingRewardsMode && (
-        <div
-          data-testid="rewards-mode-confirm-dialog"
-          data-admin-glass-portal={glassEnabled ? '1' : '0'}
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
-        >
-          <div
-            className="ag-overlay-backdrop"
-            onClick={() => setPendingRewardsMode(null)}
-          />
-          <div className="ag-overlay-panel w-full max-w-[420px] rounded-[24px] p-6 space-y-4">
-            <h3 className="font-bold text-[17px] text-[var(--text-primary)]">
-              Change Boardly Rewards mode?
-            </h3>
-            <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
-              Are you sure you want to set Boardly Rewards mode to{' '}
-              <strong className="text-[var(--text-primary)] font-bold">
-                {pendingRewardsMode === 'everyone'
-                  ? 'Everyone (Live)'
-                  : pendingRewardsMode === 'admin_only'
-                  ? 'Admin only (testing)'
-                  : 'Off'}
-              </strong>
-              ? This takes effect immediately.
-            </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <AdminButton
-                variant="secondary"
-                data-testid="rewards-mode-cancel-btn"
-                onClick={() => setPendingRewardsMode(null)}
-              >
-                Cancel
-              </AdminButton>
-              <AdminButton
-                variant="primary"
-                data-testid="rewards-mode-confirm-btn"
-                onClick={handleConfirmRewardsModeChange}
-              >
-                Confirm Mode Change
-              </AdminButton>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+      {/* ─── CONFIRMATION DIALOG FOR REWARDS MODE CHANGE ────────────────────── */}
+      <AdminConfirmDialog
+        open={Boolean(pendingRewardsMode)}
+        onClose={() => setPendingRewardsMode(null)}
+        onConfirm={handleConfirmRewardsModeChange}
+        title="Change Boardly Rewards mode?"
+        description={`Are you sure you want to set Boardly Rewards mode to "${
+          pendingRewardsMode === 'everyone'
+            ? 'Everyone (Live)'
+            : pendingRewardsMode === 'admin_only'
+              ? 'Admin only (testing)'
+              : 'Off'
+        }"? This takes effect immediately.`}
+        confirmLabel="Confirm mode change"
+        danger={false}
+        busy={updatingRewardsMode}
+      />
+    </section>
   );
 }
 

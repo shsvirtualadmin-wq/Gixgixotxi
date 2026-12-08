@@ -47,18 +47,17 @@ import {
   AdminButton,
   AdminEmptyState,
   AdminOverlay,
+  AdminPageHeader,
   AdminSearchFilterBar,
   AdminStatGrid,
-  DotHeading,
   Field,
   GlassCard,
   MonoLabel,
-  Pill,
   Segmented,
   SkeletonListRows,
   useDebouncedValue,
 } from '@/components/admin/AdminGlassPrimitives';
-import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 
 const PAYMENTS_PAGE_SIZE = 20;
 
@@ -73,7 +72,7 @@ const TAB_ITEMS: Array<{
 
 export function AdminPaymentsPage() {
   const { user, isAdmin, isSuperAdmin, tokenClaims, profileLoading } = useAuth();
-  const { enabled: glassEnabled } = useAdminGlassFlag();
+  const { showToast } = useAdminTheme();
   const hasAdminAccess = Boolean(
     isAdmin || isSuperAdmin || tokenClaims?.admin === true || tokenClaims?.superAdmin === true
   );
@@ -143,8 +142,9 @@ export function AdminPaymentsPage() {
   }, []);
 
   const handleCopy = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(text);
     setCopiedId(id);
+    showToast('Transaction ID copied');
     setTimeout(() => setCopiedId(null), 2000);
   };
 
@@ -395,74 +395,64 @@ export function AdminPaymentsPage() {
     (statusFilter !== 'all' ? 1 : 0) + (methodFilter !== 'all' ? 1 : 0);
 
   return (
-    <div
+    <section
       data-admin-page="payments"
-      className="flex flex-col gap-5 w-full max-w-full overflow-x-hidden pb-28 sm:pb-20"
-      style={{ paddingBottom: 'calc(7rem + env(safe-area-inset-bottom, 0px))' }}
+      className="flex flex-col gap-5 w-full max-w-full pb-16"
     >
       {/* ─── FLOATING SHORT ERROR TOAST ────────────────────────────────────── */}
       {toastError && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-24 right-4 sm:right-6 z-50 max-w-sm rounded-[18px] bg-[var(--surface)] border border-[var(--danger-border)] px-4 py-3 text-xs text-[var(--text-primary)] flex items-center gap-2.5 shadow-[var(--shadow-lg)]"
+          className="fixed bottom-16 right-4 sm:right-6 z-50 max-w-sm rounded-2xl bg-[var(--sa-cd)] border border-[var(--sa-ln)] px-4 py-3 text-xs text-[var(--sa-ink)] flex items-center gap-2.5 shadow-[var(--sa-el)]"
         >
-          <AlertCircle size={15} className="text-[var(--danger)] shrink-0" />
+          <AlertCircle size={15} className="text-[var(--sa-bd)] shrink-0" />
           <span className="font-medium leading-snug">{toastError}</span>
         </div>
       )}
 
-      {/* ─── QUESTION-BANK HERO SUMMARY CARD ───────────────────────────────── */}
-      <GlassCard variant="hero" padding="lg" className="space-y-4">
-        <div className="flex items-start justify-between flex-wrap gap-4">
-          <div className="space-y-1">
-            <MonoLabel>Billing &amp; Receipt Verification</MonoLabel>
-            <DotHeading as="h1" size="page">
-              Payments
-            </DotHeading>
-            <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Verify {PAYMENT_METHODS_PAIR_LABEL} receipts for Pro, Plus &amp; Max plans and Kobans purchases.
-            </p>
-          </div>
-
+      <AdminPageHeader
+        title="Payments"
+        subtitle={`Verify ${PAYMENT_METHODS_PAIR_LABEL} receipts for Pro, Plus & Max plans and Kobans top-ups.`}
+        actions={
           <AdminButton
-            variant="secondary"
+            variant="ghost"
             onClick={() => void loadData(true)}
             disabled={loading}
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             <span>{loading ? 'Refreshing…' : 'Refresh'}</span>
           </AdminButton>
-        </div>
+        }
+      />
 
-        <AdminStatGrid
-          columns={4}
-          items={[
-            {
-              label: 'Plan Requests',
-              value: loading && !hasLoadedOnce ? '—' : planRequests.filter((r) => r.plan !== 'large_crew' && !r.crewId).length,
-              sublabel: 'Pro, Plus & Max upgrades',
-            },
-            {
-              label: 'Pending Plans',
-              value: loading && !hasLoadedOnce ? '—' : pendingPlansCount,
-              tone: pendingPlansCount > 0 ? 'accent' : 'default',
-              sublabel: 'Needs verification',
-            },
-            {
-              label: 'Koban Orders',
-              value: loading && !hasLoadedOnce ? '—' : kobanRequestsList.length,
-              sublabel: 'Top-up receipts',
-            },
-            {
-              label: 'Pending Kobans',
-              value: loading && !hasLoadedOnce ? '—' : pendingKobansCount,
-              tone: pendingKobansCount > 0 ? 'warning' : 'default',
-              sublabel: 'Awaiting credit',
-            },
-          ]}
-        />
-      </GlassCard>
+      <AdminStatGrid
+        columns={4}
+        items={[
+          {
+            label: 'Plan requests',
+            value: loading && !hasLoadedOnce ? '—' : planRequests.filter((r) => r.plan !== 'large_crew' && !r.crewId).length,
+            sublabel: 'Pro, Plus & Max',
+          },
+          {
+            label: 'Pending plans',
+            value: loading && !hasLoadedOnce ? '—' : pendingPlansCount,
+            tone: pendingPlansCount > 0 ? 'warning' : 'default',
+            sublabel: 'Needs verification',
+          },
+          {
+            label: 'Koban orders',
+            value: loading && !hasLoadedOnce ? '—' : kobanRequestsList.length,
+            sublabel: 'Top-up receipts',
+          },
+          {
+            label: 'Pending Kobans',
+            value: loading && !hasLoadedOnce ? '—' : pendingKobansCount,
+            tone: pendingKobansCount > 0 ? 'warning' : 'default',
+            sublabel: 'Awaiting credit',
+          },
+        ]}
+      />
 
       {/* ─── DIAGNOSTIC ALERT ── */}
       <AdminDiagnosticBanner
@@ -703,18 +693,18 @@ export function AdminPaymentsPage() {
                         Reject
                       </AdminButton>
                       <AdminButton
-                        variant="primary"
+                        variant="accent"
                         disabled={actionInProgress === req.id}
                         onClick={() => handleApprovePlan(req)}
-                        className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
+                        className="!min-h-[38px] !py-1.5 !px-4 !text-xs"
                       >
                         <CheckCircle2 size={13} />
                         <span>
                           {reqTier === 'max'
-                            ? 'Approve & Activate Max'
+                            ? 'Approve & activate Max'
                             : reqTier === 'plus'
-                            ? 'Approve & Activate Plus'
-                            : 'Approve & Activate Pro'}
+                            ? 'Approve & activate Plus'
+                            : 'Approve & activate Pro'}
                         </span>
                       </AdminButton>
                     </div>
@@ -845,12 +835,12 @@ export function AdminPaymentsPage() {
                     </AdminButton>
 
                     <AdminButton
-                      variant="primary"
+                      variant="accent"
                       onClick={() => handleOpenKobanApprove(req)}
-                      className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
+                      className="!min-h-[38px] !py-1.5 !px-4 !text-xs"
                     >
                       <CheckCircle2 size={14} />
-                      <span>Approve &amp; Credit</span>
+                      <span>Approve &amp; credit</span>
                     </AdminButton>
                   </div>
                 )}
@@ -958,11 +948,11 @@ export function AdminPaymentsPage() {
               Cancel
             </AdminButton>
             <AdminButton
-              variant="primary"
+              variant="dangerSolid"
               disabled={actionInProgress !== null}
               onClick={() => void handleConfirmRejectPlan()}
             >
-              Confirm Rejection
+              Confirm rejection
             </AdminButton>
           </>
         }
@@ -1072,12 +1062,12 @@ export function AdminPaymentsPage() {
               Cancel
             </AdminButton>
             <AdminButton
-              variant="primary"
+              variant="dangerSolid"
               disabled={kobanRejecting}
               onClick={() => void handleConfirmKobanReject()}
             >
               <XCircle size={14} />
-              <span>{kobanRejecting ? 'Rejecting…' : 'Confirm Rejection'}</span>
+              <span>{kobanRejecting ? 'Rejecting…' : 'Confirm rejection'}</span>
               {kobanRejecting && <ButtonLineLoader />}
             </AdminButton>
           </>
@@ -1092,7 +1082,7 @@ export function AdminPaymentsPage() {
           />
         </Field>
       </AdminOverlay>
-    </div>
+    </section>
   );
 }
 

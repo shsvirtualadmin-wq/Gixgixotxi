@@ -4,21 +4,28 @@ import {
   X,
   Clock,
   CheckCircle2,
-  XCircle,
   AlertCircle,
-  Search,
   RefreshCw,
-  User,
   ShieldAlert,
   Copy,
 } from 'lucide-react';
-import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
+import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import {
   fetchNameRequests,
   approveNameRequest,
   rejectNameRequest,
   type NameRequestDoc,
 } from '@/services/nameRequestService';
+import {
+  AdminButton,
+  AdminEmptyState,
+  AdminSearchFilterBar,
+  AdminStatGrid,
+  Pill,
+  Segmented,
+  SkeletonListRows,
+} from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 
 interface AdminNameRequestsSectionProps {
   adminEmail: string;
@@ -29,6 +36,7 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
   adminEmail,
   onRequestCountChange,
 }) => {
+  const { showToast } = useAdminTheme();
   const [requests, setRequests] = useState<NameRequestDoc[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
@@ -53,7 +61,7 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
   }, [onRequestCountChange]);
 
   useEffect(() => {
-    loadRequests();
+    void loadRequests();
   }, [loadRequests]);
 
   const handleApprove = async (req: NameRequestDoc) => {
@@ -61,10 +69,9 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
     setFeedback(null);
     try {
       await approveNameRequest(req.id, req.uid, req.requestedName, adminEmail);
-      setFeedback({
-        type: 'success',
-        message: `Approved "${req.requestedName}" for student ${req.uid}. Display name updated successfully!`,
-      });
+      const msg = `Approved "${req.requestedName}" for student ${req.uid}.`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg);
       await loadRequests();
     } catch (err: any) {
       setFeedback({
@@ -81,10 +88,9 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
     setFeedback(null);
     try {
       await rejectNameRequest(req.id, adminEmail);
-      setFeedback({
-        type: 'success',
-        message: `Rejected name request for "${req.requestedName}".`,
-      });
+      const msg = `Rejected name request for "${req.requestedName}".`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg);
       await loadRequests();
     } catch (err: any) {
       setFeedback({
@@ -96,7 +102,6 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
     }
   };
 
-  // Filter requests by status & search query
   const filteredRequests = requests.filter((r) => {
     if (statusFilter !== 'all' && r.status !== statusFilter) {
       return false;
@@ -134,32 +139,22 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
 
   return (
     <div className="flex flex-col gap-5 w-full">
-      {/* ── Summary Stats ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-[var(--muted)] uppercase font-semibold">Total Requests</span>
-          <span className="text-xl font-bold font-heading text-[var(--text)]">{requests.length}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-[var(--warning)] uppercase font-semibold">Pending Review</span>
-          <span className="text-xl font-bold font-heading text-[var(--warning)]">{pendingCount}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-[var(--success-bg)] border border-[var(--success-border)] flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-[var(--success)] uppercase font-semibold">Approved</span>
-          <span className="text-xl font-bold font-heading text-[var(--success)]">{approvedCount}</span>
-        </div>
-        <div className="p-4 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] flex flex-col gap-1">
-          <span className="text-[11px] font-mono text-[var(--danger)] uppercase font-semibold">Rejected</span>
-          <span className="text-xl font-bold font-heading text-[var(--danger)]">{rejectedCount}</span>
-        </div>
-      </div>
+      <AdminStatGrid
+        columns={4}
+        items={[
+          { label: 'Total requests', value: requests.length },
+          { label: 'Pending review', value: pendingCount, tone: pendingCount > 0 ? 'warning' : 'default' },
+          { label: 'Approved', value: approvedCount, tone: 'success' },
+          { label: 'Rejected', value: rejectedCount, tone: rejectedCount > 0 ? 'danger' : 'default' },
+        ]}
+      />
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-heading ${
+          className={`p-3.5 rounded-2xl flex items-center justify-between text-[13px] font-semibold ${
             feedback.type === 'success'
-              ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]'
-              : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]'
+              ? 'bg-[var(--sa-okb)] text-[var(--sa-ok)]'
+              : 'bg-[var(--sa-bdb)] text-[var(--sa-bd)]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -169,229 +164,139 @@ export const AdminNameRequestsSection: React.FC<AdminNameRequestsSectionProps> =
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer ml-3"
+            className="cursor-pointer ml-3 p-1"
+            aria-label="Dismiss"
           >
             <X size={14} />
           </button>
         </div>
       )}
 
-      {/* ── Filters & Search Toolbar ── */}
-      <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setStatusFilter('pending')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-heading font-semibold transition-colors flex items-center gap-1.5 cursor-pointer ${
-              statusFilter === 'pending'
-                ? 'bg-amber-500 text-black shadow-sm'
-                : 'bg-[var(--card-2)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'
-            }`}
-          >
-            <Clock size={13} />
-            <span>Pending ({pendingCount})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-heading font-semibold transition-colors cursor-pointer ${
-              statusFilter === 'all'
-                ? 'bg-[var(--red)] text-white shadow-sm'
-                : 'bg-[var(--card-2)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'
-            }`}
-          >
-            <span>All ({requests.length})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('approved')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-heading font-semibold transition-colors cursor-pointer ${
-              statusFilter === 'approved'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-[var(--card-2)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'
-            }`}
-          >
-            <span>Approved ({approvedCount})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter('rejected')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-heading font-semibold transition-colors cursor-pointer ${
-              statusFilter === 'rejected'
-                ? 'bg-red-700 text-white shadow-sm'
-                : 'bg-[var(--card-2)] text-[var(--muted)] hover:text-[var(--text)] border border-[var(--border)]'
-            }`}
-          >
-            <span>Rejected ({rejectedCount})</span>
-          </button>
-        </div>
+      {/* Filter & Search Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          ariaLabel="Name request status filter"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          options={[
+            { value: 'pending', label: `Pending (${pendingCount})`, icon: <Clock size={13} /> },
+            { value: 'all', label: `All (${requests.length})` },
+            { value: 'approved', label: `Approved (${approvedCount})` },
+            { value: 'rejected', label: `Rejected (${rejectedCount})` },
+          ]}
+        />
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-64">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
-            <input
-              type="text"
-              placeholder="Search request or UID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full h-9 pl-8 pr-3 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-xs text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={loadRequests}
-            disabled={loading}
-            className="h-9 px-3 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--surface-hover)] text-xs font-heading font-medium flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-            title="Refresh requests"
-          >
-            <RefreshCw size={13} />
-          </button>
-        </div>
+        <AdminButton variant="ghost" onClick={() => void loadRequests()} disabled={loading}>
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          <span>Refresh</span>
+        </AdminButton>
       </div>
 
-      {/* ── Requests Table / Cards ── */}
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-xs">
-        {loading ? (
-          <LineLoader context="admin" variant="section" />
-        ) : filteredRequests.length === 0 ? (
-          <div className="py-16 text-center text-xs text-[var(--muted)] font-heading space-y-1">
-            <ShieldAlert size={28} className="mx-auto text-[var(--muted)] mb-2 opacity-50" />
-            <p className="font-semibold text-[var(--text)]">
-              {statusFilter === 'all' ? 'No name requests' : `No ${statusFilter} name requests`}
-            </p>
-            <p className="text-[11px] text-[var(--muted)]">
-              When students attempt to register reserved names containing "shs", "boardly", etc., their review requests will appear here.
-            </p>
+      <AdminSearchFilterBar
+        value={search}
+        onChange={setSearch}
+        placeholder="Search requested name, email, or UID…"
+      />
+
+      {/* Requests List */}
+      {loading ? (
+        <SkeletonListRows rows={4} />
+      ) : filteredRequests.length === 0 ? (
+        <AdminEmptyState
+          icon={<ShieldAlert size={24} />}
+          title={statusFilter === 'all' ? 'No name requests' : `No ${statusFilter} name requests`}
+          description='When students request reserved display names containing "shs", "boardly", etc., they appear here.'
+        />
+      ) : (
+        <div className="space-y-2">
+          <div
+            className="sa-th"
+            style={{ gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1.4fr) 140px 110px auto' }}
+          >
+            <span>Requested name</span>
+            <span>Student</span>
+            <span>Submitted</span>
+            <span>Status</span>
+            <span className="text-right">Actions</span>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--card-2)] text-[var(--muted)] font-mono uppercase text-[10px]">
-                  <th className="py-3 px-4 font-semibold">Requested Display Name</th>
-                  <th className="py-3 px-4 font-semibold">Student Account</th>
-                  <th className="py-3 px-4 font-semibold">Submitted Date</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {filteredRequests.map((req) => {
-                  const isPending = req.status === 'pending';
-                  const isApproved = req.status === 'approved';
-                  const isRejected = req.status === 'rejected';
-                  const isProcessing = actionInProgress === req.id;
+          {filteredRequests.map((req) => {
+            const isPending = req.status === 'pending';
+            const isApproved = req.status === 'approved';
+            const isRejected = req.status === 'rejected';
+            const isProcessing = actionInProgress === req.id;
 
-                  return (
-                    <tr key={req.id} className="hover:bg-[var(--surface-hover)] transition-colors">
-                      {/* Requested Name */}
-                      <td className="py-3.5 px-4 font-heading font-bold text-sm text-[var(--text)]">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-1 rounded-lg bg-[var(--card-2)] border border-[var(--border)] text-[var(--text)] font-semibold">
-                            "{req.requestedName}"
-                          </span>
-                        </div>
-                      </td>
+            return (
+              <div
+                key={req.id}
+                className="sa-row"
+                style={{ gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1.4fr) 140px 110px auto' }}
+              >
+                <div className="sa-c" data-l="Requested">
+                  <b>&ldquo;{req.requestedName}&rdquo;</b>
+                </div>
 
-                      {/* Student Info */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-heading font-medium text-[var(--text)]">
-                            {req.userEmail || req.currentDisplayName || 'Student'}
-                          </span>
-                          <span className="font-mono text-[10px] text-[var(--muted)] flex items-center gap-1">
-                            <span>UID: {req.uid}</span>
-                            <button
-                              type="button"
-                              onClick={() => navigator.clipboard.writeText(req.uid)}
-                              className="text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
-                              title="Copy UID"
-                            >
-                              <Copy size={10} />
-                            </button>
-                          </span>
-                        </div>
-                      </td>
+                <div className="sa-c" data-l="Student">
+                  <b className="truncate">{req.userEmail || req.currentDisplayName || 'Student'}</b>
+                  <small className="font-mono inline-flex items-center gap-1">
+                    <span>UID: {req.uid}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(req.uid);
+                        showToast('UID copied');
+                      }}
+                      className="text-[var(--sa-mu)] hover:text-[var(--sa-ink)] cursor-pointer bg-transparent border-0 p-0"
+                      title="Copy UID"
+                    >
+                      <Copy size={11} />
+                    </button>
+                  </small>
+                </div>
 
-                      {/* Submitted Date */}
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-[var(--muted)] whitespace-nowrap">
-                        {formatDate(req.createdAt)}
-                      </td>
+                <div className="sa-c text-[12px] text-[var(--sa-mu)]" data-l="Submitted">
+                  {formatDate(req.createdAt)}
+                </div>
 
-                      {/* Status */}
-                      <td className="py-3.5 px-4">
-                        {isPending && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)]">
-                            <Clock size={10} />
-                            <span>PENDING</span>
-                          </span>
-                        )}
-                        {isApproved && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--success-bg)] border border-[var(--success-border)] text-[var(--success)]">
-                            <Check size={10} />
-                            <span>APPROVED</span>
-                          </span>
-                        )}
-                        {isRejected && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)]">
-                            <X size={10} />
-                            <span>REJECTED</span>
-                          </span>
-                        )}
-                        {req.reviewedBy && (
-                          <p className="text-[10px] font-mono text-[var(--muted)] mt-1">
-                            by {req.reviewedBy}
-                          </p>
-                        )}
-                      </td>
+                <div className="sa-c" data-l="Status">
+                  {isPending && <Pill tone="warning">Pending</Pill>}
+                  {isApproved && <Pill tone="success">Approved</Pill>}
+                  {isRejected && <Pill tone="danger">Rejected</Pill>}
+                  {req.reviewedBy && <small>by {req.reviewedBy}</small>}
+                </div>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        {isPending ? (
-                          <div className="flex items-center justify-end gap-2">
-                            <button
-                              type="button"
-                              disabled={isProcessing}
-                              onClick={() => handleApprove(req)}
-                              className="relative overflow-hidden px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-heading font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shadow-sm min-w-[100px]"
-                            >
-                              {isProcessing ? (
-                                <>
-                                  <span>Approving...</span>
-                                  <ButtonLineLoader />
-                                </>
-                              ) : (
-                                <>
-                                  <Check size={13} />
-                                  <span>Approve</span>
-                                </>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isProcessing}
-                              onClick={() => handleReject(req)}
-                              className="px-3 py-1.5 rounded-xl bg-[var(--card-2)] hover:bg-[var(--danger-bg)] border border-[var(--border)] hover:border-[var(--danger-border)] text-[var(--muted)] hover:text-[var(--danger)] font-heading font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <X size={13} />
-                              <span>Reject</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] font-mono text-[var(--muted)]">
-                            Reviewed
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+                <div className="sa-c sa-row-actions">
+                  {isPending ? (
+                    <>
+                      <AdminButton
+                        size="sm"
+                        variant="accent"
+                        disabled={isProcessing}
+                        onClick={() => void handleApprove(req)}
+                        className="relative overflow-hidden"
+                      >
+                        <Check size={12} />
+                        <span>{isProcessing ? 'Approving…' : 'Approve'}</span>
+                        {isProcessing && <ButtonLineLoader />}
+                      </AdminButton>
+                      <AdminButton
+                        size="sm"
+                        variant="danger"
+                        disabled={isProcessing}
+                        onClick={() => void handleReject(req)}
+                      >
+                        <X size={12} />
+                        <span>Reject</span>
+                      </AdminButton>
+                    </>
+                  ) : (
+                    <span className="text-[12px] text-[var(--sa-mu)]">Reviewed</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

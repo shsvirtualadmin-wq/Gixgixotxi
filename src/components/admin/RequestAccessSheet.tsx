@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Lock, X, Send, Clock, CheckCircle2, AlertCircle, ShieldAlert } from 'lucide-react';
+import { Lock, X, Send, Clock, CheckCircle2, AlertCircle } from 'lucide-react';
 import { api, showApiToast } from '@/lib/api';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import {
@@ -8,6 +8,8 @@ import {
   type PermissionKey,
   type AccessRequestRecord,
 } from '@/constants/permissions';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
+import { AdminButton, Pill } from '@/components/admin/AdminGlassPrimitives';
 
 export interface RequestAccessSheetProps {
   open: boolean;
@@ -30,6 +32,7 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
   existingPendingRequest = null,
   onRequestSubmitted,
 }) => {
+  const { theme, showToast } = useAdminTheme();
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +52,6 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
     document.body.setAttribute('data-fullscreen-modal-open', 'true');
     window.dispatchEvent(new CustomEvent('boardly:modal-change'));
 
-    // Check if user already has a pending request for this permission + target
     let active = true;
     api
       .get<{ requests?: AccessRequestRecord[] }>('/api/admin/access-requests/mine', {
@@ -117,6 +119,7 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
         onRequestSubmitted?.(res.request);
       }
       showApiToast('Access request sent to Super Admin.', 'success');
+      showToast('Access request sent');
     } catch (err: any) {
       if (err?.data?.request) {
         setPendingRecord(err.data.request);
@@ -132,8 +135,11 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
 
   return createPortal(
     <div
+      data-admin-portal="true"
+      data-admin-glass-portal="1"
+      data-admin-theme={theme}
       data-admin-sheet="request-access"
-      className="fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-[var(--overlay)] p-0 sm:p-4"
+      className="sa-modal-wrap fixed inset-0 z-[9999] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[8px] p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="request-access-sheet-title"
@@ -141,22 +147,22 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
         if (e.target === e.currentTarget && !submitting) onClose();
       }}
     >
-      <div className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-[24px] sm:rounded-[24px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-panel)] text-[var(--text-primary)] overflow-hidden">
-        {/* Fixed Header */}
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-[var(--border)] bg-[var(--surface)] shrink-0">
+      <div className="sa-modal-card w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[28px] bg-[var(--sa-cd)] shadow-[0_24px_70px_rgba(12,10,20,0.34)] text-[var(--sa-ink)] overflow-hidden">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--sa-wnb)] flex items-center justify-center text-[var(--sa-wn)] shrink-0">
               <Lock size={18} />
             </div>
             <div className="min-w-0">
-              <div className="text-[10px] font-mono uppercase tracking-widest text-[var(--warning)] font-semibold">
-                SUPER ADMIN APPROVAL REQUIRED
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sa-wn)]">
+                Super Admin approval required
               </div>
               <h2
                 id="request-access-sheet-title"
-                className="text-base sm:text-lg font-bold text-[var(--text-primary)] truncate"
+                className="ag-dot-heading text-[22px] text-[var(--sa-ink)] truncate m-0"
               >
-                Request Access
+                Request access
               </h2>
             </div>
           </div>
@@ -164,7 +170,7 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="ag-ios-btn ag-ios-btn--icon !w-10 !h-10 !min-w-[40px] !min-h-[40px] shrink-0"
+            className="w-9 h-9 rounded-full bg-[var(--sa-sf)] text-[var(--sa-mu)] hover:text-[var(--sa-ink)] inline-flex items-center justify-center border-0 cursor-pointer shrink-0"
             aria-label="Close"
           >
             <X size={16} />
@@ -175,21 +181,19 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
         <form
           id="request-access-form"
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto px-5 pt-4 pb-[calc(84px+env(safe-area-inset-bottom,0px))] space-y-4 bg-[var(--surface)]"
+          className="flex-1 overflow-y-auto px-6 pb-5 space-y-4"
         >
-          <div className="p-3.5 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] space-y-2">
+          <div className="p-4 rounded-2xl bg-[var(--sa-sf)] space-y-2">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--text-muted)]">
-                Locked Action
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sa-mu)]">
+                Locked action
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] font-mono text-[11px]">
-                {permission}
-              </span>
+              <Pill tone="warning">{permission}</Pill>
             </div>
-            <div className="text-sm font-bold text-[var(--text-primary)]">{friendlyAction}</div>
+            <div className="text-[14px] font-semibold text-[var(--sa-ink)]">{friendlyAction}</div>
             {targetLabel && (
-              <div className="text-xs text-[var(--text-muted)]">
-                Target: <span className="text-[var(--text-primary)] font-medium">{targetLabel}</span>
+              <div className="text-[12px] text-[var(--sa-mu)]">
+                Target: <span className="text-[var(--sa-ink)] font-medium">{targetLabel}</span>
               </div>
             )}
           </div>
@@ -197,19 +201,18 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
           {isPending ? (
             <div
               data-testid="access-request-pending-banner"
-              className="p-4 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] space-y-2"
+              className="p-4 rounded-2xl bg-[var(--sa-wnb)] space-y-2"
             >
-              <div className="flex items-center gap-2 text-[var(--warning)] font-bold text-sm">
+              <div className="flex items-center gap-2 text-[var(--sa-wn)] font-semibold text-[14px]">
                 <Clock size={16} className="shrink-0" />
                 <span>Request pending</span>
               </div>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                Your request for <span className="font-mono font-semibold text-[var(--warning)]">{permission}</span> has
-                been sent to the Super Admin. You will be notified as soon as it is approved or
-                denied.
+              <p className="text-[12.5px] text-[var(--sa-ink)] leading-relaxed m-0">
+                Your request for <span className="font-mono font-semibold">{permission}</span> has
+                been sent to the Super Admin. You will be notified once it is reviewed.
               </p>
               {pendingRecord?.reason && (
-                <div className="pt-1 text-[11px] text-[var(--text-muted)] italic">
+                <div className="pt-1 text-[12px] text-[var(--sa-mu)] italic">
                   Reason submitted: &ldquo;{pendingRecord.reason}&rdquo;
                 </div>
               )}
@@ -219,9 +222,9 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
               <div className="space-y-1.5">
                 <label
                   htmlFor="access-request-reason"
-                  className="block text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]"
+                  className="block text-[11.5px] font-semibold uppercase tracking-wider text-[var(--sa-mu)]"
                 >
-                  Why do you need access to this action? <span className="text-[var(--danger)]">*</span>
+                  Why do you need access? <span className="text-[var(--sa-bd)]">*</span>
                 </label>
                 <textarea
                   id="access-request-reason"
@@ -230,18 +233,18 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
                   maxLength={500}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="Explain what you need to do and why (e.g., Need to end GL#09 and verify leaderboard rankings)..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-sm text-[var(--input-text)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--accent)] resize-none"
+                  placeholder="Explain what you need to do and why..."
+                  className="w-full px-4 py-3 rounded-2xl bg-[var(--sa-sf)] border-0 text-[13.5px] text-[var(--sa-ink)] placeholder:text-[var(--sa-mu)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]/30 resize-none"
                 />
-                <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+                <div className="flex items-center justify-between text-[11.5px] text-[var(--sa-mu)]">
                   <span>Super Admin can approve for one-time use, 1h, 24h, or 7d.</span>
                   <span>{reason.trim().length}/500</span>
                 </div>
               </div>
 
               {error && (
-                <div className="p-3 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-start gap-2">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-[var(--danger)]" />
+                <div className="p-3 rounded-2xl bg-[var(--sa-bdb)] text-[12.5px] text-[var(--sa-bd)] font-medium flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
                   <span>{error}</span>
                 </div>
               )}
@@ -249,27 +252,18 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
           )}
         </form>
 
-        {/* Sticky Footer */}
-        <div className="sticky bottom-0 left-0 right-0 flex items-center justify-end gap-2.5 px-5 py-3.5 pb-[calc(14px+env(safe-area-inset-bottom,0px))] border-t border-[var(--border)] bg-[var(--surface-raised)] shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="ag-ios-btn ag-ios-btn--secondary min-h-[42px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold cursor-pointer"
-          >
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2 px-6 py-4 pb-[calc(16px+env(safe-area-inset-bottom,0px))] border-t border-[var(--sa-ln)] shrink-0">
+          <AdminButton variant="secondary" onClick={onClose} disabled={submitting}>
             {isPending ? 'Close' : 'Cancel'}
-          </button>
+          </AdminButton>
 
-          <button
+          <AdminButton
             type="submit"
             form="request-access-form"
+            variant={isPending ? 'secondary' : 'accent'}
             disabled={submitting || isPending || reason.trim().length < 5}
             data-testid="send-access-request-btn"
-            className={`ag-ios-btn min-h-[42px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold inline-flex items-center gap-2 ${
-              isPending
-                ? 'bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] cursor-not-allowed'
-                : 'ag-ios-btn--primary text-white disabled:opacity-40 disabled:pointer-events-none cursor-pointer'
-            }`}
           >
             {isPending ? (
               <>
@@ -279,10 +273,10 @@ export const RequestAccessSheet: React.FC<RequestAccessSheetProps> = ({
             ) : (
               <>
                 <Send size={14} />
-                <span>{submitting ? 'Sending...' : 'Send request'}</span>
+                <span>{submitting ? 'Sending…' : 'Send request'}</span>
               </>
             )}
-          </button>
+          </AdminButton>
         </div>
       </div>
     </div>,

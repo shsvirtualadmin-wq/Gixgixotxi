@@ -26,15 +26,16 @@ import { logAdminAction } from '@/services/adminService';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import {
+  AdminButton,
+  AdminPageHeader,
   GlassCard,
-  DotHeading,
   Field,
   Pill,
   StickyActionBar,
   Skeleton,
   AdminConfirmDialog,
 } from '@/components/admin/AdminGlassPrimitives';
-import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 import { pluralize } from '@/utils/adminLabels';
 import {
   fetchAishaAdminStats,
@@ -48,7 +49,7 @@ function deriveDailyCredits(monthlyCredits: number): number {
 
 export function AdminPlansPage() {
   const { user } = useAuth();
-  const { enabled: glassEnabled } = useAdminGlassFlag();
+  const { showToast } = useAdminTheme();
   const { config, loading } = usePlansConfig();
 
   const [freeCreditsMonthly, setFreeCreditsMonthly] = useState<string>(
@@ -154,11 +155,11 @@ export function AdminPlansPage() {
       await logAdminAction(user?.email || 'superadmin', 'toggle_aisha_animations', {
         aishaAnimationsEnabled: nextEnabled,
       }).catch(() => {});
-      setNotice(
-        nextEnabled
-          ? 'Aisha animations turned ON. Visual physics whiteboards are live.'
-          : 'Aisha animations turned OFF instantly. Aisha will answer in text mode.'
-      );
+      const msg = nextEnabled
+        ? 'Aisha animations turned ON.'
+        : 'Aisha animations turned OFF. Text mode active.';
+      setNotice(msg);
+      showToast(msg);
       void refreshAishaStats();
     } catch (err: unknown) {
       setAishaAnimationsEnabled(!nextEnabled);
@@ -295,7 +296,9 @@ export function AdminPlansPage() {
         { previous: config, next: nextConfig }
       ).catch(() => {});
       setDirty(false);
-      setNotice('Plan settings saved. Free, Pro, Plus, and Max pricing & AI limits are now live.');
+      const msg = 'Plan settings saved and live.';
+      setNotice(msg);
+      showToast(msg);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save plan settings.');
     } finally {
@@ -344,33 +347,20 @@ export function AdminPlansPage() {
   };
 
   return (
-    <div data-admin-page="plans" className="space-y-6 max-w-6xl pb-28 md:pb-24">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-[#E8353B]" />
-            <span className="font-mono text-[11px] uppercase tracking-widest text-[var(--muted)]">
-              Subscription &amp; Billing Controls
-            </span>
-          </div>
-          <DotHeading as="h1" size="page">
-            Plans &amp; Pricing
-          </DotHeading>
-          <p className="font-heading text-xs sm:text-sm text-[var(--muted)] mt-1">
-            Single source of truth for Free, Boardly Pro, Boardly Plus, and Boardly Max pricing, Koban costs, annual savings, and monthly AI credit allowances.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setConfirmResetOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-hover)] text-xs font-heading font-semibold text-[var(--text)] transition-colors cursor-pointer self-start sm:self-auto"
-        >
-          <RotateCcw size={14} />
-          <span>Reset to defaults</span>
-        </button>
-      </div>
+    <section data-admin-page="plans" className="space-y-6 w-full max-w-full pb-24">
+      <AdminPageHeader
+        title="Plans & pricing"
+        subtitle="Single source of truth for Free, Boardly Pro, Boardly Plus, and Boardly Max pricing, Koban costs, annual savings, and monthly AI credit allowances."
+        actions={
+          <AdminButton
+            variant="ghost"
+            onClick={() => setConfirmResetOpen(true)}
+          >
+            <RotateCcw size={14} />
+            <span>Reset to defaults</span>
+          </AdminButton>
+        }
+      />
 
       {notice && (
         <div
@@ -450,15 +440,15 @@ export function AdminPlansPage() {
           </GlassCard>
 
           {/* PRO CARD */}
-          <GlassCard variant="glass" padding="md" className="border-[#E8353B]/40 flex flex-col gap-4">
+          <GlassCard variant="glass" padding="md" className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-[#E8353B]/15 border border-[#E8353B]/35 flex items-center justify-center text-[#E8353B]">
+                <span className="w-8 h-8 rounded-xl bg-[var(--sa-sf)] flex items-center justify-center text-[var(--sa-a1)]">
                   <Crown size={16} />
                 </span>
                 <div>
-                  <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Pro</h2>
-                  <p className="text-[11px] font-mono text-[var(--muted)]">
+                  <h2 className="font-semibold text-sm text-[var(--sa-ink)] m-0">Boardly Pro</h2>
+                  <p className="text-[11px] font-mono text-[var(--sa-mu)] m-0">
                     {BOARDLY_PLANS.pro.limits.testsPerDay} tests/day &middot;{' '}
                     {BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDFs/hr
                   </p>
@@ -779,64 +769,52 @@ export function AdminPlansPage() {
                 aria-label="Aisha animations"
                 disabled={togglingAisha}
                 onClick={() => void handleToggleAishaAnimations()}
-                className="relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50"
-                style={{
-                  backgroundColor: aishaAnimationsEnabled ? '#E8353B' : 'var(--card-2)',
-                  borderColor: aishaAnimationsEnabled ? '#E8353B' : 'var(--border)',
-                }}
-              >
-                <span
-                  className="inline-block h-6 w-6 rounded-full bg-white shadow-sm transition-transform"
-                  style={{
-                    transform: aishaAnimationsEnabled ? 'translateX(26px)' : 'translateX(3px)',
-                  }}
-                />
-              </button>
+                className={`sa-swc ${aishaAnimationsEnabled ? 'on' : ''}`}
+              />
 
-              <button
-                type="button"
+              <AdminButton
+                variant="icon"
                 onClick={() => void refreshAishaStats()}
                 disabled={loadingAishaStats}
                 aria-label="Refresh today's Aisha stats"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--card-2)] hover:bg-[var(--surface-hover)] text-[var(--muted)] cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw size={13} className={loadingAishaStats ? 'animate-spin' : ''} />
-              </button>
+              </AdminButton>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--border)]">
-            <div className="p-3 rounded-xl bg-[var(--card-2)] border border-[var(--border)]">
-              <div className="text-[11px] font-mono text-[var(--muted)]">Today&apos;s Visuals</div>
-              <div className="text-lg font-mono font-bold text-[var(--text)] tabular-nums">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--sa-ln)]">
+            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Today&apos;s visuals</div>
+              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
                 {aishaStats ? aishaStats.totalVisualAnswers : 0}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-[var(--card-2)] border border-[var(--border)]">
-              <div className="text-[11px] font-mono text-[var(--muted)]">Cache Hits</div>
-              <div className="text-lg font-mono font-bold text-[var(--text)] tabular-nums">
+            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Cache hits</div>
+              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
                 {aishaStats ? aishaStats.cacheHits : 0}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-[var(--card-2)] border border-[var(--border)]">
-              <div className="text-[11px] font-mono text-[var(--muted)]">Today&apos;s Tokens</div>
-              <div className="text-lg font-mono font-bold text-[var(--text)] tabular-nums">
+            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Today&apos;s tokens</div>
+              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
                 {aishaStats ? aishaStats.totalTokens.toLocaleString() : '0'}
               </div>
             </div>
-            <div className="p-3 rounded-xl bg-[var(--card-2)] border border-[var(--border)]">
-              <div className="text-[11px] font-mono text-[var(--muted)]">Est. Cost (USD)</div>
-              <div className="text-lg font-mono font-bold text-[var(--text)] tabular-nums">
+            <div className="p-3 rounded-2xl bg-[var(--sa-sf)]">
+              <div className="text-[11px] font-medium text-[var(--sa-mu)]">Est. cost (USD)</div>
+              <div className="ag-dot-heading text-[22px] text-[var(--sa-ink)] mt-0.5">
                 ${aishaStats ? aishaStats.estimatedCostUsd.toFixed(4) : '0.0000'}
               </div>
             </div>
           </div>
         </GlassCard>
 
-        {/* Status Footer + Fallback Submit Button (when not using floating bar or for keyboard submit) */}
+        {/* Status Footer + Save Action */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2">
-          <div className="text-xs font-mono text-[var(--muted)] flex items-center gap-2">
-            {loading && <RefreshCw size={13} className="animate-spin text-[#E8353B]" />}
+          <div className="text-xs font-mono text-[var(--sa-mu)] flex items-center gap-2">
+            {loading && <RefreshCw size={13} className="animate-spin text-[var(--sa-a1)]" />}
             <span>
               {config.updatedBy
                 ? `Last updated by ${config.updatedBy}`
@@ -844,17 +822,16 @@ export function AdminPlansPage() {
             </span>
           </div>
 
-          {!glassEnabled && (
-            <button
-              type="submit"
-              disabled={saving}
-              className="relative overflow-hidden inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#E8353B] hover:bg-[#D4292F] text-white text-xs font-heading font-bold shadow-sm transition-all disabled:opacity-50 cursor-pointer min-w-[180px]"
-            >
-              <Save size={15} />
-              <span>{saving ? 'Saving plan settings...' : 'Save Plan Settings'}</span>
-              {saving && <ButtonLineLoader />}
-            </button>
-          )}
+          <AdminButton
+            type="submit"
+            variant="accent"
+            disabled={saving || !dirty}
+            className="relative overflow-hidden"
+          >
+            <Save size={15} />
+            <span>{saving ? 'Saving plan settings…' : 'Save plan settings'}</span>
+            {saving && <ButtonLineLoader />}
+          </AdminButton>
         </div>
       </form>
 
@@ -879,7 +856,7 @@ export function AdminPlansPage() {
         confirmLabel="Load defaults"
         danger
       />
-    </div>
+    </section>
   );
 }
 

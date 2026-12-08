@@ -46,9 +46,9 @@ import {
   AdminButton,
   AdminEmptyState,
   AdminOverlay,
+  AdminPageHeader,
   AdminSearchFilterBar,
   AdminStatGrid,
-  DotHeading,
   Field,
   GlassCard,
   MonoLabel,
@@ -57,6 +57,7 @@ import {
   SkeletonListRows,
   useDebouncedValue,
 } from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 import type { CaptainApplication } from '@/types';
 import {
   fetchAllExaminerApplicationsAdmin,
@@ -82,6 +83,7 @@ function formatAppliedDate(ts: unknown): string | null {
 
 export function AdminApplicationsPage() {
   const { user, isAdmin, profileLoading } = useAuth();
+  const { showToast } = useAdminTheme();
   const reviewerEmail = user?.email || 'shsvirtualadmin@gmail.com';
 
   const initialCache = getCachedAdminApplications();
@@ -141,12 +143,16 @@ export function AdminApplicationsPage() {
   const hasOpenModal = Boolean(selectedDetail || grantAllModalOpen || rejectTarget || filtersOpen);
   useBodyScrollLock(hasOpenModal, 'admin-applications-modal');
 
-  const showNotice = useCallback((message: string) => {
-    setBannerNotice(message);
-    window.setTimeout(() => {
-      setBannerNotice((prev) => (prev === message ? null : prev));
-    }, 4500);
-  }, []);
+  const showNotice = useCallback(
+    (message: string) => {
+      setBannerNotice(message);
+      showToast(message);
+      window.setTimeout(() => {
+        setBannerNotice((prev) => (prev === message ? null : prev));
+      }, 4500);
+    },
+    [showToast]
+  );
 
   const loadAllotmentsForCaptains = useCallback(async (captainData: CaptainApplication[]) => {
     const approvedCaps = captainData.filter(
@@ -520,69 +526,60 @@ export function AdminApplicationsPage() {
   const activeFilterCount = statusFilter !== 'all' ? 1 : 0;
 
   return (
-    <div data-admin-page="applications" className="flex flex-col gap-5 w-full max-w-full overflow-x-hidden pb-24">
-      {/* ─── QUESTION-BANK HERO SUMMARY CARD ───────────────────────────────── */}
-      <GlassCard variant="hero" padding="lg" className="space-y-4">
-        <div className="flex items-start justify-between gap-3 flex-wrap">
-          <div className="space-y-1 min-w-0">
-            <MonoLabel>Boardly Examiner Admissions Queue</MonoLabel>
-            <DotHeading as="h1" size="page">
-              Applications &amp; Review
-            </DotHeading>
-            <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Review Boardly Examiner nominations and issue monthly Koban allotments.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
+    <section data-admin-page="applications" className="flex flex-col gap-5 w-full max-w-full pb-16">
+      <AdminPageHeader
+        title="Applications"
+        subtitle="Review Boardly Examiner nominations and issue monthly Koban allotments."
+        actions={
+          <>
             {activeTab === 'captain' && approvedCaptainsList.length > 0 && (
               <AdminButton
-                variant="primary"
+                variant="accent"
                 onClick={() => setGrantAllModalOpen(true)}
               >
                 <KobanIcon size={15} />
-                <span>Grant All ({pendingCaptainsForMonth.length} pending)</span>
+                <span>Grant all ({pendingCaptainsForMonth.length} pending)</span>
               </AdminButton>
             )}
             <AdminButton
-              variant="secondary"
+              variant="ghost"
               onClick={() => void loadData(true)}
               disabled={loading}
             >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>Refresh</span>
             </AdminButton>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <AdminStatGrid
-          columns={4}
-          items={[
-            {
-              label: 'Examiner Apps',
-              value: loading && !hasLoadedOnce ? '—' : allNakama.length,
-              sublabel: `${nakamaApprovedCount} approved`,
-            },
-            {
-              label: 'Pending Examiners',
-              value: loading && !hasLoadedOnce ? '—' : nakamaPendingCount,
-              tone: nakamaPendingCount > 0 ? 'accent' : 'default',
-              sublabel: 'Awaiting review',
-            },
-            {
-              label: 'Legacy Examiners',
-              value: loading && !hasLoadedOnce ? '—' : allCaptains.length,
-              sublabel: `${approvedCaptainsList.length} approved`,
-            },
-            {
-              label: 'Pending Legacy',
-              value: loading && !hasLoadedOnce ? '—' : captainPendingCount,
-              tone: captainPendingCount > 0 ? 'warning' : 'default',
-              sublabel: 'Awaiting review',
-            },
-          ]}
-        />
-      </GlassCard>
+      <AdminStatGrid
+        columns={4}
+        items={[
+          {
+            label: 'Examiner apps',
+            value: loading && !hasLoadedOnce ? '—' : allNakama.length,
+            sublabel: `${nakamaApprovedCount} approved`,
+          },
+          {
+            label: 'Pending examiners',
+            value: loading && !hasLoadedOnce ? '—' : nakamaPendingCount,
+            tone: nakamaPendingCount > 0 ? 'warning' : 'default',
+            sublabel: 'Awaiting review',
+          },
+          {
+            label: 'Legacy examiners',
+            value: loading && !hasLoadedOnce ? '—' : allCaptains.length,
+            sublabel: `${approvedCaptainsList.length} approved`,
+          },
+          {
+            label: 'Pending legacy',
+            value: loading && !hasLoadedOnce ? '—' : captainPendingCount,
+            tone: captainPendingCount > 0 ? 'warning' : 'default',
+            sublabel: 'Awaiting review',
+          },
+        ]}
+      />
 
       <AdminDiagnosticBanner
         error={error}
@@ -753,13 +750,13 @@ export function AdminApplicationsPage() {
                         <span>Reject</span>
                       </AdminButton>
                       <AdminButton
-                        variant="primary"
+                        variant="accent"
                         disabled={isBusy}
                         onClick={() => void handleApproveNakama(app)}
-                        className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
+                        className="!min-h-[38px] !py-1.5 !px-4 !text-xs"
                       >
                         <CheckCircle2 size={14} />
-                        <span>{isBusy ? 'Approving…' : 'Approve & Grant Examiner'}</span>
+                        <span>{isBusy ? 'Approving…' : 'Approve & grant examiner'}</span>
                         {isBusy && <ButtonLineLoader />}
                       </AdminButton>
                     </div>
@@ -972,14 +969,14 @@ export function AdminApplicationsPage() {
                           <span>Reject</span>
                         </AdminButton>
                         <AdminButton
-                          variant="primary"
+                          variant="accent"
                           data-action="approve-application"
                           disabled={isBusy}
                           onClick={(e) => {
                             e.stopPropagation();
                             void handleApproveCaptain(capApp);
                           }}
-                          className="!min-h-[40px] !py-1.5 !px-4 !text-xs"
+                          className="!min-h-[38px] !py-1.5 !px-4 !text-xs"
                         >
                           <CheckCircle2 size={14} />
                           <span>{isBusy ? 'Approving…' : 'Approve'}</span>
@@ -1297,7 +1294,7 @@ export function AdminApplicationsPage() {
           </Field>
         </div>
       </AdminOverlay>
-    </div>
+    </section>
   );
 }
 

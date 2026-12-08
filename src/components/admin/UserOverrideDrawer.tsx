@@ -38,7 +38,7 @@ import { BOARDLY_PLANS, PLANS } from '@/config/plans';
 import { UserBadges, isExaminerRoleValue } from '@/components/ui/UserBadges';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { DotHeading, Pill, Skeleton } from '@/components/admin/AdminGlassPrimitives';
-import { useAdminGlassFlag } from '@/utils/adminGlassFlag';
+import { useAdminTheme } from './AdminThemeContext';
 import { formatAuditActionLabel, formatRoleLabel, pluralize } from '@/utils/adminLabels';
 
 export type UserOverrideSection = 'top' | 'plan' | 'role' | 'attempts' | 'security';
@@ -112,7 +112,8 @@ export function UserOverrideDrawer({
   onSuccess,
 }: UserOverrideDrawerProps) {
   const { isSuperAdmin: authIsSuperAdmin, hasPermission, refreshActiveGrants } = useAuth();
-  const { enabled: glassEnabled } = useAdminGlassFlag();
+  const { theme } = useAdminTheme();
+  const glassEnabled = true;
   // SECURITY: SuperAdmin comes strictly from verified Firebase Auth custom claims (token.superAdmin === true)
   const isSuperAdmin = Boolean(authIsSuperAdmin);
 
@@ -908,7 +909,9 @@ export function UserOverrideDrawer({
     <div
       data-testid="user-override-drawer"
       data-admin-sheet="user-override"
-      data-admin-glass-portal={glassEnabled ? '1' : '0'}
+      data-admin-portal="true"
+      data-admin-glass-portal="1"
+      data-admin-theme={theme}
       className="fixed inset-0 z-[10010] flex items-end md:items-stretch md:justify-end"
     >
       {/* Backdrop */}
@@ -1667,11 +1670,7 @@ export function UserOverrideDrawer({
               data-testid="user-override-save-btn"
               onClick={handleApplyOverrides}
               disabled={!isDirty || saving}
-              className={
-                glassEnabled
-                  ? 'ag-ios-btn ag-ios-btn--primary !min-h-[42px] !py-2 !px-5 !text-[13px]'
-                  : 'min-h-[42px] px-5 py-2 rounded-[12px] border border-[#E8353B] bg-[#E8353B] hover:bg-[#D4292F] text-white text-[13px] font-heading font-bold transition-all disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-[#E8353B]/20'
-              }
+              className="ag-ios-btn ag-ios-btn--accent !min-h-[42px] !py-2 !px-5 !text-[13px]"
             >
               {saving && <Loader2 size={14} className="animate-spin shrink-0" />}
               <span>{saving ? 'Saving changes...' : 'Save changes'}</span>

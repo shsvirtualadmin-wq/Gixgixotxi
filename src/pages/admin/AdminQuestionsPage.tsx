@@ -85,7 +85,7 @@ import {
 } from '../../services/adminTabCache';
 import { useAuth } from '../../contexts/AuthContext';
 import { useBodyScrollLock } from '../../utils/scrollLock';
-import { AdminPopoverMenu } from '@/components/admin/AdminGlassPrimitives';
+import { AdminPageHeader, AdminPopoverMenu } from '@/components/admin/AdminGlassPrimitives';
 
 type ActiveTab = 'questions' | 'health' | 'reports';
 type BulkSourceTab = 'csv' | 'gsheet' | 'paste';
@@ -1566,12 +1566,6 @@ export const AdminQuestionsPage: React.FC = () => {
 
   return (
     <div data-admin-page="questions" className="aqb-page-shell">
-      {/* Ambient red glassmorphism background blobs */}
-      <div className="aqb-ambient-blobs" aria-hidden="true">
-        <div className="aqb-blob aqb-blob--top" />
-        <div className="aqb-blob aqb-blob--bottom" />
-      </div>
-
       <div className="aqb-container">
         {/* Status Toast Banner */}
         {bannerMessage && (
@@ -1604,20 +1598,11 @@ export const AdminQuestionsPage: React.FC = () => {
           </div>
         )}
 
-        {/* 1. Compact Glass Header */}
-        <header className="aqb-glass-card p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <h1 className="aqb-page-title">Question Bank</h1>
-            <span className="aqb-admin-chip">Admin</span>
-          </div>
-          <p className="mt-1 text-[13.5px] text-[var(--text-secondary)] leading-snug">
-            Manage MCQs by university.
-          </p>
-          <p className="mt-2.5 text-xs font-bold tracking-tight text-[var(--text-muted)] tabular-nums">
-            {universities.length} universities · {liveCount} live ·{' '}
-            {totalBankMcqs.toLocaleString()} MCQs
-          </p>
-        </header>
+        {/* 1. Page Header */}
+        <AdminPageHeader
+          title="Question bank"
+          subtitle={`${universities.length} universities · ${liveCount} live · ${totalBankMcqs.toLocaleString()} MCQs`}
+        />
 
         {/* 2. Segmented Glass Tabs + Right-End Refresh Icon Button */}
         <div className="aqb-tabs-row">

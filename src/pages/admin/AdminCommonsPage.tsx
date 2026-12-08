@@ -1,24 +1,35 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getBearerToken } from '@/lib/api';
-import { Shield, AlertTriangle, Eye, EyeOff, Trash2, Ban, CheckCircle2, RefreshCw, Lock } from 'lucide-react';
+import { Eye, EyeOff, Trash2, Ban, CheckCircle2, RefreshCw, Lock } from 'lucide-react';
 import { normalizeCloudflarePost } from '@/services/commonsService';
 import type { CommonsPost, CommonsReport } from '@/types/commons';
-import { LineLoader } from '@/components/ui/LineLoader';
 import { useAuth } from '@/contexts/AuthContext';
 import { RequestAccessSheet } from '@/components/admin/RequestAccessSheet';
-import { AdminConfirmDialog } from '@/components/admin/AdminGlassPrimitives';
-import type { AdminPermissionKey } from '@/constants/permissions';
+import {
+  AdminButton,
+  AdminConfirmDialog,
+  AdminEmptyState,
+  AdminErrorRetryCard,
+  AdminPageHeader,
+  AdminStatGrid,
+  Pill,
+  SkeletonListRows,
+} from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
+import type { PermissionKey } from '@/constants/permissions';
 
 export function AdminCommonsPage() {
-  const { hasPermission, isSuperAdmin } = useAuth();
+  const { hasPermission } = useAuth();
+  const { showToast } = useAdminTheme();
   const canBanAuthor = hasPermission('users.suspend');
   const [flaggedPosts, setFlaggedPosts] = useState<CommonsPost[]>([]);
   const [, setReports] = useState<CommonsReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [busyPostId, setBusyPostId] = useState<string | null>(null);
   const [accessRequestTarget, setAccessRequestTarget] = useState<{
-    permission: AdminPermissionKey;
+    permission: PermissionKey;
     targetId?: string;
     targetLabel?: string;
   } | null>(null);
@@ -82,6 +93,7 @@ export function AdminCommonsPage() {
   }, [loadModerationQueue]);
 
   const handleToggleHide = async (post: CommonsPost) => {
+    setBusyPostId(post.id);
     try {
       const nextHide = !post.isHidden;
       const headers = await getAdminHeaders();
@@ -96,9 +108,13 @@ export function AdminCommonsPage() {
       setFlaggedPosts((prev) =>
         prev.map((p) => (p.id === post.id ? { ...p, isHidden: nextHide } : p))
       );
-      setActionNotice(`Post ${nextHide ? 'hidden from public feed' : 'unhidden successfully'}.`);
+      const msg = nextHide ? 'Post hidden from public feed' : 'Post restored to public feed';
+      setActionNotice(msg);
+      showToast(msg);
     } catch (err: any) {
       setActionNotice(`Failed to toggle hide: ${err.message}`);
+    } finally {
+      setBusyPostId(null);
     }
   };
 
@@ -119,7 +135,9 @@ export function AdminCommonsPage() {
       }
       setFlaggedPosts((prev) => prev.filter((p) => p.id !== post.id));
       window.dispatchEvent(new CustomEvent('boardly:moderation-updated'));
-      setActionNotice('Post permanently deleted from Cloudflare D1.');
+      const msg = 'Post permanently deleted';
+      setActionNotice(msg);
+      showToast(msg);
     } catch (err: any) {
       setActionNotice(`Delete failed: ${err.message}`);
     } finally {
@@ -157,8 +175,9 @@ export function AdminCommonsPage() {
       if (!resp.ok || !data?.success) {
         throw new Error(data?.error || 'Could not ban author');
       }
-
-      setActionNotice(`Author of "${post.title}" has been banned from posting.`);
+      const msg = `Banned author of "${post.title}"`;
+      setActionNotice(msg);
+      showToast(msg);
     } catch (err: any) {
       setActionNotice(`Ban failed: ${err.message}`);
     } finally {
@@ -167,144 +186,135 @@ export function AdminCommonsPage() {
     }
   };
 
+  const hiddenCount = flaggedPosts.filter((p) => p.isHidden).length;
+  const openCount = flaggedPosts.length - hiddenCount;
+
   return (
-    <div data-admin-page="commons" className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2 text-[var(--accent-text)] font-mono text-xs uppercase">
-            <Shield size={16} />
-            <span>{isSuperAdmin ? 'Superadmin Moderation Queue' : 'Admin Moderation Queue'}</span>
-          </div>
-          <h1 className="text-2xl font-bold font-mono tracking-tight text-[var(--text-primary)] mt-1">
-            COMMONS MODERATION
-          </h1>
-          <p className="text-xs text-[var(--text-muted)]">
-            Review reported study posts, manage auto-hidden content, and delete inappropriate posts.
-          </p>
-        </div>
-
-        <button
-          onClick={loadModerationQueue}
-          disabled={loading}
-          className="flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-primary)] transition-colors cursor-pointer"
-        >
-          <RefreshCw size={14} />
-          <span>Refresh</span>
-        </button>
-      </div>
-
-      {queueError && (
-        <div className="p-4 rounded-2xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-xs text-[var(--danger)] flex items-center justify-between gap-3">
-          <span>{queueError}</span>
-          <button
-            type="button"
-            onClick={loadModerationQueue}
-            className="px-3.5 py-1.5 rounded-xl bg-[var(--accent)] text-white font-bold hover:bg-[var(--accent-hover)] transition-colors cursor-pointer shrink-0"
+    <section data-admin-page="commons" className="sa-pg">
+      <AdminPageHeader
+        title="Commons"
+        subtitle="Moderate flagged posts, auto-hidden threads, and repeat authors."
+        actions={
+          <AdminButton
+            variant="secondary"
+            onClick={() => void loadModerationQueue()}
+            disabled={loading}
           >
-            Retry
-          </button>
-        </div>
-      )}
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            <span>Refresh</span>
+          </AdminButton>
+        }
+      />
+
+      <AdminStatGrid
+        items={[
+          { label: 'Flagged', value: loading ? '—' : flaggedPosts.length },
+          { label: 'Open', value: loading ? '—' : openCount, tone: 'warning' },
+          { label: 'Hidden', value: loading ? '—' : hiddenCount },
+        ]}
+      />
 
       {actionNotice && (
-        <div className="p-3 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)] text-xs text-[var(--text-primary)]">
+        <div className="ag-flat-card px-4 py-3 text-[13px] font-medium text-[var(--sa-ink)]">
           {actionNotice}
         </div>
       )}
 
-      {/* Flagged Items */}
-      <div className="space-y-4">
-        <h2 className="text-sm font-bold text-[var(--text-primary)] font-mono flex items-center gap-2">
-          <AlertTriangle size={16} className="text-[var(--warning)]" />
-          <span>FLAGGED POSTS ({flaggedPosts.length})</span>
-        </h2>
+      {queueError ? (
+        <AdminErrorRetryCard
+          title="Could not load moderation queue"
+          message={queueError}
+          onRetry={() => void loadModerationQueue()}
+          retrying={loading}
+        />
+      ) : loading ? (
+        <SkeletonListRows count={4} />
+      ) : flaggedPosts.length === 0 ? (
+        <AdminEmptyState
+          icon={<CheckCircle2 size={24} className="text-[var(--sa-ok)]" />}
+          title="Moderation queue clear"
+          description="No flagged or reported posts requiring action at this time."
+        />
+      ) : (
+        <div style={{ ['--sa-k' as string]: 2 }}>
+          <div className="sa-th">
+            <span>Post</span>
+            <span>Flags</span>
+            <span>Status</span>
+            <span />
+          </div>
 
-        {loading ? (
-          <div className="p-6 rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-            <LineLoader context="admin" message="Loading flagged posts..." />
-          </div>
-        ) : flaggedPosts.length === 0 ? (
-          <div className="p-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-center space-y-2">
-            <CheckCircle2 size={28} className="mx-auto text-[var(--success)]" />
-            <p className="text-xs font-semibold text-[var(--text-primary)]">Moderation Queue Clear</p>
-            <p className="text-[11px] text-[var(--text-muted)]">
-              No flagged or reported posts requiring action at this time.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {flaggedPosts.map((post) => (
-              <div
-                key={post.id}
-                className="p-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="font-bold text-[var(--text-primary)]">{post.title}</span>
-                      {post.isHidden && (
-                        <span className="text-[10px] font-mono bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] px-1.5 py-0.5 rounded">
-                          HIDDEN
-                        </span>
-                      )}
-                      <span className="text-[10px] font-mono bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] px-1.5 py-0.5 rounded">
-                        {post.reportCount} Reports
-                      </span>
+          {flaggedPosts.map((post) => {
+            const isBusy = busyPostId === post.id;
+            const canBanThis = canBanAuthor || hasPermission('users.suspend', post.id);
+            return (
+              <div key={post.id} className="sa-row">
+                <div className="sa-nm">
+                  <span className="sa-av" aria-hidden="true">
+                    {(post.title?.[0] || 'P').toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-semibold text-[var(--sa-ink)] truncate">
+                      {post.title}
                     </div>
-                    <p className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">
-                      {post.description}
+                    <p className="text-[12px] text-[var(--sa-mu)] line-clamp-1 m-0">
+                      {post.description || `${post.subject} · ${post.authorName}`}
                     </p>
-                    <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] mt-2 font-mono">
-                      <span>Subject: {post.subject}</span>
-                      <span>·</span>
-                      <span>Category: {post.target}</span>
-                      <span>·</span>
-                      <span>Author: {post.authorName} ({post.isAnonymous ? 'Anonymous' : 'Public'})</span>
+                    <div className="text-[11px] text-[var(--sa-mu)] mt-0.5 truncate">
+                      {post.subject} · {post.target} · {post.authorName} (
+                      {post.isAnonymous ? 'Anonymous' : 'Public'})
                     </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      onClick={() => handleToggleHide(post)}
-                      className="p-2 rounded-lg bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-[var(--text-primary)] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                      title={post.isHidden ? 'Unhide post' : 'Hide post'}
-                    >
-                      {post.isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                      <span>{post.isHidden ? 'Unhide' : 'Hide'}</span>
-                    </button>
-                    <button
-                      onClick={() => handleBanAuthor(post)}
-                      className="p-2 rounded-lg bg-[var(--warning-bg)] hover:opacity-90 text-[var(--warning)] border border-[var(--warning-border)] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                      title={
-                        canBanAuthor || hasPermission('users.suspend', post.id)
-                          ? 'Ban author from posting'
-                          : 'Requires Super Admin approval (users.suspend)'
-                      }
-                    >
-                      {canBanAuthor || hasPermission('users.suspend', post.id) ? (
-                        <Ban size={14} />
-                      ) : (
-                        <Lock size={13} />
-                      )}
-                      <span>Ban</span>
-                    </button>
-                    <button
-                      onClick={() => handleDeletePost(post)}
-                      className="p-2 rounded-lg bg-[var(--danger-bg)] hover:opacity-90 text-[var(--danger)] border border-[var(--danger-border)] text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                      title="Permanently delete post"
-                    >
-                      <Trash2 size={14} />
-                      <span>Delete</span>
-                    </button>
                   </div>
                 </div>
+
+                <div className="sa-c" data-l="Flags">
+                  <span className="font-semibold text-[var(--sa-ink)] ag-tabular">
+                    {post.reportCount}
+                  </span>
+                </div>
+
+                <div className="sa-c" data-l="Status">
+                  <Pill tone={post.isHidden ? 'danger' : 'warning'}>
+                    {post.isHidden ? 'Hidden' : 'Open'}
+                  </Pill>
+                </div>
+
+                <div className="sa-acs">
+                  <AdminButton
+                    variant={post.isHidden ? 'primary' : 'secondary'}
+                    disabled={isBusy}
+                    onClick={() => void handleToggleHide(post)}
+                  >
+                    {post.isHidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                    <span>{post.isHidden ? 'Unhide' : 'Hide'}</span>
+                  </AdminButton>
+
+                  <AdminButton
+                    variant="secondary"
+                    onClick={() => handleBanAuthor(post)}
+                    title={
+                      canBanThis
+                        ? 'Ban author from posting'
+                        : 'Requires Super Admin approval (users.suspend)'
+                    }
+                  >
+                    {canBanThis ? <Ban size={14} /> : <Lock size={13} />}
+                    <span>Ban</span>
+                  </AdminButton>
+
+                  <AdminButton
+                    variant="danger"
+                    onClick={() => handleDeletePost(post)}
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </AdminButton>
+                </div>
               </div>
-            ))}
-          </div>
-        )}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       <AdminConfirmDialog
         open={Boolean(confirmAction)}
@@ -326,8 +336,8 @@ export function AdminCommonsPage() {
           confirmAction?.kind === 'delete'
             ? `Are you sure you want to permanently delete "${confirmAction.post.title}"? This cannot be undone.`
             : confirmAction
-            ? `Ban author of "${confirmAction.post.title}" from publishing in Boardly Commons?`
-            : undefined
+              ? `Ban author of "${confirmAction.post.title}" from publishing in Boardly Commons?`
+              : undefined
         }
         confirmLabel={confirmAction?.kind === 'delete' ? 'Delete post' : 'Ban author'}
         busy={confirmBusy}
@@ -343,6 +353,6 @@ export function AdminCommonsPage() {
           targetLabel={accessRequestTarget.targetLabel}
         />
       )}
-    </div>
+    </section>
   );
 }

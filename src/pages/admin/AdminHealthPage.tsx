@@ -1,14 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  Play,
-  Copy,
-  Check,
-  ArrowLeft,
-  Shield,
-  Layers,
-  Loader2,
-} from 'lucide-react';
+import { Play, Copy, Check, Shield, Layers, Loader2 } from 'lucide-react';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import { resolveEffectivePlan, type PlanResolverInput } from '@/hooks/useEffectivePlan';
 import {
@@ -24,6 +15,15 @@ import {
   fetchLiveQuestionBankStats,
   formatSafeLastImport,
 } from '@/services/universityMcqService';
+import {
+  AdminButton,
+  AdminPageHeader,
+  AdminStatGrid,
+  DotHeading,
+  GlassCard,
+  Pill,
+} from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 
 export type HealthStatus = 'PENDING' | 'RUNNING' | 'PASS' | 'WARN' | 'FAIL';
 
@@ -204,43 +204,29 @@ function withStepTimeout<T>(promise: Promise<T>, ms: number, stepLabel: string):
   });
 }
 
-function renderStatusBadge(status: HealthStatus) {
+function renderStatusPill(status: HealthStatus) {
   if (status === 'RUNNING') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)]">
+      <Pill tone="warning">
         <Loader2 size={11} className="animate-spin shrink-0" />
-        <span>RUNNING</span>
-      </span>
+        <span>Running</span>
+      </Pill>
     );
   }
   if (status === 'PENDING') {
-    return (
-      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-[var(--surface-raised)] text-[var(--text-muted)] border border-[var(--border)]">
-        QUEUED
-      </span>
-    );
+    return <Pill tone="neutral">Queued</Pill>;
   }
   if (status === 'WARN') {
-    return (
-      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap bg-[var(--warning-bg)] text-[var(--warning)] border border-[var(--warning-border)]">
-        WARN
-      </span>
-    );
+    return <Pill tone="warning">Warn</Pill>;
   }
-  return (
-    <span
-      className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded shrink-0 whitespace-nowrap ${
-        status === 'PASS'
-          ? 'bg-[var(--success-bg)] text-[var(--success)] border border-[var(--success-border)]'
-          : 'bg-[var(--danger-bg)] text-[var(--danger)] border border-[var(--danger-border)]'
-      }`}
-    >
-      {status}
-    </span>
-  );
+  if (status === 'PASS') {
+    return <Pill tone="success">Pass</Pill>;
+  }
+  return <Pill tone="danger">Fail</Pill>;
 }
 
 export function AdminHealthPage() {
+  const { showToast } = useAdminTheme();
   const [results, setResults] = useState<HealthCheckItem[]>([]);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -272,15 +258,11 @@ export function AdminHealthPage() {
     setTotalTimeMs(0);
     const globalStart = performance.now();
 
-    // Live elapsed timer ticking smoothly while the suite runs
     elapsedTimerRef.current = setInterval(() => {
       if (isStale()) return;
       setTotalTimeMs(Math.round(performance.now() - globalStart));
     }, 100);
 
-    // ───────────────────────────────────────────────────────────────────────────
-    // SECTION A: Plan Resolver Tests (Pure Logic, completes synchronously in ~1ms)
-    // ───────────────────────────────────────────────────────────────────────────
     const planChecks: HealthCheckItem[] = PLAN_RESOLVER_TESTS.map((pt) => {
       const t0 = performance.now();
       try {
@@ -309,7 +291,6 @@ export function AdminHealthPage() {
       }
     });
 
-    // Seed all checks immediately so the UI shows live progress on frame 1
     const initialChecks: HealthCheckItem[] = [
       ...planChecks,
       {
@@ -339,15 +320,11 @@ export function AdminHealthPage() {
       setResults((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
     };
 
-    // ───────────────────────────────────────────────────────────────────────────
-    // SECTION B: Starter Daily Test Limit (10 Starts Allowed, 11th Blocked)
-    // ───────────────────────────────────────────────────────────────────────────
     const runDailyLimitsCheck = async () => {
       const tLimitsStart = performance.now();
       const dummyUid = `hc_dummy_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
       try {
-        // 1. Simulate 10 free test session starts
         let allTenAllowed = true;
         for (let i = 1; i <= FREE_DAILY_TESTS; i++) {
           patchCheck('test_limit_atomic', {
@@ -373,7 +350,6 @@ export function AdminHealthPage() {
           if (!res.attemptId) allTenAllowed = false;
         }
 
-        // 2. 11th start MUST be blocked by atomic server check
         patchCheck('test_limit_atomic', {
           message: 'Verifying 11th test start is atomically blocked...',
           timeMs: Math.round(performance.now() - tLimitsStart),
@@ -405,7 +381,6 @@ export function AdminHealthPage() {
           }
         }
 
-        // 3. Unlimited plan is NEVER blocked
         patchCheck('test_limit_atomic', {
           message: 'Verifying unlimited plan bypass...',
           timeMs: Math.round(performance.now() - tLimitsStart),
@@ -435,7 +410,6 @@ export function AdminHealthPage() {
           console.warn('[Healthcheck] Unlimited start failed:', e);
         }
 
-        // 4. Verify narrow Firestore read rule on caller's own usage doc with tight timeout
         const pktDateKey = getPKTDateKey();
         let firestoreReadNote = '';
         if (auth.currentUser?.uid) {
@@ -472,9 +446,6 @@ export function AdminHealthPage() {
       }
     };
 
-    // ───────────────────────────────────────────────────────────────────────────
-    // SECTION C: Cloudflare D1 Live Question Bank (GET /api/mcqs/health)
-    // ───────────────────────────────────────────────────────────────────────────
     const runD1HealthCheck = async () => {
       const tD1Start = performance.now();
       try {
@@ -497,12 +468,12 @@ export function AdminHealthPage() {
         patchCheck('d1_question_banks_health', {
           status: 'FAIL',
           timeMs: Math.round(performance.now() - tD1Start),
-          message: (err as Error)?.message || 'Failed to verify D1 live question bank (/api/mcqs/health).',
+          message:
+            (err as Error)?.message || 'Failed to verify D1 live question bank (/api/mcqs/health).',
         });
       }
     };
 
-    // Execute all async diagnostic suites concurrently for fast live updates
     await Promise.all([runD1HealthCheck(), runDailyLimitsCheck()]);
 
     if (!isStale()) {
@@ -533,18 +504,10 @@ export function AdminHealthPage() {
   const overallStatusLabel = running
     ? 'RUNNING'
     : failCount > 0
-    ? 'FAIL'
-    : warnCount > 0
-    ? 'WARN'
-    : 'PASS';
-
-  const overallStatusColor = running
-    ? 'text-[var(--warning)]'
-    : failCount > 0
-    ? 'text-[var(--danger)]'
-    : warnCount > 0
-    ? 'text-[var(--warning)]'
-    : 'text-[var(--success)]';
+      ? 'FAIL'
+      : warnCount > 0
+        ? 'WARN'
+        : 'PASS';
 
   const handleCopyReport = () => {
     const lines = [
@@ -563,218 +526,188 @@ export function AdminHealthPage() {
     });
 
     lines.push(`============================================================`);
-    navigator.clipboard.writeText(lines.join('\n'));
+    void navigator.clipboard.writeText(lines.join('\n'));
     setCopied(true);
+    showToast('Health report copied to clipboard');
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const planResults = results.filter((r) => r.category === 'plan_resolver');
+  const limitResults = results.filter((r) => r.category === 'test_limits');
+
   return (
-    <div data-admin-page="health" className="space-y-6 max-w-5xl mx-auto pb-16">
-      {/* ── Top Header Bar ─────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
-        <div className="min-w-0">
-          <Link
-            to="/admin"
-            className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] mb-2 transition-colors font-heading"
-          >
-            <ArrowLeft size={14} />
-            <span>Return to Admin Portal</span>
-          </Link>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] font-heading">
-              Platform Health &amp; Verification
-            </h1>
-            <span className="text-[11px] font-heading font-semibold px-2.5 py-0.5 rounded-full border border-[var(--danger-border)] text-[var(--danger)] bg-[var(--danger-bg)] whitespace-nowrap shrink-0">
-              Superadmin Only
-            </span>
-          </div>
-          <p className="text-xs text-[var(--text-muted)] mt-1 font-heading">
-            Live diagnostic suite verifying plan resolvers, test limits, and question bank health.
-          </p>
-        </div>
+    <section data-admin-page="health" className="space-y-6 w-full max-w-full pb-16">
+      <AdminPageHeader
+        title="Platform health"
+        subtitle="Live diagnostic suite verifying plan resolvers, atomic daily test limits, and Cloudflare D1 question bank connectivity."
+        actions={
+          <>
+            <AdminButton
+              variant="secondary"
+              onClick={handleCopyReport}
+              disabled={running || results.length === 0}
+            >
+              {copied ? <Check size={14} className="text-[var(--sa-ok)]" /> : <Copy size={14} />}
+              <span>{copied ? 'Copied' : 'Copy report'}</span>
+            </AdminButton>
+            <AdminButton
+              variant="accent"
+              onClick={() => void runAllChecks()}
+              disabled={running}
+              className="relative overflow-hidden"
+            >
+              <Play size={14} />
+              <span>{running ? `Running (${completedCount}/${totalChecks})` : 'Run checks'}</span>
+              {running && <ButtonLineLoader />}
+            </AdminButton>
+          </>
+        }
+      />
 
-        {/* Action Buttons: Run Again & Copy Report */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={handleCopyReport}
-            disabled={running || results.length === 0}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[12px] border border-[var(--border-strong)] bg-[var(--surface-raised)] hover:bg-[var(--surface-hover)] text-[var(--text-primary)] text-xs font-heading font-semibold transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
-          >
-            {copied ? <Check size={14} className="text-[var(--success)]" /> : <Copy size={14} />}
-            <span>{copied ? 'Copied' : 'Copy report'}</span>
-          </button>
+      <AdminStatGrid
+        columns={4}
+        items={[
+          {
+            label: 'Overall status',
+            value: overallStatusLabel,
+            tone: running ? 'warning' : failCount > 0 ? 'danger' : warnCount > 0 ? 'warning' : 'success',
+          },
+          {
+            label: 'Tests passed',
+            value: `${passCount} / ${totalChecks}`,
+            tone: 'default',
+          },
+          {
+            label: 'Failures',
+            value: failCount,
+            tone: failCount > 0 ? 'danger' : 'default',
+          },
+          {
+            label: 'Total elapsed',
+            value: formatElapsed(totalTimeMs),
+            tone: 'default',
+          },
+        ]}
+      />
 
-          <button
-            type="button"
-            onClick={() => void runAllChecks()}
-            disabled={running}
-            className="relative overflow-hidden inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[12px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-heading font-semibold transition-colors disabled:opacity-50 cursor-pointer shadow-lg shadow-red-950/30 min-w-[140px] whitespace-nowrap"
-          >
-            <Play size={14} className="shrink-0" />
-            <span>{running ? `Running (${completedCount}/${totalChecks})` : 'Run again'}</span>
-            {running && <ButtonLineLoader />}
-          </button>
-        </div>
-      </div>
-
-      {/* ── Summary KPI Metric Cards ───────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
-            Overall Status
-          </span>
-          <span
-            className={`font-dot text-lg sm:text-xl font-bold whitespace-nowrap leading-none inline-block ${overallStatusColor}`}
-          >
-            {overallStatusLabel}
-          </span>
-        </div>
-
-        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
-            Tests Passed
-          </span>
-          <span className="font-dot text-lg sm:text-xl font-bold text-[var(--text-primary)] whitespace-nowrap tabular-nums leading-none inline-block">
-            {passCount} / {totalChecks}
-          </span>
-        </div>
-
-        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
-            Failures
-          </span>
-          <span
-            className={`font-dot text-lg sm:text-xl font-bold whitespace-nowrap tabular-nums leading-none inline-block ${
-              failCount > 0 ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]'
-            }`}
-          >
-            {failCount}
-          </span>
-        </div>
-
-        <div className="p-4 rounded-[18px] bg-[var(--surface)] border border-[var(--border)] min-w-0 overflow-hidden">
-          <span className="text-[11px] uppercase font-semibold text-[var(--text-muted)] tracking-wider block mb-1.5 whitespace-nowrap truncate">
-            Total Elapsed
-          </span>
-          <span className="font-dot text-lg sm:text-xl font-bold text-[var(--text-primary)] whitespace-nowrap tabular-nums leading-none inline-block">
-            {formatElapsed(totalTimeMs)}
-          </span>
-        </div>
-      </div>
-
-      {/* ── Live Progress Strip while suite is executing ─────────────────── */}
       {running && (
-        <div className="rounded-[16px] bg-[var(--surface)] border border-[var(--border)] px-4 py-3 space-y-2">
-          <div className="flex items-center justify-between gap-3 text-xs font-heading">
+        <GlassCard padding="sm" className="space-y-2">
+          <div className="flex items-center justify-between gap-3 text-[12.5px]">
             <div className="flex items-center gap-2 min-w-0">
-              <Loader2 size={14} className="animate-spin text-[var(--warning)] shrink-0" />
-              <span className="text-[var(--text-primary)] font-semibold truncate">
+              <Loader2 size={14} className="animate-spin text-[var(--sa-wn)] shrink-0" />
+              <span className="font-semibold text-[var(--sa-ink)] truncate">
                 {activeChecks.length > 0
                   ? `Running ${activeChecks.length} diagnostic ${activeChecks.length === 1 ? 'check' : 'checks'}: ${activeChecks.map((c) => c.title.split(' (')[0]).join(' · ')}`
                   : 'Finalizing health verification suite...'}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-[var(--text-muted)] whitespace-nowrap tabular-nums shrink-0">
+            <span className="font-mono text-[11px] text-[var(--sa-mu)] whitespace-nowrap tabular-nums shrink-0">
               {completedCount}/{totalChecks} ({progressPct}%)
             </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-[var(--surface-raised)] overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[var(--sa-sf)] overflow-hidden">
             <div
-              className="h-full rounded-full bg-[var(--success)] transition-all duration-200"
+              className="h-full rounded-full bg-[var(--sa-ok)] transition-all duration-200"
               style={{ width: `${Math.max(6, progressPct)}%` }}
             />
           </div>
-        </div>
+        </GlassCard>
       )}
 
-      {/* ── Results List Grouped by Category ─────────────────────────────── */}
-      <div className="space-y-6">
-        {/* Category 1: Plan Resolver Tests */}
-        <div className="rounded-[20px] bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Shield size={16} className="text-[var(--accent)] shrink-0" />
-              <h2 className="text-sm font-bold text-[var(--text-primary)] font-heading truncate">
-                (a) Plan Resolver Logic Suite (Pure Logic)
-              </h2>
-            </div>
-            <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap shrink-0">
-              {results.filter((r) => r.category === 'plan_resolver').length} checks
-            </span>
+      {/* Suite A: Plan Resolver */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <Shield size={16} className="text-[var(--sa-a1)] shrink-0" />
+            <DotHeading as="h2" size="section">
+              Plan resolver suite
+            </DotHeading>
           </div>
-
-          <div className="divide-y divide-[var(--border)]">
-            {results
-              .filter((r) => r.category === 'plan_resolver')
-              .map((item) => (
-                <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="space-y-0.5 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {renderStatusBadge(item.status)}
-                      <span className="text-xs font-semibold text-[var(--text-primary)] font-heading">
-                        {item.title}
-                      </span>
-                    </div>
-                    <p className="text-[12px] text-[var(--text-muted)] leading-relaxed pl-0 sm:pl-1">
-                      {item.message}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap tabular-nums">
-                      {item.status === 'PENDING' ? '—' : formatElapsed(item.timeMs)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-          </div>
+          <Pill tone="neutral">{planResults.length} checks</Pill>
         </div>
 
-        {/* Category 2: Starter Test Limit Verification */}
-        <div className="rounded-[20px] bg-[var(--surface)] border border-[var(--border)] p-5 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border)] gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <Layers size={16} className="text-[var(--accent)] shrink-0" />
-              <h2 className="text-sm font-bold text-[var(--text-primary)] font-heading truncate">
-                (b) Daily Starter Limit &amp; Atomic Blocking Suite
-              </h2>
-            </div>
-            <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap shrink-0">
-              {results.filter((r) => r.category === 'test_limits').length} checks
-            </span>
-          </div>
+        <div className="sa-th" style={{ gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,2fr) 90px 80px' }}>
+          <span>Check</span>
+          <span>Result</span>
+          <span>Status</span>
+          <span className="text-right">Time</span>
+        </div>
 
-          <div className="divide-y divide-[var(--border)]">
-            {results
-              .filter((r) => r.category === 'test_limits')
-              .map((item) => (
-                <div key={item.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="space-y-0.5 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {renderStatusBadge(item.status)}
-                      <span className="text-xs font-semibold text-[var(--text-primary)] font-heading">
-                        {item.title}
-                      </span>
-                    </div>
-                    <p className="text-[12px] text-[var(--text-muted)] leading-relaxed pl-0 sm:pl-1 break-words whitespace-normal">
-                      {item.message}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <span className="text-[11px] font-mono text-[var(--text-muted)] whitespace-nowrap tabular-nums">
-                      {item.status === 'PENDING'
-                        ? '—'
-                        : item.status === 'RUNNING' && item.timeMs === 0
-                        ? '...'
-                        : formatElapsed(item.timeMs)}
-                    </span>
-                  </div>
-                </div>
-              ))}
-          </div>
+        <div className="space-y-2">
+          {planResults.map((item) => (
+            <div
+              key={item.id}
+              className="sa-row"
+              style={{ gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,2fr) 90px 80px' }}
+            >
+              <div className="sa-c" data-l="Check">
+                <b>{item.title}</b>
+              </div>
+              <div className="sa-c" data-l="Result">
+                <span className="text-[12.5px] text-[var(--sa-mu)] leading-relaxed break-words">
+                  {item.message}
+                </span>
+              </div>
+              <div className="sa-c" data-l="Status">
+                {renderStatusPill(item.status)}
+              </div>
+              <div className="sa-c md:text-right font-mono text-[12px] text-[var(--sa-mu)]" data-l="Time">
+                {item.status === 'PENDING' ? '—' : formatElapsed(item.timeMs)}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
-    </div>
+
+      {/* Suite B: Limits & D1 Live Bank */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <Layers size={16} className="text-[var(--sa-a1)] shrink-0" />
+            <DotHeading as="h2" size="section">
+              Daily starter limits &amp; Cloudflare D1
+            </DotHeading>
+          </div>
+          <Pill tone="neutral">{limitResults.length} checks</Pill>
+        </div>
+
+        <div className="sa-th" style={{ gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,2fr) 90px 80px' }}>
+          <span>Check</span>
+          <span>Result</span>
+          <span>Status</span>
+          <span className="text-right">Time</span>
+        </div>
+
+        <div className="space-y-2">
+          {limitResults.map((item) => (
+            <div
+              key={item.id}
+              className="sa-row"
+              style={{ gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,2fr) 90px 80px' }}
+            >
+              <div className="sa-c" data-l="Check">
+                <b>{item.title}</b>
+              </div>
+              <div className="sa-c" data-l="Result">
+                <span className="text-[12.5px] text-[var(--sa-mu)] leading-relaxed break-words">
+                  {item.message}
+                </span>
+              </div>
+              <div className="sa-c" data-l="Status">
+                {renderStatusPill(item.status)}
+              </div>
+              <div className="sa-c md:text-right font-mono text-[12px] text-[var(--sa-mu)]" data-l="Time">
+                {item.status === 'PENDING'
+                  ? '—'
+                  : item.status === 'RUNNING' && item.timeMs === 0
+                    ? '...'
+                    : formatElapsed(item.timeMs)}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 

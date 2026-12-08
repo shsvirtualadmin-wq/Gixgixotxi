@@ -2,20 +2,16 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users,
-  Search,
   Award,
   Sparkles,
   RefreshCw,
   FileCheck2,
   Copy,
   Check,
-  ChevronRight,
   CheckCircle2,
   X,
-  Eye,
 } from 'lucide-react';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { AdminCaptainsSkeleton } from '@/components/ui/Skeleton';
 import { type CaptainAdminSummary } from '@/services/referralService';
 import {
   getCachedAdminCaptains,
@@ -32,12 +28,23 @@ import {
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { useAuth } from '@/contexts/AuthContext';
 import { GrandLineTestsAdminSection } from '@/components/admin/GrandLineTestsAdminSection';
-import { AdminOverlay } from '@/components/admin/AdminGlassPrimitives';
+import {
+  AdminButton,
+  AdminEmptyState,
+  AdminOverlay,
+  AdminPageHeader,
+  AdminSearchFilterBar,
+  AdminStatGrid,
+  Pill,
+  SkeletonListRows,
+} from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 
 const CAPTAINS_PAGE_SIZE = 20;
 
 export function AdminCaptainsPage() {
   const { user } = useAuth();
+  const { showToast } = useAdminTheme();
   const superadminEmail = user?.email || 'shsvirtualadmin@gmail.com';
   const initialCaptainsCache = getCachedAdminCaptains();
 
@@ -50,7 +57,6 @@ export function AdminCaptainsPage() {
   const [selectedCaptain, setSelectedCaptain] = useState<CaptainAdminSummary | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Allotment status state map
   const [allotmentStatuses, setAllotmentStatuses] = useState<
     Record<string, { granted: boolean; date: Date | null; monthLabel: string }>
   >(() => initialCaptainsCache?.allotmentStatuses ?? {});
@@ -91,6 +97,9 @@ export function AdminCaptainsPage() {
       }
     } catch (err) {
       console.warn('Failed to load captains:', err);
+      if (isMountedRef.current) {
+        setErrorNotice('Could not load examiners directory.');
+      }
     } finally {
       if (isMountedRef.current) {
         setLoading(false);
@@ -103,8 +112,9 @@ export function AdminCaptainsPage() {
   }, [loadData]);
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
+    void navigator.clipboard.writeText(text);
     setCopiedId(id);
+    showToast('Referral code copied');
     setTimeout(() => setCopiedId(null), 2000);
   };
 
@@ -121,7 +131,9 @@ export function AdminCaptainsPage() {
       const updated = await getCaptainAllotmentStatus(c.captainUid);
       patchCachedCaptainAllotment(c.captainUid, updated);
       setAllotmentStatuses((prev) => ({ ...prev, [c.captainUid]: updated }));
-      setBannerNotice(`Granted 5,000 Kobans to ${c.captainName} for ${currentMonthLabel}.`);
+      const msg = `Granted 5,000 Kobans to ${c.captainName} for ${currentMonthLabel}.`;
+      setBannerNotice(msg);
+      showToast(msg);
       setTimeout(() => setBannerNotice(null), 3500);
     } catch (err: unknown) {
       setErrorNotice((err as Error).message || 'Failed to grant allotment');
@@ -141,11 +153,11 @@ export function AdminCaptainsPage() {
       }));
       const res = await grantAllCaptainsMonthlyAllotment(superadminEmail, candidates);
       setGrantAllModalOpen(false);
-      setBannerNotice(
-        `Monthly allotment credited to ${res.grantedCount} Examiners (${res.skippedCount} already granted/skipped).`
-      );
+      const msg = `Monthly allotment credited to ${res.grantedCount} Examiners (${res.skippedCount} already granted).`;
+      setBannerNotice(msg);
+      showToast(msg);
       setTimeout(() => setBannerNotice(null), 4000);
-      await loadData();
+      await loadData(true);
     } catch (err: unknown) {
       setErrorNotice((err as Error).message || 'Failed to grant all allotments');
     } finally {
@@ -166,64 +178,42 @@ export function AdminCaptainsPage() {
   const totalCaptains = captains.length;
   const totalStudentsBrought = captains.reduce((acc, c) => acc + c.totalReferrals, 0);
   const totalBonusWeeks = captains.reduce((acc, c) => acc + c.bonusWeeksEarned, 0);
-  const pendingCaptainsCount = captains.filter((c) => !allotmentStatuses[c.captainUid]?.granted).length;
+  const pendingCaptainsCount = captains.filter(
+    (c) => !allotmentStatuses[c.captainUid]?.granted
+  ).length;
 
   return (
-    <div data-admin-page="captains" className="space-y-6 w-full max-w-full overflow-x-hidden">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border)]">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-bold font-sans text-[var(--text)] tracking-tight">
-              {BOARDLY_EXAMINERS_NAME} &amp; Referrals
-            </h1>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] font-sans font-medium">
-              {totalCaptains} {totalCaptains === 1 ? 'Examiner' : 'Examiners'}
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
-            Manage approved Boardly Examiners who host live quizzes on Grand Line and issue monthly Koban grants (up to 5,000 Kobans/month, enforced server-side).
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {totalCaptains > 0 && (
-            <button
-              type="button"
-              onClick={() => setGrantAllModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20 flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <KobanIcon size={14} />
-              <span>Grant All Examiners ({pendingCaptainsCount} pending)</span>
-            </button>
-          )}
-
-          <Link
-            to="/admin/applications"
-            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] hover:bg-[var(--surface-hover)] flex items-center gap-1.5 transition-colors"
-          >
-            <FileCheck2 size={14} />
-            <span>Applications</span>
-          </Link>
-
-          <button
-            onClick={() => void loadData(true)}
-            disabled={loading}
-            className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)] hover:bg-[var(--surface-hover)] transition-colors disabled:opacity-50 cursor-pointer"
-            title="Refresh Data"
-          >
-            <RefreshCw size={15} />
-          </button>
-        </div>
-      </div>
+    <section data-admin-page="captains" className="space-y-6 w-full max-w-full pb-16">
+      <AdminPageHeader
+        title={`${BOARDLY_EXAMINERS_NAME}`}
+        subtitle="Manage approved Boardly Examiners who host live Grand Line quizzes and issue monthly 5,000 Koban grants."
+        actions={
+          <>
+            {totalCaptains > 0 && (
+              <AdminButton variant="accent" onClick={() => setGrantAllModalOpen(true)}>
+                <KobanIcon size={14} />
+                <span>Grant all ({pendingCaptainsCount} pending)</span>
+              </AdminButton>
+            )}
+            <Link to="/admin/applications" className="sa-bt s">
+              <FileCheck2 size={14} />
+              <span>Applications</span>
+            </Link>
+            <AdminButton variant="ghost" onClick={() => void loadData(true)} disabled={loading}>
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </AdminButton>
+          </>
+        }
+      />
 
       {errorNotice && (
-        <div className="p-3.5 rounded-xl bg-[var(--danger-bg)] border border-[var(--danger-border)] text-[var(--danger)] text-xs font-sans flex items-center justify-between gap-2 animate-fadeIn">
+        <div className="p-3.5 rounded-2xl bg-[var(--sa-bdb)] text-[var(--sa-bd)] text-[13px] font-semibold flex items-center justify-between gap-2">
           <span>{errorNotice}</span>
           <button
             type="button"
             onClick={() => setErrorNotice(null)}
-            className="p-1 rounded-lg hover:bg-[var(--danger-bg)] cursor-pointer"
+            className="p-1 rounded-full cursor-pointer"
             aria-label="Dismiss error"
           >
             <X size={14} />
@@ -232,349 +222,214 @@ export function AdminCaptainsPage() {
       )}
 
       {bannerNotice && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-500/40 dark:text-emerald-300 text-xs font-sans flex items-center gap-2 animate-fadeIn">
-          <CheckCircle2 size={16} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <div className="p-3.5 rounded-2xl bg-[var(--sa-okb)] text-[var(--sa-ok)] text-[13px] font-semibold flex items-center gap-2">
+          <CheckCircle2 size={16} className="shrink-0" />
           <span>{bannerNotice}</span>
         </div>
       )}
 
-      {/* Summary Metrics (Compact row of tiles) */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-3 shadow-xs">
-          <div>
-            <span className="text-[11px] font-medium text-[var(--muted)]">Approved Examiners</span>
-            <p className="text-xl sm:text-2xl font-bold font-sans text-[var(--text)] mt-0.5">{totalCaptains}</p>
-            <p className="text-[10px] text-[var(--muted)]">Active quiz hosts</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center shrink-0">
-            <Award size={20} />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-3 shadow-xs">
-          <div>
-            <span className="text-[11px] font-medium text-[var(--muted)]">Students Referred</span>
-            <p className="text-xl sm:text-2xl font-bold font-sans text-[var(--text)] mt-0.5">{totalStudentsBrought}</p>
-            <p className="text-[10px] text-[var(--muted)]">Verified candidates joined</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-            <Users size={20} />
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] flex items-center justify-between gap-3 shadow-xs">
-          <div>
-            <span className="text-[11px] font-medium text-[var(--muted)]">Bonus Pro Access</span>
-            <p className="text-xl sm:text-2xl font-bold font-sans text-[var(--text)] mt-0.5">{totalBonusWeeks} wks</p>
-            <p className="text-[10px] text-[var(--muted)]">+1 week Pro per referral</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-            <Sparkles size={20} />
-          </div>
-        </div>
-      </div>
+      <AdminStatGrid
+        columns={3}
+        items={[
+          { label: 'Approved examiners', value: totalCaptains, sublabel: 'Active quiz hosts' },
+          { label: 'Students referred', value: totalStudentsBrought, sublabel: 'Verified signups' },
+          {
+            label: 'Bonus Pro access',
+            value: `${totalBonusWeeks} wks`,
+            tone: 'warning',
+            sublabel: '+1 week Pro per referral',
+          },
+        ]}
+      />
 
       {/* Grand Line Tests Schedule & Status Management */}
       <GrandLineTestsAdminSection />
 
       {/* Search Bar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
-          <input
-            type="text"
-            placeholder="Search examiners by name, email, code or campus..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs sm:text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
-          />
-        </div>
-      </div>
+      <AdminSearchFilterBar
+        value={search}
+        onChange={setSearch}
+        placeholder="Search examiners by name, email, code, or campus…"
+      />
 
-      {/* Examiners Table / List */}
+      {/* Examiners List */}
       {loading && captains.length === 0 ? (
-        <AdminCaptainsSkeleton count={4} />
+        <SkeletonListRows rows={4} />
       ) : filteredCaptains.length === 0 ? (
-        <div className="p-8 sm:p-10 text-center rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
-          <Award size={32} className="mx-auto text-[var(--muted)]" />
-          <h3 className="font-sans font-bold text-base text-[var(--text)]">No Examiners Found</h3>
-          <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
-            {search
+        <AdminEmptyState
+          icon={<Award size={28} />}
+          title="No examiners found"
+          description={
+            search
               ? `No examiners match "${search}". Try adjusting your query.`
-              : `No approved ${BOARDLY_EXAMINERS_NAME} yet. Review pending nominations under Applications.`}
-          </p>
-          {!search && (
-            <Link to="/admin/applications" className="btn-red text-xs px-4 py-2 rounded-xl font-bold inline-block mt-2">
-              Review Nominations
-            </Link>
-          )}
-        </div>
+              : `No approved ${BOARDLY_EXAMINERS_NAME} yet. Review pending nominations under Applications.`
+          }
+          action={
+            !search ? (
+              <Link to="/admin/applications" className="sa-bt a">
+                Review nominations
+              </Link>
+            ) : undefined
+          }
+        />
       ) : (
-        <div>
-          {/* Mobile Stacked Cards Layout (< md) */}
-          <div className="block md:hidden space-y-3">
-            {filteredCaptains.slice(0, visibleCount).map((c) => {
-              const st = allotmentStatuses[c.captainUid];
-              const isGranted = Boolean(st?.granted);
-              return (
-                <div
-                  key={c.captainUid}
-                  className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 shadow-xs"
-                >
-                  {/* Name & Email (Superadmin only) */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-heading font-bold text-sm text-[var(--text)] truncate">
-                        {c.captainName}
-                      </div>
-                      <div className="text-[11px] text-[var(--muted)] font-mono truncate">
-                        {c.captainEmail}
-                      </div>
-                      <div className="text-[11px] text-[var(--muted)] truncate">
-                        {c.targetUniversity || 'General Campus'}
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <span className="font-sans font-bold text-base text-[var(--text)]">
-                        {c.totalReferrals}
-                      </span>
-                      <span className="text-[10px] text-[var(--muted)] block">referrals</span>
-                      <span className="text-[10px] text-amber-700 dark:text-amber-400 font-mono font-semibold">+{c.bonusWeeksEarned} wks</span>
-                    </div>
-                  </div>
+        <div className="space-y-2">
+          <div
+            className="sa-th"
+            style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1.3fr) 120px 100px auto' }}
+          >
+            <span>Examiner</span>
+            <span>Monthly allotment ({currentMonthLabel})</span>
+            <span>Code</span>
+            <span>Referrals</span>
+            <span className="text-right">Actions</span>
+          </div>
 
-                  {/* Allotment Status & Referral Code */}
-                  <div className="p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 font-mono text-[11px] truncate">
-                      <span className="text-[var(--muted)]">Code:</span>
-                      <span className="font-bold text-[var(--text)]">
-                        {c.captainCode || `#${c.captainShortId}`}
-                      </span>
-                    </div>
-                    <div className="text-[11px] shrink-0">
-                      {isGranted ? (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
-                          ✓ Granted ({currentMonthLabel})
-                        </span>
-                      ) : (
-                        <span className="text-amber-700 dark:text-amber-400 font-bold">Pending ({currentMonthLabel})</span>
-                      )}
-                    </div>
-                  </div>
+          {filteredCaptains.slice(0, visibleCount).map((c) => {
+            const st = allotmentStatuses[c.captainUid];
+            const isGranted = Boolean(st?.granted);
+            return (
+              <div
+                key={c.captainUid}
+                className="sa-row"
+                style={{ gridTemplateColumns: 'minmax(0,1.4fr) minmax(0,1.3fr) 120px 100px auto' }}
+              >
+                <div className="sa-c" data-l="Examiner">
+                  <b className="truncate">{c.captainName}</b>
+                  <small className="truncate font-mono">{c.captainEmail}</small>
+                  <small className="truncate">{c.targetUniversity || 'General Campus'}</small>
+                </div>
 
-                  {/* Action Buttons: Full-width single-line Grant button */}
-                  {!isGranted ? (
-                    <button
-                      type="button"
-                      disabled={grantingId === c.captainUid}
-                      onClick={() => handleGrantSingle(c)}
-                      className="relative overflow-hidden btn-red w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-50"
-                    >
-                      <KobanIcon size={14} />
-                      <span>{grantingId === c.captainUid ? 'Granting 5,000 Kobans...' : 'Grant 5,000 Kobans'}</span>
-                      {grantingId === c.captainUid && <ButtonLineLoader />}
-                    </button>
+                <div className="sa-c" data-l="Allotment">
+                  {isGranted ? (
+                    <Pill tone="success">
+                      Granted{' '}
+                      {st?.date
+                        ? st.date.toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            timeZone: 'Asia/Karachi',
+                          })
+                        : currentMonthLabel}
+                    </Pill>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCaptain(c)}
-                      className="w-full py-2 px-3 rounded-xl bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Eye size={13} />
-                      <span>View Referrals &amp; Activity</span>
-                    </button>
+                    <Pill tone="warning">Pending · 5,000 Kobans</Pill>
                   )}
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Desktop Table View (>= md) */}
-          <div className="hidden md:block rounded-2xl border border-[var(--border)] bg-[var(--card)] overflow-hidden shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-              <thead className="bg-[var(--surface-2)] border-b border-[var(--border)] text-[var(--muted)] font-heading">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Examiner</th>
-                  <th className="px-4 py-3 font-semibold">Monthly Kobans Allotment</th>
-                  <th className="px-4 py-3 font-semibold">Referral Code &amp; ID</th>
-                  <th className="px-4 py-3 font-semibold">Campus / Track</th>
-                  <th className="px-4 py-3 font-semibold text-center">Referrals</th>
-                  <th className="px-4 py-3 font-semibold text-right">Students Brought</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {filteredCaptains.slice(0, visibleCount).map((c) => {
-                  const st = allotmentStatuses[c.captainUid];
-                  const isGranted = Boolean(st?.granted);
+                <div className="sa-c" data-l="Code">
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(c.captainUid, c.captainShortId)}
+                    className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold text-[var(--sa-ink)] hover:text-[var(--sa-a1)] cursor-pointer bg-transparent border-0 p-0"
+                    title="Copy Short ID"
+                  >
+                    <span>#{c.captainShortId}</span>
+                    {copiedId === c.captainUid ? (
+                      <Check size={12} className="text-[var(--sa-ok)]" />
+                    ) : (
+                      <Copy size={12} className="text-[var(--sa-mu)]" />
+                    )}
+                  </button>
+                  <small className="font-mono">{c.captainCode}</small>
+                </div>
 
-                  return (
-                    <tr key={c.captainUid} className="hover:bg-[var(--surface-hover)] transition-colors">
-                      {/* Name & Email */}
-                      <td className="px-4 py-3.5">
-                        <div className="font-heading font-bold text-sm text-[var(--text)]">
-                          {c.captainName}
-                        </div>
-                        <div className="text-[11px] text-[var(--muted)] font-mono">{c.captainEmail}</div>
-                      </td>
+                <div className="sa-c" data-l="Referrals">
+                  <b>{c.totalReferrals}</b>
+                  <small>+{c.bonusWeeksEarned} wks</small>
+                </div>
 
-                      {/* Monthly Kobans Allotment */}
-                      <td className="px-4 py-3.5">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5 text-xs font-heading font-semibold text-[var(--text)]">
-                            <KobanIcon size={14} />
-                            <span>Monthly allotment: 5,000 Kobans</span>
-                          </div>
-                          <div className="text-[11px] font-mono text-[var(--muted)] flex items-center gap-2 flex-wrap">
-                            <span>
-                              Status ({currentMonthLabel}):{' '}
-                              {isGranted ? (
-                                <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                                  Granted on{' '}
-                                  {st?.date?.toLocaleDateString('en-US', {
-                                    month: 'short',
-                                    day: 'numeric',
-                                    timeZone: 'Asia/Karachi',
-                                  })}
-                                </span>
-                              ) : (
-                                <span className="text-amber-700 dark:text-amber-400 font-bold">Pending</span>
-                              )}
-                            </span>
+                <div className="sa-c sa-row-actions">
+                  {!isGranted && (
+                    <AdminButton
+                      size="sm"
+                      variant="accent"
+                      disabled={grantingId === c.captainUid}
+                      onClick={() => void handleGrantSingle(c)}
+                      className="relative overflow-hidden"
+                    >
+                      <Sparkles size={12} />
+                      <span>{grantingId === c.captainUid ? 'Granting…' : 'Grant 5k'}</span>
+                      {grantingId === c.captainUid && <ButtonLineLoader />}
+                    </AdminButton>
+                  )}
+                  <AdminButton size="sm" variant="ghost" onClick={() => setSelectedCaptain(c)}>
+                    <Users size={12} />
+                    <span>Roster ({c.referredStudents.length})</span>
+                  </AdminButton>
+                </div>
+              </div>
+            );
+          })}
 
-                            {!isGranted && (
-                              <button
-                                type="button"
-                                disabled={grantingId === c.captainUid}
-                                onClick={() => handleGrantSingle(c)}
-                                className="relative overflow-hidden btn-red text-[11px] px-2.5 py-1 rounded-lg font-bold flex items-center justify-center gap-1 shadow-xs cursor-pointer disabled:opacity-50 min-w-[140px]"
-                              >
-                                <Sparkles size={11} />
-                                <span>{grantingId === c.captainUid ? 'Granting...' : 'Grant 5,000 Kobans'}</span>
-                                {grantingId === c.captainUid && <ButtonLineLoader />}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Code & ID */}
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-1.5 font-mono text-xs text-[var(--text)]">
-                          <span>#{c.captainShortId}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(c.captainUid, c.captainShortId)}
-                            className="text-[var(--muted)] hover:text-[var(--text)] transition-colors"
-                            title="Copy Short ID"
-                          >
-                            {copiedId === c.captainUid ? <Check size={12} className="text-emerald-600 dark:text-emerald-400" /> : <Copy size={12} />}
-                          </button>
-                        </div>
-                        <div className="text-[10px] text-[var(--muted)] font-mono">{c.captainCode}</div>
-                      </td>
-
-                      {/* Campus */}
-                      <td className="px-4 py-3.5 text-[var(--muted)]">
-                        {c.targetUniversity || 'General Campus'}
-                      </td>
-
-                      {/* Total Referrals */}
-                      <td className="px-4 py-3.5 text-center">
-                        <span className="font-sans font-bold text-sm text-[var(--text)]">
-                          {c.totalReferrals}
-                        </span>
-                        <div className="text-[10px] text-amber-700 dark:text-amber-400 font-mono font-semibold">+{c.bonusWeeksEarned} wks</div>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="px-4 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCaptain(c)}
-                          className="px-3 py-1.5 rounded-lg bg-[var(--surface-2)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs text-[var(--text)] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                        >
-                          <Users size={12} />
-                          <span>Roster ({c.referredStudents.length})</span>
-                          <ChevronRight size={12} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          {filteredCaptains.length > visibleCount && (
+            <div className="flex justify-center pt-2">
+              <AdminButton
+                variant="secondary"
+                onClick={() => setVisibleCount((prev) => prev + 20)}
+              >
+                Load more examiners ({filteredCaptains.length - visibleCount} remaining)
+              </AdminButton>
+            </div>
+          )}
         </div>
-
-        {filteredCaptains.length > visibleCount && (
-          <div className="flex justify-center pt-2">
-            <button
-              type="button"
-              onClick={() => setVisibleCount((prev) => prev + 20)}
-              className="px-4 py-2 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-hover)] text-xs font-semibold text-[var(--text)] transition-colors cursor-pointer"
-            >
-              Load more examiners ({filteredCaptains.length - visibleCount} remaining)
-            </button>
-          </div>
-        )}
-      </div>
       )}
 
-      {/* Grant All Modal (Solid Opaque) */}
+      {/* Grant All Modal */}
       <AdminOverlay
         open={grantAllModalOpen}
         onClose={() => !grantingAll && setGrantAllModalOpen(false)}
-        title="Grant to All Approved Examiners"
+        title="Grant to all approved examiners"
         subtitle={`${currentMonthLabel} Allotment`}
         maxWidthClass="max-w-md"
         footer={
           <>
-            <button
-              type="button"
+            <AdminButton
+              variant="secondary"
               onClick={() => setGrantAllModalOpen(false)}
-              className="ag-ios-btn ag-ios-btn--secondary flex-1 min-h-[40px] py-2.5 px-4 rounded-full text-xs font-bold cursor-pointer"
+              disabled={grantingAll}
             >
               Cancel
-            </button>
-            <button
-              type="button"
+            </AdminButton>
+            <AdminButton
+              variant="accent"
               disabled={grantingAll || pendingCaptainsCount === 0}
-              onClick={handleGrantAll}
-              className="ag-ios-btn ag-ios-btn--primary relative overflow-hidden flex-1 min-h-[40px] py-2.5 px-4 rounded-full text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              onClick={() => void handleGrantAll()}
+              className="relative overflow-hidden"
             >
               <Sparkles size={14} />
-              <span>{grantingAll ? 'Crediting all examiners...' : 'Confirm & Credit All'}</span>
+              <span>{grantingAll ? 'Crediting…' : 'Confirm & credit all'}</span>
               {grantingAll && <ButtonLineLoader />}
-            </button>
+            </AdminButton>
           </>
         }
       >
         <div className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] flex items-center justify-center text-[var(--warning)] shrink-0">
-              <KobanIcon size={24} />
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[var(--sa-wnb)] flex items-center justify-center text-[var(--sa-wn)] shrink-0">
+              <KobanIcon size={22} />
             </div>
-            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-              This will grant <strong className="text-[var(--warning)] font-mono">5,000 Kobans</strong> to each approved Boardly Examiner who has not yet received their monthly allowance for {currentMonthLabel}.
+            <p className="text-[13px] text-[var(--sa-mu)] leading-relaxed m-0">
+              Grants <strong className="text-[var(--sa-ink)]">5,000 Kobans</strong> to each
+              approved examiner who has not yet received their {currentMonthLabel} allotment.
             </p>
           </div>
 
-          <div className="p-3 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] max-h-48 overflow-y-auto divide-y divide-[var(--border)]">
-            <span className="text-[10px] uppercase font-mono text-[var(--text-muted)] block pb-1">
-              Examiners to Credit ({pendingCaptainsCount}):
+          <div className="p-3.5 rounded-2xl bg-[var(--sa-sf)] max-h-48 overflow-y-auto space-y-1">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sa-mu)] block pb-1">
+              Examiners to credit ({pendingCaptainsCount})
             </span>
             {pendingCaptainsCount === 0 ? (
-              <p className="text-xs text-[var(--success)] font-semibold py-2">
-                All approved examiners have already received their {currentMonthLabel} allotment!
+              <p className="text-[13px] text-[var(--sa-ok)] font-semibold py-2 m-0">
+                All approved examiners have already received their {currentMonthLabel} allotment.
               </p>
             ) : (
               captains
                 .filter((c) => !allotmentStatuses[c.captainUid]?.granted)
                 .map((c) => (
-                  <div key={c.captainUid} className="py-2 flex items-center justify-between text-xs">
-                    <span className="font-sans font-semibold text-[var(--text-primary)]">{c.captainName}</span>
-                    <span className="font-mono text-[var(--warning)] font-bold">+5,000</span>
+                  <div key={c.captainUid} className="sa-kv">
+                    <span>{c.captainName}</span>
+                    <b className="text-[var(--sa-wn)] font-mono">+5,000</b>
                   </div>
                 ))
             )}
@@ -582,48 +437,46 @@ export function AdminCaptainsPage() {
         </div>
       </AdminOverlay>
 
-      {/* Roster Drawer / Modal (Solid Opaque) */}
+      {/* Roster Modal */}
       <AdminOverlay
         open={Boolean(selectedCaptain)}
         onClose={() => setSelectedCaptain(null)}
-        title={selectedCaptain ? `${selectedCaptain.captainName}'s Student Roster` : 'Student Roster'}
+        title={selectedCaptain ? `${selectedCaptain.captainName}'s roster` : 'Student roster'}
         subtitle={selectedCaptain ? `Referral code: ${selectedCaptain.captainCode}` : undefined}
         maxWidthClass="max-w-lg"
         footer={
-          <button
-            type="button"
-            onClick={() => setSelectedCaptain(null)}
-            className="ag-ios-btn ag-ios-btn--secondary w-full min-h-[40px] py-2.5 rounded-full text-xs font-bold cursor-pointer"
-          >
+          <AdminButton variant="secondary" onClick={() => setSelectedCaptain(null)}>
             Close
-          </button>
+          </AdminButton>
         }
       >
         {selectedCaptain && (
-          <div className="divide-y divide-[var(--border)] max-h-72 overflow-y-auto">
+          <div className="max-h-72 overflow-y-auto space-y-1">
             {selectedCaptain.referredStudents.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[var(--text-muted)]">
+              <p className="py-8 text-center text-[13px] text-[var(--sa-mu)] m-0">
                 No students have used this examiner&apos;s referral code yet.
-              </div>
+              </p>
             ) : (
               selectedCaptain.referredStudents.map((st, i) => (
-                <div key={i} className="py-2.5 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-sans font-semibold text-[var(--text-primary)]">
+                <div key={i} className="sa-kv">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--sa-ink)] truncate">
                       {st.studentName || 'Student'}
                     </div>
-                    <div className="text-[10px] text-[var(--text-muted)] font-mono">{st.studentEmail}</div>
+                    <div className="text-[11px] font-mono text-[var(--sa-mu)] truncate">
+                      {st.studentEmail}
+                    </div>
                   </div>
-                  <span className="text-[10px] text-[var(--text-muted)] font-mono">
+                  <b className="font-mono text-[11px] text-[var(--sa-mu)] shrink-0">
                     {st.dateJoined ? new Date(st.dateJoined).toLocaleDateString() : 'Active'}
-                  </span>
+                  </b>
                 </div>
               ))
             )}
           </div>
         )}
       </AdminOverlay>
-    </div>
+    </section>
   );
 }
 

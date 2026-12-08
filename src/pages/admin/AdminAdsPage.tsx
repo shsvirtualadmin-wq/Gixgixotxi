@@ -46,16 +46,17 @@ import {
   AdminButton,
   AdminConfirmDialog,
   AdminOverlay,
+  AdminPageHeader,
   AdminStatGrid,
   DotHeading,
   GlassCard,
-  MonoLabel,
   Pill,
   Segmented,
   SkeletonListRows,
   SkeletonMetricCard,
   StickyActionBar,
 } from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 import { formatAdSlotLabel } from '@/utils/adminLabels';
 
 type AdsTabId = 'global' | 'slots' | 'offers' | 'stats';
@@ -102,20 +103,13 @@ function ToggleSwitch({
       aria-label={label}
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-        checked ? 'bg-[#E8353B]' : 'bg-[var(--border-strong)]'
-      }`}
-    >
-      <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-          checked ? 'translate-x-6' : 'translate-x-1'
-        }`}
-      />
-    </button>
+      className={`sa-swc shrink-0 ${checked ? 'on' : ''}`}
+    />
   );
 }
 
 export function AdminAdsPage() {
+  const { showToast } = useAdminTheme();
   const initialAdsCache = getCachedAdminAds();
   const [activeTab, setActiveTab] = useState<AdsTabId>('global');
   const [config, setConfig] = useState<AdsConfigDoc>(
@@ -211,6 +205,7 @@ export function AdminAdsPage() {
       setCachedAdminAdsConfig(saved);
       setHasUnsavedChanges(false);
       setSavedNotice('Saved');
+      showToast('Ad settings saved');
       window.setTimeout(() => setSavedNotice(null), 4000);
     } catch (err) {
       setErrorMsg(sanitizeUserErrorMessage(err, 'Something went wrong. Please try again.', 'AdminAdsPage.save'));
@@ -231,6 +226,7 @@ export function AdminAdsPage() {
       setConfirmResetOpen(false);
       setEditingOfferId(null);
       setSavedNotice('Reset to defaults and saved');
+      showToast('Ad settings reset to defaults');
       window.setTimeout(() => setSavedNotice(null), 4000);
     } catch (err) {
       setErrorMsg(sanitizeUserErrorMessage(err, 'Something went wrong. Please try again.', 'AdminAdsPage.reset'));
@@ -351,32 +347,23 @@ export function AdminAdsPage() {
   const previewSlotConfig = previewSlotId ? config.slots[previewSlotId] : null;
 
   return (
-    <div data-admin-page="ads" className="space-y-5 pb-28 max-w-6xl mx-auto">
-      {/* Question-Bank Hero Card */}
-      <GlassCard variant="hero" padding="lg" className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div className="space-y-1">
-            <MonoLabel>Monetization &amp; Ad Delivery</MonoLabel>
-            <DotHeading as="h1" size="page">
-              Ads &amp; Offers Control
-            </DotHeading>
-            <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Control Google AdSense slots and Boardly offers live with no redeploy. Changes take effect within ~1 minute.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+    <section data-admin-page="ads" className="space-y-5 pb-24 w-full max-w-full">
+      <AdminPageHeader
+        title="Ads & offers"
+        subtitle="Control Google AdSense slots and Boardly offers live with no redeploy. Changes refresh within 60 seconds."
+        actions={
+          <>
             <AdminButton
-              variant="secondary"
+              variant="ghost"
               onClick={() => setConfirmResetOpen(true)}
               disabled={loading || saving || resetting}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Reset to defaults</span>
+              <span>Reset defaults</span>
             </AdminButton>
 
             <AdminButton
-              variant="primary"
+              variant="accent"
               onClick={handleSave}
               disabled={loading || saving}
             >
@@ -389,32 +376,32 @@ export function AdminAdsPage() {
               )}
               <span>{saving ? 'Saving…' : savedNotice ? 'Saved' : 'Save changes'}</span>
             </AdminButton>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <AdminStatGrid
-          columns={3}
-          items={[
-            {
-              label: 'Master Switch',
-              value: loading && !hasLoadedOnce ? '—' : config.adsEnabled ? 'Active' : 'Paused',
-              tone: config.adsEnabled ? 'success' : 'warning',
-              sublabel: 'Global delivery',
-            },
-            {
-              label: 'Active Slots',
-              value: loading && !hasLoadedOnce ? '—' : `${enabledSlotsCount} / ${ADMIN_VISIBLE_AD_SLOT_ORDER.length}`,
-              sublabel: 'Enabled placements',
-            },
-            {
-              label: 'Active Offers',
-              value: loading && !hasLoadedOnce ? '—' : `${activeOfferCount} / ${config.offers.length}`,
-              tone: 'accent',
-              sublabel: 'Live Boardly cards',
-            },
-          ]}
-        />
-      </GlassCard>
+      <AdminStatGrid
+        columns={3}
+        items={[
+          {
+            label: 'Master switch',
+            value: loading && !hasLoadedOnce ? '—' : config.adsEnabled ? 'Active' : 'Paused',
+            tone: config.adsEnabled ? 'success' : 'warning',
+            sublabel: 'Global delivery',
+          },
+          {
+            label: 'Active slots',
+            value: loading && !hasLoadedOnce ? '—' : `${enabledSlotsCount} / ${ADMIN_VISIBLE_AD_SLOT_ORDER.length}`,
+            sublabel: 'Enabled placements',
+          },
+          {
+            label: 'Active offers',
+            value: loading && !hasLoadedOnce ? '—' : `${activeOfferCount} / ${config.offers.length}`,
+            tone: 'accent',
+            sublabel: 'Live Boardly cards',
+          },
+        ]}
+      />
 
       {/* Feedback Banners */}
       {savedNotice && (
@@ -527,7 +514,7 @@ export function AdminAdsPage() {
                       updateConfig((p) => ({ ...p, publisherId: e.target.value.trim() }))
                     }
                     placeholder="ca-pub-6994939022289204"
-                    className="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--bg)]/70 px-3.5 py-2.5 text-sm font-mono text-[var(--text)] focus:outline-none focus:border-[#E8353B]"
+                    className="w-full max-w-md rounded-2xl border-0 bg-[var(--sa-sf)] px-3.5 py-2.5 text-sm font-mono text-[var(--sa-ink)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-a1)]/30"
                   />
                 </div>
 
@@ -914,23 +901,16 @@ export function AdminAdsPage() {
                 <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
                   Boardly offers only. Counts daily impressions and clicks with zero personal data stored.
                 </p>
-                <div className="flex items-center gap-2">
-                  <div className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--bg)]/60 p-1">
-                    {([7, 30] as const).map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => setStatsDays(d)}
-                        className={`rounded-lg px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
-                          statsDays === d
-                            ? 'bg-[#E8353B] text-white'
-                            : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        Last {d} days
-                      </button>
-                    ))}
-                  </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Segmented
+                    ariaLabel="Stats date range"
+                    value={String(statsDays) as '7' | '30'}
+                    onChange={(v) => setStatsDays(Number(v) as 7 | 30)}
+                    options={[
+                      { value: '7', label: 'Last 7 days' },
+                      { value: '30', label: 'Last 30 days' },
+                    ]}
+                  />
                   <AdminButton
                     variant="secondary"
                     onClick={() => void loadStats(statsDays)}
@@ -1232,7 +1212,7 @@ export function AdminAdsPage() {
         busy={resetting}
         danger
       />
-    </div>
+    </section>
   );
 }
 

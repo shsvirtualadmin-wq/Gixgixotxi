@@ -21,6 +21,7 @@ import {
   AdminEmptyState,
   AdminErrorRetryCard,
   AdminOverlay,
+  AdminPageHeader,
   AdminSearchFilterBar,
   AdminStatGrid,
   DotHeading,
@@ -31,6 +32,7 @@ import {
   SkeletonListRows,
   useDebouncedValue,
 } from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 import {
   createAnnouncement,
   deleteAnnouncement,
@@ -50,6 +52,7 @@ const ANNOUNCEMENTS_PAGE_SIZE = 20;
 
 export function AdminAnnouncementsPage() {
   const { user, isAdmin, hasPermission, profileLoading } = useAuth();
+  const { showToast } = useAdminTheme();
   const canManageAnnouncements = hasPermission('announcements.manage');
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
 
@@ -175,8 +178,9 @@ export function AdminAnnouncementsPage() {
         },
       });
       setSuccessMsg(
-        'Pinned "Welcome to Boardly" announcement updated! New and existing users will see this in their notifications.'
+        'Pinned "Welcome to Boardly" announcement updated!'
       );
+      showToast('Welcome announcement updated');
       await loadData(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update Welcome announcement.';
@@ -227,8 +231,9 @@ export function AdminAnnouncementsPage() {
       setTargetAudience('all');
       setPostErrors({});
       setSuccessMsg(
-        'Announcement posted successfully! Targeted students can now view it in their Notifications.'
+        'Announcement posted! Targeted students can now view it in their notifications.'
       );
+      showToast('Announcement broadcast posted');
       await loadData(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to post announcement.';
@@ -256,6 +261,7 @@ export function AdminAnnouncementsPage() {
       invalidateAdminAnnouncementsCache();
       setDeleteTarget(null);
       setSuccessMsg('Announcement deleted.');
+      showToast('Announcement deleted');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to delete announcement.';
       setErrorMsg(msg);
@@ -287,58 +293,49 @@ export function AdminAnnouncementsPage() {
   const allStudentsCount = announcements.length - targetedCount;
 
   return (
-    <div data-admin-page="announcements" className="space-y-5 max-w-4xl pb-24">
-      {/* ── Question-Bank Hero Card ── */}
-      <GlassCard variant="hero" padding="lg" className="space-y-4">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="space-y-1">
-            <MonoLabel>Super Admin Broadcast</MonoLabel>
-            <DotHeading as="h1" size="page">
-              Announcements Manager
-            </DotHeading>
-            <p className="text-[13px] text-[var(--text-muted)] max-w-xl">
-              Edit the pinned Welcome to Boardly notification and publish targeted broadcast announcements to students.
-            </p>
-          </div>
-
+    <section data-admin-page="announcements" className="space-y-5 w-full max-w-full pb-16">
+      <AdminPageHeader
+        title="Announcements"
+        subtitle="Edit the pinned Welcome to Boardly notice and publish targeted broadcasts to students."
+        actions={
           <AdminButton
-            variant="secondary"
+            variant="ghost"
             onClick={() => void loadData(true)}
             disabled={loading}
           >
-            <RotateCcw size={15} className={loading ? 'animate-spin' : ''} />
+            <RotateCcw size={14} className={loading ? 'animate-spin' : ''} />
             <span>Refresh</span>
           </AdminButton>
-        </div>
+        }
+      />
 
-        <AdminStatGrid
-          columns={4}
-          items={[
-            {
-              label: 'Broadcasts',
-              value: loading && !hasLoadedOnce ? '—' : announcements.length,
-              sublabel: 'Published notices',
-            },
-            {
-              label: 'Welcome Notice',
-              value: welcomeMessage.trim() ? 'Active' : 'Empty',
-              tone: welcomeMessage.trim() ? 'success' : 'warning',
-              sublabel: 'Pinned to new users',
-            },
-            {
-              label: 'All Students',
-              value: loading && !hasLoadedOnce ? '—' : allStudentsCount,
-              sublabel: 'Global reach',
-            },
-            {
-              label: 'Targeted',
-              value: loading && !hasLoadedOnce ? '—' : targetedCount,
-              tone: targetedCount > 0 ? 'accent' : 'default',
-              sublabel: 'Plan specific',
-            },
-          ]}
-        />
-      </GlassCard>
+      <AdminStatGrid
+        columns={4}
+        items={[
+          {
+            label: 'Broadcasts',
+            value: loading && !hasLoadedOnce ? '—' : announcements.length,
+            sublabel: 'Published notices',
+          },
+          {
+            label: 'Welcome notice',
+            value: welcomeMessage.trim() ? 'Active' : 'Empty',
+            tone: welcomeMessage.trim() ? 'success' : 'warning',
+            sublabel: 'Pinned to new users',
+          },
+          {
+            label: 'All students',
+            value: loading && !hasLoadedOnce ? '—' : allStudentsCount,
+            sublabel: 'Global reach',
+          },
+          {
+            label: 'Targeted',
+            value: loading && !hasLoadedOnce ? '—' : targetedCount,
+            tone: targetedCount > 0 ? 'accent' : 'default',
+            sublabel: 'Plan specific',
+          },
+        ]}
+      />
 
       {/* ── Success and Error Banners ── */}
       {successMsg && (
@@ -451,11 +448,11 @@ export function AdminAnnouncementsPage() {
 
             <AdminButton
               type="submit"
-              variant="primary"
+              variant="accent"
               disabled={savingWelcome}
             >
               <Save size={15} />
-              <span>{savingWelcome ? 'Saving welcome notice…' : 'Save Welcome Announcement'}</span>
+              <span>{savingWelcome ? 'Saving welcome notice…' : 'Save welcome notice'}</span>
               {savingWelcome && <ButtonLineLoader />}
             </AdminButton>
           </div>
@@ -465,7 +462,7 @@ export function AdminAnnouncementsPage() {
       {/* ── Post Announcement Form ── */}
       <GlassCard variant="glass" padding="lg" className="space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#E8353B]/15 border border-[#E8353B]/35 text-[#E8353B] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-2xl bg-[var(--sa-sf)] text-[var(--sa-a1)] flex items-center justify-center shrink-0">
             <Megaphone size={20} />
           </div>
           <div>
@@ -541,18 +538,18 @@ export function AdminAnnouncementsPage() {
           </Field>
 
           <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
-            <span className="text-xs text-[var(--text-muted)] flex items-center gap-1.5">
-              <Shield size={13} className="text-[#E8353B]" />
+            <span className="text-xs text-[var(--sa-mu)] flex items-center gap-1.5">
+              <Shield size={13} className="text-[var(--sa-a1)]" />
               <span>Signed as {user?.email || 'Superadmin'}</span>
             </span>
 
             <AdminButton
               type="submit"
-              variant="primary"
+              variant="accent"
               disabled={submitting}
             >
               <Plus size={15} />
-              <span>{submitting ? 'Posting announcement…' : 'Post Announcement'}</span>
+              <span>{submitting ? 'Posting announcement…' : 'Post announcement'}</span>
               {submitting && <ButtonLineLoader />}
             </AdminButton>
           </div>
@@ -755,7 +752,7 @@ export function AdminAnnouncementsPage() {
         permission="announcements.manage"
         targetLabel="Announcements & Broadcasts"
       />
-    </div>
+    </section>
   );
 }
 

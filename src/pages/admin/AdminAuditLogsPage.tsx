@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Search,
   RefreshCw,
-  ChevronDown,
-  ChevronRight,
   Mail,
   Send,
   CheckCircle2,
@@ -11,6 +8,7 @@ import {
   AlertCircle,
   RotateCcw,
   CalendarClock,
+  FileText,
 } from 'lucide-react';
 import { fetchAuditLogs } from '@/services/adminService';
 import {
@@ -23,19 +21,32 @@ import {
 } from '@/services/emailNotificationService';
 import { useAuth } from '@/contexts/AuthContext';
 import type { AuditLog } from '@/types';
-import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
+import { ButtonLineLoader } from '@/components/ui/LineLoader';
+import {
+  AdminButton,
+  AdminEmptyState,
+  AdminOverlay,
+  AdminPageHeader,
+  AdminSearchFilterBar,
+  AdminStatGrid,
+  GlassCard,
+  Pill,
+  Segmented,
+  SkeletonListRows,
+} from '@/components/admin/AdminGlassPrimitives';
+import { useAdminTheme } from '@/components/admin/AdminThemeContext';
 
 export function AdminAuditLogsPage() {
   const { user, isAdmin, profileLoading } = useAuth();
+  const { showToast } = useAdminTheme();
   const [activeTab, setActiveTab] = useState<'email_logs' | 'audit_logs'>('email_logs');
 
-  // System Audit Logs state
   const [logs, setLogs] = useState<AuditLog[]>([]);
   const [loadingAudit, setLoadingAudit] = useState(true);
   const [search, setSearch] = useState('');
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [inspectAudit, setInspectAudit] = useState<AuditLog | null>(null);
+  const [inspectEmail, setInspectEmail] = useState<AdminEmailLogItem | null>(null);
 
-  // Email Logs (Resend API) state
   const [emailLogs, setEmailLogs] = useState<AdminEmailLogItem[]>([]);
   const [emailConfig, setEmailConfig] = useState<AdminEmailConfigInfo | null>(null);
   const [loadingEmailLogs, setLoadingEmailLogs] = useState(true);
@@ -96,10 +107,9 @@ export function AdminAuditLogsPage() {
     try {
       const res = await sendAdminSampleTestEmail();
       if (res.ok) {
-        setBannerNotice({
-          type: 'success',
-          text: `Sample test email dispatched via Resend (${res.messageId || 'OK'}). Check your admin inbox!`,
-        });
+        const msg = `Sample test email dispatched via Resend (${res.messageId || 'OK'}).`;
+        setBannerNotice({ type: 'success', text: msg });
+        showToast(msg);
       } else {
         setBannerNotice({
           type: 'error',
@@ -118,10 +128,9 @@ export function AdminAuditLogsPage() {
     try {
       const res = await triggerDailyAdminDigestNow();
       if (res.ok) {
-        setBannerNotice({
-          type: 'success',
-          text: '00:00 PKT Daily Admin Digest dispatched to ADMIN_EMAILS.',
-        });
+        const msg = 'Daily Admin Digest dispatched to ADMIN_EMAILS.';
+        setBannerNotice({ type: 'success', text: msg });
+        showToast(msg);
       } else {
         setBannerNotice({
           type: 'error',
@@ -144,6 +153,7 @@ export function AdminAuditLogsPage() {
           type: 'success',
           text: 'Email resent successfully via Resend API.',
         });
+        showToast('Email resent');
       } else {
         setBannerNotice({
           type: 'error',
@@ -190,7 +200,6 @@ export function AdminAuditLogsPage() {
           day: 'numeric',
           hour: '2-digit',
           minute: '2-digit',
-          second: '2-digit',
         });
       }
     } catch {
@@ -209,7 +218,6 @@ export function AdminAuditLogsPage() {
           day: 'numeric',
           hour: '2-digit',
           minute: '2-digit',
-          second: '2-digit',
         }) + ' PKT'
       );
     } catch {
@@ -217,64 +225,76 @@ export function AdminAuditLogsPage() {
     }
   };
 
+  const sentCount = emailLogs.filter((e) => e.status === 'sent').length;
+  const failedCount = emailLogs.filter((e) => e.status === 'failed').length;
+
   return (
-    <div data-admin-page="audit-logs" className="flex flex-col gap-6 w-full max-w-full">
-      {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="font-dot text-[24px] sm:text-[28px] font-extrabold text-[var(--text)] tracking-tight">
-            Email &amp; Audit Logs
-          </h1>
-          <p className="font-heading text-[13px] text-[var(--muted)] mt-1">
-            Monitor Resend transactional email deliveries, retry failed dispatches, and inspect immutable system audit logs.
-          </p>
-        </div>
+    <section data-admin-page="audit-logs" className="flex flex-col gap-5 w-full max-w-full pb-16">
+      <AdminPageHeader
+        title="Audit & email logs"
+        subtitle="Monitor Resend transactional email deliveries, retry failed dispatches, and inspect immutable system audit logs."
+        actions={
+          <>
+            <AdminButton
+              variant="accent"
+              onClick={() => void handleSendTestEmail()}
+              disabled={sendingTestEmail}
+              className="relative overflow-hidden"
+            >
+              <Send size={14} />
+              <span>{sendingTestEmail ? 'Sending…' : 'Send test email'}</span>
+              {sendingTestEmail && <ButtonLineLoader />}
+            </AdminButton>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleSendTestEmail}
-            disabled={sendingTestEmail}
-            className="relative overflow-hidden btn-red px-3.5 py-2 rounded-[12px] text-xs sm:text-[13px] font-heading font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-sm"
-          >
-            <Send size={14} />
-            <span>{sendingTestEmail ? 'Sending test email...' : 'Send test email'}</span>
-            {sendingTestEmail && <ButtonLineLoader />}
-          </button>
+            <AdminButton
+              variant="secondary"
+              onClick={() => void handleSendDailyDigest()}
+              disabled={sendingDigest}
+              className="relative overflow-hidden"
+            >
+              <CalendarClock size={14} />
+              <span>{sendingDigest ? 'Sending…' : 'Daily digest'}</span>
+              {sendingDigest && <ButtonLineLoader />}
+            </AdminButton>
 
-          <button
-            type="button"
-            onClick={handleSendDailyDigest}
-            disabled={sendingDigest}
-            className="relative overflow-hidden flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] bg-[var(--card)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs sm:text-[13px] font-heading font-semibold text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <CalendarClock size={14} className="text-[#F5B301]" />
-            <span>{sendingDigest ? 'Sending digest...' : 'Send Daily Digest'}</span>
-            {sendingDigest && <ButtonLineLoader />}
-          </button>
+            <AdminButton
+              variant="ghost"
+              onClick={() => {
+                void loadEmailLogsData();
+                void loadAuditData();
+              }}
+              disabled={loadingAudit || loadingEmailLogs}
+            >
+              <RefreshCw
+                size={14}
+                className={loadingAudit || loadingEmailLogs ? 'animate-spin' : ''}
+              />
+              <span>Refresh</span>
+            </AdminButton>
+          </>
+        }
+      />
 
-          <button
-            type="button"
-            onClick={() => {
-              loadEmailLogsData();
-              loadAuditData();
-            }}
-            disabled={loadingAudit || loadingEmailLogs}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] bg-[var(--card)] hover:bg-[var(--surface-hover)] border border-[var(--border)] text-xs sm:text-[13px] font-heading text-[var(--text)] transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-        </div>
-      </div>
+      <AdminStatGrid
+        columns={4}
+        items={[
+          { label: 'Email deliveries', value: loadingEmailLogs && emailLogs.length === 0 ? '—' : emailLogs.length },
+          { label: 'Sent', value: loadingEmailLogs && emailLogs.length === 0 ? '—' : sentCount, tone: 'success' },
+          {
+            label: 'Failed',
+            value: loadingEmailLogs && emailLogs.length === 0 ? '—' : failedCount,
+            tone: failedCount > 0 ? 'danger' : 'default',
+          },
+          { label: 'Audit events', value: loadingAudit && logs.length === 0 ? '—' : logs.length },
+        ]}
+      />
 
-      {/* ─── FEEDBACK BANNER ────────────────────────────────────────────────── */}
       {bannerNotice && (
         <div
-          className={`p-3.5 rounded-2xl border text-xs sm:text-sm font-heading flex items-center gap-2.5 ${
+          className={`p-3.5 rounded-2xl text-[13px] font-semibold flex items-center gap-2.5 ${
             bannerNotice.type === 'success'
-              ? 'bg-[var(--success-bg)] border-[var(--success-border)] text-[var(--success)]'
-              : 'bg-[var(--danger-bg)] border-[var(--danger-border)] text-[var(--danger)]'
+              ? 'bg-[var(--sa-okb)] text-[var(--sa-ok)]'
+              : 'bg-[var(--sa-bdb)] text-[var(--sa-bd)]'
           }`}
         >
           {bannerNotice.type === 'success' ? (
@@ -286,269 +306,319 @@ export function AdminAuditLogsPage() {
         </div>
       )}
 
-      {/* ─── TABS & SEARCH TOOLBAR ──────────────────────────────────────────── */}
-      <div className="p-4 sm:p-5 rounded-[24px] bg-[var(--card)] border border-[var(--border)] flex flex-col gap-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          {/* Segmented Switcher */}
-          <div className="flex items-center p-1 rounded-[16px] bg-[var(--card-2)] border border-[var(--border)] self-start">
-            <button
-              type="button"
-              onClick={() => setActiveTab('email_logs')}
-              className={`px-4 py-1.5 rounded-[12px] text-xs sm:text-[13px] font-heading font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'email_logs'
-                  ? 'bg-[var(--text)] text-[var(--bg)] shadow-sm'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <Mail size={14} />
-              <span>
-                Email Logs ({loadingEmailLogs && emailLogs.length === 0 ? '—' : emailLogs.length})
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('audit_logs')}
-              className={`px-4 py-1.5 rounded-[12px] text-xs sm:text-[13px] font-heading font-semibold transition-colors cursor-pointer ${
-                activeTab === 'audit_logs'
-                  ? 'bg-[var(--text)] text-[var(--bg)] shadow-sm'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              <span>
-                System Audit Logs ({loadingAudit && logs.length === 0 ? '—' : logs.length})
-              </span>
-            </button>
-          </div>
+      {/* Tabs + Search */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented
+          ariaLabel="Log sections"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            {
+              value: 'email_logs',
+              label: `Email logs (${loadingEmailLogs && emailLogs.length === 0 ? '—' : emailLogs.length})`,
+              icon: <Mail size={13} />,
+            },
+            {
+              value: 'audit_logs',
+              label: `System audit (${loadingAudit && logs.length === 0 ? '—' : logs.length})`,
+              icon: <FileText size={13} />,
+            },
+          ]}
+        />
 
-          {/* Status Filter Chips for Email Logs */}
-          {activeTab === 'email_logs' && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {(['all', 'sent', 'failed'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setEmailFilter(st)}
-                  className={`text-xs font-heading px-3 py-1 rounded-full border capitalize transition-colors cursor-pointer ${
-                    emailFilter === st
-                      ? 'border-[var(--text)] bg-[var(--text)] text-[var(--bg)] font-semibold'
-                      : 'border-[var(--border)] bg-transparent text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Resend Pipeline Status Bar */}
-        {activeTab === 'email_logs' && emailConfig && (
-          <div className="p-3.5 rounded-2xl bg-[var(--card-2)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  emailConfig.hasResendKey ? 'bg-emerald-400' : 'bg-amber-400'
-                }`}
-              />
-              <span className="text-[var(--text)] font-semibold">
-                Resend API Key: {emailConfig.hasResendKey ? 'Configured' : 'Missing RESEND_API_KEY secret'}
-              </span>
-            </div>
-            <div className="text-[var(--muted)]">
-              FROM: <span className="text-[var(--text)]">{emailConfig.emailFrom}</span>
-            </div>
-            <div className="text-[var(--muted)]">
-              ADMINS: <span className="text-[var(--text)]">{emailConfig.adminEmails.join(', ')}</span>
-            </div>
-          </div>
-        )}
-
-        {/* Search Input */}
-        <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] bg-[var(--card-2)] border border-[var(--border)]">
-          <Search size={16} className="text-[var(--muted)] shrink-0" />
-          <input
-            type="text"
-            placeholder={
-              activeTab === 'email_logs'
-                ? 'Search email logs by event type, subject, or masked recipient...'
-                : 'Search audit logs by action, admin, or target student email...'
-            }
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-transparent border-none text-[13px] font-heading text-[var(--text)] placeholder-[var(--muted)] focus:outline-none"
+        {activeTab === 'email_logs' && (
+          <Segmented
+            ariaLabel="Email status filter"
+            value={emailFilter}
+            onChange={setEmailFilter}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'sent', label: 'Sent' },
+              { value: 'failed', label: 'Failed' },
+            ]}
           />
-        </div>
+        )}
       </div>
 
-      {/* ─── TAB 1: EMAIL LOGS (RESEND API) ─────────────────────────────────── */}
-      {activeTab === 'email_logs' && (
-        <div className="space-y-3">
-          {loadingEmailLogs ? (
-            <LineLoader context="admin" message="Loading transactional email logs..." />
-          ) : filteredEmailLogs.length === 0 ? (
-            <div className="p-8 rounded-[24px] bg-[var(--card)] border border-[var(--border)] text-center space-y-2">
-              <Mail size={24} className="mx-auto text-[var(--muted)]" />
-              <p className="font-heading text-sm font-bold text-[var(--text)]">
-                No email logs recorded yet
-              </p>
-              <p className="font-heading text-xs text-[var(--muted)] max-w-md mx-auto">
-                Click &ldquo;Send test email&rdquo; above to verify your Resend API configuration, or trigger any Koban, test, or application event.
-              </p>
-            </div>
-          ) : (
-            filteredEmailLogs.map((item) => {
-              const isSent = item.status === 'sent';
-              const isFailed = item.status === 'failed';
+      {activeTab === 'email_logs' && emailConfig && (
+        <GlassCard padding="sm" className="flex flex-wrap items-center justify-between gap-3 text-[12px] font-mono">
+          <div className="flex items-center gap-2">
+            <Pill tone={emailConfig.hasResendKey ? 'success' : 'warning'}>
+              Resend: {emailConfig.hasResendKey ? 'Configured' : 'Missing API key'}
+            </Pill>
+          </div>
+          <div className="text-[var(--sa-mu)]">
+            From: <span className="text-[var(--sa-ink)] font-semibold">{emailConfig.emailFrom}</span>
+          </div>
+          <div className="text-[var(--sa-mu)] truncate max-w-full">
+            Admins: <span className="text-[var(--sa-ink)] font-semibold">{emailConfig.adminEmails.join(', ')}</span>
+          </div>
+        </GlassCard>
+      )}
 
-              return (
-                <div
-                  key={item.id}
-                  className="p-4 sm:p-5 rounded-[24px] bg-[var(--card)] border border-[var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className={`text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full border font-bold inline-flex items-center gap-1 ${
-                          isSent
-                            ? 'border-[var(--success-border)] bg-[var(--success-bg)] text-[var(--success)]'
-                            : isFailed
-                            ? 'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)]'
-                            : 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
-                        }`}
-                      >
+      <AdminSearchFilterBar
+        value={search}
+        onChange={setSearch}
+        placeholder={
+          activeTab === 'email_logs'
+            ? 'Search email logs by event, subject, or recipient…'
+            : 'Search audit logs by action, admin, or target email…'
+        }
+      />
+
+      {/* Tab 1: Email Logs */}
+      {activeTab === 'email_logs' && (
+        <div className="space-y-2">
+          {loadingEmailLogs ? (
+            <SkeletonListRows rows={4} />
+          ) : filteredEmailLogs.length === 0 ? (
+            <AdminEmptyState
+              icon={<Mail size={24} />}
+              title="No email logs found"
+              description="Send a test email above to verify Resend delivery, or adjust your search filter."
+            />
+          ) : (
+            <>
+              <div
+                className="sa-th"
+                style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1.2fr) 90px 140px auto' }}
+              >
+                <span>Subject &amp; Event</span>
+                <span>Recipient</span>
+                <span>Status</span>
+                <span>Sent at</span>
+                <span className="text-right">Action</span>
+              </div>
+              {filteredEmailLogs.map((item) => {
+                const isSent = item.status === 'sent';
+                const isFailed = item.status === 'failed';
+                return (
+                  <div
+                    key={item.id}
+                    className="sa-row"
+                    style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1.2fr) 90px 140px auto' }}
+                  >
+                    <div className="sa-c" data-l="Subject">
+                      <b className="truncate">{item.subject}</b>
+                      <small className="font-mono">{item.eventType}</small>
+                      {item.error && (
+                        <small className="text-[var(--sa-bd)] font-mono break-words">{item.error}</small>
+                      )}
+                    </div>
+                    <div className="sa-c" data-l="Recipient">
+                      <span className="font-mono text-[12px] text-[var(--sa-ink)] truncate">
+                        {item.recipientMasked}
+                      </span>
+                      <small>{item.recipientRole} · #{item.recipientHash}</small>
+                    </div>
+                    <div className="sa-c" data-l="Status">
+                      <Pill tone={isSent ? 'success' : isFailed ? 'danger' : 'warning'}>
                         {isSent ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
                         <span>{item.status}</span>
-                      </span>
-
-                      <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--card-2)] text-[var(--text)] font-semibold">
-                        {item.eventType}
-                      </span>
-
-                      <span className="text-[11px] font-mono uppercase text-[var(--muted)]">
-                        Role: {item.recipientRole}
-                      </span>
-
-                      <span className="text-xs font-mono text-[var(--muted)]">
-                        To: <strong className="text-[var(--text)]">{item.recipientMasked}</strong>{' '}
-                        <span className="opacity-70">(#{item.recipientHash})</span>
-                      </span>
+                      </Pill>
                     </div>
-
-                    <div className="font-heading text-sm font-semibold text-[var(--text)] break-words">
-                      {item.subject}
+                    <div className="sa-c text-[12px] text-[var(--sa-mu)]" data-l="Sent at">
+                      {formatIsoTimePkt(item.createdAt)}
                     </div>
-
-                    <div className="flex items-center gap-3 flex-wrap text-[11px] font-mono text-[var(--muted)]">
-                      <span>Time: {formatIsoTimePkt(item.createdAt)}</span>
-                      {item.resendMessageId && (
-                        <span>Resend ID: {item.resendMessageId}</span>
+                    <div className="sa-c sa-row-actions">
+                      <AdminButton size="sm" variant="ghost" onClick={() => setInspectEmail(item)}>
+                        Details
+                      </AdminButton>
+                      {isFailed && (
+                        <AdminButton
+                          size="sm"
+                          variant="accent"
+                          disabled={retryingLogId === item.id}
+                          onClick={() => void handleRetryEmail(item.id)}
+                          className="relative overflow-hidden"
+                        >
+                          <RotateCcw size={12} />
+                          <span>{retryingLogId === item.id ? 'Resending…' : 'Resend'}</span>
+                          {retryingLogId === item.id && <ButtonLineLoader />}
+                        </AdminButton>
                       )}
-                      <span>Key: {item.idempotencyKey}</span>
                     </div>
-
-                    {item.error && (
-                      <p className="text-xs text-[var(--danger)] font-mono pt-0.5 m-0">
-                        Error: {item.error}
-                      </p>
-                    )}
                   </div>
-
-                  {isFailed && (
-                    <div className="shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-[var(--border)]">
-                      <button
-                        type="button"
-                        disabled={retryingLogId === item.id}
-                        onClick={() => handleRetryEmail(item.id)}
-                        className="relative overflow-hidden btn-red px-3.5 py-2 rounded-xl text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <RotateCcw size={13} />
-                        <span>{retryingLogId === item.id ? 'Resending...' : 'Resend'}</span>
-                        {retryingLogId === item.id && <ButtonLineLoader />}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })
+                );
+              })}
+            </>
           )}
         </div>
       )}
 
-      {/* ─── TAB 2: SYSTEM AUDIT LOGS ───────────────────────────────────────── */}
+      {/* Tab 2: System Audit Logs */}
       {activeTab === 'audit_logs' && (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {loadingAudit ? (
-            <LineLoader context="admin" message="Loading audit logs..." />
+            <SkeletonListRows rows={5} />
           ) : filteredAuditLogs.length === 0 ? (
-            <div className="p-8 rounded-[24px] bg-[var(--card)] border border-[var(--border)] text-center">
-              <p className="font-heading text-[14px] text-[var(--muted)]">
-                No audit logs match your search.
-              </p>
-            </div>
+            <AdminEmptyState
+              icon={<FileText size={24} />}
+              title="No audit logs found"
+              description="No immutable audit entries match your current search."
+            />
           ) : (
-            filteredAuditLogs.map((log) => {
-              const isExpanded = expandedId === log.id;
-              const hasDetails = log.details && Object.keys(log.details).length > 0;
-
-              return (
+            <>
+              <div
+                className="sa-th"
+                style={{ gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.2fr) 150px auto' }}
+              >
+                <span>Action</span>
+                <span>Admin</span>
+                <span>Target</span>
+                <span>When</span>
+                <span className="text-right">Details</span>
+              </div>
+              {filteredAuditLogs.map((log) => (
                 <div
                   key={log.id}
-                  className="p-5 rounded-[24px] bg-[var(--card)] border border-[var(--border)] flex flex-col gap-3"
+                  className="sa-row"
+                  style={{ gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1.2fr) 150px auto' }}
                 >
-                  <div className="flex items-start justify-between gap-3 flex-wrap">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[11px] font-heading px-2.5 py-0.5 rounded-full border border-[var(--border)] text-[var(--text)] font-semibold">
-                        {log.action}
-                      </span>
-                      <span className="font-heading text-[13px] text-[var(--text)]">
-                        Admin:{' '}
-                        <strong className="font-medium text-[var(--text)]">{log.adminEmail}</strong>
-                      </span>
-                    </div>
-
-                    <span className="font-heading text-[12px] text-[var(--muted)] shrink-0">
-                      {formatLogTime(log)}
+                  <div className="sa-c" data-l="Action">
+                    <Pill tone="neutral">{log.action}</Pill>
+                  </div>
+                  <div className="sa-c" data-l="Admin">
+                    <b className="truncate">{log.adminEmail}</b>
+                  </div>
+                  <div className="sa-c" data-l="Target">
+                    <span className="text-[12.5px] text-[var(--sa-mu)] truncate">
+                      {log.targetEmail || log.targetUid || '—'}
                     </span>
                   </div>
-
-                  {(log.targetEmail || log.targetUid) && (
-                    <p className="font-heading text-[12px] text-[var(--muted)]">
-                      Target:{' '}
-                      <span className="text-[var(--text)] font-medium">
-                        {log.targetEmail || log.targetUid}
-                      </span>
-                    </p>
-                  )}
-
-                  {hasDetails && (
-                    <div className="pt-2 border-t border-[var(--border)]">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId(isExpanded ? null : (log.id || ''))}
-                        className="flex items-center gap-1.5 text-[12px] font-heading text-[var(--muted)] hover:text-[var(--text)] transition-colors"
-                      >
-                        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                        <span>{isExpanded ? 'Hide payload parameters' : 'View payload parameters'}</span>
-                      </button>
-
-                      {isExpanded && (
-                        <div className="mt-2 p-3 rounded-[12px] bg-[var(--card-2)] border border-[var(--border)] text-[12px] font-heading text-[var(--text)] overflow-x-auto">
-                          <pre className="font-heading whitespace-pre-wrap break-words leading-relaxed text-[12px]">
-                            {typeof log.details === 'string'
-                              ? log.details
-                              : JSON.stringify(log.details, null, 2)}
-                          </pre>
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <div className="sa-c text-[12px] text-[var(--sa-mu)]" data-l="When">
+                    {formatLogTime(log)}
+                  </div>
+                  <div className="sa-c sa-row-actions">
+                    <AdminButton size="sm" variant="ghost" onClick={() => setInspectAudit(log)}>
+                      Details
+                    </AdminButton>
+                  </div>
                 </div>
-              );
-            })
+              ))}
+            </>
           )}
         </div>
       )}
-    </div>
+
+      {/* Audit Log Details Modal */}
+      <AdminOverlay
+        open={Boolean(inspectAudit)}
+        onClose={() => setInspectAudit(null)}
+        title="Audit log details"
+        subtitle={inspectAudit?.action}
+        maxWidthClass="max-w-lg"
+        footer={
+          <AdminButton variant="secondary" onClick={() => setInspectAudit(null)}>
+            Close
+          </AdminButton>
+        }
+      >
+        {inspectAudit && (
+          <div className="space-y-3">
+            <div className="sa-kv">
+              <span>Action</span>
+              <b>{inspectAudit.action}</b>
+            </div>
+            <div className="sa-kv">
+              <span>Admin</span>
+              <b>{inspectAudit.adminEmail}</b>
+            </div>
+            <div className="sa-kv">
+              <span>Target</span>
+              <b>{inspectAudit.targetEmail || inspectAudit.targetUid || '—'}</b>
+            </div>
+            <div className="sa-kv">
+              <span>Recorded</span>
+              <b>{formatLogTime(inspectAudit)}</b>
+            </div>
+            {inspectAudit.details && Object.keys(inspectAudit.details).length > 0 && (
+              <div className="pt-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sa-mu)] mb-1.5">
+                  Payload parameters
+                </div>
+                <pre className="p-3 rounded-2xl bg-[var(--sa-sf)] text-[12px] font-mono text-[var(--sa-ink)] whitespace-pre-wrap break-words overflow-x-auto max-h-64">
+                  {typeof inspectAudit.details === 'string'
+                    ? inspectAudit.details
+                    : JSON.stringify(inspectAudit.details, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
+      </AdminOverlay>
+
+      {/* Email Log Details Modal */}
+      <AdminOverlay
+        open={Boolean(inspectEmail)}
+        onClose={() => setInspectEmail(null)}
+        title="Email delivery details"
+        subtitle={inspectEmail?.eventType}
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            {inspectEmail?.status === 'failed' && (
+              <AdminButton
+                variant="accent"
+                disabled={retryingLogId === inspectEmail.id}
+                onClick={() => {
+                  void handleRetryEmail(inspectEmail.id);
+                  setInspectEmail(null);
+                }}
+              >
+                <RotateCcw size={13} />
+                <span>Resend</span>
+              </AdminButton>
+            )}
+            <AdminButton variant="secondary" onClick={() => setInspectEmail(null)}>
+              Close
+            </AdminButton>
+          </>
+        }
+      >
+        {inspectEmail && (
+          <div className="space-y-1">
+            <div className="sa-kv">
+              <span>Subject</span>
+              <b className="break-words">{inspectEmail.subject}</b>
+            </div>
+            <div className="sa-kv">
+              <span>Status</span>
+              <Pill tone={inspectEmail.status === 'sent' ? 'success' : 'danger'}>
+                {inspectEmail.status}
+              </Pill>
+            </div>
+            <div className="sa-kv">
+              <span>Recipient</span>
+              <b className="font-mono">{inspectEmail.recipientMasked}</b>
+            </div>
+            <div className="sa-kv">
+              <span>Role</span>
+              <b>{inspectEmail.recipientRole}</b>
+            </div>
+            <div className="sa-kv">
+              <span>Sent at</span>
+              <b>{formatIsoTimePkt(inspectEmail.createdAt)}</b>
+            </div>
+            {inspectEmail.resendMessageId && (
+              <div className="sa-kv">
+                <span>Resend ID</span>
+                <b className="font-mono text-[12px]">{inspectEmail.resendMessageId}</b>
+              </div>
+            )}
+            <div className="sa-kv">
+              <span>Idempotency key</span>
+              <b className="font-mono text-[12px] break-all">{inspectEmail.idempotencyKey}</b>
+            </div>
+            {inspectEmail.error && (
+              <div className="mt-3 p-3 rounded-2xl bg-[var(--sa-bdb)] text-[var(--sa-bd)] text-[12px] font-mono break-words">
+                {inspectEmail.error}
+              </div>
+            )}
+          </div>
+        )}
+      </AdminOverlay>
+    </section>
   );
 }
 
