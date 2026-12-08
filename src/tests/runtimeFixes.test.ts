@@ -130,4 +130,11 @@ test('App.tsx gates routes behind AppBootSplash until styles, theme, and auth ar
   const viteSrc = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf-8');
   assert.match(viteSrc, /cssCodeSplit:\s*false/);
   assert.match(viteSrc, /data-cfasync="false"/);
+  assert.match(viteSrc, /media="print" onload="this\.media='all'"/);
+
+  const prerenderSrc = fs.readFileSync(path.resolve(process.cwd(), 'scripts/prerender.mjs'), 'utf-8');
+  assert.doesNotMatch(prerenderSrc, /<div id="root">\\n\$\{bodyHtml\}/);
+  assert.match(prerenderSrc, /id="boardly-seo-prerender"/);
+  assert.match(prerenderSrc, /clip-path:inset\(50%\)/);
+  assert.doesNotMatch(prerenderSrc, /display:\s*none/i);
 });

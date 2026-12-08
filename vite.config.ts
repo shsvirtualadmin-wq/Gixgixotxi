@@ -2041,13 +2041,27 @@ function criticalCssOrderPlugin() {
         let out = html;
         // Ensure Cloudflare Rocket Loader never defers module or inline bootstrap scripts
         out = out.replace(/<script(?![^>]*data-cfasync=)([^>]*)>/gi, '<script data-cfasync="false"$1>');
-        // Move Vite-injected stylesheet links before the main module script in <head> for earliest render-blocking fetch
+        // Preload Vite-injected stylesheet and make the stylesheet link non-render-blocking so the
+        // inline #b-app-boot-splash in index.html paints on Frame 1 without waiting for external CSS.
+        // AppInner gates route rendering via hasMainStylesheetToken() until the stylesheet applies.
         const sheetMatches = out.match(/<link\s+rel="stylesheet"[^>]*href="\/assets\/[^"]+\.css"[^>]*>/gi);
         if (sheetMatches && sheetMatches.length > 0) {
+          const transformedLinks: string[] = [];
           for (const tag of sheetMatches) {
             out = out.replace(tag, '');
+            const hrefMatch = tag.match(/href="([^"]+)"/i);
+            const href = hrefMatch?.[1];
+            if (href) {
+              transformedLinks.push(
+                `<link rel="preload" as="style" crossorigin href="${href}">`,
+                `<link rel="stylesheet" crossorigin href="${href}" media="print" onload="this.media='all'">`,
+                `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`
+              );
+            } else {
+              transformedLinks.push(tag);
+            }
           }
-          const joined = sheetMatches.join('\n    ');
+          const joined = transformedLinks.join('\n    ');
           if (/<script[^>]*type="module"/i.test(out)) {
             out = out.replace(/(\s*<script[^>]*type="module")/i, `\n    ${joined}$1`);
           } else {

@@ -1188,7 +1188,7 @@ function prerenderAllRoutes() {
     // Move SEO content into <noscript> so crawlers see it while <div id="root"> holds only the loading screen
     renderedHtml = renderedHtml.replace(
       '</noscript>',
-      `  <div class="prerendered-seo-content" style="display:none;" aria-hidden="true">\n${fullPageContent}\n  </div>\n</noscript>`
+      `  <div class="prerendered-seo-content" aria-hidden="true" inert style="position:absolute;top:0;left:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;pointer-events:none;">\n${fullPageContent}\n  </div>\n</noscript>`
     );
 
     // Write file

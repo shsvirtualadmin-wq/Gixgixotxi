@@ -452,15 +452,22 @@ function buildPageHtml(
     `<meta name="twitter:image" content="${escapeHtml(resolvedOgImage)}" />`
   );
 
-  // Replace inner HTML of <div id="root">...</div> before </body> (Vite hoists module scripts into <head>)
+  // Preserve <div id="root"> with its inline #b-app-boot-splash static loader intact.
+  // Place prerendered SEO/GEO content OUTSIDE #root in a visually-hidden container
+  // (clip-path inset 50%, never hiding from crawlers) so bots read it while users only see the boot splash.
   const rootStartIdx = html.indexOf('<div id="root">');
   const bodyCloseIdx = html.lastIndexOf('</body>');
   if (rootStartIdx === -1 || bodyCloseIdx === -1 || bodyCloseIdx <= rootStartIdx) {
     throw new Error('[prerender] Could not locate <div id="root">...</body> in built dist/index.html');
   }
-  const beforeRoot = html.slice(0, rootStartIdx);
+  const existingSeoIdx = html.indexOf('<div id="boardly-seo-prerender"');
+  const insertAtIdx = existingSeoIdx !== -1 && existingSeoIdx < bodyCloseIdx ? existingSeoIdx : bodyCloseIdx;
+  const beforeInsert = html.slice(0, insertAtIdx);
   const afterBodyClose = html.slice(bodyCloseIdx);
-  html = `${beforeRoot}<div id="root">\n${bodyHtml}\n    </div>\n  ${afterBodyClose}`;
+  const visuallyHiddenStyle =
+    'position:absolute;top:0;left:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0;pointer-events:none;';
+  const hiddenSeoBlock = `    <div id="boardly-seo-prerender" aria-hidden="true" inert style="${visuallyHiddenStyle}">\n${bodyHtml}\n    </div>\n  `;
+  html = `${beforeInsert}${hiddenSeoBlock}${afterBodyClose}`;
 
   return html;
 }

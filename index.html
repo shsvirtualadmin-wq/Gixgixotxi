@@ -105,7 +105,7 @@
           root.setAttribute('lang', htmlLangMap[finalLang]);
           root.setAttribute('dir', finalLang === 'ur' || finalLang === 'ar' ? 'rtl' : 'ltr');
           root.setAttribute('data-lang', finalLang);
-          // Load non-Latin Noto script fonts ONLY when active language requires them (display=swap)
+          // Sync non-Latin Noto script font stylesheet asynchronously after initial paint
           var scriptFontHref = '';
           if (finalLang === 'ur' || finalLang === 'ar') {
             scriptFontHref =
@@ -117,90 +117,9 @@
             scriptFontHref =
               'https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap';
           }
-          if (scriptFontHref && document.head) {
-            var fontLink = document.createElement('link');
-            fontLink.id = 'boardly-script-font-' + finalLang;
-            fontLink.rel = 'stylesheet';
-            fontLink.href = scriptFontHref;
-            document.head.appendChild(fontLink);
+          if (scriptFontHref) {
+            window.__BOARDLY_SCRIPT_FONT__ = { lang: finalLang, href: scriptFontHref };
           }
-          // Kick off first-screen public API fetches in parallel with JS download
-          var p = window.location.pathname.toLowerCase();
-          if (
-            p === '/' ||
-            p.startsWith('/commons') ||
-            p.startsWith('/dashboard/commons') ||
-            p === '/dashboard'
-          ) {
-            window.__BOARDLY_EARLY_POSTS__ = fetch('/api/posts?limit=20&offset=0&sort=newest', {
-              credentials: 'same-origin',
-            })
-              .then(function (r) {
-                return r.ok ? r.json() : null;
-              })
-              .catch(function () {
-                return null;
-              });
-          }
-          if (p.startsWith('/dashboard') || p.startsWith('/universities') || p.startsWith('/test')) {
-            window.__BOARDLY_EARLY_UNIVERSITIES__ = fetch('/api/universities', {
-              credentials: 'same-origin',
-            })
-              .then(function (r) {
-                return r.ok ? r.json() : null;
-              })
-              .catch(function () {
-                return null;
-              });
-          }
-          // Always unregister any lingering service workers and clear stale Cache Storage entries
-          if ('serviceWorker' in navigator) {
-            navigator.serviceWorker
-              .getRegistrations()
-              .then(function (regs) {
-                for (var i = 0; i < regs.length; i++) {
-                  regs[i].unregister().catch(function () {});
-                }
-              })
-              .catch(function () {});
-          }
-          if ('caches' in window) {
-            caches
-              .keys()
-              .then(function (keys) {
-                for (var j = 0; j < keys.length; j++) {
-                  caches.delete(keys[j]).catch(function () {});
-                }
-              })
-              .catch(function () {});
-          }
-          // Early capture-phase recovery if stale HTML references a 404 hashed CSS/JS bundle
-          window.addEventListener(
-            'error',
-            function (ev) {
-              var el = ev && ev.target;
-              if (!el || !el.tagName) return;
-              var isStaleCss =
-                el.tagName === 'LINK' &&
-                el.rel === 'stylesheet' &&
-                /\/assets\/.*\.css/i.test(el.href || '');
-              var isStaleJs =
-                el.tagName === 'SCRIPT' && /\/assets\/.*\.js/i.test(el.src || '');
-              if (!isStaleCss && !isStaleJs) return;
-              try {
-                var key = 'boardly_chunk_retry_reloaded';
-                var last = Number(sessionStorage.getItem(key) || '0');
-                var now = Date.now();
-                if (!last || now - last > 15000) {
-                  sessionStorage.setItem(key, String(now));
-                  var u = new URL(window.location.href);
-                  u.searchParams.set('_cb', String(now));
-                  window.location.replace(u.toString());
-                }
-              } catch (e) {}
-            },
-            true
-          );
         } catch (e) {}
       })();
     </script>
@@ -250,8 +169,17 @@
     <link
       href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
       crossorigin
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Doto:wght@600..900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+        rel="stylesheet"
+        crossorigin
+      />
+    </noscript>
 
     <!-- Critical First-Paint Dark Theme, Font Fallback Metrics & Full-Screen Loading Splash CSS -->
     <style>
@@ -342,6 +270,8 @@
       .b-boot-logo {
         height: 44px;
         width: auto;
+        max-width: 100%;
+        aspect-ratio: 1768 / 824;
         color: var(--text, #f5f5f7);
         display: block;
       }
@@ -383,7 +313,7 @@
       }
     </script>
   </head>
-  <body style="margin:0;background-color:var(--bg,#09090d);color:var(--text,#f5f5f7);">
+  <body style="margin:0;min-height:100dvh;background-color:#09090d;background-color:var(--bg,#09090d);color:#f5f5f7;color:var(--text,#f5f5f7);">
     <div id="root">
       <!-- Full-screen dark loading screen painted on Frame 1 before JS/auth/theme settle -->
       <div id="b-app-boot-splash" class="b-boot-screen" role="status" aria-live="polite" aria-busy="true" aria-label="Loading Boardly">
@@ -420,6 +350,96 @@
         </div>
       </div>
     </div>
+    <script data-cfasync="false">
+      (function () {
+        try {
+          if (window.__BOARDLY_SCRIPT_FONT__ && document.head) {
+            var sf = window.__BOARDLY_SCRIPT_FONT__;
+            var fontLink = document.createElement('link');
+            fontLink.id = 'boardly-script-font-' + sf.lang;
+            fontLink.rel = 'stylesheet';
+            fontLink.media = 'print';
+            fontLink.onload = function () { this.media = 'all'; };
+            fontLink.href = sf.href;
+            document.head.appendChild(fontLink);
+          }
+          var p = window.location.pathname.toLowerCase();
+          if (
+            p === '/' ||
+            p.startsWith('/commons') ||
+            p.startsWith('/dashboard/commons') ||
+            p === '/dashboard'
+          ) {
+            window.__BOARDLY_EARLY_POSTS__ = fetch('/api/posts?limit=20&offset=0&sort=newest', {
+              credentials: 'same-origin',
+            })
+              .then(function (r) {
+                return r.ok ? r.json() : null;
+              })
+              .catch(function () {
+                return null;
+              });
+          }
+          if (p.startsWith('/dashboard') || p.startsWith('/universities') || p.startsWith('/test')) {
+            window.__BOARDLY_EARLY_UNIVERSITIES__ = fetch('/api/universities', {
+              credentials: 'same-origin',
+            })
+              .then(function (r) {
+                return r.ok ? r.json() : null;
+              })
+              .catch(function () {
+                return null;
+              });
+          }
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker
+              .getRegistrations()
+              .then(function (regs) {
+                for (var i = 0; i < regs.length; i++) {
+                  regs[i].unregister().catch(function () {});
+                }
+              })
+              .catch(function () {});
+          }
+          if ('caches' in window) {
+            caches
+              .keys()
+              .then(function (keys) {
+                for (var j = 0; j < keys.length; j++) {
+                  caches.delete(keys[j]).catch(function () {});
+                }
+              })
+              .catch(function () {});
+          }
+          window.addEventListener(
+            'error',
+            function (ev) {
+              var el = ev && ev.target;
+              if (!el || !el.tagName) return;
+              var isStaleCss =
+                el.tagName === 'LINK' &&
+                el.rel === 'stylesheet' &&
+                /\/assets\/.*\.css/i.test(el.href || '');
+              var isStaleJs =
+                el.tagName === 'SCRIPT' && /\/assets\/.*\.js/i.test(el.src || '');
+              if (!isStaleCss && !isStaleJs) return;
+              try {
+                var key = 'boardly_chunk_retry_reloaded';
+                var last = Number(sessionStorage.getItem(key) || '0');
+                var now = Date.now();
+                if (!last || now - last > 15000) {
+                  sessionStorage.setItem(key, String(now));
+                  var u = new URL(window.location.href);
+                  u.searchParams.set('_cb', String(now));
+                  window.location.replace(u.toString());
+                }
+              } catch (e) {}
+            },
+            true
+          );
+        } catch (e) {}
+      })();
+    </script>
     <script data-cfasync="false" type="module" src="/src/main.tsx"></script>
   </body>
 </html>

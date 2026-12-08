@@ -16,6 +16,14 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
   label = 'Loading Boardly',
   className = '',
 }) => {
+  const [{ spinDelay, shimmerDelay }] = React.useState(() => {
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    return {
+      spinDelay: `${-((now % 750) / 1000).toFixed(3)}s`,
+      shimmerDelay: `${-((now % 1400) / 1000).toFixed(3)}s`,
+    };
+  });
+
   return (
     <div
       id="b-app-boot-splash"
@@ -48,7 +56,15 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
           gap: '20px',
         }}
       >
-        <Logo height={44} className="text-[var(--text,#f5f5f7)]" />
+        <Logo
+          height={44}
+          className="b-boot-logo"
+          style={{
+            display: 'block',
+            color: 'var(--text, #f5f5f7)',
+            transition: 'none',
+          }}
+        />
 
         <div
           className="b-boot-spinner"
@@ -59,6 +75,8 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
             borderRadius: '9999px',
             border: '2.5px solid rgba(215, 25, 33, 0.22)',
             borderTopColor: 'var(--accent, #D71921)',
+            animation: `b-spin 0.75s linear infinite`,
+            animationDelay: spinDelay,
           }}
         />
 
@@ -80,15 +98,33 @@ export const AppBootSplash: React.FC<AppBootSplashProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div
               className="b-boot-bar"
-              style={{ width: '34px', height: '34px', borderRadius: '9999px', flexShrink: 0 }}
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '9999px',
+                flexShrink: 0,
+                animationDelay: shimmerDelay,
+              }}
             />
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div className="b-boot-bar" style={{ width: '58%', height: '11px' }} />
-              <div className="b-boot-bar" style={{ width: '36%', height: '9px' }} />
+              <div
+                className="b-boot-bar"
+                style={{ width: '58%', height: '11px', animationDelay: shimmerDelay }}
+              />
+              <div
+                className="b-boot-bar"
+                style={{ width: '36%', height: '9px', animationDelay: shimmerDelay }}
+              />
             </div>
           </div>
-          <div className="b-boot-bar" style={{ width: '88%', height: '10px' }} />
-          <div className="b-boot-bar" style={{ width: '64%', height: '10px' }} />
+          <div
+            className="b-boot-bar"
+            style={{ width: '88%', height: '10px', animationDelay: shimmerDelay }}
+          />
+          <div
+            className="b-boot-bar"
+            style={{ width: '64%', height: '10px', animationDelay: shimmerDelay }}
+          />
         </div>
       </div>
     </div>
