@@ -549,7 +549,7 @@ export function resolveStaticOrPatternRouteMeta(
     '/pricing': {
       title: 'Pricing & Local Plans — Boardly',
       description:
-        'Transparent, student-friendly Boardly study plans payable locally in Pakistan via JazzCash, Opay, SadaPay, NayaPay, and Bank Transfer.',
+        'Compare Boardly plans: Free, Pro (PKR 999/mo), Plus (PKR 1,499/mo), and Max (PKR 1,999/mo). Save 2 months yearly via JazzCash, SadaPay, NayaPay, or bank.',
     },
     '/faq': {
       title: 'Frequently Asked Questions (FAQ) — Boardly',

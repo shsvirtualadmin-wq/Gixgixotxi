@@ -5,6 +5,7 @@
 
 import {
   BOARDLY_PLANS,
+  DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   DEFAULT_PLANS_CONFIG,
   KOBANS_PER_PKR as CORE_KOBANS_PER_PKR,
   MAX_ALREADY_INCLUDES_LOWER_MSG,
@@ -108,7 +109,15 @@ export interface PlansCatalog {
 }
 
 export const ANNUAL_SAVINGS_PERCENT = DEFAULT_PLANS_CONFIG.annualDiscountPercent;
-export const ANNUAL_SAVINGS_BADGE = `Save ${ANNUAL_SAVINGS_PERCENT}%`;
+export const ANNUAL_SAVINGS_BADGE = 'Save 2 months';
+
+export function getAnnualSavingsBadgeLabel(
+  discountPercent: number = DEFAULT_ANNUAL_DISCOUNT_PERCENT
+): string {
+  return Math.round(Number(discountPercent)) === DEFAULT_ANNUAL_DISCOUNT_PERCENT
+    ? ANNUAL_SAVINGS_BADGE
+    : `Save ${Math.round(Number(discountPercent))}%`;
+}
 
 function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
   const spec = BOARDLY_PLANS[tier];
@@ -147,7 +156,7 @@ function buildTierFeatures(tier: PlanTier, monthlyAiCredits: number): string[] {
 export function buildPlansCatalog(rawConfig?: Partial<PlansConfigDoc> | null): PlansCatalog {
   const cfg = normalizePlansConfig(rawConfig as Record<string, any> | null);
   const discount = cfg.annualDiscountPercent;
-  const savingsBadge = `Save ${discount}%`;
+  const savingsBadge = getAnnualSavingsBadgeLabel(discount);
 
   const proMonthlyPkr = cfg.pro.pricePkrMonthly;
   const proMonthlyKobans = cfg.pro.priceKobansMonthly;

@@ -25,7 +25,8 @@ export const PLUS_ALREADY_INCLUDES_PRO_MSG = 'You already have Plus, which inclu
 export const MAX_ALREADY_INCLUDES_LOWER_MSG = 'You already have Boardly Max, our highest tier.';
 
 export const DEFAULT_ANNUAL_MONTHS_BILLED = 10; // 2 months free on annual plans
-export const DEFAULT_ANNUAL_DISCOUNT_PERCENT = 17; // ~16.67% savings (10 months for 12)
+export const DEFAULT_ANNUAL_DISCOUNT_PERCENT = 17; // Save 2 months (~16.67% off 12x monthly)
+export const CURRENT_PRICING_VERSION = 2;
 
 export interface PlanLimitsSpec {
   aiCreditsPerMonth: number;
@@ -114,10 +115,10 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
     tagline: 'Serious prep',
     description: 'Everything open, every chapter',
     ctaLabel: 'Get Pro',
-    pricePkrMonthly: 199,
-    pricePkrAnnual: 1990,
-    priceKobansMonthly: 199 * KOBANS_PER_PKR,
-    priceKobansAnnual: 1990 * KOBANS_PER_PKR,
+    pricePkrMonthly: 999,
+    pricePkrAnnual: 9999,
+    priceKobansMonthly: 999 * KOBANS_PER_PKR,
+    priceKobansAnnual: 9999 * KOBANS_PER_PKR,
     limits: {
       aiCreditsPerMonth: 300,
       aiCreditsPerDay: 10,
@@ -158,10 +159,10 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
     description: 'More practice, smarter review',
     ctaLabel: 'Get Plus',
     tag: 'Best value',
-    pricePkrMonthly: 399,
-    pricePkrAnnual: 3990,
-    priceKobansMonthly: 399 * KOBANS_PER_PKR,
-    priceKobansAnnual: 3990 * KOBANS_PER_PKR,
+    pricePkrMonthly: 1499,
+    pricePkrAnnual: 14999,
+    priceKobansMonthly: 1499 * KOBANS_PER_PKR,
+    priceKobansAnnual: 14999 * KOBANS_PER_PKR,
     limits: {
       aiCreditsPerMonth: 800,
       aiCreditsPerDay: 27,
@@ -202,10 +203,10 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
     tagline: 'Maximum edge',
     description: 'For the last stretch before your exam',
     ctaLabel: 'Get Max',
-    pricePkrMonthly: 699,
-    pricePkrAnnual: 6990,
-    priceKobansMonthly: 699 * KOBANS_PER_PKR,
-    priceKobansAnnual: 6990 * KOBANS_PER_PKR,
+    pricePkrMonthly: 1999,
+    pricePkrAnnual: 19999,
+    priceKobansMonthly: 1999 * KOBANS_PER_PKR,
+    priceKobansAnnual: 19999 * KOBANS_PER_PKR,
     limits: {
       aiCreditsPerMonth: 2000,
       aiCreditsPerDay: 67,
@@ -259,8 +260,9 @@ export interface PlansConfigDoc {
   pro: PlanTierPricingConfig;
   plus: PlanTierPricingConfig;
   max: PlanTierPricingConfig;
-  annualDiscountPercent: number; // default 17 (~2 months free: 10x monthly)
+  annualDiscountPercent: number; // default 17 (Save 2 months vs monthly)
   kobansPerPkr: number; // default 10
+  pricingVersion?: number;
   aishaAnimationsEnabled?: boolean;
   updatedAt?: string | null;
   updatedBy?: string | null;
@@ -297,6 +299,7 @@ export const DEFAULT_PLANS_CONFIG: PlansConfigDoc = {
   },
   annualDiscountPercent: DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   kobansPerPkr: KOBANS_PER_PKR,
+  pricingVersion: CURRENT_PRICING_VERSION,
   aishaAnimationsEnabled: true,
   updatedAt: null,
   updatedBy: null,
@@ -841,8 +844,8 @@ export function getEffectiveUserPlan(
 
 /**
  * Computes annual price from monthly price.
- * Defaults to 10× monthly (2 months free: PKR 1,990 / 3,990 / 6,990) when no custom
- * discount percentage is specified or when using DEFAULT_ANNUAL_DISCOUNT_PERCENT (17%).
+ * Defaults to Save 2 months (PKR 9,999 / 14,999 / 19,999; Kobans 99,990 / 149,990 / 199,990)
+ * when no custom discount percentage is specified or when using DEFAULT_ANNUAL_DISCOUNT_PERCENT (17%).
  */
 export function computeAnnualPrice(
   monthlyPrice: number,
@@ -854,6 +857,13 @@ export function computeAnnualPrice(
     discountPercent === null ||
     Math.round(Number(discountPercent)) === DEFAULT_ANNUAL_DISCOUNT_PERCENT
   ) {
+    const rounded = Math.round(safeMonthly);
+    if (rounded > 0 && rounded % 100 === 99) {
+      return (rounded + 1) * DEFAULT_ANNUAL_MONTHS_BILLED - 1;
+    }
+    if (rounded > 0 && rounded % 1000 === 990) {
+      return ((rounded / 10 + 1) * DEFAULT_ANNUAL_MONTHS_BILLED - 1) * 10;
+    }
     return Math.round(safeMonthly * DEFAULT_ANNUAL_MONTHS_BILLED);
   }
   const safeDiscount = Math.min(90, Math.max(0, Number(discountPercent) || 0));
@@ -923,6 +933,7 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
       max: { ...DEFAULT_PLANS_CONFIG.max },
       annualDiscountPercent: DEFAULT_PLANS_CONFIG.annualDiscountPercent,
       kobansPerPkr: DEFAULT_PLANS_CONFIG.kobansPerPkr,
+      pricingVersion: CURRENT_PRICING_VERSION,
       aishaAnimationsEnabled: true,
       updatedAt: null,
       updatedBy: null,
@@ -934,30 +945,49 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback;
   };
 
+  const rawVersion = Number(raw.pricingVersion ?? 0);
+  const rawProMo = Number(raw.pro?.pricePkrMonthly ?? raw.pro?.pricePkr ?? raw.proPricePkrMonthly);
+  const rawPlusMo = Number(raw.plus?.pricePkrMonthly ?? raw.plus?.pricePkr ?? raw.plusPricePkrMonthly);
+  const rawMaxMo = Number(raw.max?.pricePkrMonthly ?? raw.max?.pricePkr ?? raw.maxPricePkrMonthly);
+  const isLegacyUnmigratedDefaults =
+    !(rawVersion >= CURRENT_PRICING_VERSION) &&
+    rawProMo === 199 &&
+    rawPlusMo === 399 &&
+    (!Number.isFinite(rawMaxMo) || rawMaxMo <= 0 || rawMaxMo === 699);
+
   const discountRaw = Number(raw.annualDiscountPercent ?? raw.annualDiscountPct);
-  const annualDiscountPercent =
-    Number.isFinite(discountRaw) && discountRaw >= 0 && discountRaw <= 90
+  const annualDiscountPercent = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.annualDiscountPercent
+    : Number.isFinite(discountRaw) && discountRaw >= 0 && discountRaw <= 90
       ? Math.round(discountRaw)
       : DEFAULT_PLANS_CONFIG.annualDiscountPercent;
 
   const kobansPerPkr = posInt(raw.kobansPerPkr, DEFAULT_PLANS_CONFIG.kobansPerPkr);
 
-  const proMonthlyPkr = posInt(
-    raw.pro?.pricePkrMonthly ?? raw.pro?.pricePkr ?? raw.proPricePkrMonthly,
-    DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly
-  );
-  const proAnnualPkr = posInt(
-    raw.pro?.pricePkrAnnual ?? raw.proPricePkrAnnual,
-    computeAnnualPrice(proMonthlyPkr, annualDiscountPercent)
-  );
-  const proMonthlyKobans = posInt(
-    raw.pro?.priceKobansMonthly ?? raw.pro?.priceKobans ?? raw.proPriceKobansMonthly,
-    proMonthlyPkr * kobansPerPkr
-  );
-  const proAnnualKobans = posInt(
-    raw.pro?.priceKobansAnnual ?? raw.proPriceKobansAnnual,
-    proAnnualPkr * kobansPerPkr
-  );
+  const proMonthlyPkr = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly
+    : posInt(
+        raw.pro?.pricePkrMonthly ?? raw.pro?.pricePkr ?? raw.proPricePkrMonthly,
+        DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly
+      );
+  const proAnnualPkr = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.pro.pricePkrAnnual
+    : posInt(
+        raw.pro?.pricePkrAnnual ?? raw.proPricePkrAnnual,
+        computeAnnualPrice(proMonthlyPkr, annualDiscountPercent)
+      );
+  const proMonthlyKobans = isLegacyUnmigratedDefaults
+    ? proMonthlyPkr * kobansPerPkr
+    : posInt(
+        raw.pro?.priceKobansMonthly ?? raw.pro?.priceKobans ?? raw.proPriceKobansMonthly,
+        proMonthlyPkr * kobansPerPkr
+      );
+  const proAnnualKobans = isLegacyUnmigratedDefaults
+    ? proAnnualPkr * kobansPerPkr
+    : posInt(
+        raw.pro?.priceKobansAnnual ?? raw.proPriceKobansAnnual,
+        proAnnualPkr * kobansPerPkr
+      );
   const proAiMonthly = posInt(
     raw.pro?.aiCreditsPerMonth ?? raw.proAiCreditsPerMonth,
     DEFAULT_PLANS_CONFIG.pro.aiCreditsPerMonth
@@ -967,22 +997,30 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay
   );
 
-  const plusMonthlyPkr = posInt(
-    raw.plus?.pricePkrMonthly ?? raw.plus?.pricePkr ?? raw.plusPricePkrMonthly,
-    DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly
-  );
-  const plusAnnualPkr = posInt(
-    raw.plus?.pricePkrAnnual ?? raw.plusPricePkrAnnual,
-    computeAnnualPrice(plusMonthlyPkr, annualDiscountPercent)
-  );
-  const plusMonthlyKobans = posInt(
-    raw.plus?.priceKobansMonthly ?? raw.plus?.priceKobans ?? raw.plusPriceKobansMonthly,
-    plusMonthlyPkr * kobansPerPkr
-  );
-  const plusAnnualKobans = posInt(
-    raw.plus?.priceKobansAnnual ?? raw.plusPriceKobansAnnual,
-    plusAnnualPkr * kobansPerPkr
-  );
+  const plusMonthlyPkr = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly
+    : posInt(
+        raw.plus?.pricePkrMonthly ?? raw.plus?.pricePkr ?? raw.plusPricePkrMonthly,
+        DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly
+      );
+  const plusAnnualPkr = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.plus.pricePkrAnnual
+    : posInt(
+        raw.plus?.pricePkrAnnual ?? raw.plusPricePkrAnnual,
+        computeAnnualPrice(plusMonthlyPkr, annualDiscountPercent)
+      );
+  const plusMonthlyKobans = isLegacyUnmigratedDefaults
+    ? plusMonthlyPkr * kobansPerPkr
+    : posInt(
+        raw.plus?.priceKobansMonthly ?? raw.plus?.priceKobans ?? raw.plusPriceKobansMonthly,
+        plusMonthlyPkr * kobansPerPkr
+      );
+  const plusAnnualKobans = isLegacyUnmigratedDefaults
+    ? plusAnnualPkr * kobansPerPkr
+    : posInt(
+        raw.plus?.priceKobansAnnual ?? raw.plusPriceKobansAnnual,
+        plusAnnualPkr * kobansPerPkr
+      );
   const plusAiMonthly = posInt(
     raw.plus?.aiCreditsPerMonth ?? raw.plusAiCreditsPerMonth,
     DEFAULT_PLANS_CONFIG.plus.aiCreditsPerMonth
@@ -992,22 +1030,30 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay
   );
 
-  const maxMonthlyPkr = posInt(
-    raw.max?.pricePkrMonthly ?? raw.max?.pricePkr ?? raw.maxPricePkrMonthly,
-    DEFAULT_PLANS_CONFIG.max.pricePkrMonthly
-  );
-  const maxAnnualPkr = posInt(
-    raw.max?.pricePkrAnnual ?? raw.maxPricePkrAnnual,
-    computeAnnualPrice(maxMonthlyPkr, annualDiscountPercent)
-  );
-  const maxMonthlyKobans = posInt(
-    raw.max?.priceKobansMonthly ?? raw.max?.priceKobans ?? raw.maxPriceKobansMonthly,
-    maxMonthlyPkr * kobansPerPkr
-  );
-  const maxAnnualKobans = posInt(
-    raw.max?.priceKobansAnnual ?? raw.maxPriceKobansAnnual,
-    maxAnnualPkr * kobansPerPkr
-  );
+  const maxMonthlyPkr = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.max.pricePkrMonthly
+    : posInt(
+        raw.max?.pricePkrMonthly ?? raw.max?.pricePkr ?? raw.maxPricePkrMonthly,
+        DEFAULT_PLANS_CONFIG.max.pricePkrMonthly
+      );
+  const maxAnnualPkr = isLegacyUnmigratedDefaults
+    ? DEFAULT_PLANS_CONFIG.max.pricePkrAnnual
+    : posInt(
+        raw.max?.pricePkrAnnual ?? raw.maxPricePkrAnnual,
+        computeAnnualPrice(maxMonthlyPkr, annualDiscountPercent)
+      );
+  const maxMonthlyKobans = isLegacyUnmigratedDefaults
+    ? maxMonthlyPkr * kobansPerPkr
+    : posInt(
+        raw.max?.priceKobansMonthly ?? raw.max?.priceKobans ?? raw.maxPriceKobansMonthly,
+        maxMonthlyPkr * kobansPerPkr
+      );
+  const maxAnnualKobans = isLegacyUnmigratedDefaults
+    ? maxAnnualPkr * kobansPerPkr
+    : posInt(
+        raw.max?.priceKobansAnnual ?? raw.maxPriceKobansAnnual,
+        maxAnnualPkr * kobansPerPkr
+      );
   const maxAiMonthly = posInt(
     raw.max?.aiCreditsPerMonth ?? raw.maxAiCreditsPerMonth,
     DEFAULT_PLANS_CONFIG.max.aiCreditsPerMonth
@@ -1060,6 +1106,7 @@ export function normalizePlansConfig(raw?: Record<string, any> | null): PlansCon
     },
     annualDiscountPercent,
     kobansPerPkr,
+    pricingVersion: CURRENT_PRICING_VERSION,
     aishaAnimationsEnabled,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
     updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy : null,

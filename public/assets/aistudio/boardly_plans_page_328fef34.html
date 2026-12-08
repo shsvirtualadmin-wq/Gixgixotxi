@@ -80,18 +80,18 @@ var CROSS='<svg viewBox="0 0 24 24"><path d="M6 6 L18 18 M18 6 L6 18" fill="none
 var P=[
  {k:'free',n:'Free',t:'Starter access',d:'Try Boardly, no card required',p:0,a:'',b:'Start for Free',f:[
   '30 AI credits a month','10 tests a day','Core chapters of every subject','3 posts and 50 chat messages a day','Your last 7 days of history','Notes and formula sheets to read online','Community support',['No PDF downloads']]},
- {k:'pro',n:'Pro',t:'Serious prep',d:'Everything open, every chapter',p:199,a:'PKR 1,990 a year',b:'Get Pro',f:[
+ {k:'pro',n:'Pro',t:'Serious prep',d:'Everything open, every chapter',p:999,a:'PKR 9,999 a year (Save 2 months)',b:'Get Pro',f:[
   '300 AI credits a month','30 tests a day','Every chapter of every subject','10 posts and 200 chat messages a day','2 PDF downloads an hour','Your last 30 days of history','A weekly study plan','Notes and formula sheets to read online','Pro seal next to your name','Standard support']},
- {k:'plus',n:'Plus',t:'Faster progress',d:'More practice, smarter review',p:399,a:'PKR 3,990 a year',b:'Get Plus',tag:'Best value',f:[
+ {k:'plus',n:'Plus',t:'Faster progress',d:'More practice, smarter review',p:1499,a:'PKR 14,999 a year (Save 2 months)',b:'Get Plus',tag:'Best value',f:[
   '800 AI credits a month','60 tests a day','Every chapter of every subject','25 posts and 500 chat messages a day','5 PDF downloads an hour','Your last 90 days of history','A study plan built from your results','Mistake review, 200 saved questions','Downloadable formula sheets','Plus seal next to your name','Priority support']},
- {k:'max',n:'Max',t:'Maximum edge',d:'For the last stretch before your exam',p:699,a:'PKR 6,990 a year',b:'Get Max',f:[
+ {k:'max',n:'Max',t:'Maximum edge',d:'For the last stretch before your exam',p:1999,a:'PKR 19,999 a year (Save 2 months)',b:'Get Max',f:[
   '2,000 AI credits a month','120 tests a day','Every chapter of every subject','50 posts and 1,000 chat messages a day','10 PDF downloads an hour','Your last 12 months of history','A study plan updated after every test','Mistake review, 500 saved questions','Downloadable formula sheets','Max seal next to your name','Priority support, fastest replies']}
 ];
 document.getElementById('plans').innerHTML=P.map(function(x){
   var seal=x.k==='free'?'':'<div class="sealbox"><span data-seal="'+x.k+'" data-s="76"></span></div>';
   return '<div class="plan '+x.k+'">'+(x.tag?'<span class="tag">'+x.tag+'</span>':'')+seal+
    '<h2>'+x.n+'</h2><div class="tl">'+x.t+'</div><p class="ds">'+x.d+'</p>'+
-   '<div class="price">PKR<b>'+x.p+'</b>/mo</div><div class="annual">'+(x.a||'&nbsp;')+'</div>'+
+   '<div class="price">PKR<b>'+x.p.toLocaleString('en-US')+'</b>/mo</div><div class="annual">'+(x.a||'&nbsp;')+'</div>'+
    '<button class="btn">'+x.b+'</button><ul>'+
    x.f.map(function(i){return Array.isArray(i)?'<li class="no">'+CROSS+'<span>'+i[0]+'</span></li>':'<li>'+CHECK+'<span>'+i+'</span></li>'}).join('')+
    '</ul></div>';

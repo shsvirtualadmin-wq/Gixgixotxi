@@ -22,11 +22,16 @@ import { SettingsSheet } from '@/components/settings/SettingsSheet';
 import {
   buildPlansCatalog,
   calculatePlanExpiryPkt,
+  getAnnualSavingsBadgeLabel,
   getProPlanById,
   evaluatePlanPurchaseEligibility,
   type ProPlanId,
 } from '@/config/plans';
-import { getPlanTierFromPlanId, type PaidPlanTier } from '@/lib/planTier';
+import {
+  DEFAULT_ANNUAL_DISCOUNT_PERCENT,
+  getPlanTierFromPlanId,
+  type PaidPlanTier,
+} from '@/lib/planTier';
 import {
   PAYMENT_METHODS_LIST,
   PAYMENT_METHODS_PAIR_LABEL,
@@ -597,6 +602,10 @@ export function ProCheckoutSheet({
               const p = catalog[pid];
               const active = selectedPlanId === pid;
               const isAnn = p.slug === 'annual';
+              const annualSavingsText =
+                discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
+                  ? t('plans.saveTwoMonths')
+                  : getAnnualSavingsBadgeLabel(discountPercent);
               return (
                 <button
                   key={pid}
@@ -604,21 +613,28 @@ export function ProCheckoutSheet({
                   role="tab"
                   aria-selected={active}
                   onClick={() => void handleSelectPlan(pid)}
-                  className="min-h-[44px] rounded-full px-3 text-[13px] font-semibold transition-colors cursor-pointer ltr-nums"
+                  className="min-h-[44px] rounded-full px-2 sm:px-3 py-1.5 text-[11.5px] sm:text-[13px] font-semibold leading-tight transition-colors cursor-pointer ltr-nums inline-flex flex-wrap items-center justify-center gap-1"
                   style={
                     active
                       ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
                       : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
                   }
                 >
-                  {isAnn
-                    ? t('plans.annualTabPrice', {
-                        percent: formatNumber(discountPercent),
-                        price: formatPKR(p.price_pkr),
-                      })
-                    : t('plans.monthlyTabPrice', {
-                        price: formatPKR(p.price_pkr),
-                      })}
+                  {isAnn ? (
+                    <>
+                      <span>Yearly ({formatPKR(p.price_pkr)})</span>
+                      <span
+                        className="rounded-full px-1.5 py-0.5 text-[9.5px] sm:text-[10.5px] font-bold leading-none whitespace-nowrap"
+                        style={{ backgroundColor: '#10b981', color: '#ffffff' }}
+                      >
+                        {annualSavingsText}
+                      </span>
+                    </>
+                  ) : (
+                    t('plans.monthlyTabPrice', {
+                      price: formatPKR(p.price_pkr),
+                    })
+                  )}
                 </button>
               );
             })}
@@ -651,14 +667,14 @@ export function ProCheckoutSheet({
             </div>
 
             <div
-              className="flex items-center justify-between gap-3 px-4 py-3.5"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5"
               style={{ borderBottom: '1px solid var(--border)' }}
             >
-              <span className="text-[14px]" style={{ color: 'var(--text-muted)' }}>
+              <span className="text-[13.5px] sm:text-[14px]" style={{ color: 'var(--text-muted)' }}>
                 {t('plans.priceAndKobanEquivalent')}
               </span>
               <span
-                className="text-end text-[14px] font-semibold tabular-nums ltr-nums"
+                className="text-end text-[13px] sm:text-[14px] font-semibold tabular-nums ltr-nums whitespace-nowrap"
                 style={{ color: 'var(--text)' }}
               >
                 {formatPKR(effectivePkr)} ·{' '}

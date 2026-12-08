@@ -24,6 +24,7 @@ const DIST_DIR = path.join(ROOT, 'dist');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_POSTS_PATH = path.join(ROOT, 'data', 'cloudflare_d1_posts.json');
 const SYLLABUS_TS_PATH = path.join(ROOT, 'src', 'constants', 'syllabusMap.ts');
+const PLAN_TIER_TS_PATH = path.join(ROOT, 'src', 'lib', 'planTier.ts');
 
 const SITE_ORIGIN = 'https://boardly.cfd';
 const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og/boardly-default.jpg`;
@@ -270,6 +271,49 @@ function parseSyllabusChapters() {
   return fallback;
 }
 
+function parsePricingFromPlanTierTs() {
+  const fallback = {
+    free: { monthlyPkr: 0, annualPkr: 0, aiCreditsPerMonth: 30, testsPerDay: 10, pdfDownloadsPerHour: 0, historyLabel: '7 days' },
+    pro: { monthlyPkr: 999, annualPkr: 9999, aiCreditsPerMonth: 300, testsPerDay: 30, pdfDownloadsPerHour: 2, historyLabel: '30 days' },
+    plus: { monthlyPkr: 1499, annualPkr: 14999, aiCreditsPerMonth: 800, testsPerDay: 60, pdfDownloadsPerHour: 5, historyLabel: '90 days' },
+    max: { monthlyPkr: 1999, annualPkr: 19999, aiCreditsPerMonth: 2000, testsPerDay: 120, pdfDownloadsPerHour: 10, historyLabel: '12 months' },
+  };
+  try {
+    const src = fs.readFileSync(PLAN_TIER_TS_PATH, 'utf8');
+    const tierKeys = ['free', 'pro', 'plus', 'max'];
+    for (let i = 0; i < tierKeys.length; i++) {
+      const key = tierKeys[i];
+      const nextKey = tierKeys[i + 1];
+      const startIdx = src.search(new RegExp(`\\b${key}:\\s*\\{\\s*tier:\\s*'${key}'`));
+      if (startIdx === -1) continue;
+      let block = src.slice(startIdx);
+      if (nextKey) {
+        const nextIdx = block.search(new RegExp(`\\b${nextKey}:\\s*\\{\\s*tier:\\s*'${nextKey}'`));
+        if (nextIdx !== -1) block = block.slice(0, nextIdx);
+      }
+      const extractNum = (field, fb) => {
+        const m = block.match(new RegExp(`${field}:\\s*(\\d+)`));
+        return m ? Number(m[1]) : fb;
+      };
+      const extractStr = (field, fb) => {
+        const m = block.match(new RegExp(`${field}:\\s*'([^']+)'`));
+        return m ? m[1] : fb;
+      };
+      fallback[key] = {
+        monthlyPkr: extractNum('pricePkrMonthly', fallback[key].monthlyPkr),
+        annualPkr: extractNum('pricePkrAnnual', fallback[key].annualPkr),
+        aiCreditsPerMonth: extractNum('aiCreditsPerMonth', fallback[key].aiCreditsPerMonth),
+        testsPerDay: extractNum('testsPerDay', fallback[key].testsPerDay),
+        pdfDownloadsPerHour: extractNum('pdfDownloadsPerHour', fallback[key].pdfDownloadsPerHour),
+        historyLabel: extractStr('historyLabel', fallback[key].historyLabel),
+      };
+    }
+  } catch (err) {
+    console.warn('[prerender] Could not parse planTier.ts:', err?.message);
+  }
+  return fallback;
+}
+
 function loadPublicPosts() {
   if (!fs.existsSync(DATA_POSTS_PATH)) return { posts: [], comments: [] };
   try {
@@ -362,6 +406,7 @@ function buildPageHtml(
     noindex = false,
     ogType = 'website',
     ogImage = DEFAULT_OG_IMAGE,
+    jsonLd = null,
     bodyHtml,
   }
 ) {
@@ -451,6 +496,14 @@ function buildPageHtml(
     /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
     `<meta name="twitter:image" content="${escapeHtml(resolvedOgImage)}" />`
   );
+
+  if (jsonLd) {
+    const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+    html = html.replace(
+      /<\/head>/i,
+      `  <script type="application/ld+json">${safeJsonLd}</script>\n</head>`
+    );
+  }
 
   // Preserve <div id="root"> with its inline #b-app-boot-splash static loader intact.
   // Place prerendered SEO/GEO content OUTSIDE #root in a visually-hidden container
@@ -552,8 +605,9 @@ const UNIVERSITY_TRACKS = [
   },
 ];
 
-function buildStaticPages(syllabus, posts) {
+function buildStaticPages(syllabus, posts, pricing) {
   const subjectList = Object.entries(syllabus);
+  const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
 
   const pages = [
     {
@@ -652,14 +706,46 @@ function buildStaticPages(syllabus, posts) {
       path: '/faq',
       title: 'Frequently Asked Questions (FAQ) — Boardly',
       description:
-        'Get answers about Boardly MCQ banks, timed MDCAT, NET, and ECAT mock tests, Boardly Commons, PKT daily resets, and local Pakistani payment methods.',
+        'Get answers about Boardly MCQ banks, timed MDCAT, NET, and ECAT mock tests, Free, Pro, Plus, and Max plans, PKT resets, and Pakistani payment methods.',
       priority: '0.8',
       changefreq: 'weekly',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: [
+          {
+            '@type': 'Question',
+            name: 'What are the Boardly plans and how much do they cost in PKR?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: `Boardly offers four plans in ascending order: Free (PKR 0), Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Choosing yearly billing saves 2 months compared to monthly billing.`,
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'How do I pay for a paid plan if I do not have an international credit card?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'Boardly supports 100% local payment methods in Pakistan including JazzCash, Opay, SadaPay, NayaPay, and direct local bank transfer.',
+            },
+          },
+          {
+            '@type': 'Question',
+            name: 'When do daily practice limits and study streaks refresh?',
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: 'Daily practice counters and study streaks reset automatically every night at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi, UTC+5).',
+            },
+          },
+        ],
+      },
       bodyHtml: renderSharedShell({
         heading: 'Frequently Asked Questions',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'FAQ' }],
         bodyHtml: `
-          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, and upgrading with local Pakistani payment methods.</p>
+          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, choosing between Free, Pro, Plus, and Max plans, and upgrading with local Pakistani payment methods.</p>
+          <h2>What are the Boardly plans and how much do they cost in PKR?</h2>
+          <p>Boardly offers four plans in ascending order: <strong>Free</strong> (PKR 0), <strong>Pro</strong> (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), <strong>Plus</strong> (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and <strong>Max</strong> (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Yearly plans include a <strong>Save 2 months</strong> discount compared to paying monthly. Plus includes everything in Pro, and Max includes everything in Plus.</p>
           <h2>Can I practice with timed conditions and negative marking?</h2>
           <p>Yes. Boardly supports both untimed chapter-by-chapter learning and full timed mock tests with configurable negative marking matching PMDC MDCAT, UET ECAT, NUST NET, FAST-NUCES, and GIKI exam rules. You can practice by specific subject, textbook chapter, or university track and review your accuracy breakdown immediately after each attempt.</p>
           <h2>When do daily practice limits and study streaks refresh?</h2>
@@ -786,14 +872,38 @@ function buildStaticPages(syllabus, posts) {
       path: '/pricing',
       title: 'Pricing & Local Plans — Boardly',
       description:
-        'Transparent, student-friendly Boardly study plans payable locally in Pakistan via JazzCash, Opay, SadaPay, NayaPay, and Bank Transfer.',
+        `Compare Boardly plans: Free (PKR 0), Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/mo), Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/mo), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/mo). Save 2 months on yearly plans.`,
       priority: '0.8',
       changefreq: 'weekly',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: 'Boardly Exam Prep Memberships',
+        description:
+          'Student-friendly exam preparation plans in ascending order: Free, Pro, Plus, and Max with local Pakistani payments.',
+        brand: { '@type': 'Brand', name: 'Boardly' },
+        offers: [
+          { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Pro Monthly', price: String(pricing.pro.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Pro Yearly (Save 2 months)', price: String(pricing.pro.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Plus Monthly', price: String(pricing.plus.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Plus Yearly (Save 2 months)', price: String(pricing.plus.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Max Monthly', price: String(pricing.max.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Max Yearly (Save 2 months)', price: String(pricing.max.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+        ],
+      },
       bodyHtml: renderSharedShell({
         heading: 'Honest Local Pricing for Pakistani Students',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Pricing & Plans' }],
         bodyHtml: `
-          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Students who want higher daily practice quotas, ad-free studying, and extended PDF download limits can upgrade to Pro, Plus, or Max plans with 100% local payment methods.</p>
+          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Paid tiers scale cleanly in order from <strong>Pro</strong> to <strong>Plus</strong> to <strong>Max</strong>, and yearly plans include a <strong>Save 2 months</strong> discount.</p>
+          <h2>Boardly Plans in PKR (Monthly &amp; Yearly — Save 2 months)</h2>
+          <ul>
+            <li><strong>Free (PKR 0):</strong> ${pricing.free.aiCreditsPerMonth} AI credits/month, ${pricing.free.testsPerDay} tests/day, core chapters, ${pricing.free.historyLabel} history, online formula sheets.</li>
+            <li><strong>Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.pro.annualPkr)}/year — Save 2 months):</strong> ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free studying.</li>
+            <li><strong>Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.plus.annualPkr)}/year — Save 2 months):</strong> Everything in Pro plus ${fmtNum(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review &amp; downloadable formula sheets.</li>
+            <li><strong>Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.max.annualPkr)}/year — Save 2 months):</strong> Everything in Plus plus ${fmtNum(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan &amp; fastest priority support.</li>
+          </ul>
           <h2>Local Payment Methods Supported</h2>
           <p>No international credit card is required. Students can activate plans using JazzCash, Opay, SadaPay, NayaPay, or direct Pakistani bank transfers with rapid verification by our student helpdesk (<a href="mailto:support@boardly.cfd">support@boardly.cfd</a> or WhatsApp 0305 8969050).</p>
           <p>All daily practice quotas refresh at midnight Pakistan Standard Time (PKT). Visit our <a href="/faq">FAQ</a> or <a href="/contact">Contact Support</a> page if you have billing questions.</p>
@@ -1356,6 +1466,7 @@ function main() {
   const templateHtml = fs.readFileSync(builtIndexPath, 'utf8');
   const buildIso = new Date().toISOString();
   const syllabus = parseSyllabusChapters();
+  const pricing = parsePricingFromPlanTierTs();
   const { posts, comments } = loadPublicPosts();
 
   // 1. Dynamic SPA routes now serve /index.html directly (avoiding Cloudflare Pages Pretty URL /_spa redirects).
@@ -1373,7 +1484,7 @@ function main() {
   }
 
   // 3. Build static & hub pages
-  const staticPages = buildStaticPages(syllabus, posts);
+  const staticPages = buildStaticPages(syllabus, posts, pricing);
   const staticSitemapEntries = [];
   let prerenderCount = 0;
 
@@ -1383,6 +1494,7 @@ function main() {
       description: page.description,
       canonicalPath: page.path,
       noindex: Boolean(page.noindex),
+      jsonLd: page.jsonLd || null,
       bodyHtml: page.bodyHtml,
     });
     writeHtmlForRoute(page.path, html);
@@ -1514,11 +1626,43 @@ function main() {
     { loc: `${SITE_ORIGIN}/sitemap-posts.xml`, lastmod: latestPostLastmod },
   ]);
 
+  const fmtPkr = (n) => Number(n || 0).toLocaleString('en-US');
+  const llmsTxt = [
+    '# Boardly',
+    '',
+    '> Pakistan exam preparation platform (HSSC Class 11 & 12, PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, GIKI) built by SHS Virtual Academy & Boardly Technologies.',
+    '',
+    `- Website: ${SITE_ORIGIN}`,
+    '- Support: support@boardly.cfd · WhatsApp: +92 305 8969050',
+    '- Daily Quotas Reset: 12:00 AM Pakistan Standard Time (Asia/Karachi, UTC+5)',
+    '- Local Payments: JazzCash, Opay, SadaPay, NayaPay, Pakistani Bank Transfer (PKR 1 = 10 Kobans)',
+    '',
+    '## Plans & Pricing (Ascending Order: Free, Pro, Plus, Max)',
+    '',
+    `- **Free (PKR 0)**: ${pricing.free.aiCreditsPerMonth} AI credits/month, ${pricing.free.testsPerDay} tests/day, core chapters, ${pricing.free.historyLabel} history, online formula sheets.`,
+    `- **Pro (PKR ${fmtPkr(pricing.pro.monthlyPkr)}/month or PKR ${fmtPkr(pricing.pro.annualPkr)}/year — Save 2 months)**: ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free.`,
+    `- **Plus (PKR ${fmtPkr(pricing.plus.monthlyPkr)}/month or PKR ${fmtPkr(pricing.plus.annualPkr)}/year — Save 2 months)**: Everything in Pro, plus ${fmtPkr(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review & downloadable formula sheets.`,
+    `- **Max (PKR ${fmtPkr(pricing.max.monthlyPkr)}/month or PKR ${fmtPkr(pricing.max.annualPkr)}/year — Save 2 months)**: Everything in Plus, plus ${fmtPkr(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan & fastest priority support.`,
+    '',
+    '## Public Pages',
+    '',
+    `- [Home](${SITE_ORIGIN}/)`,
+    `- [Pricing & Plans](${SITE_ORIGIN}/pricing)`,
+    `- [Subject MCQs](${SITE_ORIGIN}/mcqs)`,
+    `- [Formula Vault](${SITE_ORIGIN}/formulas)`,
+    `- [Study Material Library](${SITE_ORIGIN}/material)`,
+    `- [Boardly Commons](${SITE_ORIGIN}/commons)`,
+    `- [Grand Line Mock Arena](${SITE_ORIGIN}/grand-line)`,
+    `- [FAQ](${SITE_ORIGIN}/faq)`,
+    '',
+  ].join('\n');
+
   for (const targetDir of [DIST_DIR, PUBLIC_DIR]) {
     fs.writeFileSync(path.join(targetDir, 'sitemap-static.xml'), sitemapStaticXml, 'utf8');
     fs.writeFileSync(path.join(targetDir, 'sitemap-posts.xml'), sitemapPostsXml, 'utf8');
     fs.writeFileSync(path.join(targetDir, 'sitemap.xml'), sitemapCombinedXml, 'utf8');
     fs.writeFileSync(path.join(targetDir, 'sitemap-index.xml'), sitemapIndexXml, 'utf8');
+    fs.writeFileSync(path.join(targetDir, 'llms.txt'), llmsTxt, 'utf8');
   }
 
   console.log(

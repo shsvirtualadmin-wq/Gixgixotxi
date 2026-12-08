@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X } from 'lucide-react';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
-import { buildPlansCatalog, getBasePlansDisplay } from '@/config/plans';
+import { buildPlansCatalog, getAnnualSavingsBadgeLabel, getBasePlansDisplay } from '@/config/plans';
 import { BOARDLY_PLANS, type PaidPlanTier } from '@/lib/planTier';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 
@@ -34,8 +34,13 @@ const PAID_CARD_STYLES: Array<{
 
 export const PricingSection = React.memo(function PricingSection() {
   const { config: plansConfig } = usePlansConfig();
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
+  const annualSavingsBadge = useMemo(
+    () => getAnnualSavingsBadgeLabel(plansConfig.annualDiscountPercent),
+    [plansConfig.annualDiscountPercent]
+  );
   const [isVisible, setIsVisible] = useState(false);
   const sectionRef = useRef<HTMLElement | null>(null);
 
@@ -65,9 +70,9 @@ export const PricingSection = React.memo(function PricingSection() {
     >
       <div className="boardly-container">
         {/* Centered Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-14 space-y-4">
           <h2
-            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3"
+            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight"
             style={{
               fontFamily: 'var(--font-dot)',
               letterSpacing: '0.01em',
@@ -78,8 +83,54 @@ export const PricingSection = React.memo(function PricingSection() {
             Choose your plan
           </h2>
           <p className="text-sm sm:text-base text-[var(--muted)] leading-relaxed">
-            Four plans. Every limit is a real number.
+            Four plans: Free, Pro, Plus, and Max. Every limit is a real number.
           </p>
+
+          {/* Monthly / Yearly Toggle */}
+          <div
+            role="tablist"
+            aria-label="Billing cycle"
+            className="mx-auto inline-grid max-w-full grid-cols-2 gap-1.5 rounded-full p-1.5"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1.5px solid var(--border)',
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={billingCycle === 'monthly'}
+              onClick={() => setBillingCycle('monthly')}
+              className="min-h-[38px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              style={
+                billingCycle === 'monthly'
+                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  : { backgroundColor: 'transparent', color: 'var(--muted)' }
+              }
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={billingCycle === 'annual'}
+              onClick={() => setBillingCycle('annual')}
+              className="min-h-[38px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              style={
+                billingCycle === 'annual'
+                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  : { backgroundColor: 'transparent', color: 'var(--muted)' }
+              }
+            >
+              <span>Yearly</span>
+              <span
+                className="rounded-full px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
+                style={{ backgroundColor: '#10b981', color: '#ffffff' }}
+              >
+                {annualSavingsBadge}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* 4-Column Pricing Grid: Free, Pro, Plus, Max */}
@@ -109,12 +160,12 @@ export const PricingSection = React.memo(function PricingSection() {
               {basePlans.free.description}
             </p>
 
-            <div className="text-[14px] text-[var(--muted)] tabular-nums">
-              PKR
-              <strong className="mx-1 text-[42px] font-bold tracking-tight text-[var(--text)]">
+            <div className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+              <span>PKR</span>
+              <strong className="text-[34px] sm:text-[40px] font-bold tracking-tight text-[var(--text)]">
                 0
               </strong>
-              /mo
+              <span>/mo</span>
             </div>
             <div className="mt-0.5 mb-4 text-[12.5px] text-[var(--muted)]">&nbsp;</div>
 
@@ -159,6 +210,7 @@ export const PricingSection = React.memo(function PricingSection() {
             const spec = BOARDLY_PLANS[tier];
             const monthly = catalog[`${tier}_monthly` as const];
             const annual = catalog[`${tier}_annual` as const];
+            const activeOption = billingCycle === 'annual' ? annual : monthly;
 
             return (
               <div
@@ -189,15 +241,17 @@ export const PricingSection = React.memo(function PricingSection() {
                 <div className="mt-1 text-[15px] font-bold text-[var(--text)]">{spec.tagline}</div>
                 <p className="mt-0.5 mb-4 text-[13.5px] text-[var(--muted)]">{spec.description}</p>
 
-                <div className="text-[14px] text-[var(--muted)] tabular-nums">
-                  PKR
-                  <strong className="mx-1 text-[42px] font-bold tracking-tight text-[var(--text)]">
-                    {monthly.price_pkr.toLocaleString()}
+                <div className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+                  <span>PKR</span>
+                  <strong className="text-[34px] sm:text-[40px] font-bold tracking-tight text-[var(--text)]">
+                    {activeOption.price_pkr.toLocaleString()}
                   </strong>
-                  /mo
+                  <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
                 </div>
                 <div className="mt-0.5 mb-4 text-[12.5px] text-[var(--muted)] tabular-nums">
-                  PKR {annual.price_pkr.toLocaleString()} a year
+                  {billingCycle === 'annual'
+                    ? `PKR ${monthly.price_pkr.toLocaleString()}/mo billed monthly · ${annualSavingsBadge}`
+                    : `PKR ${annual.price_pkr.toLocaleString()}/yr · ${annualSavingsBadge}`}
                 </div>
 
                 <Link
@@ -209,7 +263,7 @@ export const PricingSection = React.memo(function PricingSection() {
                 </Link>
 
                 <ul className="space-y-1.5 text-left flex-1">
-                  {monthly.features.map((feat) => (
+                  {activeOption.features.map((feat) => (
                     <li
                       key={feat}
                       className="flex items-start gap-2.5 py-0.5 text-[13.5px] leading-snug text-[var(--text)]"

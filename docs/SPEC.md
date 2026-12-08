@@ -26,7 +26,7 @@ The application is engineered as a modern Single Page Application (SPA) deployed
 │   ├── Bento-grid Features (KaTeX derivations, test tracks, analytics, AI buddy)
 │   ├── Live Arena & Blitz Leaderboard Strip
 │   ├── 3-Step "How Boardly Works"
-│   ├── Pricing (Free Starter vs Pro Tier PKR 199/month, Pakistan payment methods)
+│   ├── Pricing (Free, Pro PKR 999/mo, Plus PKR 1,499/mo, Max PKR 1,999/mo, Pakistan payment methods)
 │   ├── Student Reviews Wall (Provided authentic quotes preserved)
 │   ├── FAQ Section
 │   └── Footer (Terms, Privacy, Contact, Disclaimers)
@@ -236,6 +236,6 @@ interface DailyUsageRecord {
 - **Free Tier Allowances:**
   - Tests per day: 3 practice sprints
   - Boardy AI questions per day: 10 queries
-- **Pro Tier Allowances (PKR 199/month):**
-  - Unlimited practice sprints and past papers
-  - Boardy AI questions per day: 100 queries with step-by-step KaTeX formula derivation
+- **Paid Tier Allowances (Pro PKR 999/mo · Plus PKR 1,499/mo · Max PKR 1,999/mo, Save 2 months yearly):**
+  - Expanded daily practice quotas (30 / 60 / 120 tests/day) and unlimited chapters
+  - Higher monthly AI credits (300 / 800 / 2,000) with step-by-step KaTeX formula derivation

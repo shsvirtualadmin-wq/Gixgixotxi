@@ -256,7 +256,7 @@ test('2) Double-tap replay with same idempotencyKey activates Kobans plan ONLY o
   });
   assert.equal(k1.status, 200);
   assert.equal(k1.json.newExpiryLabel, '24 Dec 2026');
-  assert.equal(k1.json.newBalance, 80000 - 3990);
+  assert.equal(k1.json.newBalance, 80000 - 14990);
 
   const k2 = await callEconomy({
     path: '/api/pro/purchase-kobans',
@@ -271,7 +271,7 @@ test('2) Double-tap replay with same idempotencyKey activates Kobans plan ONLY o
   assert.equal(k2.status, 200);
   assert.equal(k2.json.alreadyProcessed, true);
   assert.equal(k2.json.newExpiryIso, k1.json.newExpiryIso);
-  assert.equal(store.read('wallets/user_002')?.balance, 80000 - 3990);
+  assert.equal(store.read('wallets/user_002')?.balance, 80000 - 14990);
   assert.equal(store.transactionCommits, 1);
 });
 
@@ -378,8 +378,8 @@ test('8) Fresh account activates Plus Annual (365 days) & Plus Monthly (30 days)
   // 24 Nov 2026 02:30 PKT (23 Nov 2026 21:30 UTC — tests PKT vs UTC date boundary!)
   const nowMs = Date.UTC(2026, 10, 23, 21, 30, 0);
 
-  store.seed('users/fresh_annual', { uid: 'fresh_annual', plan: 'free', kobans: 50000 });
-  store.seed('wallets/fresh_annual', { balance: 50000 });
+  store.seed('users/fresh_annual', { uid: 'fresh_annual', plan: 'free', kobans: 200000 });
+  store.seed('wallets/fresh_annual', { balance: 200000 });
   store.seed('users/fresh_monthly', { uid: 'fresh_monthly', plan: 'free', kobans: 50000 });
   store.seed('wallets/fresh_monthly', { balance: 50000 });
 
@@ -449,9 +449,9 @@ test('9) Extending an active Plus pass adds purchased days ONCE onto current exp
     plusUntil: new Date(existingPlusExpiryMs).toISOString(),
     planExpiresAt: new Date(existingPlusExpiryMs).toISOString(),
     premiumExpiresAt: existingPlusExpiryMs,
-    kobans: 10000,
+    kobans: 25000,
   });
-  store.seed('wallets/plus_ext', { balance: 10000 });
+  store.seed('wallets/plus_ext', { balance: 25000 });
 
   const extPreview = calculatePlanExpiryPkt({
     currentTier: 'plus',
@@ -494,9 +494,9 @@ test('10) Pro Annual user buying Plus Annual via Kobans does NOT stack/convert l
     proUntil: new Date(activeProExpiryMs).toISOString(),
     planExpiresAt: new Date(activeProExpiryMs).toISOString(),
     premiumExpiresAt: activeProExpiryMs,
-    kobans: 60000,
+    kobans: 200000,
   });
-  store.seed('wallets/pro_to_plus', { balance: 60000 });
+  store.seed('wallets/pro_to_plus', { balance: 200000 });
 
   // Preview transparently tells Pro user their old 365 Pro days are replaced, NOT stacked
   const preview = calculatePlanExpiryPkt({

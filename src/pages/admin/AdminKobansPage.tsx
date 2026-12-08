@@ -948,14 +948,18 @@ export function AdminKobansPage() {
                           <StatusChip status={selectedUser.status} />
                           <span
                             className={`akb-chip ${
-                              selectedUser.plan === 'plus'
+                              selectedUser.plan === 'max'
+                                ? 'border-indigo-500/45 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 font-bold'
+                                : selectedUser.plan === 'plus'
                                 ? 'border-amber-500/45 bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold'
                                 : selectedUser.plan === 'pro'
                                   ? 'akb-chip--pro'
                                   : 'akb-chip--muted'
                             }`}
                           >
-                            {selectedUser.plan === 'plus'
+                            {selectedUser.plan === 'max'
+                              ? 'Max'
+                              : selectedUser.plan === 'plus'
                               ? 'Plus'
                               : selectedUser.plan === 'pro'
                                 ? 'Pro'
@@ -1195,7 +1199,7 @@ export function AdminKobansPage() {
                                         return (
                                           <span
                                             className={`akb-chip ${
-                                              uPlanTier === 'plus' || uPlanTier === 'pro'
+                                              uPlanTier === 'max' || uPlanTier === 'plus' || uPlanTier === 'pro'
                                                 ? 'akb-chip--pro'
                                                 : 'akb-chip--muted'
                                             }`}

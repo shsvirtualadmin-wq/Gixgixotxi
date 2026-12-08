@@ -10168,7 +10168,7 @@ ${postSitemaps}
         ok: false,
         blocked: true,
         code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-        error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Pro or Plus, or join a Study Crew to practice unlimited.`,
+        error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Pro, Plus, or Max, or join a Study Crew to practice unlimited.`,
         uid: effectiveUid,
         dateKey,
         timezone: 'Asia/Karachi',
@@ -10448,21 +10448,29 @@ ${postSitemaps}
     let effectiveIsPremium = userDoc?.isPremium ?? null;
     let effectiveIsPro = userDoc?.isPro ?? null;
     let effectiveIsPlus = userDoc?.isPlus ?? null;
+    let effectiveIsMax = userDoc?.isMax ?? null;
     let effectiveProPlanId = userDoc?.proPlanId ?? null;
     let effectivePlusPlanId = userDoc?.plusPlanId ?? null;
+    let effectiveMaxPlanId = userDoc?.maxPlanId ?? null;
     let effectivePlanExpiresAt = userDoc?.planExpiresAt ?? null;
     let effectivePremiumExpiresAt = userDoc?.premiumExpiresAt ?? null;
     let effectiveProUntil = userDoc?.proUntil ?? null;
     let effectivePlusUntil = userDoc?.plusUntil ?? null;
+    let effectiveMaxUntil = userDoc?.maxUntil ?? null;
     const mergedPendingReqs = [...userReqs];
 
     if (existingLock) {
       const lockExpiry = Number(existingLock.expires_at || 0);
       const lockPlanId = String(existingLock.plan_id || '').toLowerCase();
-      const lockIsPlus = lockPlanId.includes('plus');
+      const lockIsMax = lockPlanId.includes('max');
+      const lockIsPlus = !lockIsMax && lockPlanId.includes('plus');
       if (existingLock.state === 'active' && lockExpiry > serverNowMs) {
         const fsExp = parseExpiryMillis(
-          effectivePlusUntil ?? effectivePlanExpiresAt ?? effectivePremiumExpiresAt ?? effectiveProUntil
+          effectiveMaxUntil ??
+            effectivePlusUntil ??
+            effectivePlanExpiresAt ??
+            effectivePremiumExpiresAt ??
+            effectiveProUntil
         );
         // Only apply the D1 active lock if Firestore hasn't been explicitly cleared by an admin
         if (
@@ -10470,14 +10478,23 @@ ${postSitemaps}
           (fsExp !== null && fsExp > serverNowMs) ||
           userDoc?.isPremium === true ||
           userDoc?.plan === 'pro' ||
-          userDoc?.plan === 'plus'
+          userDoc?.plan === 'plus' ||
+          userDoc?.plan === 'max'
         ) {
-          effectivePlan = lockIsPlus || userDoc?.plan === 'plus' ? 'plus' : 'pro';
+          effectivePlan =
+            lockIsMax || userDoc?.plan === 'max' || userDoc?.isMax === true
+              ? 'max'
+              : lockIsPlus || userDoc?.plan === 'plus' || userDoc?.isPlus === true
+                ? 'plus'
+                : 'pro';
           effectivePlanTier = effectivePlan;
           effectiveIsPremium = true;
-          effectiveIsPlus = effectivePlan === 'plus';
+          effectiveIsMax = effectivePlan === 'max';
+          effectiveIsPlus = effectivePlan === 'plus' || effectivePlan === 'max';
           effectiveIsPro = effectivePlan === 'pro';
-          if (effectivePlan === 'plus') {
+          if (effectivePlan === 'max') {
+            effectiveMaxPlanId = existingLock.plan_id || effectiveMaxPlanId;
+          } else if (effectivePlan === 'plus') {
             effectivePlusPlanId = existingLock.plan_id || effectivePlusPlanId;
           } else {
             effectiveProPlanId = existingLock.plan_id || effectiveProPlanId;
@@ -10485,7 +10502,8 @@ ${postSitemaps}
           if (!fsExp || lockExpiry > fsExp) {
             effectivePremiumExpiresAt = lockExpiry;
             effectivePlanExpiresAt = new Date(lockExpiry).toISOString();
-            if (effectivePlan === 'plus') effectivePlusUntil = effectivePlanExpiresAt;
+            if (effectivePlan === 'max') effectiveMaxUntil = effectivePlanExpiresAt;
+            else if (effectivePlan === 'plus') effectivePlusUntil = effectivePlanExpiresAt;
             else effectiveProUntil = effectivePlanExpiresAt;
           }
         } else {
@@ -10510,7 +10528,7 @@ ${postSitemaps}
             userId: uid,
             plan: existingLock.plan_id || 'pro_monthly',
             planName: existingLock.plan_name || 'Boardly Pro, Monthly Pass',
-            amount_pkr: existingLock.amount_pkr || 199,
+            amount_pkr: existingLock.amount_pkr || getProPlanById('pro_monthly').price_pkr,
             method: existingLock.method || 'jazzcash',
             TID: existingLock.tid || '',
             status: 'pending',
@@ -10536,14 +10554,17 @@ ${postSitemaps}
       isPremium: effectiveIsPremium,
       isPro: effectiveIsPro,
       isPlus: effectiveIsPlus,
+      isMax: effectiveIsMax,
       proPlanId: effectiveProPlanId,
       plusPlanId: effectivePlusPlanId,
+      maxPlanId: effectiveMaxPlanId,
       planStartedAt: userDoc?.planStartedAt,
       updatedAt: userDoc?.updatedAt,
       planExpiresAt: effectivePlanExpiresAt,
       premiumExpiresAt: effectivePremiumExpiresAt,
       proUntil: effectiveProUntil,
       plusUntil: effectivePlusUntil,
+      maxUntil: effectiveMaxUntil,
       pendingRequests: mergedPendingReqs,
       nowMs: serverNowMs,
     });
@@ -10699,7 +10720,7 @@ ${postSitemaps}
             state: 'pending',
             plan_id: String(pr.plan || 'pro_monthly'),
             plan_name: String(pr.planName || 'Boardly Pro, Monthly Pass'),
-            amount_pkr: Number(pr.amount_pkr ?? pr.amount ?? 199),
+            amount_pkr: Number(pr.amount_pkr ?? pr.amount ?? getProPlanById('pro_monthly').price_pkr),
             method: String(pr.method || 'jazzcash'),
             tid: String(pr.TID || pr.transactionId || ''),
             started_at: serverNowMs,

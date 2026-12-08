@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -12,6 +12,7 @@ import { PAYMENT_METHODS as OFFICIAL_PAYMENT_METHODS } from '@/constants/brandin
 import {
   buildPlanComparisonRows,
   buildPlansCatalog,
+  getAnnualSavingsBadgeLabel,
   getBasePlansDisplay,
   REFUND_POLICY_TEXT,
 } from '@/config/plans';
@@ -68,9 +69,67 @@ export function PricingPage() {
   const { requireAuth } = useAuthGate();
   const { planStatus, refreshPlanStatus } = useEffectivePlan();
   const { config: plansConfig } = usePlansConfig();
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
   const basePlans = useMemo(() => getBasePlansDisplay(plansConfig), [plansConfig]);
   const comparisonRows = useMemo(() => buildPlanComparisonRows(plansConfig), [plansConfig]);
+  const annualSavingsBadge = useMemo(
+    () => getAnnualSavingsBadgeLabel(plansConfig.annualDiscountPercent),
+    [plansConfig.annualDiscountPercent]
+  );
+  const pricingDescription = useMemo(
+    () =>
+      `Four plans in order: Free (PKR 0), Pro (PKR ${catalog.pro_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.pro_annual.price_pkr.toLocaleString()}/yr), Plus (PKR ${catalog.plus_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.plus_annual.price_pkr.toLocaleString()}/yr), and Max (PKR ${catalog.max_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.max_annual.price_pkr.toLocaleString()}/yr). ${annualSavingsBadge} on yearly plans.`,
+    [catalog, annualSavingsBadge]
+  );
+  const pricingJsonLd = useMemo(
+    () => ({
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: 'Boardly Exam Prep Plans (Pro, Plus, Max)',
+      description: pricingDescription,
+      offers: [
+        { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'PKR' },
+        {
+          '@type': 'Offer',
+          name: catalog.pro_monthly.name,
+          price: String(catalog.pro_monthly.price_pkr),
+          priceCurrency: 'PKR',
+        },
+        {
+          '@type': 'Offer',
+          name: catalog.pro_annual.name,
+          price: String(catalog.pro_annual.price_pkr),
+          priceCurrency: 'PKR',
+        },
+        {
+          '@type': 'Offer',
+          name: catalog.plus_monthly.name,
+          price: String(catalog.plus_monthly.price_pkr),
+          priceCurrency: 'PKR',
+        },
+        {
+          '@type': 'Offer',
+          name: catalog.plus_annual.name,
+          price: String(catalog.plus_annual.price_pkr),
+          priceCurrency: 'PKR',
+        },
+        {
+          '@type': 'Offer',
+          name: catalog.max_monthly.name,
+          price: String(catalog.max_monthly.price_pkr),
+          priceCurrency: 'PKR',
+        },
+        {
+          '@type': 'Offer',
+          name: catalog.max_annual.name,
+          price: String(catalog.max_annual.price_pkr),
+          priceCurrency: 'PKR',
+        },
+      ],
+    }),
+    [catalog, pricingDescription]
+  );
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -109,8 +168,9 @@ export function PricingPage() {
     <>
       <PageMeta
         title="Plans & Pricing — Boardly"
-        description="Four plans. Every limit is a real number. Free (PKR 0), Pro (PKR 199/mo), Plus (PKR 399/mo), and Max (PKR 699/mo)."
+        description={pricingDescription}
         canonicalPath="/pricing"
+        jsonLd={pricingJsonLd}
       />
 
       <div
@@ -118,7 +178,7 @@ export function PricingPage() {
         className="pt-6 sm:pt-10 pb-20 boardly-container page-enter space-y-12 sm:space-y-16"
       >
         {/* Header */}
-        <div className="section-header max-w-3xl mx-auto text-center space-y-3">
+        <div className="section-header max-w-3xl mx-auto text-center space-y-4">
           <h1
             className="text-3xl sm:text-5xl font-extrabold text-[var(--text)] tracking-tight font-dot"
             style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
@@ -126,8 +186,57 @@ export function PricingPage() {
             Choose your plan
           </h1>
           <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
-            Four plans. Every limit is a real number.
+            Four plans: Free, Pro, Plus, and Max. Every limit is a real number.
           </p>
+
+          {/* Monthly / Yearly Toggle */}
+          <div
+            role="tablist"
+            aria-label="Billing cycle"
+            className="mx-auto inline-grid max-w-full grid-cols-2 gap-1.5 rounded-full p-1.5"
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '1.5px solid var(--border)',
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={billingCycle === 'monthly'}
+              onClick={() => setBillingCycle('monthly')}
+              className="min-h-[40px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              style={
+                billingCycle === 'monthly'
+                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  : { backgroundColor: 'transparent', color: 'var(--muted)' }
+              }
+            >
+              Monthly
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={billingCycle === 'annual'}
+              onClick={() => setBillingCycle('annual')}
+              className="min-h-[40px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              style={
+                billingCycle === 'annual'
+                  ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
+                  : { backgroundColor: 'transparent', color: 'var(--muted)' }
+              }
+            >
+              <span>Yearly</span>
+              <span
+                className="rounded-full px-2 py-0.5 text-[10.5px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
+                style={{
+                  backgroundColor: '#10b981',
+                  color: '#ffffff',
+                }}
+              >
+                {annualSavingsBadge}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Locked state when Active Max or Pending vs 4-Plan Grid */}
@@ -173,12 +282,12 @@ export function PricingPage() {
                   {basePlans.free.description}
                 </p>
 
-                <div className="text-[14px] text-[var(--muted)] tabular-nums">
-                  PKR
-                  <strong className="mx-1 text-[44px] font-bold tracking-tight text-[var(--text)]">
+                <div className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] sm:text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+                  <span>PKR</span>
+                  <strong className="text-[36px] sm:text-[42px] font-bold tracking-tight text-[var(--text)]">
                     0
                   </strong>
-                  /mo
+                  <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
                 </div>
                 <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)]">&nbsp;</div>
 
@@ -230,6 +339,7 @@ export function PricingPage() {
               const spec = BOARDLY_PLANS[tier];
               const monthly = catalog[`${tier}_monthly` as const];
               const annual = catalog[`${tier}_annual` as const];
+              const activeOption = billingCycle === 'annual' ? annual : monthly;
               const hashTarget = `/dashboard/plan#boardly-${tier}-card`;
               const isCurrent = activeTier === tier;
               const pillText = isCurrent
@@ -268,15 +378,17 @@ export function PricingPage() {
                       {spec.description}
                     </p>
 
-                    <div className="text-[14px] text-[var(--muted)] tabular-nums">
-                      PKR
-                      <strong className="mx-1 text-[44px] font-bold tracking-tight text-[var(--text)]">
-                        {monthly.price_pkr.toLocaleString()}
+                    <div className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] sm:text-[14px] text-[var(--muted)] tabular-nums whitespace-nowrap">
+                      <span>PKR</span>
+                      <strong className="text-[36px] sm:text-[42px] font-bold tracking-tight text-[var(--text)]">
+                        {activeOption.price_pkr.toLocaleString()}
                       </strong>
-                      /mo
+                      <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
                     </div>
-                    <div className="mt-0.5 mb-4 text-[13px] text-[var(--muted)] tabular-nums">
-                      PKR {annual.price_pkr.toLocaleString()} a year
+                    <div className="mt-0.5 mb-4 text-[12.5px] sm:text-[13px] text-[var(--muted)] tabular-nums">
+                      {billingCycle === 'annual'
+                        ? `PKR ${monthly.price_pkr.toLocaleString()}/mo billed monthly · ${annualSavingsBadge}`
+                        : `PKR ${annual.price_pkr.toLocaleString()}/yr · ${annualSavingsBadge}`}
                     </div>
 
                     {user ? (
@@ -292,7 +404,7 @@ export function PricingPage() {
                         type="button"
                         onClick={() =>
                           requireAuth(
-                            `upgrade to ${spec.name} (PKR ${monthly.price_pkr}/mo)`,
+                            `upgrade to ${spec.name} (PKR ${activeOption.price_pkr.toLocaleString()}${billingCycle === 'annual' ? '/yr' : '/mo'})`,
                             () => navigate(hashTarget),
                             hashTarget
                           )
@@ -305,7 +417,7 @@ export function PricingPage() {
                     )}
 
                     <ul className="space-y-1.5 text-left">
-                      {monthly.features.map((feat) => (
+                      {activeOption.features.map((feat) => (
                         <li
                           key={feat}
                           className="flex items-start gap-3 py-1 text-[14px] leading-snug text-[var(--text)]"
@@ -347,14 +459,29 @@ export function PricingPage() {
                   <tr className="border-b border-[var(--border)]">
                     <th className="p-4 sm:p-5 font-bold text-[var(--text)]">Limit / Feature</th>
                     <th className="p-4 sm:p-5 font-bold text-[var(--muted)] text-center">Free</th>
-                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: 'var(--seal-pro-text)' }}>
-                      Pro (PKR {catalog.pro_monthly.price_pkr})
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums whitespace-nowrap" style={{ color: 'var(--seal-pro-text)' }}>
+                      Pro (PKR{' '}
+                      {(billingCycle === 'annual'
+                        ? catalog.pro_annual.price_pkr
+                        : catalog.pro_monthly.price_pkr
+                      ).toLocaleString()}
+                      {billingCycle === 'annual' ? '/yr' : '/mo'})
                     </th>
-                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: 'var(--seal-plus-text)' }}>
-                      Plus (PKR {catalog.plus_monthly.price_pkr})
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums whitespace-nowrap" style={{ color: 'var(--seal-plus-text)' }}>
+                      Plus (PKR{' '}
+                      {(billingCycle === 'annual'
+                        ? catalog.plus_annual.price_pkr
+                        : catalog.plus_monthly.price_pkr
+                      ).toLocaleString()}
+                      {billingCycle === 'annual' ? '/yr' : '/mo'})
                     </th>
-                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums" style={{ color: 'var(--seal-max-text)' }}>
-                      Max (PKR {catalog.max_monthly.price_pkr})
+                    <th className="p-4 sm:p-5 font-bold text-center tabular-nums whitespace-nowrap" style={{ color: 'var(--seal-max-text)' }}>
+                      Max (PKR{' '}
+                      {(billingCycle === 'annual'
+                        ? catalog.max_annual.price_pkr
+                        : catalog.max_monthly.price_pkr
+                      ).toLocaleString()}
+                      {billingCycle === 'annual' ? '/yr' : '/mo'})
                     </th>
                   </tr>
                 </thead>
@@ -436,8 +563,12 @@ export function PricingPage() {
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
                 <span className="font-bold text-[var(--red)]">1. Transfer Plan Amount</span>
                 <p className="text-[var(--muted)]">
-                  Send PKR {catalog.pro_monthly.price_pkr} (Pro), PKR {catalog.plus_monthly.price_pkr}{' '}
-                  (Plus), or PKR {catalog.max_monthly.price_pkr} (Max) — or annual passes — via{' '}
+                  Send PKR {catalog.pro_monthly.price_pkr.toLocaleString()} (Pro), PKR{' '}
+                  {catalog.plus_monthly.price_pkr.toLocaleString()} (Plus), or PKR{' '}
+                  {catalog.max_monthly.price_pkr.toLocaleString()} (Max) — or PKR{' '}
+                  {catalog.pro_annual.price_pkr.toLocaleString()} / PKR{' '}
+                  {catalog.plus_annual.price_pkr.toLocaleString()} / PKR{' '}
+                  {catalog.max_annual.price_pkr.toLocaleString()} yearly ({annualSavingsBadge}) — via{' '}
                   {OFFICIAL_PAYMENT_METHODS.jazzcash.displayName} or{' '}
                   {OFFICIAL_PAYMENT_METHODS.opay.displayName}, or redeem your Kobans balance.
                 </p>

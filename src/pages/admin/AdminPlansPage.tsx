@@ -723,7 +723,7 @@ export function AdminPlansPage() {
                   className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
                 />
                 <span className="text-xs font-heading text-[var(--muted)]">
-                  Default 17% = 2 months free: Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Plus (PKR{' '}
+                  Default 17% = Save 2 months: Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Plus (PKR{' '}
                   {parsed.plusAnnualPkr.toLocaleString()}/yr), Max (PKR {parsed.maxAnnualPkr.toLocaleString()}/yr).
                 </span>
               </div>

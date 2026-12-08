@@ -88,7 +88,7 @@ async function callServerProPurchaseGuard(params: {
 }): Promise<{ serverNowMs: number }> {
   if (params.uid.startsWith('guest_')) {
     const err = new Error(
-      'Guest accounts cannot purchase Boardly Pro or Plus. Please create a registered account to upgrade.'
+      'Guest accounts cannot purchase Boardly Pro, Plus, or Max. Please create a registered account to upgrade.'
     ) as Error & { code?: string; status?: number };
     err.code = 'GUEST_UPGRADE_FORBIDDEN';
     err.status = 403;
@@ -144,7 +144,7 @@ async function callServerProPurchaseGuard(params: {
     const message =
       data?.error ||
       (resp.status === 403
-        ? 'Guest accounts cannot purchase Boardly Pro or Plus. Please create a registered account to upgrade.'
+        ? 'Guest accounts cannot purchase Boardly Pro, Plus, or Max. Please create a registered account to upgrade.'
         : 'You cannot start another purchase right now.');
     const err = new Error(message) as Error & { code?: string; status?: number };
     err.code = data?.code || (resp.status === 403 ? 'FORBIDDEN' : 'CONFLICT');

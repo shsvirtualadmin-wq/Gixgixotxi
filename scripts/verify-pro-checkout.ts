@@ -4,6 +4,7 @@ import {
   KOBANS_PER_PKR,
   REFUND_POLICY_TEXT,
   ANNUAL_SAVINGS_PERCENT,
+  calculatePlanExpiryPkt,
   computeExtendedProExpiry,
   getProStatusSummary,
 } from '../src/config/plans';
@@ -24,64 +25,95 @@ console.log('=== Verifying Boardly Pro Plans, Checkout, & Emails ===');
 
 // 0. Verify Single Source of Truth Pricing & Savings Calculation
 assert.equal(KOBANS_PER_PKR, 10);
-assert.equal(PLANS.pro_monthly.price_pkr, 199);
-assert.equal(PLANS.pro_monthly.price_kobans, 1990);
+assert.equal(PLANS.pro_monthly.price_pkr, 999);
+assert.equal(PLANS.pro_monthly.price_kobans, 9990);
 assert.equal(PLANS.pro_monthly.duration_days, 30);
 
-assert.equal(PLANS.pro_annual.price_pkr, 1791);
-assert.equal(PLANS.pro_annual.price_kobans, 17910);
+assert.equal(PLANS.pro_annual.price_pkr, 9999);
+assert.equal(PLANS.pro_annual.price_kobans, 99990);
 assert.equal(PLANS.pro_annual.duration_days, 365);
-assert.equal(ANNUAL_SAVINGS_PERCENT, 25);
-assert.equal(REFUND_POLICY_TEXT, 'Pro passes are non-refundable once activated.');
-console.log('✓ Pricing config & 25% annual savings verified.');
+assert.equal(ANNUAL_SAVINGS_PERCENT, 17);
+assert.equal(
+  REFUND_POLICY_TEXT,
+  'All Boardly Pro, Plus, and Max purchases are final and non-refundable once submitted or activated.'
+);
+console.log('✓ Pricing config & Save 2 months (17%) annual savings verified.');
 
 const fixedNowMs = new Date('2026-11-12T12:00:00.000Z').getTime();
 
-// 1. Test 1: Buy monthly Pro with Kobans (-1,990 Kobans, +30 days)
+// 1. Test 1: Buy monthly Pro with Kobans (-9,990 Kobans, +30 days)
 const t1 = calculateProPurchaseOutcome({
   planId: 'pro_monthly',
   currentBalance: 14000,
   currentExpiryRaw: null,
   nowMs: fixedNowMs,
 });
-assert.equal(t1.priceKobans, 1990);
+assert.equal(t1.priceKobans, 9990);
 assert.equal(t1.balanceBefore, 14000);
-assert.equal(t1.delta, -1990);
-assert.equal(t1.balanceAfter, 12010);
+assert.equal(t1.delta, -9990);
+assert.equal(t1.balanceAfter, 4010);
 assert.equal(t1.wasExtension, false);
-assert.equal(t1.newExpiryMs, fixedNowMs + 30 * 86_400_000);
+assert.equal(
+  t1.newExpiryMs,
+  calculatePlanExpiryPkt({
+    currentTier: 'free',
+    targetTier: 'pro',
+    currentExpiryRaw: null,
+    purchasedDays: 30,
+    nowMs: fixedNowMs,
+  }).newExpiryMs
+);
 console.log(
-  `✓ Test 1 (Monthly Pro with Kobans): 14,000 - 1,990 = ${t1.balanceAfter.toLocaleString()} Kobans, active until ${t1.newExpiryLabel}`
+  `✓ Test 1 (Monthly Pro with Kobans): 14,000 - 9,990 = ${t1.balanceAfter.toLocaleString()} Kobans, active until ${t1.newExpiryLabel}`
 );
 
-// 2. Test 2: Buy annual Pro with Kobans (-17,910 Kobans, +365 days)
+// 2. Test 2: Buy annual Pro with Kobans (-99,990 Kobans, +365 days)
 const t2 = calculateProPurchaseOutcome({
   planId: 'pro_annual',
-  currentBalance: 25000,
+  currentBalance: 120000,
   currentExpiryRaw: null,
   nowMs: fixedNowMs,
 });
-assert.equal(t2.priceKobans, 17910);
-assert.equal(t2.balanceBefore, 25000);
-assert.equal(t2.delta, -17910);
-assert.equal(t2.balanceAfter, 7090);
+assert.equal(t2.priceKobans, 99990);
+assert.equal(t2.balanceBefore, 120000);
+assert.equal(t2.delta, -99990);
+assert.equal(t2.balanceAfter, 20010);
 assert.equal(t2.wasExtension, false);
-assert.equal(t2.newExpiryMs, fixedNowMs + 365 * 86_400_000);
+assert.equal(
+  t2.newExpiryMs,
+  calculatePlanExpiryPkt({
+    currentTier: 'free',
+    targetTier: 'pro',
+    currentExpiryRaw: null,
+    purchasedDays: 365,
+    nowMs: fixedNowMs,
+  }).newExpiryMs
+);
 console.log(
-  `✓ Test 2 (Annual Pro with Kobans): 25,000 - 17,910 = ${t2.balanceAfter.toLocaleString()} Kobans, active until ${t2.newExpiryLabel}`
+  `✓ Test 2 (Annual Pro with Kobans): 120,000 - 99,990 = ${t2.balanceAfter.toLocaleString()} Kobans, active until ${t2.newExpiryLabel}`
 );
 
 // 3. Test 3: Buy annual Pro while Pro is already active (extends from existing expiry, never resets!)
 const existingFutureExpiryMs = fixedNowMs + 30 * 86_400_000; // e.g. 12 Dec 2026
 const t3 = calculateProPurchaseOutcome({
   planId: 'pro_annual',
-  currentBalance: 20000,
+  currentBalance: 100000,
+  currentPlanTier: 'pro',
   currentExpiryRaw: new Date(existingFutureExpiryMs).toISOString(),
   nowMs: fixedNowMs,
 });
 assert.equal(t3.wasExtension, true);
 assert.equal(t3.previousExpiryMs, existingFutureExpiryMs);
-assert.equal(t3.newExpiryMs, existingFutureExpiryMs + 365 * 86_400_000);
+assert.equal(
+  t3.newExpiryMs,
+  calculatePlanExpiryPkt({
+    currentTier: 'pro',
+    targetTier: 'pro',
+    currentExpiryRaw: existingFutureExpiryMs,
+    purchasedDays: 365,
+    nowMs: fixedNowMs,
+  }).newExpiryMs
+);
 console.log(
   `✓ Test 3 (Extend active Pro with Annual Pass): extended from ${t3.previousExpiryLabel} to ${t3.newExpiryLabel}`
 );
@@ -92,12 +124,12 @@ assert.equal(statusActive.isActive, true);
 assert.equal(statusActive.daysLeft, 30);
 assert.ok(statusActive.statusText?.includes('30 days left'));
 
-// 4. Test 4: Student with 1,500 Kobans sees "You need 490 more Kobans"
+// 4. Test 4: Student with 5,000 Kobans sees "You need 4,990 more Kobans"
 let caughtLowBalance: any = null;
 try {
   calculateProPurchaseOutcome({
     planId: 'pro_monthly',
-    currentBalance: 1500,
+    currentBalance: 5000,
     currentExpiryRaw: null,
     nowMs: fixedNowMs,
   });
@@ -106,9 +138,9 @@ try {
 }
 assert.ok(caughtLowBalance, 'Expected insufficient Kobans error');
 assert.equal(caughtLowBalance.code, 'INSUFFICIENT_KOBANS');
-assert.equal(caughtLowBalance.neededKobans, 490);
-assert.ok(caughtLowBalance.message.includes('You need 490 more Kobans'));
-console.log(`✓ Test 4 (1,500 Kobans balance check): "${caughtLowBalance.message}"`);
+assert.equal(caughtLowBalance.neededKobans, 4990);
+assert.ok(caughtLowBalance.message.includes('You need 4,990 more Kobans'));
+console.log(`✓ Test 4 (5,000 Kobans balance check): "${caughtLowBalance.message}"`);
 
 // 5. Test 5: Submitting a duplicate TID is rejected, and multiple pending requests per student are rejected
 let caughtDupTid: any = null;
@@ -162,14 +194,14 @@ function simulateAtomicIdempotentCheckout(idempotencyKey: string, walletObj: { b
   return { alreadyProcessed: false, ...outcome };
 }
 
-const mockWallet = { balance: 5000 };
+const mockWallet = { balance: 15000 };
 const firstTap = simulateAtomicIdempotentCheckout('pro_chk_double_tap_1', mockWallet);
 const secondTap = simulateAtomicIdempotentCheckout('pro_chk_double_tap_1', mockWallet);
 assert.equal(firstTap.alreadyProcessed, false);
 assert.equal(secondTap.alreadyProcessed, true);
-assert.equal(mockWallet.balance, 5000 - 1990); // 3,010 — charged only ONCE!
+assert.equal(mockWallet.balance, 15000 - 9990); // 5,010 — charged only ONCE!
 console.log(
-  `✓ Test 6 (Double-tap idempotency): Wallet charged once (5,000 -> ${mockWallet.balance.toLocaleString()} Kobans)`
+  `✓ Test 6 (Double-tap idempotency): Wallet charged once (15,000 -> ${mockWallet.balance.toLocaleString()} Kobans)`
 );
 
 // 7. Test 7: Admin approval / rejection & Email templates verification
@@ -211,7 +243,7 @@ const studentPkrApprovedEmail = buildProActivatedStudentEmail({
   wasExtension: adminApproveExpiry.wasAlreadyActive,
   previousExpiryLabel: adminApproveExpiry.previousExpiryLabel,
   paidWith: 'pkr',
-  pkrAmount: 199,
+  pkrAmount: 999,
   transactionId: 'TID88776655',
 });
 assert.ok(studentPkrApprovedEmail.html.includes(adminApproveExpiry.newExpiryLabel));
@@ -224,7 +256,7 @@ const reqReceivedAdmin = buildProRequestReceivedAdminEmail({
   studentUid: 'uid_ayesha',
   planName: 'Boardly Pro, Monthly Pass',
   durationDays: 30,
-  pkrAmount: 199,
+  pkrAmount: 999,
   paymentMethod: 'jazzcash',
   transactionId: 'TID88776655',
 });
@@ -233,7 +265,7 @@ assert.ok(reqReceivedAdmin.html.includes('/admin/payments?type=plans&amp;request
 const rejectedEmail = buildProRequestRejectedStudentEmail({
   studentName: 'Ayesha Khan',
   planName: 'Boardly Pro, Monthly Pass',
-  pkrAmount: 199,
+  pkrAmount: 999,
   reason: 'TID did not match any JazzCash ledger entry.',
   transactionId: 'TID88776655',
 });

@@ -1299,7 +1299,7 @@ export function registerFormulaVaultRoutes(
       return res.status(401).json({
         success: false,
         code: 'AUTH_REQUIRED',
-        error: 'Sign in with a Pro or Plus plan to download formula PDFs.',
+        error: 'Sign in with a Pro, Plus, or Max plan to download formula PDFs.',
         planTier: 'free',
         limit: 0,
         used: 0,
@@ -1314,7 +1314,7 @@ export function registerFormulaVaultRoutes(
       return res.status(403).json({
         success: false,
         code: 'PLAN_REQUIRED',
-        error: 'PDF downloads are available on Pro and Plus plans.',
+        error: 'PDF downloads are available on Pro, Plus, and Max plans.',
         planTier,
         limit: 0,
         used: 0,

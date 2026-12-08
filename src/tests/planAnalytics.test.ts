@@ -10,7 +10,7 @@ const NOW_MS = Date.parse('2026-11-25T12:00:00.000Z');
 const FUTURE_30D_ISO = new Date(NOW_MS + 30 * 86_400_000).toISOString();
 const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
 
-// 1. Live scenario: Pro Annual manual payment (PKR 1,791) + Plus Annual Koban upgrade from Pro
+// 1. Live scenario: Pro Annual manual payment (PKR 9,999) + Plus Annual Koban upgrade from Pro
 {
   const snap = computePlanAnalyticsSnapshot({
     plansConfig: DEFAULT_PLANS_CONFIG,
@@ -22,7 +22,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
           userId: 'u_1',
           planId: 'pro_annual',
           planTier: 'pro',
-          amount_pkr: 1791,
+          amount_pkr: 9999,
         },
       },
     ],
@@ -35,7 +35,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
           planId: 'plus_annual',
           planTier: 'plus',
           billing: 'annual',
-          kobansSpent: 35910,
+          kobansSpent: 149990,
           previousTier: 'pro',
           upgradedFromPro: true,
         },
@@ -56,8 +56,8 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
     nowMs: NOW_MS,
   });
 
-  assert.equal(snap.proRevenuePkr, 1791, 'Pro Annual should be PKR 1,791');
-  assert.equal(snap.plusRevenuePkr, 3591, 'Plus Annual via Kobans should compute to PKR 3,591 (no double-count)');
+  assert.equal(snap.proRevenuePkr, 9999, 'Pro Annual should be PKR 9,999');
+  assert.equal(snap.plusRevenuePkr, 14999, 'Plus Annual via Kobans should compute to PKR 14,999 (no double-count)');
   assert.equal(snap.proToPlusConversions, 1, 'Pro -> Plus upgrade via planActivations must be counted once');
 }
 
@@ -72,7 +72,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
           status: 'approved',
           userId: 'u_pro',
           planId: 'pro_annual',
-          amount_pkr: 1791,
+          amount_pkr: 9999,
         },
       },
     ],
@@ -85,8 +85,8 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
           planId: 'plus_monthly',
           planTier: 'plus',
           billing: 'monthly',
-          originalPkr: 399,
-          discountPkr: 399,
+          originalPkr: 1499,
+          discountPkr: 1499,
           finalPkr: 0,
           previousTier: 'pro',
           upgradedFromPro: true,
@@ -117,11 +117,11 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
     nowMs: NOW_MS,
   });
 
-  assert.equal(snap.proRevenuePkr, 1791);
+  assert.equal(snap.proRevenuePkr, 9999);
   assert.equal(
     snap.plusRevenuePkr,
-    399 + 3591,
-    'Plus Monthly coupon (399) + active Plus Annual user without payment doc (3,591) = 3,990; superAdmin free user excluded'
+    1499 + 14999,
+    'Plus Monthly coupon (1,499) + active Plus Annual user without payment doc (14,999) = 16,498; superAdmin free user excluded'
   );
   assert.equal(snap.proToPlusConversions, 1);
 }
@@ -167,7 +167,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
   });
 
   assert.equal(snap.proRevenuePkr, 0);
-  assert.equal(snap.plusRevenuePkr, 3591 + 399, 'Legacy Plus Annual (3,591) + Plus Monthly (399)');
+  assert.equal(snap.plusRevenuePkr, 14999 + 1499, 'Legacy Plus Annual (14,999) + Plus Monthly (1,499)');
   assert.equal(snap.proToPlusConversions, 1);
 }
 
@@ -182,7 +182,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
           status: 'approved',
           userId: 'u_upgraded',
           planId: 'pro_annual',
-          amount_pkr: 1791,
+          amount_pkr: 9999,
         },
       },
     ],
@@ -200,8 +200,8 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
     nowMs: NOW_MS,
   });
 
-  assert.equal(snap.proRevenuePkr, 1791);
-  assert.equal(snap.plusRevenuePkr, 399, '30-day active Plus pass resolves to Plus Monthly PKR 399');
+  assert.equal(snap.proRevenuePkr, 9999);
+  assert.equal(snap.plusRevenuePkr, 1499, '30-day active Plus pass resolves to Plus Monthly PKR 1,499');
   assert.equal(snap.proToPlusConversions, 1, 'User with approved Pro payment + active Plus counts as Pro -> Plus');
 }
 
@@ -212,7 +212,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
       ...DEFAULT_PLANS_CONFIG,
       plus: {
         ...DEFAULT_PLANS_CONFIG.plus,
-        pricePkrMonthly: 499,
+        pricePkrMonthly: 1599,
       },
       annualDiscountPercent: 25,
     },
@@ -230,7 +230,7 @@ const FUTURE_365D_ISO = new Date(NOW_MS + 365 * 86_400_000).toISOString();
     nowMs: NOW_MS,
   });
 
-  assert.equal(snap.plusRevenuePkr, 499, 'Uses live config/plans Plus monthly price');
+  assert.equal(snap.plusRevenuePkr, 1599, 'Uses live config/plans Plus monthly price');
 }
 
 console.log('ALL planAnalytics tests passed!');

@@ -3516,22 +3516,94 @@ export default {
             listFsCollection('couponRedemptions'),
           ]);
 
+        const rawPricingVersion = Number(plansDoc?.pricingVersion || 0);
+        const rawProM = Number(plansDoc?.pro?.pricePkrMonthly ?? 0);
+        const rawPlusM = Number(plansDoc?.plus?.pricePkrMonthly ?? 0);
+        const isLegacyV1 =
+          rawPricingVersion < 2 &&
+          (rawProM === 0 || rawProM === 199) &&
+          (rawPlusM === 0 || rawPlusM === 399);
+
+        const rawDiscount = isLegacyV1 ? 17 : Number(plansDoc?.annualDiscountPercent ?? 17);
         const annualDiscountPct = Math.min(
           90,
-          Math.max(0, Number(plansDoc?.annualDiscountPercent ?? 25) || 25)
+          Math.max(0, Number.isFinite(rawDiscount) ? rawDiscount : 17)
         );
         const kobansPerPkr = Math.max(1, Number(plansDoc?.kobansPerPkr ?? 10) || 10);
-        const proMonthlyPkr = Math.max(1, Number(plansDoc?.pro?.pricePkrMonthly ?? 199) || 199);
+        const proMonthlyPkr = Math.max(
+          1,
+          Number((isLegacyV1 ? 999 : plansDoc?.pro?.pricePkrMonthly) ?? 999) || 999
+        );
         const proMonthlyKobans = Math.max(
           1,
-          Number(plansDoc?.pro?.priceKobansMonthly ?? proMonthlyPkr * kobansPerPkr) || 1990
+          Number(
+            (isLegacyV1 ? proMonthlyPkr * kobansPerPkr : plansDoc?.pro?.priceKobansMonthly) ??
+              proMonthlyPkr * kobansPerPkr
+          ) || 9990
         );
-        const plusMonthlyPkr = Math.max(1, Number(plansDoc?.plus?.pricePkrMonthly ?? 399) || 399);
+        const plusMonthlyPkr = Math.max(
+          1,
+          Number((isLegacyV1 ? 1499 : plansDoc?.plus?.pricePkrMonthly) ?? 1499) || 1499
+        );
         const plusMonthlyKobans = Math.max(
           1,
-          Number(plansDoc?.plus?.priceKobansMonthly ?? plusMonthlyPkr * kobansPerPkr) || 3990
+          Number(
+            (isLegacyV1 ? plusMonthlyPkr * kobansPerPkr : plansDoc?.plus?.priceKobansMonthly) ??
+              plusMonthlyPkr * kobansPerPkr
+          ) || 14990
         );
-        const calcAnnual = (m) => Math.round(m * 12 * (1 - annualDiscountPct / 100));
+        const maxMonthlyPkr = Math.max(
+          1,
+          Number((isLegacyV1 ? 1999 : plansDoc?.max?.pricePkrMonthly) ?? 1999) || 1999
+        );
+        const maxMonthlyKobans = Math.max(
+          1,
+          Number(
+            (isLegacyV1 ? maxMonthlyPkr * kobansPerPkr : plansDoc?.max?.priceKobansMonthly) ??
+              maxMonthlyPkr * kobansPerPkr
+          ) || 19990
+        );
+        const calcAnnual = (m) => {
+          if (annualDiscountPct === 0) return m * 12;
+          if (annualDiscountPct === 17) {
+            if (m % 100 === 99) return m * 10 + 9;
+            if (m % 1000 === 990) return m * 10 + 90;
+          }
+          return Math.round(m * 12 * (1 - annualDiscountPct / 100));
+        };
+        const proAnnualPkr = Math.max(
+          1,
+          Number((isLegacyV1 ? calcAnnual(proMonthlyPkr) : plansDoc?.pro?.pricePkrAnnual) ?? calcAnnual(proMonthlyPkr))
+        );
+        const proAnnualKobans = Math.max(
+          1,
+          Number(
+            (isLegacyV1 ? calcAnnual(proMonthlyKobans) : plansDoc?.pro?.priceKobansAnnual) ??
+              calcAnnual(proMonthlyKobans)
+          )
+        );
+        const plusAnnualPkr = Math.max(
+          1,
+          Number((isLegacyV1 ? calcAnnual(plusMonthlyPkr) : plansDoc?.plus?.pricePkrAnnual) ?? calcAnnual(plusMonthlyPkr))
+        );
+        const plusAnnualKobans = Math.max(
+          1,
+          Number(
+            (isLegacyV1 ? calcAnnual(plusMonthlyKobans) : plansDoc?.plus?.priceKobansAnnual) ??
+              calcAnnual(plusMonthlyKobans)
+          )
+        );
+        const maxAnnualPkr = Math.max(
+          1,
+          Number((isLegacyV1 ? calcAnnual(maxMonthlyPkr) : plansDoc?.max?.pricePkrAnnual) ?? calcAnnual(maxMonthlyPkr))
+        );
+        const maxAnnualKobans = Math.max(
+          1,
+          Number(
+            (isLegacyV1 ? calcAnnual(maxMonthlyKobans) : plansDoc?.max?.priceKobansAnnual) ??
+              calcAnnual(maxMonthlyKobans)
+          )
+        );
 
         const catalog = {
           pro_monthly: {
@@ -3547,8 +3619,8 @@ export default {
             tier: 'pro',
             name: 'Boardly Pro, Annual Pass',
             duration_days: 365,
-            price_pkr: calcAnnual(proMonthlyPkr),
-            price_kobans: calcAnnual(proMonthlyKobans),
+            price_pkr: proAnnualPkr,
+            price_kobans: proAnnualKobans,
           },
           plus_monthly: {
             id: 'plus_monthly',
@@ -3563,8 +3635,24 @@ export default {
             tier: 'plus',
             name: 'Boardly Plus, Annual Pass',
             duration_days: 365,
-            price_pkr: calcAnnual(plusMonthlyPkr),
-            price_kobans: calcAnnual(plusMonthlyKobans),
+            price_pkr: plusAnnualPkr,
+            price_kobans: plusAnnualKobans,
+          },
+          max_monthly: {
+            id: 'max_monthly',
+            tier: 'max',
+            name: 'Boardly Max, Monthly Pass',
+            duration_days: 30,
+            price_pkr: maxMonthlyPkr,
+            price_kobans: maxMonthlyKobans,
+          },
+          max_annual: {
+            id: 'max_annual',
+            tier: 'max',
+            name: 'Boardly Max, Annual Pass',
+            duration_days: 365,
+            price_pkr: maxAnnualPkr,
+            price_kobans: maxAnnualKobans,
           },
         };
 
@@ -3579,25 +3667,34 @@ export default {
         }
         if (!resolvedPlanId) {
           const tierRaw = String(body.tier || body.planTier || rawPlan || '').trim().toLowerCase();
-          let isPlus = tierRaw === 'plus' || rawPlanId.includes('plus') || rawPlan.includes('plus');
+          let isMax = tierRaw === 'max' || rawPlanId.includes('max') || rawPlan.includes('max');
+          let isPlus =
+            !isMax && (tierRaw === 'plus' || rawPlanId.includes('plus') || rawPlan.includes('plus'));
           const cycle = String(body.billingCycle || body.cycle || rawPlan || rawPlanId || '')
             .trim()
             .toLowerCase();
           const isAnnual = cycle === 'annual' || cycle === 'yearly';
           const numericAmount = Number(body.amount);
-          if (!isPlus && Number.isFinite(numericAmount) && numericAmount > 0) {
+          if (!isMax && !isPlus && Number.isFinite(numericAmount) && numericAmount > 0) {
+            const maxCand = catalog[isAnnual ? 'max_annual' : 'max_monthly'];
             const plusCand = catalog[isAnnual ? 'plus_annual' : 'plus_monthly'];
-            if (numericAmount === plusCand.price_pkr) {
+            if (numericAmount === maxCand.price_pkr) {
+              isMax = true;
+            } else if (numericAmount === plusCand.price_pkr) {
               isPlus = true;
             }
           }
-          resolvedPlanId = isAnnual
-            ? isPlus
-              ? 'plus_annual'
-              : 'pro_annual'
+          resolvedPlanId = isMax
+            ? isAnnual
+              ? 'max_annual'
+              : 'max_monthly'
             : isPlus
-              ? 'plus_monthly'
-              : 'pro_monthly';
+              ? isAnnual
+                ? 'plus_annual'
+                : 'plus_monthly'
+              : isAnnual
+                ? 'pro_annual'
+                : 'pro_monthly';
         }
         const targetPlan = catalog[resolvedPlanId] || catalog.pro_monthly;
 
@@ -3605,10 +3702,10 @@ export default {
           {
             id: 'promo_early21_default',
             code: 'EARLY21',
-            label: 'Early offer: 20% off Pro and Plus',
+            label: 'Early offer: 20% off Pro, Plus, and Max',
             discount_type: 'percent',
             percent_off: 20,
-            appliesToPlans: ['pro', 'plus'],
+            appliesToPlans: ['pro', 'plus', 'max'],
             duration_months: 1,
             max_redemptions: 100000,
             redemption_count: 0,

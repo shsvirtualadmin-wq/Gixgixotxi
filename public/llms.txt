@@ -1,0 +1,26 @@
+# Boardly
+
+> Pakistan exam preparation platform (HSSC Class 11 & 12, PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, GIKI) built by SHS Virtual Academy & Boardly Technologies.
+
+- Website: https://boardly.cfd
+- Support: support@boardly.cfd · WhatsApp: +92 305 8969050
+- Daily Quotas Reset: 12:00 AM Pakistan Standard Time (Asia/Karachi, UTC+5)
+- Local Payments: JazzCash, Opay, SadaPay, NayaPay, Pakistani Bank Transfer (PKR 1 = 10 Kobans)
+
+## Plans & Pricing (Ascending Order: Free, Pro, Plus, Max)
+
+- **Free (PKR 0)**: 30 AI credits/month, 10 tests/day, core chapters, 7 days history, online formula sheets.
+- **Pro (PKR 999/month or PKR 9,999/year — Save 2 months)**: 300 AI credits/month, 30 tests/day, all chapters unlocked, 2 PDF downloads/hour, 30 days history, ad-free.
+- **Plus (PKR 1,499/month or PKR 14,999/year — Save 2 months)**: Everything in Pro, plus 800 AI credits/month, 60 tests/day, 5 PDF downloads/hour, 90 days history, mistake review & downloadable formula sheets.
+- **Max (PKR 1,999/month or PKR 19,999/year — Save 2 months)**: Everything in Plus, plus 2,000 AI credits/month, 120 tests/day, 10 PDF downloads/hour, 12 months history, dynamic post-test study plan & fastest priority support.
+
+## Public Pages
+
+- [Home](https://boardly.cfd/)
+- [Pricing & Plans](https://boardly.cfd/pricing)
+- [Subject MCQs](https://boardly.cfd/mcqs)
+- [Formula Vault](https://boardly.cfd/formulas)
+- [Study Material Library](https://boardly.cfd/material)
+- [Boardly Commons](https://boardly.cfd/commons)
+- [Grand Line Mock Arena](https://boardly.cfd/grand-line)
+- [FAQ](https://boardly.cfd/faq)

@@ -25,6 +25,7 @@ Allow: /
 
 User-agent: *
 Allow: /
+Allow: /llms.txt
 Allow: /og/
 Allow: /about
 Allow: /features

@@ -264,20 +264,26 @@ export async function checkUserActivePlusServer(
     isPremium:
       fsDoc?.isPremium ??
       (d1UserRow?.is_premium != null ? Boolean(d1UserRow.is_premium) : null) ??
-      (user.plan === 'pro' || user.plan === 'plus' ? true : null),
+      (user.plan === 'pro' || user.plan === 'plus' || user.plan === 'max' ? true : null),
     isPro: fsDoc?.isPro ?? (d1UserRow?.is_pro != null ? Boolean(d1UserRow.is_pro) : null),
     isPlus:
       fsDoc?.isPlus ??
       (d1UserRow?.is_plus != null ? Boolean(d1UserRow.is_plus) : null) ??
-      (user.plan === 'plus' ? true : null),
+      (user.plan === 'plus' || user.plan === 'max' ? true : null),
+    isMax:
+      fsDoc?.isMax ??
+      (d1UserRow?.is_max != null ? Boolean(d1UserRow.is_max) : null) ??
+      (user.plan === 'max' ? true : null),
     proPlanId: fsDoc?.proPlanId ?? d1UserRow?.pro_plan_id ?? null,
     plusPlanId: fsDoc?.plusPlanId ?? d1UserRow?.plus_plan_id ?? null,
+    maxPlanId: fsDoc?.maxPlanId ?? d1UserRow?.max_plan_id ?? null,
     planStartedAt: fsDoc?.planStartedAt ?? d1UserRow?.plan_started_at,
     updatedAt: fsDoc?.updatedAt ?? d1UserRow?.updated_at,
     planExpiresAt: fsDoc?.planExpiresAt ?? d1UserRow?.plan_expires_at,
     premiumExpiresAt: fsDoc?.premiumExpiresAt ?? d1UserRow?.premium_expires_at,
     proUntil: fsDoc?.proUntil ?? d1UserRow?.pro_until,
     plusUntil: fsDoc?.plusUntil ?? d1UserRow?.plus_until,
+    maxUntil: fsDoc?.maxUntil ?? d1UserRow?.max_until,
     nowMs,
   });
 
@@ -444,14 +450,18 @@ export async function resolvePlusBadgesBatch(
       planTier: uRow?.plan_tier ?? uRow?.planTier ?? null,
       isPremium: uRow?.is_pro ?? uRow?.isPremium ?? null,
       isPlus: uRow?.is_plus ?? uRow?.isPlus ?? null,
+      isMax: uRow?.is_max ?? uRow?.isMax ?? null,
       planExpiresAt: uRow?.plan_expires_at ?? uRow?.planExpiresAt ?? null,
       premiumExpiresAt: uRow?.premium_expires_at ?? uRow?.premiumExpiresAt ?? null,
       proUntil: uRow?.pro_until ?? uRow?.proUntil ?? null,
       plusUntil: uRow?.plus_until ?? uRow?.plusUntil ?? null,
+      maxUntil: uRow?.max_until ?? uRow?.maxUntil ?? null,
       nowMs,
     });
 
-    const activePlus = Boolean(unified.isPlus) && unified.state === 'active';
+    const activePlus =
+      Boolean(unified.isPlus || unified.isMax || unified.planTier === 'max') &&
+      unified.state === 'active';
     const pref = badgeByUid.get(uid);
     const design = pref ? pref.design : DEFAULT_PLUS_BADGE_ID;
     const visible = pref ? pref.visible : DEFAULT_PLUS_BADGE_SETTINGS.plus_badge_visible;

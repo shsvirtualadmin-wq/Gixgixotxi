@@ -10470,7 +10470,15 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
                         String(requestRow.tier || '').toLowerCase().includes('daily') ||
                         String(requestRow.package_name || '').toLowerCase().includes('daily');
         const durationMs = isDaily ? (24 * 3600 * 1000) : (30 * 24 * 3600 * 1000);
-        const packageName = requestRow.package_name || requestRow.course_tier || 'Boardly Premium Access';
+        const rawReqTier = String(
+          requestRow.plan_tier || requestRow.plan_id || requestRow.plan || requestRow.tier || ''
+        ).toLowerCase();
+        const defaultPkgLabel = rawReqTier.includes('max')
+          ? 'Boardly Max'
+          : rawReqTier.includes('plus')
+            ? 'Boardly Plus'
+            : 'Boardly Pro';
+        const packageName = requestRow.package_name || requestRow.course_tier || defaultPkgLabel;
 
         if (supabaseAdmin) {
           try {
@@ -10583,6 +10591,15 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         }).catch(e => console.error("Error sending rejection email:", e));
       }
 
+      const reviewedTierRaw = String(
+        requestRow.plan_tier || requestRow.plan_id || requestRow.plan || requestRow.tier || requestRow.package_name || ''
+      ).toLowerCase();
+      const reviewedTierLabel = reviewedTierRaw.includes('max')
+        ? 'Boardly Max'
+        : reviewedTierRaw.includes('plus')
+          ? 'Boardly Plus'
+          : 'Boardly Pro';
+
       // Record Activity Log on payment request review
       const logRecord = {
         id: 'log_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
@@ -10592,7 +10609,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         target_student_email: requestRow.student_email,
         action_type: status === 'approved' ? 'payment_approved' : 'payment_rejected',
         old_plan: 'Pending Verification',
-        new_plan: status === 'approved' ? 'Verified & Paid (Boardly Premium)' : 'Payment Rejected',
+        new_plan: status === 'approved' ? `Verified & Paid (${reviewedTierLabel})` : 'Payment Rejected',
         note: adminNote || (status === 'approved' ? `Approved manual payment of PKR ${requestRow.amount}` : 'Rejected payment submission'),
         created_at: new Date().toISOString(),
       };
@@ -10605,7 +10622,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
 
       return res.status(200).json({
         success: true,
-        message: status === 'approved' ? 'Payment request approved and student upgraded to Premium!' : 'Payment request rejected.',
+        message: status === 'approved' ? `Payment request approved and student upgraded to ${reviewedTierLabel}!` : 'Payment request rejected.',
       });
     } catch (err: any) {
       console.error("Error reviewing payment request:", err);
@@ -11717,8 +11734,8 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
   };
 
   // 1. Module 1: Update Student Active Subscription Tier & Duration
-  // Platform's three exact plans: Free (Starter), Pro (Most Popular), Premium (Top Rank)
-  // Durations: Monthly, 3 Months, 8 Months, 12 Months
+  // Platform plans in ascending order: Free, Pro, Plus, Max
+  // Durations: Monthly (30 days), 3 Months, 8 Months, 12 Months (365 days)
   app.post("/api/admin/subscription/update-tier", async (req: express.Request, res: express.Response) => {
     try {
       const auth = await checkIsAdminStrict(req);
@@ -11729,7 +11746,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       const {
         studentId,
         studentEmail,
-        tier = 'free', // 'free' | 'pro' | 'premium'
+        tier = 'free', // 'free' | 'pro' | 'plus' | 'max'
         duration = 'monthly', // 'monthly' | '3_months' | '8_months' | '12_months'
         notes,
       } = req.body || {};
@@ -11738,24 +11755,41 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         return res.status(400).json({ success: false, error: "studentId or studentEmail is required." });
       }
 
+      const normalizedTier = String(tier || 'free').trim().toLowerCase();
+      const canonicalTier: 'free' | 'pro' | 'plus' | 'max' =
+        normalizedTier === 'max'
+          ? 'max'
+          : normalizedTier === 'plus'
+            ? 'plus'
+            : normalizedTier === 'pro' || normalizedTier === 'premium'
+              ? 'pro'
+              : 'free';
+
       // Calculate expiration based on duration
       let durationDays = 30;
       let durationLabel = 'Monthly';
       if (duration === '3_months') { durationDays = 90; durationLabel = '3 Months'; }
       else if (duration === '8_months') { durationDays = 240; durationLabel = '8 Months'; }
-      else if (duration === '12_months') { durationDays = 365; durationLabel = '12 Months'; }
+      else if (duration === '12_months' || duration === 'annual' || duration === 'yearly') {
+        durationDays = 365;
+        durationLabel = 'Annual';
+      }
 
       const accessExpires = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
 
-      let packageName = 'Free (Starter)';
+      let packageName = 'Free';
       let isPro = false;
       let paymentStatus = 'Free Plan';
-      if (tier === 'pro') {
-        packageName = `Pro (Most Popular) · ${durationLabel}`;
+      if (canonicalTier === 'pro') {
+        packageName = `Pro · ${durationLabel}`;
         isPro = true;
         paymentStatus = 'Verified & Paid';
-      } else if (tier === 'premium') {
-        packageName = `Premium (Top Rank) · ${durationLabel}`;
+      } else if (canonicalTier === 'plus') {
+        packageName = `Plus · ${durationLabel}`;
+        isPro = true;
+        paymentStatus = 'Verified & Paid';
+      } else if (canonicalTier === 'max') {
+        packageName = `Max · ${durationLabel}`;
         isPro = true;
         paymentStatus = 'Verified & Paid';
       }
@@ -11767,7 +11801,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
         const query = supabaseAdmin.from('students');
         const search = studentId && !studentId.includes('@') ? query.eq('id', studentId) : query.eq('email', studentEmail);
         const updatePayload: Record<string, any> = {
-          plan_tier: tier,
+          plan_tier: canonicalTier,
           plan_duration: duration,
           package_name: packageName,
           is_pro: isPro,
@@ -11784,7 +11818,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       return res.status(200).json({
         success: true,
         message: `Subscription successfully updated to ${packageName} (${durationLabel}).`,
-        tier,
+        tier: canonicalTier,
         duration,
         packageName,
         accessExpires,
@@ -11796,15 +11830,15 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
     }
   });
 
-  // 2. Module 2: Usage Quotas & Limits Dashboard
-  // Tracks daily practice drills (3/day Free, 25/day Pro, Unlimited Premium)
-  // Tracks Boardy Chat quotas (150/month Free, 1500/month Pro, Unlimited Premium)
+  // 2. Module 2: Usage Quotas & Limits Dashboard (reads centralized BOARDLY_PLANS)
   app.get("/api/admin/usage-quotas", async (req: express.Request, res: express.Response) => {
     try {
       const auth = await checkIsAdminStrict(req);
       if (!auth.isAdmin) {
         return res.status(403).json({ success: false, error: "Forbidden: Restricted to authorized administrators." });
       }
+
+      const { BOARDLY_PLANS, normalizePlanTier } = await import('./src/lib/planTier');
 
       // Aggregate quota metrics across students
       let students: any[] = [];
@@ -11815,27 +11849,28 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       }
 
       const quotasBreakdown = students.map((s) => {
-        const tier = (s.plan_tier || (s.is_pro ? 'pro' : 'free')).toLowerCase();
-        const dailyDrillsLimit = tier === 'premium' ? 999999 : tier === 'pro' ? 25 : 3;
-        const monthlyBoardyLimit = tier === 'premium' ? 999999 : tier === 'pro' ? 1500 : 150;
+        const tier = normalizePlanTier(s.plan_tier || (s.is_pro ? 'pro' : 'free'));
+        const planSpec = BOARDLY_PLANS[tier] || BOARDLY_PLANS.free;
+        const dailyDrillsLimit = planSpec.limits.testsPerDay;
+        const monthlyBoardyLimit = planSpec.limits.aiCreditsPerMonth;
 
-        const drillsUsedToday = Number(s.tests_used_today || s.tests_used_this_month || 0) % 25;
+        const drillsUsedToday = Number(s.tests_used_today || s.tests_used_this_month || 0) % dailyDrillsLimit;
         const chatsUsedThisMonth = Number(s.boardy_chats_used_this_month || s.questions_answered || 0);
 
-        const isDrillNearLimit = drillsUsedToday >= dailyDrillsLimit * 0.8 && tier !== 'premium';
-        const isChatNearLimit = chatsUsedThisMonth >= monthlyBoardyLimit * 0.8 && tier !== 'premium';
+        const isDrillNearLimit = drillsUsedToday >= dailyDrillsLimit * 0.8 && tier !== 'max';
+        const isChatNearLimit = chatsUsedThisMonth >= monthlyBoardyLimit * 0.8 && tier !== 'max';
 
         return {
           id: s.id,
           name: s.name || s.email?.split('@')[0] || 'Student',
           email: s.email,
-          tier: tier === 'premium' ? 'Premium (Top Rank)' : tier === 'pro' ? 'Pro (Most Popular)' : 'Free (Starter)',
+          tier: planSpec.shortName,
           tierKey: tier,
           duration: s.plan_duration || 'monthly',
           dailyDrills: {
             used: drillsUsedToday,
-            limit: dailyDrillsLimit === 999999 ? 'Unlimited' : dailyDrillsLimit,
-            percent: dailyDrillsLimit === 999999 ? 0 : Math.min(100, Math.round((drillsUsedToday / dailyDrillsLimit) * 100)),
+            limit: dailyDrillsLimit,
+            percent: Math.min(100, Math.round((drillsUsedToday / dailyDrillsLimit) * 100)),
             nearLimit: isDrillNearLimit,
           },
           boardyChats: {

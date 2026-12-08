@@ -2600,7 +2600,8 @@ export async function fetchUsersPaginated(options?: {
             : typeof (u as any).plus_badge_visible === 'boolean'
             ? (u as any).plus_badge_visible
             : true;
-        const resolvedPlusBadge = tier === 'plus' && plusVisible ? plusDesign : null;
+        const resolvedPlusBadge =
+          (tier === 'plus' || tier === 'max') && plusVisible ? plusDesign : null;
 
         return {
           ...u,
@@ -2992,7 +2993,9 @@ export async function searchStudentsForKobans(
         avatar: existing.avatar || cand.avatar,
         shortId: existing.shortId || cand.shortId || targetKey.slice(0, 5).toUpperCase(),
         plan:
-          existing.plan === 'plus' || cand.plan === 'plus'
+          existing.plan === 'max' || cand.plan === 'max'
+            ? 'max'
+            : existing.plan === 'plus' || cand.plan === 'plus'
             ? 'plus'
             : existing.plan === 'pro' || cand.plan === 'pro'
             ? 'pro'

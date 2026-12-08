@@ -9012,10 +9012,14 @@ export async function handleAuthApiRequest(
           ? rawInferredRole
           : 'student';
 
-      const resolvedPlan: 'free' | 'pro' =
-        roleInfo?.plan === 'pro' || (u as any).plan === 'pro' || (u as any).is_premium
-          ? 'pro'
-          : 'free';
+      const resolvedPlan: 'free' | 'pro' | 'plus' | 'max' =
+        roleInfo?.plan === 'max' || (u as any).plan === 'max' || (u as any).is_max
+          ? 'max'
+          : roleInfo?.plan === 'plus' || (u as any).plan === 'plus' || (u as any).is_plus
+            ? 'plus'
+            : roleInfo?.plan === 'pro' || (u as any).plan === 'pro' || (u as any).is_premium
+              ? 'pro'
+              : 'free';
       const resolvedExpiresAt = roleInfo?.planExpiresAt ?? (u as any).plan_expires_at ?? null;
       const resolvedSuspended = Boolean(roleInfo?.suspended ?? (u as any).suspended);
 
@@ -9030,7 +9034,7 @@ export async function handleAuthApiRequest(
         accountType: cleanAccType,
         role: inferredRole,
         plan: resolvedPlan,
-        isPremium: resolvedPlan === 'pro',
+        isPremium: resolvedPlan !== 'free',
         planExpiresAt: resolvedExpiresAt,
         suspended: resolvedSuspended,
         createdAt: Number(u.created_at || nowMs),

@@ -41,6 +41,7 @@ import {
   buildPlansCatalog,
   calculatePlanExpiryPkt,
   evaluatePlanPurchaseEligibility,
+  getAnnualSavingsBadgeLabel,
   getBasePlansDisplay,
   type ProPlanId,
 } from '@/config/plans';
@@ -62,6 +63,7 @@ import type { PaymentRequest } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import {
   BOARDLY_PLANS,
+  DEFAULT_ANNUAL_DISCOUNT_PERCENT,
   formatPlanLabel,
   type PaidPlanTier,
   type PlanTier,
@@ -833,7 +835,7 @@ export function PlansBillingPage() {
             </p>
           </div>
 
-          {/* Monthly | Annual segmented toggle */}
+          {/* Monthly | Yearly segmented toggle */}
           <div
             role="tablist"
             aria-label={t('plans.billingCycle')}
@@ -849,7 +851,7 @@ export function PlansBillingPage() {
               role="tab"
               aria-selected={billingCycle === 'monthly'}
               onClick={() => setBillingCycle('monthly')}
-              className="min-h-[42px] rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer"
+              className="min-h-[42px] rounded-full px-3 sm:px-4 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
               style={
                 billingCycle === 'monthly'
                   ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
@@ -863,14 +865,22 @@ export function PlansBillingPage() {
               role="tab"
               aria-selected={billingCycle === 'annual'}
               onClick={() => setBillingCycle('annual')}
-              className="min-h-[42px] rounded-full px-4 text-[14px] font-semibold transition-colors cursor-pointer"
+              className="min-h-[42px] rounded-full px-2.5 sm:px-4 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               style={
                 billingCycle === 'annual'
                   ? { backgroundColor: 'var(--accent)', color: '#ffffff' }
                   : { backgroundColor: 'transparent', color: 'var(--text-muted)' }
               }
             >
-              Annual (Save {formatNumber(discountPercent)}%)
+              <span>Yearly</span>
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px] sm:text-[11px] font-bold leading-none whitespace-nowrap"
+                style={{ backgroundColor: '#10b981', color: '#ffffff' }}
+              >
+                {discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
+                  ? t('plans.saveTwoMonths')
+                  : getAnnualSavingsBadgeLabel(discountPercent)}
+              </span>
             </button>
           </div>
 
@@ -1041,10 +1051,13 @@ export function PlansBillingPage() {
                     {spec.description}
                   </p>
 
-                  <div className="text-[14px] tabular-nums ltr-nums" style={{ color: 'var(--text-muted)' }}>
-                    PKR
+                  <div
+                    className="flex flex-wrap items-baseline justify-center gap-x-1 text-[13.5px] sm:text-[14px] tabular-nums ltr-nums whitespace-nowrap"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <span>PKR</span>
                     <strong
-                      className="mx-1 text-[44px] font-bold tracking-tight"
+                      className="text-[34px] sm:text-[42px] font-bold tracking-tight"
                       style={{ color: 'var(--text)' }}
                     >
                       {formatNumber(
@@ -1053,13 +1066,20 @@ export function PlansBillingPage() {
                           : monthlyOption.price_pkr
                       )}
                     </strong>
-                    {billingCycle === 'annual' ? '/yr' : '/mo'}
+                    <span>{billingCycle === 'annual' ? '/yr' : '/mo'}</span>
                   </div>
 
-                  <div className="mt-0.5 mb-3 text-[13px] tabular-nums ltr-nums" style={{ color: 'var(--text-muted)' }}>
+                  <div
+                    className="mt-0.5 mb-3 px-1 text-[12px] sm:text-[13px] leading-relaxed tabular-nums ltr-nums"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
                     {billingCycle === 'annual'
-                      ? `PKR ${formatNumber(monthlyOption.price_pkr)} a month · ${formatNumber(annualOption.price_kobans)} Kobans`
-                      : `PKR ${formatNumber(annualOption.price_pkr)} a year · ${formatNumber(monthlyOption.price_kobans)} Kobans`}
+                      ? `PKR ${formatNumber(monthlyOption.price_pkr)}/mo billed monthly · ${formatNumber(annualOption.price_kobans)} Kobans`
+                      : `PKR ${formatNumber(annualOption.price_pkr)}/yr (${
+                          discountPercent === DEFAULT_ANNUAL_DISCOUNT_PERCENT
+                            ? t('plans.saveTwoMonths')
+                            : getAnnualSavingsBadgeLabel(discountPercent)
+                        }) · ${formatNumber(monthlyOption.price_kobans)} Kobans`}
                   </div>
 
                   {isIncludedInHigher ? (

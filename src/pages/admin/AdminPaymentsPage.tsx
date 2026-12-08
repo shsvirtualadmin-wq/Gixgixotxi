@@ -569,7 +569,11 @@ export function AdminPaymentsPage() {
                   ? plansConfig.plus.pricePkrMonthly
                   : plansConfig.pro.pricePkrMonthly;
               const expectedPkr = isAnnualReq
-                ? computeAnnualPrice(tierMonthlyPkr, plansConfig.annualDiscountPercent)
+                ? reqTier === 'max'
+                  ? plansConfig.max.pricePkrAnnual
+                  : reqTier === 'plus'
+                  ? plansConfig.plus.pricePkrAnnual
+                  : plansConfig.pro.pricePkrAnnual
                 : tierMonthlyPkr;
               const paidPkr = Number(req.amount_pkr ?? req.amount ?? 0);
               const hasPriceMismatch =

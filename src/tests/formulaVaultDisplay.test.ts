@@ -142,31 +142,36 @@ assert.equal(legacyNorm.chapter, 'Quadratic Equations');
 assert.equal(legacyNorm.topic, 'Quadratic Equations');
 assert.equal(legacyNorm.subtopic, 'General');
 
-// 6. Rolling-hour PDF quota math (Free=0, Pro=1, Plus=2)
+// 6. Rolling-hour PDF quota math (Free=0, Pro=2, Plus=5, Max=10)
 const now = 1_700_000_000_000;
 const freeQ = computePdfQuotaStatus('free', [], now);
 assert.equal(freeQ.limit, 0);
 assert.equal(freeQ.left, 0);
-assert.equal(formatPdfQuotaText(freeQ), 'PDF downloads need Pro or Plus');
+assert.equal(formatPdfQuotaText(freeQ), 'PDF downloads require Pro, Plus, or Max');
 
 const proQ0 = computePdfQuotaStatus('pro', [], now);
-assert.equal(proQ0.limit, 1);
-assert.equal(proQ0.left, 1);
-assert.equal(formatPdfQuotaText(proQ0), '1 of 1 PDF download left this hour');
+assert.equal(proQ0.limit, 2);
+assert.equal(proQ0.left, 2);
+assert.equal(formatPdfQuotaText(proQ0), '2 of 2 PDF downloads left this hour');
 
-const proQ1 = computePdfQuotaStatus('pro', [now - 10 * 60_000], now);
-assert.equal(proQ1.left, 0);
-assert.equal(proQ1.nextInMin, 50);
-assert.equal(formatPdfQuotaText(proQ1), '0 of 1 PDF download left this hour · next in 50 min');
+const proQ2 = computePdfQuotaStatus('pro', [now - 10 * 60_000, now - 5 * 60_000], now);
+assert.equal(proQ2.left, 0);
+assert.equal(proQ2.nextInMin, 50);
+assert.equal(formatPdfQuotaText(proQ2), '0 of 2 PDF downloads left this hour · next in 50 min');
 
 const plusQ1 = computePdfQuotaStatus('plus', [now - 20 * 60_000], now);
-assert.equal(plusQ1.limit, 2);
-assert.equal(plusQ1.left, 1);
-assert.equal(formatPdfQuotaText(plusQ1), '1 of 2 PDF downloads left this hour');
+assert.equal(plusQ1.limit, 5);
+assert.equal(plusQ1.left, 4);
+assert.equal(formatPdfQuotaText(plusQ1), '4 of 5 PDF downloads left this hour');
+
+const maxQ1 = computePdfQuotaStatus('max', [now - 20 * 60_000], now);
+assert.equal(maxQ1.limit, 10);
+assert.equal(maxQ1.left, 9);
+assert.equal(formatPdfQuotaText(maxQ1), '9 of 10 PDF downloads left this hour');
 
 // Expired download (> 60 min ago) restores quota
 const proExpired = computePdfQuotaStatus('pro', [now - 61 * 60_000], now);
-assert.equal(proExpired.left, 1);
+assert.equal(proExpired.left, 2);
 
 // 7. Unicode math conversion for PDF (no raw x^2 or sqrt(5))
 assert.equal(latexToReadablePdfMath('x^2 + \\sqrt{5}'), 'x² + √(5)');

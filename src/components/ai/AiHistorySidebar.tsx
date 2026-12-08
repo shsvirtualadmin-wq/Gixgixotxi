@@ -308,7 +308,7 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
             illustrationId="girl-laptop"
             chip="BOARDLY PRO"
             headline="Go ad-free & unlock Deep AI Mentor"
-            description={`${planBadgeLabel} · Upgrade to Pro for 300 AI credits/month and an ad-free experience.`}
+            description={`${planBadgeLabel} · Upgrade to Pro for ad-free study, more AI credits, and timed tests.`}
             ctaLabel="Upgrade to Pro"
             onAction={onUpgradeClick}
             dismissible
@@ -327,7 +327,9 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
                 className="h-4 w-4 shrink-0"
                 style={{
                   color:
-                    resolvedPlan === 'plus'
+                    resolvedPlan === 'max'
+                      ? '#4f46e5'
+                      : resolvedPlan === 'plus'
                       ? '#d97706'
                       : resolvedPlan === 'pro'
                       ? 'var(--accent)'

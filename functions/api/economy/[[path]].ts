@@ -1272,8 +1272,15 @@ export async function handleEconomyApiRequest(context: {
       for (const l of ledgerDocs) {
         const ld = l.data || {};
         const sub = String(ld.purchaseSubtype || '').toLowerCase();
-        if (sub !== 'pro_purchase' && sub !== 'plus_purchase') continue;
-        const pid = String(ld.planId || (sub === 'plus_purchase' ? 'plus_monthly' : 'pro_monthly'));
+        if (sub !== 'pro_purchase' && sub !== 'plus_purchase' && sub !== 'max_purchase') continue;
+        const pid = String(
+          ld.planId ||
+            (sub === 'max_purchase'
+              ? 'max_monthly'
+              : sub === 'plus_purchase'
+                ? 'plus_monthly'
+                : 'pro_monthly')
+        );
         addHistory(uId, {
           id: l.id,
           source: 'kobans_ledger',

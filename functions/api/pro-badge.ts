@@ -178,17 +178,22 @@ export async function checkUserActiveProServer(
     isGuest: false,
     plan: fsDoc?.plan ?? user.plan ?? null,
     planTier: fsDoc?.planTier ?? null,
-    isPremium: fsDoc?.isPremium ?? (user.plan === 'pro' || user.plan === 'plus' ? true : null),
+    isPremium:
+      fsDoc?.isPremium ??
+      (user.plan === 'pro' || user.plan === 'plus' || user.plan === 'max' ? true : null),
     isPro: fsDoc?.isPro ?? null,
     isPlus: fsDoc?.isPlus ?? null,
+    isMax: fsDoc?.isMax ?? null,
     proPlanId: fsDoc?.proPlanId ?? null,
     plusPlanId: fsDoc?.plusPlanId ?? null,
+    maxPlanId: fsDoc?.maxPlanId ?? null,
     planStartedAt: fsDoc?.planStartedAt,
     updatedAt: fsDoc?.updatedAt,
     planExpiresAt: fsDoc?.planExpiresAt,
     premiumExpiresAt: fsDoc?.premiumExpiresAt,
     proUntil: fsDoc?.proUntil,
     plusUntil: fsDoc?.plusUntil,
+    maxUntil: fsDoc?.maxUntil,
     nowMs,
   });
 
@@ -298,14 +303,18 @@ export async function resolveProBadgesBatch(
       planTier: uRow?.plan_tier ?? uRow?.planTier ?? null,
       isPremium: uRow?.is_pro ?? uRow?.isPremium ?? null,
       isPlus: uRow?.is_plus ?? uRow?.isPlus ?? null,
+      isMax: uRow?.is_max ?? uRow?.isMax ?? null,
       planExpiresAt: uRow?.plan_expires_at ?? uRow?.planExpiresAt ?? null,
       premiumExpiresAt: uRow?.premium_expires_at ?? uRow?.premiumExpiresAt ?? null,
       proUntil: uRow?.pro_until ?? uRow?.proUntil ?? null,
       plusUntil: uRow?.plus_until ?? uRow?.plusUntil ?? null,
+      maxUntil: uRow?.max_until ?? uRow?.maxUntil ?? null,
       nowMs,
     });
 
-    const isActivePlus = Boolean(unified.isPlus) && unified.state === 'active';
+    const isActivePlus =
+      Boolean(unified.isPlus || unified.isMax || unified.planTier === 'max') &&
+      unified.state === 'active';
     const isActivePro = !isActivePlus && (unified.state === 'active' || Boolean(unified.isPaid || unified.isPro));
     const pref = badgeByUid.get(uid);
     const visible = pref ? pref.visible : DEFAULT_PRO_BADGE_SETTINGS.visible;

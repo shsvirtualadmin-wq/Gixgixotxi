@@ -7626,7 +7626,14 @@ ${urls
             pub.avatar
           ),
           shortId: String(data.shortId || pub.shortId || uid.slice(0, 5).toUpperCase()),
-          plan: data.plan === 'pro' || data.isPremium === true ? 'pro' : 'free',
+          plan:
+            data.plan === 'max' || data.isMax === true
+              ? 'max'
+              : data.plan === 'plus' || data.isPlus === true
+                ? 'plus'
+                : data.plan === 'pro' || data.isPremium === true
+                  ? 'pro'
+                  : 'free',
           role: String(data.role || 'student'),
           status,
           kobans,
@@ -8251,7 +8258,7 @@ ${urls
             id: String(d1Lock.pending_request_id || `pending_${uid}`),
             plan: String(d1Lock.plan_id || 'pro_monthly'),
             planName: String(d1Lock.plan_name || 'Boardly Pro, Monthly Pass'),
-            amount_pkr: Number(d1Lock.amount_pkr || 199),
+            amount_pkr: Number(d1Lock.amount_pkr || 999),
             method: String(d1Lock.method || 'jazzcash'),
             TID: String(d1Lock.tid || ''),
             createdAt: Number(d1Lock.started_at || d1Lock.updated_at || serverNowMs),

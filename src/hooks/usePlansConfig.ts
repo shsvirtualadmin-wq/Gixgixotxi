@@ -3,6 +3,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { buildFirestoreRestDocsUrl } from '@/services/firestoreRestCount';
 import {
+  CURRENT_PRICING_VERSION,
   DEFAULT_PLANS_CONFIG,
   normalizePlansConfig,
   type PlansConfigDoc,
@@ -152,6 +153,7 @@ export async function savePlansConfig(
 ): Promise<PlansConfigDoc> {
   const normalized = normalizePlansConfig({
     ...next,
+    pricingVersion: CURRENT_PRICING_VERSION,
     updatedAt: new Date().toISOString(),
     updatedBy: adminEmail || 'admin',
   });

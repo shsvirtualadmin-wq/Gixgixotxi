@@ -97,7 +97,6 @@ export interface UserProfile {
   twoFactorStatus?: UserTwoFactorSummary;
   proBadge?: string | null;
   proBadgeDesign?: string | null;
-  dmPrivacy?: DmPrivacySetting;
   proBadgeVisible?: boolean;
   plusBadge?: number | null;
   plus_badge_design?: number | null;

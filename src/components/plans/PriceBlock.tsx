@@ -12,7 +12,7 @@ export interface PriceBlockProps {
 
 /**
  * Reusable PriceBlock component for Plans page and Store Boardly Pro tab.
- * Ensures "PKR 199" and "/ month" are aligned on the exact same baseline
+ * Ensures "PKR 999" and "/ month" are aligned on the exact same baseline
  * with consistent font sizing across all cards in both light and dark themes.
  */
 export function PriceBlock({

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { buildPlansCatalog } from '@/config/plans';
+import { buildPlansCatalog, getAnnualSavingsBadgeLabel } from '@/config/plans';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
 import type { AiPlan } from '@/utils/aiMentorsLogic';
 import { BoardlyAd } from '@/components/BoardlyAd';
@@ -80,7 +80,8 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
             `Need more? Plus gives ${config.plus.aiCreditsPerMonth.toLocaleString()}/mo and Max gives ${config.max.aiCreditsPerMonth.toLocaleString()}/mo`,
           ];
 
-  const priceSummary = `PKR ${monthlyPlan.price_pkr.toLocaleString()}/month · Or PKR ${annualPlan.price_pkr.toLocaleString()}/year (Annual −${config.annualDiscountPercent}%) · or ${monthlyPlan.price_kobans.toLocaleString()} Kobans`;
+  const savingsBadge = getAnnualSavingsBadgeLabel(config.annualDiscountPercent);
+  const priceSummary = `PKR ${monthlyPlan.price_pkr.toLocaleString()}/month · Or PKR ${annualPlan.price_pkr.toLocaleString()}/year (Yearly · ${savingsBadge}) · or ${monthlyPlan.price_kobans.toLocaleString()} Kobans`;
   const targetLabel =
     targetTier === 'max' ? 'Boardly Max' : targetTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
 

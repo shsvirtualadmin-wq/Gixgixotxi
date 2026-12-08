@@ -52,13 +52,16 @@ const FUTURE_15D = new Date(NOW + 15 * DAY_MS).toISOString();
 const FUTURE_30D = new Date(NOW + 30 * DAY_MS).toISOString();
 const PAST_5D = new Date(NOW - 5 * DAY_MS).toISOString();
 
-test('1. Plan hierarchy & shared helper functions (free < pro < plus, superadmin highest)', () => {
+test('1. Plan hierarchy & shared helper functions (free < pro < plus < max, superadmin highest)', () => {
   assert.equal(planRank('free'), 0);
   assert.equal(planRank('pro'), 1);
   assert.equal(planRank('plus'), 2);
+  assert.equal(planRank('max'), 3);
   assert.ok(planRank('free') < planRank('pro'));
   assert.ok(planRank('pro') < planRank('plus'));
+  assert.ok(planRank('plus') < planRank('max'));
 
+  assert.equal(normalizePlanTier('max_annual'), 'max');
   assert.equal(normalizePlanTier('plus_annual'), 'plus');
   assert.equal(normalizePlanTier('pro_monthly'), 'pro');
   assert.equal(normalizePlanTier('premium'), 'pro');
@@ -68,28 +71,37 @@ test('1. Plan hierarchy & shared helper functions (free < pro < plus, superadmin
   const freeUser = { plan: 'free' };
   const proUser = { plan: 'pro', isPremium: true, planExpiresAt: FUTURE_15D };
   const plusUser = { plan: 'plus', isPlus: true, plusUntil: FUTURE_30D };
+  const maxUser = { plan: 'max', isMax: true, maxUntil: FUTURE_30D };
   const superAdmin = { role: 'super_admin', plan: 'free' };
 
   assert.equal(getPlan(freeUser, NOW), 'free');
   assert.equal(getPlan(proUser, NOW), 'pro');
   assert.equal(getPlan(plusUser, NOW), 'plus');
-  assert.equal(getPlan(superAdmin, NOW), 'plus');
+  assert.equal(getPlan(maxUser, NOW), 'max');
+  assert.equal(getPlan(superAdmin, NOW), 'max');
 
   assert.equal(hasAtLeast(freeUser, 'pro', NOW), false);
   assert.equal(hasAtLeast(proUser, 'pro', NOW), true);
   assert.equal(hasAtLeast(proUser, 'plus', NOW), false);
   assert.equal(hasAtLeast(plusUser, 'pro', NOW), true);
   assert.equal(hasAtLeast(plusUser, 'plus', NOW), true);
-  assert.equal(hasAtLeast(superAdmin, 'plus', NOW), true);
+  assert.equal(hasAtLeast(plusUser, 'max', NOW), false);
+  assert.equal(hasAtLeast(maxUser, 'plus', NOW), true);
+  assert.equal(hasAtLeast(maxUser, 'max', NOW), true);
+  assert.equal(hasAtLeast(superAdmin, 'max', NOW), true);
 
   assert.equal(isPaid(freeUser, NOW), false);
   assert.equal(isPaid(proUser, NOW), true);
   assert.equal(isPaid(plusUser, NOW), true);
+  assert.equal(isPaid(maxUser, NOW), true);
   assert.equal(plusAndAbove(proUser, NOW), false);
   assert.equal(plusAndAbove(plusUser, NOW), true);
+  assert.equal(plusAndAbove(maxUser, NOW), true);
   assert.equal(isPlus(plusUser, NOW), true);
+  assert.equal(isPlus(maxUser, NOW), true);
   assert.equal(isProOnly(proUser, NOW), true);
   assert.equal(isProOnly(plusUser, NOW), false);
+  assert.equal(isProOnly(maxUser, NOW), false);
 });
 
 test('2. Expiry behavior: expired Pro -> Free; expired Plus -> directly Free (NEVER falls back to Pro)', () => {
@@ -157,50 +169,75 @@ test('3. Legacy Pro user backwards compatibility (existing Pro fields unaffected
   assert.equal(unified.isPro, true);
   assert.equal(unified.isPlus, false);
   assert.equal(unified.isPaid, true);
-  assert.equal(getDailyAiCreditsForPlan(unified.planTier, DEFAULT_PLANS_CONFIG), 50);
+  assert.equal(
+    getDailyAiCreditsForPlan(unified.planTier, DEFAULT_PLANS_CONFIG),
+    DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay
+  );
 });
 
-test('4. Pricing, annual -25% discount & Pro -> Plus credit day conversion', () => {
-  assert.equal(DEFAULT_PLANS_CONFIG.free.aiCreditsPerDay, 5);
-  assert.equal(DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly, 199);
-  assert.equal(DEFAULT_PLANS_CONFIG.pro.priceKobansMonthly, 1990);
-  assert.equal(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerDay, 50);
-  assert.equal(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly, 399);
-  assert.equal(DEFAULT_PLANS_CONFIG.plus.priceKobansMonthly, 3990);
-  assert.equal(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay, 100);
-  assert.equal(DEFAULT_PLANS_CONFIG.annualDiscountPercent, 25);
+test('4. Pricing (999/1499/1999), annual Save 2 months (9999/14999/19999), legacy v1 auto-upgrade & Pro -> Plus credit conversion', () => {
+  assert.equal(DEFAULT_PLANS_CONFIG.free.aiCreditsPerMonth, 30);
+  assert.equal(DEFAULT_PLANS_CONFIG.pro.pricePkrMonthly, 999);
+  assert.equal(DEFAULT_PLANS_CONFIG.pro.priceKobansMonthly, 9990);
+  assert.equal(DEFAULT_PLANS_CONFIG.pro.aiCreditsPerMonth, 300);
+  assert.equal(DEFAULT_PLANS_CONFIG.plus.pricePkrMonthly, 1499);
+  assert.equal(DEFAULT_PLANS_CONFIG.plus.priceKobansMonthly, 14990);
+  assert.equal(DEFAULT_PLANS_CONFIG.plus.aiCreditsPerMonth, 800);
+  assert.equal(DEFAULT_PLANS_CONFIG.max.pricePkrMonthly, 1999);
+  assert.equal(DEFAULT_PLANS_CONFIG.max.priceKobansMonthly, 19990);
+  assert.equal(DEFAULT_PLANS_CONFIG.max.aiCreditsPerMonth, 2000);
+  assert.equal(DEFAULT_PLANS_CONFIG.annualDiscountPercent, 17);
 
-  assert.equal(computeAnnualPrice(199, 25), 1791);
-  assert.equal(computeAnnualPrice(1990, 25), 17910);
-  assert.equal(computeAnnualPrice(399, 25), 3591);
-  assert.equal(computeAnnualPrice(3990, 25), 35910);
+  assert.equal(computeAnnualPrice(999, 17), 9999);
+  assert.equal(computeAnnualPrice(9990, 17), 99990);
+  assert.equal(computeAnnualPrice(1499, 17), 14999);
+  assert.equal(computeAnnualPrice(14990, 17), 149990);
+  assert.equal(computeAnnualPrice(1999, 17), 19999);
+  assert.equal(computeAnnualPrice(19990, 17), 199990);
 
   const catalog = buildPlansCatalog(DEFAULT_PLANS_CONFIG);
-  assert.equal(catalog.pro_monthly.price_pkr, 199);
-  assert.equal(catalog.pro_annual.price_pkr, 1791);
-  assert.equal(catalog.plus_monthly.price_pkr, 399);
-  assert.equal(catalog.plus_annual.price_pkr, 3591);
-  assert.equal(catalog.plus_annual.price_kobans, 35910);
+  assert.equal(catalog.pro_monthly.price_pkr, 999);
+  assert.equal(catalog.pro_annual.price_pkr, 9999);
+  assert.equal(catalog.plus_monthly.price_pkr, 1499);
+  assert.equal(catalog.plus_annual.price_pkr, 14999);
+  assert.equal(catalog.plus_annual.price_kobans, 149990);
+  assert.equal(catalog.max_monthly.price_pkr, 1999);
+  assert.equal(catalog.max_annual.price_pkr, 19999);
+  assert.equal(catalog.max_annual.price_kobans, 199990);
+
+  // Untouched legacy v1 Firestore doc automatically upgrades to v2 pricing
+  const upgradedFromLegacy = normalizePlansConfig({
+    pro: { pricePkrMonthly: 199, priceKobansMonthly: 1990 },
+    plus: { pricePkrMonthly: 399, priceKobansMonthly: 3990 },
+    max: { pricePkrMonthly: 699, priceKobansMonthly: 6990 },
+    annualDiscountPercent: 17,
+  });
+  assert.equal(upgradedFromLegacy.pro.pricePkrMonthly, 999);
+  assert.equal(upgradedFromLegacy.plus.pricePkrMonthly, 1499);
+  assert.equal(upgradedFromLegacy.max.pricePkrMonthly, 1999);
 
   // Admin custom config dynamically updates catalog
   const customCfg = normalizePlansConfig({
-    pro: { pricePkrMonthly: 250, priceKobansMonthly: 2500, aiCreditsPerDay: 60 },
-    plus: { pricePkrMonthly: 500, priceKobansMonthly: 5000, aiCreditsPerDay: 120 },
+    pricingVersion: 2,
+    pro: { pricePkrMonthly: 1099, priceKobansMonthly: 10990, aiCreditsPerMonth: 350 },
+    plus: { pricePkrMonthly: 1599, priceKobansMonthly: 15990, aiCreditsPerMonth: 900 },
     annualDiscountPercent: 20,
   });
-  assert.equal(getPlanById('plus_monthly', customCfg).price_pkr, 500);
-  assert.equal(getPlanById('plus_annual', customCfg).price_pkr, 4800);
+  assert.equal(getPlanById('plus_monthly', customCfg).price_pkr, 1599);
+  assert.equal(getPlanById('plus_annual', customCfg).price_pkr, Math.round(1599 * 12 * 0.8));
 
   // Pro -> Plus credit day conversion: Math.floor(remainingProDays * proPrice / plusPrice)
-  assert.equal(computeProToPlusCreditDays(15, 199, 399), Math.floor((15 * 199) / 399)); // 7
-  assert.equal(computeProToPlusCreditDays(30, 199, 399), Math.floor((30 * 199) / 399)); // 14
-  assert.equal(computeProToPlusCreditDays(0, 199, 399), 0);
-  assert.equal(computeProToPlusCreditDays(-5, 199, 399), 0);
+  assert.equal(computeProToPlusCreditDays(15, 999, 1499), Math.floor((15 * 999) / 1499));
+  assert.equal(computeProToPlusCreditDays(30, 999, 1499), Math.floor((30 * 999) / 1499));
+  assert.equal(computeProToPlusCreditDays(0, 999, 1499), 0);
+  assert.equal(computeProToPlusCreditDays(-5, 999, 1499), 0);
   assert.equal(getPlanTierFromPlanId('plus_annual'), 'plus');
   assert.equal(getBillingFromPlanId('plus_annual'), 'annual');
+  assert.equal(getPlanTierFromPlanId('max_annual'), 'max');
+  assert.equal(getBillingFromPlanId('max_annual'), 'annual');
 });
 
-test('5. Nakama Crew shared plan resolution (highest tier wins: Plus > Pro > Free)', () => {
+test('5. Plan resolution with legacy crew doc ignores crew sharing and preserves personal tier (Max > Plus > Pro > Free)', () => {
   const crewWithPlus = {
     members: [
       { uid: 'm1', plan: 'free' },
@@ -208,38 +245,31 @@ test('5. Nakama Crew shared plan resolution (highest tier wins: Plus > Pro > Fre
       { uid: 'm3', plan: 'plus', plusUntil: FUTURE_30D },
     ],
   };
-  const crewWithExpiredPlus = {
-    members: [
-      { uid: 'm1', plan: 'free' },
-      { uid: 'm2', plan: 'pro', planExpiresAt: FUTURE_15D },
-      { uid: 'm3', plan: 'plus', plusUntil: PAST_5D, planExpiresAt: PAST_5D },
-    ],
-  };
-  const crewFreeOnly = {
-    members: [{ uid: 'm1', plan: 'free' }],
-  };
 
-  assert.equal(resolveEffectiveCrewPlan(crewWithPlus, NOW), 'plus');
-  assert.equal(resolveEffectiveCrewPlan(crewWithExpiredPlus, NOW), 'pro');
-  assert.equal(resolveEffectiveCrewPlan(crewFreeOnly, NOW), 'free');
-
-  // Free student inside a Plus crew inherits Plus (100 AI/day)
-  const effectiveForFreeInPlusCrew = getEffectiveUserPlan({ plan: 'free' }, crewWithPlus, NOW);
-  assert.equal(effectiveForFreeInPlusCrew, 'plus');
-  assert.equal(getDailyAiCreditsForPlan(effectiveForFreeInPlusCrew, DEFAULT_PLANS_CONFIG), 100);
+  assert.equal(resolveEffectiveCrewPlan(crewWithPlus, NOW), 'free');
+  assert.equal(getEffectiveUserPlan({ plan: 'free' }, crewWithPlus, NOW), 'free');
+  assert.equal(getEffectiveUserPlan({ plan: 'pro', planExpiresAt: FUTURE_15D }, crewWithPlus, NOW), 'pro');
+  assert.equal(getEffectiveUserPlan({ plan: 'plus', plusUntil: FUTURE_30D }, crewWithPlus, NOW), 'plus');
+  assert.equal(getEffectiveUserPlan({ plan: 'max', maxUntil: FUTURE_30D }, crewWithPlus, NOW), 'max');
+  assert.equal(getEffectiveUserPlan({ role: 'super_admin', plan: 'free' }, crewWithPlus, NOW), 'max');
+  assert.equal(
+    getDailyAiCreditsForPlan(getEffectiveUserPlan({ plan: 'plus', plusUntil: FUTURE_30D }, crewWithPlus, NOW), DEFAULT_PLANS_CONFIG),
+    DEFAULT_PLANS_CONFIG.plus.aiCreditsPerDay
+  );
 });
 
-test('6. AI Mentors credit limits & depth gating (Free 5/day Quick+Balanced, Pro 50/day, Plus 100/day, config overrides)', () => {
-  assert.equal(FREE_AI_CREDITS_PER_DAY, 5);
-  assert.equal(PRO_AI_CREDITS_PER_DAY, 50);
-  assert.equal(PLUS_AI_CREDITS_PER_DAY, 100);
+test('6. AI Mentors credit limits & depth gating (Free 30/mo, Pro 300/mo, Plus 800/mo, Max 2000/mo, config overrides)', () => {
+  assert.equal(FREE_AI_CREDITS_PER_DAY, 30);
+  assert.equal(PRO_AI_CREDITS_PER_DAY, 300);
+  assert.equal(PLUS_AI_CREDITS_PER_DAY, 800);
 
-  assert.equal(getDailyCreditsLimit('free'), 5);
-  assert.equal(getDailyCreditsLimit('pro'), 50);
-  assert.equal(getDailyCreditsLimit('plus'), 100);
+  assert.equal(getDailyCreditsLimit('free'), 30);
+  assert.equal(getDailyCreditsLimit('pro'), 300);
+  assert.equal(getDailyCreditsLimit('plus'), 800);
+  assert.equal(getDailyCreditsLimit('max'), 2000);
   assert.equal(
-    getDailyCreditsLimit('plus', { plus: { aiCreditsPerDay: 150 } }),
-    150
+    getDailyCreditsLimit('plus', { plus: { aiCreditsPerMonth: 950 } }),
+    950
   );
 
   // Depth 0 = Quick, 1 = Balanced, 2 = Deep, 3 = Max
@@ -346,9 +376,9 @@ test('7. Server /api/pro/purchase-kobans: blocks Plus->Pro with exact message, u
   const blockJson = (await blockRes.json()) as any;
   assert.equal(blockJson.code, 'PLUS_ALREADY_INCLUDES_PRO');
   assert.equal(blockJson.error, PLUS_ALREADY_INCLUDES_PRO_MSG);
-  assert.equal(blockJson.error, 'You already have Plus, which includes Pro');
+  assert.equal(blockJson.error, 'You already have Plus, which includes Pro.');
 
-  // Case B: Pro user with 15 days left upgrades to Plus Monthly -> strictly 30 days (no Pro day stacking), 3990 Kobans deducted
+  // Case B: Pro user with 15 days left upgrades to Plus Monthly -> strictly 30 days (no Pro day stacking), 14,990 Kobans deducted
   docs.set(`users/${uidPro}`, {
     uid: uidPro,
     plan: 'pro',
@@ -357,9 +387,9 @@ test('7. Server /api/pro/purchase-kobans: blocks Plus->Pro with exact message, u
     isPremium: true,
     proUntil: new Date(Date.now() + 15 * DAY_MS).toISOString(),
     planExpiresAt: new Date(Date.now() + 15 * DAY_MS).toISOString(),
-    kobans: 5000,
+    kobans: 20000,
   });
-  docs.set(`wallets/${uidPro}`, { balance: 5000 });
+  docs.set(`wallets/${uidPro}`, { balance: 20000 });
 
   const upgRes = await handleEconomyApiRequest({
     request: new Request('http://localhost/api/pro/purchase-kobans', {
@@ -378,8 +408,8 @@ test('7. Server /api/pro/purchase-kobans: blocks Plus->Pro with exact message, u
   assert.equal(upgJson.upgradedFromPro, true);
   assert.equal(upgJson.proCreditDays, 0);
   assert.equal(upgJson.durationDays, 30);
-  assert.equal(upgJson.kobansSpent, 3990);
-  assert.equal(upgJson.newBalance, 1010);
+  assert.equal(upgJson.kobansSpent, 14990);
+  assert.equal(upgJson.newBalance, 5010);
 
   const updatedUser = docs.get(`users/${uidPro}`);
   assert.equal(updatedUser?.plan, 'plus');
@@ -487,7 +517,7 @@ test('9. PLUS badge: valid default #01 for entitled Plus users, Superadmin saves
     const initialJson = (await getInitial.json()) as any;
     assert.equal(initialJson.ok, true);
     assert.equal(initialJson.activePlus, true);
-    assert.equal(initialJson.planTier, 'plus');
+    assert.equal(initialJson.planTier, 'max');
     assert.equal(initialJson.plus_badge_id, 1);
     assert.equal(initialJson.plus_badge_design, 1);
     assert.equal(initialJson.plusBadge, 1);

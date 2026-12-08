@@ -26,8 +26,9 @@ export interface CrewMember {
   streak?: number;
   isPro?: boolean;
   isPlus?: boolean;
-  plan?: 'free' | 'pro' | 'plus';
-  planTier?: 'free' | 'pro' | 'plus';
+  isMax?: boolean;
+  plan?: 'free' | 'pro' | 'plus' | 'max';
+  planTier?: 'free' | 'pro' | 'plus' | 'max';
   proBadge?: string | null;
   plusBadge?: number | null;
   avatarKey?: string;
@@ -57,7 +58,8 @@ export interface CrewDoc {
   streak: number;
   hasProMember?: boolean;
   hasPlusMember?: boolean;
-  effectivePlan?: 'free' | 'pro' | 'plus';
+  hasMaxMember?: boolean;
+  effectivePlan?: 'free' | 'pro' | 'plus' | 'max';
   weakChapters?: { chapter: string; errorCount: number }[];
   tier?: 'free' | 'paid';
   paid_until?: string | null;
@@ -81,7 +83,12 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
   const mappedMembers: CrewMember[] = members.map((m) => {
     const rawBadge = (m as any).proBadge || null;
     const rawPlusBadge = typeof (m as any).plusBadge === 'number' ? (m as any).plusBadge : null;
+    const isMaxMember =
+      (m as any).plan === 'max' ||
+      (m as any).planTier === 'max' ||
+      Boolean((m as any).isMax);
     const isPlusMember =
+      isMaxMember ||
       (m as any).plan === 'plus' ||
       (m as any).planTier === 'plus' ||
       Boolean((m as any).isPlus) ||
@@ -92,7 +99,9 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
       (m as any).planTier === 'pro' ||
       Boolean((m as any).isPro) ||
       (typeof rawBadge === 'string' && rawBadge.trim().length > 0);
-    const memberTier: 'free' | 'pro' | 'plus' = isPlusMember
+    const memberTier: 'free' | 'pro' | 'plus' | 'max' = isMaxMember
+      ? 'max'
+      : isPlusMember
       ? 'plus'
       : isProMember
       ? 'pro'
@@ -109,6 +118,7 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
       streak: 1,
       isPro: isProMember,
       isPlus: isPlusMember,
+      isMax: isMaxMember,
       plan: memberTier,
       planTier: memberTier,
       proBadge: rawBadge,
@@ -120,14 +130,17 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
     const rawCrewBadge = (crew as any).proBadge || null;
     const rawCrewPlusBadge =
       typeof (crew as any).plusBadge === 'number' ? (crew as any).plusBadge : null;
+    const crewIsMax = (crew as any).effectivePlan === 'max';
     const crewIsPlus =
-      (crew as any).effectivePlan === 'plus' || rawCrewPlusBadge !== null;
+      crewIsMax || (crew as any).effectivePlan === 'plus' || rawCrewPlusBadge !== null;
     const crewIsPro =
       crewIsPlus ||
       (crew as any).effectivePlan === 'pro' ||
       Boolean((crew as any).hasProMember) ||
       (typeof rawCrewBadge === 'string' && rawCrewBadge.trim().length > 0);
-    const captainTier: 'free' | 'pro' | 'plus' = crewIsPlus
+    const captainTier: 'free' | 'pro' | 'plus' | 'max' = crewIsMax
+      ? 'max'
+      : crewIsPlus
       ? 'plus'
       : crewIsPro
       ? 'pro'
@@ -144,6 +157,7 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
       streak: 1,
       isPro: crewIsPro,
       isPlus: crewIsPlus,
+      isMax: crewIsMax,
       plan: captainTier,
       planTier: captainTier,
       proBadge: rawCrewBadge,
@@ -151,7 +165,13 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
     });
   }
 
+  const hasMaxMember =
+    mappedMembers.some((m) => m.isMax || m.plan === 'max') ||
+    (crew as any).effectivePlan === 'max' ||
+    Boolean((crew as any).hasMaxMember);
+
   const hasPlusMember =
+    hasMaxMember ||
     mappedMembers.some((m) => m.isPlus || m.plan === 'plus') ||
     (crew as any).effectivePlan === 'plus' ||
     Boolean((crew as any).hasPlusMember);
@@ -162,7 +182,9 @@ function mapD1ToCrewDoc(crew: D1Crew, members: D1CrewMember[]): CrewDoc {
     (crew as any).effectivePlan === 'pro' ||
     Boolean((crew as any).hasProMember);
 
-  const effectivePlan: 'free' | 'pro' | 'plus' = hasPlusMember
+  const effectivePlan: 'free' | 'pro' | 'plus' | 'max' = hasMaxMember
+    ? 'max'
+    : hasPlusMember
     ? 'plus'
     : hasProMember
     ? 'pro'
