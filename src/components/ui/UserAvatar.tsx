@@ -23,6 +23,7 @@ export interface UserAvatarSubject extends UserMediaSubject {
   frame?: string | null;
   equippedFrame?: string | null;
   authorFrame?: string | null;
+  customRole?: string | null;
   equipped?: {
     avatar?: string | null;
     frame?: string | null;

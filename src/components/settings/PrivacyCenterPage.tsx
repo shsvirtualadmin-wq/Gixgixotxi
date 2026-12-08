@@ -1,15 +1,25 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Check,
   FileText,
   HelpCircle,
+  Loader2,
   Lock,
   Mail,
+  MessageSquare,
   Scale,
   Shield,
   ShieldCheck,
   Sparkles,
   UserCheck,
+  Users,
 } from 'lucide-react';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { db } from '@/services/firebase';
+import { useAuth } from '@/contexts/AuthContext';
+import { invalidatePublicProfileCache } from '@/services/publicProfileService';
+import { invalidateChatPermissionCache } from '@/services/chatService';
+import type { DmPrivacySetting } from '@/types';
 import { SettingsPage } from './SettingsPage';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
@@ -22,6 +32,32 @@ export interface PrivacyCenterPageProps {
   onOpenAiPrivacy?: () => void;
   scrollContainer?: 'window' | 'self';
 }
+
+const DM_PRIVACY_OPTIONS: Array<{
+  value: DmPrivacySetting;
+  label: string;
+  description: string;
+  icon: typeof MessageSquare;
+}> = [
+  {
+    value: 'requests',
+    label: 'Chat requests (Recommended)',
+    description: 'Mutual followers can message you directly. Anyone else must send a chat request for you to accept or decline.',
+    icon: MessageSquare,
+  },
+  {
+    value: 'mutual_only',
+    label: 'Mutual followers only',
+    description: 'Only people who follow you and whom you follow back can message you. Chat requests are turned off.',
+    icon: Users,
+  },
+  {
+    value: 'everyone',
+    label: 'Everyone',
+    description: 'Anyone on Boardly can message you directly without needing a chat request or mutual follow.',
+    icon: UserCheck,
+  },
+];
 
 const PRIVACY_APPROACH_CARDS = [
   {
@@ -46,6 +82,13 @@ const PRIVACY_APPROACH_CARDS = [
   },
 ];
 
+function normalizeDmPrivacy(value: unknown): DmPrivacySetting {
+  if (value === 'everyone' || value === 'requests' || value === 'mutual_only') {
+    return value;
+  }
+  return 'requests';
+}
+
 export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
   onBack,
   onNavigate,
@@ -53,6 +96,72 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
   scrollContainer = 'window',
 }) => {
   const { t } = useLanguage();
+  const { user, userProfile, isGuest } = useAuth();
+  const [dmPrivacy, setDmPrivacy] = useState<DmPrivacySetting>(() =>
+    normalizeDmPrivacy(userProfile?.dmPrivacy)
+  );
+  const [dmLoading, setDmLoading] = useState(false);
+  const [dmSaving, setDmSaving] = useState(false);
+  const [dmFeedback, setDmFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!user?.uid || isGuest) return;
+    let active = true;
+    setDmLoading(true);
+    Promise.all([
+      getDoc(doc(db, 'users', user.uid)).catch(() => null),
+      getDoc(doc(db, 'publicProfiles', user.uid)).catch(() => null),
+    ])
+      .then(([userSnap, pubSnap]) => {
+        if (!active) return;
+        const fromUser = userSnap?.exists() ? userSnap.data()?.dmPrivacy : undefined;
+        const fromPub = pubSnap?.exists() ? pubSnap.data()?.dmPrivacy : undefined;
+        setDmPrivacy(normalizeDmPrivacy(fromUser ?? fromPub ?? userProfile?.dmPrivacy));
+      })
+      .finally(() => {
+        if (active) setDmLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.uid, isGuest, userProfile?.dmPrivacy]);
+
+  const handleSelectDmPrivacy = async (nextValue: DmPrivacySetting) => {
+    if (!user?.uid || isGuest || dmSaving || nextValue === dmPrivacy) return;
+    const prevValue = dmPrivacy;
+    setDmPrivacy(nextValue);
+    setDmSaving(true);
+    setDmFeedback(null);
+    try {
+      await Promise.all([
+        setDoc(
+          doc(db, 'users', user.uid),
+          { dmPrivacy: nextValue, updatedAt: serverTimestamp() },
+          { merge: true }
+        ),
+        setDoc(
+          doc(db, 'publicProfiles', user.uid),
+          { uid: user.uid, dmPrivacy: nextValue, updatedAt: serverTimestamp() },
+          { merge: true }
+        ),
+      ]);
+      invalidatePublicProfileCache(user.uid);
+      invalidateChatPermissionCache();
+      setDmFeedback({
+        type: 'success',
+        text: 'Direct message privacy saved.',
+      });
+    } catch (err: any) {
+      setDmPrivacy(prevValue);
+      setDmFeedback({
+        type: 'error',
+        text: err?.message || 'Could not save direct message privacy. Please try again.',
+      });
+    } finally {
+      setDmSaving(false);
+    }
+  };
+
   return (
     <SettingsPage title={t('settings.privacy')} onBack={onBack} scrollContainer={scrollContainer}>
       {/* Centered 72px round shield+lock hero */}
@@ -87,6 +196,88 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
           {t('settings.privacySub')}
         </p>
       </div>
+
+      {/* Direct Messages Privacy Control */}
+      {user?.uid && !isGuest && (
+        <SettingsGroup
+          label="Who can message you"
+          helperText="Choose whether anyone can message you directly, require a chat request from non-mutual followers, or restrict messages to mutual followers only."
+        >
+          <div className="divide-y" style={{ borderColor: 'var(--border)' }} role="radiogroup" aria-label="Who can message you">
+            {DM_PRIVACY_OPTIONS.map((option) => {
+              const IconComp = option.icon;
+              const isSelected = dmPrivacy === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={dmSaving || dmLoading}
+                  onClick={() => void handleSelectDmPrivacy(option.value)}
+                  data-testid={`dm-privacy-option-${option.value}`}
+                  className="w-full flex items-start gap-3.5 px-4 py-3.5 text-start transition-colors hover:bg-[var(--bg)]/60 disabled:opacity-60 cursor-pointer"
+                >
+                  <div
+                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+                    style={{
+                      backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg)',
+                      borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                      color: isSelected ? '#FFFFFF' : 'var(--text-muted)',
+                    }}
+                    aria-hidden="true"
+                  >
+                    <IconComp className="h-4 w-4" strokeWidth={2} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-[15px] font-semibold leading-snug"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        {option.label}
+                      </span>
+                      <span
+                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                        style={{
+                          borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                          backgroundColor: isSelected ? 'var(--accent)' : 'transparent',
+                          color: '#FFFFFF',
+                        }}
+                      >
+                        {dmSaving && isSelected ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : isSelected ? (
+                          <Check className="h-3 w-3" strokeWidth={3} />
+                        ) : null}
+                      </span>
+                    </div>
+                    <p
+                      className="mt-1 text-[13px] leading-relaxed"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {option.description}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {dmFeedback && (
+            <div
+              role="status"
+              data-testid="dm-privacy-feedback"
+              className="px-4 py-2.5 text-[13px] font-medium border-t"
+              style={{
+                borderColor: 'var(--border)',
+                color: dmFeedback.type === 'error' ? '#D71921' : 'var(--text-muted)',
+              }}
+            >
+              {dmFeedback.text}
+            </div>
+          )}
+        </SettingsGroup>
+      )}
 
       {/* Explore your options */}
       <SettingsGroup label={t('settings.groupPrivacySecurity')}>

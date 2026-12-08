@@ -73,6 +73,11 @@ import {
   getPlan,
   type PlanTier,
 } from '../../../src/lib/planTier';
+import {
+  resolveCanonicalAvatarValue,
+  resolveEquippedAvatarId,
+  resolveSafeAvatarUrl,
+} from '../../../src/lib/userAvatarSerializer';
 import { TARGET_API_KEY } from '../../../src/lib/firebaseConfig';
 import {
   PENDING_2FA_CHALLENGE_TTL_MS,
@@ -3859,12 +3864,40 @@ export async function handleAuthApiRequest(
     }
 
     const hasAvatarProp =
-      body.avatar !== undefined || body.equippedAvatar !== undefined || body.photoURL !== undefined;
-    const avatarVal = String(body.avatar ?? body.equippedAvatar ?? body.photoURL ?? '').trim();
+      body.avatar !== undefined ||
+      body.equippedAvatar !== undefined ||
+      body.photoURL !== undefined ||
+      body.avatarUrl !== undefined ||
+      body.avatar_url !== undefined ||
+      body.customAvatarUrl !== undefined;
+    const resolvedSafeBodyUrl =
+      resolveSafeAvatarUrl(body.customAvatarUrl) ||
+      resolveSafeAvatarUrl(body.avatarUrl) ||
+      resolveSafeAvatarUrl(body.avatar_url) ||
+      resolveSafeAvatarUrl(body.photoURL) ||
+      resolveSafeAvatarUrl(body.avatar) ||
+      resolveSafeAvatarUrl(body.equippedAvatar) ||
+      null;
+    const resolvedBodyCosmetic = resolveEquippedAvatarId(body.equippedAvatar, body.avatar);
+    const explicitResetRequested =
+      hasAvatarProp &&
+      !resolvedSafeBodyUrl &&
+      ((typeof body.avatar === 'string' &&
+        ['avatar-1', 'default', 'none'].includes(body.avatar.trim().toLowerCase())) ||
+        (typeof body.equippedAvatar === 'string' &&
+          ['avatar-1', 'default', 'none'].includes(body.equippedAvatar.trim().toLowerCase())));
+    const existingSafeAvatar =
+      existingRow?.avatar && String(existingRow.avatar).trim().toLowerCase() !== 'custom'
+        ? String(existingRow.avatar).trim()
+        : '';
+    const nextAvatar = !hasAvatarProp
+      ? existingSafeAvatar
+      : resolvedSafeBodyUrl ||
+        resolvedBodyCosmetic ||
+        (explicitResetRequested ? 'avatar-1' : existingSafeAvatar);
     const frame = body.frame !== undefined ? (body.frame ? String(body.frame).trim() : null) : undefined;
     const accent = body.accent !== undefined ? String(body.accent) : undefined;
 
-    const nextAvatar = hasAvatarProp ? avatarVal : (existingRow?.avatar || '');
     const nextFrame = frame !== undefined ? frame : (existingRow?.frame ?? null);
     const nextRole = roleEval.nextRole;
     const nextCustomRole = roleEval.nextCustomRole;
@@ -3996,6 +4029,15 @@ export async function handleAuthApiRequest(
           activeRoleRow?.custom_role ??
           activeRow.custom_role ??
           (isPkig ? 'Superadmin' : null);
+        const activeAvatarUrl =
+          resolveSafeAvatarUrl(activeRow.custom_avatar_url) ||
+          resolveSafeAvatarUrl(activeRow.avatar_url) ||
+          resolveSafeAvatarUrl(activeRow.avatarUrl) ||
+          resolveSafeAvatarUrl(activeRow.photoURL) ||
+          resolveSafeAvatarUrl(activeRow.avatar) ||
+          null;
+        const activeAvatarVal =
+          resolveCanonicalAvatarValue(activeRow.avatar, activeAvatarUrl) || activeAvatarUrl || '';
         return jsonResponse({
           ok: true,
           found: true,
@@ -4007,8 +4049,14 @@ export async function handleAuthApiRequest(
             username: activeRow.username_display || activeRow.username_lower,
             display_name: activeRow.display_name || '',
             displayName: activeRow.display_name || '',
-            avatar: activeRow.avatar || '',
+            avatar: activeAvatarVal,
+            avatarUrl: activeAvatarUrl,
+            avatar_url: activeAvatarUrl,
+            customAvatarUrl: activeAvatarUrl,
+            photoURL: activeAvatarUrl,
+            equippedAvatar: activeAvatarVal || null,
             frame: activeRow.frame || null,
+            equippedFrame: activeRow.frame || null,
             role: resolvedRole,
             customRole: resolvedCustomRole,
             bio: activeRow.bio || '',
@@ -4143,10 +4191,17 @@ export async function handleAuthApiRequest(
     try {
       const sa = parseServiceAccountFromEnv(env);
       if (sa) {
-        const projectId = resolveTargetFirestoreProjectId(env, sa);
-        const dbId = resolveTargetFirestoreDatabaseId(env);
+        const projectId = resolveTargetFirestoreProjectId(
+          env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || sa.project_id
+        );
+        const dbId = resolveTargetFirestoreDatabaseId(
+          env?.FIREBASE_DATABASE_ID ||
+            env?.VITE_FIREBASE_DATABASE_ID ||
+            env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+            DEFAULT_FIRESTORE_DATABASE_ID
+        );
         const fsStore = new FirestoreRestAdapter(sa, projectId, dbId);
-        const nonGuestUids = uids.filter((id) => !id.startsWith('guest_')).slice(0, 30);
+        const nonGuestUids = uids.filter((id) => !id.startsWith('guest_'));
         const fsDocs = await Promise.all(
           nonGuestUids.map((id) =>
             fsStore
@@ -4256,6 +4311,43 @@ export async function handleAuthApiRequest(
       return extras;
     };
 
+    const resolveBatchAvatarFields = (
+      uRow?: Record<string, any> | null,
+      fsDoc?: Record<string, any> | null
+    ) => {
+      const safeUrl =
+        resolveSafeAvatarUrl(fsDoc?.customAvatarUrl) ||
+        resolveSafeAvatarUrl(fsDoc?.avatarUrl) ||
+        resolveSafeAvatarUrl(fsDoc?.avatar_url) ||
+        resolveSafeAvatarUrl(fsDoc?.photoURL) ||
+        resolveSafeAvatarUrl(uRow?.customAvatarUrl) ||
+        resolveSafeAvatarUrl(uRow?.custom_avatar_url) ||
+        resolveSafeAvatarUrl(uRow?.avatarUrl) ||
+        resolveSafeAvatarUrl(uRow?.avatar_url) ||
+        resolveSafeAvatarUrl(uRow?.photoURL) ||
+        resolveSafeAvatarUrl(uRow?.avatar) ||
+        resolveSafeAvatarUrl(fsDoc?.avatar) ||
+        resolveSafeAvatarUrl(fsDoc?.equippedAvatar) ||
+        null;
+      const cosmeticOrMatrix = resolveEquippedAvatarId(
+        fsDoc?.equippedAvatar,
+        fsDoc?.avatar,
+        uRow?.avatar
+      );
+      const avatar = cosmeticOrMatrix || safeUrl || '';
+      const frame = uRow?.frame || fsDoc?.equippedFrame || fsDoc?.frame || null;
+      return {
+        avatar,
+        avatarUrl: safeUrl,
+        avatar_url: safeUrl,
+        customAvatarUrl: safeUrl,
+        photoURL: safeUrl,
+        equippedAvatar: cosmeticOrMatrix || (safeUrl ? 'custom' : null),
+        frame,
+        equippedFrame: frame,
+      };
+    };
+
     const profiles: Record<string, any> = {};
     for (const g of guestRes.results || []) {
       if (!g?.uid) continue;
@@ -4265,6 +4357,11 @@ export async function handleAuthApiRequest(
         username: g.username || g.username_lower || '',
         displayName: g.display_name || g.username || 'Guest Student',
         avatar: 'avatar-1',
+        avatarUrl: null,
+        avatar_url: null,
+        customAvatarUrl: null,
+        photoURL: null,
+        equippedAvatar: 'avatar-1',
         frame: null,
         role: rInfo?.role || g.role || 'guest',
         customRole: rInfo?.custom_role ?? null,
@@ -4287,13 +4384,13 @@ export async function handleAuthApiRequest(
       );
       const uname = u.username_display || u.username || u.username_lower || fsDoc?.username || '';
       const dispName = u.display_name || fsDoc?.display_name || fsDoc?.displayName || '';
+      const avatarFields = resolveBatchAvatarFields(u, fsDoc);
       profiles[uidStr] = {
         uid: uidStr,
         username: uname,
         display_name: dispName,
         displayName: dispName,
-        avatar: u.avatar || fsDoc?.equippedAvatar || fsDoc?.avatar || '',
-        frame: u.frame || fsDoc?.equippedFrame || fsDoc?.frame || null,
+        ...avatarFields,
         role: trustedRole,
         customRole:
           rInfo?.custom_role ?? u.custom_role ?? fsDoc?.customRole ?? (isPkigRow ? 'Superadmin' : null),
@@ -4318,6 +4415,7 @@ export async function handleAuthApiRequest(
             rInfo?.role,
             superUids.has(uid) ? 'superadmin' : ''
           );
+          const avatarFields = resolveBatchAvatarFields(null, fsDoc);
           profiles[uid] = {
             uid,
             ...(fsDoc?.username ? { username: fsDoc.username } : {}),
@@ -4327,6 +4425,7 @@ export async function handleAuthApiRequest(
                   displayName: fsDoc.display_name || fsDoc.displayName,
                 }
               : {}),
+            ...avatarFields,
             role: trustedRole,
             customRole: rInfo?.custom_role ?? fsDoc?.customRole ?? null,
             proBadge: badge,

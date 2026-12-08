@@ -447,10 +447,15 @@ export async function syncProfileToD1Backend(
         return '';
       }
     })();
+    const uploadedAvatarUrl = sanitizeCustomMediaUrl(
+      data.customAvatarUrl ?? data.avatarUrl ?? data.avatar_url ?? data.photoURL
+    );
     const equippedAvatar = resolveCosmeticItemId(
       data.equipped?.avatar ?? data.equippedAvatar ?? data.avatar,
       'avatar'
     );
+    const avatarPayload =
+      equippedAvatar ?? uploadedAvatarUrl ?? undefined;
     const equippedFrame = resolveCosmeticItemId(
       data.equipped?.frame ?? data.equippedFrame ?? data.frame,
       'frame'
@@ -474,7 +479,15 @@ export async function syncProfileToD1Backend(
         username: data.username || undefined,
         display_name: data.display_name || data.displayName || undefined,
         displayName: data.display_name || data.displayName || undefined,
-        avatar: equippedAvatar !== undefined ? equippedAvatar : undefined,
+        avatar: avatarPayload,
+        ...(uploadedAvatarUrl
+          ? {
+              avatarUrl: uploadedAvatarUrl,
+              avatar_url: uploadedAvatarUrl,
+              customAvatarUrl: uploadedAvatarUrl,
+              photoURL: uploadedAvatarUrl,
+            }
+          : {}),
         frame: equippedFrame !== undefined ? equippedFrame : undefined,
         banner: equippedBanner !== undefined ? equippedBanner : undefined,
         nameplate: equippedNameplate !== undefined ? equippedNameplate : undefined,
@@ -1179,6 +1192,19 @@ async function fetchPublicProfileFromNetwork(uid: string): Promise<PublicProfile
         }
       : {};
 
+    const d1AvatarUrl = d1Data
+      ? sanitizeCustomMediaUrl(
+          d1Data.customAvatarUrl ??
+            d1Data.avatarUrl ??
+            d1Data.avatar_url ??
+            d1Data.photoURL ??
+            d1Data.avatar
+        )
+      : null;
+    const d1CosmeticAvatar = d1Data
+      ? resolveCosmeticItemId(d1Data.equippedAvatar ?? d1Data.avatar, 'avatar')
+      : null;
+
     const mergedPub = {
       ...(pubData || {}),
       ...d1PlanFields,
@@ -1188,7 +1214,17 @@ async function fetchPublicProfileFromNetwork(uid: string): Promise<PublicProfile
             ...(d1CleanDisplayName
               ? { displayName: d1CleanDisplayName, display_name: d1CleanDisplayName }
               : {}),
-            ...(d1Data.avatar ? { avatar: d1Data.avatar, equippedAvatar: d1Data.avatar } : {}),
+            ...(d1CosmeticAvatar
+              ? { avatar: d1CosmeticAvatar, equippedAvatar: d1CosmeticAvatar }
+              : {}),
+            ...(d1AvatarUrl
+              ? {
+                  customAvatarUrl: d1AvatarUrl,
+                  avatarUrl: d1AvatarUrl,
+                  avatar_url: d1AvatarUrl,
+                  photoURL: d1AvatarUrl,
+                }
+              : {}),
             ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
             ...(d1Data.role ? { d1Role: d1Data.role } : {}),
             ...(d1Data.customRole ? { customRole: d1Data.customRole, d1CustomRole: d1Data.customRole } : {}),
@@ -1216,7 +1252,17 @@ async function fetchPublicProfileFromNetwork(uid: string): Promise<PublicProfile
             ...(!uData?.displayName && !uData?.display_name && d1CleanDisplayName
               ? { displayName: d1CleanDisplayName, display_name: d1CleanDisplayName }
               : {}),
-            ...(d1Data.avatar ? { avatar: d1Data.avatar, equippedAvatar: d1Data.avatar } : {}),
+            ...(d1CosmeticAvatar
+              ? { avatar: d1CosmeticAvatar, equippedAvatar: d1CosmeticAvatar }
+              : {}),
+            ...(d1AvatarUrl
+              ? {
+                  customAvatarUrl: d1AvatarUrl,
+                  avatarUrl: d1AvatarUrl,
+                  avatar_url: d1AvatarUrl,
+                  photoURL: d1AvatarUrl,
+                }
+              : {}),
             ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
           }
         : {}),
@@ -1338,133 +1384,174 @@ export async function getPublicProfiles(uids: string[]): Promise<Map<string, Pub
     return result;
   }
 
-  // 1. Single batched D1 call for all missing UIDs
-  const d1ProfilesByUid = await fetchD1ProfilesBatch(missingUids);
-
-  // 2. Chunked Firestore `in` query on publicProfiles (no N+1 per-item getDoc waterfall)
+  // 1. Run D1 batch lookup in parallel with chunked Firestore `in` queries on publicProfiles + users
   const CHUNK_SIZE = 10;
+  const chunks: string[][] = [];
   for (let i = 0; i < missingUids.length; i += CHUNK_SIZE) {
-    const chunk = missingUids.slice(i, i + CHUNK_SIZE);
-    try {
-      const [pubSnap, userSnap] = await Promise.all([
-        getDocs(query(collection(db, 'publicProfiles'), where(documentId(), 'in', chunk))).catch(
-          () => null
-        ),
-        getDocs(query(collection(db, 'users'), where(documentId(), 'in', chunk))).catch(
-          () => null
-        ),
-      ]);
-      const pubDocsByUid = new Map<string, Record<string, any>>();
-      pubSnap?.docs.forEach((docSnap) => {
-        pubDocsByUid.set(docSnap.id, docSnap.data());
-      });
-      const userDocsByUid = new Map<string, Record<string, any>>();
-      userSnap?.docs.forEach((docSnap) => {
-        userDocsByUid.set(docSnap.id, docSnap.data());
-      });
+    chunks.push(missingUids.slice(i, i + CHUNK_SIZE));
+  }
 
-      for (const uid of chunk) {
-        const pubData = pubDocsByUid.get(uid) || null;
-        const uData = userDocsByUid.get(uid) || null;
-        const d1Data = d1ProfilesByUid[uid] || null;
-        const botMatch = BOARDLY_BOT_ACCOUNTS.find((b) => b.uid === uid);
-        const isSuperAdmin = isAdminAccount(uid);
+  const [d1ProfilesByUid, chunkSnapshots] = await Promise.all([
+    fetchD1ProfilesBatch(missingUids),
+    Promise.all(
+      chunks.map(async (chunk) => {
+        try {
+          const [pubSnap, userSnap] = await Promise.all([
+            getDocs(query(collection(db, 'publicProfiles'), where(documentId(), 'in', chunk))).catch(
+              () => null
+            ),
+            getDocs(query(collection(db, 'users'), where(documentId(), 'in', chunk))).catch(
+              () => null
+            ),
+          ]);
+          return { chunk, pubSnap, userSnap };
+        } catch (err) {
+          console.warn('[publicProfileService] Batch fetch chunk error:', err);
+          return { chunk, pubSnap: null, userSnap: null };
+        }
+      })
+    ),
+  ]);
 
-        if (pubData || uData || d1Data || botMatch || isSuperAdmin) {
-          const d1CleanName = (() => {
-            const dn = String(d1Data?.display_name || d1Data?.displayName || '').trim();
-            const un = getRawUsername({ username: d1Data?.username }).toLowerCase();
-            if (!dn) return '';
-            if (un && dn.toLowerCase() === un) return '';
-            return dn;
-          })();
-          const d1BatchPlanFields = d1Data
+  for (const { chunk, pubSnap, userSnap } of chunkSnapshots) {
+    const pubDocsByUid = new Map<string, Record<string, any>>();
+    pubSnap?.docs.forEach((docSnap) => {
+      pubDocsByUid.set(docSnap.id, docSnap.data());
+    });
+    const userDocsByUid = new Map<string, Record<string, any>>();
+    userSnap?.docs.forEach((docSnap) => {
+      userDocsByUid.set(docSnap.id, docSnap.data());
+    });
+
+    for (const uid of chunk) {
+      const pubData = pubDocsByUid.get(uid) || null;
+      const uData = userDocsByUid.get(uid) || null;
+      const d1Data = d1ProfilesByUid[uid] || null;
+      const botMatch = BOARDLY_BOT_ACCOUNTS.find((b) => b.uid === uid);
+      const isSuperAdmin = isAdminAccount(uid);
+
+      if (pubData || uData || d1Data || botMatch || isSuperAdmin) {
+        const d1CleanName = (() => {
+          const dn = String(d1Data?.display_name || d1Data?.displayName || '').trim();
+          const un = getRawUsername({ username: d1Data?.username }).toLowerCase();
+          if (!dn) return '';
+          if (un && dn.toLowerCase() === un) return '';
+          return dn;
+        })();
+        const d1AvatarUrl = d1Data
+          ? sanitizeCustomMediaUrl(
+              d1Data.customAvatarUrl ??
+                d1Data.avatarUrl ??
+                d1Data.avatar_url ??
+                d1Data.photoURL ??
+                d1Data.avatar
+            )
+          : null;
+        const d1CosmeticAvatar = d1Data
+          ? resolveCosmeticItemId(d1Data.equippedAvatar ?? d1Data.avatar, 'avatar')
+          : null;
+        const d1BatchPlanFields = d1Data
+          ? {
+              ...(d1Data.plan !== undefined && d1Data.plan !== null ? { plan: d1Data.plan } : {}),
+              ...(d1Data.planTier !== undefined && d1Data.planTier !== null
+                ? { planTier: d1Data.planTier }
+                : {}),
+              ...(typeof d1Data.isPro === 'boolean' ? { isPro: d1Data.isPro } : {}),
+              ...(typeof d1Data.isPlus === 'boolean' ? { isPlus: d1Data.isPlus } : {}),
+              ...(typeof d1Data.isMax === 'boolean' ? { isMax: d1Data.isMax } : {}),
+              ...(typeof d1Data.isPremium === 'boolean' ? { isPremium: d1Data.isPremium } : {}),
+              ...(d1Data.proPlanId !== undefined ? { proPlanId: d1Data.proPlanId } : {}),
+              ...(d1Data.plusPlanId !== undefined ? { plusPlanId: d1Data.plusPlanId } : {}),
+              ...(d1Data.maxPlanId !== undefined ? { maxPlanId: d1Data.maxPlanId } : {}),
+              ...(d1Data.planId !== undefined ? { planId: d1Data.planId } : {}),
+              ...(d1Data.proUntil !== undefined ? { proUntil: d1Data.proUntil } : {}),
+              ...(d1Data.plusUntil !== undefined ? { plusUntil: d1Data.plusUntil } : {}),
+              ...(d1Data.maxUntil !== undefined ? { maxUntil: d1Data.maxUntil } : {}),
+              ...(d1Data.planExpiresAt !== undefined
+                ? { planExpiresAt: d1Data.planExpiresAt }
+                : {}),
+              ...(d1Data.premiumExpiresAt !== undefined
+                ? { premiumExpiresAt: d1Data.premiumExpiresAt }
+                : {}),
+              ...(d1Data.premiumSource !== undefined
+                ? { premiumSource: d1Data.premiumSource }
+                : {}),
+              ...(typeof d1Data.isExaminer === 'boolean'
+                ? { isExaminer: d1Data.isExaminer }
+                : {}),
+              ...(typeof d1Data.isCaptain === 'boolean' ? { isCaptain: d1Data.isCaptain } : {}),
+              ...(d1Data.captainStatus !== undefined
+                ? { captainStatus: d1Data.captainStatus }
+                : {}),
+              ...(typeof d1Data.isAdmin === 'boolean' ? { isAdmin: d1Data.isAdmin } : {}),
+              ...(typeof d1Data.isSuperAdmin === 'boolean'
+                ? { isSuperAdmin: d1Data.isSuperAdmin }
+                : {}),
+            }
+          : {};
+        const mergedPub = {
+          ...(pubData || {}),
+          ...d1BatchPlanFields,
+          ...(d1Data
             ? {
-                ...(d1Data.plan !== undefined && d1Data.plan !== null ? { plan: d1Data.plan } : {}),
-                ...(d1Data.planTier !== undefined && d1Data.planTier !== null
-                  ? { planTier: d1Data.planTier }
+                ...(d1Data.username ? { username: d1Data.username } : {}),
+                ...(d1CleanName ? { displayName: d1CleanName, display_name: d1CleanName } : {}),
+                ...(d1CosmeticAvatar
+                  ? { avatar: d1CosmeticAvatar, equippedAvatar: d1CosmeticAvatar }
                   : {}),
-                ...(typeof d1Data.isPro === 'boolean' ? { isPro: d1Data.isPro } : {}),
-                ...(typeof d1Data.isPlus === 'boolean' ? { isPlus: d1Data.isPlus } : {}),
-                ...(typeof d1Data.isMax === 'boolean' ? { isMax: d1Data.isMax } : {}),
-                ...(typeof d1Data.isPremium === 'boolean' ? { isPremium: d1Data.isPremium } : {}),
-                ...(d1Data.proPlanId !== undefined ? { proPlanId: d1Data.proPlanId } : {}),
-                ...(d1Data.plusPlanId !== undefined ? { plusPlanId: d1Data.plusPlanId } : {}),
-                ...(d1Data.maxPlanId !== undefined ? { maxPlanId: d1Data.maxPlanId } : {}),
-                ...(d1Data.planId !== undefined ? { planId: d1Data.planId } : {}),
-                ...(d1Data.proUntil !== undefined ? { proUntil: d1Data.proUntil } : {}),
-                ...(d1Data.plusUntil !== undefined ? { plusUntil: d1Data.plusUntil } : {}),
-                ...(d1Data.maxUntil !== undefined ? { maxUntil: d1Data.maxUntil } : {}),
-                ...(d1Data.planExpiresAt !== undefined
-                  ? { planExpiresAt: d1Data.planExpiresAt }
+                ...(d1AvatarUrl
+                  ? {
+                      customAvatarUrl: d1AvatarUrl,
+                      avatarUrl: d1AvatarUrl,
+                      avatar_url: d1AvatarUrl,
+                      photoURL: d1AvatarUrl,
+                    }
                   : {}),
-                ...(d1Data.premiumExpiresAt !== undefined
-                  ? { premiumExpiresAt: d1Data.premiumExpiresAt }
+                ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
+                ...(d1Data.role ? { d1Role: d1Data.role } : {}),
+                ...(d1Data.customRole
+                  ? { customRole: d1Data.customRole, d1CustomRole: d1Data.customRole }
                   : {}),
-                ...(d1Data.premiumSource !== undefined
-                  ? { premiumSource: d1Data.premiumSource }
+                ...(d1Data.proBadge !== undefined ? { proBadge: d1Data.proBadge } : {}),
+                ...(d1Data.plusBadge !== undefined
+                  ? { plusBadge: d1Data.plusBadge, d1PlusBadge: d1Data.plusBadge }
                   : {}),
-                ...(typeof d1Data.isExaminer === 'boolean'
-                  ? { isExaminer: d1Data.isExaminer }
+                ...(d1Data.plus_badge_design !== undefined
+                  ? { plus_badge_design: d1Data.plus_badge_design }
                   : {}),
-                ...(typeof d1Data.isCaptain === 'boolean' ? { isCaptain: d1Data.isCaptain } : {}),
-                ...(d1Data.captainStatus !== undefined
-                  ? { captainStatus: d1Data.captainStatus }
-                  : {}),
-                ...(typeof d1Data.isAdmin === 'boolean' ? { isAdmin: d1Data.isAdmin } : {}),
-                ...(typeof d1Data.isSuperAdmin === 'boolean'
-                  ? { isSuperAdmin: d1Data.isSuperAdmin }
+                ...(typeof d1Data.plus_badge_visible === 'boolean'
+                  ? { plus_badge_visible: d1Data.plus_badge_visible }
                   : {}),
               }
-            : {};
-          const mergedPub = {
-            ...(pubData || {}),
-            ...d1BatchPlanFields,
-            ...(d1Data
-              ? {
-                  ...(d1Data.username ? { username: d1Data.username } : {}),
-                  ...(d1CleanName ? { displayName: d1CleanName, display_name: d1CleanName } : {}),
-                  ...(d1Data.avatar
-                    ? { avatar: d1Data.avatar, equippedAvatar: d1Data.avatar }
-                    : {}),
-                  ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
-                  ...(d1Data.role ? { d1Role: d1Data.role } : {}),
-                  ...(d1Data.customRole ? { customRole: d1Data.customRole, d1CustomRole: d1Data.customRole } : {}),
-                  ...(d1Data.proBadge !== undefined ? { proBadge: d1Data.proBadge } : {}),
-                  ...(d1Data.plusBadge !== undefined
-                    ? { plusBadge: d1Data.plusBadge, d1PlusBadge: d1Data.plusBadge }
-                    : {}),
-                  ...(d1Data.plus_badge_design !== undefined
-                    ? { plus_badge_design: d1Data.plus_badge_design }
-                    : {}),
-                  ...(typeof d1Data.plus_badge_visible === 'boolean'
-                    ? { plus_badge_visible: d1Data.plus_badge_visible }
-                    : {}),
-                }
-              : {}),
-          };
-          const mergedUser = {
-            ...(uData || {}),
-            ...(d1Data
-              ? {
-                  ...(d1Data.username ? { username: d1Data.username } : {}),
-                  ...(!uData?.displayName && !uData?.display_name && d1CleanName
-                    ? { displayName: d1CleanName, display_name: d1CleanName }
-                    : {}),
-                  ...(d1Data.avatar
-                    ? { avatar: d1Data.avatar, equippedAvatar: d1Data.avatar }
-                    : {}),
-                  ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
-                }
-              : {}),
-          };
-          const prof = normalizePublicProfileDoc(uid, mergedPub, mergedUser, null);
-          saveToCaches(uid, prof);
-          result.set(uid, prof);
-        }
+            : {}),
+        };
+        const mergedUser = {
+          ...(uData || {}),
+          ...(d1Data
+            ? {
+                ...(d1Data.username ? { username: d1Data.username } : {}),
+                ...(!uData?.displayName && !uData?.display_name && d1CleanName
+                  ? { displayName: d1CleanName, display_name: d1CleanName }
+                  : {}),
+                ...(d1CosmeticAvatar
+                  ? { avatar: d1CosmeticAvatar, equippedAvatar: d1CosmeticAvatar }
+                  : {}),
+                ...(d1AvatarUrl
+                  ? {
+                      customAvatarUrl: d1AvatarUrl,
+                      avatarUrl: d1AvatarUrl,
+                      avatar_url: d1AvatarUrl,
+                      photoURL: d1AvatarUrl,
+                    }
+                  : {}),
+                ...(d1Data.frame ? { frame: d1Data.frame, equippedFrame: d1Data.frame } : {}),
+              }
+            : {}),
+        };
+        const prof = normalizePublicProfileDoc(uid, mergedPub, mergedUser, null);
+        saveToCaches(uid, prof);
+        result.set(uid, prof);
       }
-    } catch (err) {
-      console.warn('[publicProfileService] Batch fetch chunk error:', err);
     }
   }
 
@@ -1754,7 +1841,14 @@ export async function syncUserPublicProfile(
       ...input,
       displayName: payload.displayName,
       username: cleanUsername,
-      avatar: equippedAvatar,
+      avatar: equippedAvatar ?? sanitizedPhotoUrl,
+      ...(sanitizedPhotoUrl
+        ? {
+            photoURL: sanitizedPhotoUrl,
+            avatarUrl: sanitizedPhotoUrl,
+            customAvatarUrl: sanitizedPhotoUrl,
+          }
+        : {}),
       frame: equippedFrame,
       bio: payload.bio,
       status: payload.status,

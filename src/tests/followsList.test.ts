@@ -499,3 +499,441 @@ test('GET /api/followers & /api/following map legacy Supabase UUIDs to Firebase 
   assert.equal(followingData.following.length, 1);
   assert.equal(followingData.following[0].uid, bobFirebaseUid);
 });
+
+test('GET /api/followers & /api/following include avatar URLs, plan metadata, and ignore corrupted "custom" values for Ruxrjd, Shhsjsjsj, Amina, and zen', async () => {
+  const futureIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const state: MockDbState = {
+    follows: [
+      { follower_uid: 'uid_ruxrjd', following_uid: 'owner_uid', created_at: 1700000010000 },
+      { follower_uid: 'uid_shhsjsjsj', following_uid: 'owner_uid', created_at: 1700000009000 },
+      { follower_uid: 'bot_biology_amina', following_uid: 'owner_uid', created_at: 1700000008000 },
+      { follower_uid: 'uid_zen', following_uid: 'owner_uid', created_at: 1700000007000 },
+      { follower_uid: 'owner_uid', following_uid: 'uid_zen', created_at: 1700000011000 },
+    ],
+    user_usernames: new Map([
+      [
+        'uid_ruxrjd',
+        {
+          uid: 'uid_ruxrjd',
+          username_display: 'Ruxrjd',
+          username_lower: 'ruxrjd',
+          display_name: 'Ruxrjd',
+          avatar: 'avatar-1',
+          frame: null,
+          role: 'student',
+        },
+      ],
+      [
+        'uid_shhsjsjsj',
+        {
+          uid: 'uid_shhsjsjsj',
+          username_display: 'Shhsjsjsj',
+          username_lower: 'shhsjsjsj',
+          display_name: 'Shhsjsjsj',
+          avatar: 'custom',
+          frame: null,
+          role: 'student',
+        },
+      ],
+      [
+        'bot_biology_amina',
+        {
+          uid: 'bot_biology_amina',
+          username_display: 'amina',
+          username_lower: 'amina',
+          display_name: 'Amina',
+          avatar: 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina',
+          frame: 'frame-gold',
+          role: 'student',
+        },
+      ],
+      [
+        'uid_zen',
+        {
+          uid: 'uid_zen',
+          username_display: 'zen',
+          username_lower: 'zen',
+          display_name: 'zen',
+          avatar: 'avatars/uid_zen/pfp.webp',
+          frame: null,
+          role: 'student',
+        },
+      ],
+    ]),
+    guest_accounts: new Map(),
+    user_roles: new Map(),
+    user_pro_badge: new Map([
+      ['uid_zen', { user_id: 'uid_zen', design: 'ember', visible: 1 }],
+    ]),
+    user_plus_badge: new Map([
+      ['bot_biology_amina', { user_id: 'bot_biology_amina', plus_badge_design: 3, plus_badge_visible: 1 }],
+    ]),
+    user_subscriptions: new Map([
+      ['bot_biology_amina', { uid: 'bot_biology_amina', user_id: 'bot_biology_amina', plan: 'plus', status: 'active', expires_at: futureIso }],
+      ['uid_zen', { uid: 'uid_zen', user_id: 'uid_zen', plan: 'pro', status: 'active', expires_at: futureIso }],
+    ]),
+    user_wallets: new Map([
+      ['bot_biology_amina', { uid: 'bot_biology_amina', plan: 'plus', plan_expires_at: futureIso }],
+      ['uid_zen', { uid: 'uid_zen', plan: 'pro', plan_expires_at: futureIso }],
+    ]),
+  };
+
+  const env = { DB: createMockD1(state) } as any;
+
+  const followersRes = await worker.fetch(
+    new Request('https://boardly.cfd/api/followers?uid=owner_uid&limit=50&offset=0'),
+    env,
+    {} as any
+  );
+  assert.equal(followersRes.status, 200);
+  const followersData: any = await followersRes.json();
+  assert.equal(followersData.total, 4);
+
+  const byUid = new Map<string, any>(followersData.followers.map((u: any) => [u.uid, u]));
+
+  // Ruxrjd: no custom avatar -> null URL + explicit planTier='free' so <UserAvatar /> skips skeleton and renders default MatrixAvatar
+  const ruxrjd = byUid.get('uid_ruxrjd');
+  assert.equal(ruxrjd.avatarUrl, null);
+  assert.equal(ruxrjd.avatar_url, null);
+  assert.equal(ruxrjd.photoURL, null);
+  assert.equal(ruxrjd.plan, 'free');
+  assert.equal(ruxrjd.planTier, 'free');
+  assert.equal(ruxrjd.isPro, false);
+
+  // Shhsjsjsj: corrupted 'custom' string in D1 must not leak as avatar URL
+  const shh = byUid.get('uid_shhsjsjsj');
+  assert.equal(shh.avatarUrl, null);
+  assert.equal(shh.photoURL, null);
+  assert.notEqual(shh.avatar, 'custom');
+  assert.equal(shh.planTier, 'free');
+
+  // Amina: DiceBear photo + Plus entitlement
+  const amina = byUid.get('bot_biology_amina');
+  assert.equal(amina.avatarUrl, 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina');
+  assert.equal(amina.avatar_url, 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina');
+  assert.equal(amina.customAvatarUrl, 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina');
+  assert.equal(amina.photoURL, 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina');
+  assert.equal(amina.plan, 'plus');
+  assert.equal(amina.planTier, 'plus');
+  assert.equal(amina.isPlus, true);
+  assert.equal(amina.isPremium, true);
+
+  // zen: bare R2 object key normalized to /api/r2/avatars/... + Pro entitlement
+  const zen = byUid.get('uid_zen');
+  assert.equal(zen.avatarUrl, '/api/r2/avatars/uid_zen/pfp.webp');
+  assert.equal(zen.avatar_url, '/api/r2/avatars/uid_zen/pfp.webp');
+  assert.equal(zen.photoURL, '/api/r2/avatars/uid_zen/pfp.webp');
+  assert.equal(zen.plan, 'pro');
+  assert.equal(zen.planTier, 'pro');
+  assert.equal(zen.isPro, true);
+  assert.equal(zen.isPremium, true);
+
+  // Following popup uses the exact same enriched avatar payload
+  const followingRes = await worker.fetch(
+    new Request('https://boardly.cfd/api/following?uid=owner_uid&limit=50&offset=0'),
+    env,
+    {} as any
+  );
+  assert.equal(followingRes.status, 200);
+  const followingData: any = await followingRes.json();
+  assert.equal(followingData.following.length, 1);
+  assert.equal(followingData.following[0].avatarUrl, '/api/r2/avatars/uid_zen/pfp.webp');
+  assert.equal(followingData.following[0].planTier, 'pro');
+});
+
+test('getAvatar & resolveSafeAvatarUrl resolve custom photos vs Matrix default fallback for Ruxrjd, Shhsjsjsj, Amina, and zen', async () => {
+  const { getAvatar, sanitizeCustomMediaUrl } = await import('../lib/userMedia');
+  const { resolveSafeAvatarUrl } = await import('../lib/userAvatarSerializer');
+
+  assert.equal(resolveSafeAvatarUrl('avatars/uid_zen/pfp.webp'), '/api/r2/avatars/uid_zen/pfp.webp');
+  assert.equal(resolveSafeAvatarUrl('/api/avatars/uid_zen/pfp.webp'), '/api/avatars/uid_zen/pfp.webp');
+  assert.equal(resolveSafeAvatarUrl('custom'), null);
+  assert.equal(sanitizeCustomMediaUrl('custom'), null);
+
+  const ruxrjdResolved = getAvatar({
+    uid: 'uid_ruxrjd',
+    displayName: 'Ruxrjd',
+    plan: 'free',
+    planTier: 'free',
+    avatar: 'avatar-1',
+    avatarUrl: null,
+  });
+  assert.equal(ruxrjdResolved.kind, 'default');
+  assert.equal(ruxrjdResolved.url, null);
+  assert.equal(ruxrjdResolved.initials, 'R');
+  assert.ok(ruxrjdResolved.matrixKey);
+
+  const shhResolved = getAvatar({
+    uid: 'uid_shhsjsjsj',
+    displayName: 'Shhsjsjsj',
+    plan: 'free',
+    avatar: 'custom',
+  });
+  assert.equal(shhResolved.kind, 'default');
+  assert.equal(shhResolved.url, null);
+  assert.equal(shhResolved.initials, 'S');
+  assert.ok(shhResolved.matrixKey);
+
+  const aminaResolved = getAvatar({
+    uid: 'bot_biology_amina',
+    displayName: 'Amina',
+    plan: 'plus',
+    isPlus: true,
+    avatarUrl: 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina',
+  });
+  assert.equal(aminaResolved.kind, 'custom');
+  assert.equal(aminaResolved.url, 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina');
+
+  const zenResolved = getAvatar({
+    uid: 'uid_zen',
+    displayName: 'zen',
+    plan: 'pro',
+    isPro: true,
+    avatarUrl: '/api/r2/avatars/uid_zen/pfp.webp',
+  });
+  assert.equal(zenResolved.kind, 'custom');
+  assert.equal(zenResolved.url, '/api/r2/avatars/uid_zen/pfp.webp');
+});
+
+test('GET /api/auth/resolve-profiles returns full avatarUrl fields for batches >30 UIDs and POST /profile-sync preserves custom R2 URLs', async () => {
+  const { handleAuthApiRequest } = await import('../../functions/api/auth/[[path]]');
+
+  const storedRows = new Map<string, Record<string, any>>();
+  for (let i = 1; i <= 35; i++) {
+    const uid = `u_${i}`;
+    storedRows.set(uid, {
+      uid,
+      username_lower: `user_${i}`,
+      username_display: `User_${i}`,
+      display_name: `Student ${i}`,
+      avatar: `/api/r2/avatars/${uid}/pfp.webp`,
+      frame: i % 2 === 0 ? 'frame-gold' : null,
+      role: 'student',
+      bio: '',
+      status: 'active',
+      accent: '',
+    });
+  }
+
+  let lastUpdatedAvatar: string | null = null;
+  const mockAuthDb: any = {
+    prepare(sql: string) {
+      let args: any[] = [];
+      const stmt: any = {
+        bind(...b: any[]) {
+          args = b;
+          return stmt;
+        },
+        async first() {
+          const all = await stmt.all();
+          return all.results[0] ?? null;
+        },
+        async run() {
+          if (/UPDATE user_usernames SET/i.test(sql.replace(/\s+/g, ' '))) {
+            // Track updated avatar parameter
+            const targetUid = String(args[args.length - 1] || '');
+            const existing = storedRows.get(targetUid) || {};
+            const nextAvatar = /SET username_lower/i.test(sql) ? args[3] : args[1];
+            lastUpdatedAvatar = String(nextAvatar ?? '');
+            storedRows.set(targetUid, { ...existing, avatar: lastUpdatedAvatar });
+          }
+          return { success: true, meta: { changes: 1 } };
+        },
+        async all() {
+          const norm = sql.replace(/\s+/g, ' ').trim();
+          if (/FROM user_usernames WHERE uid IN/i.test(norm)) {
+            return { results: args.map((u) => storedRows.get(String(u))).filter(Boolean) };
+          }
+          if (/FROM user_usernames WHERE uid = \?1/i.test(norm)) {
+            const row = storedRows.get(String(args[0] || ''));
+            return { results: row ? [row] : [] };
+          }
+          return { results: [] };
+        },
+      };
+      return stmt;
+    },
+  };
+
+  // Batch lookup of 35 UIDs must resolve all 35 with avatarUrl & photoURL
+  const batchUids = Array.from({ length: 35 }, (_, idx) => `u_${idx + 1}`).join(',');
+  const resolveReq = new Request(
+    `https://boardly.cfd/api/auth/resolve-profiles?uids=${encodeURIComponent(batchUids)}`
+  );
+  const resolveRes = await handleAuthApiRequest({
+    request: resolveReq,
+    env: { DB: mockAuthDb } as any,
+  });
+  assert.equal(resolveRes.status, 200);
+  const resolvedJson: any = await resolveRes.json();
+  assert.equal(resolvedJson.ok, true);
+  assert.equal(Object.keys(resolvedJson.profiles).length, 35);
+  assert.equal(resolvedJson.profiles.u_35.avatarUrl, '/api/r2/avatars/u_35/pfp.webp');
+  assert.equal(resolvedJson.profiles.u_35.avatar_url, '/api/r2/avatars/u_35/pfp.webp');
+  assert.equal(resolvedJson.profiles.u_35.photoURL, '/api/r2/avatars/u_35/pfp.webp');
+
+  // Sending avatar='custom' without a photoURL must NOT overwrite existing /api/r2/... URL in D1
+  const syncReq = new Request('https://boardly.cfd/api/auth/profile-sync', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer test-firebase-jwt',
+    },
+    body: JSON.stringify({
+      uid: 'u_1',
+      displayName: 'Zen Updated',
+      username: 'user_1',
+      avatar: 'custom',
+      equippedAvatar: 'custom',
+    }),
+  });
+  const syncRes = await handleAuthApiRequest({
+    request: syncReq,
+    env: { DB: mockAuthDb } as any,
+    tokenVerifierOverride: async () => ({
+      uid: 'u_1',
+      email: 'u1@example.com',
+      email_verified: true,
+      firebase: { sign_in_provider: 'password' },
+    }),
+  });
+  assert.equal(syncRes.status, 200);
+  const syncJson: any = await syncRes.json();
+  assert.equal(syncJson.ok, true);
+  assert.equal(lastUpdatedAvatar, '/api/r2/avatars/u_1/pfp.webp');
+
+  // Sending a real new customAvatarUrl / avatarUrl must persist the sanitized /api/r2/ URL
+  const uploadSyncReq = new Request('https://boardly.cfd/api/auth/profile-sync', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer test-firebase-jwt',
+    },
+    body: JSON.stringify({
+      uid: 'u_1',
+      displayName: 'Zen Updated',
+      username: 'user_1',
+      avatar: 'custom',
+      avatarUrl: 'avatars/u_1/new-pfp.webp',
+    }),
+  });
+  const uploadSyncRes = await handleAuthApiRequest({
+    request: uploadSyncReq,
+    env: { DB: mockAuthDb } as any,
+    tokenVerifierOverride: async () => ({
+      uid: 'u_1',
+      email: 'u1@example.com',
+      email_verified: true,
+      firebase: { sign_in_provider: 'password' },
+    }),
+  });
+  assert.equal(uploadSyncRes.status, 200);
+  assert.equal(lastUpdatedAvatar, '/api/r2/avatars/u_1/new-pfp.webp');
+});
+
+test('ProfileView, BoardlyAvatar, and followService invariants prevent empty dark avatar circles', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = process.cwd();
+
+  const profileViewSrc = fs.readFileSync(
+    path.join(root, 'src/components/profile/ProfileView.tsx'),
+    'utf8'
+  );
+  const boardlyAvatarSrc = fs.readFileSync(
+    path.join(root, 'src/components/ui/BoardlyAvatar.tsx'),
+    'utf8'
+  );
+  const followServiceSrc = fs.readFileSync(
+    path.join(root, 'src/services/followService.ts'),
+    'utf8'
+  );
+
+  // ProfileView renders shared <UserAvatar across header ("View" profile), Followers/Following modal, and edit preview
+  assert.ok(!profileViewSrc.includes('BoardlyAvatar'));
+  const userAvatarMatches = profileViewSrc.match(/<UserAvatar\b/g) || [];
+  assert.equal(userAvatarMatches.length, 3);
+  assert.ok(profileViewSrc.includes('getPublicProfiles(uidsToEnrich)'));
+  assert.ok(profileViewSrc.includes('getPublicProfiles(uidsNeedingProfile)'));
+  assert.ok(profileViewSrc.includes('mergeFollowApiAndProfile'));
+
+  // BoardlyAvatar only waits with skeleton when an actual custom URL is present and lacks explicit plan info, and falls back onError
+  assert.ok(boardlyAvatarSrc.includes('hasCustomCandidateUrl'));
+  assert.ok(
+    boardlyAvatarSrc.includes(
+      'shouldLookupLive && !loaded && !liveProfile && !hasExplicitPlanInfo && hasCustomCandidateUrl'
+    )
+  );
+  assert.ok(boardlyAvatarSrc.includes('onError={() => setImgFailed(true)}'));
+
+  // followService preserves avatarUrl/avatar_url/photoURL and planTier
+  assert.ok(followServiceSrc.includes('avatarUrl: safeAvatarUrl'));
+  assert.ok(followServiceSrc.includes('avatar_url: safeAvatarUrl'));
+  assert.ok(followServiceSrc.includes('photoURL: safeAvatarUrl'));
+  assert.ok(followServiceSrc.includes('planTier: item.planTier ?? item.plan ?? null'));
+});
+
+test('Express cloudflarePostsAndAuthRouter resolves live authors without ReferenceError and serves GET /api/leaderboard/grand-line?limit=4', async () => {
+  const http = await import('node:http');
+  const { createCloudflarePostsAndAuthMiddleware, resolveLiveAuthorsBatchSync } = await import(
+    '../server/cloudflarePostsAndAuthRouter'
+  );
+  const { getSharedLocalD1Database } = await import('../../functions/_utils/firestoreRestAdmin');
+
+  const d1 = getSharedLocalD1Database();
+  const prevAmina = d1.tables.user_usernames.get('test_amina_router');
+  const prevZen = d1.tables.user_usernames.get('test_zen_router');
+  d1.tables.user_usernames.set('test_amina_router', {
+    uid: 'test_amina_router',
+    username_display: 'amina',
+    username_lower: 'amina',
+    display_name: 'Amina',
+    avatar: 'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina',
+    role: 'student',
+  });
+  d1.tables.user_usernames.set('test_zen_router', {
+    uid: 'test_zen_router',
+    username_display: 'zen',
+    username_lower: 'zen',
+    display_name: 'zen',
+    avatar: 'avatars/test_zen_router/pfp.webp',
+    role: 'student',
+  });
+
+  try {
+    // Verify resolveLiveAuthorsBatchSync resolves custom avatars & plan tiers without ReferenceError
+    const resolved = resolveLiveAuthorsBatchSync(['test_amina_router', 'test_zen_router']);
+    assert.equal(
+      resolved.get('test_amina_router')?.avatarUrl,
+      'https://api.dicebear.com/7.x/Bottts/svg?seed=Amina'
+    );
+    assert.equal(resolved.get('test_zen_router')?.avatarUrl, '/api/r2/avatars/test_zen_router/pfp.webp');
+
+    // Verify GET /api/leaderboard/grand-line?limit=4 succeeds with HTTP 200
+    const middleware = createCloudflarePostsAndAuthMiddleware();
+    const server = http.createServer((req, res) => {
+      middleware(req, res, () => {
+        res.statusCode = 404;
+        res.end('Not found');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const res = await fetch(`http://127.0.0.1:${port}/api/leaderboard/grand-line?limit=4`);
+      assert.equal(res.status, 200);
+      const body: any = await res.json();
+      assert.ok(Array.isArray(body.leaderboard));
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    }
+  } finally {
+    if (prevAmina) d1.tables.user_usernames.set('test_amina_router', prevAmina);
+    else d1.tables.user_usernames.delete('test_amina_router');
+    if (prevZen) d1.tables.user_usernames.set('test_zen_router', prevZen);
+    else d1.tables.user_usernames.delete('test_zen_router');
+  }
+});
+
+

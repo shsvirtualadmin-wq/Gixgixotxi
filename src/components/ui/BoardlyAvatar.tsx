@@ -5,6 +5,7 @@ import { isBlockedAvatarUrl, resolveSafeAvatarUrl } from '@/lib/userAvatarSerial
 import {
   getAvatar,
   readCachedUserMedia,
+  sanitizeCustomMediaUrl,
   subscribeUserMediaCache,
   type CachedUserMediaState,
   type UserMediaSubject,
@@ -167,6 +168,7 @@ export interface BoardlyAvatarProps {
   avatarId?: string | null;
   equippedAvatarId?: string | null;
   frameId?: string | null;
+  equippedFrame?: string | null;
   equippedFrameId?: string | null;
   fallbackInitials?: string | null;
   preferExplicitProps?: boolean;
@@ -421,7 +423,15 @@ const OwnBoardlyAvatar: React.FC<{
     });
   }
 
-  const resolvedFrame = props.frame || props.equippedFrameId || props.frameId || undefined;
+  const ownUserExtra = props.user as Record<string, any> | null | undefined;
+  const resolvedFrame =
+    props.frame ||
+    props.equippedFrameId ||
+    props.equippedFrame ||
+    props.frameId ||
+    ownUserExtra?.equippedFrame ||
+    ownUserExtra?.frame ||
+    undefined;
 
   return (
     <div
@@ -461,25 +471,26 @@ const OtherBoardlyAvatar: React.FC<{
       safeUser?.isPremium !== undefined
   );
 
-  const hasAnyCandidateUrl = Boolean(
-    props.customAvatarUrl ||
-      props.customPhotoURL ||
-      props.avatarUrl ||
-      props.avatar_url ||
-      props.photoURL ||
-      props.avatar ||
-      safeUser?.customAvatarUrl ||
-      safeUser?.avatarUrl ||
-      safeUser?.avatar_url ||
-      safeUser?.photoURL ||
-      safeUser?.avatar
+  const hasCustomCandidateUrl = Boolean(
+    sanitizeCustomMediaUrl(props.customAvatarUrl) ||
+      sanitizeCustomMediaUrl(props.customPhotoURL) ||
+      sanitizeCustomMediaUrl(props.avatarUrl) ||
+      sanitizeCustomMediaUrl(props.avatar_url) ||
+      sanitizeCustomMediaUrl(props.photoURL) ||
+      sanitizeCustomMediaUrl(props.avatar) ||
+      sanitizeCustomMediaUrl(safeUser?.customAvatarUrl) ||
+      sanitizeCustomMediaUrl(safeUser?.avatarUrl) ||
+      sanitizeCustomMediaUrl(safeUser?.avatar_url) ||
+      sanitizeCustomMediaUrl(safeUser?.photoURL) ||
+      sanitizeCustomMediaUrl(safeUser?.avatar)
   );
 
-  // While live plan/profile is still loading for another user without cached data, show neutral skeleton
-  // rather than flashing a default avatar that later swaps to a Pro/Max custom avatar.
+  // Only show neutral skeleton while verifying plan entitlement for an uncached user who HAS
+  // a custom uploaded avatar URL and lacks explicit plan info yet. Free/unset rows render the
+  // canonical Boardly avatar immediately and never get stuck on an empty dark circle.
   const isWaitingForLive = Boolean(
     props.loading ||
-      (shouldLookupLive && !loaded && !liveProfile && (!hasExplicitPlanInfo || hasAnyCandidateUrl))
+      (shouldLookupLive && !loaded && !liveProfile && !hasExplicitPlanInfo && hasCustomCandidateUrl)
   );
 
   const mergedSubject: UserMediaSubject = {
@@ -559,7 +570,17 @@ const OtherBoardlyAvatar: React.FC<{
     });
   }
 
-  const resolvedFrame = props.frame || props.equippedFrameId || props.frameId || undefined;
+  const safeUserExtra = safeUser as Record<string, any> | null;
+  const resolvedFrame =
+    props.frame ||
+    props.equippedFrameId ||
+    props.equippedFrame ||
+    props.frameId ||
+    liveProfile?.equippedFrame ||
+    liveProfile?.frame ||
+    safeUserExtra?.equippedFrame ||
+    safeUserExtra?.frame ||
+    undefined;
 
   return (
     <div

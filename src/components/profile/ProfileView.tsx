@@ -36,6 +36,7 @@ import {
   syncPublicProfile,
   saveProfileToD1Backend,
   broadcastPublicProfileUpdate,
+  type PublicProfile as ServicePublicProfile,
 } from '@/services/publicProfileService';
 import { invalidateCommonsPostsCache } from '@/services/commonsService';
 import {
@@ -47,7 +48,7 @@ import {
   getCachedCanonicalFollowList,
   getCachedFollowCount,
 } from '@/services/followService';
-import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { Banner } from '@/components/ui/UserMedia';
 import {
   canUseCustomMedia,
@@ -93,6 +94,9 @@ interface FollowListItem {
   username: string;
   avatar?: string;
   equippedAvatar?: string;
+  avatarUrl?: string | null;
+  avatar_url?: string | null;
+  customAvatarUrl?: string | null;
   photoURL?: string;
   frame?: string;
   equippedFrame?: string;
@@ -105,7 +109,14 @@ interface FollowListItem {
   proBadge?: string | null;
   proBadgeDesign?: string | null;
   proBadgeVisible?: boolean;
+  plan?: string | null;
   planTier?: string | null;
+  isPro?: boolean;
+  isPlus?: boolean;
+  isMax?: boolean;
+  isPremium?: boolean;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   followedAt?: number;
 }
 
@@ -120,19 +131,25 @@ function normalizeFollowListItem(raw: any): FollowListItem | null {
   });
 
   const rawAvatar = typeof raw?.avatar === 'string' ? raw.avatar.trim() : '';
-  const isAvatarUrl = /^(https?:\/\/|data:image\/|\/)/i.test(rawAvatar);
   const resolvedPhotoURL =
     sanitizeCustomMediaUrl(raw?.customAvatarUrl) ||
     sanitizeCustomMediaUrl(raw?.avatarUrl) ||
+    sanitizeCustomMediaUrl(raw?.avatar_url) ||
     sanitizeCustomMediaUrl(raw?.photoURL) ||
-    (isAvatarUrl ? sanitizeCustomMediaUrl(rawAvatar) : null) ||
+    sanitizeCustomMediaUrl(rawAvatar) ||
     '';
-  const resolvedEquippedAvatar =
+  const rawEquipped =
     typeof raw?.equippedAvatar === 'string' && raw.equippedAvatar.trim()
       ? raw.equippedAvatar.trim()
+      : '';
+  const resolvedEquippedAvatar =
+    rawEquipped && rawEquipped.toLowerCase() !== 'custom'
+      ? rawEquipped
       : resolvedPhotoURL
         ? 'custom'
-        : rawAvatar || 'avatar-1';
+        : rawAvatar && rawAvatar.toLowerCase() !== 'custom'
+          ? rawAvatar
+          : 'avatar-1';
 
   const resolvedFrame =
     typeof raw?.equippedFrame === 'string' && raw.equippedFrame.trim()
@@ -157,13 +174,22 @@ function normalizeFollowListItem(raw: any): FollowListItem | null {
         ? raw.proBadgeDesign
         : null;
   const resolvedProBadge = rawProValue || null;
+  const resolvedPlanTier =
+    typeof raw?.planTier === 'string' && raw.planTier.trim()
+      ? raw.planTier.trim()
+      : typeof raw?.plan === 'string' && raw.plan.trim()
+        ? raw.plan.trim()
+        : undefined;
 
   return {
     uid: itemUid,
     displayName: cleanDisplayName,
     username: cleanUsername,
-    avatar: rawAvatar || resolvedPhotoURL || resolvedEquippedAvatar,
+    avatar: (rawAvatar && rawAvatar.toLowerCase() !== 'custom' ? rawAvatar : '') || resolvedPhotoURL || resolvedEquippedAvatar,
     equippedAvatar: resolvedEquippedAvatar,
+    avatarUrl: resolvedPhotoURL || null,
+    avatar_url: resolvedPhotoURL || null,
+    customAvatarUrl: resolvedPhotoURL || null,
     photoURL: resolvedPhotoURL || undefined,
     frame: resolvedFrame,
     equippedFrame: resolvedFrame,
@@ -176,7 +202,14 @@ function normalizeFollowListItem(raw: any): FollowListItem | null {
     proBadge: resolvedProBadge,
     proBadgeDesign: resolvedProBadge,
     proBadgeVisible: resolvedProBadge !== null,
-    planTier: typeof raw?.planTier === 'string' ? raw.planTier : typeof raw?.plan === 'string' ? raw.plan : null,
+    plan: resolvedPlanTier,
+    planTier: resolvedPlanTier,
+    isPro: typeof raw?.isPro === 'boolean' ? raw.isPro : undefined,
+    isPlus: typeof raw?.isPlus === 'boolean' ? raw.isPlus : undefined,
+    isMax: typeof raw?.isMax === 'boolean' ? raw.isMax : undefined,
+    isPremium: typeof raw?.isPremium === 'boolean' ? raw.isPremium : undefined,
+    isAdmin: typeof raw?.isAdmin === 'boolean' ? raw.isAdmin : undefined,
+    isSuperAdmin: typeof raw?.isSuperAdmin === 'boolean' ? raw.isSuperAdmin : undefined,
     followedAt: typeof raw?.followedAt === 'number' ? raw.followedAt : undefined,
   };
 }
@@ -1092,24 +1125,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           pubData?.equippedAvatar ||
           'avatar-1';
 
-        const isCustomUploadedAvatar =
-          typeof rawAvatarCandidate === 'string' &&
-          (rawAvatarCandidate.startsWith('/api/avatars/') ||
-            rawAvatarCandidate.startsWith('https://') ||
-            rawAvatarCandidate.startsWith('http://') ||
-            rawAvatarCandidate.startsWith('data:image/'));
+        const sanitizedCandidateUrl = sanitizeCustomMediaUrl(rawAvatarCandidate);
+        const isCustomUploadedAvatar = Boolean(sanitizedCandidateUrl);
 
         const resolvedEquippedAvatar = isCustomUploadedAvatar
           ? 'custom'
-          : rawAvatarCandidate || 'avatar-1';
+          : rawAvatarCandidate && String(rawAvatarCandidate).toLowerCase() !== 'custom'
+            ? rawAvatarCandidate
+            : 'avatar-1';
 
         const resolvedPhotoURL =
-          (isCustomUploadedAvatar ? sanitizeCustomMediaUrl(rawAvatarCandidate) : null) ||
+          sanitizedCandidateUrl ||
           sanitizeCustomMediaUrl(uData?.customAvatarUrl) ||
           sanitizeCustomMediaUrl(uData?.avatarUrl) ||
+          sanitizeCustomMediaUrl(uData?.avatar_url) ||
           sanitizeCustomMediaUrl(uData?.photoURL) ||
+          sanitizeCustomMediaUrl(d1Live?.customAvatarUrl) ||
+          sanitizeCustomMediaUrl(d1Live?.avatarUrl) ||
+          sanitizeCustomMediaUrl(d1Live?.avatar_url) ||
+          sanitizeCustomMediaUrl(d1Live?.photoURL) ||
           sanitizeCustomMediaUrl(pubData?.customAvatarUrl) ||
           sanitizeCustomMediaUrl(pubData?.avatarUrl) ||
+          sanitizeCustomMediaUrl(pubData?.avatar_url) ||
           sanitizeCustomMediaUrl(pubData?.photoURL) ||
           '';
 
@@ -1669,6 +1706,76 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         if (u?.uid) cachedPrehydrated.set(u.uid, u);
       }
     }
+    const mergeFollowApiAndProfile = (
+      tUid: string,
+      apiUser?: any,
+      prof?: ServicePublicProfile | null
+    ): any => {
+      if (!apiUser && !prof) {
+        return {
+          uid: tUid,
+          displayName: 'Student',
+          username: '',
+          avatar: 'avatar-1',
+          level: 1,
+        };
+      }
+      const mergedAvatarUrl =
+        sanitizeCustomMediaUrl(prof?.avatarUrl) ||
+        sanitizeCustomMediaUrl(prof?.photoURL) ||
+        sanitizeCustomMediaUrl(apiUser?.customAvatarUrl) ||
+        sanitizeCustomMediaUrl(apiUser?.avatarUrl) ||
+        sanitizeCustomMediaUrl(apiUser?.avatar_url) ||
+        sanitizeCustomMediaUrl(apiUser?.photoURL) ||
+        sanitizeCustomMediaUrl(apiUser?.avatar) ||
+        null;
+      const mergedPlanTier =
+        prof?.planTier && prof.planTier !== 'free'
+          ? prof.planTier
+          : apiUser?.planTier && apiUser.planTier !== 'free'
+            ? apiUser.planTier
+            : prof?.planTier || apiUser?.planTier || prof?.plan || apiUser?.plan || undefined;
+      return {
+        ...(prof || {}),
+        ...(apiUser || {}),
+        uid: tUid,
+        displayName: apiUser?.displayName || prof?.displayName || apiUser?.username || prof?.username || 'Student',
+        username: apiUser?.username || prof?.username || '',
+        avatar:
+          (apiUser?.avatar && String(apiUser.avatar).toLowerCase() !== 'custom' ? apiUser.avatar : null) ||
+          prof?.equippedAvatar ||
+          prof?.avatar ||
+          mergedAvatarUrl ||
+          'avatar-1',
+        equippedAvatar:
+          apiUser?.equippedAvatar && String(apiUser.equippedAvatar).toLowerCase() !== 'custom'
+            ? apiUser.equippedAvatar
+            : prof?.equippedAvatar || (mergedAvatarUrl ? 'custom' : undefined),
+        avatarUrl: mergedAvatarUrl,
+        avatar_url: mergedAvatarUrl,
+        customAvatarUrl: mergedAvatarUrl,
+        photoURL: mergedAvatarUrl,
+        frame: apiUser?.frame || prof?.equippedFrame || prof?.frame || 'none',
+        equippedFrame: apiUser?.equippedFrame || apiUser?.frame || prof?.equippedFrame || prof?.frame || 'none',
+        level: apiUser?.level ?? prof?.stats?.level ?? (prof as any)?.level ?? 1,
+        role: apiUser?.role || prof?.role || 'student',
+        customRole: apiUser?.customRole ?? prof?.customRole,
+        plan: mergedPlanTier,
+        planTier: mergedPlanTier,
+        isPro: typeof prof?.isPro === 'boolean' && prof.isPro ? true : apiUser?.isPro ?? prof?.isPro,
+        isPlus: typeof prof?.isPlus === 'boolean' && prof.isPlus ? true : apiUser?.isPlus ?? prof?.isPlus,
+        isMax: typeof prof?.isMax === 'boolean' && prof.isMax ? true : apiUser?.isMax ?? prof?.isMax,
+        isPremium:
+          typeof prof?.isPremium === 'boolean' && prof.isPremium
+            ? true
+            : apiUser?.isPremium ?? prof?.isPremium,
+        isAdmin: apiUser?.isAdmin ?? prof?.isAdmin,
+        isSuperAdmin: apiUser?.isSuperAdmin ?? prof?.isSuperAdmin,
+        plusBadge: apiUser?.plusBadge ?? prof?.plusBadge ?? null,
+        proBadge: apiUser?.proBadge ?? prof?.proBadge ?? null,
+      };
+    };
+
     const canRenderCachedImmediately =
       Boolean(cachedCanonical) &&
       (cachedPageUids.length === 0 || cachedPageUids.every((tUid) => cachedPrehydrated.has(tUid)));
@@ -1681,7 +1788,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       const immediateItems = cachedPageUids
         .map((tUid) => {
           const apiUser = cachedPrehydrated.get(tUid);
-          return normalizeFollowListItem({ ...apiUser, uid: tUid, level: apiUser?.level ?? 1 });
+          return normalizeFollowListItem(mergeFollowApiAndProfile(tUid, apiUser, null));
         })
         .filter((item): item is FollowListItem => item !== null);
       followListAllUidsRef.current = cachedCanonical.ids;
@@ -1695,6 +1802,34 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       window.clearTimeout(timeoutTimer);
       if (followListAbortRef.current === controller) {
         followListAbortRef.current = null;
+      }
+      // Background-enrich any cached follow rows missing an uploaded photoURL/avatarUrl from publicProfiles + resolve-profiles
+      const uidsToEnrich = cachedPageUids.filter((tUid) => {
+        const apiUser = cachedPrehydrated.get(tUid);
+        const hasUrl =
+          sanitizeCustomMediaUrl(apiUser?.customAvatarUrl) ||
+          sanitizeCustomMediaUrl(apiUser?.avatarUrl) ||
+          sanitizeCustomMediaUrl(apiUser?.avatar_url) ||
+          sanitizeCustomMediaUrl(apiUser?.photoURL) ||
+          sanitizeCustomMediaUrl(apiUser?.avatar);
+        return !hasUrl || !apiUser?.planTier || (Boolean(hasUrl) && apiUser.planTier === 'free');
+      });
+      if (uidsToEnrich.length > 0) {
+        void getPublicProfiles(uidsToEnrich)
+          .then((profileMap) => {
+            if (reqId !== followListReqIdRef.current || profileMap.size === 0) return;
+            setFollowListUsers((prev) =>
+              prev.map((row) => {
+                const prof = profileMap.get(row.uid);
+                if (!prof) return row;
+                const merged = normalizeFollowListItem(
+                  mergeFollowApiAndProfile(row.uid, cachedPrehydrated.get(row.uid) ?? row, prof)
+                );
+                return merged || row;
+              })
+            );
+          })
+          .catch(() => {});
       }
       return;
     } else {
@@ -1755,18 +1890,28 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       if (pageUids.length > 0) {
         const prehydratedMap = followListUsersByIdRef.current;
-        const missingUids = pageUids.filter((tUid) => !prehydratedMap.has(tUid));
+        const uidsNeedingProfile = pageUids.filter((tUid) => {
+          const apiUser = prehydratedMap.get(tUid);
+          if (!apiUser) return true;
+          const hasUrl =
+            sanitizeCustomMediaUrl(apiUser?.customAvatarUrl) ||
+            sanitizeCustomMediaUrl(apiUser?.avatarUrl) ||
+            sanitizeCustomMediaUrl(apiUser?.avatar_url) ||
+            sanitizeCustomMediaUrl(apiUser?.photoURL) ||
+            sanitizeCustomMediaUrl(apiUser?.avatar);
+          return !hasUrl || !apiUser?.planTier || (Boolean(hasUrl) && apiUser.planTier === 'free');
+        });
         const profileMap =
-          missingUids.length > 0
+          uidsNeedingProfile.length > 0
             ? await withTimeout(
-                new Promise<Map<string, PublicProfile>>((resolve, reject) => {
+                new Promise<Map<string, ServicePublicProfile>>((resolve, reject) => {
                   if (controller.signal.aborted) {
                     reject(new Error('Aborted'));
                     return;
                   }
                   const onAbort = () => reject(new Error('Aborted'));
                   controller.signal.addEventListener('abort', onAbort, { once: true });
-                  getPublicProfiles(missingUids)
+                  getPublicProfiles(uidsNeedingProfile)
                     .then(resolve, reject)
                     .finally(() => {
                       controller.signal.removeEventListener('abort', onAbort);
@@ -1774,35 +1919,15 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 }),
                 8000,
                 'Follow profiles'
-              ).catch(() => new Map<string, PublicProfile>())
-            : new Map<string, PublicProfile>();
+              ).catch(() => new Map<string, ServicePublicProfile>())
+            : new Map<string, ServicePublicProfile>();
         if (reqId !== followListReqIdRef.current) return;
 
         normalizedItems = pageUids
           .map((tUid) => {
             const apiUser = prehydratedMap.get(tUid);
-            const prof = profileMap.get(tUid);
-            return normalizeFollowListItem(
-              apiUser
-                ? {
-                    ...apiUser,
-                    uid: tUid,
-                    level: apiUser.level ?? prof?.stats?.level ?? 1,
-                  }
-                : prof
-                  ? {
-                      ...prof,
-                      uid: tUid,
-                      level: prof.stats?.level ?? (prof as any).level ?? 1,
-                    }
-                  : {
-                      uid: tUid,
-                      displayName: 'Student',
-                      username: '',
-                      avatar: 'avatar-1',
-                      level: 1,
-                    }
-            );
+            const prof = profileMap.get(tUid) ?? null;
+            return normalizeFollowListItem(mergeFollowApiAndProfile(tUid, apiUser, prof));
           })
           .filter((item): item is FollowListItem => item !== null);
       }
@@ -2344,13 +2469,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       // 1. Server-enforced save first (validates RBAC, reserved names, username uniqueness, field limits)
       //    Only include role/customRole when actually changed so editing bio/name/status never wipes an existing staff role.
+      const safeCustomPhotoForSave = canEditCustomMedia
+        ? sanitizeCustomMediaUrl(profile.customAvatarUrl ?? profile.avatarUrl ?? profile.photoURL)
+        : null;
       const serverPayload: Record<string, any> = {
         display_name: cleanDisplayName,
         displayName: cleanDisplayName,
         ...(cleanUser ? { username: cleanUser } : {}),
         bio: cleanBio,
         status: cleanStatus,
-        avatar: editAvatar,
+        avatar:
+          editAvatar === 'custom'
+            ? safeCustomPhotoForSave || undefined
+            : editAvatar,
+        ...(safeCustomPhotoForSave
+          ? {
+              photoURL: safeCustomPhotoForSave,
+              avatarUrl: safeCustomPhotoForSave,
+              customAvatarUrl: safeCustomPhotoForSave,
+            }
+          : {}),
         frame: editFrame,
         banner: editBanner,
       };
@@ -2707,16 +2845,20 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="relative -mt-12 sm:-mt-14 mb-2 flex items-end">
               <div className="relative inline-flex items-center justify-center shrink-0">
                 <div className="rounded-full p-1 bg-[var(--card)] ring-2 ring-[var(--border)] shadow-md">
-                  <BoardlyAvatar
+                  <UserAvatar
                     size={88}
-                    uid={profile.uid}
-                    user={profile}
+                    user={{
+                      ...profile,
+                      displayName,
+                      avatarUrl: profile.avatarUrl ?? profile.photoURL ?? null,
+                      customAvatarUrl: profile.customAvatarUrl ?? profile.avatarUrl ?? profile.photoURL ?? null,
+                      photoURL: profile.photoURL ?? profile.avatarUrl ?? null,
+                    }}
                     isSelf={isOwnProfile}
-                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
-                    isAdmin={isOwnProfile ? isTargetAdmin : undefined}
+                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : targetPlan}
+                    isAdmin={isOwnProfile ? isTargetAdmin : profile.isAdmin ?? isTargetAdmin}
                     isGuest={isOwnProfile ? isGuest : undefined}
-                    customPhotoURL={profile.photoURL}
-                    alt={displayName}
+                    priority={5}
                   />
                 </div>
                 <span className="absolute -bottom-1 right-0 z-20 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--accent)] text-white font-doto-title text-[11px] tracking-wider border-2 border-[var(--card)] shadow-sm">
@@ -3085,13 +3227,32 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         className="w-full flex items-center justify-between gap-2 p-3 rounded-2xl bg-[var(--bg)] hover:bg-[var(--settings-row-hover)] border border-[var(--border)] cursor-pointer transition-colors text-start"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <BoardlyAvatar
+                          <UserAvatar
                             size={40}
-                            uid={u.uid}
-                            user={u as any}
-                            equippedAvatar={u.equippedAvatar}
-                            customPhotoURL={u.photoURL}
-                            equippedFrameId={u.equippedFrame}
+                            priority={5}
+                            user={{
+                              uid: u.uid,
+                              displayName: uDisplay,
+                              username: u.username,
+                              avatar: u.avatar,
+                              equippedAvatar: u.equippedAvatar,
+                              avatarUrl: u.avatarUrl ?? u.avatar_url ?? u.photoURL ?? null,
+                              avatar_url: u.avatar_url ?? u.avatarUrl ?? u.photoURL ?? null,
+                              customAvatarUrl: u.customAvatarUrl ?? u.avatarUrl ?? u.photoURL ?? null,
+                              photoURL: u.photoURL ?? u.avatarUrl ?? null,
+                              frame: u.equippedFrame ?? u.frame ?? null,
+                              equippedFrame: u.equippedFrame ?? u.frame ?? null,
+                              role: u.role,
+                              customRole: u.customRole,
+                              plan: u.plan ?? u.planTier ?? undefined,
+                              planTier: u.planTier ?? u.plan ?? undefined,
+                              isPro: u.isPro,
+                              isPlus: u.isPlus,
+                              isMax: u.isMax,
+                              isPremium: u.isPremium,
+                              isAdmin: u.isAdmin,
+                              isSuperAdmin: u.isSuperAdmin,
+                            }}
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
@@ -3199,17 +3360,22 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
                 {/* Custom Photo Upload (Pro / Max only) */}
                 <div className="flex items-center gap-4 p-3.5 rounded-2xl bg-[var(--bg)] border border-[var(--border)]">
-                  <BoardlyAvatar
+                  <UserAvatar
                     size={60}
-                    uid={profile.uid}
-                    user={profile}
+                    user={{
+                      ...profile,
+                      equippedAvatar: editAvatar,
+                      equippedFrame: editFrame,
+                      frame: editFrame,
+                      avatarUrl: profile.avatarUrl ?? profile.photoURL ?? null,
+                      customAvatarUrl: profile.customAvatarUrl ?? profile.avatarUrl ?? profile.photoURL ?? null,
+                      photoURL: profile.photoURL ?? profile.avatarUrl ?? null,
+                    }}
                     isSelf={isOwnProfile}
                     planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
                     isAdmin={isOwnProfile ? isTargetAdmin : undefined}
                     isGuest={isOwnProfile ? isGuest : undefined}
-                    equippedAvatar={editAvatar}
-                    customPhotoURL={profile.photoURL}
-                    equippedFrameId={editFrame}
+                    priority={5}
                   />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">

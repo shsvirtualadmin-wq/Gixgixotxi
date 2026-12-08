@@ -2,6 +2,7 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'student' | 'crew' | 'captain' | 'examiner' | 'ambassador' | 'admin' | 'super_admin' | 'superadmin';
 export type UserPlan = 'free' | 'pro' | 'plus' | 'max' | 'premium';
+export type DmPrivacySetting = 'everyone' | 'requests' | 'mutual_only';
 
 export interface UserProfile {
   uid: string;
@@ -89,12 +90,14 @@ export interface UserProfile {
   accent?: string;
   pinnedBadges?: string[];
   pinnedStamps?: string[];
+  dmPrivacy?: DmPrivacySetting;
   isGuest?: boolean;
   accountType?: 'guest' | 'registered';
   lastActiveAt?: Timestamp | number | string | null;
   twoFactorStatus?: UserTwoFactorSummary;
   proBadge?: string | null;
   proBadgeDesign?: string | null;
+  dmPrivacy?: DmPrivacySetting;
   proBadgeVisible?: boolean;
   plusBadge?: number | null;
   plus_badge_design?: number | null;

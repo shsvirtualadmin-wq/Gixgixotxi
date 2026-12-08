@@ -21,9 +21,10 @@ import {
   getDailyPostWindow,
   type DailyPostWindow,
 } from '../src/config/postLimits';
-import { getEffectiveUserPlan, getPlan, type PlanTier } from '../src/lib/planTier';
+import { getEffectiveUserPlan, getPlan, getSubscriptionPlan, type PlanTier } from '../src/lib/planTier';
 import {
   resolveCanonicalAvatarValue,
+  resolveSafeAvatarUrl,
   serializeAuthorFieldsForContent,
 } from '../src/lib/userAvatarSerializer';
 import { BOARDLY_BOT_ACCOUNTS } from '../src/config/botsConfig';
@@ -1246,9 +1247,18 @@ export interface WorkerLiveAuthor {
   username: string | null;
   displayName: string | null;
   avatar: string | null;
+  avatarUrl?: string | null;
   frame: string | null;
   role: string | null;
   customRole: string | null;
+  plan?: PlanTier | null;
+  planTier?: PlanTier | null;
+  isPro?: boolean;
+  isPlus?: boolean;
+  isMax?: boolean;
+  isPremium?: boolean;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
 }
 
 const VIEWER_POST_STATUS_CACHE_TTL_MS = 60_000;
@@ -1349,11 +1359,10 @@ export async function resolveWorkerLiveAuthorsBatch(
 
   try {
     const placeholders = uniqueUids.map((_, i) => `?${i + 1}`).join(', ');
-    const [uRes, gRes, rRes] = await Promise.all([
+    const nowMs = Date.now();
+    const [uRes, gRes, rRes, subRes, lockRes] = await Promise.all([
       db
-        .prepare(
-          `SELECT uid, username_display, username_lower, display_name, avatar, frame, role, custom_role FROM user_usernames WHERE uid IN (${placeholders})`
-        )
+        .prepare(`SELECT * FROM user_usernames WHERE uid IN (${placeholders})`)
         .bind(...uniqueUids)
         .all<Record<string, any>>()
         .catch(() => ({ results: [] as Record<string, any>[] })),
@@ -1363,7 +1372,23 @@ export async function resolveWorkerLiveAuthorsBatch(
         .all<Record<string, any>>()
         .catch(() => ({ results: [] as Record<string, any>[] })),
       db
-        .prepare(`SELECT uid, role FROM user_roles WHERE uid IN (${placeholders})`)
+        .prepare(`SELECT uid, role, custom_role FROM user_roles WHERE uid IN (${placeholders})`)
+        .bind(...uniqueUids)
+        .all<Record<string, any>>()
+        .catch(() =>
+          db
+            .prepare(`SELECT uid, role FROM user_roles WHERE uid IN (${placeholders})`)
+            .bind(...uniqueUids)
+            .all<Record<string, any>>()
+            .catch(() => ({ results: [] as Record<string, any>[] }))
+        ),
+      db
+        .prepare(`SELECT * FROM user_subscriptions WHERE uid IN (${placeholders})`)
+        .bind(...uniqueUids)
+        .all<Record<string, any>>()
+        .catch(() => ({ results: [] as Record<string, any>[] })),
+      db
+        .prepare(`SELECT uid, state, plan_id, expires_at FROM pro_purchase_locks WHERE uid IN (${placeholders})`)
         .bind(...uniqueUids)
         .all<Record<string, any>>()
         .catch(() => ({ results: [] as Record<string, any>[] })),
@@ -1381,28 +1406,103 @@ export async function resolveWorkerLiveAuthorsBatch(
     for (const r of rRes.results || []) {
       if (r?.uid) rMap.set(String(r.uid), r);
     }
+    const subMap = new Map<string, Record<string, any>>();
+    for (const r of subRes.results || []) {
+      const subUid = String(r?.uid || r?.user_id || '').trim();
+      if (subUid) subMap.set(subUid, r);
+    }
+    const lockMap = new Map<string, Record<string, any>>();
+    for (const r of lockRes.results || []) {
+      if (r?.uid) lockMap.set(String(r.uid), r);
+    }
 
     for (const uid of uniqueUids) {
       const uRow = uMap.get(uid);
       const gRow = gMap.get(uid);
       const rRow = rMap.get(uid);
+      const subRow = subMap.get(uid);
+      const lockRow = lockMap.get(uid);
       const username = uRow?.username_display || uRow?.username_lower || gRow?.username || null;
       const displayName = uRow?.display_name || gRow?.display_name || username || null;
-      const avatar = sanitizeStoreAvatarId(uRow?.avatar, gRow?.avatar);
+      const avatarUrl =
+        resolveSafeAvatarUrl(uRow?.customAvatarUrl) ||
+        resolveSafeAvatarUrl(uRow?.custom_avatar_url) ||
+        resolveSafeAvatarUrl(uRow?.avatarUrl) ||
+        resolveSafeAvatarUrl(uRow?.avatar_url) ||
+        resolveSafeAvatarUrl(uRow?.photoURL) ||
+        resolveSafeAvatarUrl(uRow?.photo_url) ||
+        resolveSafeAvatarUrl(uRow?.avatar) ||
+        resolveSafeAvatarUrl(gRow?.avatar) ||
+        null;
+      const avatar = sanitizeStoreAvatarId(uRow?.avatar, gRow?.avatar, avatarUrl) || avatarUrl;
       const frame = uRow?.frame || null;
       const rawStoredRole = rRow?.role || uRow?.role || (gRow ? 'guest' : 'student');
       const role =
         rawStoredRole === 'super_admin' ? 'superadmin' : String(rawStoredRole || 'student');
       const customRole = rRow?.custom_role || uRow?.custom_role || null;
-      if (username || displayName || avatar || frame || role || customRole) {
+      const isGuest = Boolean(gRow || uid.startsWith('guest_') || uRow?.account_type === 'guest');
+      const activeLock =
+        lockRow && lockRow.state === 'active' && Number(lockRow.expires_at || 0) > nowMs
+          ? lockRow
+          : null;
+      const activeSub =
+        subRow && (!subRow.status || String(subRow.status).toLowerCase() === 'active')
+          ? subRow
+          : null;
+      const lockPlanTier = activeLock
+        ? String(activeLock.plan_id || '').toLowerCase().includes('max')
+          ? 'max'
+          : String(activeLock.plan_id || '').toLowerCase().includes('plus')
+            ? 'plus'
+            : 'pro'
+        : null;
+      const planTier = isGuest
+        ? 'free'
+        : getSubscriptionPlan(
+            {
+              uid,
+              email: uRow?.email || rRow?.email || null,
+              role,
+              captainStatus: uRow?.captain_status ?? uRow?.captainStatus ?? null,
+              isSuperAdmin: role === 'superadmin',
+              isAdmin: role === 'admin' || role === 'superadmin',
+              isGuest: false,
+              plan: activeSub?.plan ?? lockPlanTier ?? uRow?.plan ?? null,
+              planTier: activeSub?.plan_tier ?? activeSub?.planTier ?? lockPlanTier ?? uRow?.plan_tier ?? uRow?.planTier ?? null,
+              isPro: uRow?.is_pro ?? uRow?.isPro ?? null,
+              isPlus: uRow?.is_plus ?? uRow?.isPlus ?? null,
+              isMax: uRow?.is_max ?? uRow?.isMax ?? null,
+              isPremium: activeSub ? true : uRow?.is_premium ?? uRow?.isPremium ?? null,
+              planExpiresAt:
+                activeSub?.expires_at ??
+                activeLock?.expires_at ??
+                uRow?.plan_expires_at ??
+                uRow?.planExpiresAt ??
+                null,
+              proUntil: uRow?.pro_until ?? uRow?.proUntil ?? null,
+              plusUntil: uRow?.plus_until ?? uRow?.plusUntil ?? null,
+              maxUntil: uRow?.max_until ?? uRow?.maxUntil ?? null,
+            },
+            nowMs
+          );
+      if (username || displayName || avatar || avatarUrl || frame || role || customRole) {
         result.set(uid, {
           uid,
           username,
           displayName,
           avatar,
+          avatarUrl,
           frame,
           role,
           customRole,
+          plan: planTier,
+          planTier,
+          isPro: planTier === 'pro',
+          isPlus: planTier === 'plus',
+          isMax: planTier === 'max',
+          isPremium: planTier !== 'free',
+          isAdmin: role === 'admin' || role === 'superadmin',
+          isSuperAdmin: role === 'superadmin',
         });
       }
     }
@@ -3537,18 +3637,12 @@ ${urls
         const pageRows = dedupedRows.slice(pageOffset, pageOffset + pageLimit);
         const pageUids = pageRows.map((r) => String(r.uid || '').trim()).filter(Boolean);
 
-        // Check if any canonical UID differs from _rawUid and needs live profile enrichment
-        const remappedPageUids = pageRows
-          .filter((r) => r._rawUid && r._rawUid !== r.uid)
-          .map((r) => String(r.uid || '').trim());
-
         const nowMs = Date.now();
-        const [fallbackAuthors, remappedAuthors, proBadgesMap, plusBadgesMap] = await Promise.all([
-          !usedFullLeftJoin && pageUids.length > 0
-            ? resolveWorkerLiveAuthorsBatch(env.DB, pageUids)
-            : Promise.resolve(new Map<string, WorkerLiveAuthor>()),
-          usedFullLeftJoin && remappedPageUids.length > 0
-            ? resolveWorkerLiveAuthorsBatch(env.DB, remappedPageUids)
+        const [liveAuthors, proBadgesMap, plusBadgesMap] = await Promise.all([
+          pageUids.length > 0
+            ? resolveWorkerLiveAuthorsBatch(env.DB, pageUids).catch(
+                () => new Map<string, WorkerLiveAuthor>()
+              )
             : Promise.resolve(new Map<string, WorkerLiveAuthor>()),
           pageUids.length > 0
             ? resolveProBadgesBatch(pageUids, env.DB as any, env as any, nowMs).catch(
@@ -3585,7 +3679,7 @@ ${urls
           .map((r) => {
             const rowUid = String(r.uid || '').trim();
             if (!rowUid) return null;
-            const live = remappedAuthors.get(rowUid) || fallbackAuthors.get(rowUid);
+            const live = liveAuthors.get(rowUid);
             const username =
               live?.username ||
               r.uu_username_display ||
@@ -3598,9 +3692,21 @@ ${urls
               r.ga_display_name ||
               username ||
               'Student';
+            const cleanRowAvatar =
+              typeof r.uu_avatar === 'string' &&
+              r.uu_avatar.trim() &&
+              r.uu_avatar.trim().toLowerCase() !== 'custom'
+                ? r.uu_avatar.trim()
+                : null;
+            const avatarUrl =
+              resolveSafeAvatarUrl(live?.avatarUrl) ||
+              resolveSafeAvatarUrl(cleanRowAvatar) ||
+              resolveSafeAvatarUrl(live?.avatar) ||
+              null;
             const avatar =
-              sanitizeStoreAvatarId(live?.avatar || r.uu_avatar, live?.avatar) ||
-              (typeof r.uu_avatar === 'string' && r.uu_avatar.trim() ? r.uu_avatar.trim() : null);
+              sanitizeStoreAvatarId(live?.avatar, cleanRowAvatar, avatarUrl) ||
+              avatarUrl ||
+              cleanRowAvatar;
             const frame = live?.frame || r.uu_frame || null;
             const rawRole = live?.role || r.ur_role || r.uu_role || r.ga_role || 'student';
             const role =
@@ -3656,15 +3762,40 @@ ${urls
                   ? (proBadgesMap.get(rowUid) ?? null)
                   : fallbackProBadge;
 
+            const resolvedPlanTier: PlanTier =
+              live?.planTier && live.planTier !== 'free'
+                ? live.planTier
+                : resolvedPlusBadge !== null
+                  ? 'plus'
+                  : resolvedProBadge !== null
+                    ? 'pro'
+                    : role === 'admin' || role === 'superadmin'
+                      ? 'max'
+                      : live?.planTier || 'free';
+
             return {
               uid: rowUid,
               displayName: String(displayName),
               username: username ? String(username) : null,
               avatar,
+              avatarUrl,
+              avatar_url: avatarUrl,
+              customAvatarUrl: avatarUrl,
+              photoURL: avatarUrl,
+              equippedAvatar: avatar,
               frame,
+              equippedFrame: frame,
               level: computeLevel(r),
               role,
               customRole,
+              plan: resolvedPlanTier,
+              planTier: resolvedPlanTier,
+              isPro: resolvedPlanTier === 'pro',
+              isPlus: resolvedPlanTier === 'plus',
+              isMax: resolvedPlanTier === 'max',
+              isPremium: resolvedPlanTier !== 'free',
+              isAdmin: Boolean(live?.isAdmin ?? (role === 'admin' || role === 'superadmin')),
+              isSuperAdmin: Boolean(live?.isSuperAdmin ?? role === 'superadmin'),
               plusBadge: resolvedPlusBadge,
               plus_badge_id: resolvedPlusBadge ?? validPlusDesign,
               plus_badge_design: resolvedPlusBadge ?? validPlusDesign,

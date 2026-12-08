@@ -69,6 +69,7 @@ export function resolveSafeAvatarUrl(raw: unknown): string | null {
   // App-relative safe paths
   if (
     trimmed.startsWith('/api/r2/') ||
+    trimmed.startsWith('/api/avatars/') ||
     trimmed.startsWith('/api/posts/file') ||
     trimmed.startsWith('/assets/') ||
     trimmed.startsWith('/uploads/')
@@ -77,7 +78,7 @@ export function resolveSafeAvatarUrl(raw: unknown): string | null {
   }
 
   // Bare R2 object key for uploaded user avatars (e.g. `avatars/uid/avatar.webp`)
-  if (/^avatars\/[a-z0-9._/-]+\.(?:png|jpe?g|webp|gif|svg)$/i.test(trimmed)) {
+  if (/^avatars\/[^\s?#]+$/i.test(trimmed)) {
     return `/api/r2/${trimmed}`;
   }
 

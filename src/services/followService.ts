@@ -20,6 +20,7 @@ import {
   type PublicProfile,
 } from '@/services/publicProfileService';
 import { resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
+import { sanitizeCustomMediaUrl } from '@/lib/userMedia';
 
 export interface FollowUserSummary {
   uid: string;
@@ -29,6 +30,8 @@ export interface FollowUserSummary {
   avatarKey?: string | null;
   avatarVariant?: string | null;
   avatarUrl?: string | null;
+  avatar_url?: string | null;
+  customAvatarUrl?: string | null;
   photoURL?: string | null;
   equippedAvatar?: string | null;
   frame?: string | null;
@@ -38,6 +41,14 @@ export interface FollowUserSummary {
   level?: number;
   role?: string;
   customRole?: string | null;
+  plan?: string | null;
+  planTier?: string | null;
+  isPro?: boolean;
+  isPlus?: boolean;
+  isMax?: boolean;
+  isPremium?: boolean;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   plusBadge?: number | null;
   plus_badge_id?: number | null;
   plus_badge_design?: number | null;
@@ -772,17 +783,36 @@ async function fetchFollowListFromD1Api(
         if (!uId || mergedExcludedAliases.has(uId) || seenIds.has(uId)) continue;
         seenIds.add(uId);
         collectedIds.push(uId);
+        const safeAvatarUrl =
+          sanitizeCustomMediaUrl(item.customAvatarUrl) ||
+          sanitizeCustomMediaUrl(item.avatarUrl) ||
+          sanitizeCustomMediaUrl(item.avatar_url) ||
+          sanitizeCustomMediaUrl(item.photoURL) ||
+          sanitizeCustomMediaUrl(item.avatar) ||
+          null;
         collectedUsers.push({
           uid: uId,
           displayName: String(item.displayName || item.username || 'Student'),
           username: item.username ?? null,
-          avatar: item.avatar ?? null,
-          equippedAvatar: item.avatar ?? null,
+          avatar: item.avatar ?? safeAvatarUrl ?? null,
+          avatarUrl: safeAvatarUrl,
+          avatar_url: safeAvatarUrl,
+          customAvatarUrl: safeAvatarUrl,
+          photoURL: safeAvatarUrl,
+          equippedAvatar: item.equippedAvatar ?? item.avatar ?? null,
           frame: item.frame ?? null,
-          equippedFrame: item.frame ?? null,
+          equippedFrame: item.equippedFrame ?? item.frame ?? null,
           level: typeof item.level === 'number' ? item.level : 1,
           role: item.role ?? 'student',
           customRole: item.customRole ?? null,
+          plan: item.plan ?? item.planTier ?? null,
+          planTier: item.planTier ?? item.plan ?? null,
+          isPro: typeof item.isPro === 'boolean' ? item.isPro : undefined,
+          isPlus: typeof item.isPlus === 'boolean' ? item.isPlus : undefined,
+          isMax: typeof item.isMax === 'boolean' ? item.isMax : undefined,
+          isPremium: typeof item.isPremium === 'boolean' ? item.isPremium : undefined,
+          isAdmin: typeof item.isAdmin === 'boolean' ? item.isAdmin : undefined,
+          isSuperAdmin: typeof item.isSuperAdmin === 'boolean' ? item.isSuperAdmin : undefined,
           plusBadge: item.plusBadge ?? null,
           plus_badge_id: item.plus_badge_id ?? item.plusBadge ?? null,
           plus_badge_design: item.plus_badge_design ?? item.plusBadge ?? null,
@@ -1060,23 +1090,47 @@ export async function getUsersByIds(
   );
 
   return cleanUids.map((uid) => {
-    const p = profilesMap.get(uid);
+    const p = profilesMap.get(uid) as (PublicProfile & Record<string, any>) | undefined;
+    const safeAvatarUrl =
+      sanitizeCustomMediaUrl(p?.customAvatarUrl) ||
+      sanitizeCustomMediaUrl(p?.avatarUrl) ||
+      sanitizeCustomMediaUrl(p?.avatar_url) ||
+      sanitizeCustomMediaUrl(p?.photoURL) ||
+      sanitizeCustomMediaUrl(p?.avatar) ||
+      null;
+    const cosmeticOrMatrixAvatar =
+      p?.equippedAvatar || resolveCosmeticItemId(p?.avatar, 'avatar') || null;
     return {
       uid,
       displayName: p?.displayName || 'Student',
       username: p?.username,
-      avatar: p?.equippedAvatar || resolveCosmeticItemId(p?.avatar, 'avatar'),
+      avatar: cosmeticOrMatrixAvatar || safeAvatarUrl || null,
       avatarKey: p?.avatarKey,
       avatarVariant: p?.avatarVariant,
-      avatarUrl: p?.equippedAvatar || resolveCosmeticItemId(p?.avatar, 'avatar'),
-      photoURL: null,
-      equippedAvatar: p?.equippedAvatar || resolveCosmeticItemId(p?.avatar, 'avatar') || null,
+      avatarUrl: safeAvatarUrl,
+      avatar_url: safeAvatarUrl,
+      customAvatarUrl: safeAvatarUrl,
+      photoURL: safeAvatarUrl,
+      equippedAvatar: cosmeticOrMatrixAvatar || (safeAvatarUrl ? 'custom' : null),
       frame: p?.equippedFrame || p?.frame || null,
       equippedFrame: p?.equippedFrame || p?.frame || null,
       nameplate: p?.equippedNameplate || p?.nameplate || null,
       banner: p?.equippedBanner || p?.banner || null,
       role: p?.role || 'student',
       customRole: p?.customRole,
+      plan: p?.plan ?? p?.planTier ?? null,
+      planTier: p?.planTier ?? p?.plan ?? null,
+      isPro: typeof p?.isPro === 'boolean' ? p.isPro : undefined,
+      isPlus: typeof p?.isPlus === 'boolean' ? p.isPlus : undefined,
+      isMax: typeof p?.isMax === 'boolean' ? p.isMax : undefined,
+      isPremium: typeof p?.isPremium === 'boolean' ? p.isPremium : undefined,
+      isAdmin: typeof p?.isAdmin === 'boolean' ? p.isAdmin : undefined,
+      isSuperAdmin: typeof p?.isSuperAdmin === 'boolean' ? p.isSuperAdmin : undefined,
+      plusBadge: p?.plusBadge ?? null,
+      plus_badge_id: p?.plus_badge_id ?? p?.plusBadge ?? null,
+      plus_badge_design: p?.plus_badge_design ?? p?.plusBadge ?? null,
+      plus_badge_visible: p?.plus_badge_visible ?? true,
+      proBadge: p?.proBadge ?? null,
       targetUniversity: p?.targetUniversity,
       board: p?.board,
       shortId: p?.shortId || uid.slice(0, 6).toUpperCase(),

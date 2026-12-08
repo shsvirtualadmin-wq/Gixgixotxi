@@ -71,6 +71,7 @@ import {
 import {
   normalizeFrameId,
   resolveCanonicalAvatarValue,
+  resolveSafeAvatarUrl,
   serializeAuthorFieldsForContent,
   serializePublicUserAuthor,
 } from '../lib/userAvatarSerializer';
@@ -981,6 +982,7 @@ export interface LiveAuthorResolved {
   username: string | null;
   displayName: string | null;
   avatar: string | null;
+  avatarUrl?: string | null;
   frame: string | null;
   role: string | null;
   customRole: string | null;
@@ -989,6 +991,14 @@ export interface LiveAuthorResolved {
   plus_badge_id?: number | null;
   plus_badge_design?: number | null;
   plus_badge_visible?: boolean;
+  plan?: string | null;
+  planTier?: string | null;
+  isPro?: boolean;
+  isPlus?: boolean;
+  isMax?: boolean;
+  isPremium?: boolean;
+  isAdmin?: boolean;
+  isSuperAdmin?: boolean;
   isDeleted?: boolean;
 }
 
@@ -1073,7 +1083,17 @@ export function resolveLiveAuthorsBatchSync(
       gRow?.display_name ||
       liveUsername ||
       null;
-    const liveAvatar = sanitizeStoreAvatarId(uRow?.avatar, gRow?.avatar);
+    const liveAvatarUrl =
+      resolveSafeAvatarUrl((uRow as any)?.customAvatarUrl) ||
+      resolveSafeAvatarUrl((uRow as any)?.custom_avatar_url) ||
+      resolveSafeAvatarUrl((uRow as any)?.avatarUrl) ||
+      resolveSafeAvatarUrl((uRow as any)?.avatar_url) ||
+      resolveSafeAvatarUrl((uRow as any)?.photoURL) ||
+      resolveSafeAvatarUrl((uRow as any)?.photo_url) ||
+      resolveSafeAvatarUrl(uRow?.avatar) ||
+      resolveSafeAvatarUrl(gRow?.avatar) ||
+      null;
+    const liveAvatar = sanitizeStoreAvatarId(uRow?.avatar, gRow?.avatar, liveAvatarUrl) || liveAvatarUrl;
     const liveFrame = normalizeFrameId(uRow?.frame);
     const liveRole = SUPERADMIN_UIDS.has(uid)
       ? 'superadmin'
@@ -1083,6 +1103,7 @@ export function resolveLiveAuthorsBatchSync(
     const isGuest = Boolean(gRow || uid.startsWith('guest_') || uRow?.account_type === 'guest');
     let liveProBadge: string | null = null;
     let livePlusBadge: number | null = null;
+    let livePlanTier: string = 'free';
     const legacyPlusFromPro =
       !plusBadgeRow &&
       typeof badgeRow?.design === 'string' &&
@@ -1118,6 +1139,7 @@ export function resolveLiveAuthorsBatchSync(
       });
       const isActivePro = unified.state === 'active' || Boolean(unified.isPro);
       const isActivePlus = unified.state === 'active' && Boolean(unified.isPlus);
+      livePlanTier = unified.planTier || 'free';
 
       // PRO badge reads strictly from user_pro_badge (excluding legacy plus:* entries)
       const isProVisible = badgeRow ? Number(badgeRow.visible ?? 1) !== 0 : true;
@@ -1143,6 +1165,7 @@ export function resolveLiveAuthorsBatchSync(
       liveUsername ||
       liveDisplayName ||
       liveAvatar ||
+      liveAvatarUrl ||
       liveFrame ||
       liveRole ||
       liveCustomRole ||
@@ -1154,6 +1177,7 @@ export function resolveLiveAuthorsBatchSync(
         username: liveUsername,
         displayName: liveDisplayName,
         avatar: liveAvatar,
+        avatarUrl: liveAvatarUrl,
         frame: liveFrame,
         role: liveRole,
         customRole: liveCustomRole,
@@ -1162,6 +1186,14 @@ export function resolveLiveAuthorsBatchSync(
         plus_badge_id: livePlusBadge ?? savedPlusDesign,
         plus_badge_design: livePlusBadge ?? savedPlusDesign,
         plus_badge_visible: savedPlusVisible,
+        plan: livePlanTier,
+        planTier: livePlanTier,
+        isPro: livePlanTier === 'pro',
+        isPlus: livePlanTier === 'plus',
+        isMax: livePlanTier === 'max',
+        isPremium: livePlanTier !== 'free',
+        isAdmin: liveRole === 'admin' || liveRole === 'superadmin',
+        isSuperAdmin: liveRole === 'superadmin',
       });
     }
   }
@@ -4754,15 +4786,40 @@ ${postSitemaps}
       const xp = tests * 120 + qs * 8 + streak * 50;
       const level = Math.max(1, Math.floor(Math.max(0, xp) / 500) + 1);
 
+      const localPlanTier =
+        live?.planTier && live.planTier !== 'free'
+          ? live.planTier
+          : live?.plusBadge !== null && live?.plusBadge !== undefined
+            ? 'plus'
+            : live?.proBadge
+              ? 'pro'
+              : live?.role === 'admin' || live?.role === 'superadmin'
+                ? 'max'
+                : 'free';
+
       return {
         uid: rowUid,
         username: live?.username || null,
         displayName: live?.displayName || live?.username || 'Student',
         avatar: live?.avatar || null,
+        avatarUrl: live?.avatarUrl || null,
+        avatar_url: live?.avatarUrl || null,
+        customAvatarUrl: live?.avatarUrl || null,
+        photoURL: live?.avatarUrl || null,
+        equippedAvatar: live?.avatar || null,
         frame: live?.frame || null,
+        equippedFrame: live?.frame || null,
         level,
         role: live?.role || 'student',
         customRole: live?.customRole || null,
+        plan: localPlanTier,
+        planTier: localPlanTier,
+        isPro: localPlanTier === 'pro',
+        isPlus: localPlanTier === 'plus',
+        isMax: localPlanTier === 'max',
+        isPremium: localPlanTier !== 'free',
+        isAdmin: Boolean(live?.isAdmin ?? (live?.role === 'admin' || live?.role === 'superadmin')),
+        isSuperAdmin: Boolean(live?.isSuperAdmin ?? live?.role === 'superadmin'),
         plusBadge: live?.plusBadge ?? null,
         plus_badge_design:
           live?.plus_badge_design !== undefined
@@ -11802,8 +11859,12 @@ ${postSitemaps}
           DB: getSharedLocalD1Database(),
           FIREBASE_SERVICE_ACCOUNT: process.env.FIREBASE_SERVICE_ACCOUNT,
           GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY,
+          FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL,
+          FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
           FIREBASE_PROJECT_ID,
+          VITE_FIREBASE_PROJECT_ID: process.env.VITE_FIREBASE_PROJECT_ID,
           FIREBASE_DATABASE_ID: FIRESTORE_DATABASE_ID,
+          VITE_FIREBASE_DATABASE_ID: process.env.VITE_FIREBASE_DATABASE_ID,
         },
       });
       const payload = (await webRes.json().catch(() => ({}))) as Record<string, any>;

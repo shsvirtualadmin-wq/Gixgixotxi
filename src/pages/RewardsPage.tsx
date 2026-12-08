@@ -206,7 +206,17 @@ export function RewardsPage() {
     !hasLoadError &&
     !isGuestAccount &&
     (state.mode === 'off' || (state.mode === 'admin_only' && !isAdmin));
-  const isClaimBlocked = Boolean(loading || hasLoadError || isComingSoon || isGuestAccount);
+  const isServerNotReady =
+    !loading &&
+    !hasLoadError &&
+    !isGuestAccount &&
+    (state.state === 'server_not_ready' || !state.serverConfigured);
+  const isClaimBlocked = Boolean(
+    loading || hasLoadError || isComingSoon || isServerNotReady || isGuestAccount
+  );
+  const isReferralActionBlocked = Boolean(
+    loading || hasLoadError || isComingSoon || isGuestAccount
+  );
   const liveBalance = user && !isGuestAccount ? Math.max(walletBalance, state.balance) : 0;
 
   // Animated balance state for 900ms ease-out count-up + bump
@@ -543,7 +553,7 @@ export function RewardsPage() {
     const clean = normalizeReferralCode(manualCodeInput);
     if (
       !clean ||
-      isClaimBlocked ||
+      isReferralActionBlocked ||
       attachingCode ||
       attachingCodeLockRef.current
     ) {
@@ -584,7 +594,7 @@ export function RewardsPage() {
   const handleConfirmFriendCode = async (referralId: string) => {
     if (
       !user ||
-      isClaimBlocked ||
+      isReferralActionBlocked ||
       confirmingRefId ||
       confirmingRefLockRef.current
     ) {
@@ -691,7 +701,7 @@ export function RewardsPage() {
     isClaimBlocked || state.daily.claimedToday || claimingDaily
   );
   const attachBtnDisabled = Boolean(
-    isClaimBlocked || attachingCode || !manualCodeInput.trim()
+    isReferralActionBlocked || attachingCode || !manualCodeInput.trim()
   );
 
   return (
@@ -749,6 +759,30 @@ export function RewardsPage() {
               <span>Manage in Admin</span>
               <ArrowRight size={14} />
             </Link>
+          </div>
+        )}
+
+        {/* ─── SERVER WALLET SYNC NOT READY BANNER ────────────────────────── */}
+        {isServerNotReady && !isComingSoon && (
+          <div
+            data-testid="rewards-server-not-ready-banner"
+            role="status"
+            className="flex items-start sm:items-center gap-3 rounded-[28px] border px-5 py-4"
+            style={{
+              backgroundColor: 'var(--rw-card)',
+              borderColor: 'var(--rw-gold)',
+              color: 'var(--rw-text)',
+            }}
+          >
+            <AlertCircle size={18} className="shrink-0 mt-0.5 sm:mt-0" style={{ color: 'var(--rw-gold)' }} />
+            <div className="text-xs sm:text-sm">
+              <p className="font-bold">
+                {state.statusMessage || 'Rewards wallet sync is being configured'}
+              </p>
+              <p className="mt-0.5 text-xs" style={{ color: 'var(--rw-muted)' }}>
+                Daily check-in claims require the server Firebase service account. Friend referral codes can still be attached and confirmed.
+              </p>
+            </div>
           </div>
         )}
 
@@ -1026,6 +1060,8 @@ export function RewardsPage() {
                   ? t('rewards.guestLockTitle')
                   : isComingSoon
                   ? t('rewards.comingSoon')
+                  : isServerNotReady
+                  ? state.statusMessage || 'Rewards are being set up'
                   : state.daily.claimedToday
                   ? t('rewards.claimedDayBtn', { day: formatNumber(state.daily.completedDaysInCycle) })
                   : claimingDaily
@@ -1901,7 +1937,7 @@ export function RewardsPage() {
                     const isPaid =
                       item.status === 'completed' || item.status === 'paid';
                     const acceptDisabled = Boolean(
-                      isClaimBlocked || confirmingRefId === item.id
+                      isReferralActionBlocked || confirmingRefId === item.id
                     );
 
                     return (
