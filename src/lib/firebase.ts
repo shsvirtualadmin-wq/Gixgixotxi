@@ -54,11 +54,11 @@ function isEmbeddedIframe(): boolean {
   }
 }
 
-// Initialize Firestore with forced long-polling in browser environments so WebChannel never
-// stalls for 10 seconds waiting on streaming/buffering-proxy auto-detection in embedded
-// iframes, preview proxies, or restrictive ISP proxies. Use IndexedDB multi-tab cache in
-// top-level browser windows, and memory cache in embedded/cross-origin iframes to avoid
-// IndexedDB primary-lease contention and storage-partitioning stalls on reload.
+// Initialize Firestore with automatic long-polling detection in browser environments so
+// WebChannel uses fast native streaming by default and falls back to long-polling only when
+// a buffering proxy is detected (avoiding 10s handshake stalls from forced XHR long-polling).
+// Use IndexedDB multi-tab cache in top-level browser windows, and memory cache in embedded
+// cross-origin iframes to avoid IndexedDB primary-lease contention and storage-partitioning stalls.
 export const db = (() => {
   const isBrowser = typeof window !== 'undefined';
   const canUsePersistentCache =
@@ -70,10 +70,7 @@ export const db = (() => {
     ignoreUndefinedProperties: true,
     ...(isBrowser
       ? {
-          experimentalForceLongPolling: true,
-          experimentalLongPollingOptions: {
-            timeoutSeconds: 25,
-          },
+          experimentalAutoDetectLongPolling: true,
         }
       : {}),
   };

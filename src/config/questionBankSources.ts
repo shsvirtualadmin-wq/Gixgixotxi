@@ -117,6 +117,8 @@ function getNamedBankApp(name: string, config: typeof bank1Config) {
   return initializeApp(config, name);
 }
 
+const isBrowserEnv = typeof window !== 'undefined';
+
 const bank1App = getNamedBankApp('bank1', bank1Config);
 export const bank1Auth: Auth = getAuth(bank1App);
 export const bank1Db: Firestore = (() => {
@@ -124,6 +126,7 @@ export const bank1Db: Firestore = (() => {
     return initializeFirestore(bank1App, {
       localCache: memoryLocalCache(),
       ignoreUndefinedProperties: true,
+      ...(isBrowserEnv ? { experimentalAutoDetectLongPolling: true } : {}),
     });
   } catch {
     return getFirestore(bank1App);
@@ -138,6 +141,7 @@ export const bank2Db: Firestore = (() => {
     return initializeFirestore(bank2App, {
       localCache: memoryLocalCache(),
       ignoreUndefinedProperties: true,
+      ...(isBrowserEnv ? { experimentalAutoDetectLongPolling: true } : {}),
     });
   } catch {
     return getFirestore(bank2App);
