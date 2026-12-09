@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { parseCoefficient, solveLinearEquation } from '@/lib/boardlyIntelligence/algebra';
+import { searchBoardlyHelp } from '@/lib/boardlyIntelligence/knowledge';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   ATTACHMENT_LIMIT, cleanSourceText, CODE_LANGUAGES, DEFAULT_DIAGRAM, graphEquation, graphValue,
@@ -324,16 +327,75 @@ function CodingTools({ onContext }: Pick<AssistantToolsProps, 'onContext'>) {
   );
 }
 
+function AlgebraTools({ onContext }: Pick<AssistantToolsProps, 'onContext'>) {
+  const [coefficients, setCoefficients] = useState(['2', '3', '11']);
+  const [solution, setSolution] = useState<ReturnType<typeof solveLinearEquation>>(null);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  return (
+    <form className="space-y-3" noValidate onSubmit={(event) => {
+      event.preventDefault();
+      const [a, b, c] = coefficients.map(parseCoefficient);
+      const next = a === null || b === null || c === null ? null : solveLinearEquation(a, b, c);
+      setSolution(next);
+      setError(next ? '' : 'Enter whole numbers between −999 and 999 for a, b, and c.');
+      setNotice('');
+    }}>
+      <p className="text-sm">Solve ax + b = c with exact arithmetic. No model download required.</p>
+      <div className="flex flex-wrap gap-2">
+        {['a', 'b', 'c'].map((label, index) => <label key={label} className="grid gap-1 text-sm">{label}
+          <input className={`${toolField} w-20`} inputMode="text" maxLength={8}
+            value={coefficients[index]} onChange={(event) => {
+              const value = event.target.value;
+              setCoefficients(previous => previous.map((n, i) => i === index ? value : n));
+              setSolution(null); setNotice(''); setError('');
+            }} />
+        </label>)}
+        <button className={`${toolButton} self-end`} type="submit">Solve equation</button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {solution && <div className="space-y-2">
+        <p role="status"><strong>{solution.result}</strong></p>
+        <ol className="list-decimal space-y-1 pl-6 text-sm">{solution.steps.map(step => <li key={step}>{step}</li>)}</ol>
+        <button className={toolButton} type="button" onClick={() => {
+          onContext(`Verified local algebra steps for ${solution.equation}: ${solution.steps.join(' ')}`);
+          setNotice('Checked steps added to the next chat message.');
+        }}>Use checked steps in chat</button>
+        {notice && <p role="status">{notice}</p>}
+      </div>}
+    </form>
+  );
+}
+
+function BoardlyGuideTools() {
+  const [query, setQuery] = useState('');
+  const results = useMemo(() => searchBoardlyHelp(query), [query]);
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">Find Boardly pages without downloading a model or reading anyone’s account.</p>
+      <label className="grid gap-1 text-sm">Search Boardly shortcuts
+        <input className={toolField} type="search" value={query} maxLength={100} onChange={e => setQuery(e.target.value)} />
+      </label>
+      {results.length ? <ul className="space-y-2">{results.map(entry => (
+        <li key={entry.path}><Link className="bie-inline" to={entry.path}>{entry.title}</Link>
+          <p className="text-sm">{entry.note}</p>
+        </li>
+      ))}</ul> : <p role="status">No matching shortcut. Try practice, formulas, or inbox.</p>}
+    </div>
+  );
+}
+
 export default function AssistantTools({ assistantId, onContext, answer }: AssistantToolsProps) {
-  if (assistantId !== 'ayesha' && assistantId !== 'noor' && assistantId !== 'rayyan') return null;
+  const titles = { ayesha: 'Visual Lab', zain: 'Algebra workbench', noor: 'Source reader', rayyan: 'Code workspace', arham: 'Boardly shortcuts' };
+  if (assistantId === 'zara') return null;
   return (
     <details className={panel} key={assistantId}>
-      <summary className="min-h-10 cursor-pointer font-semibold">
-        {assistantId === 'ayesha' ? 'Visual Lab' : assistantId === 'noor' ? 'Source reader' : 'Code workspace'}
-      </summary>
+      <summary className="min-h-10 cursor-pointer font-semibold">{titles[assistantId]}</summary>
       <div className="mt-2">
         {assistantId === 'ayesha' ? <VisualTools onContext={onContext} answer={answer} /> :
-          assistantId === 'noor' ? <ResearchTools onContext={onContext} /> : <CodingTools onContext={onContext} />}
+          assistantId === 'noor' ? <ResearchTools onContext={onContext} /> :
+          assistantId === 'zain' ? <AlgebraTools onContext={onContext} /> :
+          assistantId === 'arham' ? <BoardlyGuideTools /> : <CodingTools onContext={onContext} />}
       </div>
     </details>
   );

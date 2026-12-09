@@ -16,14 +16,20 @@ const entries = [
   { keywords: ['streak', 'streaks', 'daily', 'habit'], title: 'Streaks', path: '/dashboard/streaks', note: 'Streaks shows daily consistency. A private assistant cannot read an account’s streak count in this pilot.' },
 ] as const;
 
-export function retrieveBoardlyHelp(query: string): string {
+export function searchBoardlyHelp(query: string) {
   const words = new Set(query.normalize('NFKC').toLowerCase().match(/[a-z]+/g) ?? []);
-  const results = entries.map((entry, order) => ({
+  if (!words.size) return [...entries];
+  return entries.map((entry, order) => ({
     entry, order, score: entry.keywords.filter(word => words.has(word)).length,
   })).filter(match => match.score > 0)
-    .sort((a, b) => b.score - a.score || a.order - b.order).slice(0, 3);
+    .sort((a, b) => b.score - a.score || a.order - b.order).map(({ entry }) => entry);
+}
+
+export function retrieveBoardlyHelp(query: string): string {
+  if (!/[a-z]/i.test(query.normalize('NFKC'))) return '';
+  const results = searchBoardlyHelp(query).slice(0, 3);
   if (results.length === 0) return '';
-  return `Boardly's reviewed built-in help, version ${BOARDLY_HELP_VERSION} (route guidance only; no account access):\n${results.map(({ entry }) => `- ${entry.title} (${entry.path}): ${entry.note}`).join('\n')}`;
+  return `Boardly's reviewed built-in help, version ${BOARDLY_HELP_VERSION} (route guidance only; no account access):\n${results.map(entry => `- ${entry.title} (${entry.path}): ${entry.note}`).join('\n')}`;
 }
 
 export type ApprovedReference = { id: string; title: string; text: string; source: string; version: number; state: 'approved' };
