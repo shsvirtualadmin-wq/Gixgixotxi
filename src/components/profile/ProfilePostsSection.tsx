@@ -15,6 +15,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { UserBadges } from '@/components/ui/UserBadges';
 import { auth } from '@/lib/firebase';
+import { commonsViewerFlag } from '@/lib/commonsDisplay';
+import { profilePostTags } from '@/lib/profilePostPresentation';
 import { resolveCreatedAtMs, formatRelativeTimePkt } from '@/utils/dateFormat';
 import { getDisplayName, getUsernameHandle } from '@/utils/displayName';
 import { useDailyPostQuota } from '@/hooks/useDailyPostQuota';
@@ -223,6 +225,7 @@ export interface ProfilePostItem {
   board?: string;
   classLevel?: string;
   subject?: string;
+  tags?: string[];
   files?: Array<{
     url?: string;
     downloadUrl?: string;
@@ -320,6 +323,7 @@ function normalizeServerPost(raw: any): ProfilePostItem {
     board: String(raw.board || 'All Boards'),
     classLevel: String(raw.classLevel || raw.class_level || 'All Classes'),
     subject: String(raw.subject || 'General'),
+    tags: profilePostTags(raw.tags, raw.tags_json),
     files: parsedFiles,
     likesCount: Math.max(0, Number(raw.likesCount ?? raw.likes_count ?? raw.upvotes ?? 0)),
     commentsCount: Math.max(
@@ -328,8 +332,8 @@ function normalizeServerPost(raw: any): ProfilePostItem {
     ),
     shareCount: Math.max(0, Number(raw.shareCount ?? raw.sharesCount ?? raw.shares_count ?? 0)),
     viewsCount: Math.max(0, Number(raw.viewsCount ?? raw.views_count ?? raw.views ?? 0)),
-    likedByMe: Boolean(raw.likedByMe ?? raw.votedByMe),
-    bookmarkedByMe: Boolean(raw.bookmarkedByMe ?? raw.savedByMe),
+    likedByMe: commonsViewerFlag(raw.likedByMe ?? raw.votedByMe ?? raw.voted_by_me),
+    bookmarkedByMe: commonsViewerFlag(raw.bookmarkedByMe ?? raw.savedByMe ?? raw.saved_by_me),
     createdAt: createdMs,
   };
 }
@@ -557,7 +561,7 @@ export const ProfilePostsSection: React.FC<ProfilePostsSectionProps> = ({
           description: trimmed || 'Shared an image',
           type: 'discussion',
           board: viewerProfile?.board || 'All Boards',
-          classLevel: viewerProfile?.grade || 'All Classes',
+          classLevel: String(viewerProfile?.grade ?? '').trim() || 'All Classes',
           subject: 'General',
           tags: ['profile-post'],
           files: uploadedFiles,

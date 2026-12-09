@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
+import { postingName } from '@/lib/profilePostPresentation';
 import { useWallet } from '@/hooks/useWallet';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import {
@@ -197,7 +198,7 @@ export const MaterialLibraryPage: React.FC = () => {
   }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, profile, authProfile, isGuest } = useAuth();
+  const { user, profile, isGuest } = useAuth();
   const wallet = useWallet();
 
   const isSignedIn = Boolean(user && !isGuest);
@@ -352,12 +353,7 @@ export const MaterialLibraryPage: React.FC = () => {
       currentUser: {
         uid: user.uid,
         email: user.email,
-        displayName:
-          (authProfile as any)?.displayName ||
-          profile?.nickname ||
-          profile?.displayName ||
-          user.displayName ||
-          'Student',
+        displayName: postingName(profile, user.displayName),
         equippedAvatar: profile?.equippedAvatar || profile?.avatar || 'avatar-1',
         frame: profile?.equippedFrame || profile?.frame || 'none',
         role: profile?.role || 'student',

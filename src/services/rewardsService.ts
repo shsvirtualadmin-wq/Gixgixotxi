@@ -7,6 +7,7 @@
  */
 
 import { auth } from '@/lib/firebase';
+import { parseWingmateAction, type WingmateActionResult } from '@/lib/wingmateCooldown';
 import {
   DEFAULT_REWARDS_CONFIG,
   computeMilestonesState,
@@ -794,6 +795,7 @@ export interface WingmateFeedItem {
   lastEventAtMs: number;
   actionType: 'nudge' | 'cheer';
   lastNudgedAtMs: number | null;
+  nextAvailableAtMs?: number;
   canNudge: boolean;
   lastRemindedAtMs?: number | null;
 }
@@ -846,15 +848,7 @@ export async function fetchWingmatesFeed(): Promise<WingmatesFeedResponse> {
 export async function triggerWingmateAction(
   wingmateUid: string,
   action: 'nudge' | 'cheer'
-): Promise<{
-  ok: boolean;
-  action?: 'nudge' | 'cheer';
-  wingmateUid?: string;
-  lastNudgedAtMs?: number;
-  canNudge?: boolean;
-  error?: string;
-  code?: string;
-}> {
+): Promise<WingmateActionResult> {
   const endpoint = action === 'nudge' ? '/api/rewards/wingmates/nudge' : '/api/rewards/wingmates/cheer';
   try {
     const headers = await getAuthHeaders();
@@ -867,20 +861,7 @@ export async function triggerWingmateAction(
       body: JSON.stringify({ wingmateUid }),
     });
     const data = await res.json().catch(() => null);
-    if (!res.ok || !data || data.ok === false) {
-      return {
-        ok: false,
-        error: data?.error || `Could not ${action} wingmate.`,
-        code: data?.code,
-      };
-    }
-    return {
-      ok: true,
-      action,
-      wingmateUid,
-      lastNudgedAtMs: data.lastNudgedAtMs,
-      canNudge: data.canNudge,
-    };
+    return parseWingmateAction(data, res.ok, action, wingmateUid);
   } catch (err: any) {
     return {
       ok: false,

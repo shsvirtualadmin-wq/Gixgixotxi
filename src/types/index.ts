@@ -47,6 +47,8 @@ export interface UserProfile {
   targetUniversity?: string | null;
   targetTestDate?: string | null;
   academicTrack?: string;
+  grade?: string | number | null;
+  board?: string | null;
   subjects?: string[];
   weakChapters?: string[];
   suspended?: boolean;

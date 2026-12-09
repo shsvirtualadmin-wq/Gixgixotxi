@@ -60,7 +60,7 @@ const LightweightDarkPoster: React.FC<{
     />
     <div className="relative z-10 flex flex-col items-center">
       <div className="mb-3 sm:mb-4">
-        <Logo size="xl" theme="dark" />
+        <Logo size={48} style={{ color: '#fff' }} />
       </div>
       <div className="h-[2px] w-14 bg-[#D71921] rounded-full mb-3 sm:mb-4" />
       <p className="text-sm sm:text-base md:text-lg text-white/80 font-medium tracking-tight max-w-md">

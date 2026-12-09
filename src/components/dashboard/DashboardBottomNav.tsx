@@ -359,6 +359,10 @@ function DashboardBottomNavComponent() {
   }, [activeTabId, isAiScreen]);
 
   const dockRef = useRef<HTMLElement | null>(null);
+  const setDockRef = useCallback((node: HTMLElement | null) => {
+    dockRef.current = node;
+    node?.toggleAttribute('inert', shouldHideBottomNav);
+  }, [shouldHideBottomNav]);
   const tipRef = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const tabBtnRefs = useRef<Record<InteractiveTabId, HTMLButtonElement | null>>({
@@ -1036,11 +1040,10 @@ function DashboardBottomNavComponent() {
       }`}
     >
         <nav
-          ref={dockRef}
+          ref={setDockRef}
           data-bottom-nav-container="true"
           role="tablist"
           aria-label="Student Dashboard Navigation"
-          inert={shouldHideBottomNav ? ('' as unknown as boolean) : undefined}
           aria-hidden={shouldHideBottomNav}
           hidden={shouldHideBottomNav}
           style={shouldHideBottomNav ? { display: 'none' } : undefined}

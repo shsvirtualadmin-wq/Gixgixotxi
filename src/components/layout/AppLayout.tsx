@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { BackgroundCanvas } from '../BackgroundCanvas';
@@ -33,6 +33,9 @@ export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
   const pathname = location.pathname;
   const { isMenuOpen } = useNavStore();
+  const setMainRef = useCallback((node: HTMLElement | null) => {
+    node?.toggleAttribute('inert', isMenuOpen);
+  }, [isMenuOpen]);
   const { showAds } = useShowAds();
   const { config: adsConfig } = useAdsConfig();
 
@@ -85,7 +88,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const mainElement = (
     <main
       data-boardly-motion-route
-      inert={isMenuOpen ? ('' as unknown as boolean) : undefined}
+      ref={setMainRef}
       aria-hidden={isMenuOpen ? 'true' : undefined}
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col transition-all duration-200 ${
         isMenuOpen ? 'pointer-events-none invisible select-none' : ''
