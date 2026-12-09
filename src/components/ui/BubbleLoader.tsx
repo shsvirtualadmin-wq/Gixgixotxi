@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { CheckCircle2, AlertCircle, RefreshCw, X } from 'lucide-react';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
@@ -696,9 +697,7 @@ export const BubbleLoader: React.FC<BubbleLoaderProps> = ({
 
       <div className="w-full max-w-xs sm:max-w-sm flex flex-col items-center gap-2 text-center z-10">
         <div className="w-full flex items-center justify-between text-xs font-semibold px-0.5">
-          <span className="font-dot text-sm font-extrabold tracking-tight text-[var(--text)]">
-            Boardly
-          </span>
+          <Logo compact height={15} className="text-[var(--text)]" />
           <div className="flex items-center gap-2">
             <span className="font-mono font-bold text-[#D71921] tabular-nums">
               {activePercent}%

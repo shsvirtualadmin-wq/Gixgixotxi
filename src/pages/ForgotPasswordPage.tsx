@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import { useState, useEffect, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -103,18 +104,7 @@ export function ForgotPasswordPage() {
         }}
       >
         <div className="flex items-center justify-between">
-          <span
-            style={{
-              fontFamily: "'Doto', var(--font-dot), sans-serif",
-              fontWeight: 800,
-              fontSize: '22px',
-              lineHeight: 1,
-              letterSpacing: '0.02em',
-              color: 'var(--cw-red-text, #D71921)',
-            }}
-          >
-            Boardly
-          </span>
+          <Logo compact height={23} className="text-[var(--text)]" />
           <Link
             to="/login"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"

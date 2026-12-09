@@ -40,7 +40,8 @@
   color: var(--db-mut, var(--text-muted, #5f625e));
 }
 
-.db-next-practice-button {
+/* Outrank the dashboard-wide button color/font reset. */
+.db-root .db-next-practice-button {
   min-height: 44px;
   display: inline-flex;
   align-items: center;

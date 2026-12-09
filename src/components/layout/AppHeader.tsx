@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -210,7 +211,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
       <div className="bah-inner">
         <div className="bah-brand-group">
           <Link to="/dashboard" className="bah-brand" aria-label="Boardly Dashboard">
-            Boardly
+            <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
           </Link>
 
           <PlanBadge />

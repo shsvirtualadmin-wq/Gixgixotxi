@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Logo } from '@/components/ui/Logo';
 import { GRAND_LINE_NAME } from '@/constants/branding';
@@ -7,49 +6,6 @@ import { useHomeUrl, useSessionStatus } from '@/utils/homeUrl';
 export function Footer() {
   const sessionStatus = useSessionStatus();
   const homeUrl = useHomeUrl();
-  const wordmarkContainerRef = useRef<HTMLDivElement>(null);
-  const wordmarkTextRef = useRef<HTMLSpanElement>(null);
-  const [fittedFontSize, setFittedFontSize] = useState<string>('clamp(56px, 24cqw, 320px)');
-
-  // Measure and fit "Boardly" wordmark to fit footer width at 360px, 390px, 430px and desktop
-  useEffect(() => {
-    if (sessionStatus !== 'unauthenticated') return;
-    const adjustWordmark = () => {
-      const container = wordmarkContainerRef.current;
-      const text = wordmarkTextRef.current;
-      if (!container || !text) return;
-
-      const availWidth = container.clientWidth - 32;
-      if (availWidth <= 0) return;
-
-      const currentWidth = text.scrollWidth;
-      const currentFontSize = parseFloat(window.getComputedStyle(text).fontSize) || 64;
-
-      if (currentWidth > 0 && currentFontSize > 0) {
-        const targetSize = Math.floor(((availWidth * 0.96) / currentWidth) * currentFontSize);
-        const clampedSize = Math.min(320, Math.max(50, targetSize));
-        setFittedFontSize(`${clampedSize}px`);
-      }
-    };
-
-    adjustWordmark();
-
-    const ro = new ResizeObserver(adjustWordmark);
-    if (wordmarkContainerRef.current) {
-      ro.observe(wordmarkContainerRef.current);
-    }
-    window.addEventListener('resize', adjustWordmark);
-
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(adjustWordmark);
-    }
-
-    return () => {
-      ro.disconnect();
-      window.removeEventListener('resize', adjustWordmark);
-    };
-  }, [sessionStatus]);
-
   if (sessionStatus !== 'unauthenticated') {
     return null;
   }
@@ -289,28 +245,9 @@ export function Footer() {
         </div>
       </div>
 
-      {/* Dot-matrix "Boardly" wordmark in Doto font with balanced spacing and clearance above floating bottom nav */}
-      <div
-        ref={wordmarkContainerRef}
-        className="w-full flex items-center justify-center text-center px-4 pt-2 pb-[calc(88px+env(safe-area-inset-bottom,0px))] select-none pointer-events-none"
-        style={{
-          boxSizing: 'border-box',
-        }}
-      >
-        <span
-          ref={wordmarkTextRef}
-          className="font-dot text-white inline-block select-none pointer-events-none text-center whitespace-nowrap"
-          style={{
-            fontFamily: 'var(--font-dot)',
-            fontSize: fittedFontSize,
-            lineHeight: 1.05,
-            paddingBottom: '0.12em',
-            letterSpacing: '-0.02em',
-          }}
-          aria-hidden="true"
-        >
-          Boardly
-        </span>
+      {/* Display the same canonical logo at footer scale without font measurement. */}
+      <div className="w-full flex items-center justify-center px-4 pt-2 pb-[calc(88px+env(safe-area-inset-bottom,0px))] pointer-events-none">
+        <Logo compact height="auto" className="text-white" style={{ width: 'min(92%, 68rem)' }} aria-hidden="true" />
       </div>
     </footer>
   );

@@ -24446,18 +24446,27 @@ html.smooth-mode .bfx-layer,
   gap: 8px;
 }
 
+/* Canonical shirt lockup: red outline, contrast from the surrounding surface. */
+:root { --boardly-logo-outline: #d71921; }
+:root[data-theme="dark"], :root.dark, [data-admin-theme="dark"] { --boardly-logo-outline: #ff6269; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.light) { --boardly-logo-outline: #ff6269; }
+}
+
 .bah-brand {
-  font-family: 'Doto', 'Courier New', monospace;
-  font-weight: 900;
-  font-size: 30px;
+  display: inline-flex;
+  align-items: center;
   line-height: 1;
-  letter-spacing: -0.02em;
   color: var(--bah-ink);
   text-decoration: none;
   user-select: none;
   white-space: nowrap;
   flex: none;
   transition: opacity 0.15s;
+}
+
+@media (max-width: 360px) {
+  .bah-inner, .bah-brand-group { gap: 6px; }
 }
 
 .bah-brand:active {
@@ -26284,11 +26293,9 @@ html.smooth-mode .bfx-layer,
   }
 
   .bds-brand-wordmark {
-    font-family: 'Doto', 'Courier New', monospace;
-    font-weight: 900;
-    font-size: 28px;
+    display: inline-flex;
+    align-items: center;
     line-height: 1;
-    letter-spacing: -0.02em;
     color: var(--text);
     text-decoration: none;
     user-select: none;

@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import { useState, useEffect, useCallback, useMemo, useRef, type FormEvent, type FocusEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -748,19 +749,7 @@ export function AuthCard({
         </div>
 
         <div className="text-start">
-          <span
-            className="block mb-2"
-            style={{
-              fontFamily: "'Doto', var(--font-dot), sans-serif",
-              fontWeight: 800,
-              fontSize: '22px',
-              lineHeight: 1,
-              letterSpacing: '0.02em',
-              color: 'var(--cw-red-text, #D71921)',
-            }}
-          >
-            Boardly
-          </span>
+          <Logo compact height={23} className="mb-2 text-[var(--text)]" />
           <h1
             className="text-2xl font-extrabold text-[var(--text)] tracking-tight"
             style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
@@ -892,18 +881,7 @@ export function AuthCard({
     <div className="glass glass-panel w-full rounded-[32px] p-6 sm:p-8 flex flex-col gap-5">
       {/* 1. Dot-matrix "Boardly" Wordmark + COMMONS / Student label */}
       <div className="flex items-center justify-between">
-        <span
-          style={{
-            fontFamily: "'Doto', var(--font-dot), sans-serif",
-            fontWeight: 800,
-            fontSize: '26px',
-            lineHeight: 1,
-            letterSpacing: '0.03em',
-            color: 'var(--cw-red-text, #D71921)',
-          }}
-        >
-          Boardly
-        </span>
+        <Logo compact height={26} className="text-[var(--text)]" />
         <span
           className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--surface-raised)] border border-[var(--border)] text-[10px] uppercase tracking-[0.14em] text-[var(--text-primary)]"
           style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}

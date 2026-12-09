@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import { RouteMotionMarker } from '../layout/RouteMotion';
 import {
   useState,
@@ -35,7 +36,6 @@ import {
   Wallet,
   Radio,
   Search,
-  LayoutGrid,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoutePageSkeleton } from '@/components/ui/Skeleton';
@@ -411,7 +411,7 @@ function AdminLayoutInner() {
           <div className="sa-nav-top">
             <div className="sa-nav-head">
               <Link to="/admin" className="sa-lg" aria-label="Boardly admin overview">
-                <span className="bw-brand-mark"><LayoutGrid size={17} aria-hidden="true" /></span> Boardly
+                <Logo compact height={25} aria-hidden="true" />
               </Link>
             </div>
             <div className="sa-sb">
