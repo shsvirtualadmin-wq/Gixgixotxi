@@ -225,6 +225,7 @@ const AdminAccessRequestsPage = lazyWithRetry(() =>
 const AdminAdsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage }))
 );
+const IntelligenceTeaserPage = lazyWithRetry(() => import('./pages/dashboard/IntelligenceTeaserPage'));
 const AiMentorsPage = lazyWithRetry(() =>
   import('./pages/dashboard/AiMentorsPage').then((m) => ({ default: m.AiMentorsPage }))
 );
@@ -383,6 +384,8 @@ function AppInner() {
             <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
             <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
           </Route>
+
+          <Route path="/intelligence" element={<IntelligenceTeaserPage />} />
 
           {/* Admin & Super-Admin Portal */}
           <Route
