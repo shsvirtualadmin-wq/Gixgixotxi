@@ -188,7 +188,7 @@ export function Navbar() {
           {/* Dimmed backdrop covers only below the ad banner so the top ad stays visible & clickable */}
           <div
             onClick={handleClose}
-            className="absolute inset-0 z-0 bg-black/55 transition-opacity duration-200 ease-out cursor-pointer"
+            className="boardly-motion-drawer absolute inset-0 z-0 bg-black/55 cursor-pointer"
             style={{ opacity: isOpen ? 1 : 0 }}
             aria-hidden="true"
           />
@@ -196,24 +196,24 @@ export function Navbar() {
           <div className="boardly-mobile-menu-panel-slot">
             <div
               onClick={(e) => e.stopPropagation()}
-              className="pointer-events-auto relative w-full max-w-lg mx-auto rounded-[28px] sm:rounded-[32px] p-5 sm:p-7 flex flex-col gap-5 glass allow-backdrop-blur transition-all duration-250 max-h-full overflow-y-auto overscroll-contain"
+              className="pointer-events-auto relative w-full max-w-lg mx-auto rounded-[28px] sm:rounded-[32px] p-5 sm:p-7 flex flex-col gap-5 glass allow-backdrop-blur boardly-motion-drawer max-h-full overflow-y-auto overscroll-contain"
               style={{
                 opacity: isOpen ? 1 : 0,
-                transform: isOpen ? 'translateY(0) scale(1)' : 'translateY(-10px) scale(0.98)',
+                transform: isOpen ? 'none' : 'translateY(-6px)',
               }}
             >
               {/* Navigation Links in the dot font with Staggered Transition & 48px+ tap target */}
               <div className="flex flex-col gap-1.5 sm:gap-2 py-1 shrink-0">
                 {ALL_NAV_LINKS.map((link, idx) => {
                   const active = isLinkActive(link.to);
-                  const forwardDelay = idx * 30;
-                  const reverseDelay = (ALL_NAV_LINKS.length - 1 - idx) * 20;
+                  const forwardDelay = Math.min(idx * 14, 70);
+                  const reverseDelay = Math.min((ALL_NAV_LINKS.length - 1 - idx) * 10, 50);
                   return (
                     <Link
                       key={link.to}
                       to={link.to}
                       onClick={handleClose}
-                      className={`font-dot text-[20px] sm:text-[24px] leading-tight min-h-[48px] flex items-center px-3.5 py-2 rounded-2xl transition-all tracking-tight motion-reduce:transition-none active:scale-[0.98] ${
+                      className={`font-dot text-[20px] sm:text-[24px] leading-tight min-h-[48px] flex items-center px-3.5 py-2 rounded-2xl boardly-motion-drawer boardly-motion-press tracking-tight ${
                         active
                           ? 'bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-extrabold'
                           : isDark
@@ -225,10 +225,8 @@ export function Navbar() {
                         letterSpacing: '0.01em',
                         opacity: isOpen ? 1 : 0,
                         transform: isOpen ? 'translateY(0)' : 'translateY(-6px)',
-                        transitionDuration: '240ms',
-                        transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                        transitionDelay: `${isOpen ? forwardDelay : reverseDelay}ms`,
-                      }}
+                        '--boardly-drawer-delay': `${isOpen ? forwardDelay : reverseDelay}ms`,
+                      } as React.CSSProperties}
                     >
                       {link.label}
                     </Link>

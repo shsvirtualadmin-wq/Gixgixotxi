@@ -366,21 +366,23 @@ function AppInner() {
 
           {/* Test Engine */}
           <Route path="/test" element={<Navigate to="/dashboard/practice" replace />} />
-          <Route path="/test/:attemptId/result" element={<TestResultPage />} />
-          <Route path="/test/:attemptId" element={<TestRunnerPage />} />
-          <Route path="/results/:attemptId" element={<TestResultPage />} />
-          <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/test/:testId/redo" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/test/:testId/retake" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
-          <Route path="/grand-line/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
-          <Route path="/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
-          <Route path="/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
-          <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
-          <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+          <Route element={<StandaloneRouteMotion />}>
+            <Route path="/test/:attemptId/result" element={<TestResultPage />} />
+            <Route path="/test/:attemptId" element={<TestRunnerPage />} />
+            <Route path="/results/:attemptId" element={<TestResultPage />} />
+            <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/test/:testId/redo" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/test/:testId/retake" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
+            <Route path="/grand-line/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+            <Route path="/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
+            <Route path="/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
+            <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
+            <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+          </Route>
 
           {/* Admin & Super-Admin Portal */}
           <Route

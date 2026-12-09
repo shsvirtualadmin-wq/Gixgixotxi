@@ -49,8 +49,17 @@
       animation: boardly-route-in-b var(--boardly-motion-route) var(--boardly-motion-ease);
     }
 
-    & .boardly-motion-panel {
+    & .boardly-motion-panel,
+    & [data-admin-portal="true"] :is(.ag-overlay-panel, .ag-popover-panel),
+    & #boardly-api-toast-container > [data-toast-key] {
       animation: boardly-panel-in var(--boardly-motion-panel) var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-drawer {
+      transition-property: opacity, transform, scale, background-color, color, border-color;
+      transition-duration: var(--boardly-motion-panel);
+      transition-timing-function: var(--boardly-motion-ease);
+      transition-delay: var(--boardly-drawer-delay, 0ms);
     }
 
     & .boardly-motion-control,
@@ -85,5 +94,38 @@
         translate: 0 -2px;
       }
     }
+  }
+}
+
+
+/* Low-priority defaults for raw controls. Component-specific styles win. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
+      :where(button, [role="tab"], [role="switch"], summary, nav a[href],
+        input:not([type="range"], [type="color"], [type="hidden"]), textarea, select) {
+      transition-property: background-color, border-color, color, box-shadow, opacity;
+      transition-duration: var(--boardly-motion-quick);
+      transition-timing-function: var(--boardly-motion-ease);
+    }
+
+    :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
+      :where(details > summary) svg {
+      transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease),
+        color var(--boardly-motion-quick) var(--boardly-motion-ease);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boardly-motion-drawer {
+    transition: none !important;
+  }
+}
+
+:is(html.smooth-mode, html[data-smooth-mode="true"], html.low-fx, html[data-low-fx="true"]) {
+  & .boardly-motion-drawer,
+  & [data-admin-portal="true"] .sa-toast {
+    transition: none !important;
   }
 }
