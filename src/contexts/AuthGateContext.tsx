@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
@@ -392,19 +393,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
               {/* Dot-matrix "Boardly" wordmark */}
               <div className="mb-2">
-                <span
-                  className="block select-none"
-                  style={{
-                    fontFamily: "'Doto', var(--font-dot), monospace",
-                    fontWeight: 800,
-                    fontSize: '28px',
-                    lineHeight: 1.05,
-                    letterSpacing: '0.03em',
-                    color: '#D71921',
-                  }}
-                >
-                  Boardly
-                </span>
+                <Logo compact height={26} className="text-[var(--text)]" />
               </div>
 
               {step === 'guest' ? (

@@ -1,3 +1,4 @@
+import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useState, memo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -178,8 +179,8 @@ function DashboardSidebarComponent() {
           className="bds-brand-wordmark"
           aria-label="Boardly Dashboard"
         >
-          Boardly
-        </Link>
+            <Logo compact height={25} aria-hidden="true" />
+          </Link>
         <PlanBadge compact showExaminerBadge />
       </div>
 

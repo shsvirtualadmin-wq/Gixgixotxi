@@ -4,7 +4,6 @@ import { useUserProfile } from '@/hooks/useUserProfile';
 import { collection, doc, getDoc, getDocs, query, where, limit, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Card } from '@/components/ui/Card';
-import { Badge } from '@/components/ui/Badge';
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
 import {
   Zap,
@@ -20,7 +19,6 @@ import {
   X,
   Sliders,
   Sparkles,
-  Building2,
   Layers,
   Flag,
 } from 'lucide-react';
@@ -211,6 +209,13 @@ export function PracticePage() {
     Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
   >([]);
   const [d1SelectedSubject, setD1SelectedSubject] = useState<string>('all');
+  const [allBanksOpen, setAllBanksOpen] = useState(false);
+  const [topicsOpen, setTopicsOpen] = useState(false);
+  const openBank = (slug: string) => {
+    setSelectedUniversity(slug);
+    setD1SelectedSubject('all');
+    setTopicsOpen(false);
+  };
   const [d1LoadingTopics, setD1LoadingTopics] = useState<boolean>(false);
 
   // Interactive D1 Practice Session State
@@ -237,6 +242,9 @@ export function PracticePage() {
       null
     );
   }, [d1Universities, urlUniversity, selectedUniversity]);
+
+  const otherD1Universities = d1Universities.filter((bank) => bank.id !== activeD1Uni?.id);
+  const visibleOtherBanks = allBanksOpen ? otherD1Universities : otherD1Universities.slice(0, 1);
 
   const [universitiesError, setUniversitiesError] = useState<string | null>(null);
   const [universitiesRetryKey, setUniversitiesRetryKey] = useState(0);
@@ -476,10 +484,10 @@ export function PracticePage() {
     <DashboardErrorBoundary fallbackTitle={t('common.somethingWrong')}>
       <div className="practice-page w-full min-w-0 flex flex-col gap-5 pb-8">
         {/* ── Top Header Banner ── */}
-        <Card className="p-6 sm:p-7">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <header className="practice-intro">
+          <div className="practice-intro-inner">
             <div className="min-w-0 flex-1 text-start">
-              <Badge color="muted">{t('nav.practice')}</Badge>
+              <span className="practice-eyebrow">{t('nav.dashboard')} / {t('nav.practice')}</span>
               <h1
                 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text)] mt-2"
                 style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
@@ -487,11 +495,11 @@ export function PracticePage() {
                 {t('dashboard.startPractice')}
               </h1>
               <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
-                {t('dashboard.universitiesSubtitle')}
+                Pick a quick session or practice for a university.
               </p>
             </div>
 
-            <div className="flex items-center gap-6 self-start sm:self-auto border-t sm:border-t-0 sm:border-s border-[var(--border)] pt-4 sm:pt-0 sm:ps-6 shrink-0">
+            <div className="practice-limit-strip">
               <div>
                 <div className="text-[10px] uppercase font-semibold text-[var(--muted)] tracking-wider">
                   {t('dashboard.dailyLimits')}
@@ -512,13 +520,7 @@ export function PracticePage() {
               </div>
             </div>
           </div>
-          <nav aria-label={t('nav.practice')} className="practice-jump">
-            <a href="#practice-universities">{t('dashboard.universitiesTitle')}</a>
-            <a href="#practice-sprint"><Zap size={15} aria-hidden="true" />{t('dashboard.tenMinSprint')}</a>
-            <a href="#practice-full"><BookOpen size={15} aria-hidden="true" />{t('dashboard.fullMock')}</a>
-            <a href="#practice-drill"><Target size={15} aria-hidden="true" />{t('dashboard.chapterDrill')}</a>
-          </nav>
-        </Card>
+        </header>
 
         {/* ── Launch Status Bar ── */}
         {launchStatus && (
@@ -590,44 +592,49 @@ export function PracticePage() {
           </div>
         )}
 
-        {/* ── CLOUDFLARE D1 UNIVERSITY SUBJECT & TOPIC PRACTICE BROWSER ── */}
-        <Card id="practice-universities" className="practice-section min-w-0 p-5 sm:p-6 space-y-4">
-          <div className="practice-bank-header pb-3 border-b border-[var(--border)]">
-            <div className="flex items-center gap-3 min-w-0">
-              {activeD1Uni ? (
-                <UniversityLogoBox
-                  name={activeD1Uni.name}
-                  logoUrl={activeD1Uni.logo_url}
-                  size="md"
-                  eager
-                />
-              ) : (
-                <Building2 size={17} className="text-[var(--accent)] shrink-0" />
-              )}
-              <div className="min-w-0 text-start">
-                <div className="flex items-center gap-2">
-                  <h2
-                    className="text-lg font-bold text-[var(--text)] break-words"
-                    style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
-                  >
-                    {t('dashboard.universitiesTitle')}
-                  </h2>
-                </div>
-                <p className="text-xs text-[var(--muted)] mt-0.5">
-                  {t('dashboard.browseBySubject')}
-                </p>
-              </div>
-            </div>
+        <Card id="practice-sprint" className="practice-panel practice-sprint practice-section">
+          <div>
+            <span className="practice-eyebrow practice-sprint-eyebrow">{t('dashboard.quickPractice')}</span>
+            <h2 className="practice-card-title">{t('dashboard.tenMinSprint')}</h2>
+            <p className="practice-muted">{t('dashboard.mcqsCount', { count: formatNumber(10) })} · Mathematics · 10 min</p>
+            <p className="practice-muted">{t('test.sprintMarking')}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => launchTest('sprint')}
+            disabled={launching}
+            aria-busy={launchingType === 'sprint'}
+            className="practice-bank-action practice-sprint-action"
+          >
+            <span>{launchingType === 'sprint' ? t('dashboard.preparingTest') : 'Start sprint'}</span>
+            {launchingType === 'sprint' ? <ButtonLineLoader /> : <ArrowRight size={16} className="rtl-mirror" aria-hidden="true" />}
+          </button>
+        </Card>
 
-            <div className="practice-bank-controls" data-practice-bank-actions>
-              <label htmlFor="practice-bank-select" className="sr-only">{t('settings.targetUniversity')}</label>
+        <section id="practice-universities" className="practice-section min-w-0">
+          <div className="practice-section-heading">
+            <div className="min-w-0">
+              <h2 className="practice-section-title">{t('dashboard.universitiesTitle')}</h2>
+              <p className="practice-muted">{t('dashboard.universitiesSubtitle')}</p>
+            </div>
+            {otherD1Universities.length > 1 && (
+              <button
+                type="button"
+                className="practice-outline practice-all-banks"
+                aria-expanded={allBanksOpen}
+                aria-controls="practice-all-bank-picker practice-bank-cards"
+                onClick={() => setAllBanksOpen((open) => !open)}
+              >
+                {allBanksOpen ? t('common.showLess') : 'All banks'}
+              </button>
+            )}
+          </div>
+          <div className="practice-all-bank-picker" id="practice-all-bank-picker" hidden={!allBanksOpen}>
+            <label htmlFor="practice-bank-select" className="sr-only">{t('settings.targetUniversity')}</label>
               <select
                 id="practice-bank-select"
                 value={activeD1Uni?.slug || ''}
-                onChange={(e) => {
-                  setSelectedUniversity(e.target.value);
-                  setD1SelectedSubject('all');
-                }}
+                onChange={(e) => openBank(e.target.value)}
                 className="practice-bank-select"
               >
                 {(d1Universities || []).map((u) => (
@@ -636,32 +643,54 @@ export function PracticePage() {
                   </option>
                 ))}
               </select>
-
-              {activeD1Uni && activeD1Uni.mcq_count > 0 && (
-                <button
-                  type="button"
-                  disabled={d1LoadingPractice}
-                  onClick={() =>
-                    startD1UniversityPractice({
-                      label: t('dashboard.diffMixed'),
-                    })
-                  }
-                  className="practice-bank-action"
-                  aria-busy={d1LoadingPractice}
-                >
-                  <span>
-                    {d1LoadingPractice
-                      ? t('dashboard.preparingTest')
-                      : `${t('dashboard.practiceNow')} (${formatNumber(activeD1Uni.mcq_count)})`}
-                  </span>
-                  {!d1LoadingPractice && <ArrowRight size={16} className="rtl-mirror" aria-hidden="true" />}
-                  {d1LoadingPractice && <ButtonLineLoader />}
-                </button>
-              )}
-            </div>
           </div>
-
-          {d1LoadingTopics ? (
+          <div className="practice-bank-grid" id="practice-bank-cards">
+            {activeD1Uni && (
+              <Card className="practice-panel practice-bank-card" data-practice-selected-bank>
+                <div className="practice-bank-top">
+                  <UniversityLogoBox name={activeD1Uni.name} logoUrl={activeD1Uni.logo_url} size="md" eager />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="practice-card-title">{activeD1Uni.name}</h3>
+                    <p className="practice-muted">{t('settings.targetUniversity')}</p>
+                  </div>
+                  <span className={activeD1Uni.mcq_count > 0 ? 'practice-status-live' : 'practice-status-soon'}>
+                    {activeD1Uni.mcq_count > 0 ? t('common.live') : t('common.comingSoon')}
+                  </span>
+                </div>
+                {activeD1Uni.mcq_count > 0 ? (
+                  <>
+                    <div className="practice-bank-meta">
+                      <strong className="ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(activeD1Uni.mcq_count) })}</strong>
+                      <span>{t('dashboard.browseBySubject')}</span>
+                    </div>
+                    <div className="practice-bank-controls" data-practice-bank-actions>
+                      <button
+                        type="button"
+                        disabled={d1LoadingPractice}
+                        aria-busy={d1LoadingPractice}
+                        onClick={() => startD1UniversityPractice({ label: t('dashboard.diffMixed') })}
+                        className="practice-bank-action"
+                      >
+                        <span>{d1LoadingPractice ? t('dashboard.preparingTest') : t('dashboard.practiceNow')}</span>
+                        {d1LoadingPractice ? <ButtonLineLoader /> : <ArrowRight size={16} className="rtl-mirror" aria-hidden="true" />}
+                      </button>
+                      <button
+                        type="button"
+                        className="practice-outline"
+                        aria-expanded={topicsOpen}
+                        aria-controls="practice-bank-topics"
+                        onClick={() => setTopicsOpen((open) => !open)}
+                      >
+                        {topicsOpen ? 'Hide topics' : 'Browse topics'}
+                        <ChevronDown size={15} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="practice-muted">{t('dashboard.noMcqsForFilter')}</p>
+                )}
+                <div id="practice-bank-topics" className="practice-bank-topics" hidden={!topicsOpen || activeD1Uni.mcq_count <= 0}>
+          {topicsOpen && (d1LoadingTopics ? (
             <LineLoader context="universities" variant="section" />
           ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || (d1SubjectsTree || []).length === 0 ? (
             <div className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -766,62 +795,45 @@ export function PracticePage() {
                   ))}
               </div>
             </div>
-          )}
-        </Card>
-
-        {/* ── Practice Options Grid (3 Cards) ── */}
-        <div className="practice-mode-grid">
-          {/* Card 1: 10-Minute Sprint */}
-          <Card id="practice-sprint" className="practice-section min-w-0 justify-between p-5 sm:p-6 flex flex-col">
-            <div className="space-y-3 text-start">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
-                <Zap size={22} className="text-[var(--text)]" />
-              </div>
-              <div>
-                <h2
-                  className="text-lg font-bold text-[var(--text)]"
-                  style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
+          ))}
+                </div>
+              </Card>
+            )}
+            {visibleOtherBanks.map((bank) => (
+              <Card key={bank.id} className="practice-panel practice-bank-card">
+                <div className="practice-bank-top">
+                  <UniversityLogoBox name={bank.name} logoUrl={bank.logo_url} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="practice-card-title">{bank.name}</h3>
+                    {bank.mcq_count > 0 && <p className="practice-muted ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(bank.mcq_count) })}</p>}
+                  </div>
+                  <span className={bank.mcq_count > 0 ? 'practice-status-live' : 'practice-status-soon'}>
+                    {bank.mcq_count > 0 ? t('common.live') : t('common.comingSoon')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="practice-outline w-full"
+                  aria-label={`Open test bank: ${bank.name}`}
+                  onClick={() => openBank(bank.slug)}
                 >
-                  {t('dashboard.tenMinSprint')}
-                </h2>
-                <p className="text-xs text-[var(--muted)] leading-relaxed mt-1">
-                  {t('dashboard.quickPractice')} · <span className="ltr-nums">10</span> · <span className="ltr-nums">10m</span>
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)] ltr-nums">
-                <span>{t('dashboard.mcqsCount', { count: formatNumber(10) })}</span>
-                <span>·</span>
-                <span>10 min</span>
-                <span>·</span>
-                <span>Mathematics</span>
-              </div>
-              <p className="text-xs text-[var(--text-muted)]">
-                {t('test.sprintMarking')}
-              </p>
+                  Open test bank
+                </button>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        <section className="min-w-0" aria-labelledby="practice-more">
+          <div className="practice-section-heading">
+            <div>
+              <h2 id="practice-more" className="practice-section-title">More ways to practice</h2>
+              <p className="practice-muted">Practice a full exam or focus on one topic.</p>
             </div>
-
-            <button
-              onClick={() => launchTest('sprint')}
-              disabled={launching}
-              className="relative overflow-hidden btn-red w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
-              style={{ height: '48px' }}
-            >
-              {launchingType === 'sprint' ? (
-                <>
-                  <span>{t('dashboard.preparingTest')}</span>
-                  <ButtonLineLoader />
-                </>
-              ) : (
-                <>
-                  <span>{t('dashboard.startNow')}</span>
-                  <ArrowRight size={16} className="rtl-mirror" />
-                </>
-              )}
-            </button>
-          </Card>
-
+          </div>
+          <div className="practice-mode-grid">
           {/* Card 2: Full Mock Test */}
-          <Card id="practice-full" className="practice-section min-w-0 justify-between p-5 sm:p-6 flex flex-col">
+          <Card id="practice-full" className="practice-panel practice-section min-w-0 justify-between flex flex-col">
             <div className="space-y-3.5 text-start">
               <div className="w-12 h-12 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
                 <BookOpen size={22} className="text-[var(--text)]" />
@@ -940,7 +952,7 @@ export function PracticePage() {
           </Card>
 
           {/* Card 3: Focused Chapter Drill */}
-          <Card id="practice-drill" className="practice-section min-w-0 justify-between p-5 sm:p-6 flex flex-col">
+          <Card id="practice-drill" className="practice-panel practice-section min-w-0 justify-between flex flex-col">
             <div className="space-y-3.5 text-start">
               <div className="w-12 h-12 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
                 <Target size={22} className="text-[var(--text)]" />
@@ -1000,7 +1012,8 @@ export function PracticePage() {
               )}
             </button>
           </Card>
-        </div>
+          </div>
+        </section>
 
         {/* Admin-configured MCQ Hub ad slot below Practice options (hidden for Pro/Plus with ad-free ON) */}
         <AdSlot slotId="mcq_hub" instanceKey="practice-hub" wrapperClassName="pt-1" />

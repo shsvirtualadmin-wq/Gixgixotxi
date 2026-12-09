@@ -574,9 +574,9 @@ export function AmbassadorDashboardPage() {
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex items-center gap-3 flex-wrap">
               <Logo
-                viewBox="220 278 1360 353"
+                compact
                 height={24}
-                style={{ aspectRatio: '1360 / 353', color: 'var(--cw-text)' }}
+                style={{ color: 'var(--cw-text)' }}
               />
               <div className="ncd-chip-red w-fit">
                 <Award size={12} aria-hidden="true" />

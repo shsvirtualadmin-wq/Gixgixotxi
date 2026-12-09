@@ -9,6 +9,8 @@ export interface LogoProps extends React.SVGProps<SVGSVGElement> {
   height?: number | string;
   className?: string;
   alt?: string;
+  /** Use the tight art bounds in compact headers without changing the original logo geometry. */
+  compact?: boolean;
 }
 
 // Exactly 116 circular dots on the grid reproducing the original boxed 'B' and 'oardly' wordmark
@@ -61,7 +63,7 @@ const LOGO_DOTS: [number, number][] = [
 /**
  * Reusable Boardly Brand Logo component.
  * Renders as high-precision inline SVG consisting of the boxed 'B' and dot-matrix 'oardly'.
- * Uses currentColor with theme token inheritance so it adapts instantly between
+ * Uses currentColor for the dots and the shirt's red outline on all surfaces. Dots adapt between
  * Light (black), Dark (white), and custom surfaces with zero flash.
  */
 export const Logo = React.memo(function Logo({
@@ -69,6 +71,8 @@ export const Logo = React.memo(function Logo({
   height,
   className = '',
   style,
+  alt = 'Boardly',
+  compact = false,
   ...rest
 }: LogoProps) {
   let resolvedClass = className;
@@ -95,15 +99,16 @@ export const Logo = React.memo(function Logo({
   return (
     <svg
       role="img"
-      aria-label="Boardly"
-      viewBox="0 0 1768 824"
+      aria-label={alt}
+      data-boardly-logo=""
+      viewBox={compact ? "220 278 1360 353" : "0 0 1768 824"}
       fill="currentColor"
       className={`boardly-brand-logo select-none shrink-0 transition-colors ${resolvedClass}`}
       style={{
         height: inlineHeight,
         width: 'auto',
         maxWidth: '100%',
-        aspectRatio: '1768 / 824',
+        aspectRatio: compact ? '1360 / 353' : '1768 / 824',
         display: 'inline-block',
         verticalAlign: 'middle',
         ...style,
@@ -119,7 +124,7 @@ export const Logo = React.memo(function Logo({
         rx={76}
         ry={76}
         fill="none"
-        stroke="currentColor"
+        stroke="var(--boardly-logo-outline, #d71921)"
         strokeWidth={9.5}
       />
       {/* 116 dots */}
