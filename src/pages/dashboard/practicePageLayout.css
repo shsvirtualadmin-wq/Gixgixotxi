@@ -1,0 +1,194 @@
+/* Scope the layout to Practice; the dashboard dock and test runner are unchanged. */
+.practice-page {
+  container: practice-page / inline-size;
+}
+
+.practice-section {
+  scroll-margin-block-start: 5rem;
+}
+
+.practice-jump {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  padding-block-start: .85rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.practice-jump a,
+.practice-bank-select,
+.practice-bank-action,
+.practice-subject-summary,
+.practice-subject-action,
+.practice-topic {
+  min-inline-size: 0;
+  min-block-size: 44px;
+}
+
+.practice-jump a {
+  display: flex;
+  gap: .35rem;
+  align-items: center;
+  padding: .5rem .65rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: .76rem;
+  font-weight: 700;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.practice-jump svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.practice-bank-header,
+.practice-bank-controls,
+.practice-mode-grid,
+.practice-subject-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  min-inline-size: 0;
+}
+
+.practice-bank-select,
+.practice-bank-action {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  padding: .625rem .75rem;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  font-size: .83rem;
+  font-weight: 700;
+}
+
+.practice-bank-select {
+  background: var(--surface-2);
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+
+.practice-bank-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  overflow: hidden;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast, white);
+  cursor: pointer;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.practice-bank-action svg,
+.practice-subject-summary svg {
+  flex: none;
+}
+
+.practice-bank-action:disabled,
+.practice-subject-action:disabled,
+.practice-topic:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.practice-subject-card {
+  align-self: start;
+  min-inline-size: 0;
+  padding: .65rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 17px;
+}
+
+.practice-subject-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding-inline: .2rem;
+  font-size: .82rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.practice-subject-summary::-webkit-details-marker {
+  display: none;
+}
+
+.practice-subject-card details[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.practice-topic-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-block: .3rem .65rem;
+}
+
+.practice-topic,
+.practice-subject-action {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .35rem .55rem;
+  max-inline-size: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  text-align: start;
+  font-size: .75rem;
+}
+
+.practice-subject-action {
+  inline-size: 100%;
+  justify-content: space-between;
+  font-weight: 700;
+  margin-block-start: .25rem;
+}
+
+.practice-jump a:focus-visible,
+.practice-bank-select:focus-visible,
+.practice-bank-action:focus-visible,
+.practice-subject-summary:focus-visible,
+.practice-subject-action:focus-visible,
+.practice-topic:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
+@container practice-page (min-width: 35rem) {
+  .practice-jump {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .practice-bank-controls {
+    grid-template-columns: minmax(0, 1fr) minmax(0, .8fr);
+  }
+
+  .practice-subject-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container practice-page (min-width: 53rem) {
+  .practice-mode-grid,
+  .practice-subject-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .practice-bank-header {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: center;
+  }
+}
