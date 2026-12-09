@@ -21,7 +21,7 @@ export type PaidPlanId =
 export type PlanBillingPeriod = 'monthly' | 'annual';
 
 export const KOBANS_PER_PKR = 10;
-export const PLUS_ALREADY_INCLUDES_PRO_MSG = 'You already have Plus, which includes Pro.';
+export const PLUS_ALREADY_INCLUDES_PRO_MSG = 'You already have Pro, which includes Plus.';
 export const MAX_ALREADY_INCLUDES_LOWER_MSG = 'You already have Boardly Max, our highest tier.';
 
 export const DEFAULT_ANNUAL_MONTHS_BILLED = 10; // 2 months free on annual plans
@@ -110,11 +110,12 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
   },
   pro: {
     tier: 'pro',
-    name: 'Boardly Pro',
-    shortName: 'Pro',
+    // Display brand only: the established ID, rank, billing and limits stay on 'pro'.
+    name: 'Boardly Plus',
+    shortName: 'Plus',
     tagline: 'Serious prep',
     description: 'Everything open, every chapter',
-    ctaLabel: 'Get Pro',
+    ctaLabel: 'Get Plus',
     pricePkrMonthly: 999,
     pricePkrAnnual: 9999,
     priceKobansMonthly: 999 * KOBANS_PER_PKR,
@@ -147,17 +148,17 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
       'A weekly study plan',
       'Notes and formula sheets to read online',
       'Ad-free experience',
-      'Pro seal next to your name',
+      'Plus seal next to your name',
       'Standard support',
     ],
   },
   plus: {
     tier: 'plus',
-    name: 'Boardly Plus',
-    shortName: 'Plus',
+    name: 'Boardly Pro',
+    shortName: 'Pro',
     tagline: 'Faster progress',
     description: 'More practice, smarter review',
-    ctaLabel: 'Get Plus',
+    ctaLabel: 'Get Pro',
     tag: 'Best value',
     pricePkrMonthly: 1499,
     pricePkrAnnual: 14999,
@@ -192,7 +193,7 @@ export const BOARDLY_PLANS: Record<PlanTier, BoardlyPlanSpec> = {
       'Mistake review, 200 saved questions',
       'Downloadable formula sheets',
       'Ad-free experience',
-      'Plus seal next to your name',
+      'Pro seal next to your name',
       'Priority support',
     ],
   },
@@ -1146,10 +1147,13 @@ export function formatPlanLabel(
     tier = getPlan(input, options?.nowMs ?? Date.now());
   }
 
-  if (tier === 'max') return 'Boardly Max';
-  if (tier === 'plus') return 'Boardly Plus';
-  if (tier === 'pro') return 'Boardly Pro';
-  return options?.freeLabel ?? 'Free';
+  return tier === 'free' ? options?.freeLabel ?? 'Free' : BOARDLY_PLANS[tier].name;
+}
+
+// Format from a stable ID or tier, never from a historical planName snapshot.
+export function formatPlanPassLabel(tier: PaidPlanTier, billing: 'monthly' | 'annual' | 'custom'): string {
+  const suffix = billing === 'annual' ? ' · Annual' : billing === 'monthly' ? ' · Monthly' : '';
+  return BOARDLY_PLANS[tier].name + suffix;
 }
 
 export function getPlanDisplayName(plan: PlanTier | string | null | undefined): string {

@@ -23,7 +23,7 @@ import {
 const KOBANS_FAQS = [
   {
     q: 'Are Kobans refundable or exchangeable for cash?',
-    a: 'No. Kobans are non-refundable virtual in-app credits earned through Boardly Rewards or verified top-ups to redeem Boardly Pro, Plus, or Max study plans. They hold no real-world monetary or fiat cash value and cannot be withdrawn. For a documented duplicate or erroneous payment, contact support@boardly.cfd within 48 hours for review.',
+    a: 'No. Kobans are non-refundable virtual in-app credits earned through Boardly Rewards or verified top-ups to redeem Boardly Plus, Pro, or Max study plans. They hold no real-world monetary or fiat cash value and cannot be withdrawn. For a documented duplicate or erroneous payment, contact support@boardly.cfd within 48 hours for review.',
   },
   {
     q: 'Do Kobans ever expire?',
@@ -35,7 +35,7 @@ const KOBANS_FAQS = [
   },
   {
     q: 'How can I earn Kobans for free?',
-    a: 'You can earn Kobans through MCQ practice milestones and two-way classmate referrals on the Rewards page. Once you reach the required balance, redeem them directly for Boardly Pro, Plus, or Max.',
+    a: 'You can earn Kobans through MCQ practice milestones and two-way classmate referrals on the Rewards page. Once you reach the required balance, redeem them directly for Boardly Plus, Pro, or Max.',
   },
   {
     q: 'What are the rules for students under 18 years old?',
@@ -89,7 +89,7 @@ export function KobansPage() {
     <div data-student-page="kobans" className="min-h-screen bg-[var(--bg)] text-[var(--text)] pb-24 overflow-x-hidden">
       <PageMeta
         title="About Kobans — Boardly Virtual Credits & Plan Redemption"
-        description="Learn how Kobans work on Boardly: earn credits through daily rewards and redeem them directly for Boardly Pro, Plus, or Max. 10 Kobans = PKR 1."
+        description="Learn how Kobans work on Boardly: earn credits through daily rewards and redeem them directly for Boardly Plus, Pro, or Max. 10 Kobans = PKR 1."
         canonicalPath="/kobans"
       />
 
@@ -119,7 +119,7 @@ export function KobansPage() {
             </h1>
 
             <p className="text-sm sm:text-base text-[var(--muted)] max-w-2xl mx-auto leading-relaxed">
-              Kobans are Boardly&apos;s virtual study credits. Earn Kobans through MCQ practice milestones and classmate referrals on the Rewards page, then redeem them directly toward Boardly Pro, Plus, or Max study plans.
+              Kobans are Boardly&apos;s virtual study credits. Earn Kobans through MCQ practice milestones and classmate referrals on the Rewards page, then redeem them directly toward Boardly Plus, Pro, or Max study plans.
             </p>
           </div>
 
@@ -192,7 +192,7 @@ export function KobansPage() {
               </div>
               <h3 className="font-heading font-bold text-base text-[var(--text)]">Fixed 10:1 Ratio</h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Simple math with zero hidden fees: <strong className="text-[var(--text)]">10 Kobans = PKR 1</strong>. Redeem your saved Kobans directly toward Boardly Pro, Plus, or Max plans.
+                Simple math with zero hidden fees: <strong className="text-[var(--text)]">10 Kobans = PKR 1</strong>. Redeem your saved Kobans directly toward Boardly Plus, Pro, or Max plans.
               </p>
             </div>
 
@@ -252,7 +252,7 @@ export function KobansPage() {
               </span>
               <h3 className="font-heading font-bold text-base text-[var(--text)]">Pick Your Study Plan</h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Compare <strong className="text-[var(--text)]">Pro</strong>, <strong className="text-[var(--text)]">Plus</strong>, and <strong className="text-[var(--text)]">Max</strong> tiers on the Plans &amp; Billing page with clear numeric daily quotas.
+                Compare <strong className="text-[var(--text)]">Plus</strong>, <strong className="text-[var(--text)]">Pro</strong>, and <strong className="text-[var(--text)]">Max</strong> tiers on the Plans &amp; Billing page with clear numeric daily quotas.
               </p>
             </div>
 

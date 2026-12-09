@@ -228,7 +228,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
       if (plan === 'plus') {
         onOpenUpgrade(
           creditsLeft === 0
-            ? `You have used all ${dailyLimit.toLocaleString()} Plus credits this month. Upgrade to Max for ${maxMonthlyLimit.toLocaleString()} credits/month.`
+            ? `You have used all ${dailyLimit.toLocaleString()} Pro credits this month. Upgrade to Max for ${maxMonthlyLimit.toLocaleString()} credits/month.`
             : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month. Upgrade to Max for ${maxMonthlyLimit.toLocaleString()} credits/month.`
         );
         return;
@@ -236,14 +236,14 @@ export const AiComposer: React.FC<AiComposerProps> = ({
       if (plan === 'pro') {
         onOpenUpgrade(
           creditsLeft === 0
-            ? `You have used all ${dailyLimit.toLocaleString()} Pro credits this month. Upgrade to Plus (${plusDailyLimit.toLocaleString()}/month) or Max (${maxMonthlyLimit.toLocaleString()}/month).`
-            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month. Upgrade to Plus (${plusDailyLimit.toLocaleString()}/month).`
+            ? `You have used all ${dailyLimit.toLocaleString()} Plus credits this month. Upgrade to Pro (${plusDailyLimit.toLocaleString()}/month) or Max (${maxMonthlyLimit.toLocaleString()}/month).`
+            : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month. Upgrade to Pro (${plusDailyLimit.toLocaleString()}/month).`
         );
         return;
       }
       onOpenUpgrade(
         creditsLeft === 0
-          ? `You have used all ${dailyLimit} Free credits this month. Upgrade to Pro (${proDailyLimit}/mo), Plus (${plusDailyLimit}/mo), or Max (${maxMonthlyLimit.toLocaleString()}/mo).`
+          ? `You have used all ${dailyLimit} Free credits this month. Upgrade to Plus (${proDailyLimit}/mo), Pro (${plusDailyLimit}/mo), or Max (${maxMonthlyLimit.toLocaleString()}/mo).`
           : `This message needs ${costEstimate.total} credits, and you have ${creditsLeft} left this month.`
       );
       return;
@@ -839,7 +839,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                   type="button"
                   onClick={() =>
                     onOpenUpgrade(
-                      `Upgrade to Boardly Pro for ${proDailyLimit.toLocaleString()} AI Mentor credits/month and Deep & Max thinking.`
+                      `Upgrade to Boardly Plus for ${proDailyLimit.toLocaleString()} AI Mentor credits/month and Deep & Max thinking.`
                     )
                   }
                   className="shrink-0 font-semibold cursor-pointer hover:underline"
@@ -853,7 +853,7 @@ export const AiComposer: React.FC<AiComposerProps> = ({
                   type="button"
                   onClick={() =>
                     onOpenUpgrade(
-                      `Upgrade to Boardly Plus for ${plusDailyLimit.toLocaleString()} AI Mentor credits/month.`
+                      `Upgrade to Boardly Pro for ${plusDailyLimit.toLocaleString()} AI Mentor credits/month.`
                     )
                   }
                   className="shrink-0 font-semibold cursor-pointer hover:underline"

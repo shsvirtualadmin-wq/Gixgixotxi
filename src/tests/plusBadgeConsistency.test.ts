@@ -29,7 +29,7 @@ test('1. Single badge registry has complete metadata (id, label, icon, style) an
   assert.equal(PLUS_BADGE_DESIGNS.length, 50);
   for (const badge of PLUS_BADGE_DESIGNS) {
     assert.equal(typeof badge.id, 'number');
-    assert.equal(badge.label, 'PLUS');
+    assert.equal(badge.label, 'PRO');
     assert.equal(typeof badge.icon, 'string', `Badge #${badge.id} must have a string icon field`);
     assert.ok(badge.name.length > 0, `Badge #${badge.id} must have a name`);
     assert.ok(badge.style && typeof badge.style === 'object', `Badge #${badge.id} must have style`);
@@ -199,7 +199,7 @@ test('2. Choosing a badge in Settings renders identically across Profile, Feed P
     const chosenMeta = getPlusBadgeById(27);
     assert.ok(chosenMeta);
     assert.equal(chosenMeta.id, 27);
-    assert.equal(chosenMeta.label, 'PLUS');
+    assert.equal(chosenMeta.label, 'PRO');
 
     // 1. Settings (GET /api/plus-badge)
     const getSettingsRes = await handlePlusBadgeRequest({

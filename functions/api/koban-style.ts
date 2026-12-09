@@ -250,7 +250,7 @@ export async function handleKobanStyleRequest(opts: HandleKobanStyleOptions): Pr
       return jsonResponse(
         {
           ok: false,
-          error: 'This Koban icon design requires an active Boardly Pro, Plus, or Max plan.',
+          error: 'This Koban icon design requires an active Boardly Plus, Pro, or Max plan.',
           code: 'PRO_REQUIRED',
         },
         403

@@ -3836,7 +3836,7 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
     throw new AdminStatCardError(
       'firestore:users (paid plans)',
       err?.code || 500,
-      err?.message || 'Failed to load active Pro/Plus/Max subscribers'
+      err?.message || 'Failed to load active Plus/Pro/Max subscribers'
     );
   }
 
@@ -5262,7 +5262,7 @@ export async function approvePaymentRequest(
       : isAnnual
       ? 365
       : (req.durationMonths ?? 1) * 30;
-  const planName = req.planName || resolvedPlan.name;
+  const planName = resolvedPlan.name;
   const pkrAmount = Number(req.amount_pkr ?? req.amount ?? resolvedPlan.price_pkr);
 
   const currentExpiryRaw =
@@ -5365,7 +5365,7 @@ export async function approvePaymentRequest(
   const tierTitle = getPlanDisplayName(targetTier);
   const creditNote =
     proCreditDays > 0
-      ? ` Includes +${proCreditDays} bonus days credited from your remaining Pro pass.`
+      ? ` Includes +${proCreditDays} bonus days credited from your remaining Plus pass.`
       : '';
   const bonusKobanNote =
     bonusKobans > 0
@@ -5492,7 +5492,7 @@ export async function rejectPaymentRequest(
           ? 'pro_annual'
           : 'pro_monthly';
   const resolvedPlan = getProPlanById(resolvedPlanId);
-  const planName = reqData.planName || resolvedPlan.name;
+  const planName = resolvedPlan.name;
   const pkrAmount = Number(reqData.amount_pkr ?? reqData.amount ?? resolvedPlan.price_pkr);
   const tierDisplay = getPlanDisplayName(targetTier);
 

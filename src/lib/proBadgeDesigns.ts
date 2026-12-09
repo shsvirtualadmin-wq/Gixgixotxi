@@ -149,7 +149,7 @@ export function validateProBadgePayload(raw: unknown): {
   if (!isValidProBadgeDesign(rawDesign)) {
     return {
       valid: false,
-      error: `Invalid Pro badge design "${String(obj.design ?? '')}".`,
+      error: `Invalid Plus badge design "${String(obj.design ?? '')}".`,
     };
   }
 

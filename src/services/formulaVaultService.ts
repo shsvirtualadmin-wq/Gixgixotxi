@@ -451,7 +451,7 @@ export async function consumeFormulaPdfQuota(payload: {
     const clientLimit = BOARDLY_PLANS[clientTier].limits.pdfDownloadsPerHour;
     const localTs = getLocalPdfDownloadTimestamps(uid, nowMs);
     if (clientLimit <= 0) {
-      const err: any = new Error('PDF downloads require Pro, Plus, or Max.');
+      const err: any = new Error('PDF downloads require Plus, Pro, or Max.');
       err.code = 'PLAN_REQUIRED';
       err.quota = {
         planTier: clientTier,

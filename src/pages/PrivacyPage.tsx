@@ -157,7 +157,7 @@ export const PrivacyPage: React.FC = () => {
               <li>
                 <strong>Manual payment verification &amp; zero refunds:</strong> Payment details and
                 payment proof are collected solely to verify your purchase manually and activate
-                your plan within 24 hours. All Pro, Plus and Premium purchases are final and
+                your plan within 24 hours. All Plus, Pro and Premium purchases are final and
                 non-refundable once submitted or activated.
               </li>
               <li>
@@ -312,14 +312,14 @@ export const PrivacyPage: React.FC = () => {
                       <strong className="text-[var(--text)]">Rewards, Kobans &amp; Plan Payments</strong>
                       <br />
                       Koban wallet balance and ledger, daily/milestone reward claims, referral codes
-                      and IP hashes, Pro &amp; Plus plan status/expiry, and manual payment verification records
+                      and IP hashes, Plus &amp; Pro plan status/expiry, and manual payment verification records
                       (payment method such as JazzCash/Opay, PKR amount, Transaction ID / TID, and
                       payment proof if submitted).
                     </td>
                     <td className="p-3 align-top">
                       Maintain your Koban balance, prevent referral farming, and manually verify
                       your purchase to activate your plan within 24 hours. Payment proof and payment
-                      details are collected <strong>only</strong> to verify the purchase. All Pro, Plus
+                      details are collected <strong>only</strong> to verify the purchase. All Plus, Pro
                       and Premium purchases are final and non-refundable once submitted or
                       activated.
                     </td>
@@ -446,11 +446,11 @@ export const PrivacyPage: React.FC = () => {
               </li>
               <li>
                 <strong>Manual Payment Channels (JazzCash &amp; Opay):</strong> When you purchase a
-                Boardly Pro, Plus, or Premium pass or Kobans in PKR, you transfer funds through your own
+                Boardly Plus, Pro, or Premium pass or Kobans in PKR, you transfer funds through your own
                 JazzCash or Opay account and submit the payment details and proof (Transaction ID /
                 TID) to Boardly. We collect payment proof and payment details <strong>only</strong>{' '}
                 to manually verify your purchase and activate your plan within 24 hours. Boardly
-                does not collect or store your bank card numbers or mobile wallet PINs. All Pro, Plus and
+                does not collect or store your bank card numbers or mobile wallet PINs. All Plus, Pro and
                 Premium purchases are final and non-refundable once submitted or activated (zero
                 refunds).
               </li>
@@ -564,7 +564,7 @@ export const PrivacyPage: React.FC = () => {
               <strong>Transactional Emails Only:</strong> We only send transactional emails
               triggered by your account activity — specifically verification codes (sign-up and 2FA
               codes), security alerts (such as password resets and 2FA changes), and purchase or
-              plan updates (such as Pro payment verification, plan activation, and Koban receipts).
+              plan updates (such as Plus payment verification, plan activation, and Koban receipts).
               In <em>Settings &gt; Email Notifications</em>, you can also toggle non-essential
               activity notifications on or off at any time.
             </p>

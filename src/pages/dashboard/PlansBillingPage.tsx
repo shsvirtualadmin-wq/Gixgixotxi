@@ -328,7 +328,7 @@ export function PlansBillingPage() {
       <SettingsPage title={t('plans.title')} onBack={handleBack}>
         <PageMeta
           title={`${t('plans.title')} — Boardly`}
-          description="Compare Boardly Free, Pro, Plus, and Max plans."
+          description="Compare Boardly Free, Plus, Pro, and Max plans."
         />
         <GuestProBlockedView variant="page" />
       </SettingsPage>
@@ -378,7 +378,7 @@ export function PlansBillingPage() {
     <SettingsPage title={t('plans.title')} onBack={handleBack}>
       <PageMeta
         title={`${t('plans.title')} — Boardly`}
-        description="Four plans. Every limit is a real number. Free, Pro, Plus, and Max."
+        description="Four plans. Every limit is a real number. Free, Plus, Pro, and Max."
       />
 
       {/* Inline Retry Error Banner */}
@@ -619,8 +619,8 @@ export function PlansBillingPage() {
                     {isPersonalPlusOnly
                       ? 'Upgrade to Max'
                       : isPersonalProOnly
-                        ? 'Upgrade to Plus'
-                        : 'Get Pro'}
+                        ? 'Upgrade to Pro'
+                        : 'Get Plus'}
                   </span>
                 </button>
               </div>
@@ -700,7 +700,7 @@ export function PlansBillingPage() {
                 label: 'PDF downloads',
                 cadence:
                   hourlyPdfLimit === 0
-                    ? 'Locked on Free · Upgrade to Pro, Plus, or Max'
+                    ? 'Locked on Free · Upgrade to Plus, Pro, or Max'
                     : hourlyPdfLeft === 0 && pdfNextInMin > 0
                       ? `This hour · Next in ${pdfNextInMin} min`
                       : 'This hour · Rolling 60-min window',
@@ -1204,7 +1204,7 @@ export function PlansBillingPage() {
                 >
                   <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#0a8f8a' }}>
                     <PlanSeal tier="pro" size={12} />
-                    <span>Pro</span>
+                    <span>Plus</span>
                   </div>
                   <div className="mt-0.5 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
                     {row.pro}
@@ -1220,7 +1220,7 @@ export function PlansBillingPage() {
                 >
                   <div className="text-[11px] font-semibold inline-flex items-center gap-1" style={{ color: '#d63384' }}>
                     <PlanSeal tier="plus" size={12} />
-                    <span>Plus</span>
+                    <span>Pro</span>
                   </div>
                   <div className="mt-0.5 text-[13px] font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
                     {row.plus}

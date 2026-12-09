@@ -35,7 +35,7 @@ const OFFER_CHIP_MAP: Record<string, string> = {
   mentor: 'AI MENTOR',
   notes: 'STUDY NOTES',
   captain: 'NAKAMA CAPTAIN',
-  weak: 'BOARDLY PRO',
+  weak: 'BOARDLY PLUS',
   squad: 'STUDY CREW',
   kobans: 'KOBANS REWARDS',
 };
@@ -49,7 +49,8 @@ function getChipForOffer(offer: BoardlyOffer): string {
   if (lowerTitle.includes('formula')) return 'FORMULA VAULT';
   if (lowerTitle.includes('crew') || lowerTitle.includes('classmate')) return 'STUDY CREW';
   if (lowerTitle.includes('koban')) return 'KOBANS REWARDS';
-  if (lowerTitle.includes('pro') || lowerTitle.includes('plus')) return 'BOARDLY PRO';
+  if (/\bpro\b/.test(lowerTitle)) return 'BOARDLY PRO';
+  if (/\bplus\b/.test(lowerTitle)) return 'BOARDLY PLUS';
   return 'BOARDLY OFFER';
 }
 

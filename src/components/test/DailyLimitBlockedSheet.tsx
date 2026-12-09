@@ -69,18 +69,18 @@ export function DailyLimitBlockedSheet({
 
   const nextUpgradeDesc =
     resolvedTier === 'free'
-      ? `You have completed ${resolvedUsed}/${resolvedLimit || FREE_DAILY_TESTS} Free tests today. Upgrade to Pro (${DAILY_TEST_LIMITS.pro}/day), Plus (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
+      ? `You have completed ${resolvedUsed}/${resolvedLimit || FREE_DAILY_TESTS} Free tests today. Upgrade to Plus (${DAILY_TEST_LIMITS.pro}/day), Pro (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
       : resolvedTier === 'pro'
-        ? `You have completed ${resolvedUsed}/${resolvedLimit} Pro tests today. Upgrade to Plus (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
+        ? `You have completed ${resolvedUsed}/${resolvedLimit} Plus tests today. Upgrade to Pro (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
         : resolvedTier === 'plus'
-          ? `You have completed ${resolvedUsed}/${resolvedLimit} Plus tests today. Upgrade to Max (${DAILY_TEST_LIMITS.max}/day) for the highest daily quota.`
+          ? `You have completed ${resolvedUsed}/${resolvedLimit} Pro tests today. Upgrade to Max (${DAILY_TEST_LIMITS.max}/day) for the highest daily quota.`
           : `You have completed ${resolvedUsed}/${resolvedLimit} Max tests today. Your daily quota resets automatically at midnight PKT.`;
 
   const ctaLabel =
     resolvedTier === 'free'
       ? t('plans.upgradeToPro')
       : resolvedTier === 'pro'
-        ? 'Upgrade to Plus'
+        ? 'Upgrade to Pro'
         : resolvedTier === 'plus'
           ? 'Upgrade to Max'
           : 'View Plans';

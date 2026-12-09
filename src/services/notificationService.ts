@@ -442,6 +442,7 @@ export function normalizeNotificationType(
     /\+\d[\d,]*\s*kobans/.test(combined) ||
     combined.includes('5,000 kobans') ||
     combined.includes('bonus week of boardly pro') ||
+    combined.includes('bonus week of boardly plus') ||
     combined.includes('signed up using your link') ||
     combined.includes('referral bonus')
   ) {
@@ -468,6 +469,7 @@ export function normalizeNotificationType(
   if (
     rt === 'system' ||
     combined.includes('boardly pro activated') ||
+    combined.includes('boardly plus activated') ||
     combined.includes('koban request update') ||
     combined.includes('could not be approved')
   ) {

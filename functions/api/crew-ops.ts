@@ -368,7 +368,7 @@ export async function handleCrewGifsRequest(
     return jsonResponse(
       {
         ok: false,
-        error: 'Creating or uploading custom GIFs is a Boardly Plus feature. Upgrade to Plus to make, draw, or upload GIFs.',
+        error: 'Creating or uploading custom GIFs is a Boardly Pro feature. Upgrade to Pro to make, draw, or upload GIFs.',
         code: 'PLUS_REQUIRED',
         planTier: plusCheck.planTier,
       },
@@ -632,7 +632,7 @@ export async function handleCrewGifsRequest(
         return jsonResponse(
           {
             ok: false,
-            error: 'Creating or sending new custom GIFs is a Boardly Plus feature.',
+            error: 'Creating or sending new custom GIFs is a Boardly Pro feature.',
             code: 'PLUS_REQUIRED',
             planTier: plusCheck.planTier,
           },

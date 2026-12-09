@@ -728,7 +728,7 @@ function buildStaticPages(syllabus, posts, pricing) {
       path: '/faq',
       title: 'Frequently Asked Questions (FAQ) — Boardly',
       description:
-        'Get answers about Boardly MCQ banks, timed MDCAT, NET, and ECAT mock tests, Free, Pro, Plus, and Max plans, PKT resets, and Pakistani payment methods.',
+        'Get answers about Boardly MCQ banks, timed MDCAT, NET, and ECAT mock tests, Free, Plus, Pro, and Max plans, PKT resets, and Pakistani payment methods.',
       priority: '0.8',
       changefreq: 'weekly',
       jsonLd: {
@@ -740,7 +740,7 @@ function buildStaticPages(syllabus, posts, pricing) {
             name: 'What are the Boardly plans and how much do they cost in PKR?',
             acceptedAnswer: {
               '@type': 'Answer',
-              text: `Boardly offers four plans in ascending order: Free (PKR 0), Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Choosing yearly billing saves 2 months compared to monthly billing.`,
+              text: `Boardly offers four plans in ascending order: Free (PKR 0), Plus (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), Pro (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Choosing yearly billing saves 2 months compared to monthly billing.`,
             },
           },
           {
@@ -765,9 +765,9 @@ function buildStaticPages(syllabus, posts, pricing) {
         heading: 'Frequently Asked Questions',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'FAQ' }],
         bodyHtml: `
-          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, choosing between Free, Pro, Plus, and Max plans, and upgrading with local Pakistani payment methods.</p>
+          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, choosing between Free, Plus, Pro, and Max plans, and upgrading with local Pakistani payment methods.</p>
           <h2>What are the Boardly plans and how much do they cost in PKR?</h2>
-          <p>Boardly offers four plans in ascending order: <strong>Free</strong> (PKR 0), <strong>Pro</strong> (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), <strong>Plus</strong> (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and <strong>Max</strong> (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Yearly plans include a <strong>Save about 2 months</strong> discount compared to paying monthly. Plus includes everything in Pro, and Max includes everything in Plus.</p>
+          <p>Boardly offers four plans in ascending order: <strong>Free</strong> (PKR 0), <strong>Plus</strong> (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), <strong>Pro</strong> (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and <strong>Max</strong> (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Yearly plans include a <strong>Save about 2 months</strong> discount compared to paying monthly. Pro includes everything in Plus, and Max includes everything in Pro.</p>
           <h2>Can I practice with timed conditions and negative marking?</h2>
           <p>Yes. Boardly offers untimed chapter practice and timed mock tests. For mocks with a configurable penalty, leave it off when simulating PMDC MDCAT or NUST NET, as neither official exam deducts marks for incorrect answers. For other exams, follow the testing authority’s current rules.</p>
           <h2>When do daily practice limits and study streaks refresh?</h2>
@@ -894,7 +894,7 @@ function buildStaticPages(syllabus, posts, pricing) {
       path: '/pricing',
       title: 'Pricing & Local Plans — Boardly',
       description:
-        `Compare Boardly plans: Free (PKR 0), Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/mo), Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/mo), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/mo). Save about 2 months on yearly plans.`,
+        `Compare Boardly plans: Free (PKR 0), Plus (PKR ${fmtNum(pricing.pro.monthlyPkr)}/mo), Pro (PKR ${fmtNum(pricing.plus.monthlyPkr)}/mo), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/mo). Save about 2 months on yearly plans.`,
       priority: '0.8',
       changefreq: 'weekly',
       jsonLd: {
@@ -902,14 +902,14 @@ function buildStaticPages(syllabus, posts, pricing) {
         '@type': 'Product',
         name: 'Boardly Exam Prep Memberships',
         description:
-          'Student-friendly exam preparation plans in ascending order: Free, Pro, Plus, and Max with local Pakistani payments.',
+          'Student-friendly exam preparation plans in ascending order: Free, Plus, Pro, and Max with local Pakistani payments.',
         brand: { '@type': 'Brand', name: 'Boardly' },
         offers: [
           { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Pro Monthly', price: String(pricing.pro.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Pro Yearly (Save about 2 months)', price: String(pricing.pro.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Plus Monthly', price: String(pricing.plus.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Plus Yearly (Save about 2 months)', price: String(pricing.plus.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Plus Monthly', price: String(pricing.pro.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Plus Yearly (Save about 2 months)', price: String(pricing.pro.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Pro Monthly', price: String(pricing.plus.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Pro Yearly (Save about 2 months)', price: String(pricing.plus.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
           { '@type': 'Offer', name: 'Boardly Max Monthly', price: String(pricing.max.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
           { '@type': 'Offer', name: 'Boardly Max Yearly (Save about 2 months)', price: String(pricing.max.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
         ],
@@ -918,13 +918,13 @@ function buildStaticPages(syllabus, posts, pricing) {
         heading: 'Honest Local Pricing for Pakistani Students',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Pricing & Plans' }],
         bodyHtml: `
-          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Paid tiers scale cleanly in order from <strong>Pro</strong> to <strong>Plus</strong> to <strong>Max</strong>, and yearly plans include a <strong>Save about 2 months</strong> discount.</p>
+          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Paid tiers scale cleanly in order from <strong>Plus</strong> to <strong>Pro</strong> to <strong>Max</strong>, and yearly plans include a <strong>Save about 2 months</strong> discount.</p>
           <h2>Boardly Plans in PKR (Monthly &amp; Yearly — Save about 2 months)</h2>
           <ul>
             <li><strong>Free (PKR 0):</strong> ${pricing.free.aiCreditsPerMonth} AI credits/month, ${pricing.free.testsPerDay} tests/day, core chapters, ${pricing.free.historyLabel} history, online formula sheets.</li>
-            <li><strong>Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.pro.annualPkr)}/year — Save about 2 months):</strong> ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free studying.</li>
-            <li><strong>Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.plus.annualPkr)}/year — Save about 2 months):</strong> Everything in Pro plus ${fmtNum(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review &amp; downloadable formula sheets.</li>
-            <li><strong>Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.max.annualPkr)}/year — Save about 2 months):</strong> Everything in Plus plus ${fmtNum(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan &amp; fastest priority support.</li>
+            <li><strong>Plus (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.pro.annualPkr)}/year — Save about 2 months):</strong> ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free studying.</li>
+            <li><strong>Pro (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.plus.annualPkr)}/year — Save about 2 months):</strong> Everything in Plus plus ${fmtNum(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review &amp; downloadable formula sheets.</li>
+            <li><strong>Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.max.annualPkr)}/year — Save about 2 months):</strong> Everything in Pro plus ${fmtNum(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan &amp; fastest priority support.</li>
           </ul>
           <h2>Local Payment Methods Supported</h2>
           <p>No international credit card is required. Students can activate plans using JazzCash, Opay, SadaPay, NayaPay, or direct Pakistani bank transfers with rapid verification by our student helpdesk (<a href="mailto:support@boardly.cfd">support@boardly.cfd</a> or WhatsApp 0305 8969050).</p>
@@ -1707,12 +1707,12 @@ function main() {
     '- Daily Quotas Reset: 12:00 AM Pakistan Standard Time (Asia/Karachi, UTC+5)',
     '- Local Payments: JazzCash, Opay, SadaPay, NayaPay, Pakistani Bank Transfer (PKR 1 = 10 Kobans)',
     '',
-    '## Plans & Pricing (Ascending Order: Free, Pro, Plus, Max)',
+    '## Plans & Pricing (Ascending Order: Free, Plus, Pro, Max)',
     '',
     `- **Free (PKR 0)**: ${pricing.free.aiCreditsPerMonth} AI credits/month, ${pricing.free.testsPerDay} tests/day, core chapters, ${pricing.free.historyLabel} history, online formula sheets.`,
-    `- **Pro (PKR ${fmtPkr(pricing.pro.monthlyPkr)}/month or PKR ${fmtPkr(pricing.pro.annualPkr)}/year — Save about 2 months)**: ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free.`,
-    `- **Plus (PKR ${fmtPkr(pricing.plus.monthlyPkr)}/month or PKR ${fmtPkr(pricing.plus.annualPkr)}/year — Save about 2 months)**: Everything in Pro, plus ${fmtPkr(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review & downloadable formula sheets.`,
-    `- **Max (PKR ${fmtPkr(pricing.max.monthlyPkr)}/month or PKR ${fmtPkr(pricing.max.annualPkr)}/year — Save about 2 months)**: Everything in Plus, plus ${fmtPkr(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan & fastest priority support.`,
+    `- **Plus (PKR ${fmtPkr(pricing.pro.monthlyPkr)}/month or PKR ${fmtPkr(pricing.pro.annualPkr)}/year — Save about 2 months)**: ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free.`,
+    `- **Pro (PKR ${fmtPkr(pricing.plus.monthlyPkr)}/month or PKR ${fmtPkr(pricing.plus.annualPkr)}/year — Save about 2 months)**: Everything in Plus, plus ${fmtPkr(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review & downloadable formula sheets.`,
+    `- **Max (PKR ${fmtPkr(pricing.max.monthlyPkr)}/month or PKR ${fmtPkr(pricing.max.annualPkr)}/year — Save about 2 months)**: Everything in Pro, plus ${fmtPkr(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan & fastest priority support.`,
     '',
     '## Public Pages',
     '',

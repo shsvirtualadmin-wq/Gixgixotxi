@@ -746,12 +746,12 @@ export function UserOverrideDrawer({
         : null;
 
       const planLabelMap: Record<SelectedPlanPreset, string> = {
-        pro_monthly: 'Monthly Pro',
-        pro_annual: 'Annual Pro',
-        pro_custom: `Custom Pro (+${customDays}d)`,
-        plus_monthly: 'Monthly Plus',
-        plus_annual: 'Annual Plus',
-        plus_custom: `Custom Plus (+${customDays}d)`,
+        pro_monthly: 'Monthly Plus',
+        pro_annual: 'Annual Plus',
+        pro_custom: `Custom Plus (+${customDays}d)`,
+        plus_monthly: 'Monthly Pro',
+        plus_annual: 'Annual Pro',
+        plus_custom: `Custom Pro (+${customDays}d)`,
         max_monthly: 'Monthly Max',
         max_annual: 'Annual Max',
         max_custom: `Custom Max (+${customDays}d)`,
@@ -785,12 +785,12 @@ export function UserOverrideDrawer({
             ? 'plus'
             : 'pro';
     const actionNames: Record<SelectedPlanPreset, string> = {
-      pro_monthly: 'Monthly Pro (30d)',
-      pro_annual: 'Annual Pro (365d)',
-      pro_custom: 'Custom Pro',
-      plus_monthly: 'Monthly Plus (30d)',
-      plus_annual: 'Annual Plus (365d)',
-      plus_custom: 'Custom Plus',
+      pro_monthly: 'Monthly Plus (30d)',
+      pro_annual: 'Annual Plus (365d)',
+      pro_custom: 'Custom Plus',
+      plus_monthly: 'Monthly Pro (30d)',
+      plus_annual: 'Annual Pro (365d)',
+      plus_custom: 'Custom Pro',
       max_monthly: 'Monthly Max (30d)',
       max_annual: 'Annual Max (365d)',
       max_custom: 'Custom Max',

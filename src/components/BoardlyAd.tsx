@@ -122,7 +122,7 @@ function pad2(n: number): string {
 }
 
 const DEFAULT_INFO_TEXT =
-  'This is a Boardly promotion. Pro, Plus, and Max plans include an ad-free experience.';
+  'This is a Boardly promotion. Plus, Pro, and Max plans include an ad-free experience.';
 
 const TOP_STRIP_DISMISSED_KEY = 'boardly_top_strip_dismissed_v1';
 const POSTER_AUTOPLAY_MS = 5000;

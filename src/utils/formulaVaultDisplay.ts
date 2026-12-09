@@ -359,7 +359,7 @@ export function computePdfQuotaStatus(
 
 export function formatPdfQuotaText(quota: FormulaPdfQuotaStatus): string {
   if (quota.limit === 0) {
-    return 'PDF downloads require Pro, Plus, or Max';
+    return 'PDF downloads require Plus, Pro, or Max';
   }
   const plural = quota.limit > 1 ? 's' : '';
   const suffix = quota.nextInMin > 0 ? ` · next in ${quota.nextInMin} min` : '';

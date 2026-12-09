@@ -87,9 +87,9 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
     resolvedPlan === 'max'
       ? `Boardly Max · ${effectiveLimit.toLocaleString()}/mo`
       : resolvedPlan === 'plus'
-        ? `Boardly Plus · ${effectiveLimit.toLocaleString()}/mo`
+        ? `Boardly Pro · ${effectiveLimit.toLocaleString()}/mo`
         : resolvedPlan === 'pro'
-          ? `Boardly Pro · ${effectiveLimit.toLocaleString()}/mo`
+          ? `Boardly Plus · ${effectiveLimit.toLocaleString()}/mo`
           : `Free Plan · ${effectiveLimit}/mo`;
 
   return (
@@ -306,13 +306,13 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
             variant="inline"
             accent="purple-pink"
             illustrationId="girl-laptop"
-            chip="BOARDLY PRO"
+            chip="BOARDLY PLUS"
             headline="Go ad-free & unlock Deep AI Mentor"
-            description={`${planBadgeLabel} · Upgrade to Pro for ad-free study, more AI credits, and timed tests.`}
-            ctaLabel="Upgrade to Pro"
+            description={`${planBadgeLabel} · Upgrade to Plus for ad-free study, more AI credits, and timed tests.`}
+            ctaLabel="Upgrade to Plus"
             onAction={onUpgradeClick}
             dismissible
-            infoText="Boardly promotion shown on the Free plan. Pro, Plus, and Max are completely ad-free."
+            infoText="Boardly promotion shown on the Free plan. Plus, Pro, and Max are completely ad-free."
           />
         ) : (
           <div

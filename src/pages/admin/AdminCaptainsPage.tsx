@@ -234,10 +234,10 @@ export function AdminCaptainsPage() {
           { label: 'Approved examiners', value: totalCaptains, sublabel: 'Active quiz hosts' },
           { label: 'Students referred', value: totalStudentsBrought, sublabel: 'Verified signups' },
           {
-            label: 'Bonus Pro access',
+            label: 'Bonus Plus access',
             value: `${totalBonusWeeks} wks`,
             tone: 'warning',
-            sublabel: '+1 week Pro per referral',
+            sublabel: '+1 week Plus per referral',
           },
         ]}
       />

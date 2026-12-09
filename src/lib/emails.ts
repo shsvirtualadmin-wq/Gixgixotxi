@@ -17,6 +17,7 @@
 import {
   BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
+  formatPlanPassLabel,
   normalizePlansConfig,
   type PaidPlanTier,
   type PlansConfigDoc,
@@ -738,7 +739,7 @@ export function email02Welcome(params: {
       ${renderPillButton('Take your first test', `${appUrl}/dashboard/practice`, '#e11d48')}
     </div>
     <p style="margin:18px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:1.6;color:#64748b;">
-      Want more? Pro, Plus and Max unlock more tests, more AI credits and PDF downloads.
+      Want more? Plus, Pro and Max unlock more tests, more AI credits and PDF downloads.
     </p>
   `;
 
@@ -768,7 +769,7 @@ export function email02Welcome(params: {
     '',
     `Take your first test: ${appUrl}/dashboard/practice`,
     '',
-    'Want more? Pro, Plus and Max unlock more tests, more AI credits and PDF downloads.',
+    'Want more? Plus, Pro and Max unlock more tests, more AI credits and PDF downloads.',
     `Manage email preferences: ${appUrl}/dashboard/settings?section=notifications`,
     `Questions? Write to ${SUPPORT_EMAIL}`,
   ].join('\n');
@@ -995,8 +996,7 @@ export function email04OrderConfirmation(params: {
   const firstName = firstNameOf(params.studentName, 'Student');
   const planStyle = getPlanEmailStyle(params.plan, params.plansConfig);
   const isAnnual = String(params.billingCycle || '').toLowerCase() === 'annual';
-  const cycleLabel = isAnnual ? 'Annual' : 'Monthly';
-  const itemLabel = params.planName || `${planStyle.name} · ${cycleLabel}`;
+  const itemLabel = formatPlanPassLabel(planStyle.tier, isAnnual ? 'annual' : 'monthly');
   const defaultPrice = isAnnual ? planStyle.annualPricePkr : planStyle.monthlyPricePkr;
   const totalPkr = Math.max(0, Math.round(Number(params.totalPkr ?? defaultPrice)));
   const originalPkr = Math.max(
@@ -1311,8 +1311,7 @@ export function email07Receipt(params: {
 }): BoardlyEmailOutput {
   const style = getPlanEmailStyle(params.plan, params.plansConfig);
   const isAnnual = String(params.billingCycle || '').toLowerCase() === 'annual';
-  const cycleLabel = isAnnual ? 'Annual' : 'Monthly';
-  const itemLabel = params.planName || `${style.name} · ${cycleLabel}`;
+  const itemLabel = formatPlanPassLabel(style.tier, isAnnual ? 'annual' : 'monthly');
   const defaultPrice = isAnnual ? style.annualPricePkr : style.monthlyPricePkr;
   const totalPaidPkr = Math.max(0, Math.round(Number(params.totalPaidPkr ?? defaultPrice)));
   const originalPkr = Math.max(
@@ -1349,7 +1348,7 @@ export function email07Receipt(params: {
       ])}
     </div>
     <p style="margin:18px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:1.5;color:#64748b;">
-      All Pro, Plus and Max purchases are final and non-refundable.
+      All Plus, Pro and Max purchases are final and non-refundable.
     </p>
   `;
 
@@ -1379,7 +1378,7 @@ export function email07Receipt(params: {
     `Plan valid until: ${params.validUntil}`,
     `Billed to: ${params.studentEmail || 'Student'}`,
     '',
-    'All Pro, Plus and Max purchases are final and non-refundable.',
+    'All Plus, Pro and Max purchases are final and non-refundable.',
     `Questions? Write to ${SUPPORT_EMAIL}`,
   ].join('\n');
 
@@ -2216,18 +2215,18 @@ export interface RenderedEmailTemplate extends BoardlyEmailOutput {
 
 export const EMAIL_EVENT_LABELS: Record<string, string> = {
   STORE_PURCHASE: 'Store purchase',
-  PRO_PASS_PURCHASE: 'Pro pass purchase',
-  PLUS_PASS_PURCHASE: 'Plus pass purchase',
+  PRO_PASS_PURCHASE: 'Plus pass purchase',
+  PLUS_PASS_PURCHASE: 'Pro pass purchase',
   MAX_PASS_PURCHASE: 'Max pass purchase',
-  PRO_REQUEST_RECEIVED: 'Pro request received',
-  PLUS_REQUEST_RECEIVED: 'Plus request received',
+  PRO_REQUEST_RECEIVED: 'Plus request received',
+  PLUS_REQUEST_RECEIVED: 'Pro request received',
   MAX_REQUEST_RECEIVED: 'Max request received',
-  PRO_PASS_ACTIVATED: 'Pro pass activated',
-  PLUS_PASS_ACTIVATED: 'Plus pass activated',
+  PRO_PASS_ACTIVATED: 'Plus pass activated',
+  PLUS_PASS_ACTIVATED: 'Pro pass activated',
   MAX_PASS_ACTIVATED: 'Max pass activated',
   PLAN_RECEIPT: 'Payment receipt',
-  PRO_REQUEST_REJECTED: 'Pro request rejected',
-  PLUS_REQUEST_REJECTED: 'Plus request rejected',
+  PRO_REQUEST_REJECTED: 'Plus request rejected',
+  PLUS_REQUEST_REJECTED: 'Pro request rejected',
   MAX_REQUEST_REJECTED: 'Max request rejected',
   PLAN_EXPIRY_REMINDER: 'Plan expiry reminder',
   PLAN_EXPIRED: 'Plan expired',
@@ -3916,13 +3915,14 @@ export function buildProRequestReceivedAdminEmail(params: {
   const timeStr = formatEmailPktDateTime(params.submittedAt);
   const tier = resolvePaidPlanTier(params.planTier, params.planId, params.planName);
   const style = getPlanEmailStyle(tier, params.plansConfig);
-  const isAnnual =
-    resolvePlanBillingCycle({
-      billingCycle: params.billingCycle,
-      planId: params.planId,
-      planName: params.planName,
-      durationDays: params.durationDays,
-    }) === 'annual';
+  const billingCycle = resolvePlanBillingCycle({
+    billingCycle: params.billingCycle,
+    planId: params.planId,
+    planName: params.planName,
+    durationDays: params.durationDays,
+  });
+  const isAnnual = billingCycle === 'annual';
+  const currentPlanLabel = formatPlanPassLabel(tier, billingCycle);
   const pkr = Number(
     params.pkrAmount ?? params.amountPkr ?? (isAnnual ? style.annualPricePkr : style.monthlyPricePkr)
   );
@@ -3934,7 +3934,7 @@ export function buildProRequestReceivedAdminEmail(params: {
         ? 'PLUS_REQUEST_RECEIVED'
         : 'PRO_REQUEST_RECEIVED'
   );
-  const subject = `${eventLabel}: ${params.planName} (PKR ${pkr.toLocaleString()}) by ${params.studentName || 'Student'}`;
+  const subject = `${eventLabel}: ${currentPlanLabel} (PKR ${pkr.toLocaleString()}) by ${params.studentName || 'Student'}`;
   const preheader = `${params.studentName} (${params.studentEmail}) submitted TID ${params.transactionId} via ${methodDisplay}.`;
   const reviewUrl = `${appUrl}/admin/payments?type=plans&request_id=${encodeURIComponent(params.requestId)}`;
 
@@ -3951,7 +3951,7 @@ export function buildProRequestReceivedAdminEmail(params: {
     <div style="margin-top:14px;">
       ${renderDetailTable([
         { label: 'Event type', value: eventLabel },
-        { label: 'Plan', value: `${params.planName} (${params.durationDays} days)` },
+        { label: 'Plan', value: `${currentPlanLabel} (${params.durationDays} days)` },
         { label: 'Amount (PKR)', value: `PKR ${pkr.toLocaleString()}`, tone: 'gold' },
         { label: 'Payment method', value: methodDisplay },
         { label: 'Transaction ID (TID)', value: params.transactionId, mono: true },
@@ -3970,7 +3970,7 @@ export function buildProRequestReceivedAdminEmail(params: {
     pillText: 'ADMIN NOTICE',
     pillColor: '#1e2547',
     iconSymbol: escapeEmailHtml(style.symbol),
-    heading: `${eventLabel}: ${params.planName}`,
+    heading: `${eventLabel}: ${currentPlanLabel}`,
     subtitle: `${params.studentName || 'Student'} · PKR ${pkr.toLocaleString()}`,
     bodyHtml,
     adminFooterOnly: true,
@@ -3982,7 +3982,7 @@ export function buildProRequestReceivedAdminEmail(params: {
     '',
     `Student: ${params.studentName} (${params.studentEmail})`,
     `User ID: ${params.studentUid}`,
-    `Plan: ${params.planName} (${params.durationDays} days)`,
+    `Plan: ${currentPlanLabel} (${params.durationDays} days)`,
     `Amount: PKR ${pkr.toLocaleString()}`,
     `Method: ${methodDisplay}`,
     `TID: ${params.transactionId}`,
@@ -4072,13 +4072,14 @@ export function buildProActivatedAdminEmail(params: {
   const expiryLabel = params.expiresAtLabel || params.expiryFormatted || 'Active';
   const tier = resolvePaidPlanTier(params.planTier, params.planId, params.planName);
   const style = getPlanEmailStyle(tier, params.plansConfig);
-  const isAnnual =
-    resolvePlanBillingCycle({
-      billingCycle: params.billingCycle,
-      planId: params.planId,
-      planName: params.planName,
-      durationDays: params.durationDays,
-    }) === 'annual';
+  const billingCycle = resolvePlanBillingCycle({
+    billingCycle: params.billingCycle,
+    planId: params.planId,
+    planName: params.planName,
+    durationDays: params.durationDays,
+  });
+  const isAnnual = billingCycle === 'annual';
+  const currentPlanLabel = formatPlanPassLabel(tier, billingCycle);
   const isKobanPayment =
     params.paidWith === 'kobans' ||
     (typeof params.kobansSpent === 'number' && params.kobansSpent > 0);
@@ -4108,9 +4109,9 @@ export function buildProActivatedAdminEmail(params: {
   const txUrl = `${appUrl}/admin/wallets/${encodeURIComponent(params.studentUid)}?tx=${encodeURIComponent(txId)}`;
 
   const subject = isKobanPayment
-    ? `${eventLabel}: ${params.planName} (-${spent.toLocaleString()} Kobans) by ${params.studentName || 'Student'}`
-    : `${eventLabel}: ${params.planName} (PKR ${pkr.toLocaleString()}) by ${params.studentName || 'Student'}`;
-  const preheader = `${params.studentName} activated ${params.planName} until ${expiryLabel}.`;
+    ? `${eventLabel}: ${currentPlanLabel} (-${spent.toLocaleString()} Kobans) by ${params.studentName || 'Student'}`
+    : `${eventLabel}: ${currentPlanLabel} (PKR ${pkr.toLocaleString()}) by ${params.studentName || 'Student'}`;
+  const preheader = `${params.studentName} activated ${currentPlanLabel} until ${expiryLabel}.`;
 
   const bodyHtml = `
     <p style="margin:0 0 14px 0;font-family:${FONT_STACK};font-size:14px;line-height:1.6;color:#334155;">
@@ -4127,7 +4128,7 @@ export function buildProActivatedAdminEmail(params: {
     <div style="margin-top:14px;">
       ${renderDetailTable([
         { label: 'Event type', value: eventLabel },
-        { label: 'Plan', value: `${params.planName} (${params.durationDays} days)` },
+        { label: 'Plan', value: `${currentPlanLabel} (${params.durationDays} days)` },
         { label: `${style.shortName} active until`, value: expiryLabel, tone: 'gold' },
         { label: 'Payment method', value: methodLabel },
         ...(isKobanPayment
@@ -4158,7 +4159,7 @@ export function buildProActivatedAdminEmail(params: {
     pillColor: '#1e2547',
     iconSymbol: escapeEmailHtml(style.symbol),
     heading: `${eventLabel} · ${params.studentName || 'Student'}`,
-    subtitle: `${params.planName} · Active until ${expiryLabel}`,
+    subtitle: `${currentPlanLabel} · Active until ${expiryLabel}`,
     bodyHtml,
     adminFooterOnly: true,
     appUrl,
@@ -4169,7 +4170,7 @@ export function buildProActivatedAdminEmail(params: {
     '',
     `Student: ${params.studentName} (${params.studentEmail || 'Not linked'})`,
     `User ID: ${params.studentUid}`,
-    `Plan: ${params.planName} (${params.durationDays} days)`,
+    `Plan: ${currentPlanLabel} (${params.durationDays} days)`,
     `Active until: ${expiryLabel}`,
     `Method: ${methodLabel}`,
     ...(isKobanPayment && typeof params.balanceBefore === 'number'

@@ -12,7 +12,7 @@ const faqSavingsBadge = getAnnualSavingsBadgeLabel(DEFAULT_PLANS_CONFIG.annualDi
 const FAQ_ITEMS = [
   {
     q: 'What are Boardly’s plans and how much do they cost?',
-    a: `Boardly offers four plans in order from starter to highest capacity: Free (PKR 0), Pro (PKR ${faqCatalog.pro_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.pro_annual.price_pkr.toLocaleString()}/year), Plus (PKR ${faqCatalog.plus_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.plus_annual.price_pkr.toLocaleString()}/year), and Max (PKR ${faqCatalog.max_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.max_annual.price_pkr.toLocaleString()}/year). Choosing yearly billing saves 2 months (${faqSavingsBadge}) compared to paying monthly.`,
+    a: `Boardly offers four plans in order from starter to highest capacity: Free (PKR 0), Plus (PKR ${faqCatalog.pro_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.pro_annual.price_pkr.toLocaleString()}/year), Pro (PKR ${faqCatalog.plus_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.plus_annual.price_pkr.toLocaleString()}/year), and Max (PKR ${faqCatalog.max_monthly.price_pkr.toLocaleString()}/month or PKR ${faqCatalog.max_annual.price_pkr.toLocaleString()}/year). Choosing yearly billing saves 2 months (${faqSavingsBadge}) compared to paying monthly.`,
   },
   {
     q: 'Can I practice with timed conditions and negative marking?',

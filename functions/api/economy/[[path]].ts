@@ -818,8 +818,10 @@ export async function handleEconomyApiRequest(context: {
             tx.getDoc(`planActivations/${activationDocKey}`),
           ]);
           if (existingActivationDoc?.responsePayload) {
+            const previous = existingActivationDoc.responsePayload as Record<string, any>;
             return {
-              ...(existingActivationDoc.responsePayload as Record<string, any>),
+              ...previous,
+              planName: getPlanById(previous.planId || plan.id).name,
               alreadyProcessed: true,
               idempotentReplay: true,
             };
@@ -831,7 +833,7 @@ export async function handleEconomyApiRequest(context: {
               idempotentReplay: true,
               planId: existingLedgerDoc.planId || plan.id,
               planTier: existingLedgerDoc.planTier || targetTier,
-              planName: existingLedgerDoc.planName || plan.name,
+              planName: getPlanById(existingLedgerDoc.planId || plan.id).name,
               durationDays: Number(existingLedgerDoc.durationDays || plan.duration_days),
               daysAdded: Number(existingLedgerDoc.durationDays || plan.duration_days),
               proCreditDays: 0,

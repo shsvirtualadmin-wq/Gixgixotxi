@@ -120,8 +120,8 @@ export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   {
     id: 'mentor',
     title: 'Stuck on a step? Ask AI Mentor',
-    text: 'Pro gives you 50 AI Mentor credits a day.',
-    buttonLabel: 'See Pro',
+    text: 'Plus gives you 300 AI Mentor credits a month.',
+    buttonLabel: 'See Plus',
     link: '/pricing',
     active: true,
     startDate: null,
@@ -150,8 +150,8 @@ export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   {
     id: 'weak',
     title: 'Find your weak chapters',
-    text: 'Pro shows which chapters cost you marks.',
-    buttonLabel: 'Unlock with Pro',
+    text: 'Plus shows which chapters cost you marks.',
+    buttonLabel: 'Unlock with Plus',
     link: '/pricing',
     active: true,
     startDate: null,
@@ -169,7 +169,7 @@ export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   },
   {
     id: 'kobans',
-    title: 'Pay for Pro with Kobans',
+    title: 'Pay for Plus with Kobans',
     text: 'Use the Kobans you have earned. No card needed.',
     buttonLabel: 'Check Kobans',
     link: '/kobans',
@@ -484,11 +484,20 @@ export function normalizeAdsConfig(raw: any): AdsConfigDoc {
       ) {
         continue;
       }
+      // Update exact built-in promo wording in older saved settings, leaving custom copy untouched.
       offers.push({
         id,
-        title,
-        text,
-        buttonLabel,
+        title: id === 'kobans' && title === 'Pay for Pro with Kobans' ? 'Pay for Plus with Kobans' : title,
+        text: id === 'mentor' && text === 'Pro gives you 50 AI Mentor credits a day.'
+          ? 'Plus gives you 300 AI Mentor credits a month.'
+          : id === 'weak' && text === 'Pro shows which chapters cost you marks.'
+            ? 'Plus shows which chapters cost you marks.'
+            : text,
+        buttonLabel: id === 'mentor' && buttonLabel === 'See Pro'
+          ? 'See Plus'
+          : id === 'weak' && buttonLabel === 'Unlock with Pro'
+            ? 'Unlock with Plus'
+            : buttonLabel,
         link: sanitizeSafeOfferUrl(item.link || item.url),
         active: typeof item.active === 'boolean' ? item.active : true,
         startDate: normalizeOptionalDate(item.startDate),

@@ -148,8 +148,8 @@ async function runTests() {
   });
 
   // Subjects must be distinct and name the real plan
-  assert.equal(proEmail.subject, 'Boardly Pro is active — Boardly');
-  assert.equal(plusEmail.subject, 'Boardly Plus is active — Boardly');
+  assert.equal(proEmail.subject, 'Boardly Plus is active — Boardly');
+  assert.equal(plusEmail.subject, 'Boardly Pro is active — Boardly');
   assert.equal(maxEmail.subject, 'Boardly Max is active — Boardly');
   assert.notEqual(proEmail.html, maxEmail.html, 'Pro and Max HTML emails must never be identical');
   assert.notEqual(proEmail.text, maxEmail.text, 'Pro and Max text emails must never be identical');
@@ -318,7 +318,7 @@ async function runTests() {
     assert.equal(studentMails.length, 2);
     const [maxMail, proMail] = studentMails;
     assert.equal(maxMail.subject, 'Boardly Max is active — Boardly');
-    assert.equal(proMail.subject, 'Boardly Pro is active — Boardly');
+    assert.equal(proMail.subject, 'Boardly Plus is active — Boardly');
     assert.ok(maxMail.html.includes('#4f46e5') && maxMail.html.includes('★') && maxMail.html.includes('2,000'));
     assert.ok(proMail.html.includes('#0a9a8e') && proMail.html.includes('▲') && proMail.html.includes('300'));
     assert.notEqual(maxMail.html, proMail.html);
@@ -346,7 +346,7 @@ async function runTests() {
     assert.equal(resPlus.status, 200);
     const studentMail = captured.find((c) => c.to.includes(STUDENT.email));
     assert.ok(studentMail);
-    assert.equal(studentMail!.subject, 'Boardly Plus is active — Boardly');
+    assert.equal(studentMail!.subject, 'Boardly Pro is active — Boardly');
     assert.ok(studentMail!.html.includes('#c026d3') && studentMail!.html.includes('▲▲') && studentMail!.html.includes('800'));
   }
 

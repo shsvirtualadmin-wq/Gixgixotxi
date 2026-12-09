@@ -324,7 +324,7 @@ export const PhoneMockup = React.memo(function PhoneMockup({
                 20% <span className="text-xs font-normal text-[var(--text-muted)] font-sans">Direct Commission</span>
               </div>
               <div className="text-xs text-[var(--text-muted)] mt-1.5 font-dot">
-                PKR 40 per Pro Subscription
+                PKR 40 per Plus Subscription
               </div>
             </div>
 

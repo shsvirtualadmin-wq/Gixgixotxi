@@ -88,7 +88,7 @@ async function callServerProPurchaseGuard(params: {
 }): Promise<{ serverNowMs: number }> {
   if (params.uid.startsWith('guest_')) {
     const err = new Error(
-      'Guest accounts cannot purchase Boardly Pro, Plus, or Max. Please create a registered account to upgrade.'
+      'Guest accounts cannot purchase Boardly Plus, Pro, or Max. Please create a registered account to upgrade.'
     ) as Error & { code?: string; status?: number };
     err.code = 'GUEST_UPGRADE_FORBIDDEN';
     err.status = 403;
@@ -144,7 +144,7 @@ async function callServerProPurchaseGuard(params: {
     const message =
       data?.error ||
       (resp.status === 403
-        ? 'Guest accounts cannot purchase Boardly Pro, Plus, or Max. Please create a registered account to upgrade.'
+        ? 'Guest accounts cannot purchase Boardly Plus, Pro, or Max. Please create a registered account to upgrade.'
         : 'You cannot start another purchase right now.');
     const err = new Error(message) as Error & { code?: string; status?: number };
     err.code = data?.code || (resp.status === 403 ? 'FORBIDDEN' : 'CONFLICT');
@@ -318,7 +318,7 @@ export async function purchaseProWithKobans(params: {
   }
   if (uid.startsWith('guest_')) {
     const err = new Error(
-      'Guest accounts cannot purchase Boardly Pro, Plus, or Max. Please create a registered account to upgrade.'
+      'Guest accounts cannot purchase Boardly Plus, Pro, or Max. Please create a registered account to upgrade.'
     ) as Error & { code?: string; status?: number };
     err.code = 'GUEST_UPGRADE_FORBIDDEN';
     err.status = 403;
@@ -401,7 +401,7 @@ export async function purchaseProWithKobans(params: {
       endpoint: '/api/pro/activate',
       uid,
       planId: data.planId || plan.id,
-      planName: data.planName || plan.name,
+      planName: getProPlanById(data.planId || plan.id).name,
       durationDays: data.durationDays || plan.duration_days,
       amountPkr: plan.price_pkr,
       method: 'kobans',
@@ -415,7 +415,7 @@ export async function purchaseProWithKobans(params: {
       alreadyProcessed: Boolean(data.alreadyProcessed),
       planId: data.planId || plan.id,
       planTier: resolvedTier,
-      planName: data.planName || plan.name,
+      planName: getProPlanById(data.planId || plan.id).name,
       durationDays: Number(data.durationDays || plan.duration_days),
       extraCreditDays: Number(data.extraCreditDays || 0),
       kobansCharged: Number(data.kobansSpent ?? plan.price_kobans),
@@ -477,8 +477,8 @@ export async function purchaseProWithKobans(params: {
       resolvedTier === 'max'
         ? 'Boardly Max Activated!'
         : resolvedTier === 'plus'
-          ? 'Boardly Plus Activated!'
-          : 'Boardly Pro Activated!';
+          ? 'Boardly Pro Activated!'
+          : 'Boardly Plus Activated!';
     const monthlyCredits =
       resolvedTier === 'max'
         ? plansConfig.max.aiCreditsPerMonth
@@ -487,7 +487,7 @@ export async function purchaseProWithKobans(params: {
           : plansConfig.pro.aiCreditsPerMonth;
     const creditNote =
       result.extraCreditDays > 0
-        ? ` Includes +${result.extraCreditDays} bonus days credited from your remaining Pro pass.`
+        ? ` Includes +${result.extraCreditDays} bonus days credited from your remaining Plus pass.`
         : '';
     try {
       await setDoc(
@@ -582,7 +582,7 @@ export function validateProPaymentRequestInput(params: {
   }
   if (params.uid.startsWith('guest_')) {
     const err = new Error(
-      'Guest accounts cannot purchase Boardly Pro or Plus. Please create a registered account to upgrade.'
+      'Guest accounts cannot purchase Boardly Plus or Pro. Please create a registered account to upgrade.'
     ) as Error & { code?: string; status?: number };
     err.code = 'GUEST_UPGRADE_FORBIDDEN';
     err.status = 403;

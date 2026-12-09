@@ -956,14 +956,14 @@ export const FormulaVaultPage: React.FC = () => {
         return false;
       }
       if (!isSignedIn) {
-        showToast('Sign in with a Pro, Plus, or Max plan to download PDFs.');
+        showToast('Sign in with a Plus, Pro, or Max plan to download PDFs.');
         return false;
       }
       const freshQuota = computePdfQuotaStatus(effectiveQuotaPlanTier, quotaTimestamps, Date.now());
       if (freshQuota.limit <= 0) {
         setPdfLimitDialog({
           headline: 'PDF downloads are locked on Free',
-          message: `Your Free plan includes 0 PDF downloads/hour. Upgrade to Pro (${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour}/hr), Plus (${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour}/hr), or Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr) to download formula sheets as PDF.`,
+          message: `Your Free plan includes 0 PDF downloads/hour. Upgrade to Plus (${BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour}/hr), Pro (${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour}/hr), or Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr) to download formula sheets as PDF.`,
           targetHash: '/dashboard/plan#boardly-pro-card',
           canUpgrade: true,
         });
@@ -973,7 +973,7 @@ export const FormulaVaultPage: React.FC = () => {
         const tierSpec = BOARDLY_PLANS[effectiveQuotaPlanTier];
         const upgradeHint =
           effectiveQuotaPlanTier === 'pro'
-            ? `Upgrade to Plus (${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour}/hr) or Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr).`
+            ? `Upgrade to Pro (${BOARDLY_PLANS.plus.limits.pdfDownloadsPerHour}/hr) or Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr).`
             : effectiveQuotaPlanTier === 'plus'
               ? `Upgrade to Max (${BOARDLY_PLANS.max.limits.pdfDownloadsPerHour}/hr).`
               : '';
@@ -1320,7 +1320,7 @@ export const FormulaVaultPage: React.FC = () => {
                         ? 'Preparing PDF…'
                         : quotaStatus.limit > 0
                           ? `Download ${activeScopeName} PDF`
-                          : 'Download PDF · Locked (Pro+)'}
+                          : 'Download PDF · Locked (Plus+)'}
                     </span>
                   </button>
                   <div className="fl-muted text-center">{quotaText}</div>
@@ -1567,7 +1567,7 @@ export const FormulaVaultPage: React.FC = () => {
                   {downloadingPdf
                     ? 'Preparing PDF…'
                     : quotaStatus.limit <= 0
-                      ? 'Download PDF · Locked (Pro+)'
+                      ? 'Download PDF · Locked (Plus+)'
                       : `Download ${sheetSelection.title} PDF (${sheetSelection.list.length})`}
                 </span>
               </button>

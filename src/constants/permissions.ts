@@ -38,7 +38,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'users.suspend': 'Suspend or Unsuspend Users',
   'users.delete': 'Permanently Delete User Accounts',
   'users.role': 'Assign or Change System Roles',
-  'users.plan': 'Grant or Extend Subscription Plans (Pro, Plus, Max)',
+  'users.plan': 'Grant or Extend Subscription Plans (Plus, Pro, Max)',
   'coupons.grant': 'Grant Kobans & Manage Student Wallets',
   'tests.manage': 'Create, Edit or Schedule Grand Line Tests',
   'tests.end': 'End Live Tests & Finalise Results',

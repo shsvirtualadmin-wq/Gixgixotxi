@@ -409,7 +409,7 @@ export async function handleProBadgeRequest(opts: HandleProBadgeOptions): Promis
 
   if (!currentUser || !currentUser.uid) {
     return jsonResponse(
-      { ok: false, error: 'Authentication required to access Pro badge settings.' },
+      { ok: false, error: 'Authentication required to access Plus badge settings.' },
       401
     );
   }
@@ -491,7 +491,7 @@ export async function handleProBadgeRequest(opts: HandleProBadgeOptions): Promis
     return jsonResponse(
       {
         ok: false,
-        error: 'Guest accounts cannot customize Pro badges. Please sign in and upgrade to Pro.',
+        error: 'Guest accounts cannot customize Plus badges. Please sign in and upgrade to Plus.',
         code: 'GUEST_FORBIDDEN',
       },
       403
@@ -503,7 +503,7 @@ export async function handleProBadgeRequest(opts: HandleProBadgeOptions): Promis
     return jsonResponse(
       {
         ok: false,
-        error: 'Too many Pro badge updates. Please wait a moment before saving again.',
+        error: 'Too many Plus badge updates. Please wait a moment before saving again.',
         retryAfterSec: rateCheck.retryAfterSec || 1,
       },
       429
@@ -521,7 +521,7 @@ export async function handleProBadgeRequest(opts: HandleProBadgeOptions): Promis
   const validation = validateProBadgePayload(rawBody);
   if (!validation.valid || !validation.value) {
     return jsonResponse(
-      { ok: false, error: validation.error || 'Invalid Pro badge settings.' },
+      { ok: false, error: validation.error || 'Invalid Plus badge settings.' },
       400
     );
   }
@@ -530,7 +530,7 @@ export async function handleProBadgeRequest(opts: HandleProBadgeOptions): Promis
     return jsonResponse(
       {
         ok: false,
-        error: 'An active Boardly Pro plan is required to choose and save a Pro badge.',
+        error: 'An active Boardly Plus plan is required to choose and save a Plus badge.',
         code: 'PRO_REQUIRED',
       },
       403
@@ -555,7 +555,7 @@ export async function handleProBadgeRequest(opts: HandleProBadgeOptions): Promis
     return jsonResponse(
       {
         ok: false,
-        error: err?.message || 'Failed to save Pro badge choice.',
+        error: err?.message || 'Failed to save Plus badge choice.',
       },
       500
     );

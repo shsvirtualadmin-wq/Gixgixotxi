@@ -530,7 +530,7 @@ export async function handleStickersRequest(opts: HandleStickersOptions): Promis
         return jsonResponse(
           {
             ok: false,
-            error: 'Creating or uploading custom stickers and GIFs requires Boardly Plus.',
+            error: 'Creating or uploading custom stickers and GIFs requires Boardly Pro.',
             code: 'PLUS_REQUIRED',
             planTier: plusStatus.planTier,
           },

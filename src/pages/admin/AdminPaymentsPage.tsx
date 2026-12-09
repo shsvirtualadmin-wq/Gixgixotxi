@@ -254,8 +254,8 @@ export function AdminPaymentsPage() {
         tierFromId === 'max' || rawTier === 'max' || rawPlanStr.toLowerCase().includes('max')
           ? 'Boardly Max'
           : tierFromId === 'plus' || rawTier === 'plus' || rawPlanStr.toLowerCase().includes('plus')
-          ? 'Boardly Plus'
-          : 'Boardly Pro';
+          ? 'Boardly Pro'
+          : 'Boardly Plus';
       setBannerNotice(
         `Approved ${planLabel} upgrade for ${req.userName || req.userEmail}.`
       );
@@ -413,7 +413,7 @@ export function AdminPaymentsPage() {
 
       <AdminPageHeader
         title="Payments"
-        subtitle={`Verify ${PAYMENT_METHODS_PAIR_LABEL} receipts for Pro, Plus & Max plans and Kobans top-ups.`}
+        subtitle={`Verify ${PAYMENT_METHODS_PAIR_LABEL} receipts for Plus, Pro & Max plans and Kobans top-ups.`}
         actions={
           <AdminButton
             variant="ghost"
@@ -432,7 +432,7 @@ export function AdminPaymentsPage() {
           {
             label: 'Plan requests',
             value: loading && !hasLoadedOnce ? '—' : planRequests.filter((r) => r.plan !== 'large_crew' && !r.crewId).length,
-            sublabel: 'Pro, Plus & Max',
+            sublabel: 'Plus, Pro & Max',
           },
           {
             label: 'Pending plans',
@@ -609,11 +609,11 @@ export function AdminPaymentsPage() {
                               : 'Max Pass · Monthly (30d)'
                             : reqTier === 'plus'
                             ? isAnnualReq
-                              ? 'Plus Pass · Annual (365d)'
-                              : 'Plus Pass · Monthly (30d)'
-                            : isAnnualReq
                               ? 'Pro Pass · Annual (365d)'
-                              : 'Pro Pass · Monthly (30d)'}
+                              : 'Pro Pass · Monthly (30d)'
+                            : isAnnualReq
+                              ? 'Plus Pass · Annual (365d)'
+                              : 'Plus Pass · Monthly (30d)'}
                         </span>
                       </span>
                       {hasPriceMismatch && (
@@ -708,8 +708,8 @@ export function AdminPaymentsPage() {
                           {reqTier === 'max'
                             ? 'Approve & activate Max'
                             : reqTier === 'plus'
-                            ? 'Approve & activate Plus'
-                            : 'Approve & activate Pro'}
+                            ? 'Approve & activate Pro'
+                            : 'Approve & activate Plus'}
                         </span>
                       </AdminButton>
                     </div>

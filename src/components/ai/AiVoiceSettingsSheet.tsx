@@ -161,7 +161,7 @@ export const AiVoiceSettingsSheet: React.FC<AiVoiceSettingsSheetProps> = ({
                 <span>{m.name}</span>
                 <small>
                   {vp.vibe}
-                  {locked ? ` · ${reqPlan === 'plus' ? 'Plus' : 'Pro'}` : ''}
+                  {locked ? ` · ${reqPlan === 'plus' ? 'Pro' : 'Plus'}` : ''}
                 </small>
               </button>
             );

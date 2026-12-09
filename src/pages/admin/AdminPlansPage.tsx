@@ -219,19 +219,19 @@ export function AdminPlansPage() {
   const warnings = useMemo(() => {
     const list: string[] = [];
     if (parsed.plusPricePkr < parsed.proPricePkr) {
-      list.push('Plus monthly PKR price is lower than Pro. Double-check before saving.');
+      list.push('Pro monthly PKR price is lower than Plus. Double-check before saving.');
     }
     if (parsed.maxPricePkr < parsed.plusPricePkr) {
-      list.push('Max monthly PKR price is lower than Plus. Double-check before saving.');
+      list.push('Max monthly PKR price is lower than Pro. Double-check before saving.');
     }
     if (parsed.proCreditsMonthly < parsed.freeCreditsMonthly) {
-      list.push('Pro monthly AI credits is lower than Free.');
+      list.push('Plus monthly AI credits is lower than Free.');
     }
     if (parsed.plusCreditsMonthly < parsed.proCreditsMonthly) {
-      list.push('Plus monthly AI credits is lower than Pro. Plus should normally exceed Pro.');
+      list.push('Pro monthly AI credits is lower than Plus. Pro should normally exceed Plus.');
     }
     if (parsed.maxCreditsMonthly < parsed.plusCreditsMonthly) {
-      list.push('Max monthly AI credits is lower than Plus. Max should normally exceed Plus.');
+      list.push('Max monthly AI credits is lower than Pro. Max should normally exceed Pro.');
     }
     return list;
   }, [parsed]);
@@ -350,7 +350,7 @@ export function AdminPlansPage() {
     <section data-admin-page="plans" className="space-y-6 w-full max-w-full pb-24">
       <AdminPageHeader
         title="Plans & pricing"
-        subtitle="Single source of truth for Free, Boardly Pro, Boardly Plus, and Boardly Max pricing, Koban costs, annual savings, and monthly AI credit allowances."
+        subtitle="Single source of truth for Free, Boardly Plus, Boardly Pro, and Boardly Max pricing, Koban costs, annual savings, and monthly AI credit allowances."
         actions={
           <AdminButton
             variant="ghost"
@@ -448,7 +448,7 @@ export function AdminPlansPage() {
                   <Crown size={16} />
                 </span>
                 <div>
-                  <h2 className="font-semibold text-sm text-[var(--sa-ink)] m-0">Boardly Pro</h2>
+                  <h2 className="font-semibold text-sm text-[var(--sa-ink)] m-0">Boardly Plus</h2>
                   <p className="text-[11px] font-mono text-[var(--sa-mu)] m-0">
                     {BOARDLY_PLANS.pro.limits.testsPerDay} tests/day &middot;{' '}
                     {BOARDLY_PLANS.pro.limits.pdfDownloadsPerHour} PDFs/hr
@@ -459,7 +459,7 @@ export function AdminPlansPage() {
             </div>
 
             <div className="space-y-3">
-              <Field label="Pro Monthly Price (PKR)" htmlFor="plans-proPricePkr">
+              <Field label="Plus Monthly Price (PKR)" htmlFor="plans-proPricePkr">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
@@ -478,7 +478,7 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="Pro Monthly Price (Kobans)" htmlFor="plans-proPriceKobans">
+              <Field label="Plus Monthly Price (Kobans)" htmlFor="plans-proPriceKobans">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
@@ -497,7 +497,7 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="Pro AI Credits / Month" htmlFor="plans-proCreditsMonthly">
+              <Field label="Plus AI Credits / Month" htmlFor="plans-proCreditsMonthly">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
@@ -540,7 +540,7 @@ export function AdminPlansPage() {
                   <Sparkles size={16} />
                 </span>
                 <div>
-                  <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Plus</h2>
+                  <h2 className="font-heading font-bold text-sm text-[var(--text)]">Boardly Pro</h2>
                   <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
                     Best value &middot; {BOARDLY_PLANS.plus.limits.testsPerDay} tests/day
                   </p>
@@ -550,7 +550,7 @@ export function AdminPlansPage() {
             </div>
 
             <div className="space-y-3">
-              <Field label="Plus Monthly Price (PKR)" htmlFor="plans-plusPricePkr">
+              <Field label="Pro Monthly Price (PKR)" htmlFor="plans-plusPricePkr">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
@@ -569,7 +569,7 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="Plus Monthly Price (Kobans)" htmlFor="plans-plusPriceKobans">
+              <Field label="Pro Monthly Price (Kobans)" htmlFor="plans-plusPriceKobans">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
@@ -588,7 +588,7 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="Plus AI Credits / Month" htmlFor="plans-plusCreditsMonthly">
+              <Field label="Pro AI Credits / Month" htmlFor="plans-plusCreditsMonthly">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
@@ -734,7 +734,7 @@ export function AdminPlansPage() {
                   className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
                 />
                 <span className="text-xs font-heading text-[var(--muted)]">
-                  Annual preview ({parsed.annualDiscountPct}% discount): Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Plus (PKR{' '}
+                  Annual preview ({parsed.annualDiscountPct}% discount): Plus (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Pro (PKR{' '}
                   {parsed.plusAnnualPkr.toLocaleString()}/yr), Max (PKR {parsed.maxAnnualPkr.toLocaleString()}/yr).
                 </span>
               </div>
@@ -742,13 +742,13 @@ export function AdminPlansPage() {
           </div>
 
           <div className="p-4 rounded-[16px] ag-flat-card text-xs font-heading text-[var(--muted)] space-y-1.5 leading-relaxed">
-            <div className="text-[var(--text)] font-bold">Pro to Plus upgrade credit</div>
+            <div className="text-[var(--text)] font-bold">Plus to Pro upgrade credit</div>
             <p>
-              When a student upgrades from Pro (PKR {parsed.proPricePkr.toLocaleString()}/mo) to Plus (PKR{' '}
-              {parsed.plusPricePkr.toLocaleString()}/mo), their unused Pro days convert automatically by price ratio.
-              For example, 15 remaining Pro days add{' '}
+              When a student upgrades from Plus (PKR {parsed.proPricePkr.toLocaleString()}/mo) to Pro (PKR{' '}
+              {parsed.plusPricePkr.toLocaleString()}/mo), their unused Plus days convert automatically by price ratio.
+              For example, 15 remaining Plus days add{' '}
               <strong className="text-amber-600 dark:text-amber-400">
-                {pluralize(parsed.sampleProToPlusDays, 'bonus Plus day')}
+                {pluralize(parsed.sampleProToPlusDays, 'bonus Pro day')}
               </strong>
               .
             </p>
@@ -863,7 +863,7 @@ export function AdminPlansPage() {
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={handleResetDefaults}
         title="Reset plan settings to defaults?"
-        description="This will load the built-in default PKR prices, Koban costs, annual discount, and monthly AI credit allowances for Free, Pro, Plus, and Max. You can review them before clicking Save."
+        description="This will load the built-in default PKR prices, Koban costs, annual discount, and monthly AI credit allowances for Free, Plus, Pro, and Max. You can review them before clicking Save."
         confirmLabel="Load defaults"
         danger
       />

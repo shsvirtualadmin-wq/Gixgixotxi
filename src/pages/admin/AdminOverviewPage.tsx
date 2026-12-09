@@ -1155,12 +1155,12 @@ export function AdminOverviewPage() {
               )}
               {typeof usersAndPlansCard.data.users.proCount === 'number' && (
                 <Pill tone="accent">
-                  Pro {usersAndPlansCard.data.users.proCount.toLocaleString()}
+                  Plus {usersAndPlansCard.data.users.proCount.toLocaleString()}
                 </Pill>
               )}
               {typeof usersAndPlansCard.data.users.plusCount === 'number' && (
                 <Pill tone="warning">
-                  Plus {usersAndPlansCard.data.users.plusCount.toLocaleString()}
+                  Pro {usersAndPlansCard.data.users.plusCount.toLocaleString()}
                 </Pill>
               )}
               {typeof usersAndPlansCard.data.users.maxCount === 'number' && (
@@ -1243,11 +1243,11 @@ export function AdminOverviewPage() {
           >
             {[
               'Active Free',
-              'Active Pro',
               'Active Plus',
+              'Active Pro',
               'Active Max',
               'Expiring ≤7d',
-              'Pro / Plus / Max PKR',
+              'Plus / Pro / Max PKR',
               'Tier Upgrades',
             ].map((label) => (
               <div key={label} className="ag-flat-card p-3">
@@ -1292,13 +1292,13 @@ export function AdminOverviewPage() {
                 </div>
               </div>
               <div className="ag-flat-card p-3">
-                <div className="ag-mono-label text-[10px] !text-[var(--sa-a1)]">Active Pro</div>
+                <div className="ag-mono-label text-[10px] !text-[var(--sa-a1)]">Active Plus</div>
                 <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.proCount.toLocaleString()}
                 </div>
               </div>
               <div className="ag-flat-card p-3">
-                <div className="ag-mono-label text-[10px] !text-[var(--sa-wn)]">Active Plus</div>
+                <div className="ag-mono-label text-[10px] !text-[var(--sa-wn)]">Active Pro</div>
                 <div className="ag-dot-heading text-[22px] mt-1">
                   {plans.plusCount.toLocaleString()}
                 </div>
@@ -1316,7 +1316,7 @@ export function AdminOverviewPage() {
                 </div>
               </div>
               <div className="ag-flat-card p-3">
-                <div className="ag-mono-label text-[10px]">Pro / Plus / Max PKR</div>
+                <div className="ag-mono-label text-[10px]">Plus / Pro / Max PKR</div>
                 <div className="font-semibold text-[12px] text-[var(--sa-ink)] mt-2 ag-tabular">
                   {`${plans.proRevenuePkr.toLocaleString()} / ${plans.plusRevenuePkr.toLocaleString()} / ${(plans.maxRevenuePkr ?? 0).toLocaleString()}`}
                 </div>

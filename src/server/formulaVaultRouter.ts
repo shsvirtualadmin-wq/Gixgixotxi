@@ -1269,7 +1269,7 @@ export function registerFormulaVaultRoutes(
     if (!user || user.isGuest) {
       return res.status(401).json({
         success: false, code: 'AUTH_REQUIRED',
-        error: 'Sign in with a Pro, Plus, or Max plan to download formula PDFs.',
+        error: 'Sign in with a Plus, Pro, or Max plan to download formula PDFs.',
         ...formulaPdfQuotaStatus('free', [], nowMs),
       });
     }
@@ -1278,7 +1278,7 @@ export function registerFormulaVaultRoutes(
     if (emptyQuota.limit === 0) {
       return res.status(403).json({
         success: false, code: 'PLAN_REQUIRED',
-        error: 'PDF downloads are available on Pro, Plus, and Max plans.',
+        error: 'PDF downloads are available on Plus, Pro, and Max plans.',
         ...emptyQuota,
       });
     }
@@ -1415,7 +1415,7 @@ export function registerFormulaVaultRoutes(
     if (!user || user.isGuest) {
       return res.status(401).json({
         success: false,
-        error: 'Please sign in and upgrade to Boardly Pro to download chapter PDFs.',
+        error: 'Please sign in and upgrade to Boardly Plus to download chapter PDFs.',
         code: 'AUTH_REQUIRED',
       });
     }
@@ -1423,7 +1423,7 @@ export function registerFormulaVaultRoutes(
     if (!isProOrAdminUser(user, req)) {
       return res.status(403).json({
         success: false,
-        error: 'Chapter PDF downloads are a Boardly Pro feature.',
+        error: 'Chapter PDF downloads are a Boardly Plus feature.',
         code: 'PRO_REQUIRED',
       });
     }

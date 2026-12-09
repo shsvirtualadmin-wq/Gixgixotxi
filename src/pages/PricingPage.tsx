@@ -79,14 +79,14 @@ export function PricingPage() {
   );
   const pricingDescription = useMemo(
     () =>
-      `Four plans in order: Free (PKR 0), Pro (PKR ${catalog.pro_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.pro_annual.price_pkr.toLocaleString()}/yr), Plus (PKR ${catalog.plus_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.plus_annual.price_pkr.toLocaleString()}/yr), and Max (PKR ${catalog.max_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.max_annual.price_pkr.toLocaleString()}/yr). ${annualSavingsBadge} on yearly plans.`,
+      `Four plans in order: Free (PKR 0), Plus (PKR ${catalog.pro_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.pro_annual.price_pkr.toLocaleString()}/yr), Pro (PKR ${catalog.plus_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.plus_annual.price_pkr.toLocaleString()}/yr), and Max (PKR ${catalog.max_monthly.price_pkr.toLocaleString()}/mo or PKR ${catalog.max_annual.price_pkr.toLocaleString()}/yr). ${annualSavingsBadge} on yearly plans.`,
     [catalog, annualSavingsBadge]
   );
   const pricingJsonLd = useMemo(
     () => ({
       '@context': 'https://schema.org',
       '@type': 'Product',
-      name: 'Boardly Exam Prep Plans (Pro, Plus, Max)',
+      name: 'Boardly Exam Prep Plans (Plus, Pro, Max)',
       description: pricingDescription,
       offers: [
         { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'PKR' },
@@ -186,7 +186,7 @@ export function PricingPage() {
             Choose your plan
           </h1>
           <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
-            Four plans: Free, Pro, Plus, and Max. Every limit is a real number.
+            Four plans: Free, Plus, Pro, and Max. Every limit is a real number.
           </p>
 
           {/* Monthly / Yearly Toggle */}
@@ -460,7 +460,7 @@ export function PricingPage() {
                     <th className="p-4 sm:p-5 font-bold text-[var(--text)]">Limit / Feature</th>
                     <th className="p-4 sm:p-5 font-bold text-[var(--muted)] text-center">Free</th>
                     <th className="p-4 sm:p-5 font-bold text-center tabular-nums whitespace-nowrap" style={{ color: 'var(--seal-pro-text)' }}>
-                      Pro (PKR{' '}
+                      Plus (PKR{' '}
                       {(billingCycle === 'annual'
                         ? catalog.pro_annual.price_pkr
                         : catalog.pro_monthly.price_pkr
@@ -468,7 +468,7 @@ export function PricingPage() {
                       {billingCycle === 'annual' ? '/yr' : '/mo'})
                     </th>
                     <th className="p-4 sm:p-5 font-bold text-center tabular-nums whitespace-nowrap" style={{ color: 'var(--seal-plus-text)' }}>
-                      Plus (PKR{' '}
+                      Pro (PKR{' '}
                       {(billingCycle === 'annual'
                         ? catalog.plus_annual.price_pkr
                         : catalog.plus_monthly.price_pkr
@@ -563,8 +563,8 @@ export function PricingPage() {
               <div className="p-4 rounded-2xl glass-row text-xs space-y-2">
                 <span className="font-bold text-[var(--red)]">1. Transfer Plan Amount</span>
                 <p className="text-[var(--muted)]">
-                  Send PKR {catalog.pro_monthly.price_pkr.toLocaleString()} (Pro), PKR{' '}
-                  {catalog.plus_monthly.price_pkr.toLocaleString()} (Plus), or PKR{' '}
+                  Send PKR {catalog.pro_monthly.price_pkr.toLocaleString()} (Plus), PKR{' '}
+                  {catalog.plus_monthly.price_pkr.toLocaleString()} (Pro), or PKR{' '}
                   {catalog.max_monthly.price_pkr.toLocaleString()} (Max) — or PKR{' '}
                   {catalog.pro_annual.price_pkr.toLocaleString()} / PKR{' '}
                   {catalog.plus_annual.price_pkr.toLocaleString()} / PKR{' '}

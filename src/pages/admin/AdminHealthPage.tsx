@@ -77,7 +77,7 @@ const PLAN_RESOLVER_TESTS: PlanTestCase[] = [
   },
   {
     id: 'plan_pro_active',
-    title: 'Active Personal Pro',
+    title: 'Active Personal Plus',
     buildInput: () => ({
       email: 'paying@boardly.cfd',
       role: 'student',
@@ -91,14 +91,14 @@ const PLAN_RESOLVER_TESTS: PlanTestCase[] = [
         !r.isPlus &&
         !r.isMax &&
         r.plan === 'pro' &&
-        r.planLabel === 'Boardly Pro' &&
+        r.planLabel === 'Boardly Plus' &&
         r.source === 'personal',
-      message: 'Active personal Pro subscription resolved to Boardly Pro access.',
+      message: 'Active personal Plus subscription resolved to Boardly Plus access.',
     }),
   },
   {
     id: 'plan_plus_active',
-    title: 'Active Personal Plus',
+    title: 'Active Personal Pro',
     buildInput: () => ({
       email: 'plusmember@boardly.cfd',
       role: 'student',
@@ -112,9 +112,9 @@ const PLAN_RESOLVER_TESTS: PlanTestCase[] = [
         r.isPlus &&
         !r.isMax &&
         r.plan === 'plus' &&
-        r.planLabel === 'Boardly Plus' &&
+        r.planLabel === 'Boardly Pro' &&
         r.source === 'personal',
-      message: 'Active personal Plus subscription resolved to Boardly Plus access.',
+      message: 'Active personal Pro subscription resolved to Boardly Pro access.',
     }),
   },
   {
@@ -140,7 +140,7 @@ const PLAN_RESOLVER_TESTS: PlanTestCase[] = [
   },
   {
     id: 'plan_pro_expired',
-    title: 'Expired Personal Pro',
+    title: 'Expired Personal Plus',
     buildInput: () => ({
       email: 'expired@boardly.cfd',
       role: 'student',
@@ -150,7 +150,7 @@ const PLAN_RESOLVER_TESTS: PlanTestCase[] = [
     }),
     expected: (r) => ({
       ok: !r.isPro && !r.isPlus && !r.isMax && r.plan === 'free',
-      message: 'Expired Pro account correctly downgraded to Free tier.',
+      message: 'Expired Plus account correctly downgraded to Free tier.',
     }),
   },
   {
@@ -396,7 +396,7 @@ export function AdminHealthPage() {
               attemptPayload: {
                 userId: dummyUid,
                 mode: 'full',
-                title: 'Healthcheck Unlimited Pass (Superadmin/Plus)',
+                title: 'Healthcheck Unlimited Pass (Superadmin/Pro)',
                 healthcheck: true,
               },
             }),

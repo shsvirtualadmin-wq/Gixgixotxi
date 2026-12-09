@@ -1761,7 +1761,7 @@ export async function handleAiMentorsRequest(request, env) {
   const userPlanRank = mentorPlanRank[planInfo.plan] ?? 0;
   if (userPlanRank < (mentorPlanRank[requiredMentorPlan] ?? 0)) {
     const mentorMeta = MENTOR_META[mentorId] || MENTOR_META[0];
-    const reqLabel = requiredMentorPlan === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
+    const reqLabel = requiredMentorPlan === 'plus' ? 'Boardly Pro' : 'Boardly Plus';
     return jsonResponse(
       {
         error: `${mentorMeta.name} (${mentorMeta.role}) is included in ${reqLabel}. Upgrade to unlock ${mentorMeta.name}.`,
@@ -1778,7 +1778,7 @@ export async function handleAiMentorsRequest(request, env) {
   if (!depthCfg.freeAllowed && !planInfo.deepMaxUnlocked) {
     return jsonResponse(
       {
-        error: `${depthCfg.label} thinking is unlocked on Boardly Pro, Plus, and Max. Upgrade to unlock Deep & Max thinking.`,
+        error: `${depthCfg.label} thinking is unlocked on Boardly Plus, Pro, and Max. Upgrade to unlock Deep & Max thinking.`,
         code: 'PRO_DEPTH_REQUIRED',
         creditsLeft,
         dailyLimit: planInfo.dailyLimit,
@@ -1831,10 +1831,10 @@ export async function handleAiMentorsRequest(request, env) {
       planInfo.plan === 'max'
         ? `You have used all ${planInfo.dailyLimit} Boardly Max AI credits for this month. Your credits refresh on the 1st at midnight PKT.`
         : planInfo.plan === 'plus'
-          ? `You have used all ${planInfo.dailyLimit} Plus credits for this month. Upgrade to Boardly Max for ${pc.max} credits/month or wait for the monthly reset.`
+          ? `You have used all ${planInfo.dailyLimit} Pro credits for this month. Upgrade to Boardly Max for ${pc.max} credits/month or wait for the monthly reset.`
           : planInfo.plan === 'pro'
-            ? `You have used all ${planInfo.dailyLimit} Pro credits for this month. Upgrade to Boardly Plus (${pc.plus}/month) or Max (${pc.max}/month), or wait for the monthly reset.`
-            : `You have used all ${planInfo.dailyLimit} Free credits for this month. Upgrade to Boardly Pro (${pc.pro}/month), Plus (${pc.plus}/month), or Max (${pc.max}/month).`;
+            ? `You have used all ${planInfo.dailyLimit} Plus credits for this month. Upgrade to Boardly Pro (${pc.plus}/month) or Max (${pc.max}/month), or wait for the monthly reset.`
+            : `You have used all ${planInfo.dailyLimit} Free credits for this month. Upgrade to Boardly Plus (${pc.pro}/month), Pro (${pc.plus}/month), or Max (${pc.max}/month).`;
     return jsonResponse(
       {
         error:

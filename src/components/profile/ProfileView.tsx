@@ -2007,7 +2007,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (fileInputRef.current) fileInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
-      setEditError('Upgrade to Pro to upload a custom profile photo.');
+      setEditError('Upgrade to Plus to upload a custom profile photo.');
       return;
     }
     if (!file.type.startsWith('image/')) {
@@ -2219,7 +2219,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     if (bannerInputRef.current) bannerInputRef.current.value = '';
     if (!file || !currentUser || !uid) return;
     if (!canEditCustomMedia) {
-      setEditError('Upgrade to Pro to upload a custom profile banner.');
+      setEditError('Upgrade to Plus to upload a custom profile banner.');
       return;
     }
     if (!file.type.startsWith('image/')) {
@@ -3399,14 +3399,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       {!canEditCustomMedia && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
                           <Lock className="w-3 h-3" />
-                          Pro
+                          Plus
                         </span>
                       )}
                     </div>
                     <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
                       {canEditCustomMedia
                         ? t('profile.profilePhotoDesc')
-                        : 'Custom profile photos are available on Pro and Max plans.'}
+                        : 'Custom profile photos are available on Plus and Max plans.'}
                     </p>
                     <div className="mt-2 flex items-center gap-2 flex-wrap">
                       {canEditCustomMedia ? (
@@ -3452,7 +3452,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--accent)] text-white hover:opacity-95 inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>Upgrade to Pro</span>
+                          <span>Upgrade to Plus</span>
                         </button>
                       )}
                     </div>
@@ -3479,14 +3479,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         {!canEditCustomMedia && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
                             <Lock className="w-3 h-3" />
-                            Pro
+                            Plus
                           </span>
                         )}
                       </div>
                       <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
                         {canEditCustomMedia
                           ? 'Upload a wide image to personalize your profile header.'
-                          : 'Upgrade to Pro or Max to upload a custom profile banner.'}
+                          : 'Upgrade to Plus or Max to upload a custom profile banner.'}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -3534,7 +3534,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           className="min-h-[38px] px-4 rounded-full text-[13px] font-semibold bg-[var(--accent)] text-white hover:opacity-95 inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
-                          <span>Upgrade to Pro</span>
+                          <span>Upgrade to Plus</span>
                         </button>
                       )}
                     </div>

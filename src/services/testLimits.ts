@@ -81,9 +81,9 @@ export class DailyTestLimitError extends Error {
   ) {
     const upgradeHint =
       planTier === 'free'
-        ? `Upgrade to Pro (${DAILY_TEST_LIMITS.pro}/day), Plus (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for more daily tests.`
+        ? `Upgrade to Plus (${DAILY_TEST_LIMITS.pro}/day), Pro (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for more daily tests.`
         : planTier === 'pro'
-          ? `Upgrade to Plus (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
+          ? `Upgrade to Pro (${DAILY_TEST_LIMITS.plus}/day) or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
           : planTier === 'plus'
             ? `Upgrade to Max (${DAILY_TEST_LIMITS.max}/day) for higher daily limits.`
             : 'Your daily test quota resets at midnight PKT.';

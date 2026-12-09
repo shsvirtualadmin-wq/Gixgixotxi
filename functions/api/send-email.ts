@@ -59,8 +59,8 @@ import {
   logEmailDispatch,
 } from '../../src/lib/emailRecipientResolver';
 import {
-  BOARDLY_PLANS,
   DEFAULT_PLANS_CONFIG,
+  formatPlanPassLabel,
   normalizePlansConfig,
   type PaidPlanTier,
   type PlansConfigDoc,
@@ -2048,7 +2048,7 @@ export async function handleSendEmailRequest(
       planName: data.planName,
       durationDays: data.durationDays,
     });
-    const planName = String(data.planName || `${BOARDLY_PLANS[planTier].name} ${billingCycle === 'annual' ? 'Annual' : 'Monthly'}`);
+    const planName = formatPlanPassLabel(planTier, billingCycle);
     const durationDays = Math.max(1, Number(data.durationDays || (billingCycle === 'annual' ? 365 : 30)));
     const fallbackPkr = billingCycle === 'annual' ? planStyle.annualPricePkr : planStyle.monthlyPricePkr;
     const pkrAmount = Math.max(0, Number(data.pkrAmount ?? data.amountPkr ?? fallbackPkr));
@@ -2135,10 +2135,7 @@ export async function handleSendEmailRequest(
       planName: data.planName,
       durationDays: data.durationDays,
     });
-    const planName = String(
-      data.planName ||
-        `${BOARDLY_PLANS[planTier].name}${billingCycle === 'annual' ? ' Annual' : billingCycle === 'custom' ? '' : ' Monthly'}`
-    );
+    const planName = formatPlanPassLabel(planTier, billingCycle);
     const durationDays = Math.max(1, Number(data.durationDays || (billingCycle === 'annual' ? 365 : 30)));
     const expiresAtLabel = String(data.expiresAtLabel || data.validUntil || 'Active');
     const activatedOn = data.activatedOn ?? data.activatedAt ?? new Date();
@@ -2275,7 +2272,12 @@ export async function handleSendEmailRequest(
     const livePlansConfig = await fetchServerPlansConfig(env, deps?.plansConfigOverride);
     const planTier = resolvePaidTier(data.planTier, data.planId, data.plan, data.tier, data.planName);
     const planStyle = getPlanEmailStyle(planTier, livePlansConfig);
-    const planName = String(data.planName || BOARDLY_PLANS[planTier].name);
+    const planName = formatPlanPassLabel(planTier, resolvePlanBillingCycle({
+      billingCycle: data.billingCycle,
+      planId: data.planId,
+      planName: data.planName,
+      durationDays: data.durationDays,
+    }));
     const pkrAmount = Math.max(0, Number(data.pkrAmount ?? data.amountPkr ?? planStyle.monthlyPricePkr));
     const reason = String(data.reason || 'Transaction ID could not be verified.');
     const transactionId = data.transactionId ? String(data.transactionId) : undefined;
