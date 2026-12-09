@@ -73,6 +73,7 @@ import {
   Skeleton,
 } from '@/components/admin/AdminGlassPrimitives';
 import { formatAuditActionLabel, pluralize } from '@/utils/adminLabels';
+import { summarizeAdminQueueTotal } from '@/utils/adminQueueTotal';
 
 type RadarFilterId = 'all' | 'active' | 'at_risk' | 'inactive';
 
@@ -890,19 +891,17 @@ export function AdminOverviewPage() {
     );
   };
 
-  const pendingPaymentsCount = paymentsCard.data?.pendingPayments ?? 0;
-  const pendingAppsCount = applicationsCard.data?.totalPending ?? 0;
-  const pendingReviewsCount = reviewsCard.data?.pendingReviews ?? 0;
-  const totalNeedsAttention =
-    pendingPaymentsCount + pendingAppsCount + pendingReviewsCount;
-  const attentionLoading =
-    (profileLoading ||
-      paymentsCard.loading ||
-      applicationsCard.loading ||
-      reviewsCard.loading) &&
-    !paymentsCard.data &&
-    !applicationsCard.data &&
-    !reviewsCard.data;
+  const queueTotal = summarizeAdminQueueTotal([
+    { count: paymentsCard.data?.pendingPayments, loading: paymentsCard.loading, error: paymentsCard.error },
+    { count: applicationsCard.data?.totalPending, loading: applicationsCard.loading, error: applicationsCard.error },
+    { count: reviewsCard.data?.pendingReviews, loading: reviewsCard.loading, error: reviewsCard.error },
+  ], profileLoading);
+  const queueTotalLabel = {
+    complete: 'items across payments, applications & reviews',
+    loading: 'Loading payment, application, and review counts',
+    partial: 'Total unavailable. Some queue counts could not be loaded.',
+    unavailable: 'Queue counts unavailable. Retry the cards below.',
+  }[queueTotal.status];
 
   // Derive 7 bar heights from real subject distribution (or graceful baseline while loading)
   const subjectBars = (() => {
@@ -947,11 +946,9 @@ export function AdminOverviewPage() {
         <div>
           <span className="sa-hl">Waiting for you</span>
           <b className="sa-bg-num" data-testid="admin-overview-total-attention">
-            {attentionLoading ? '—' : totalNeedsAttention.toLocaleString()}
+            {queueTotal.value?.toLocaleString() ?? '—'}
           </b>
-          <span className="sa-hl">
-            items across payments, applications &amp; reviews
-          </span>
+          <span className="sa-hl" role="status">{queueTotalLabel}</span>
         </div>
 
         <div>
@@ -981,7 +978,7 @@ export function AdminOverviewPage() {
               ? '—'
               : paymentsCard.error
                 ? '!'
-                : pendingPaymentsCount.toLocaleString()}
+                : paymentsCard.data?.pendingPayments?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Payments</span>
         </Link>
@@ -995,7 +992,7 @@ export function AdminOverviewPage() {
               ? '—'
               : applicationsCard.error
                 ? '!'
-                : pendingAppsCount.toLocaleString()}
+                : applicationsCard.data?.totalPending?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Applications</span>
         </Link>
@@ -1009,7 +1006,7 @@ export function AdminOverviewPage() {
               ? '—'
               : reviewsCard.error
                 ? '!'
-                : pendingReviewsCount.toLocaleString()}
+                : reviewsCard.data?.pendingReviews?.toLocaleString() ?? "—"}
           </b>
           <span className="sa-l">Reviews &amp; flags</span>
         </Link>
