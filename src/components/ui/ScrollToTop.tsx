@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
+import { getSmoothMode } from '@/utils/smoothMode';
 import {
   getPageScrollY,
   scrollPageToTop,
@@ -78,7 +79,8 @@ export function ScrollToTop() {
       const scrollToAnchor = () => {
         const el = document.getElementById(id);
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          el.scrollIntoView({ behavior: reduceMotion || getSmoothMode() ? 'instant' : 'smooth', block: 'center' });
           return true;
         }
         return false;

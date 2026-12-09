@@ -1,0 +1,138 @@
+/* Shared timings for short, input-driven feedback. No perpetual animation. */
+:root {
+  --boardly-motion-quick: 140ms;
+  --boardly-motion-route: 180ms;
+  --boardly-motion-panel: 200ms;
+  --boardly-motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --boardly-motion-panel-offset: 6px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --boardly-motion-quick: 120ms;
+    --boardly-motion-route: 150ms;
+    --boardly-motion-panel: 170ms;
+    --boardly-motion-panel-offset: 4px;
+  }
+}
+
+@keyframes boardly-route-in-a {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+
+@keyframes boardly-route-in-b {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+
+@keyframes boardly-panel-in {
+  from {
+    opacity: 0.72;
+    translate: 0 var(--boardly-motion-panel-offset);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Route shells now own the entrance. Retire the old wrapper + child stagger
+   inside those shells so content does not move and fade twice. */
+[data-boardly-motion-route] .page-enter,
+[data-boardly-motion-route] .page-enter > * {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Existing shells may hold sticky or fixed children. Never move a route
+     container or leave an animation fill mode that creates a stacking context. */
+  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+    & [data-boardly-route-enter="a"] {
+      animation: boardly-route-in-a var(--boardly-motion-route) var(--boardly-motion-ease);
+    }
+
+    & [data-boardly-route-enter="b"] {
+      animation: boardly-route-in-b var(--boardly-motion-route) var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-panel,
+    & [data-admin-portal="true"] :is(.ag-overlay-panel, .ag-popover-panel),
+    & #boardly-api-toast-container > [data-toast-key] {
+      animation: boardly-panel-in var(--boardly-motion-panel) var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-drawer {
+      transition-property: opacity, transform, scale, background-color, color, border-color;
+      transition-duration: var(--boardly-motion-panel);
+      transition-timing-function: var(--boardly-motion-ease);
+      transition-delay: var(--boardly-drawer-delay, 0ms);
+    }
+
+    & .boardly-motion-control,
+    & .bds-nav-item,
+    & [data-admin-shell="true"] .sa-bt,
+    & [data-admin-portal="true"] .sa-bt {
+      transition-property: background-color, border-color, color, box-shadow, opacity, scale, transform;
+      transition-duration: var(--boardly-motion-quick);
+      transition-timing-function: var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-press:active:not(:disabled, [aria-disabled="true"]) {
+      scale: 0.98;
+    }
+
+    & .glass-card-interactive {
+      transition-property: background-color, border-color, color, box-shadow, scale, translate;
+      transition-duration: var(--boardly-motion-quick);
+      transition-timing-function: var(--boardly-motion-ease);
+    }
+
+    & .glass-card-interactive:focus-within {
+      border-color: var(--accent);
+    }
+
+    & :where(a, button, [role="button"]).glass-card-interactive:active:not(:disabled, [aria-disabled="true"]) {
+      scale: 0.985;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      & .glass-card-interactive:hover {
+        translate: 0 -2px;
+      }
+    }
+  }
+}
+
+
+/* Low-priority defaults for raw controls. Component-specific styles win. */
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
+      :where(button, [role="tab"], [role="switch"], summary, nav a[href],
+        input:not([type="range"], [type="color"], [type="hidden"]), textarea, select) {
+      transition-property: background-color, border-color, color, box-shadow, opacity;
+      transition-duration: var(--boardly-motion-quick);
+      transition-timing-function: var(--boardly-motion-ease);
+    }
+
+    :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
+      :where(details > summary) svg {
+      transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease),
+        color var(--boardly-motion-quick) var(--boardly-motion-ease);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boardly-motion-drawer {
+    transition: none !important;
+  }
+}
+
+:is(html.smooth-mode, html[data-smooth-mode="true"], html.low-fx, html[data-low-fx="true"]) {
+  & .boardly-motion-drawer,
+  & [data-admin-portal="true"] .sa-toast {
+    transition: none !important;
+  }
+}

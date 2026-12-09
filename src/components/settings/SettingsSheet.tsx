@@ -144,7 +144,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        className="relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none transition-transform duration-150"
+        className="boardly-motion-panel relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none transition-transform duration-150"
         style={{
           backgroundColor: 'var(--card)',
           color: 'var(--text)',

@@ -8,6 +8,7 @@ import {
   readPostLoginRedirect,
 } from '@/utils/routeGuards';
 import { BackgroundCanvas } from '../BackgroundCanvas';
+import { RouteMotionMarker } from './RouteMotion';
 import { Navbar } from './Navbar';
 import { PublicPageHeader } from './PublicPageHeader';
 import { AppHeader } from './AppHeader';
@@ -94,6 +95,7 @@ export function PublicLayout() {
       />
       {isCommonsFeed ? (
         <main
+          data-boardly-motion-route
           className="flex-1 w-full flex flex-col"
           style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)' }}
         >
@@ -102,6 +104,7 @@ export function PublicLayout() {
           </SafeComponentBoundary>
           <BoardlySuspenseBoundary variant="page">
             <Outlet />
+            <RouteMotionMarker />
           </BoardlySuspenseBoundary>
         </main>
       ) : (
@@ -110,13 +113,15 @@ export function PublicLayout() {
             {isHomePage ? <Navbar /> : <PublicPageHeader />}
           </SafeComponentBoundary>
           {isHomePage ? (
-            <div className="flex-1 flex flex-col">
+            <div className="flex-1 flex flex-col" data-boardly-motion-route>
               <BoardlySuspenseBoundary variant="page">
                 <Outlet />
+                <RouteMotionMarker />
               </BoardlySuspenseBoundary>
             </div>
           ) : (
             <main
+              data-boardly-motion-route
               className="flex-1 flex flex-col pb-12"
               style={{
                 paddingTop:
@@ -125,6 +130,7 @@ export function PublicLayout() {
             >
               <BoardlySuspenseBoundary variant="page">
                 <Outlet />
+                <RouteMotionMarker />
               </BoardlySuspenseBoundary>
             </main>
           )}

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { BackgroundCanvas } from '../BackgroundCanvas';
+import { RouteMotionMarker } from './RouteMotion';
 import { VerificationBanner } from '../auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '../auth/LegalUpdateNoticeBanner';
 import { AppHeader } from './AppHeader';
@@ -83,6 +84,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   const mainElement = (
     <main
+      data-boardly-motion-route
       inert={isMenuOpen ? ('' as unknown as boolean) : undefined}
       aria-hidden={isMenuOpen ? 'true' : undefined}
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col transition-all duration-200 ${
@@ -101,6 +103,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     >
       <BoardlySuspenseBoundary variant="page">
         {children ?? <Outlet />}
+        <RouteMotionMarker />
       </BoardlySuspenseBoundary>
     </main>
   );

@@ -1153,7 +1153,6 @@
   border-radius: 28px;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
   color: var(--sa-ink);
-  animation: saPop 0.22s ease;
 }
 
 [data-admin-shell="true"] .ag-popover-panel,
@@ -1166,24 +1165,13 @@
   color: var(--sa-ink);
 }
 
-@keyframes saPop {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
 /* ── 11. Floating Pill Toast (#ts) ───────────────────────────────────────── */
 
 [data-admin-portal="true"] .sa-toast {
   position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
-  transform: translate(-50%, 30px);
+  transform: translate(-50%, var(--boardly-motion-panel-offset, 6px));
   opacity: 0;
   pointer-events: none;
   z-index: 10070;
@@ -1198,7 +1186,8 @@
   font-size: 13.5px;
   font-weight: 600;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transition: opacity var(--boardly-motion-panel, 200ms) var(--boardly-motion-ease, ease),
+    transform var(--boardly-motion-panel, 200ms) var(--boardly-motion-ease, ease);
   max-width: 92vw;
 }
 
@@ -1525,19 +1514,9 @@
     border-radius: 28px 28px 0 0 !important;
     max-height: 90dvh !important;
     padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
-    animation: saSheetUp 0.24s ease;
   }
 
-  @keyframes saSheetUp {
-    from {
-      opacity: 0;
-      transform: translateY(32px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
+
 }
 
 @media (max-width: 640px) {

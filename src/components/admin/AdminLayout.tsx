@@ -1,3 +1,4 @@
+import { RouteMotionMarker } from '../layout/RouteMotion';
 import {
   useState,
   useEffect,
@@ -486,7 +487,7 @@ function AdminLayoutInner() {
         </nav>
 
         {/* ─── MAIN CONTENT VIEWPORT ─────────────────────────────────────────── */}
-        <main className="sa-main">
+        <main className="sa-main" data-boardly-motion-route>
           {!isAdmin && !isSuperAdmin ? (
             <div className="flex items-center justify-center py-12 px-4">
               <div className="sa-cd max-w-[460px] w-full text-center items-center p-6 sm:p-8">
@@ -515,6 +516,7 @@ function AdminLayoutInner() {
                 }
               >
                 <Outlet />
+                <RouteMotionMarker />
               </Suspense>
             </div>
           )}
