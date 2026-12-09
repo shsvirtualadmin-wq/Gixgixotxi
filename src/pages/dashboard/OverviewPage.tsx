@@ -1,3 +1,4 @@
+import { MockRegistrationNudge } from '@/components/grand-line/MockRegistration';
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
@@ -1136,6 +1137,7 @@ export function OverviewPage() {
 
   return (
     <div data-student-page="dashboard" className="db-root">
+      {!isTestPopupOpen && <MockRegistrationNudge />}
       <div className="db-wrap">
         {/* 1. Chip Row: AI Mentors + Koban balance (Dashboard only) */}
         <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
