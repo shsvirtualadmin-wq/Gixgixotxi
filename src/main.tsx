@@ -15,6 +15,7 @@ import App from './App';
 import './index.css';
 import './styles/glass.css';
 import './styles/motion.css';
+import './styles/mobileScroll.css';
 
 // Initialize Smooth Mode and Boardly UI Mode synchronously before first render
 applySmoothModeToDocument(getSmoothMode());

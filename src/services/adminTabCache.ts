@@ -1,3 +1,4 @@
+import { warmDesktopRoutes } from '@/lib/idleRouteWarmup';
 import {
   fetchAdminStats,
   getCachedAdminStats,
@@ -993,7 +994,6 @@ export async function fetchAdminNavBadgesSWR(params: {
 // 13. LAZY CHUNK & TAB DATA PREFETCHING (IDLE + HOVER/TOUCH)
 // ============================================================================
 const prefetchedChunks = new Set<string>();
-let idlePrefetchScheduled = false;
 
 const ADMIN_CHUNK_LOADERS: Record<string, () => Promise<unknown>> = {
   '/admin': () => import('@/pages/admin/AdminOverviewPage'),
@@ -1067,56 +1067,10 @@ export function prefetchAdminRouteOnInteraction(rawPath: string, uid?: string): 
   prefetchAdminTabData(rawPath, uid);
 }
 
-export function scheduleIdleAdminPrefetchAll(uid?: string, isSuperAdmin = false): () => void {
-  if (typeof window === 'undefined') return () => {};
-  if (idlePrefetchScheduled) return () => {};
-  idlePrefetchScheduled = true;
-
-  const runIdleJob = (cb: () => void, delayMs: number): number => {
-    const w = window as unknown as {
-      requestIdleCallback?: (fn: () => void, opts?: { timeout: number }) => number;
-    };
-    if (typeof w.requestIdleCallback === 'function') {
-      return w.requestIdleCallback(cb, { timeout: delayMs + 1000 });
-    }
-    return window.setTimeout(cb, delayMs);
-  };
-
-  const t1 = runIdleJob(() => {
-    // 1. Prefetch primary bottom-nav chunks immediately on idle
-    const primaryPaths = [
-      '/admin',
-      '/admin/questions',
-      '/admin/formulas',
-      '/admin/applications',
-      '/admin/users',
-      '/admin/payments',
-      '/admin/ads',
-      '/admin/announcements',
-      '/admin/access-requests',
-    ];
-    for (const p of primaryPaths) {
-      prefetchAdminTabChunk(p);
-    }
-    // Warm lightweight SWR overview + applications caches so first switch is instant
-    if (uid && !overviewCache) {
-      void fetchAdminOverviewSWR(uid).catch(() => {});
-    }
-  }, 200);
-
-  const t2 = runIdleJob(() => {
-    // 2. Prefetch remaining admin chunks for superAdmin
-    if (isSuperAdmin) {
-      for (const p of Object.keys(ADMIN_CHUNK_LOADERS)) {
-        prefetchAdminTabChunk(p);
-      }
-    }
-  }, 750);
-
-  return () => {
-    window.clearTimeout(t1);
-    window.clearTimeout(t2);
-  };
+/** Warm only two tool bundles on desktop, without starting admin data requests. */
+export function scheduleIdleAdminRouteWarmup(): () => void {
+  return warmDesktopRoutes([
+    ADMIN_CHUNK_LOADERS['/admin/questions'],
+    ADMIN_CHUNK_LOADERS['/admin/payments'],
+  ]);
 }
-
-

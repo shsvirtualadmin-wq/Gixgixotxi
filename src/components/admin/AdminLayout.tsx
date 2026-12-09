@@ -47,7 +47,7 @@ import {
 } from '@/utils/routeGuards';
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import {
-  scheduleIdleAdminPrefetchAll,
+  scheduleIdleAdminRouteWarmup,
   prefetchAdminRouteOnInteraction,
   fetchAdminNavBadgesSWR,
   getCachedAdminNavBadges,
@@ -282,7 +282,7 @@ function AdminLayoutInner() {
   // Prefetch admin tab chunks and SWR data during idle time
   useEffect(() => {
     if (!profileLoading && user && isSessionVerified && isAdmin) {
-      return scheduleIdleAdminPrefetchAll(user.uid, isSuperAdmin);
+      return scheduleIdleAdminRouteWarmup();
     }
   }, [profileLoading, user, isSessionVerified, isAdmin, isSuperAdmin]);
 

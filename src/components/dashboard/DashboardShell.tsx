@@ -125,10 +125,8 @@ export function DashboardShell() {
     }
   }, [user?.uid, isSessionVerified, isGuest]);
 
-  // Schedule idle prefetching of core bottom-dock tabs after first paint
-  useEffect(() => {
-    scheduleIdleTabPrefetch(user?.uid);
-  }, [user?.uid]);
+  // Warm only desktop route bundles; cancel queued work when leaving the shell.
+  useEffect(() => scheduleIdleTabPrefetch(), []);
 
   // Helper: map public-equivalent /dashboard/* paths to their public routes for logged-out visitors
   const getPublicEquivalentForLoggedOut = (pathname: string): string | null => {
