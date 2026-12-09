@@ -44,6 +44,7 @@ assert.match(
   'src/index.css must style .sdn-dock as the frosted glass floating rounded pill'
 );
 assert.match(indexCss, /--sdn-tab-size:\s*clamp\(44px,\s*calc\(\(100vw - 60px\) \/ 5\),\s*54px\)/);
+assert.match(indexCss, /--sdn-tab-width:\s*calc\(var\(--sdn-tab-size\) - 2px\)/);
 assert.match(
   indexCss,
   /--sdn-dock-h:[^;]*var\(--sdn-tab-size\)[^;]*var\(--sdn-dock-padding\)[^;]*var\(--sdn-dock-border\)/,
@@ -51,7 +52,7 @@ assert.match(
 );
 assert.match(
   indexCss,
-  /\.sdn-dock\s+\.sdn-ind\s*\{[^}]*width:\s*var\(--sdn-tab-size\)[^}]*height:\s*var\(--sdn-tab-size\)/,
+  /\.sdn-dock\s+\.sdn-ind\s*\{[^}]*width:\s*var\(--sdn-tab-width\)[^}]*height:\s*var\(--sdn-tab-size\)/,
   'the glass indicator must match the tab dimensions'
 );
 assert.match(indexCss, /\.sdn-dock\.low-fx[^}]*animation:\s*none\s*!important/);
