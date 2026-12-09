@@ -1,0 +1,21 @@
+.bie-canvas {
+  display: grid; min-height: 100dvh; place-items: center; padding: 20px;
+  color: var(--text, #141620); background: var(--bg, #f6f7fb);
+}
+.bie-card {
+  width: min(100%, 520px); padding: clamp(24px, 7vw, 52px);
+  background: var(--card, #fff); color: var(--text, #141620);
+  border: 1px solid var(--border, #dce0ea); border-radius: 28px;
+  text-align: center;
+}
+.bie-icon {
+  display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 22px;
+  border-radius: 18px; background: #b32139; color: white;
+}
+.bie-kicker { font-size: .85rem; font-weight: 700; }
+.bie-card h1 { font-size: clamp(1.9rem, 7vw, 3.4rem); line-height: 1.11; margin: 10px 0; font-weight: 750; letter-spacing: -.045em; }
+.bie-card p { margin: 0 auto; max-width: 34ch; color: var(--muted, #526079); line-height: 1.55; }
+.bie-back { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; gap: 8px; margin-top: 24px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border, #dce0ea); color: inherit; font-weight: 650; }
+.bie-back:focus-visible,.bie-inline:focus-visible { outline: 2px solid #b32139; outline-offset: 3px; }
+.bie-inline { color: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
+.bie-inline-icon { display: inline; vertical-align: text-bottom; }
