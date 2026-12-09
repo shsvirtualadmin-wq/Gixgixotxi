@@ -449,6 +449,23 @@ export function writeOptimisticWalletSnapshot(snapshot: Omit<OptimisticWalletSna
 }
 
 /**
+ * Keep the guest's optimistic wallet available under the newly registered UID
+ * while the server-backed account finishes hydrating.
+ */
+export function carryOptimisticWalletSnapshot(
+  nextUid: string,
+  previous: OptimisticWalletSnapshot,
+  equipped: Partial<OptimisticWalletSnapshot['equipped']>
+): void {
+  writeOptimisticWalletSnapshot({
+    uid: nextUid,
+    balance: previous.balance,
+    equipped: { ...previous.equipped, ...equipped },
+    owned: previous.owned,
+  });
+}
+
+/**
  * Consumes the early `/api/posts` promise kicked off inline in `index.html`
  * before the main JS bundle finished parsing.
  */

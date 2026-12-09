@@ -6,6 +6,7 @@ import { handleEconomyApiRequest } from '../../functions/api/economy/[[path]]';
 import type {
   FirestoreStoreAdapter,
   FirestoreTransactionContext,
+  VerifiedFirebaseToken,
 } from '../../functions/_utils/firestoreRestAdmin';
 import {
   buildOwnedCosmeticItemsList,
@@ -65,19 +66,18 @@ class InMemoryFirestoreStore implements FirestoreStoreAdapter {
   async runTransaction<T>(fn: (tx: FirestoreTransactionContext) => Promise<T>): Promise<T> {
     type PendingOp =
       | { kind: 'set'; docPath: string; data: Record<string, any>; merge: boolean }
-      | { kind: 'create'; docPath: string; data: Record<string, any> }
-      | { kind: 'delete'; docPath: string };
+      | { kind: 'create'; docPath: string; data: Record<string, unknown> };
     const ops: PendingOp[] = [];
     const staged = new Map<string, Record<string, any>>();
     for (const [k, v] of this.docs.entries()) {
       staged.set(k, structuredClone(v));
     }
     const tx: FirestoreTransactionContext = {
-      get: async (docPath) => {
+      getDoc: async (docPath) => {
         const found = staged.get(docPath);
         return found ? structuredClone(found) : null;
       },
-      set: (docPath, data, merge = true) => {
+      setDoc: (docPath, data, merge = true) => {
         ops.push({ kind: 'set', docPath, data: structuredClone(data), merge });
         if (merge && staged.has(docPath)) {
           staged.set(docPath, { ...staged.get(docPath)!, ...structuredClone(data) });
@@ -85,23 +85,17 @@ class InMemoryFirestoreStore implements FirestoreStoreAdapter {
           staged.set(docPath, structuredClone(data));
         }
       },
-      create: (docPath, data) => {
+      createDoc: (docPath, data) => {
         if (staged.has(docPath)) {
           throw new Error(`ALREADY_EXISTS: ${docPath}`);
         }
         ops.push({ kind: 'create', docPath, data: structuredClone(data) });
         staged.set(docPath, structuredClone(data));
       },
-      delete: (docPath) => {
-        ops.push({ kind: 'delete', docPath });
-        staged.delete(docPath);
-      },
     };
     const result = await fn(tx);
     for (const op of ops) {
-      if (op.kind === 'delete') {
-        this.docs.delete(op.docPath);
-      } else if (op.kind === 'set' && op.merge && this.docs.has(op.docPath)) {
+      if (op.kind === 'set' && op.merge && this.docs.has(op.docPath)) {
         this.docs.set(op.docPath, { ...this.docs.get(op.docPath)!, ...op.data });
       } else {
         this.docs.set(op.docPath, op.data);
@@ -112,18 +106,15 @@ class InMemoryFirestoreStore implements FirestoreStoreAdapter {
 }
 
 function makeAuthCaller(uid: string, opts: { superAdmin?: boolean; email?: string } = {}) {
-  return async () => ({
+  return async (): Promise<VerifiedFirebaseToken> => ({
     uid,
     email: opts.email || `${uid}@boardly.test`,
     name: uid,
-    picture: null,
     emailVerified: true,
     role: opts.superAdmin ? 'superadmin' : 'student',
     captain: false,
     admin: Boolean(opts.superAdmin),
     superAdmin: Boolean(opts.superAdmin),
-    isSuperAdmin: Boolean(opts.superAdmin),
-    isAdminOrAbove: Boolean(opts.superAdmin),
   });
 }
 

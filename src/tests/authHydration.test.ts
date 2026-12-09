@@ -5,7 +5,10 @@ import path from 'node:path';
 import { handleAuthApiRequest } from '../../functions/api/auth/[[path]]';
 import { InMemoryD1Database } from '../../functions/_utils/firestoreRestAdmin';
 import {
+  carryOptimisticWalletSnapshot,
   clearOptimisticUserSnapshot,
+  readOptimisticWalletSnapshot,
+  writeOptimisticWalletSnapshot,
   readOptimisticUserSnapshot,
   writeOptimisticUserSnapshot,
 } from '../lib/swrCache';
@@ -83,6 +86,24 @@ test('optimistic user snapshot strips Student placeholder, preserves teacher rol
   clearOptimisticUserSnapshot();
   ls.removeItem('boardly_user_authenticated');
   assert.equal(readOptimisticUserSnapshot(), null);
+});
+
+test('guest upgrade carries the optimistic wallet to the new account without overwriting the old one', () => {
+  installMockStorage();
+  const equipped = { avatar: 'avatar-1', banner: null, effect: null, frame: null, nameplate: null };
+  writeOptimisticWalletSnapshot({ uid: 'fixture-guest', balance: 25, owned: ['avatar-1'], equipped });
+  const guest = readOptimisticWalletSnapshot('fixture-guest');
+  assert.ok(guest);
+
+  carryOptimisticWalletSnapshot('fixture-registered', guest, { ...equipped, frame: 'fixture-frame' });
+
+  const registered = readOptimisticWalletSnapshot('fixture-registered');
+  assert.equal(registered?.uid, 'fixture-registered');
+  assert.equal(registered?.balance, 25);
+  assert.deepEqual(registered?.owned, ['avatar-1']);
+  assert.equal(registered?.equipped.frame, 'fixture-frame');
+  assert.equal(readOptimisticWalletSnapshot('fixture-guest')?.equipped.frame, null);
+  assert.equal(readOptimisticWalletSnapshot('fixture-unrelated'), null);
 });
 
 test('tri-state authStatus separates loading from unauthenticated and authenticated', () => {

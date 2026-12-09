@@ -286,10 +286,24 @@ interface EquippedCosmeticsMap extends EquippedCosmetics {
   profileBanner?: string | null;
   avatarFrame?: string | null;
   profileEffect?: string | null;
-  title?: string | null;
 }
 
-interface EnrichedProfile extends PublicProfile {
+interface ProfileViewStats {
+  streakDays: number;
+  testsCompleted: number;
+  questionsAnswered: number;
+  accuracyRate: number;
+  xp: number;
+  level?: number;
+}
+
+// The profile screen stitches together public, own-account, and preview data.
+// It is not the persisted public profile document.
+interface EnrichedProfile extends Pick<PublicProfile,
+  'uid' | 'displayName' | 'username' | 'customRole' | 'studentId' | 'role' | 'photoURL'
+> {
+  stats: ProfileViewStats;
+  nameplate?: string | null;
   display_name?: string;
   realName?: string;
   bio?: string;

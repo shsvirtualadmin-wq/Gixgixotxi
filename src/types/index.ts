@@ -62,14 +62,17 @@ export interface UserProfile {
   shortId?: string;
   isExaminer?: boolean;
   isCaptain?: boolean;
+  captainStatus?: string | null;
   isAmbassador?: boolean;
   referrerAmbassadorId?: string;
   referrerAmbassadorUid?: string;
   ambassadorBonusWeeks?: number;
   redeemedBadges?: string[];
   equippedBadges?: string[];
+  ownedCosmetics?: string[];
   streakFreezes?: number;
   streakFreezeActive?: boolean;
+  avatarId?: string | null;
   avatarKey?: string | null;
   avatarVariant?: string | null;
   score?: number;
@@ -129,6 +132,7 @@ export type CosmeticType = 'effect' | 'frame' | 'nameplate' | 'avatar' | 'banner
 export type CosmeticRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
 export interface EquippedCosmetics {
+  title?: string | null;
   effect?: string | null;
   frame?: string | null;
   nameplate?: string | null;
@@ -141,6 +145,7 @@ export interface EquippedCosmetics {
  */
 export interface PublicProfileStats {
   streak: number;
+  level?: number;
   longestStreak?: number;
   mcqs?: number;
   accuracy?: number;
