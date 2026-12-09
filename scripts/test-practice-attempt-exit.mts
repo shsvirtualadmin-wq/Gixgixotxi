@@ -49,3 +49,11 @@ test('guest exit SQL only closes the matching account snapshot without updating 
   assert.equal(first?.streak, 5);
   db.close();
 });
+
+test('dashboard summary and coaching never display an accuracy for an unsubmitted exit', () => {
+  const recent = readFileSync(new URL('../src/components/dashboard/RecentAttempts.tsx', import.meta.url), 'utf8');
+  const coach = readFileSync(new URL('../src/components/dashboard/BoardlyCoPilotCard.tsx', import.meta.url), 'utf8');
+  assert.match(recent, /allAttempts\.filter\(\(a\) => a\.status !== 'abandoned'\)/);
+  assert.match(recent, /const pct = a\.status === 'abandoned' \? null/);
+  assert.match(coach, /latestAttempt\.status === 'abandoned'\s+\? [^\n]*test\.attemptIncomplete/);
+});

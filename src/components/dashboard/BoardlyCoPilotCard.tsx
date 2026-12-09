@@ -93,7 +93,9 @@ export const BoardlyCoPilotCard = memo(function BoardlyCoPilotCard({
 
     if (latestAttempt) {
       list.push(
-        `${latestAttempt.universityName} · ${formatNumber(Math.round(Number(latestAttempt.accuracy) || 0))}% ${t('dashboard.accuracy')}`
+        latestAttempt.status === 'abandoned'
+          ? `${latestAttempt.universityName} · ${t('test.attemptIncomplete')}`
+          : `${latestAttempt.universityName} · ${formatNumber(Math.round(Number(latestAttempt.accuracy) || 0))}% ${t('dashboard.accuracy')}`
       );
     }
 

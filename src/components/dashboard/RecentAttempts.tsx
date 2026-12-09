@@ -33,13 +33,14 @@ export const RecentAttempts = memo(function RecentAttempts({
   const safeAttempts = useMemo(() => allAttempts.slice(0, 5), [allAttempts]);
 
   const summary = useMemo(() => {
-    const count = allAttempts.length;
+    const scored = allAttempts.filter((a) => a.status !== 'abandoned');
+    const count = scored.length;
     if (count === 0) {
-      return { count: 0, avgAccuracy: 0, bestAccuracy: 0 };
+      return { count: 0, avgAccuracy: null, bestAccuracy: null };
     }
     let sum = 0;
     let best = 0;
-    for (const a of allAttempts) {
+    for (const a of scored) {
       const acc = Math.max(0, Math.min(100, Math.round(Number(a.accuracy) || 0)));
       sum += acc;
       if (acc > best) best = acc;
@@ -114,7 +115,7 @@ export const RecentAttempts = memo(function RecentAttempts({
             className="text-sm sm:text-base font-black tabular-nums shrink-0 ltr-nums"
             style={{ fontFamily: 'var(--font-dot)', color: 'var(--text)' }}
           >
-            {formatNumber(summary.avgAccuracy)}%
+            {summary.avgAccuracy === null ? '—' : `${formatNumber(summary.avgAccuracy)}%`}
           </span>
         </div>
 
@@ -136,7 +137,7 @@ export const RecentAttempts = memo(function RecentAttempts({
             className="text-sm sm:text-base font-black tabular-nums shrink-0 ltr-nums"
             style={{ fontFamily: 'var(--font-dot)', color: 'var(--accent)' }}
           >
-            {formatNumber(summary.bestAccuracy)}%
+            {summary.bestAccuracy === null ? '—' : `${formatNumber(summary.bestAccuracy)}%`}
           </span>
         </div>
       </div>
@@ -168,12 +169,14 @@ export const RecentAttempts = memo(function RecentAttempts({
         <div className="space-y-2.5">
           {safeAttempts.map((a) => {
             const mins = Math.max(1, Math.round(Number(a.durationSeconds || 60) / 60));
-            const pct = Math.max(0, Math.min(100, Math.round(Number(a.accuracy) || 0)));
-            const isRetry = pct < 10;
-            const badgeText = isRetry ? t('common.retry') : t('test.retakeTest');
+            const pct = a.status === 'abandoned' ? null : Math.max(0, Math.min(100, Math.round(Number(a.accuracy) || 0)));
+            const isRetry = pct !== null && pct < 10;
+            const badgeText = pct === null
+              ? t('test.attemptIncomplete')
+              : isRetry ? t('common.retry') : t('test.retakeTest');
             const r = 22;
             const circ = 2 * Math.PI * r;
-            const dashOffset = circ - (pct / 100) * circ;
+            const dashOffset = circ - ((pct ?? 0) / 100) * circ;
 
             return (
               <div
@@ -213,7 +216,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                 {/* Left: Animated accuracy ring */}
                 <div
                   className="relative w-14 h-14 flex items-center justify-center shrink-0"
-                  aria-label={`${pct}% accuracy`}
+                  aria-label={pct === null ? t('test.attemptIncomplete') : `${pct === null ? '—' : `${formatNumber(pct)}%`} accuracy`}
                 >
                   <svg className="w-14 h-14 -rotate-90" viewBox="0 0 52 52">
                     <circle
@@ -240,7 +243,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                     className="absolute inset-0 flex items-center justify-center text-xs font-black tabular-nums"
                     style={{ fontFamily: 'var(--font-dot)', color: 'var(--text)' }}
                   >
-                    {pct}%
+                    {pct === null ? '—' : `${formatNumber(pct)}%`}
                   </span>
                 </div>
 
@@ -289,7 +292,7 @@ export const RecentAttempts = memo(function RecentAttempts({
                         color: 'var(--text-muted)',
                       }}
                     >
-                      <span className="ltr-nums">{formatNumber(a.correctCount)}/{formatNumber(a.totalQuestions)}</span>&nbsp;{t('test.correct')}
+                      {a.status === 'abandoned' ? '—' : <><span className="ltr-nums">{formatNumber(a.correctCount)}/{formatNumber(a.totalQuestions)}</span>&nbsp;{t('test.correct')}</>}
                     </span>
                     <span
                       className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0 ltr-nums"
