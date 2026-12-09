@@ -24,6 +24,7 @@ import {
   Check,
   Clock,
   Download,
+  LayoutGrid,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ import type { D1UniversityRow } from '@/constants/d1Universities';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { showApiToast } from '@/lib/api';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { clearExamDraft, examQuestionSignature, examSecondsLeft, examTimestampMs, normalizeExamProgress, readExamDraft, writeExamDraft, type ExamProgress } from '@/utils/examStudyFlow';
 
 export function TestRunnerPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
@@ -109,6 +111,9 @@ export function TestRunnerPage() {
   const autoSubmittedRef = useRef(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const startTimeRef = useRef<number>(Date.now());
+  const questionSignatureRef = useRef('');
+  const progressRef = useRef<ExamProgress>({ answers: {}, flagged: [], index: 0 });
+  const deadline = attempt?.timed ? examTimestampMs(attempt.endsAt) : null;
 
   // 0. Leave-Test Interceptor (strict warning only for users subject to daily limits)
   useEffect(() => {
@@ -153,6 +158,7 @@ export function TestRunnerPage() {
   // 1. Initial Load & Start
   useEffect(() => {
     if (!attemptId || !user) return;
+    const uid = user.uid;
     let isMounted = true;
 
     async function init() {
@@ -189,10 +195,12 @@ export function TestRunnerPage() {
 
         // If already completed, jump straight to results
         if (currentAttempt.status === 'completed') {
+          clearExamDraft(uid, attemptId!);
           navigate(`/test/${attemptId}/result`, { replace: true });
           return;
         }
         if (currentAttempt.status === 'abandoned') {
+          clearExamDraft(uid, attemptId!);
           navigate('/dashboard/results', { replace: true });
           return;
         }
@@ -218,6 +226,7 @@ export function TestRunnerPage() {
             currentAttempt.durationSeconds,
             currentAttempt.timed
           );
+          if (!isMounted) return;
           currentAttempt.endsAt = endsAt;
           currentAttempt.status = 'in_progress';
           currentAttempt.questions = testQuestions;
@@ -240,23 +249,25 @@ export function TestRunnerPage() {
           }
         }
 
+        const signature = examQuestionSignature(testQuestions);
+        questionSignatureRef.current = signature;
+        const draft = readExamDraft(uid, attemptId!, signature);
+        const restored = normalizeExamProgress(draft ?? {
+          answers: currentAttempt.userAnswers ?? {},
+          flagged: currentAttempt.flagged ?? [],
+        }, testQuestions);
         setAttempt(currentAttempt);
         setQuestions(testQuestions);
-        setUserAnswers(currentAttempt.userAnswers ?? {});
-        setFlagged(currentAttempt.flagged ?? []);
-        startTimeRef.current = Date.now();
-
-        // Calculate timer from endsAt
-        if (currentAttempt.timed && currentAttempt.endsAt) {
-          const endsAtMillis =
-            typeof (currentAttempt.endsAt as { toMillis?: () => number }).toMillis === 'function'
-              ? (currentAttempt.endsAt as { toMillis: () => number }).toMillis()
-              : (currentAttempt.endsAt as { seconds: number }).seconds * 1000;
-          const left = Math.max(0, Math.floor((endsAtMillis - Date.now()) / 1000));
-          setSecondsRemaining(left);
-        } else {
-          setSecondsRemaining(null);
-        }
+        progressRef.current = restored;
+        setCurrentIndex(restored.index);
+        setUserAnswers(restored.answers);
+        setFlagged(restored.flagged);
+        const persistedDeadline = currentAttempt.timed ? examTimestampMs(currentAttempt.endsAt) : null;
+        startTimeRef.current = examTimestampMs(currentAttempt.startedAt)
+          ?? (persistedDeadline !== null
+            ? persistedDeadline - currentAttempt.durationSeconds * 1000
+            : Date.now());
+        setSecondsRemaining(persistedDeadline === null ? null : examSecondsLeft(persistedDeadline, Date.now()));
 
         setLoading(false);
       } catch (err: unknown) {
@@ -284,13 +295,18 @@ export function TestRunnerPage() {
   const handleFinalSubmit = useCallback(async () => {
     if (!attempt || !attemptId || !user || finalizingRef.current) return;
     finalizingRef.current = true;
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     setSubmitting(true);
     try {
       const timeTakenSeconds = Math.max(
         1,
-        Math.floor((Date.now() - startTimeRef.current) / 1000)
+        Math.floor(((deadline === null ? Date.now() : Math.min(Date.now(), deadline)) - startTimeRef.current) / 1000)
       );
-      const resultMetrics = await submitAttempt(attemptId, attempt, userAnswers, timeTakenSeconds, user.uid);
+      const latest = progressRef.current;
+      const resultMetrics = await submitAttempt(
+        attemptId, { ...attempt, flagged: latest.flagged }, latest.answers, timeTakenSeconds, user.uid
+      );
+      clearExamDraft(user.uid, attemptId);
       if (isGuest || user.uid.startsWith('guest_')) {
         const solvedDelta = resultMetrics.correctAnswers + resultMetrics.wrongAnswers;
         updateLocalProfile({
@@ -311,7 +327,7 @@ export function TestRunnerPage() {
       setConfirmModalOpen(false);
       finalizingRef.current = false;
     }
-  }, [attempt, attemptId, user, isGuest, profile, updateLocalProfile, userAnswers, navigate]);
+  }, [attempt, attemptId, user, isGuest, profile, updateLocalProfile, deadline, navigate]);
 
   const handleConfirmedExit = useCallback(async () => {
     if (!attemptId || !user || attempt?.status !== 'in_progress' || finalizingRef.current) return;
@@ -321,6 +337,7 @@ export function TestRunnerPage() {
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     try {
       await abandonPracticeAttempt(attemptId, user.uid);
+      clearExamDraft(user.uid, attemptId);
       showApiToast(t('test.attemptLeftUnsubmitted'), 'success');
       navigate('/dashboard/practice', { replace: true });
     } catch {
@@ -330,81 +347,81 @@ export function TestRunnerPage() {
     }
   }, [attempt?.status, attemptId, navigate, t, user]);
 
-  // 3. Timer Countdown & Auto-Submit
+  // Use the saved absolute deadline. Callback throttling and tab sleep cannot extend the exam.
   useEffect(() => {
-    if (!attempt?.timed || secondsRemaining === null) return;
+    if (deadline === null) return;
+    const tick = () => setSecondsRemaining(examSecondsLeft(deadline, Date.now()));
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [deadline]);
 
-    if (secondsRemaining <= 0) {
-      if (!autoSubmittedRef.current && !finalizingRef.current && !leaveWarningOpen) {
-        autoSubmittedRef.current = true;
-        handleFinalSubmit();
-      }
-      return;
-    }
+  useEffect(() => {
+    if (secondsRemaining !== 0 || autoSubmittedRef.current || finalizingRef.current || leaveWarningOpen) return;
+    autoSubmittedRef.current = true;
+    void handleFinalSubmit();
+  }, [secondsRemaining, handleFinalSubmit, leaveWarningOpen]);
 
-    const interval = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev === null) return null;
-        if (prev <= 1) {
-          clearInterval(interval);
-          if (!autoSubmittedRef.current && !finalizingRef.current && !leaveWarningOpen) {
-            autoSubmittedRef.current = true;
-            handleFinalSubmit();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  // Keep a validated same-tab copy immediately, before the usual network debounce.
+  const saveProgress = useCallback((value: ExamProgress, sync: boolean) => {
+    if (!attemptId || !user?.uid || finalizingRef.current) return;
+    progressRef.current = value;
+    writeExamDraft(user.uid, attemptId, questionSignatureRef.current, value);
+    if (!sync) return;
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    saveTimeoutRef.current = setTimeout(() => {
+      if (!finalizingRef.current) void saveAttemptProgress(attemptId, value.answers, value.flagged);
+    }, 1500);
+  }, [attemptId, user?.uid]);
 
-    return () => clearInterval(interval);
-  }, [attempt?.timed, secondsRemaining, handleFinalSubmit, leaveWarningOpen]);
+  const canEditQuestion = useCallback(() => {
+    return !loading && !error && !finalizingRef.current && !questions[currentIndex]?.isUnavailable &&
+      (deadline === null || Date.now() < deadline);
+  }, [currentIndex, deadline, error, loading, questions]);
 
-  // 4. Answer Progress Autosave
-  const handleSelectAnswer = useCallback(
-    (optionIdx: number) => {
-      const updated = { ...userAnswers, [String(currentIndex)]: optionIdx };
-      setUserAnswers(updated);
-
-      if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = setTimeout(() => {
-        if (attemptId) {
-          saveAttemptProgress(attemptId, updated, flagged);
-        }
-      }, 2000);
-    },
-    [userAnswers, currentIndex, attemptId, flagged]
-  );
+  const handleSelectAnswer = useCallback((optionIdx: number) => {
+    if (!canEditQuestion() || !questions[currentIndex]?.options[optionIdx]) return;
+    const next = { ...progressRef.current, answers: { ...progressRef.current.answers, [currentIndex]: optionIdx } };
+    setUserAnswers(next.answers);
+    saveProgress(next, true);
+  }, [canEditQuestion, currentIndex, questions, saveProgress]);
 
   const handleClearAnswer = useCallback(() => {
-    const updated = { ...userAnswers };
-    delete updated[String(currentIndex)];
-    setUserAnswers(updated);
-
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      if (attemptId) {
-        saveAttemptProgress(attemptId, updated, flagged);
-      }
-    }, 2000);
-  }, [userAnswers, currentIndex, attemptId, flagged]);
+    if (!canEditQuestion()) return;
+    const answers = { ...progressRef.current.answers };
+    delete answers[currentIndex];
+    const next = { ...progressRef.current, answers };
+    setUserAnswers(answers);
+    saveProgress(next, true);
+  }, [canEditQuestion, currentIndex, saveProgress]);
 
   const handleToggleFlag = useCallback(() => {
-    const isCurrentlyFlagged = flagged.includes(currentIndex);
-    const updated = isCurrentlyFlagged
-      ? flagged.filter((i) => i !== currentIndex)
-      : [...flagged, currentIndex];
+    if (!canEditQuestion()) return;
+    const current = progressRef.current;
+    const updated = current.flagged.includes(currentIndex)
+      ? current.flagged.filter((i) => i !== currentIndex) : [...current.flagged, currentIndex];
     setFlagged(updated);
+    saveProgress({ ...current, flagged: updated }, true);
+  }, [canEditQuestion, currentIndex, saveProgress]);
 
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      if (attemptId) {
-        saveAttemptProgress(attemptId, userAnswers, updated);
-      }
-    }, 2000);
-  }, [flagged, currentIndex, attemptId, userAnswers]);
+  const jumpToQuestion = useCallback((index: number) => {
+    if (!Number.isInteger(index) || index < 0 || index >= questions.length || finalizingRef.current) return;
+    setCurrentIndex(index);
+    saveProgress({ ...progressRef.current, index }, false);
+  }, [questions.length, saveProgress]);
 
-  // PDF Download Handler with Pro check & Server-enforced Hourly Limit
+  const handleReviewBlanks = useCallback(() => {
+    const blank = questions.findIndex((_, i) => userAnswers[String(i)] === undefined);
+    if (blank < 0) return;
+    setConfirmModalOpen(false);
+    jumpToQuestion(blank);
+    setPaletteOpen(true);
+  }, [jumpToQuestion, questions, userAnswers]);
+
   const handleDownloadPdf = useCallback(async () => {
     if (!user) return;
 
@@ -495,8 +512,10 @@ export function TestRunnerPage() {
       if (
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA' ||
-        paletteOpen ||
-        confirmModalOpen
+        (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) ||
+        e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.repeat ||
+        loading || Boolean(error) || submitting || leaving ||
+        paletteOpen || confirmModalOpen || leaveWarningOpen || pdfUpgradeModalOpen || Boolean(pdfLimitMessage)
       ) {
         return;
       }
@@ -521,10 +540,10 @@ export function TestRunnerPage() {
         handleToggleFlag();
       } else if (key === 'P' || e.key === (isRtl ? 'ArrowRight' : 'ArrowLeft')) {
         e.preventDefault();
-        setCurrentIndex((i) => Math.max(0, i - 1));
+        jumpToQuestion(currentIndex - 1);
       } else if (key === 'N' || e.key === (isRtl ? 'ArrowLeft' : 'ArrowRight')) {
         e.preventDefault();
-        setCurrentIndex((i) => Math.min(questions.length - 1, i + 1));
+        jumpToQuestion(currentIndex + 1);
       }
     };
 
@@ -533,9 +552,9 @@ export function TestRunnerPage() {
   }, [
     handleSelectAnswer,
     handleToggleFlag,
-    questions.length,
-    paletteOpen,
-    confirmModalOpen,
+    currentIndex, jumpToQuestion,
+    loading, error, submitting, leaving,
+    paletteOpen, confirmModalOpen, leaveWarningOpen, pdfUpgradeModalOpen, pdfLimitMessage,
     isRtl,
   ]);
 
@@ -644,7 +663,7 @@ export function TestRunnerPage() {
       <main className="nt-quiz-main">
         {/* 1. TOP BAR: round "SAT" chip (red text), timer chip, PDF icon button, close icon button */}
         <header className="nt-topbar">
-          <div className="nt-chip nt-chip--exam inline-flex items-center gap-2" title={examChipLabel}>
+          <div className="nt-chip nt-chip--exam inline-flex min-w-0 items-center gap-2" title={examChipLabel}>
             {matchedUniRow && (
               <UniversityLogoBox
                 name={matchedUniRow.name}
@@ -653,7 +672,7 @@ export function TestRunnerPage() {
                 eager
               />
             )}
-            <span>{examChipLabel}</span>
+            <span className="min-w-0 truncate">{examChipLabel}</span>
           </div>
 
           <div className="nt-topbar-right">
@@ -665,9 +684,20 @@ export function TestRunnerPage() {
                 aria-label={t('test.timeLeft')}
               >
                 <Clock size={14} className="text-[#d71921] shrink-0" />
-                <span className="nt-doto ltr-nums">{formatTimerText(secondsRemaining)}</span>
+                <span className="nt-doto min-w-[5ch] whitespace-nowrap text-center tabular-nums ltr-nums">{formatTimerText(secondsRemaining)}</span>
               </div>
             )}
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label={t('test.paletteTitle')}
+              aria-haspopup="dialog"
+              aria-expanded={paletteOpen}
+              className="nt-chip nt-chip--icon motion-safe:active:scale-95"
+            >
+              <LayoutGrid size={16} />
+            </button>
 
             <button
               type="button"
@@ -708,7 +738,7 @@ export function TestRunnerPage() {
               onClearAnswer={handleClearAnswer}
               onToggleFlag={handleToggleFlag}
               userAnswersMap={userAnswers}
-              onSelectIndex={(idx) => setCurrentIndex(idx)}
+              onSelectIndex={jumpToQuestion}
               university={attempt.university || undefined}
               isPro={isPro || isAdmin}
               onDownloadPdf={handleDownloadPdf}
@@ -726,7 +756,7 @@ export function TestRunnerPage() {
               )
             }
             flaggedIndices={new Set(flagged)}
-            onSelectIndex={(idx) => setCurrentIndex(idx)}
+            onSelectIndex={jumpToQuestion}
             timerText={
               attempt.timed && secondsRemaining !== null
                 ? formatTimerText(secondsRemaining)
@@ -743,7 +773,7 @@ export function TestRunnerPage() {
           <button
             type="button"
             disabled={currentIndex === 0}
-            onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
+            onClick={() => jumpToQuestion(currentIndex - 1)}
             aria-label={t('test.previous')}
             title={t('test.previous')}
             className="nt-btn-prev"
@@ -755,7 +785,7 @@ export function TestRunnerPage() {
             <button
               type="button"
               disabled={currentIndex >= questions.length - 1}
-              onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
+              onClick={() => jumpToQuestion(currentIndex + 1)}
               className="nt-btn-next"
             >
               <span>{t('test.next')}</span>
@@ -783,7 +813,7 @@ export function TestRunnerPage() {
         currentIndex={currentIndex}
         userAnswers={userAnswers}
         flagged={flagged}
-        onSelectIndex={(idx) => setCurrentIndex(idx)}
+        onSelectIndex={jumpToQuestion}
       />
 
       {/* Submit Confirmation Modal */}
@@ -791,6 +821,7 @@ export function TestRunnerPage() {
         open={confirmModalOpen}
         onClose={() => setConfirmModalOpen(false)}
         onConfirm={handleFinalSubmit}
+        onReviewBlanks={handleReviewBlanks}
         submitting={submitting}
         totalQuestions={questions.length}
         answeredCount={Object.keys(userAnswers).length}

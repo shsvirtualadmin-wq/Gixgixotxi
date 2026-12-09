@@ -36,6 +36,7 @@ import {
   validateStructuredAiReply,
   wrapPlainTextAsStructured,
 } from '../../shared/aiStructuredSchema.js';
+import { compactQuickMentorReply } from '../../shared/aiQuickReply.js';
 import {
   buildAiFailurePayload,
   callAiUpstream,
@@ -2507,10 +2508,11 @@ export async function handleAiMentorsRequest(request, env) {
     );
 
     if (check.valid && check.payload) {
-      const cleanJson = JSON.stringify(check.payload);
-      const isValidVisual = check.payload.type === 'visual' && Boolean(check.payload.svg);
+      const payload = compactQuickMentorReply(check.payload, depthId);
+      const cleanJson = JSON.stringify(payload);
+      const isValidVisual = payload.type === 'visual' && Boolean(payload.svg);
       if (isValidVisual && sceneCacheHash) {
-        setCachedAishaScene(sceneCacheHash, check.payload, executionPlan.depthKey);
+        setCachedAishaScene(sceneCacheHash, payload, executionPlan.depthKey);
       }
       if (isAisha) {
         recordAishaVisualTelemetry({
@@ -2525,7 +2527,7 @@ export async function handleAiMentorsRequest(request, env) {
       return {
         isVisualScene: isValidVisual,
         text: cleanJson,
-        structured: check.payload,
+        structured: payload,
         replaced: true,
         chargeDelta: isAisha && !isValidVisual ? textFallbackCost : cost,
         aishaAnimatedDelta: isValidVisual ? 1 : 0,
@@ -2537,7 +2539,8 @@ export async function handleAiMentorsRequest(request, env) {
     // If Aisha produced valid derivation steps but SVG still failed after 1 retry,
     // return the clear text derivation with explicit diagram fallback note (and do NOT charge visual credits).
     if (isAisha && check.svgFailed && check.payload) {
-      const cleanJson = JSON.stringify(check.payload);
+      const payload = compactQuickMentorReply(check.payload, depthId);
+      const cleanJson = JSON.stringify(payload);
       recordAishaVisualTelemetry({
         dateKey,
         depthKey: executionPlan.depthKey,
@@ -2549,7 +2552,7 @@ export async function handleAiMentorsRequest(request, env) {
       return {
         isVisualScene: false,
         text: cleanJson,
-        structured: check.payload,
+        structured: payload,
         replaced: true,
         chargeDelta: textFallbackCost,
         aishaAnimatedDelta: 0,
@@ -2601,6 +2604,7 @@ export async function handleAiMentorsRequest(request, env) {
       });
     }
 
+    fallbackPayload = compactQuickMentorReply(fallbackPayload, depthId);
     const fallbackJson = JSON.stringify(fallbackPayload);
     return {
       isVisualScene: false,

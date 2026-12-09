@@ -69,7 +69,7 @@ export const DesktopQuestionSidePanel = memo(function DesktopQuestionSidePanel({
           </div>
         </div>
 
-        <div className="nt-side-grid" role="tablist" aria-label="Jump to question">
+        <nav className="nt-side-grid" aria-label={t('test.paletteTitle')}>
           {Array.from({ length: totalQuestions }).map((_, i) => {
             const isCurrent = i === currentIndex;
             const isAnswered = answeredIndices.has(i);
@@ -78,9 +78,12 @@ export const DesktopQuestionSidePanel = memo(function DesktopQuestionSidePanel({
               <button
                 key={i}
                 type="button"
-                role="tab"
-                aria-selected={isCurrent}
-                aria-label={`Question ${i + 1}${isAnswered ? ', answered' : ''}${isFlagged ? ', flagged' : ''}`}
+                aria-current={isCurrent ? 'step' : undefined}
+                aria-label={[
+                  t('test.questionOf', { current: formatNumber(i + 1), total: formatNumber(totalQuestions) }),
+                  t(isAnswered ? 'test.answered' : 'test.unanswered'),
+                  isFlagged && t('test.flagged'),
+                ].filter(Boolean).join(', ')}
                 onClick={() => onSelectIndex(i)}
                 className={`nt-side-qbtn ltr-nums${isCurrent ? ' is-current' : ''}${
                   isAnswered ? ' is-answered' : ''
@@ -98,7 +101,7 @@ export const DesktopQuestionSidePanel = memo(function DesktopQuestionSidePanel({
               </button>
             );
           })}
-        </div>
+        </nav>
       </div>
     </aside>
   );

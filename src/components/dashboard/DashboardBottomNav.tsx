@@ -95,8 +95,10 @@ const SWIPE_IGNORE_SELECTOR = [
 ].join(', ');
 
 function prefersReducedMotion(dock: HTMLElement | null): boolean {
-  if (dock?.classList.contains('low-fx')) return true;
-  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  if (typeof window === 'undefined') return true;
+  if (dock?.classList.contains('low-fx') ||
+      document.documentElement.matches('.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]')) return true;
+  if (!window.matchMedia) return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
@@ -289,6 +291,7 @@ function DashboardBottomNavComponent() {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     let maxHeight = window.innerHeight || 0;
+    let focusTimer: number | undefined;
 
     const evaluateKeyboard = () => {
       const vv = window.visualViewport;
@@ -309,10 +312,12 @@ function DashboardBottomNavComponent() {
 
     const handleFocusIn = () => {
       evaluateKeyboard();
-      window.setTimeout(evaluateKeyboard, 180);
+      window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(evaluateKeyboard, 180);
     };
     const handleFocusOut = () => {
-      window.setTimeout(evaluateKeyboard, 120);
+      window.clearTimeout(focusTimer);
+      focusTimer = window.setTimeout(evaluateKeyboard, 120);
     };
 
     const vv = window.visualViewport;
@@ -322,6 +327,7 @@ function DashboardBottomNavComponent() {
     document.addEventListener('focusout', handleFocusOut, true);
 
     return () => {
+      window.clearTimeout(focusTimer);
       vv?.removeEventListener('resize', evaluateKeyboard);
       window.removeEventListener('resize', evaluateKeyboard);
       document.removeEventListener('focusin', handleFocusIn, true);
@@ -337,7 +343,7 @@ function DashboardBottomNavComponent() {
     isMenuOpen ||
     isKeyboardOpen;
 
-  // Exact 6 interactive tabs from the shared studentNav config (single source of truth with DashboardSidebar)
+  // Exact interactive destinations from the shared studentNav config (single source of truth with DashboardSidebar)
   const interactiveTabs: InteractiveTabItem[] = useMemo(
     () =>
       buildStudentNavItems({ isAuthenticated, homeUrl, t, requireAuth }).map((item) => ({
@@ -390,19 +396,13 @@ function DashboardBottomNavComponent() {
   isRtlRef.current = isRtl;
 
   // Timers & animation refs
-  const bumpTimerRef = useRef<number | null>(null);
+  const instantPlacementFrame = useRef<number | null>(null);
+  const selectionAnimation = useRef<Animation | null>(null);
   const tipTimerRef = useRef<number | null>(null);
-  const wheelTimerRef = useRef<number | null>(null);
   const skipClickTimeRef = useRef<number>(0);
 
-  // Smooth rAF drag physics state: D = { x, t, v, on, raf }
-  const dragPhysicsRef = useRef({
-    x: 0,
-    t: 0,
-    v: 0,
-    on: false,
-    raf: 0,
-  });
+  // Coalesce touch/pointer moves into at most one indicator write per frame.
+  const dragFrame = useRef({ target: 0, raf: 0 });
 
   // Pointer drag state on the pill
   const pointerDragRef = useRef<{
@@ -419,6 +419,7 @@ function DashboardBottomNavComponent() {
   const touchSwipeRef = useRef<{
     x: number;
     y: number;
+    target: EventTarget | null;
     horizontal: boolean;
     lockedVertical: boolean;
     targetIdx: number;
@@ -460,95 +461,47 @@ function DashboardBottomNavComponent() {
     }, 1100);
   }, []);
 
-  const bumpIndicator = useCallback((dist: number) => {
-    const nav = dockRef.current;
-    if (!nav || prefersReducedMotion(nav)) return;
-    nav.style.setProperty('--sx', String(1 + Math.min(0.13, dist / 100)));
-    nav.style.setProperty('--sy', String(1 - Math.min(0.06, dist / 220)));
-    if (bumpTimerRef.current !== null) {
-      window.clearTimeout(bumpTimerRef.current);
-    }
-    bumpTimerRef.current = window.setTimeout(() => {
-      nav.style.setProperty('--sx', '1');
-      nav.style.setProperty('--sy', '1');
-      bumpTimerRef.current = null;
-    }, 105);
-  }, []);
-
   const placeIndicator = useCallback(
     (tabId: InteractiveTabId | null, animate: boolean) => {
       const nav = dockRef.current;
-      if (!nav) return;
-      const targetId = tabId ?? 'home';
-      const btn = getTabButton(targetId);
-      if (!btn) return;
+      const btn = getTabButton(tabId ?? 'home');
+      if (!nav || !btn) return;
       const targetX = btn.offsetLeft - (indicatorRef.current?.offsetLeft ?? 0);
-      const oldX = parseFloat(nav.style.getPropertyValue('--x')) || 0;
 
+      if (instantPlacementFrame.current !== null) {
+        window.cancelAnimationFrame(instantPlacementFrame.current);
+        instantPlacementFrame.current = null;
+      }
       if (!animate || prefersReducedMotion(nav)) {
         nav.classList.add('is-instant');
-        nav.style.setProperty('--x', `${targetX}px`);
-        nav.style.setProperty('--sx', '1');
-        nav.style.setProperty('--sy', '1');
-        void nav.offsetWidth;
+        instantPlacementFrame.current = window.requestAnimationFrame(() => {
+          instantPlacementFrame.current = window.requestAnimationFrame(() => {
+            instantPlacementFrame.current = null;
+            nav.classList.remove('is-instant');
+          });
+        });
+      } else {
         nav.classList.remove('is-instant');
-        return;
       }
-
-      bumpIndicator(Math.abs(targetX - oldX) / 4);
       nav.style.setProperty('--x', `${targetX}px`);
     },
-    [bumpIndicator, getTabButton]
+    [getTabButton]
   );
 
-  // Smooth rAF easing loop — 30% per frame, smoothed velocity, stretch capped at 28%
-  const runDragLoop = useCallback(() => {
-    const D = dragPhysicsRef.current;
-    const nav = dockRef.current;
-    if (!D.on || !nav) return;
-
-    const reduceMotion = prefersReducedMotion(nav);
-    const nx = reduceMotion ? D.t : D.x + (D.t - D.x) * 0.3;
-    D.v += (nx - D.x - D.v) * 0.35;
-    D.x = nx;
-
-    nav.style.setProperty('--x', `${nx.toFixed(2)}px`);
-
-    if (!reduceMotion) {
-      const sx = 1 + Math.min(0.28, Math.abs(D.v) / 32);
-      const sy = 1 - (sx - 1) * 0.6;
-      nav.style.setProperty('--sx', sx.toFixed(3));
-      nav.style.setProperty('--sy', sy.toFixed(3));
-    }
-
-    D.raf = window.requestAnimationFrame(runDragLoop);
+  const queueDragPosition = useCallback((target: number) => {
+    const frame = dragFrame.current;
+    frame.target = target;
+    if (frame.raf) return;
+    frame.raf = window.requestAnimationFrame(() => {
+      frame.raf = 0;
+      dockRef.current?.style.setProperty('--x', `${frame.target}px`);
+    });
   }, []);
 
-  const startDragLoop = useCallback(() => {
-    const D = dragPhysicsRef.current;
-    const nav = dockRef.current;
-    if (!nav) return;
-    const curX = parseFloat(nav.style.getPropertyValue('--x')) || 0;
-    D.x = curX;
-    D.t = curX;
-    D.v = 0;
-    D.on = true;
-    if (D.raf) window.cancelAnimationFrame(D.raf);
-    D.raf = window.requestAnimationFrame(runDragLoop);
-  }, [runDragLoop]);
-
   const stopDragLoop = useCallback(() => {
-    const D = dragPhysicsRef.current;
-    D.on = false;
-    if (D.raf) {
-      window.cancelAnimationFrame(D.raf);
-      D.raf = 0;
-    }
-    const nav = dockRef.current;
-    if (nav) {
-      nav.style.setProperty('--sx', '1');
-      nav.style.setProperty('--sy', '1');
-    }
+    const frame = dragFrame.current;
+    if (frame.raf) window.cancelAnimationFrame(frame.raf);
+    frame.raf = 0;
   }, []);
 
   const cancelAllDragState = useCallback(() => {
@@ -556,10 +509,6 @@ function DashboardBottomNavComponent() {
     pointerDragRef.current = null;
     touchSwipeRef.current = null;
     lastHoverTipIdRef.current = null;
-    if (wheelTimerRef.current !== null) {
-      window.clearTimeout(wheelTimerRef.current);
-      wheelTimerRef.current = null;
-    }
     const nav = dockRef.current;
     if (nav) {
       nav.classList.remove('drag');
@@ -584,7 +533,7 @@ function DashboardBottomNavComponent() {
     const shouldAnimate =
       hasPlacedOnceRef.current &&
       prevPlacedTabRef.current !== activeInteractiveTabId &&
-      !dragPhysicsRef.current.on;
+      !dockRef.current?.classList.contains('drag');
     hasPlacedOnceRef.current = true;
     prevPlacedTabRef.current = activeInteractiveTabId;
     placeIndicator(activeInteractiveTabId, shouldAnimate);
@@ -592,7 +541,7 @@ function DashboardBottomNavComponent() {
 
   useEffect(() => {
     const handleResize = () => {
-      if (dragPhysicsRef.current.on || shouldHideRef.current) return;
+      if (dockRef.current?.classList.contains('drag') || shouldHideRef.current) return;
       placeIndicator(activeInteractiveTabIdRef.current, false);
     };
     window.addEventListener('resize', handleResize, { passive: true });
@@ -609,17 +558,15 @@ function DashboardBottomNavComponent() {
 
   // Clean up timers & rAF on unmount
   useEffect(() => {
-    const D = dragPhysicsRef.current;
     return () => {
-      D.on = false;
-      if (D.raf) window.cancelAnimationFrame(D.raf);
-      if (bumpTimerRef.current !== null) window.clearTimeout(bumpTimerRef.current);
+      stopDragLoop();
+      selectionAnimation.current?.cancel();
+      if (instantPlacementFrame.current !== null) window.cancelAnimationFrame(instantPlacementFrame.current);
       if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
-      if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
     };
-  }, []);
+  }, [stopDragLoop]);
 
-  // Commit navigation for one of the 6 interactive tabs
+  // Commit navigation for one of the interactive destinations
   const commitInteractiveTab = useCallback(
     (tabId: InteractiveTabId) => {
       const item = interactiveTabsRef.current.find((entry) => entry.id === tabId);
@@ -627,10 +574,13 @@ function DashboardBottomNavComponent() {
 
       const btn = tabBtnRefs.current[tabId];
       if (btn) {
-        if (!prefersReducedMotion(dockRef.current)) {
-          btn.classList.remove('sdn-hop');
-          void btn.offsetWidth;
-          btn.classList.add('sdn-hop');
+        selectionAnimation.current?.cancel();
+        const icon = btn.querySelector('svg');
+        if (!prefersReducedMotion(dockRef.current) && typeof icon?.animate === 'function') {
+          selectionAnimation.current = icon.animate(
+            [{ transform: 'none' }, { transform: 'translateY(-2px) scale(1.07)', offset: 0.45 }, { transform: 'none' }],
+            { duration: 160, easing: 'cubic-bezier(0.2, 0.75, 0.25, 1)' }
+          );
         }
         showTooltip(btn, item.label);
       }
@@ -721,9 +671,7 @@ function DashboardBottomNavComponent() {
       const minX = Math.min(x0, x1);
       const maxX = Math.max(x0, x1);
 
-      const D = dragPhysicsRef.current;
-      if (!D.on) startDragLoop();
-      D.t = Math.max(minX, Math.min(maxX, localX));
+      queueDragPosition(Math.max(minX, Math.min(maxX, localX)));
 
       const nearestId = findNearestInteractiveTab(clientX);
       for (const id of INTERACTIVE_TAB_IDS) {
@@ -742,7 +690,7 @@ function DashboardBottomNavComponent() {
 
       return nearestId;
     },
-    [findNearestInteractiveTab, showTooltip, startDragLoop, user?.uid]
+    [findNearestInteractiveTab, showTooltip, queueDragPosition, user?.uid]
   );
 
   // Pointer handlers on the floating pill (strictly ignore the untouchable hamburger!)
@@ -844,7 +792,7 @@ function DashboardBottomNavComponent() {
   };
 
   // Global page horizontal swipe (touch) + sideways trackpad wheel (desktop)
-  // Moves ONLY across the 6 interactive tabs — NEVER onto the hamburger!
+  // Moves ONLY across the interactive destinations — NEVER onto the hamburger!
   useEffect(() => {
     const canSwipeOrWheel = (): boolean => {
       if (typeof window !== 'undefined' && window.innerWidth >= 1024) return false;
@@ -856,11 +804,11 @@ function DashboardBottomNavComponent() {
 
     const handleTouchStart = (e: TouchEvent) => {
       if (!canSwipeOrWheel() || e.touches.length !== 1) return;
-      if (shouldIgnoreHorizontalGestureTarget(e.target)) return;
       const t0 = e.touches[0];
       touchSwipeRef.current = {
         x: t0.clientX,
         y: t0.clientY,
+        target: e.target,
         horizontal: false,
         lockedVertical: false,
         targetIdx: getActiveTabIndex(),
@@ -870,7 +818,7 @@ function DashboardBottomNavComponent() {
 
     const handleTouchMove = (e: TouchEvent) => {
       const ts = touchSwipeRef.current;
-      if (!ts || e.touches.length !== 1) return;
+      if (!ts || ts.lockedVertical || e.touches.length !== 1) return;
       if (!canSwipeOrWheel()) {
         cancelAllDragState();
         return;
@@ -881,12 +829,16 @@ function DashboardBottomNavComponent() {
       const dy = t0.clientY - ts.y;
 
       if (!ts.horizontal) {
-        if (ts.lockedVertical) return;
         if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
           ts.lockedVertical = true;
           return;
         }
         if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          // Resolve scrollable ancestors only after a gesture actually turns horizontal.
+          if (shouldIgnoreHorizontalGestureTarget(ts.target)) {
+            touchSwipeRef.current = null;
+            return;
+          }
           ts.horizontal = true;
           dockRef.current?.classList.add('drag');
         }
@@ -908,9 +860,7 @@ function DashboardBottomNavComponent() {
         ts.targetIdx = j;
         ts.progress = p;
 
-        const D = dragPhysicsRef.current;
-        if (!D.on) startDragLoop();
-        D.t = a + (b - a) * p;
+        queueDragPosition(a + (b - a) * p);
 
         const magIdx = p > 0.5 ? j : i;
         const magId = INTERACTIVE_TAB_IDS[magIdx];
@@ -958,23 +908,7 @@ function DashboardBottomNavComponent() {
       if (j === i) return;
 
       lastWheelTimeRef.current = Date.now();
-      const targetId = INTERACTIVE_TAB_IDS[j];
-      const targetBtn = tabBtnRefs.current[targetId];
-      const nav = dockRef.current;
-      if (!nav || !targetBtn) return;
-
-      nav.classList.add('drag');
-      targetBtn.classList.add('mag');
-
-      if (wheelTimerRef.current !== null) {
-        window.clearTimeout(wheelTimerRef.current);
-      }
-      wheelTimerRef.current = window.setTimeout(() => {
-        wheelTimerRef.current = null;
-        nav.classList.remove('drag');
-        targetBtn.classList.remove('mag');
-        commitInteractiveTab(targetId);
-      }, 260);
+      commitInteractiveTab(INTERACTIVE_TAB_IDS[j]);
     };
 
     window.addEventListener('touchstart', handleTouchStart, { passive: true });
@@ -996,13 +930,13 @@ function DashboardBottomNavComponent() {
     commitInteractiveTab,
     getActiveTabIndex,
     placeIndicator,
-    startDragLoop,
+    queueDragPosition,
     stopDragLoop,
   ]);
 
-  // Keyboard navigation across all 6 tabs + hamburger
+  // Keyboard navigation across all destinations + hamburger
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const totalFocusable = INTERACTIVE_TAB_IDS.length + 1; // 6 tabs + hamburger
+    const totalFocusable = INTERACTIVE_TAB_IDS.length + 1;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
@@ -1042,7 +976,6 @@ function DashboardBottomNavComponent() {
         <nav
           ref={setDockRef}
           data-bottom-nav-container="true"
-          role="tablist"
           aria-label="Student Dashboard Navigation"
           aria-hidden={shouldHideBottomNav}
           hidden={shouldHideBottomNav}
@@ -1071,7 +1004,6 @@ function DashboardBottomNavComponent() {
               <button
                 key={item.id}
                 type="button"
-                role="tab"
                 tabIndex={0}
                 data-t={item.id}
                 data-nav-tab={item.id}
@@ -1080,7 +1012,7 @@ function DashboardBottomNavComponent() {
                 ref={(el) => {
                   tabBtnRefs.current[item.id] = el;
                 }}
-                aria-selected={isSelected}
+                aria-current={isSelected ? 'page' : undefined}
                 aria-label={item.label}
                 title={item.label}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
@@ -1094,7 +1026,7 @@ function DashboardBottomNavComponent() {
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  if (Date.now() - skipClickTimeRef.current < 400) {
+                  if (e.detail !== 0 && Date.now() - skipClickTimeRef.current < 400) {
                     return;
                   }
                   commitInteractiveTab(item.id);
@@ -1115,9 +1047,8 @@ function DashboardBottomNavComponent() {
             data-nav-tab="menu"
             ref={menuBtnRef}
             type="button"
-            role="tab"
             tabIndex={0}
-            aria-selected={activeTabId === 'menu'}
+            aria-current={activeTabId === 'menu' ? 'page' : undefined}
             aria-label={t('nav.menu')}
             title={t('nav.menu')}
             onKeyDown={(e) => handleTabKeyDown(e, INTERACTIVE_TAB_IDS.length)}

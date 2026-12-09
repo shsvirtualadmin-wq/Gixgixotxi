@@ -16,6 +16,7 @@ import {
   validateSafeProxyBaseUrl,
 } from './aiGateway.js';
 import { handleAiMentorsRequest, handleCommonsMentorQuestion } from './ai.js';
+import { compactQuickMentorReply } from '../../shared/aiQuickReply.js';
 import {
   AISHA_MENTOR_ID,
   buildModelGenerationConfig,
@@ -773,11 +774,13 @@ test('8. /api/ai works for BOTH admin and normal non-admin accounts when Service
     }),
   };
 
+  const repetitive = 'This extra background does not need to appear in a quick answer. '.repeat(10).trim();
   const validNoorReply = JSON.stringify({
     type: 'doubt',
-    answer: "Newton's Second Law states $F = ma$.",
-    steps: ['Write $F = ma$.', 'Substitute mass (kg) and acceleration (m/s²).'],
-    spoken: 'Newton second law states force equals mass times acceleration.',
+    answer: `Newton's Second Law states $F = ma$. ${repetitive}`,
+    steps: [`Write $F = ma$. ${repetitive}`, 'Substitute mass (kg) and acceleration (m/s²).'],
+    note: 'Additional unit checks for a detailed answer.',
+    spoken: `Newton second law states force equals mass times acceleration. ${repetitive}`,
   });
 
   const origFetch = globalThis.fetch;
@@ -943,6 +946,12 @@ test('8. /api/ai works for BOTH admin and normal non-admin accounts when Service
     assert.equal(adminPost.status, 200);
     const adminReply = (await adminPost.json()) as Record<string, unknown>;
     assert.ok(String(adminReply.text || '').includes('Newton'));
+    const quick = JSON.parse(String(adminReply.text));
+    assert.match(quick.answer, /\$F = ma\$/);
+    assert.ok(quick.answer.length < 300);
+    assert.ok(quick.steps.length <= 1 && quick.steps[0].length < 200);
+    assert.equal(quick.note, undefined);
+    assert.ok(quick.spoken.length < 450);
 
     // 8b. Normal non-admin FREE account ALSO succeeds (previously failed with 503 -> "AI is temporarily unavailable")
     const freeGet = await handleAiMentorsRequest(
@@ -981,6 +990,28 @@ test('8. /api/ai works for BOTH admin and normal non-admin accounts when Service
       seenFirestoreUserTokenFallbacks.some((u) => u.endsWith('/documents/users/uid_student_free_test_8')),
       'Expected non-admin user doc read to recover via verified Firebase ID token fallback'
     );
+
+    const streamedQuick = await handleAiMentorsRequest(
+      new Request('https://boardly.cfd/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          Authorization: `Bearer ${studentFreeToken}`,
+        },
+        body: JSON.stringify({
+          mentor: 0, depth: 0, stream: true,
+          contents: [{ role: 'user', parts: [{ text: 'Explain this practice answer briefly. My choice: B. Official correct answer: A.' }] }],
+        }),
+      }),
+      env
+    );
+    assert.equal(streamedQuick.status, 200);
+    const streamText = await streamedQuick.text();
+    const done = streamText.match(/event: done\ndata: ([^\n]+)/);
+    assert.ok(done, 'expected the original Mentor SSE completion event');
+    assert.ok(JSON.parse(done[1]).structured.answer.length < 300);
+    assert.doesNotMatch(streamText, /Additional unit checks/);
 
     // 8c. Normal non-admin FREE account still enforces Pro depth gate cleanly
     const freeDeepPost = await handleAiMentorsRequest(
@@ -1021,6 +1052,10 @@ test('8. /api/ai works for BOTH admin and normal non-admin accounts when Service
       env
     );
     assert.equal(proDeepPost.status, 200);
+    const detailed = await proDeepPost.json();
+    assert.ok(detailed.structured.answer.length > 300);
+    assert.equal(detailed.structured.steps.length, 2);
+    assert.equal(detailed.structured.note, 'Additional unit checks for a detailed answer.');
 
     // 8e. When BOTH Service Account and user ID token fail on Firestore, return real SUBSCRIPTION_VERIFY_FAILED error
     const brokenPost = await handleAiMentorsRequest(
@@ -1184,3 +1219,33 @@ test('9. Retries on 429/500/503 up to 2 times (1s, then 3s), uses GEMINI_FALLBAC
 
 
 
+
+test('Quick budgets preserve complete math and mentor-specific interactive data', () => {
+  const tail = 'Detailed terminology and alternative reasoning. '.repeat(25);
+  const formula = String.raw`$$T = 2\pi \sqrt{\frac{L}{g}}$$`;
+  const longFormula = '$$x = ' + 'a + '.repeat(90) + '2$$';
+  const reply = compactQuickMentorReply({
+    type: 'doubt', answer: formula + ' ' + tail, steps: ['Try ' + formula + ' ' + tail, tail],
+    note: tail, spoken: tail,
+  }, 0);
+  assert.ok(reply.answer.includes(formula));
+  assert.equal(reply.steps.length, 1);
+  assert.ok(reply.steps[0].includes(formula));
+  assert.equal(reply.note, undefined);
+  assert.equal(compactQuickMentorReply({
+    type: 'doubt', answer: longFormula + ' ' + tail, steps: [],
+  }, 0).answer, longFormula + '…', 'do not split a standalone display equation');
+  const quiz = { type: 'mcq', topic: 'Physics', questions: Array.from({ length: 5 }, () => ({
+    q: 'What is force?', options: ['mass', 'acceleration', 'weight', 'interaction'], answer: 3, why: tail,
+  })) };
+  assert.equal(compactQuickMentorReply(quiz, 0).questions.length, 3);
+  assert.deepEqual(compactQuickMentorReply(quiz, 0).questions[0].options, quiz.questions[0].options);
+  assert.equal(compactQuickMentorReply(quiz, 0).questions[0].answer, 3);
+  assert.equal(compactQuickMentorReply(quiz, 1), quiz);
+  const validDiagram = { pointList: [{ name: 'A', x: 100, y: 200 }] };
+  const visual = compactQuickMentorReply({
+    type: 'visual', diagram: validDiagram, answer: formula, steps: Array(6).fill(tail),
+  }, 0);
+  assert.equal(visual.steps.length, 3);
+  assert.equal(visual.diagram, validDiagram);
+});

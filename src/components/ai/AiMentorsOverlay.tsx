@@ -95,12 +95,14 @@ const WAVE_INDICES = Array.from({ length: WAVE_BAR_COUNT }, (_, i) => i);
 export interface AiMentorsOverlayProps {
   initialMentor?: AiMentorId;
   initialPrompt?: string;
+  initialDepth?: AiDepthId;
   onClose: () => void;
 }
 
 const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   initialMentor = 0,
   initialPrompt,
+  initialDepth,
   onClose,
 }) => {
   const navigate = useNavigate();
@@ -134,7 +136,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   const [customizePrefs, setCustomizePrefs] = useState<StudentCustomizePrefs>(() =>
     readLocalCustomizePrefs(uid)
   );
-  const manualDepthOverrideRef = useRef(false);
+  const manualDepthOverrideRef = useRef(initialDepth !== undefined);
 
   // Active mentor & depth
   const [mentorId, setMentorId] = useState<AiMentorId>(() => {
@@ -144,7 +146,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     return initialMentor;
   });
   const [depthId, setDepthId] = useState<AiDepthId>(() =>
-    readLocalCustomizePrefs(uid).mentorStyle.depth === 'short' ? 0 : 1
+    initialDepth ?? (readLocalCustomizePrefs(uid).mentorStyle.depth === 'short' ? 0 : 1)
   );
 
   useEffect(() => {
@@ -476,6 +478,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       retryErrorMsgId?: string;
       replaceMsgId?: string;
       bypassCache?: boolean;
+      onAccepted?: () => void;
     }): Promise<{ rawText: string; spokenText: string } | null> => {
       const targetMentorId = params.targetMentor ?? mentorId;
       const cleanText = params.text.trim();
@@ -514,6 +517,8 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         });
         return null;
       }
+
+      params.onAccepted?.();
 
       // Build user message & history
       const attachmentLabels = sendAttachments.map((a) =>
@@ -608,7 +613,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
       const prefDirectives: string[] = [];
       if (!isDefaultMentorStyle(style)) {
         prefDirectives.push(`Tone: ${style.tone}`);
-        prefDirectives.push(`Explanation depth: ${style.depth}`);
+        if (depthId !== 0) prefDirectives.push(`Explanation depth: ${style.depth}`);
         if (style.language !== 'english') {
           prefDirectives.push(`Language: ${style.language}`);
         }
@@ -790,12 +795,14 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     const text = draft.trim();
     const atts = attachments;
     if (!text && atts.length === 0) return;
-    setDraft('');
-    setAttachments([]);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-    }
-    void sendMessageToMentor({ text, attachments: atts, stream: true });
+    void sendMessageToMentor({
+      text, attachments: atts, stream: true,
+      onAccepted: () => {
+        setDraft('');
+        setAttachments([]);
+        if (textareaRef.current) textareaRef.current.style.height = 'auto';
+      },
+    });
   }, [draft, attachments, sendMessageToMentor]);
 
   // Scope guard redirect & Explain simpler with Hamza

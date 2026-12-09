@@ -35,8 +35,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const dragStartYRef = useRef<number | null>(null);
-  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const dragRef = useRef<{ pointerId: number; startY: number; offset: number; frame: number } | null>(null);
 
   // Lock background scroll safely via ref-counted lock, open at scrollTop = 0, trap focus, return focus on close
   useBodyScrollLock(open, 'settings-sheet');
@@ -76,10 +75,17 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
             'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
           )
         );
-        if (focusable.length === 0) return;
+        if (focusable.length === 0) {
+          e.preventDefault();
+          sheetRef.current.focus({ preventScroll: true });
+          return;
+        }
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        if (!focusable.includes(document.activeElement as HTMLElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last.focus();
         } else if (!e.shiftKey && document.activeElement === last) {
@@ -94,33 +100,40 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
-      setDragOffsetY(0);
-      previousFocusRef.current?.focus?.();
+      if (dragRef.current?.frame) window.cancelAnimationFrame(dragRef.current.frame);
+      dragRef.current = null;
+      previousFocusRef.current?.focus({ preventScroll: true });
     };
   }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 
-  const handleTouchStart = (e: React.TouchEvent) => {
-    const content = contentRef.current;
-    if (content && content.scrollTop > 0) return;
-    dragStartYRef.current = e.touches[0].clientY;
+  const handleDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    dragRef.current = { pointerId: e.pointerId, startY: e.clientY, offset: 0, frame: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    sheetRef.current?.setAttribute('data-dragging', 'true');
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (dragStartYRef.current === null) return;
-    const delta = e.touches[0].clientY - dragStartYRef.current;
-    if (delta > 0) {
-      setDragOffsetY(delta);
-    }
+  const handleDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    drag.offset = Math.max(0, e.clientY - drag.startY);
+    if (drag.frame) return;
+    drag.frame = window.requestAnimationFrame(() => {
+      drag.frame = 0;
+      sheetRef.current?.style.setProperty('--boardly-sheet-drag', `${drag.offset}px`);
+    });
   };
 
-  const handleTouchEnd = () => {
-    if (dragOffsetY > 80) {
-      onClose();
-    }
-    dragStartYRef.current = null;
-    setDragOffsetY(0);
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>, cancelled = false) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    if (drag.frame) window.cancelAnimationFrame(drag.frame);
+    sheetRef.current?.removeAttribute('data-dragging');
+    sheetRef.current?.style.removeProperty('--boardly-sheet-drag');
+    if (!cancelled && e.clientY - drag.startY > 80) onClose();
   };
 
   return createPortal(
@@ -132,7 +145,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
     >
       {/* Dimmed Scrim */}
       <div
-        className="fixed inset-0 bg-[var(--overlay-scrim)] backdrop-blur-[2px] transition-opacity"
+        className="fixed inset-0 bg-[var(--overlay-scrim)]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -141,10 +154,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
       <div
         ref={sheetRef}
         tabIndex={-1}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        className="boardly-motion-panel relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none transition-transform duration-150"
+        className="boardly-motion-panel boardly-settings-sheet relative z-10 flex w-full max-w-[640px] flex-col rounded-t-[24px] outline-none"
         style={{
           backgroundColor: 'var(--card)',
           color: 'var(--text)',
@@ -152,11 +162,18 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
           borderTop: '1px solid var(--border)',
           borderLeft: '1px solid var(--border)',
           borderRight: '1px solid var(--border)',
-          transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined,
         }}
       >
         {/* 36x4px centered drag handle */}
-        <div className="flex shrink-0 justify-center pt-3 pb-2">
+        <div
+          aria-hidden="true"
+          className="flex shrink-0 touch-none select-none justify-center pt-3 pb-2"
+          onPointerDown={handleDragStart}
+          onPointerMove={handleDragMove}
+          onPointerUp={finishDrag}
+          onPointerCancel={(e) => finishDrag(e, true)}
+          onLostPointerCapture={(e) => finishDrag(e, true)}
+        >
           <div
             className="h-[4px] w-[36px] rounded-full"
             style={{ backgroundColor: 'var(--border-strong)' }}
@@ -189,7 +206,7 @@ export const SettingsSheet: React.FC<SettingsSheetProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-[var(--settings-row-hover)] active:scale-95 cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full boardly-motion-control boardly-motion-press hover:bg-[var(--settings-row-hover)] cursor-pointer"
                 style={{
                   backgroundColor: 'var(--bg)',
                   border: '1px solid var(--border)',

@@ -7662,12 +7662,9 @@ body.modal-open .sdn-dock-wrap {
   pointer-events: none !important;
 }
 
-/* Frosted glass floating rounded pill */
+/* Floating pill: solid glass tint keeps scroll from repainting a backdrop filter. */
 .sdn-dock {
-  --s: 1;
   --gs: 1;
-  --sx: 1;
-  --sy: 1;
   --x: 0px;
 
   position: relative;
@@ -7681,29 +7678,23 @@ body.modal-open .sdn-dock-wrap {
   box-sizing: border-box;
   max-width: 100%;
 
-  background: color-mix(in srgb, var(--card) 78%, transparent);
-  -webkit-backdrop-filter: blur(22px) saturate(1.8);
-  backdrop-filter: blur(22px) saturate(1.8);
+  background: color-mix(in srgb, var(--card) 97%, var(--text));
   border: var(--sdn-dock-border) solid color-mix(in srgb, var(--border) 90%, rgba(255, 255, 255, 0.14));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 14px 36px -8px rgba(0, 0, 0, 0.34),
     0 4px 12px -4px rgba(0, 0, 0, 0.18);
 
-  transform: scale(var(--s, 1));
-  transition:
-    transform 0.35s cubic-bezier(0.3, 1.5, 0.4, 1),
-    box-shadow 0.3s;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: auto;
   overflow: visible;
-  animation: sdn-in 220ms var(--boardly-motion-ease, ease-out) backwards;
+  animation: sdn-in var(--boardly-motion-panel, 180ms) var(--boardly-motion-ease, ease-out) backwards;
 }
 
 :is([data-theme="light"], .light) .sdn-dock {
-  background: color-mix(in srgb, var(--card) 86%, transparent);
+  background: var(--card);
   border-color: color-mix(in srgb, var(--border) 92%, rgba(15, 23, 42, 0.08));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.85),
@@ -7713,8 +7704,8 @@ body.modal-open .sdn-dock-wrap {
 
 @keyframes sdn-in {
   from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    opacity: 0.65;
+    transform: translateY(5px);
   }
 }
 
@@ -7725,22 +7716,9 @@ body.modal-open .sdn-dock {
   pointer-events: none !important;
 }
 
-/* Drag / swipe active state (pill lifts & scales subtly, red glass indicator grows) */
+/* Keep the dock and hit targets steady; only the selection indicator moves. */
 .sdn-dock.drag {
-  --s: 1.04;
-  --gs: 1.18;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 20px 44px -8px rgba(0, 0, 0, 0.42),
-    0 6px 16px -4px rgba(0, 0, 0, 0.22);
-}
-
-/* Low-memory devices or Smooth Mode */
-.sdn-dock.low-fx,
-:is(html.smooth-mode, html[data-smooth-mode="true"]) .sdn-dock {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-  background: var(--card);
+  --gs: 1.08;
 }
 
 /* Touch-sized tab buttons and hamburger button */
@@ -7764,12 +7742,12 @@ body.modal-open .sdn-dock {
   overflow: visible;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-  transition: color 170ms ease-out, transform 150ms var(--boardly-motion-ease, ease-out);
+  transition: color 100ms ease-out, transform var(--boardly-motion-quick, 140ms) var(--boardly-motion-ease, ease-out);
 }
 
 .sdn-dock button.sdn-t:active,
 .sdn-dock button.sdn-hb:active {
-  transform: scale(0.94);
+  transform: scale(0.96);
 }
 
 .sdn-dock button.sdn-t.on {
@@ -7795,15 +7773,15 @@ body.modal-open .sdn-dock {
   height: 26px;
   flex-shrink: 0;
   pointer-events: none;
-  transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.4, 1);
+  transition: transform var(--boardly-motion-quick, 140ms) var(--boardly-motion-ease, ease-out);
 }
 
 .sdn-dock.drag button.sdn-t.mag svg {
-  transform: scale(1.28);
+  transform: scale(1.1);
 }
 
 .sdn-dock.drag button.sdn-t:not(.mag):not(.on) svg {
-  transform: scale(0.92);
+  transform: scale(0.97);
 }
 
 /* 1px vertical separator before the untouchable hamburger */
@@ -7816,7 +7794,7 @@ body.modal-open .sdn-dock {
   pointer-events: none;
 }
 
-/* One-piece red glass indicator (single DOM element, individual translate + scale) */
+/* One-piece red glass indicator (individual translate and scale). */
 .sdn-dock .sdn-ind {
   position: absolute;
   top: var(--sdn-dock-padding);
@@ -7829,13 +7807,11 @@ body.modal-open .sdn-dock {
   overflow: hidden;
   background: linear-gradient(160deg, #ff5a4f, var(--nav-active-bg, #d71921) 55%, #a80e15);
   translate: var(--x, 0px) 0;
-  scale: calc(var(--gs, 1) * var(--sx, 1)) calc(var(--gs, 1) * var(--sy, 1));
+  scale: var(--gs, 1);
   transition:
-    translate 260ms var(--boardly-motion-ease, ease-out),
-    scale 210ms var(--boardly-motion-ease, ease-out),
-    box-shadow 0.3s,
-    opacity 0.2s;
-  will-change: translate, scale;
+    translate var(--boardly-motion-panel, 180ms) var(--boardly-motion-ease, ease-out),
+    scale var(--boardly-motion-quick, 140ms) var(--boardly-motion-ease, ease-out),
+    opacity var(--boardly-motion-quick, 140ms);
   box-shadow:
     inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
     inset 0 -7px 11px rgba(110, 0, 10, 0.38),
@@ -7862,26 +7838,10 @@ body.modal-open .sdn-dock {
   scale: 0.65;
 }
 
-/* During drag: NO transition on translate (smooth rAF loop owns --x), crisp white rim + stronger glow */
+/* During drag, direct position updates follow the gesture. */
 .sdn-dock.drag .sdn-ind {
   opacity: 1;
-  transition: scale 0.16s ease-out, box-shadow 0.3s;
-  box-shadow:
-    inset 0 2px 2px rgba(255, 255, 255, 0.75),
-    inset 0 -9px 14px rgba(110, 0, 10, 0.42),
-    0 0 0 3px rgba(255, 255, 255, 0.28),
-    0 18px 34px -6px rgba(215, 25, 33, 0.9);
-}
-
-/* Brief tap feedback, driven by selection rather than an idle loop. */
-.sdn-dock .sdn-hop svg {
-  animation: sdn-hop 240ms var(--boardly-motion-ease, ease-out);
-}
-
-@keyframes sdn-hop {
-  45% {
-    transform: translateY(-3px) scale(1.1);
-  }
+  transition: scale var(--boardly-motion-quick, 140ms) var(--boardly-motion-ease, ease-out);
 }
 
 /* Chat unread badge */
@@ -8012,12 +7972,12 @@ body.modal-open .sdn-dock {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sdn-dock.drag { --s: 1; --gs: 1; }
+  .sdn-dock.drag { --gs: 1; }
   .sdn-dock :is(.sdn-t, .sdn-hb):active,
   .sdn-dock.drag .sdn-t svg { transform: none; }
 }
 
-.sdn-dock.low-fx.drag { --s: 1; --gs: 1; }
+.sdn-dock.low-fx.drag { --gs: 1; }
 .sdn-dock.low-fx :is(.sdn-t, .sdn-hb):active,
 .sdn-dock.low-fx.drag .sdn-t svg { transform: none; }
 

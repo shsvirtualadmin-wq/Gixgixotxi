@@ -73,7 +73,7 @@
     & .bds-nav-item,
     & [data-admin-shell="true"] .sa-bt,
     & [data-admin-portal="true"] .sa-bt {
-      transition-property: background-color, border-color, color, box-shadow, opacity, scale, transform;
+      transition-property: background-color, border-color, color, opacity, scale, transform;
       transition-duration: var(--boardly-motion-quick);
       transition-timing-function: var(--boardly-motion-ease);
     }
@@ -111,7 +111,7 @@
     :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
       :where(button, [role="tab"], [role="switch"], summary, nav a[href],
         input:not([type="range"], [type="color"], [type="hidden"]), textarea, select) {
-      transition-property: background-color, border-color, color, box-shadow, opacity;
+      transition-property: background-color, border-color, color, opacity;
       transition-duration: var(--boardly-motion-quick);
       transition-timing-function: var(--boardly-motion-ease);
     }
@@ -249,4 +249,26 @@
 
 :where([data-theme="dark"]) .motion-preview-tab.preview-tab-active {
   color: var(--text);
+}
+
+/* A sheet scrolls normally; only its dedicated grip can move the panel. */
+.boardly-settings-sheet {
+  transform: translateY(var(--boardly-sheet-drag, 0px));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+    & .boardly-settings-sheet:not([data-dragging="true"]) {
+      transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease);
+    }
+
+    & .boardly-settings-sheet[data-dragging="true"] {
+      animation: none;
+    }
+  }
+}
+
+.boardly-motion-control:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
 }
