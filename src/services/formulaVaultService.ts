@@ -643,10 +643,13 @@ export async function fetchBookmarkedFormulas(): Promise<
   >
 > {
   const headers = await getAuthHeaders();
-  const res = await fetch('/api/formulas/bookmarks', { headers });
-  if (!res.ok) return [];
-  const data = await res.json().catch(() => ({}));
-  return Array.isArray(data.bookmarks) ? data.bookmarks : [];
+  const res = await fetch('/api/formulas/bookmarks', { headers, cache: 'no-store' });
+  if (!res.ok) throw new Error('Could not load saved formulas.');
+  const data = await res.json();
+  if (data?.success === false || !Array.isArray(data?.bookmarks)) {
+    throw new Error('Saved formulas did not load correctly.');
+  }
+  return data.bookmarks;
 }
 
 export async function requestChapterPdfSignedUrl(chapterId: string): Promise<{

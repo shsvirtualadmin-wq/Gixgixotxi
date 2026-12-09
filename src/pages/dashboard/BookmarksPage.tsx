@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bookmark,
@@ -26,6 +26,7 @@ import { fetchUserSavedPosts, toggleSavePost } from '@/services/commonsService';
 import type { CommonsPost } from '@/types/commons';
 import { buildEntitySlug, maskPublicUserText } from '@/utils/privacy';
 import { stripMarkdown } from '@/utils/stripMarkdown';
+import { bookmarkRefreshMessage, mergeBookmarkRefresh, type BookmarkListState } from '@/utils/bookmarkRefresh';
 
 type BookmarkTab = 'all' | 'formulas' | 'posts';
 
@@ -65,6 +66,12 @@ function parseBookmarkTab(raw: string | null): BookmarkTab {
 }
 
 export const BookmarksPage: React.FC = () => {
+  const { user, isGuest } = useAuth();
+  // Reset account-owned bookmark state before a new account can render it.
+  return <AccountBookmarks key={`${isGuest ? 'guest' : 'account'}:${user?.uid ?? ''}`} />;
+};
+
+const AccountBookmarks: React.FC = () => {
   const { user, isGuest, authStatus } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTabState] = useState<BookmarkTab>(() =>
@@ -95,23 +102,30 @@ export const BookmarksPage: React.FC = () => {
     },
     [setSearchParams]
   );
-  const [formulas, setFormulas] = useState<BookmarkedFormulaItem[]>([]);
-  const [posts, setPosts] = useState<CommonsPost[]>([]);
+  const [formulaList, setFormulaList] = useState<BookmarkListState<BookmarkedFormulaItem>>({ items: [], unavailable: false });
+  const [postList, setPostList] = useState<BookmarkListState<CommonsPost>>({ items: [], unavailable: false });
+  const formulas = formulaList.items;
+  const posts = postList.items;
+  const loadWarning = bookmarkRefreshMessage(formulaList.unavailable, postList.unavailable);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [removingIds, setRemovingIds] = useState<Record<string, boolean>>({});
+  const refreshInFlight = useRef(false);
+  const removalLocks = useRef(new Set<string>());
 
   const loadBookmarks = useCallback(
     async (isManualRefresh = false) => {
       if (!user?.uid || isGuest) {
-        setFormulas([]);
-        setPosts([]);
+        setFormulaList({ items: [], unavailable: false });
+        setPostList({ items: [], unavailable: false });
         setLoading(false);
         setRefreshing(false);
         return;
       }
 
+      if (refreshInFlight.current || removalLocks.current.size > 0) return;
+      refreshInFlight.current = true;
       if (isManualRefresh) {
         setRefreshing(true);
       } else {
@@ -125,24 +139,10 @@ export const BookmarksPage: React.FC = () => {
           fetchUserSavedPosts(user.uid),
         ]);
 
-        const nextFormulas =
-          formulaResult.status === 'fulfilled' && Array.isArray(formulaResult.value)
-            ? formulaResult.value
-            : [];
-        const nextPosts =
-          postResult.status === 'fulfilled' && Array.isArray(postResult.value)
-            ? postResult.value
-            : [];
-
-        setFormulas(nextFormulas);
-        setPosts(nextPosts);
-
-        if (formulaResult.status === 'rejected' && postResult.status === 'rejected') {
-          setError('Could not load your saved bookmarks right now. Please try again.');
-        }
-      } catch {
-        setError('Could not load your saved bookmarks right now. Please try again.');
+        setFormulaList((before) => mergeBookmarkRefresh(before, formulaResult));
+        setPostList((before) => mergeBookmarkRefresh(before, postResult));
       } finally {
+        refreshInFlight.current = false;
         setLoading(false);
         setRefreshing(false);
       }
@@ -199,43 +199,45 @@ export const BookmarksPage: React.FC = () => {
   const visiblePosts = activeTab === 'formulas' ? [] : filteredPosts;
   const visibleCount = visibleFormulas.length + visiblePosts.length;
 
-  const handleRemoveFormula = async (formulaId: string) => {
-    if (removingIds[`f:${formulaId}`]) return;
-    const prev = formulas;
-    setRemovingIds((s) => ({ ...s, [`f:${formulaId}`]: true }));
-    setFormulas((list) => list.filter((item) => item.id !== formulaId));
+  const removeBookmark = async (key: string, remove: () => Promise<void>, message: string) => {
+    if (!user?.uid || loading || refreshInFlight.current || removalLocks.current.has(key)) return;
+    removalLocks.current.add(key);
+    setRemovingIds((s) => ({ ...s, [key]: true }));
+    setError(null);
     try {
-      await toggleFormulaBookmark(formulaId);
+      await remove();
     } catch {
-      setFormulas(prev);
-      setError('Could not remove formula bookmark. Please try again.');
+      setError(message);
     } finally {
+      removalLocks.current.delete(key);
       setRemovingIds((s) => {
         const next = { ...s };
-        delete next[`f:${formulaId}`];
+        delete next[key];
         return next;
       });
     }
   };
 
-  const handleRemovePost = async (postId: string) => {
-    if (!user?.uid || removingIds[`p:${postId}`]) return;
-    const prev = posts;
-    setRemovingIds((s) => ({ ...s, [`p:${postId}`]: true }));
-    setPosts((list) => list.filter((item) => item.id !== postId));
-    try {
-      await toggleSavePost(postId, user.uid);
-    } catch {
-      setPosts(prev);
-      setError('Could not remove saved post. Please try again.');
-    } finally {
-      setRemovingIds((s) => {
-        const next = { ...s };
-        delete next[`p:${postId}`];
-        return next;
-      });
-    }
+  const handleRemoveFormula = (formulaId: string) =>
+    removeBookmark(`f:${formulaId}`, async () => {
+      const result = await toggleFormulaBookmark(formulaId);
+      if (result.bookmarked) throw new Error('Bookmark still saved');
+      setFormulaList((list) => ({ ...list, items: list.items.filter((item) => item.id !== formulaId) }));
+    }, 'Could not remove formula bookmark. Please try again.');
+
+  const handleRemovePost = (postId: string) => {
+    const userId = user?.uid;
+    if (!userId) return;
+    return removeBookmark(`p:${postId}`, async () => {
+      const result = await toggleSavePost(postId, userId);
+      if (result.saved) throw new Error('Post still saved');
+      setPostList((list) => ({ ...list, items: list.items.filter((item) => item.id !== postId) }));
+    }, 'Could not remove saved post. Please try again.');
   };
+
+  const visibleListUnavailable =
+    (activeTab !== 'posts' && formulaList.unavailable) ||
+    (activeTab !== 'formulas' && postList.unavailable);
 
   return (
     <div className="w-full pb-10 space-y-6">
@@ -267,7 +269,7 @@ export const BookmarksPage: React.FC = () => {
             <button
               type="button"
               onClick={() => void loadBookmarks(true)}
-              disabled={refreshing || loading}
+              disabled={refreshing || loading || Object.keys(removingIds).length > 0}
               className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] hover:border-[var(--red)]/50 transition-colors cursor-pointer disabled:opacity-50 self-start sm:self-auto"
             >
               <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
@@ -282,9 +284,9 @@ export const BookmarksPage: React.FC = () => {
             <div className="inline-flex items-center gap-1.5 p-1 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] w-fit">
               {(
                 [
-                  { id: 'all', label: 'All', count: totalCount },
-                  { id: 'formulas', label: 'Formulas', count: formulas.length },
-                  { id: 'posts', label: 'Commons Posts', count: posts.length },
+                  { id: 'all', label: 'All', count: loadWarning ? '—' : totalCount },
+                  { id: 'formulas', label: 'Formulas', count: formulaList.unavailable ? '—' : formulas.length },
+                  { id: 'posts', label: 'Commons Posts', count: postList.unavailable ? '—' : posts.length },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -340,9 +342,15 @@ export const BookmarksPage: React.FC = () => {
         )}
       </div>
 
+      {loadWarning && (
+        <p role="status" className="rounded-2xl bg-[#D71921]/10 border border-[#D71921]/30 px-4 py-3 text-sm text-[var(--text)]">
+          {loadWarning}
+        </p>
+      )}
+
       {/* Error banner */}
       {error && (
-        <div className="rounded-2xl bg-[#D71921]/10 border border-[#D71921]/30 px-4 py-3 text-sm text-[var(--text)] flex items-center justify-between gap-3">
+        <div role="alert" className="rounded-2xl bg-[#D71921]/10 border border-[#D71921]/30 px-4 py-3 text-sm text-[var(--text)] flex items-center justify-between gap-3">
           <span>{error}</span>
           <button
             type="button"
@@ -405,10 +413,12 @@ export const BookmarksPage: React.FC = () => {
           </div>
           <div className="max-w-md mx-auto space-y-1.5">
             <h2 className="font-heading text-xl font-bold text-[var(--text)]">
-              {normalizedQuery ? 'No matching bookmarks' : 'Nothing bookmarked yet'}
+              {visibleListUnavailable ? 'Bookmarks could not be checked' : normalizedQuery ? 'No matching bookmarks' : 'Nothing bookmarked yet'}
             </h2>
             <p className="text-sm text-[var(--muted)]">
-              {normalizedQuery
+              {visibleListUnavailable
+                ? 'Use Refresh to try again.'
+                : normalizedQuery
                 ? `No saved formulas or posts matched "${searchQuery.trim()}".`
                 : 'Bookmark high-yield formulas in the Formula Vault or save helpful study notes in Boardly Commons to find them quickly here.'}
             </p>
@@ -497,7 +507,7 @@ export const BookmarksPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void handleRemoveFormula(formula.id)}
-                            disabled={busy}
+                            disabled={busy || refreshing}
                             title="Remove bookmark"
                             aria-label={`Remove ${formula.title} from bookmarks`}
                             className="p-2 rounded-xl text-[var(--muted)] hover:text-[#D71921] hover:bg-[#D71921]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
@@ -603,7 +613,7 @@ export const BookmarksPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void handleRemovePost(post.id)}
-                            disabled={busy}
+                            disabled={busy || refreshing}
                             title="Remove from bookmarks"
                             aria-label={`Remove ${post.title || 'post'} from bookmarks`}
                             className="p-2 rounded-xl text-[var(--muted)] hover:text-[#D71921] hover:bg-[#D71921]/10 transition-colors cursor-pointer shrink-0 disabled:opacity-50"
