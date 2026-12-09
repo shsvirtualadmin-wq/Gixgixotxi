@@ -1,3 +1,5 @@
+import { warmDesktopRoutes } from '@/lib/idleRouteWarmup';
+
 // ─── Route Chunk & Data Prefetching for Instant Tab Switching ───────────────
 const prefetchedTabs = new Set<string>();
 
@@ -74,52 +76,10 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
   }
 }
 
-let idlePrefetchScheduled = false;
-
-/**
- * Schedules background prefetching of all bottom-nav tabs (including Menu/Settings)
- * and heavy pages during idle time after initial paint so switching tabs feels instant.
- */
-export function scheduleIdleTabPrefetch(uid?: string | null): void {
-  if (typeof window === 'undefined' || idlePrefetchScheduled) return;
-  // Respect Data Saver mode on mobile connections
-  const nav = navigator as Navigator & {
-    connection?: { saveData?: boolean; effectiveType?: string };
-  };
-  if (nav.connection?.saveData || nav.connection?.effectiveType === '2g') {
-    return;
-  }
-  idlePrefetchScheduled = true;
-
-  const scheduleIdle = (cb: () => void, timeout: number) => {
-    if ('requestIdleCallback' in window) {
-      (
-        window as Window & {
-          requestIdleCallback: (fn: () => void, opts?: { timeout: number }) => number;
-        }
-      ).requestIdleCallback(cb, { timeout });
-    } else {
-      setTimeout(cb, Math.min(timeout, 600));
-    }
-  };
-
-  // Phase 1: Core bottom-nav tabs & hamburger menu (high priority after first paint)
-  scheduleIdle(() => {
-    const coreTabs = ['menu', 'commons', 'streaks', 'home'];
-    coreTabs.forEach((tab, idx) => {
-      setTimeout(() => {
-        prefetchTabRouteAndData(tab, uid);
-      }, idx * 120);
-    });
-  }, 1200);
-
-  // Phase 2: Heavy secondary pages preloaded gently in idle time
-  scheduleIdle(() => {
-    const secondary = ['profile', 'practice', 'rewards', 'ai'];
-    secondary.forEach((tab, idx) => {
-      setTimeout(() => {
-        prefetchTabRouteAndData(tab, uid);
-      }, idx * 260);
-    });
-  }, 3500);
+/** Desktop may warm two lightweight navigation destinations, without data reads. */
+export function scheduleIdleTabPrefetch(): () => void {
+  return warmDesktopRoutes([
+    () => import('@/pages/dashboard/PracticePage'),
+    () => import('@/pages/dashboard/StreaksPage'),
+  ]);
 }

@@ -1,0 +1,38 @@
+/* These elements move or sit over moving page content. Keep the shape,
+   tint and transitions without re-sampling the scrolling backdrop. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  html body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
+    background: linear-gradient(135deg, #242428, #151518) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html:is(.light, [data-theme="light"]) body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
+    background: linear-gradient(135deg, #790c19, #a3162b) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html body .sdn-dock,
+  html.ui-glass[data-theme] body .sdn-dock,
+  html.ui-glass[data-theme] body .sdn-dock .plate {
+    background: var(--card) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html body .dashboard-topbar-wrap :is(.dashboard-glass-bar, .dashboard-topbar-pill, .dashboard-topbar-icon-btn, .dashboard-topbar-koban-pill),
+  html body .dashboard-topbar-wrap.dashboard-glass-bar {
+    background: var(--card) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* The dark public header previously reinstated an 18px blur in Smooth Mode. */
+html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):is(.dark, [data-theme="dark"])
+  body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
+  background: #151518 !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
