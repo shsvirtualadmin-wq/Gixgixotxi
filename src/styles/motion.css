@@ -37,6 +37,13 @@
   }
 }
 
+/* Route shells now own the entrance. Retire the old wrapper + child stagger
+   inside those shells so content does not move and fade twice. */
+[data-boardly-motion-route] .page-enter,
+[data-boardly-motion-route] .page-enter > * {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   /* Existing shells may hold sticky or fixed children. Never move a route
      container or leave an animation fill mode that creates a stacking context. */
