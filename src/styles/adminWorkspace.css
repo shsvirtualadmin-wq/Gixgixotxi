@@ -106,3 +106,6 @@
 }
 
 [data-admin-workspace] [data-admin-page="overview"] .sa-two > * { min-inline-size: 0; }
+@media (min-width: 861px) {
+  [data-admin-workspace] .sa-nav .sa-mbtn { display: none; }
+}
