@@ -60,6 +60,7 @@ import {
 import {
   TARGET_UNIVERSITY_CRITERIA,
   getUniversityCriteria,
+  getSectionCriteria,
 } from '@/constants/universityCriteria';
 import {
   USE_FIRESTORE_QUESTION_READER,
@@ -196,6 +197,10 @@ export function PracticePage() {
   const currentUniversityCriteria = useMemo(
     () => getUniversityCriteria(selectedUniversity),
     [selectedUniversity]
+  );
+
+  const drillMarking = getSectionCriteria(
+    selectedUniversity === 'Any' ? 'FAST-NUCES' : selectedUniversity, drillSubject
   );
 
   // ── Cloudflare D1 University Subject & Topic Browser State (Zero Firebase) ──
@@ -773,14 +778,17 @@ export function PracticePage() {
                 <span>·</span>
                 <span>10 min</span>
                 <span>·</span>
-                <span>+1.0 / 0.0</span>
+                <span>Mathematics</span>
               </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                {t('test.sprintMarking')}
+              </p>
             </div>
 
             <button
               onClick={() => launchTest('sprint')}
               disabled={launching}
-              className="relative overflow-hidden btn-red w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="relative overflow-hidden btn-red w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
               style={{ height: '48px' }}
             >
               {launchingType === 'sprint' ? (
@@ -877,22 +885,21 @@ export function PracticePage() {
                   </div>
                 </div>
 
-                <div className="p-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] text-[11px]">
-                  <span
-                    className={`font-semibold text-[11px] ${
-                      currentUniversityCriteria.hasNegativeMarking
-                        ? 'text-[var(--accent)]'
-                        : 'text-[var(--text)]'
-                    }`}
-                  >
-                    {currentUniversityCriteria.negativeMarking}
-                  </span>
-                </div>
-
-                <div className="text-[10px] text-[var(--muted)] leading-tight pt-1">
-                  {currentUniversityCriteria.subjectsSplit
-                    .map((s) => `${s.name} (${s.count})`)
-                    .join(' · ')}
+                {!currentUniversityCriteria.isVerified && (
+                  <p className="text-[11px] text-[var(--text-muted)]">{t('test.configuredMockDisclaimer')}</p>
+                )}
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-[11px]">
+                  <dl className="space-y-1.5">
+                  {currentUniversityCriteria.sections.map((section) => (
+                    <div key={`${section.subject}-${section.name}`} className="flex items-start justify-between gap-2">
+                      <dt className="text-[var(--text)]">{section.name} · {formatNumber(section.count)}</dt>
+                      <dd className="whitespace-nowrap tabular-nums text-[var(--text-muted)]">
+                        {section.isMcq === false ? t('test.notInThisMock') : `+${formatNumber(section.correctMarks)} / ${formatNumber(section.negativePenalty)}`}
+                      </dd>
+                    </div>
+                  ))}
+                  </dl>
+                  <p className="mt-1.5 border-t border-[var(--border)] pt-1.5 text-[var(--text-muted)]">{t('test.markingLegend')}</p>
                 </div>
               </div>
             </div>
@@ -900,7 +907,7 @@ export function PracticePage() {
             <button
               onClick={() => launchTest('full')}
               disabled={launching}
-              className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
               style={{ height: '48px' }}
             >
               {launchingType === 'full' ? (
@@ -962,7 +969,7 @@ export function PracticePage() {
                 setDrillModalOpen(true);
               }}
               disabled={launching}
-              className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
               style={{ height: '48px' }}
             >
               {launchingType === 'drill' ? (
@@ -1231,6 +1238,11 @@ export function PracticePage() {
                     </div>
                   </div>
 
+                  <dl className="grid grid-cols-2 gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-3 text-xs">
+                    <div><dt className="text-[var(--text-muted)]">{t('dashboard.timeLimit')}</dt><dd className="mt-0.5 font-semibold tabular-nums">{formatNumber(drillCount)} min</dd></div>
+                    <div><dt className="text-[var(--text-muted)]">{t('test.correctWrongMarking')}</dt><dd className="mt-0.5 font-semibold tabular-nums">+{formatNumber(drillMarking.correctMarks)} / {formatNumber(drillMarking.negativePenalty)}</dd></div>
+                    </dl>
+                  <p className="text-xs text-[var(--text-muted)]">{t('test.oneSubjectBlank')}</p>
                   <div className="flex items-center justify-between pt-3 border-t border-[var(--border)]">
                     <button
                       type="button"

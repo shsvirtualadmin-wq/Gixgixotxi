@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { getAttempt, reportQuestion } from '@/services/testEngine';
 import { useAuth } from '@/contexts/AuthContext';
 import { MathText } from '@/components/ui/MathText';
@@ -23,10 +23,10 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { getUniversityCriteria, getSectionCriteria } from '@/constants/universityCriteria';
-import { useEffectivePlan } from '@/hooks/useEffectivePlan';
-import { getBoardyExplanation } from '@/services/boardyAiService';
+import { createPracticeMentorHandoff } from '@/components/ai/practiceMentorHandoff';
+import { attemptedAccuracy, missedTopicPracticeLink } from '@/utils/examStudyFlow';
 import { routes } from '@/utils/routes';
-import type { AttemptDoc, AttemptQuestion } from '@/types/index';
+import type { AttemptDoc } from '@/types/index';
 import { AdSlot } from '@/components/AdSlot';
 import { AD_SLOTS } from '@/config/ads';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -38,15 +38,13 @@ export function TestResultPage() {
   const { user } = useAuth();
   const { t, formatNumber } = useLanguage();
   const navigate = useNavigate();
-  const effectivePlan = useEffectivePlan();
+  const location = useLocation();
 
   const [attempt, setAttempt] = useState<AttemptDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
   const [filter, setFilter] = useState<ReviewFilter>('all');
-  const [aiExplaining, setAiExplaining] = useState<Record<number, boolean>>({});
-  const [aiExplanations, setAiExplanations] = useState<Record<number, string>>({});
 
   // Report modal state
   const [reportingQuestionId, setReportingQuestionId] = useState<string | null>(null);
@@ -55,32 +53,6 @@ export function TestResultPage() {
   const [reporting, setReporting] = useState(false);
   const [reportSuccess, setReportSuccess] = useState(false);
 
-  const handleRequestAiExplanation = async (
-    questionIndex: number,
-    question: AttemptQuestion,
-    userAns?: number,
-    forceRefresh = false
-  ) => {
-    setAiExplaining((prev) => ({ ...prev, [questionIndex]: true }));
-    try {
-      const result = await getBoardyExplanation({
-        question,
-        questionIndex,
-        chosenAnswerIndex: userAns,
-        track: attempt?.university || 'General Entrance Exam',
-        isUnlimited: Boolean(effectivePlan.isUnlimited || effectivePlan.isSuperAdmin),
-        uid: user?.uid,
-        forceRefresh,
-      });
-
-      setAiExplanations((prev) => ({ ...prev, [questionIndex]: result.explanation }));
-    } catch (err) {
-      console.warn('[TestResultPage] AI explain error:', err);
-    } finally {
-      setAiExplaining((prev) => ({ ...prev, [questionIndex]: false }));
-    }
-  };
-
   useEffect(() => {
     if (!attemptId || !user?.uid) return;
     let mounted = true;
@@ -88,8 +60,6 @@ export function TestResultPage() {
     setError(null);
     setAttempt(null);
     setFilter('all');
-    setAiExplaining({});
-    setAiExplanations({});
 
     getAttempt(attemptId)
       .then((data) => {
@@ -97,6 +67,10 @@ export function TestResultPage() {
         if (data.uid !== user.uid && data.userId !== user.uid) throw new Error('Attempt not found');
         if (data.status === 'abandoned') {
           navigate('/dashboard/results', { replace: true });
+          return;
+        }
+        if (data.status !== 'completed') {
+          navigate(`/test/${attemptId}`, { replace: true });
           return;
         }
         setAttempt(data);
@@ -148,6 +122,7 @@ export function TestResultPage() {
   const unansweredCount = attempt.unanswered ?? 0;
   const userAnswers = attempt.userAnswers ?? {};
   const flagged = attempt.flagged ?? [];
+  const accuracy = attemptedAccuracy(correctCount, wrongCount);
 
   const formatTime = (secs?: number) => {
     if (!secs) return '—';
@@ -162,7 +137,7 @@ export function TestResultPage() {
     if (filter === 'flagged') return flagged.includes(idx);
     if (filter === 'mistakes') {
       const ans = userAnswers[String(idx)];
-      return ans !== q.correct;
+      return !q.isUnavailable && typeof q.correct === 'number' && ans !== q.correct;
     }
     return true;
   });
@@ -170,12 +145,13 @@ export function TestResultPage() {
   return (
     <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 pb-20 flex flex-col gap-6 min-w-0 max-w-full overflow-x-hidden">
       {/* Hero Scorecard */}
-      <div className="glass-panel glass-animated-border rounded-[32px] p-5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
+      <div className="glass-panel motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200 rounded-[32px] p-5 sm:p-8 flex flex-col items-center text-center gap-4 w-full max-w-full min-w-0">
         <span className="section-chip break-words max-w-full text-center">
           {t('test.resultsTitle')} · {attempt.subject ?? t('nav.practice')}
         </span>
 
-        {/* Big percentage & score */}
+        <p className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">{t('test.examScore')}</p>
+        {/* Score includes the test marking scheme. Accuracy uses answered questions only. */}
         <div className="flex items-baseline justify-center gap-3 flex-wrap max-w-full ltr-nums">
           <span
             className="font-dot tabular-nums text-5xl sm:text-7xl font-extrabold leading-none"
@@ -196,6 +172,14 @@ export function TestResultPage() {
           <span className="font-dot text-xl sm:text-2xl font-bold text-[var(--text-muted)]">
             ({formatNumber(score)} / {formatNumber(attempt.maxMarks || total)})
           </span>
+        </div>
+
+        <div className="glass-row rounded-2xl px-4 py-2.5 text-sm text-[var(--text)]">
+          <strong>{accuracy === null ? '—' : `${formatNumber(accuracy)}%`}</strong>
+          <span className="ms-2 text-[var(--text-muted)]">{t('test.attemptedAccuracy')}</span>
+          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            {accuracy === null ? t('test.noAttempts') : t('test.correctOfAnswered', { correct: formatNumber(correctCount), answered: formatNumber(correctCount + wrongCount) })}
+          </p>
         </div>
 
         <p className="text-sm sm:text-base text-[var(--text-muted)] max-w-md break-words px-2 leading-relaxed">
@@ -396,6 +380,8 @@ export function TestResultPage() {
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  aria-pressed={active}
                   onClick={() => setFilter(tab.id)}
                   className={`px-3.5 py-1.5 rounded-full text-xs font-medium cursor-pointer transition-colors ${
                     active
@@ -414,19 +400,23 @@ export function TestResultPage() {
         <div className="flex flex-col gap-4 min-w-0 max-w-full">
           {filteredQuestions.map(({ q, idx }) => {
             const userAns = userAnswers[String(idx)];
-            const isCorrect = userAns === q.correct;
+            const hasValidKey = Number.isInteger(q.correct) && q.correct! >= 0 && q.correct! < q.options.length;
+            const isCorrect = hasValidKey && userAns === q.correct;
             const isSkipped = userAns === undefined || userAns === null;
             const isItemFlagged = flagged.includes(idx);
 
             const isUnavailable = q.isUnavailable || (!q.q && !q.stem);
+            const topicHref = !isUnavailable && hasValidKey && !isCorrect ? missedTopicPracticeLink(q) : null;
+            const storedExplanation = q.explain?.trim() && !q.explain.includes('available in the study portal')
+              ? q.explain : undefined;
 
             return (
               <div
-                key={q.id || idx}
+                key={`${q.id}-${idx}`}
                 className={`glass rounded-2xl p-4 sm:p-6 flex flex-col gap-4 min-w-0 max-w-full overflow-hidden ${
                   isCorrect
                     ? 'border-s-4 border-s-[var(--success)]'
-                    : isSkipped
+                    : isSkipped || !hasValidKey
                     ? 'border-s-4 border-s-[var(--text-faint)]'
                     : 'border-s-4 border-s-[var(--danger)]'
                 }`}
@@ -456,9 +446,12 @@ export function TestResultPage() {
                         (attempt.title && attempt.title.toLowerCase().includes('sprint')) ||
                         (attempt.university && attempt.university.toLowerCase().includes('sprint'));
                       const secCrit = getSectionCriteria(attempt.university, q.subject);
-                      const correctLabel = '+1.0';
+                      const correctLabel = `+${isSprint ? 1 : secCrit.correctMarks}`;
                       const penaltyLabel = isSprint ? '0' : (secCrit.hasPenalty ? `${secCrit.negativePenalty}` : '0');
 
+                      if (!hasValidKey && !isSkipped) {
+                        return <span className="text-xs text-[var(--text-muted)]">{t('common.pending')}</span>;
+                      }
                       if (isCorrect) {
                         return (
                           <span className="inline-flex items-center gap-1 text-[var(--success)] text-xs font-bold">
@@ -569,97 +562,51 @@ export function TestResultPage() {
                 )}
 
                 {/* Explanation: ONLY show if saved explanation exists and is not the placeholder */}
-                {q.explain && q.explain.trim().length > 0 && !q.explain.includes('available in the study portal') && (
+                {storedExplanation && (
                   <div className="p-3 sm:p-4 rounded-xl bg-[var(--surface-hover)] border border-[var(--border)] text-xs sm:text-sm leading-relaxed text-[var(--text)] min-w-0 max-w-full break-words overflow-x-auto">
                     <p className="text-[10px] sm:text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">
                       {t('test.explanation')}
                     </p>
-                    <div dir="ltr"><MathText block>{q.explain}</MathText></div>
+                    <div dir="ltr"><MathText block>{storedExplanation}</MathText></div>
                   </div>
                 )}
 
-                {/* Boardy AI Explanation Box with Safety & Token Awareness */}
-                {(() => {
-                  const hasValidKey =
-                    typeof q.correct === 'number' &&
-                    Array.isArray(q.options) &&
-                    q.correct >= 0 &&
-                    q.correct < q.options.length;
-
-                  if (!hasValidKey) {
-                    return (
-                      <div className="p-2.5 sm:p-3 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-between gap-2.5 text-xs min-w-0 max-w-full">
-                        <div className="flex items-center gap-2 text-[var(--text-muted)] min-w-0">
-                          <AlertTriangle size={15} className="text-amber-500 shrink-0" />
-                          <span className="truncate">{t('common.pending')}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setReportingQuestionId(q.id)}
-                          className="px-2.5 py-1 rounded-full border border-[var(--border)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer shrink-0 inline-flex items-center gap-1"
-                        >
-                          <Flag size={11} />
-                          <span>{t('common.report')}</span>
-                        </button>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div className="flex flex-col gap-2.5 min-w-0 max-w-full">
-                      {!aiExplanations[idx] ? (
-                        <button
-                          onClick={() => handleRequestAiExplanation(idx, q, userAns, false)}
-                          disabled={aiExplaining[idx]}
-                          className="relative overflow-hidden self-start inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-[#D71921] bg-transparent text-[var(--text)] text-xs font-semibold cursor-pointer hover:bg-[#D71921] hover:text-white transition-colors disabled:opacity-60 disabled:cursor-not-allowed max-w-full"
-                        >
-                          <Bot size={14} className="text-[#D71921]" />
-                          <span>
-                            {aiExplaining[idx] ? t('common.loading') : `${t('test.showExplanation')} (AI Mentors)`}
-                          </span>
-                          {aiExplaining[idx] && <ButtonLineLoader />}
-                        </button>
-                      ) : (
-                        <div className="p-3 sm:p-4 rounded-2xl bg-[var(--surface)] border border-[#D71921] flex flex-col gap-2.5 min-w-0 max-w-full overflow-hidden">
-                          <div className="flex items-center justify-between flex-wrap gap-2">
-                            <div className="flex items-center gap-1.5 text-[#D71921] text-xs font-bold">
-                              <Bot size={15} />
-                              <span>AI Mentors · {t('test.explanation')}</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => handleRequestAiExplanation(idx, q, userAns, true)}
-                                disabled={aiExplaining[idx]}
-                                className="text-xs text-[var(--text-faint)] hover:text-[var(--text)] cursor-pointer flex items-center gap-1 disabled:opacity-50"
-                              >
-                                <RotateCcw size={11} /> {t('common.retry')}
-                              </button>
-                              <button
-                                onClick={() => setReportingQuestionId(q.id)}
-                                className="text-xs text-[var(--text-faint)] hover:text-[var(--text)] cursor-pointer flex items-center gap-1"
-                                title={t('test.reportQuestion')}
-                              >
-                                <Flag size={11} /> {t('common.report')}
-                              </button>
-                            </div>
-                          </div>
-                          {aiExplaining[idx] ? (
-                            <LineLoader
-                              variant="inline"
-                              context="results"
-                              loading={aiExplaining[idx]}
-                              message={t('common.loading')}
-                            />
-                          ) : (
-                            <div className="text-xs sm:text-sm leading-relaxed text-[var(--text)] break-words min-w-0 max-w-full overflow-x-auto" dir="ltr">
-                              <MathText block>{aiExplanations[idx]}</MathText>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasValidKey && !isUnavailable && (
+                    <button
+                      type="button"
+                      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] motion-safe:transition-transform motion-safe:active:scale-95"
+                      onClick={() => navigate('/dashboard/ai', {
+                        state: createPracticeMentorHandoff({
+                          question: q.q || q.stem || '',
+                          choices: q.options,
+                          selectedIndex: userAns,
+                          correctIndex: q.correct,
+                          explanation: storedExplanation,
+                          returnTo: location.pathname + location.search,
+                        }),
+                      })}
+                    >
+                      <Bot size={14} aria-hidden="true" />
+                      <span>{t('test.explainAnswer')}</span>
+                    </button>
+                  )}
+                  {topicHref && (
+                    <Link
+                      to={topicHref}
+                      className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-[var(--border)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] motion-safe:transition-transform motion-safe:active:scale-95"
+                    >
+                      <BookOpen size={14} aria-hidden="true" /> <span>{t('test.practiceTopic')}</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setReportingQuestionId(q.id)}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-2 text-xs text-[var(--text-muted)] underline-offset-4 hover:underline focus-visible:underline"
+                  >
+                    <Flag size={12} aria-hidden="true" /> {t('common.report')}
+                  </button>
+                </div>
               </div>
             );
           })}

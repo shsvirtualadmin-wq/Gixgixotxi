@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 import { X, Bookmark } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -13,228 +13,82 @@ interface QuestionPaletteProps {
 }
 
 export const QuestionPalette = memo(function QuestionPalette({
-  open,
-  onClose,
-  totalQuestions,
-  currentIndex,
-  userAnswers,
-  flagged,
-  onSelectIndex,
+  open, onClose, totalQuestions, currentIndex, userAnswers, flagged, onSelectIndex,
 }: QuestionPaletteProps) {
   const { t, formatNumber } = useLanguage();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const headingId = useId();
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog || dialog.open) return;
+    dialog.showModal();
+    closeRef.current?.focus({ preventScroll: true });
+    return () => { if (dialog.open) dialog.close(); };
+  }, [open]);
 
   if (!open) return null;
 
   const answeredCount = Object.keys(userAnswers).length;
-  const flaggedCount = flagged.length;
-  const unansweredCount = totalQuestions - answeredCount;
-
+  const flags = new Set(flagged);
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 100,
-        display: 'flex',
-        justifyContent: 'flex-end',
-      }}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={headingId}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      className="m-auto max-h-[88dvh] w-[calc(100%_-_1.5rem)] max-w-sm overflow-y-auto overscroll-contain rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--text)] shadow-xl backdrop:bg-black/60 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-150"
     >
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        className="overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md"
-        style={{
-          position: 'absolute',
-          inset: 0,
-        }}
-      />
-
-      {/* Drawer */}
-      <div
-        className="glass-card"
-        style={{
-          position: 'relative',
-          width: '100%',
-          maxWidth: 380,
-          height: '100%',
-          borderInlineStart: '1px solid var(--glass-border)',
-          borderStartStartRadius: 28,
-          borderEndStartRadius: 28,
-          borderStartEndRadius: 0,
-          borderEndEndRadius: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          zIndex: 101,
-          animation: 'page-enter 200ms var(--ease-out)',
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '1.25rem 1.5rem',
-            borderBottom: '1px solid var(--glass-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <div className="text-start">
-            <h3
-              className="font-dot"
-              style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)' }}
-            >
-              {t('test.paletteTitle')}
-            </h3>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {t('test.questionOf', { current: currentIndex + 1, total: totalQuestions })}
+      <section>
+        <header className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5">
+          <div>
+            <h3 id={headingId} className="font-dot text-base font-bold">{t('test.paletteTitle')}</h3>
+            <p className="text-xs text-[var(--text-muted)]">
+              {t('test.questionOf', { current: formatNumber(currentIndex + 1), total: formatNumber(totalQuestions) })}
             </p>
           </div>
-
           <button
+            ref={closeRef}
+            type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="glass-pill"
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: '50%',
-              color: 'var(--text-muted)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            <X size={16} />
+            <X size={17} aria-hidden="true" />
           </button>
-        </div>
-
-        {/* Legend */}
-        <div
-          style={{
-            padding: '1rem 1.5rem',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: 8,
-            borderBottom: '1px solid var(--glass-border)',
-            fontSize: 11,
-            color: 'var(--text-muted)',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span
-              style={{
-                width: 12,
-                height: 12,
-                borderRadius: 4,
-                background: 'rgba(215, 25, 33, 0.22)',
-                border: '1px solid #D71921',
-                flexShrink: 0,
-              }}
-            />
-            <span>{t('test.answered')} (<span className="ltr-nums">{formatNumber(answeredCount)}</span>)</span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span
-              style={{
-                width: 12,
-                height: 12,
-                borderRadius: 4,
-                background: 'rgba(245, 158, 11, 0.25)',
-                border: '1px solid var(--warning)',
-                flexShrink: 0,
-              }}
-            />
-            <span>{t('test.flagged')} (<span className="ltr-nums">{formatNumber(flaggedCount)}</span>)</span>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span
-              style={{
-                width: 12,
-                height: 12,
-                borderRadius: 4,
-                background: 'var(--glass-row-bg)',
-                border: '1px solid var(--glass-border)',
-                flexShrink: 0,
-              }}
-            />
-            <span>{t('test.unanswered')} (<span className="ltr-nums">{formatNumber(unansweredCount)}</span>)</span>
-          </div>
-        </div>
-
-        {/* Question Grid */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '1.25rem 1.5rem',
-            display: 'grid',
-            gridTemplateColumns: 'repeat(5, 1fr)',
-            gap: 10,
-            alignContent: 'start',
-          }}
-        >
-          {Array.from({ length: totalQuestions }).map((_, i) => {
+        </header>
+        <p className="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-1 pt-3 text-xs text-[var(--text-muted)]">
+          <span>{t('test.answered')}: <b>{formatNumber(answeredCount)}</b></span>
+          <span>{t('test.unanswered')}: <b>{formatNumber(Math.max(0, totalQuestions - answeredCount))}</b></span>
+          <span>{t('test.flagged')}: <b>{formatNumber(flags.size)}</b></span>
+        </p>
+        <nav className="grid grid-cols-5 gap-2 p-4" aria-label={t('test.paletteTitle')}>
+          {Array.from({ length: totalQuestions }, (_, i) => {
             const isAnswered = userAnswers[String(i)] !== undefined;
-            const isItemFlagged = flagged.includes(i);
+            const isFlagged = flags.has(i);
             const isCurrent = currentIndex === i;
-
+            const questionLabel = t('test.questionOf', { current: formatNumber(i + 1), total: formatNumber(totalQuestions) });
+            const label = [questionLabel, t(isAnswered ? 'test.answered' : 'test.unanswered'), isFlagged && t('test.flagged')].filter(Boolean).join(', ');
             return (
               <button
                 key={i}
-                onClick={() => {
-                  onSelectIndex(i);
-                  onClose();
-                }}
-                className="font-dot ltr-nums"
-                style={{
-                  height: 48,
-                  borderRadius: 14,
-                  border: isCurrent
-                    ? '2px solid #D71921'
-                    : isItemFlagged
-                    ? '1px solid var(--warning)'
-                    : isAnswered
-                    ? '1px solid rgba(215, 25, 33, 0.55)'
-                    : '1px solid var(--glass-border)',
-                  background: isCurrent
-                    ? '#D71921'
-                    : isAnswered
-                    ? 'rgba(215, 25, 33, 0.16)'
-                    : isItemFlagged
-                    ? 'rgba(245, 158, 11, 0.15)'
-                    : 'var(--glass-row-bg)',
-                  color: isCurrent
-                    ? '#ffffff'
-                    : isAnswered
-                    ? 'var(--text)'
-                    : 'var(--text-muted)',
-                  fontSize: 14,
-                  fontWeight: isCurrent || isAnswered ? 700 : 500,
-                  cursor: 'pointer',
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: isCurrent ? '0 6px 16px -4px rgba(215, 25, 33, 0.45)' : undefined,
-                }}
+                type="button"
+                aria-label={label}
+                aria-current={isCurrent ? 'step' : undefined}
+                onClick={() => { onSelectIndex(i); onClose(); }}
+                className={`relative grid min-h-11 min-w-0 place-items-center rounded-xl border font-dot text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] motion-safe:transition-transform motion-safe:active:scale-95 ${
+                  isCurrent ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                    : isAnswered ? 'border-[var(--accent)] bg-[var(--accent)]/10'
+                    : 'border-[var(--border)] bg-[var(--surface-2)]'
+                }`}
               >
-                {formatNumber(i + 1)}
-                {isItemFlagged && (
-                  <Bookmark
-                    size={10}
-                    fill="var(--warning)"
-                    color="var(--warning)"
-                    style={{ position: 'absolute', top: 4, insetInlineEnd: 4 }}
-                  />
-                )}
+                <span className="ltr-nums">{formatNumber(i + 1)}</span>
+                {isFlagged && <Bookmark size={10} fill="currentColor" className={`absolute end-1 top-1 ${isCurrent ? 'text-white' : 'text-[var(--warning)]'}`} aria-hidden="true" />}
               </button>
             );
           })}
-        </div>
-      </div>
-    </div>
+        </nav>
+      </section>
+    </dialog>
   );
 });

@@ -252,7 +252,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptDoc> {
   let normalizedEndsAt = data.endsAt;
   if (normalizedEndsAt && typeof normalizedEndsAt === 'object' && typeof normalizedEndsAt.toMillis !== 'function') {
     if (typeof normalizedEndsAt.seconds === 'number') {
-      normalizedEndsAt = Timestamp.fromMillis(normalizedEndsAt.seconds * 1000);
+      normalizedEndsAt = Timestamp.fromMillis(normalizedEndsAt.seconds * 1000 + (Number(normalizedEndsAt.nanoseconds) || 0) / 1_000_000);
     }
   } else if (typeof normalizedEndsAt === 'string') {
     const parsed = Date.parse(normalizedEndsAt);
@@ -1140,6 +1140,7 @@ export async function submitAttempt(
           status: 'completed',
           questions: enrichedQuestions,
           userAnswers,
+          ...(Array.isArray(attempt.flagged) ? { flagged: attempt.flagged } : {}),
           score,
           maxMarks,
           earnedMarks,
@@ -1208,6 +1209,7 @@ export async function submitAttempt(
       status: 'completed',
       questions: enrichedQuestions,
       userAnswers,
+      ...(Array.isArray(attempt.flagged) ? { flagged: attempt.flagged } : {}),
       score,
       maxMarks,
       earnedMarks,

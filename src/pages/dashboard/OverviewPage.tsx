@@ -49,9 +49,9 @@ import {
 } from '@/services/boardlyStreakService';
 import {
   type D1UniversityRow,
-  type D1McqRow,
 } from '@/constants/d1Universities';
 import { MathText } from '@/components/ui/MathText';
+import { createPracticeMentorHandoff } from '@/components/ai/practiceMentorHandoff';
 import { repairSplitOrGarbledMcqOptions } from '@/lib/math';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
@@ -60,6 +60,10 @@ import { AdSlot } from '@/components/AdSlot';
 import { AD_SLOTS } from '@/config/ads';
 import { DesktopQuestionSidePanel } from '@/components/test/DesktopQuestionSidePanel';
 import { ConfigureTestSheet } from '@/components/test/ConfigureTestSheet';
+import {
+  clearUniversityResume, getUniversityResumeStorage, readUniversityResume,
+  universityQuestionForRunner, writeUniversityResume, type RunningUniversityQuestion,
+} from '@/components/test/universityRunnerResume';
 import { findUniversityCriteria } from '@/constants/universityCriteria';
 import {
   buildSectionDraws, CHOICE_LETTERS, gradeUniversityQuestions, parseChoice, readRunnerClock,
@@ -73,14 +77,13 @@ import {
 import {
   CountUpNumber,
   DashboardIcon,
-  prefersReducedMotion,
 } from '@/components/dashboard/home/DashboardIcons';
 import { DashboardCoPilot } from '@/components/dashboard/home/DashboardCoPilot';
 import { UniversityBanksCarousel } from '@/components/dashboard/home/UniversityBanksCarousel';
 
 function formatAttemptDuration(seconds: number): string {
   const safe = Math.max(0, Math.round(Number(seconds || 0)));
-  if (safe < 60) return '1m';
+  if (safe < 60) return safe > 0 ? `${safe}s` : '—';
   const mins = Math.max(1, Math.round(safe / 60));
   if (mins >= 60) {
     const hrs = Math.floor(mins / 60);
@@ -136,11 +139,11 @@ function formatDurationClock(totalSeconds: number): string {
   return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function getDisplayedOptions(q: D1McqRow) {
+function getDisplayedOptions(q: RunningUniversityQuestion) {
   return repairSplitOrGarbledMcqOptions([q.option_a, q.option_b, q.option_c, q.option_d]);
 }
 
-function mapD1McqToAttemptQuestion(q: D1McqRow): AttemptQuestion {
+function mapD1McqToAttemptQuestion(q: RunningUniversityQuestion): AttemptQuestion {
   return {
     id: q.id,
     q: q.question,
@@ -416,7 +419,7 @@ export function OverviewPage() {
 
   // Test Runner State
   const [testStage, setTestStage] = useState<'overview' | 'loading' | 'running' | 'results'>('overview');
-  const [testMcqs, setTestMcqs] = useState<D1McqRow[]>([]);
+  const [testMcqs, setTestMcqs] = useState<RunningUniversityQuestion[]>([]);
   const [loadingMcqs, setLoadingMcqs] = useState(false);
   const requestVersion = useRef(0);
   const topicsVersion = useRef(0);
@@ -450,6 +453,43 @@ export function OverviewPage() {
     accuracy: number;
   } | null>(null);
   const [reportNotice, setReportNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid || !isOverviewRouteActive || activeUni || testStage !== 'overview' || !universities.length) return;
+    const storage = getUniversityResumeStorage();
+    const saved = storage ? readUniversityResume(storage, uid, Date.now()) : null;
+    if (!saved) return;
+    const bank = universities.find((uni) => uni.id === saved.universityId);
+    if (!bank) return;
+    // Resume the existing attempt; don't call the limit endpoint or restart the clock.
+    activeSession.current = { id: saved.attemptId, uid };
+    sessionClock.current = { startedAt: saved.startedAt, deadline: saved.deadline };
+    setActiveUni(bank);
+    setTestMcqs(saved.questions);
+    setSelectedSubject(saved.subject);
+    setSelectedTopic(saved.topic);
+    setCurrentIndex(saved.index);
+    setAnswers(saved.answers);
+    setFlaggedMap(saved.flags);
+    setSessionNotice(saved.notice);
+    setRemainingSeconds(readRunnerClock(saved.startedAt, saved.deadline, Date.now()).remaining);
+    setTestStage('running');
+  }, [user?.uid, isOverviewRouteActive, activeUni, testStage, universities]);
+
+  useEffect(() => {
+    const session = activeSession.current;
+    const storage = getUniversityResumeStorage();
+    const { startedAt, deadline } = sessionClock.current;
+    if (!storage || !activeUni || testStage !== 'running' || !session ||
+        session.uid !== user?.uid || !testMcqs.length || !deadline) return;
+    writeUniversityResume(storage, {
+      uid: session.uid, attemptId: session.id, universityId: activeUni.id,
+      subject: selectedSubject, topic: selectedTopic, startedAt, deadline, questions: testMcqs,
+      answers, flags: flaggedMap, index: currentIndex, notice: sessionNotice,
+    });
+  }, [activeUni, testStage, user?.uid, testMcqs, selectedSubject, selectedTopic, answers, flaggedMap, currentIndex, sessionNotice]);
+
 
   // Close non-running test setup popup if user navigates away while OverviewPage stays in KeepAlive
   useEffect(() => {
@@ -554,6 +594,33 @@ export function OverviewPage() {
         else if (confirmSubmitOpen) setConfirmSubmitOpen(false);
         else if (mobilePaletteOpen) setMobilePaletteOpen(false);
         else handleRequestCloseRunner();
+        return;
+      }
+      const typing = event.target instanceof Element &&
+        Boolean(event.target.closest('input,textarea,select,[contenteditable="true"]'));
+      if (testStage === 'running' && !typing && !event.altKey && !event.ctrlKey &&
+          !event.metaKey && !event.shiftKey && !event.repeat && !confirmExitOpen && !confirmSubmitOpen &&
+          !submittingRef.current && Date.now() < sessionClock.current.deadline) {
+        if (event.key.toLowerCase() === 'g') {
+          event.preventDefault();
+          setMobilePaletteOpen((open) => !open);
+          return;
+        }
+        if (!mobilePaletteOpen) {
+          const direction = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+          const option = /^[1-4]$/.test(event.key) ? CHOICE_LETTERS[Number(event.key) - 1] : undefined;
+          if (direction && !(event.target instanceof Element && event.target.closest('[role="radiogroup"]'))) {
+            event.preventDefault();
+            setCurrentIndex((index) => Math.max(0, Math.min(testMcqs.length - 1, index + direction)));
+            return;
+          }
+          const question = testMcqs[currentIndex];
+          if (option && question) {
+            event.preventDefault();
+            setAnswers((previous) => ({ ...previous, [question.id]: option }));
+            return;
+          }
+        }
       }
       if (event.key === 'Tab') {
         const controls = tabbable();
@@ -572,13 +639,15 @@ export function OverviewPage() {
       document.removeEventListener('focusin', containFocus);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isTestPopupOpen, testStage, confirmExitOpen, confirmSubmitOpen, mobilePaletteOpen, handleRequestCloseRunner]);
+  }, [isTestPopupOpen, testStage, confirmExitOpen, confirmSubmitOpen, mobilePaletteOpen, handleRequestCloseRunner, currentIndex, testMcqs]);
 
   const handleConfirmAbandonTest = useCallback(() => {
     if (submittingRef.current || testStage !== 'running' || !activeUni) return;
     const session = activeSession.current;
     // Detach the already-counted session before navigating or a queued timer can submit it.
     activeSession.current = null;
+    const storage = getUniversityResumeStorage();
+    if (storage && session?.uid === user?.uid && session?.uid) clearUniversityResume(storage, session.uid);
     sessionClock.current = { startedAt: sessionClock.current.startedAt, deadline: 0 };
     if (session && session.uid === user?.uid) {
       const startedAt = sessionClock.current.startedAt;
@@ -733,7 +802,7 @@ export function OverviewPage() {
         setSessionNotice(useBlueprint && (drawPlan.length === 0 || list.length < criteria.totalQuestions)
           ? `Shortened practice: the bank supplied ${list.length} of ${criteria.totalQuestions} pattern questions.`
           : null);
-        setTestMcqs(list);
+        setTestMcqs(list.map(universityQuestionForRunner));
         setCurrentIndex(0);
         setAnswers({});
         setFlaggedMap({});
@@ -823,6 +892,8 @@ export function OverviewPage() {
         }));
       }
 
+      const storage = getUniversityResumeStorage();
+      if (storage && user?.uid) clearUniversityResume(storage, user.uid);
       setVerifiedMap(nextVerifiedMap);
       setTestResultSummary({
         totalQuestions: testMcqs.length,
@@ -867,18 +938,21 @@ export function OverviewPage() {
     };
   }, [testStage, confirmExitOpen]);
 
+  const openPractice = useCallback(() => navigate('/dashboard/practice'), [navigate]);
+
   const handleDrillWeakChapter = useCallback(
-    async (item: D1WeakChapterItem) => {
-      showToast(`Opening ${item.topic}`);
-      if (!item.isUniversityLive) return;
+    (item: D1WeakChapterItem) => {
       const uni = universities.find(
         (u) => u.id === item.universityId || u.slug.toLowerCase() === item.universitySlug.toLowerCase()
       );
-      if (!uni || Number(uni.mcq_count || 0) <= 0) return;
-      await openUniversityBubble(uni, item.subject, item.topic);
-      await startUniversityD1Test(uni, item.subject, item.topic);
+      if (!item.isUniversityLive || !uni || Number(uni.mcq_count || 0) <= 0) {
+        openPractice();
+        return;
+      }
+      // Let the student review length, topic and marking before using a test.
+      void openUniversityBubble(uni, item.subject, item.topic);
     },
-    [openUniversityBubble, showToast, startUniversityD1Test, universities]
+    [openPractice, openUniversityBubble, universities]
   );
 
   const handleRetakeFromRecent = useCallback(
@@ -897,13 +971,12 @@ export function OverviewPage() {
 
   const handleStartUniversityFromCard = useCallback(
     (uni: D1UniversityRow) => {
-      showToast(`Starting ${uni.name} test`);
       void openUniversityBubble(uni);
     },
-    [openUniversityBubble, showToast]
+    [openUniversityBubble]
   );
 
-  const handleReportCurrentMcq = async (mcq: D1McqRow) => {
+  const handleReportCurrentMcq = async (mcq: RunningUniversityQuestion) => {
     try {
       await submitMcqReport({
         mcq_id: mcq.id,
@@ -1022,46 +1095,15 @@ export function OverviewPage() {
   const recentSummary = useMemo(() => {
     const all = d1Stats.recentAttempts;
     const scored = all.filter((item) => item.status !== 'abandoned');
-    const avgAccuracy = scored.length
-      ? `${Math.round(scored.reduce((sum, item) => sum + item.accuracy, 0) / scored.length)}%`
-      : '—';
-    const best = scored.length ? `${Math.round(Math.max(...scored.map((item) => item.accuracy)))}%` : '—';
+    const correct = scored.reduce((sum, item) => sum + (Number(item.correctCount) || 0), 0);
+    const answeredAndGraded = scored.reduce((sum, item) =>
+      sum + (Number(item.correctCount) || 0) + (Number(item.wrongCount) || 0), 0);
+    const avgAccuracy = answeredAndGraded > 0 ? `${Math.round(correct * 100 / answeredAndGraded)}%` : '—';
+    const scores = scored.filter((item) => item.maxScore > 0 && Number.isFinite(item.score))
+      .map((item) => Math.round(item.score * 100 / item.maxScore));
+    const best = scores.length ? `${Math.max(...scores)}%` : '—';
     return { tests: all.length, accuracy: avgAccuracy, top: best };
   }, [d1Stats.recentAttempts]);
-
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const container = rootRef.current;
-    if (!container) return;
-    const targets = Array.from(container.querySelectorAll<HTMLElement>('.db-rv'));
-    if (targets.length === 0) return;
-
-    if (prefersReducedMotion() || typeof IntersectionObserver === 'undefined') {
-      targets.forEach((el) => el.classList.add('db-vis'));
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('db-vis');
-            observer.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.1 }
-    );
-
-    targets.forEach((el, idx) => {
-      if (!el.classList.contains('db-vis')) {
-        el.style.setProperty('--db-d', String(idx % 4));
-        observer.observe(el);
-      }
-    });
-
-    return () => observer.disconnect();
-  }, [visibleWeakChapters.length, visibleRecentAttempts.length, liveUniversities.length]);
 
   const answeredCount = useMemo(() => Object.keys(answers).length, [answers]);
   const flaggedCount = useMemo(
@@ -1070,6 +1112,14 @@ export function OverviewPage() {
   );
   const unansweredCount = Math.max(0, testMcqs.length - answeredCount);
   const currentMcq = testMcqs[currentIndex];
+  const recommendedReviewQuestion = testStage === 'results'
+    ? testMcqs.find((q) => {
+        const correct = parseChoice(verifiedMap[q.id]?.correctAnswer);
+        return correct && answers[q.id] !== correct && q.subject.trim() && q.topic.trim() &&
+          !/^(all|all topics|general)$/i.test(q.topic.trim());
+      })
+    : undefined;
+
 
   const greetingHeading = useMemo(() => {
     const hour = new Date().getHours();
@@ -1085,7 +1135,7 @@ export function OverviewPage() {
   }, [firstName, profileLoading]);
 
   return (
-    <div ref={rootRef} data-student-page="dashboard" className="db-root">
+    <div data-student-page="dashboard" className="db-root">
       <div className="db-wrap">
         {/* 1. Chip Row: AI Mentors + Koban balance (Dashboard only) */}
         <div className="db-chs" role="navigation" aria-label="Quick shortcuts">
@@ -1114,18 +1164,8 @@ export function OverviewPage() {
           </button>
         </div>
 
-        {/* 3. Co-Pilot Card */}
-        <DashboardCoPilot
-          displayName={firstName}
-          streak={safeStreak}
-          didStudyToday={didStudyToday}
-          weakChapters={visibleWeakChapters}
-          liveBanksCount={liveUniversities.length}
-          questionsSolved={d1Stats.questionsSolved}
-        />
-
         {/* 4. Greeting */}
-        <h1 className="db-h1 db-in" style={{ '--db-i': 1 } as React.CSSProperties}>
+        <h1 className="db-h1">
           {greetingHeading ?? (
             <>
               <span
@@ -1144,6 +1184,13 @@ export function OverviewPage() {
           )}
         </h1>
 
+        <DashboardCoPilot
+          weakChapters={visibleWeakChapters}
+          questionsSolved={d1Stats.questionsSolved}
+          onPractice={openPractice}
+          onPracticeTopic={handleDrillWeakChapter}
+        />
+
         {/* 5. University Test Banks (Hero Carousel) */}
         <UniversityBanksCarousel
           universities={liveUniversities}
@@ -1155,7 +1202,7 @@ export function OverviewPage() {
 
         {/* 6. Stats Grid (2×2) */}
         <section className="db-g2" aria-label="Your stats">
-          <div className="db-c db-in" style={{ '--db-i': 2 } as React.CSSProperties}>
+          <div className="db-c">
             <span className="db-lb">Questions solved</span>
             <div>
               <div className="db-big db-d">
@@ -1167,8 +1214,7 @@ export function OverviewPage() {
 
           <button
             type="button"
-            className="db-c db-in"
-            style={{ '--db-i': 3 } as React.CSSProperties}
+            className="db-c"
             onClick={() => navigate('/dashboard/streak')}
             aria-label={`Study streak: ${safeStreak} ${safeStreak === 1 ? 'day' : 'days'}. Open streak page`}
           >
@@ -1186,7 +1232,7 @@ export function OverviewPage() {
             </div>
           </button>
 
-          <div className="db-c db-in" style={{ '--db-i': 4 } as React.CSSProperties}>
+          <div className="db-c">
             <span className="db-lb">Daily limits</span>
             <div>
               <div className="db-val">
@@ -1200,8 +1246,7 @@ export function OverviewPage() {
 
           <button
             type="button"
-            className="db-c db-in"
-            style={{ '--db-i': 5 } as React.CSSProperties}
+            className="db-c"
             onClick={() => navigate('/dashboard/plans')}
             aria-label={`Your plan: ${planDisplay.label}, ${planDisplay.credits.toLocaleString()} AI credits per month. Manage plan`}
           >
@@ -1223,7 +1268,7 @@ export function OverviewPage() {
 
         {/* 7. Weak Chapters */}
         <section aria-label="Weak chapters">
-          <div className="db-sh db-rv">
+          <div className="db-sh">
             <h2>Weak chapters</h2>
             <span>
               {visibleWeakChapters.length > 0
@@ -1233,17 +1278,17 @@ export function OverviewPage() {
           </div>
 
           {visibleWeakChapters.length === 0 ? (
-            <div className="db-empty db-rv">
+            <div className="db-empty">
               <b>No weak chapters flagged yet</b>
               <p style={{ margin: 0 }}>
-                Complete a university practice test and topics under 70% accuracy will show here.
+                Complete a university practice test and topics under 80% accuracy will show here.
               </p>
             </div>
           ) : (
             visibleWeakChapters.map((item, idx) => {
               const pct = Math.max(0, Math.min(100, Math.round(Number(item.accuracy || 0))));
               return (
-                <div key={item.id} className="db-wr db-rv">
+                <div key={item.id} className="db-wr">
                   <span className="db-ix db-d">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
@@ -1278,27 +1323,27 @@ export function OverviewPage() {
 
         {/* 8. Recent Attempts */}
         <section aria-label="Recent attempts">
-          <div className="db-sh db-rv">
+          <div className="db-sh">
             <h2>Recent attempts</h2>
           </div>
 
           <div className="db-mini">
-            <div className="db-rv">
+            <div>
               <small>TESTS</small>
               <b>{recentSummary.tests}</b>
             </div>
-            <div className="db-rv">
-              <small>ACCURACY</small>
+            <div>
+              <small>ATTEMPTED ACCURACY</small>
               <b>{recentSummary.accuracy}</b>
             </div>
-            <div className="db-rv">
-              <small>TOP</small>
+            <div>
+              <small>BEST SCORE</small>
               <b>{recentSummary.top}</b>
             </div>
           </div>
 
           {visibleRecentAttempts.length === 0 ? (
-            <div className="db-empty db-rv">
+            <div className="db-empty">
               <b>No practice attempts yet</b>
               <p style={{ margin: 0 }}>
                 Start any university test bank above to track your scores and accuracy here.
@@ -1307,12 +1352,13 @@ export function OverviewPage() {
           ) : (
             <div>
               {visibleRecentAttempts.map((att) => {
-                const pct = att.status === 'abandoned' ? '—' : `${Math.max(0, Math.min(100, Math.round(att.accuracy)))}%`;
+                const pct = att.status === 'abandoned' || !(att.maxScore > 0)
+                  ? '—' : `${Math.round(att.score * 100 / att.maxScore)}%`;
                 return (
                   <button
                     key={att.id}
                     type="button"
-                    className="db-at db-at-btn db-rv"
+                    className="db-at db-at-btn"
                     onClick={() =>
                       void handleRetakeFromRecent(
                         att.universityId,
@@ -1656,6 +1702,10 @@ export function OverviewPage() {
                       <ChevronLeft size={18} />
                     </button>
 
+                    <span className="hidden sm:block text-[11px] text-[var(--text-muted)]">
+                      ← → Navigate · 1–4 Answer · G Grid
+                    </span>
+
                     <div className="nt-dock-right">
                       <button
                         type="button"
@@ -1770,13 +1820,16 @@ export function OverviewPage() {
                           <div className="grid grid-cols-3 gap-3 max-w-md mx-auto">
                             <div className="cockpit-subrow p-3">
                               <div className="text-[10px] font-semibold uppercase text-[var(--text-muted)]">
-                                {t('dashboard.accuracy')}
+                                Accuracy on answered questions
                               </div>
                               <div
                                 className="text-base sm:text-lg font-bold text-[var(--accent)] tabular-nums ltr-nums"
                                 style={{ fontFamily: 'var(--font-heading)' }}
                               >
-                                {testResultSummary.maxScore === 0 ? '—' : `${formatNumber(testResultSummary.accuracy)}%`}
+                                {testResultSummary.correctCount + testResultSummary.wrongCount === 0
+                                  ? '—'
+                                  : `${formatNumber(Math.round(100 * testResultSummary.correctCount /
+                                      (testResultSummary.correctCount + testResultSummary.wrongCount)))}%`}
                               </div>
                             </div>
                             <div className="cockpit-subrow p-3">
@@ -1810,6 +1863,17 @@ export function OverviewPage() {
                                 label="PDF"
                                 variant="primary"
                               />
+                            )}
+                            {recommendedReviewQuestion && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  void openUniversityBubble(activeUni, recommendedReviewQuestion.subject, recommendedReviewQuestion.topic);
+                                }}
+                                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold cockpit-subrow text-[var(--text)] cursor-pointer"
+                              >
+                                Practice {recommendedReviewQuestion.topic}
+                              </button>
                             )}
                             <button
                               type="button"
@@ -1884,6 +1948,23 @@ export function OverviewPage() {
                                   <div className="text-xs text-[var(--text-muted)] pt-2 border-t border-[var(--border)]">
                                     <MathText text={ver.explanation} block />
                                   </div>
+                                )}
+                                {!isCorrect && (
+                                  <button
+                                    type="button"
+                                    className="min-h-[44px] px-3 rounded-xl font-semibold cockpit-subrow text-[var(--text)]"
+                                    onClick={() => navigate('/dashboard/ai', {
+                                      state: createPracticeMentorHandoff({
+                                        question: q.question,
+                                        choices: getDisplayedOptions(q),
+                                        selectedIndex: userAns ? CHOICE_LETTERS.indexOf(userAns) : null,
+                                        correctIndex: correctAns ? CHOICE_LETTERS.indexOf(correctAns) : null,
+                                        explanation: ver?.explanation,
+                                      }),
+                                    })}
+                                  >
+                                    Explain this answer <span className="sr-only">for question {idx + 1}</span>
+                                  </button>
                                 )}
                               </div>
                             );
