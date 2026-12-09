@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { GuestUpgradeModal } from '@/components/auth/GuestUpgradeModal';
 import { useUserProfile } from '@/hooks/useUserProfile';
 import { useAiCredits } from '@/hooks/useAiCredits';
+import { useAiChatHistoryPreference } from '@/hooks/useAiChatHistoryPreference';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { getDisplayName } from '@/utils/displayName';
 import {
@@ -26,7 +27,6 @@ import {
   AiMentorApiError,
   deleteAiChatFromFirestore,
   getCachedAiChats,
-  getSaveChatHistoryPref,
   loadAiChatsFromFirestore,
   prepareImageAttachment,
   preparePdfAttachment,
@@ -126,12 +126,9 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   }, [studentDisplayName]);
 
   // History & temporary chat preferences
-  const [saveHistoryEnabled, setSaveHistoryEnabled] = useState<boolean>(() =>
-    getSaveChatHistoryPref(uid)
-  );
-  const [temporaryToggle, setTemporaryToggle] = useState<boolean>(
-    () => !getSaveChatHistoryPref(uid)
-  );
+  const saveHistoryEnabled = useAiChatHistoryPreference(uid);
+  const [temporaryState, setTemporaryState] = useState<{ uid: string | null; enabled: boolean }>();
+  const temporaryToggle = temporaryState?.uid === uid && temporaryState.enabled;
   const isTemporary = !saveHistoryEnabled || temporaryToggle;
 
   // Real Customize Mentor Style & Memory preferences (users/{uid}/settings/customize)
@@ -1152,17 +1149,14 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
   // Toggle temporary chat
   const handleToggleTemporary = () => {
     if (!saveHistoryEnabled) {
-      setSaveHistoryEnabled(true);
       setSaveChatHistoryPref(uid, true);
-      setTemporaryToggle(false);
+      setTemporaryState({ uid, enabled: false });
       showToast('Chat history saving enabled');
       return;
     }
-    setTemporaryToggle((prev) => {
-      const next = !prev;
-      showToast(next ? 'Temporary chat on — not saved' : 'Temporary chat off');
-      return next;
-    });
+    const next = !temporaryToggle;
+    setTemporaryState({ uid, enabled: next });
+    showToast(next ? 'Temporary chat on — not saved' : 'Temporary chat off');
   };
 
   // Press-and-hold 450ms on textarea to dictate
@@ -1733,10 +1727,8 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
               className="bai-li"
               onClick={() => {
                 const next = !saveHistoryEnabled;
-                setSaveHistoryEnabled(next);
                 setSaveChatHistoryPref(uid, next);
-                if (!next) setTemporaryToggle(true);
-                else setTemporaryToggle(false);
+                setTemporaryState({ uid, enabled: false });
                 showToast(next ? 'Chat memory saved to your account' : 'Chat memory paused');
               }}
             >
