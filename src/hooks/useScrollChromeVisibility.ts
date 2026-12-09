@@ -72,7 +72,7 @@ function readScrollY(target: Window | Document | HTMLElement): number {
       0
     );
   }
-  return target.scrollTop || 0;
+  return target instanceof HTMLElement ? target.scrollTop || 0 : 0;
 }
 
 function setChromeHidden(hidden: boolean): void {

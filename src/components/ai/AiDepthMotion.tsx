@@ -44,7 +44,7 @@ interface AiDepthGaugeSvgProps {
   dragging?: boolean;
   /** Incremented whenever the user actively selects a depth (drives quick spark & max burst) */
   selectionSeq?: number;
-  svgRef?: React.RefObject<SVGSVGElement | null>;
+  svgRef?: React.RefObject<SVGSVGElement>;
   onPointerDown?: React.PointerEventHandler<SVGSVGElement>;
   onPointerMove?: React.PointerEventHandler<SVGSVGElement>;
   onPointerUp?: React.PointerEventHandler<SVGSVGElement>;

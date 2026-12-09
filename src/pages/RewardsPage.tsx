@@ -50,6 +50,7 @@ import {
   type WingmatesCounters,
 } from '@/services/rewardsService';
 import { recordRewardsContentPaint } from '@/lib/navStore';
+import { applyWingmateNudgeResult, canNudgeWingmate, keepNewerWingmateCooldown } from '@/lib/wingmateCooldown';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 const LazyGuestUpgradeModal = React.lazy(() =>
@@ -59,6 +60,20 @@ const LazyGuestUpgradeModal = React.lazy(() =>
 );
 
 type RewardsTabId = 'wingmates' | 'invite' | 'faq';
+
+const EMPTY_WINGMATE_ITEMS: WingmateFeedItem[] = [];
+const EMPTY_WINGMATE_COUNTERS: WingmatesCounters = {
+  practicingNow: 0,
+  streakAtRisk: 0,
+  inactive2PlusDays: 0,
+};
+type OwnedWingmateFeed = {
+  uid: string;
+  items: WingmateFeedItem[];
+  counters: WingmatesCounters;
+  loading: boolean;
+  error: string | null;
+};
 
 const FAQ_IDS = [
   'faq-wingmates',
@@ -129,15 +144,12 @@ export function RewardsPage() {
   const [confirmingRefId, setConfirmingRefId] = useState<string | null>(null);
 
   // Wingmates live state
-  const [wingmates, setWingmates] = useState<WingmateFeedItem[]>([]);
-  const [wingmatesCounters, setWingmatesCounters] = useState<WingmatesCounters>({
-    practicingNow: 0,
-    streakAtRisk: 0,
-    inactive2PlusDays: 0,
-  });
-  const [wingmatesLoading, setWingmatesLoading] = useState<boolean>(true);
-  const [wingmatesError, setWingmatesError] = useState<string | null>(null);
+  const [wingmateFeed, setWingmateFeed] = useState<OwnedWingmateFeed | null>(null);
+  const wingmateLoadVersion = useRef(0);
   const [actionInFlightUid, setActionInFlightUid] = useState<string | null>(null);
+  const wingmateActionPending = useRef(false);
+  const wingmateViewerUid = useRef(user?.uid);
+  wingmateViewerUid.current = user?.uid;
   const [liveClockMs, setLiveClockMs] = useState<number>(() => Date.now());
 
   const [copiedCode, setCopiedCode] = useState(false);
@@ -157,6 +169,12 @@ export function RewardsPage() {
 
   const hasLoadError = Boolean(state.loadError);
   const isGuestAccount = Boolean(isGuest || state.guestLocked || state.state === 'guest_locked');
+  const currentWingmateFeed = user?.uid && wingmateFeed?.uid === user.uid && !isGuestAccount
+    ? wingmateFeed : null;
+  const wingmates = currentWingmateFeed?.items ?? EMPTY_WINGMATE_ITEMS;
+  const wingmatesCounters = currentWingmateFeed?.counters ?? EMPTY_WINGMATE_COUNTERS;
+  const wingmatesLoading = currentWingmateFeed?.loading ?? Boolean(user?.uid && !isGuestAccount);
+  const wingmatesError = currentWingmateFeed?.error ?? null;
   const isComingSoon =
     !loading &&
     !hasLoadError &&
@@ -306,41 +324,42 @@ export function RewardsPage() {
   }, [user?.uid, loadState]);
 
   const loadWingmates = useCallback(async (silent = false) => {
-    if (!user?.uid || isGuestAccount) {
-      setWingmates([]);
-      setWingmatesCounters({
-        practicingNow: 0,
-        streakAtRisk: 0,
-        inactive2PlusDays: 0,
-      });
-      setWingmatesError(null);
-      setWingmatesLoading(false);
+    const uid = user?.uid;
+    const version = ++wingmateLoadVersion.current;
+    if (!uid || isGuestAccount) {
+      setWingmateFeed(null);
       return;
     }
-    if (!silent) {
-      setWingmatesLoading(true);
-    }
-    setWingmatesError(null);
+    const empty = { uid, items: EMPTY_WINGMATE_ITEMS, counters: EMPTY_WINGMATE_COUNTERS };
+    const isCurrent = () => wingmateViewerUid.current === uid && wingmateLoadVersion.current === version;
+    setWingmateFeed((prev) => ({
+      ...(prev?.uid === uid ? prev : empty),
+      loading: !silent,
+      error: null,
+    }));
     try {
       const res = await fetchWingmatesFeed();
-      if (res.ok) {
-        setWingmates(res.wingmates || []);
-        setWingmatesCounters(
-          res.counters || {
-            practicingNow: 0,
-            streakAtRisk: 0,
-            inactive2PlusDays: 0,
-          }
-        );
-      } else {
-        setWingmatesError(res.error || 'Could not load Wingmates live feed.');
-      }
-    } catch (err: any) {
-      setWingmatesError(err?.message || 'Could not load Wingmates live feed.');
-    } finally {
-      if (!silent) {
-        setWingmatesLoading(false);
-      }
+      if (!isCurrent()) return;
+      setWingmateFeed((prev) => {
+        if (!isCurrent()) return prev;
+        const existing = prev?.uid === uid ? prev : empty;
+        if (!res.ok) return { ...existing, loading: false, error: res.error || 'Could not load Wingmates live feed.' };
+        const previousByUid = new Map(existing.items.map((item) => [item.uid, item]));
+        return {
+          uid,
+          items: res.wingmates.map((item) => keepNewerWingmateCooldown(previousByUid.get(item.uid), item)),
+          counters: res.counters,
+          loading: false,
+          error: null,
+        };
+      });
+    } catch (err: unknown) {
+      if (!isCurrent()) return;
+      setWingmateFeed((prev) => !isCurrent() ? prev : {
+        ...(prev?.uid === uid ? prev : empty),
+        loading: false,
+        error: err instanceof Error ? err.message : 'Could not load Wingmates live feed.',
+      });
     }
   }, [user?.uid, isGuestAccount]);
 
@@ -361,58 +380,46 @@ export function RewardsPage() {
       navigate('/signup');
       return;
     }
-    if (actionInFlightUid) return;
-    if (item.actionType === 'nudge' && !item.canNudge) return;
+    if (wingmateActionPending.current) return;
+    if (item.actionType === 'nudge' && !canNudgeWingmate(item, Date.now())) return;
 
+    const viewerUid = user.uid;
+    wingmateActionPending.current = true;
     setActionInFlightUid(item.uid);
     setBannerNotice(null);
     try {
       const res = await triggerWingmateAction(item.uid, item.actionType);
-      if (res.ok) {
+      if (wingmateViewerUid.current !== viewerUid) return;
+      if (item.actionType === 'nudge' && (res.ok || res.code === 'NUDGE_COOLDOWN')) {
         const now = Date.now();
-        setWingmates((prev) =>
-          prev.map((w) =>
-            w.uid === item.uid
-              ? {
-                  ...w,
-                  canNudge: item.actionType === 'nudge' ? false : w.canNudge,
-                  lastNudgedAtMs: item.actionType === 'nudge' ? now : w.lastNudgedAtMs,
-                }
-              : w
-          )
-        );
+        setLiveClockMs(now);
+        setWingmateFeed((prev) => prev?.uid === viewerUid ? {
+          ...prev,
+          items: prev.items.map((w) => w.uid === item.uid ? applyWingmateNudgeResult(w, res, now) : w),
+        } : prev);
+      }
+      if (res.ok) {
         setBannerNotice({
           type: 'success',
-          text:
-            res.message ||
-            (item.actionType === 'nudge'
-              ? `Nudge sent to ${item.displayName}!`
-              : `Cheer sent to ${item.displayName}!`),
+          text: res.message || (item.actionType === 'nudge'
+            ? `Nudge sent to ${item.displayName}!`
+            : `Cheer sent to ${item.displayName}!`),
         });
       } else {
-        if (item.actionType === 'nudge' && res.nextNudgeAtMs) {
-          setWingmates((prev) =>
-            prev.map((w) =>
-              w.uid === item.uid
-                ? {
-                    ...w,
-                    canNudge: false,
-                  }
-                : w
-            )
-          );
-        }
         setBannerNotice({
           type: 'error',
           text: res.error || `Failed to ${item.actionType} ${item.displayName}.`,
         });
       }
-    } catch (err: any) {
-      setBannerNotice({
-        type: 'error',
-        text: err?.message || `Failed to ${item.actionType} ${item.displayName}.`,
-      });
+    } catch (err: unknown) {
+      if (wingmateViewerUid.current === viewerUid) {
+        setBannerNotice({
+          type: 'error',
+          text: err instanceof Error ? err.message : `Failed to ${item.actionType} ${item.displayName}.`,
+        });
+      }
     } finally {
+      wingmateActionPending.current = false;
       setActionInFlightUid(null);
     }
   };
@@ -1068,7 +1075,8 @@ export function RewardsPage() {
                 {wingmates.map((w) => {
                   const isBusy = actionInFlightUid === w.uid;
                   const isNudge = w.actionType === 'nudge';
-                  const isDisabled = isBusy || (isNudge && !w.canNudge);
+                  const canNudge = canNudgeWingmate(w, liveClockMs);
+                  const isDisabled = isBusy || (isNudge && !canNudge);
                   const statusDotColor =
                     w.statusType === 'practicing_now'
                       ? 'var(--rw-green)'
@@ -1145,13 +1153,13 @@ export function RewardsPage() {
                         style={
                           isNudge
                             ? {
-                                backgroundColor: w.canNudge
+                                backgroundColor: canNudge
                                   ? 'var(--rw-red)'
                                   : 'var(--pill-chip-bg)',
-                                color: w.canNudge
+                                color: canNudge
                                   ? 'var(--rw-on-red)'
                                   : 'var(--text-muted)',
-                                border: w.canNudge
+                                border: canNudge
                                   ? '1px solid var(--rw-red)'
                                   : '1px solid var(--pill-chip-border)',
                               }
@@ -1168,7 +1176,7 @@ export function RewardsPage() {
                             <span>
                               {isBusy
                                 ? t('chat.sending')
-                                : w.canNudge
+                                : canNudge
                                 ? t('rewards.nudge')
                                 : t('rewards.nudged24h')}
                             </span>

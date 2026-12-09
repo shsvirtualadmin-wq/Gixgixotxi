@@ -23,3 +23,8 @@ interface Window {
     buildTime: string;
   };
 }
+
+// This KaTeX extension registers chemistry commands through import side effects.
+declare module 'katex/contrib/mhchem' {
+  export {};
+}

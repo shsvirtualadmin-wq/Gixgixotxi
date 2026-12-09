@@ -20,8 +20,8 @@ import { AdSlot } from '@/components/AdSlot';
 import {
   fetchBookmarkedFormulas,
   toggleFormulaBookmark,
-  type D1FormulaItemRow,
 } from '@/services/formulaVaultService';
+import type { D1FormulaItemRow } from '@/constants/formulaVaultSeed';
 import { fetchUserSavedPosts, toggleSavePost } from '@/services/commonsService';
 import type { CommonsPost } from '@/types/commons';
 import { buildEntitySlug, maskPublicUserText } from '@/utils/privacy';
