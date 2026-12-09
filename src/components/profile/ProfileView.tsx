@@ -83,6 +83,7 @@ import { getEquippedLoadout } from '@/utils/userStateSource';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { ProfilePostsSection } from './ProfilePostsSection';
 import { ProfileLevelCollection, ProfileLevelShield } from './ProfileLevelBadge';
+import { PracticeEmailPreference } from './PracticeEmailPreference';
 import { useProfileLevel } from './useProfileLevel';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -3122,6 +3123,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         {isOwnProfile && profileLevel && (
           <>
             <ProfileLevelCollection progress={profileLevel} />
+            <PracticeEmailPreference uid={profile.uid} />
             <p className="px-1 text-xs text-[var(--text-muted)]">Legacy XP level: {formatNumber(levelInfo.level)}</p>
           </>
         )}

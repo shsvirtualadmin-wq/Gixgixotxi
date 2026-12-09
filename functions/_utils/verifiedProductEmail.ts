@@ -9,7 +9,7 @@ export type ProductEmailResult = 'queued' | 'failed' | 'skipped';
 // Called only from server-side product events after persistence and identity checks.
 export async function sendVerifiedProductEmail(
   env: ProductEmailEnv,
-  message: { to: string; subject: string; text: string; key: string },
+  message: { to: string; subject: string; text: string; key: string; headers?: Record<string, string> },
   fetcher: typeof fetch = fetch,
 ): Promise<ProductEmailResult> {
   const to = normalizeValidEmail(message.to);
@@ -25,7 +25,7 @@ export async function sendVerifiedProductEmail(
         'Content-Type': 'application/json',
         'Idempotency-Key': message.key,
       },
-      body: JSON.stringify({ from, to: [to], subject: message.subject, text: message.text }),
+      body: JSON.stringify({ from, to: [to], subject: message.subject, text: message.text, ...(message.headers ? { headers: message.headers } : {}) }),
       signal: AbortSignal.timeout(6000),
     });
     if (!res.ok) return 'failed';

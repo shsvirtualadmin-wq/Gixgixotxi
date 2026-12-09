@@ -1,0 +1,19 @@
+name = "boardly-practice-emails"
+main = "practice-email-worker.ts"
+compatibility_date = "2025-02-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[vars]
+# Disabled until an authorized sender, credentials, daily budget and opt-in UI are verified.
+DAILY_PRACTICE_EMAILS = "0"
+DAILY_PRACTICE_CAP = "0"
+
+[triggers]
+crons = ["0 14 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "boardly-posts-db"
+database_id = "e37a41ff-c73c-4ab7-9784-6e635205cdf7"
