@@ -1,3 +1,4 @@
+import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -866,6 +867,8 @@ export function AmbassadorDashboardPage() {
                         )}
                       </div>
                     </div>
+
+                    <MockRegistrationEditor testId={t.id} />
 
                     {/* Row 4: Action buttons (flex-wrap left-aligned on >=768px; primary + "..." overflow menu on <768px) */}
                     <div

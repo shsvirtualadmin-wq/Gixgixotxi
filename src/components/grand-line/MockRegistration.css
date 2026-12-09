@@ -1,0 +1,66 @@
+.mock-registration-dialog {
+  --mock-card: #fff;
+  --mock-ink: #111;
+  --mock-muted: #55554f;
+  --mock-line: #e1e1dd;
+  --mock-inset: #f2f2f0;
+  --mock-badge-bg: #fff0f0;
+  --mock-badge-ink: #bb151c;
+  --mock-action: #111;
+  --mock-action-ink: #fff;
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  background: var(--mock-card);
+  color: var(--mock-ink);
+  border: 1px solid var(--mock-line);
+  border-radius: 28px;
+  box-shadow: 0 18px 42px -14px #0006;
+}
+:where(html[data-theme="dark"], html.dark) .mock-registration-dialog {
+  --mock-card: #1d1d1e;
+  --mock-ink: #f5f5f3;
+  --mock-muted: #b8b8b2;
+  --mock-line: #3b3b3a;
+  --mock-inset: #262626;
+  --mock-badge-bg: #3e2224;
+  --mock-badge-ink: #ff737a;
+  --mock-action: #f5f5f3;
+  --mock-action-ink: #111;
+}
+.mock-registration-dialog::backdrop { background: #0006; }
+html:has(.mock-registration-dialog[open]) { overflow: hidden; }
+.mock-registration-dialog[open] { animation: boardly-mock-enter 170ms ease-out; }
+@keyframes boardly-mock-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mock-registration-inner { padding: 20px; }
+.mock-registration-header { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.mock-registration-symbol, .mock-registration-close { flex: 0 0 44px; height: 44px; display: grid; place-items: center; }
+.mock-registration-symbol { border-radius: 15px; background: var(--mock-badge-bg); color: var(--mock-badge-ink); }
+.mock-registration-chip { padding: 5px 10px; border-radius: 16px; font-size: .875rem; font-weight: 700; background: var(--mock-badge-bg); color: var(--mock-badge-ink); }
+.mock-registration-close { margin-left: auto; border-radius: 50%; border: 1px solid var(--mock-line); background: var(--mock-inset); cursor: pointer; }
+.mock-registration-inner h2 { font-family: var(--font-heading); font-size: clamp(1.375rem, 6vw, 1.625rem); line-height: 1.15; color: var(--mock-ink); margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.mock-registration-muted { color: var(--mock-muted); margin: 8px 0; font-size: .9375rem; overflow-wrap: anywhere; }
+.mock-registration-date { display: grid; gap: 4px; background: var(--mock-inset); border-radius: 16px; padding: 12px 14px; margin: 14px 0; }
+.mock-registration-date span { color: var(--mock-muted); font-size: .875rem; }
+.mock-registration-date strong { font-size: 1rem; }
+.mock-registration-button { display: grid; place-items: center; width: 100%; min-height: 48px; padding: 7px 12px; margin-top: 14px; border-radius: 25px; background: var(--mock-action); color: var(--mock-action-ink); font-size: 1rem; font-weight: 700; text-align: center; cursor: pointer; }
+.mock-registration-button:disabled { cursor: wait; opacity: .75; }
+.mock-registration-details { display: grid; place-items: center; min-height: 44px; color: var(--mock-muted); font-size: .875rem; text-decoration: underline; }
+.mock-registration-error { color: var(--mock-badge-ink); font-size: .875rem; }
+.mock-registration-dialog :focus-visible { outline: 2px solid var(--mock-badge-ink); outline-offset: 3px; }
+.mock-registration-handle { display: none; }
+@media (max-width: 600px) {
+  .mock-registration-dialog { margin: auto auto max(8px, env(safe-area-inset-bottom)); width: calc(100% - 20px); }
+  .mock-registration-handle { display: block; width: 40px; height: 4px; background: var(--mock-line); border-radius: 3px; margin: -7px auto 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mock-registration-dialog[open] { animation: none; }
+}

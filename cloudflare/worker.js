@@ -3,6 +3,8 @@
  * Compatible with pasting directly into the Cloudflare Dashboard editor.
  */
 
+import { grandLineRegistration } from './grandLineRegistration.js';
+
 const PUBLIC_PREVIEW = true;
 const GOOGLE_JWK_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const MAX_QUESTIONS_PER_TEST = 200;
@@ -1041,6 +1043,21 @@ export default {
           role: user.role,
           captain: true,
         });
+      }
+
+      if (path === '/api/grand-line-registration') {
+        const caller = await authenticateRequest(request, env, true);
+        const respond = (body, status) => {
+          const res = jsonResponse(request, env, body, status);
+          res.headers.set('Cache-Control', 'private, no-store');
+          return res;
+        };
+        if (caller.isGuest) return respond({ error: 'Sign in to use mock registration.', code: 'UNAUTHENTICATED' }, 401);
+        if (method === 'POST' && (url.hostname !== 'boardly.cfd' || request.headers.get('Origin') !== url.origin)) {
+          return respond({ error: 'Registration can only be changed on Boardly.', code: 'FORBIDDEN' }, 403);
+        }
+        await ensureCaptainScheduleColumns(db);
+        return await grandLineRegistration(request, db, caller, respond);
       }
 
       // 3. Captain Tests & Grand Line Public Tests (Edge-cached for 2 min)

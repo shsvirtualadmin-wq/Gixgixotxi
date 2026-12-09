@@ -1,3 +1,4 @@
+import { MockRegistrationOnDetails } from '@/components/grand-line/MockRegistration';
 import React, { useEffect, useState } from 'react';
 import { sanitizeUserErrorMessage } from '@/utils/safeErrorMessage';
 import { useParams, useNavigate, Link } from 'react-router-dom';
@@ -401,6 +402,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
                   </button>
                 )}
 
+                {effectiveStatus === 'scheduled' && <MockRegistrationOnDetails testId={test.id} />}
                 {effectiveStatus === 'scheduled' && (
                   <div className="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-[var(--warning-bg)] border border-[var(--warning-border)] text-[var(--warning)] flex items-center gap-3">
                     <Calendar size={18} className="text-[var(--warning)] shrink-0" />
