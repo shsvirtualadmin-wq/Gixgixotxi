@@ -7561,8 +7561,10 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
    ========================================================================== */
 
 :root {
-  /* Safe clearance above the floating rounded bottom pill (54px pill + bottom float gap + safe area) */
-  --sdn-dock-h: 54px;
+  --sdn-tab-size: 48px;
+  --sdn-dock-padding: 6px;
+  --sdn-dock-border: 1px;
+  --sdn-dock-h: calc(var(--sdn-tab-size) + 2 * (var(--sdn-dock-padding) + var(--sdn-dock-border)));
   --sdn-dock-bottom: 16px;
   --sdn-dock-safe-area: calc(var(--sdn-dock-h) + var(--sdn-dock-bottom) + 14px + env(safe-area-inset-bottom, 0px));
   --sdn-page-pb: calc(var(--sdn-dock-safe-area) + 28px);
@@ -7671,8 +7673,8 @@ body.modal-open .sdn-dock-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 6px;
+  gap: 3px;
+  padding: var(--sdn-dock-padding);
   border-radius: 999px;
   box-sizing: border-box;
   max-width: 100%;
@@ -7680,7 +7682,7 @@ body.modal-open .sdn-dock-wrap {
   background: color-mix(in srgb, var(--card) 78%, transparent);
   -webkit-backdrop-filter: blur(22px) saturate(1.8);
   backdrop-filter: blur(22px) saturate(1.8);
-  border: 1px solid color-mix(in srgb, var(--border) 90%, rgba(255, 255, 255, 0.14));
+  border: var(--sdn-dock-border) solid color-mix(in srgb, var(--border) 90%, rgba(255, 255, 255, 0.14));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 14px 36px -8px rgba(0, 0, 0, 0.34),
@@ -7695,7 +7697,7 @@ body.modal-open .sdn-dock-wrap {
   -webkit-user-select: none;
   pointer-events: auto;
   overflow: visible;
-  animation: sdn-in 0.6s cubic-bezier(0.3, 1.4, 0.4, 1) backwards;
+  animation: sdn-in 220ms var(--boardly-motion-ease, ease-out) backwards;
 }
 
 :is([data-theme="light"], .light) .sdn-dock {
@@ -7710,7 +7712,7 @@ body.modal-open .sdn-dock-wrap {
 @keyframes sdn-in {
   from {
     opacity: 0;
-    transform: translateY(36px) scale(0.84);
+    transform: translateY(8px) scale(0.97);
   }
 }
 
@@ -7739,13 +7741,11 @@ body.modal-open .sdn-dock {
   background: var(--card);
 }
 
-/* Round 42px tab buttons and hamburger button */
+/* Touch-sized tab buttons and hamburger button */
 .sdn-dock button.sdn-t,
 .sdn-dock button.sdn-hb {
-  width: 42px;
-  height: 42px;
-  min-width: 42px;
-  min-height: 42px;
+  width: var(--sdn-tab-size);
+  height: var(--sdn-tab-size);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -7762,21 +7762,12 @@ body.modal-open .sdn-dock {
   overflow: visible;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-  transition: color 0.25s, transform 0.15s;
-  animation: sdn-bin 0.5s cubic-bezier(0.3, 1.5, 0.4, 1) backwards;
-  animation-delay: calc(0.25s + var(--i, 0) * 0.05s);
-}
-
-@keyframes sdn-bin {
-  from {
-    opacity: 0;
-    transform: scale(0.3) translateY(14px);
-  }
+  transition: color 170ms ease-out, transform 150ms var(--boardly-motion-ease, ease-out);
 }
 
 .sdn-dock button.sdn-t:active,
 .sdn-dock button.sdn-hb:active {
-  transform: scale(0.88);
+  transform: scale(0.94);
 }
 
 .sdn-dock button.sdn-t.on {
@@ -7798,8 +7789,8 @@ body.modal-open .sdn-dock {
 
 .sdn-dock svg {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   pointer-events: none;
   transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.4, 1);
@@ -7821,17 +7812,15 @@ body.modal-open .sdn-dock {
   margin: 0 4px;
   flex: none;
   pointer-events: none;
-  animation: sdn-bin 0.5s backwards;
-  animation-delay: 0.55s;
 }
 
 /* One-piece red glass indicator (single DOM element, individual translate + scale) */
 .sdn-dock .sdn-ind {
   position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 42px;
-  height: 42px;
+  top: var(--sdn-dock-padding);
+  left: var(--sdn-dock-padding);
+  width: var(--sdn-tab-size);
+  height: var(--sdn-tab-size);
   border-radius: 50%;
   z-index: 0;
   pointer-events: none;
@@ -7840,8 +7829,8 @@ body.modal-open .sdn-dock {
   translate: var(--x, 0px) 0;
   scale: calc(var(--gs, 1) * var(--sx, 1)) calc(var(--gs, 1) * var(--sy, 1));
   transition:
-    translate 0.5s cubic-bezier(0.3, 1.4, 0.4, 1),
-    scale 0.35s cubic-bezier(0.3, 1.5, 0.4, 1),
+    translate 260ms var(--boardly-motion-ease, ease-out),
+    scale 210ms var(--boardly-motion-ease, ease-out),
     box-shadow 0.3s,
     opacity 0.2s;
   will-change: translate, scale;
@@ -7860,28 +7849,6 @@ body.modal-open .sdn-dock {
   height: 44%;
   border-radius: 50%;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0));
-}
-
-.sdn-dock .sdn-ind::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 40%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.5), transparent);
-  transform: translateX(-160%) skewX(-20deg);
-  animation: sdn-glint 4.5s ease-in-out infinite;
-}
-
-@keyframes sdn-glint {
-  0%,
-  65% {
-    transform: translateX(-160%) skewX(-20deg);
-  }
-  100% {
-    transform: translateX(330%) skewX(-20deg);
-  }
 }
 
 .sdn-dock.is-instant .sdn-ind {
@@ -7904,68 +7871,14 @@ body.modal-open .sdn-dock {
     0 18px 34px -6px rgba(215, 25, 33, 0.9);
 }
 
-/* Icon micro-animations */
+/* Brief tap feedback, driven by selection rather than an idle loop. */
 .sdn-dock .sdn-hop svg {
-  animation: sdn-hop 0.5s cubic-bezier(0.3, 1.5, 0.4, 1);
+  animation: sdn-hop 240ms var(--boardly-motion-ease, ease-out);
 }
 
 @keyframes sdn-hop {
-  35% {
-    transform: translateY(-7px) scale(1.2);
-  }
-  65% {
-    transform: translateY(1px) scale(0.94);
-  }
-  100% {
-    transform: none;
-  }
-}
-
-.sdn-dock .sdn-tw svg {
-  animation: sdn-tw 0.8s cubic-bezier(0.3, 1.4, 0.4, 1);
-}
-
-@keyframes sdn-tw {
-  50% {
-    transform: scale(1.35) rotate(90deg);
-  }
-  100% {
-    transform: rotate(180deg);
-  }
-}
-
-.sdn-dock button.sdn-t[data-t="ai"]:not(.on):not(.sdn-tw) svg {
-  animation: sdn-idle 3.4s ease-in-out infinite;
-}
-
-@keyframes sdn-idle {
-  0%,
-  82%,
-  100% {
-    transform: none;
-  }
-  91% {
-    transform: scale(1.2) rotate(18deg);
-  }
-}
-
-.sdn-dock .sdn-wig svg {
-  animation: sdn-wig 0.7s ease-in-out;
-  transform-origin: 50% 12%;
-}
-
-@keyframes sdn-wig {
-  20% {
-    transform: rotate(-20deg);
-  }
-  40% {
-    transform: rotate(16deg);
-  }
-  60% {
-    transform: rotate(-10deg);
-  }
-  80% {
-    transform: rotate(5deg);
+  45% {
+    transform: translateY(-3px) scale(1.1);
   }
 }
 
@@ -8058,27 +7971,7 @@ body.modal-open .sdn-dock {
   transform: translateX(calc(var(--tx, 0px) - 50%)) translateY(0) scale(1);
 }
 
-/* Narrow phones (<= 360px): keep all 7 icons + separator comfortably inside viewport */
-@media (max-width: 360px) {
-  .sdn-dock {
-    gap: 1px;
-    padding: 5px;
-  }
-  .sdn-dock button.sdn-t,
-  .sdn-dock button.sdn-hb {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-  }
-  .sdn-dock .sdn-ind {
-    top: 5px;
-    left: 5px;
-    width: 40px;
-    height: 40px;
-  }
-}
-
+/* Extra spacing on tablets; the five touch targets also fit compact phones. */
 /* Tablet / desktop: balanced compact spacing inside the floating rounded pill */
 @media (min-width: 768px) {
   .sdn-dock {
@@ -8096,7 +7989,6 @@ body.modal-open .sdn-dock {
   .sdn-dock-wrap,
   .sdn-dock,
   .sdn-dock .sdn-ind,
-  .sdn-dock .sdn-ind::after,
   .sdn-dock button.sdn-t,
   .sdn-dock button.sdn-hb,
   .sdn-dock .sdn-sep,
@@ -8109,6 +8001,23 @@ body.modal-open .sdn-dock {
     transition: none !important;
   }
 }
+
+.sdn-dock.low-fx,
+.sdn-dock.low-fx :is(.sdn-ind, .sdn-t, .sdn-hb, .sdn-tip, .sdn-bdg, svg),
+.sdn-dock.low-fx .sdn-bdg::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sdn-dock.drag { --s: 1; --gs: 1; }
+  .sdn-dock :is(.sdn-t, .sdn-hb):active,
+  .sdn-dock.drag .sdn-t svg { transform: none; }
+}
+
+.sdn-dock.low-fx.drag { --s: 1; --gs: 1; }
+.sdn-dock.low-fx :is(.sdn-t, .sdn-hb):active,
+.sdn-dock.low-fx.drag .sdn-t svg { transform: none; }
 
 /* ==========================================================================
    FULL-SCREEN MENU PAGE (.fsm-*) — ChatGPT Settings Style

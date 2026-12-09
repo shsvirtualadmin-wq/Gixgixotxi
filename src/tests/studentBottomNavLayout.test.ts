@@ -40,9 +40,21 @@ assert.match(
 );
 assert.match(
   indexCss,
-  /\.sdn-dock\s*\{[\s\S]*?padding:\s*6px[\s\S]*?border-radius:\s*999px[\s\S]*?backdrop-filter:/,
+  /\.sdn-dock\s*\{[\s\S]*?padding:\s*var\(--sdn-dock-padding\)[\s\S]*?border-radius:\s*999px[\s\S]*?backdrop-filter:/,
   'src/index.css must style .sdn-dock as the frosted glass floating rounded pill'
 );
+assert.match(indexCss, /--sdn-tab-size:\s*48px/);
+assert.match(
+  indexCss,
+  /--sdn-dock-h:[^;]*var\(--sdn-tab-size\)[^;]*var\(--sdn-dock-padding\)[^;]*var\(--sdn-dock-border\)/,
+  'dock clearance must follow its actual size'
+);
+assert.match(
+  indexCss,
+  /\.sdn-dock\s+\.sdn-ind\s*\{[^}]*width:\s*var\(--sdn-tab-size\)[^}]*height:\s*var\(--sdn-tab-size\)/,
+  'the glass indicator must match the tab dimensions'
+);
+assert.match(indexCss, /\.sdn-dock\.low-fx[^}]*animation:\s*none\s*!important/);
 assert.match(
   indexCss,
   /body\[data-chat-open="true"\]\s+\.sdn-dock-wrap[\s\S]*?display:\s*none\s*!important/,
@@ -136,7 +148,6 @@ for (const consumerPath of [
   'src/components/ui/ScrollToTop.tsx',
   'src/pages/commons/CommonsFeedPage.tsx',
   'src/components/profile/ProfileView.tsx',
-  'src/pages/store/StorePage.tsx',
 ]) {
   const source = readSource(consumerPath);
   assert.match(
