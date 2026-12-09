@@ -208,14 +208,18 @@ async function getAuthHeaders(extra?: Record<string, string>): Promise<Record<st
 }
 
 // ── In-memory caches for instant navigation & zero flicker ────────────────────
-let cachedOverview: FormulaVaultOverviewResponse | null = null;
-let cachedOverviewAt = 0;
+let cachedOverview: {
+  owner: typeof auth.currentUser;
+  at: number;
+  data: FormulaVaultOverviewResponse;
+} | null = null;
+let overviewRevision = 0;
 const chapterFormulaCache = new Map<string, FormulaChapterDetailResponse>();
 const itemsListCache = new Map<string, { items: FormulaItemEnriched[]; at: number }>();
 
 export function invalidateFormulaVaultCache(chapterId?: string): void {
   cachedOverview = null;
-  cachedOverviewAt = 0;
+  overviewRevision += 1;
   itemsListCache.clear();
   if (chapterId) {
     chapterFormulaCache.delete(`${chapterId}:0`);
@@ -231,14 +235,17 @@ export async function fetchFormulaVaultOverview(options?: {
 }): Promise<FormulaVaultOverviewResponse> {
   const includeDrafts = Boolean(options?.includeDrafts);
   const now = Date.now();
-  if (!includeDrafts && !options?.forceRefresh && cachedOverview && now - cachedOverviewAt < 45_000) {
-    return cachedOverview;
+  const owner = auth.currentUser;
+  if (!includeDrafts && !options?.forceRefresh && cachedOverview &&
+      cachedOverview.owner === owner && now - cachedOverview.at < 45_000) {
+    return cachedOverview.data;
   }
+  const requestRevision = includeDrafts ? overviewRevision : ++overviewRevision;
 
   try {
     const headers = await getAuthHeaders();
     const qs = includeDrafts ? '?include_drafts=1' : '';
-    const res = await fetch(`/api/formulas/overview${qs}`, { headers });
+    const res = await fetch(`/api/formulas/overview${qs}`, { headers, cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       if (data && data.success) {
@@ -256,9 +263,10 @@ export async function fetchFormulaVaultOverview(options?: {
           bookmarkedIds: Array.isArray(data.bookmarkedIds) ? data.bookmarkedIds : [],
           isGuest: Boolean(data.isGuest),
         };
-        if (!includeDrafts) {
-          cachedOverview = result;
-          cachedOverviewAt = now;
+        // Under a signed-in account, do not cache guest data returned after a token failure.
+        if (!includeDrafts && auth.currentUser === owner &&
+            requestRevision === overviewRevision && result.isGuest === !owner) {
+          cachedOverview = { owner, at: now, data: result };
         }
         return result;
       }
@@ -611,6 +619,7 @@ export async function toggleFormulaBookmark(formulaId: string): Promise<{
   bookmarked: boolean;
   bookmarkedIds: string[];
 }> {
+  const owner = auth.currentUser;
   const headers = await getAuthHeaders();
   const res = await fetch('/api/formulas/bookmarks/toggle', {
     method: 'POST',
@@ -621,11 +630,15 @@ export async function toggleFormulaBookmark(formulaId: string): Promise<{
   if (!res.ok || !data.success) {
     throw new Error(data.error || 'Sign in required to save bookmarks.');
   }
-  if (cachedOverview) {
-    cachedOverview = {
-      ...cachedOverview,
-      bookmarkedIds: Array.isArray(data.bookmarkedIds) ? data.bookmarkedIds : cachedOverview.bookmarkedIds,
-    };
+  if (auth.currentUser === owner) {
+    overviewRevision += 1;
+    if (cachedOverview && cachedOverview.owner === owner) {
+      const bookmarkedIds = Array.isArray(data.bookmarkedIds) ? data.bookmarkedIds : null;
+      cachedOverview = bookmarkedIds ? {
+        ...cachedOverview,
+        data: { ...cachedOverview.data, bookmarkedIds },
+      } : null;
+    }
   }
   return {
     bookmarked: Boolean(data.bookmarked),
