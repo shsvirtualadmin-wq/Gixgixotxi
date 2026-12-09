@@ -1200,7 +1200,7 @@ export async function submitAttempt(
   const docRef = doc(db, 'attempts', attemptId);
   await runTransaction(db, async (transaction) => {
     const current = (await transaction.get(docRef)).data();
-    if (!current || (current.uid !== uid && current.userId !== uid) || current.status !== 'in_progress') {
+    if (!current || (current.uid !== uid && current.userId !== uid) || decideAttemptExit(current.status) !== 'close') {
       throw new Error('This attempt is no longer in progress.');
     }
     transaction.update(docRef, {

@@ -255,6 +255,7 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
       commentCount: 0,
       saveCount: 0,
       reportCount: 0,
+      shareCount: 0,
       isHidden: false,
       createdAt: Date.now(),
       updatedAt: Date.now(),
