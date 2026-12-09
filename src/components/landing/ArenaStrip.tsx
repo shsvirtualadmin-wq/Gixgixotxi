@@ -73,7 +73,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                     className="w-1.5 h-1.5 rounded-full bg-[#D71921] shrink-0"
                     aria-hidden="true"
                   />
-                  Grand Line
+                  Boardly Arena
                 </span>
 
                 {/* Pixel heading */}
@@ -86,7 +86,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                     fontSize: 'clamp(24px, 3.4vw, 34px)',
                   }}
                 >
-                  Grand Line: Public Tests by Nakama Captains
+                  Boardly Arena: Public Tests by Nakama Captains
                 </h2>
 
                 {/* Paragraph */}
@@ -100,7 +100,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                     to="/grand-line"
                     className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white font-semibold text-sm tracking-wide font-heading shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-200 group w-full sm:w-auto"
                   >
-                    <span>Browse Grand Line</span>
+                    <span>Browse Boardly Arena</span>
                     <ArrowRight size={16} className="transition-transform group-hover:translate-x-1.5" />
                   </Link>
                 </div>
@@ -116,7 +116,7 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                       style={{ fontFamily: 'var(--font-heading)' }}
                     >
                       <span className="w-2 h-2 rounded-full bg-[#D71921] shrink-0" />
-                      Grand Line Top Scorers
+                      Boardly Arena Top Scorers
                     </span>
                     <span
                       className="text-[var(--muted)] text-xs font-heading"
@@ -166,14 +166,14 @@ export const ArenaStrip = React.memo(function ArenaStrip() {
                         No attempts yet. Be the first.
                       </div>
                       <p className="text-[11px] text-[var(--muted)] max-w-xs mx-auto leading-relaxed">
-                        Nakama Captains publish tests on Grand Line anytime.
+                        Nakama Captains publish tests on Boardly Arena anytime.
                       </p>
                     </div>
                   )}
 
                   <div className="pt-1 text-center">
                     <span className="text-[11px] text-[var(--muted)]">
-                      Real-time rankings from public Grand Line test attempts.
+                      Real-time rankings from public Boardly Arena test attempts.
                     </span>
                   </div>
                 </div>

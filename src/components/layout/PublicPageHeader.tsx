@@ -60,7 +60,7 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
       : location.pathname.startsWith('/material/')
       ? 'Study Material'
       : location.pathname.startsWith('/grand-line/test')
-      ? 'Grand Line Challenge'
+      ? 'Boardly Arena Challenge'
       : location.pathname.startsWith('/captains/')
       ? NAKAMA_CAPTAINS_NAME
       : 'Boardly');

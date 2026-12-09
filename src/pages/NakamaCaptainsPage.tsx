@@ -22,20 +22,20 @@ import { BOARDLY_EXAMINERS_NAME, BOARDLY_EXAMINER_SINGULAR, GRAND_LINE_NAME } fr
 const PERKS_AND_POWERS = [
   {
     icon: <FileSpreadsheet className="text-[var(--success)]" size={24} />,
-    title: 'Grand Line Live Quiz Creator',
+    title: 'Boardly Arena Live Quiz Creator',
     desc: `Create timed MCQ quizzes with custom questions, timer, and start time, publish them on ${GRAND_LINE_NAME}, go LIVE, and end sessions from your Examiner Panel.`,
     glow: 'rgba(16, 185, 129, 0.25)',
   },
   {
     icon: <Sparkles className="text-[var(--warning)]" size={24} />,
     title: 'Earn up to 5,000 Kobans / Month',
-    desc: 'Approved Boardly Examiners receive monthly Koban grants of up to 5,000 Kobans per month (enforced server-side) for hosting high-quality live quizzes on Grand Line.',
+    desc: 'Approved Boardly Examiners receive monthly Koban grants of up to 5,000 Kobans per month (enforced server-side) for hosting high-quality live quizzes on Boardly Arena.',
     glow: 'rgba(232, 163, 23, 0.25)',
   },
   {
     icon: <Trophy className="text-[var(--warning)]" size={24} />,
     title: 'Live Participants & Leaderboard',
-    desc: 'Watch live participant submissions, real-time rankings, and accuracy stats as students across Pakistan compete in your Grand Line quizzes.',
+    desc: 'Watch live participant submissions, real-time rankings, and accuracy stats as students across Pakistan compete in your Boardly Arena quizzes.',
     glow: 'rgba(234, 179, 8, 0.25)',
   },
   {
@@ -104,7 +104,7 @@ export function NakamaCaptainsPage() {
           <section className="text-center space-y-6 pt-4 max-w-3xl mx-auto">
             <div className="section-chip section-chip-red">
               <Sparkles size={14} className="text-[#D71921]" />
-              <span>Grand Line Live Quiz Host Program</span>
+              <span>Boardly Arena Live Quiz Host Program</span>
             </div>
 
             <h1
@@ -156,7 +156,7 @@ export function NakamaCaptainsPage() {
 
                 <div className="space-y-2">
                   <div className="text-xs font-mono uppercase tracking-wider text-[var(--danger)] font-semibold">
-                    Verified Grand Line Quiz Host
+                    Verified Boardly Arena Quiz Host
                   </div>
                   <p className="text-sm text-[var(--text)] leading-relaxed">
                     A Boardly Examiner creates and hosts LIVE quizzes on {GRAND_LINE_NAME} for students across Boardly and earns monthly Koban grants of up to 5,000 Kobans/month to redeem for Boardly plans.

@@ -1,3 +1,4 @@
+import { GRAND_LINE_NAME, formatMockCircuitCrew, formatMockCircuitDescription, formatMockCircuitTitle } from '../constants/branding';
 import { api } from '../lib/api';
 import { auth } from '../lib/firebase';
 import {
@@ -158,8 +159,8 @@ function normalizeTestRow(raw: any): AmbassadorCustomTest {
 
   const normalized: AmbassadorCustomTest = {
     id: String(raw.id || ''),
-    title: String(raw.title || 'Untitled Test'),
-    description: String(raw.description || ''),
+    title: formatMockCircuitTitle(String(raw.title || 'Untitled Test'), String(raw.id || '')),
+    description: formatMockCircuitDescription(String(raw.description || ''), String(raw.id || '')),
     subject: String(raw.subject || 'General'),
     durationMinutes: Number(raw.durationMinutes ?? raw.duration_minutes ?? 20),
     questions,
@@ -170,7 +171,7 @@ function normalizeTestRow(raw: any): AmbassadorCustomTest {
     creatorName: captainName,
     creatorShortId,
     crewId: raw.crewId ?? raw.crew_id ?? null,
-    crewName: String(raw.crewName || raw.crew_name || 'Grand Line Crew'),
+    crewName: formatMockCircuitCrew(String(raw.crewName || raw.crew_name || `${GRAND_LINE_NAME} Crew`)),
     visibility,
     status,
     isPublic: visibility === 'public' && status === 'published',
@@ -236,7 +237,7 @@ export function normalizeAttemptRow(raw: any): AmbassadorTestAttempt {
   return {
     id: String(raw.id || ''),
     testId: String(raw.testId || raw.test_id || ''),
-    testTitle: String(raw.testTitle || raw.test_title || ''),
+    testTitle: formatMockCircuitTitle(String(raw.testTitle || raw.test_title || ''), String(raw.testId || raw.test_id || '')),
     subject: String(raw.subject || 'General'),
     captainUid: String(raw.captainUid || raw.captain_uid || ''),
     captainName: String(raw.captainName || raw.captain_name || 'Captain'),
@@ -873,7 +874,7 @@ export async function getGrandLineLeaderboard(maxCount = 50): Promise<GrandLineL
           bestPercentage: computedPct,
           timeTakenSeconds: Number(d.timeTakenSeconds ?? d.time_taken_seconds ?? 0),
           rank: d.rank !== undefined ? Number(d.rank) : idx + 1,
-          lastTestTitle: String(d.lastTestTitle || d.testTitle || 'Grand Line Test'),
+          lastTestTitle: formatMockCircuitTitle(String(d.lastTestTitle || d.testTitle || `${GRAND_LINE_NAME} Test`), d.testId),
           updatedAt: toTimestampCompat(d.updatedAt || d.createdAt),
         };
       });

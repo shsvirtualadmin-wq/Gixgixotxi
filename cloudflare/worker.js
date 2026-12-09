@@ -1206,7 +1206,7 @@ export default {
             request,
             env,
             {
-              error: `Permission denied: ${requiredPerm} is required to change another captain's Grand Line quiz schedule or status.`,
+              error: `Permission denied: ${requiredPerm} is required to change another captain's Boardly Arena quiz schedule or status.`,
               code: 'PERMISSION_DENIED',
               permission: requiredPerm,
             },
@@ -1354,7 +1354,7 @@ export default {
         const now = Date.now();
         const captainName = cleanStr(body.captainName || user.name, 120, 'Captain');
         const crewId = crewRow?.id || null;
-        const crewName = cleanStr(body.crewName || crewRow?.name || 'Grand Line Crew', 120);
+        const crewName = cleanStr(body.crewName || crewRow?.name || 'Boardly Arena Crew', 120);
 
         const batchStmts = [
           db
@@ -1586,7 +1586,7 @@ export default {
           attempt: {
             id: attemptRow.id,
             testId: attemptRow.testId,
-            testTitle: attemptRow.testTitle || testRow?.title || 'Grand Line Drill',
+            testTitle: attemptRow.testTitle || testRow?.title || 'Boardly Arena Drill',
             subject: attemptRow.subject || testRow?.subject || 'General',
             captainUid: attemptRow.captainUid || testRow?.captainUid || '',
             captainName: attemptRow.captainName || testRow?.captainName || 'Captain',
@@ -2320,7 +2320,7 @@ export default {
               totalQuestions: Number(row.totalQuestions || 0),
               bestPercentage: Number(row.percentage || 0),
               timeTakenSeconds: Number(row.timeTakenSeconds || 0),
-              lastTestTitle: row.testTitle || 'Grand Line Drill',
+              lastTestTitle: row.testTitle || 'Boardly Arena Drill',
               updatedAt: row.createdAt,
             });
           } else {

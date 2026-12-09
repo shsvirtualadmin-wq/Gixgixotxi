@@ -215,7 +215,7 @@ INSERT OR IGNORE INTO bot_accounts (uid, placeholder_name, display_name, subject
   ('bot_cs_02', 'bot_computer_science_beta', 'Sana Javed', 'Computer Science', '12', 'Sindh', 'pfp_brook', 1, 0, 0, 0, NULL, 'Ready', 1743465600000);
 
 INSERT OR IGNORE INTO announcements (id, title, message, author_id, author_email, author_name, is_pinned, is_welcome, created_at, updated_at) VALUES
-  ('welcome_to_boardly', 'Welcome to Boardly', 'Welcome to Boardly! Practice entrance and board exam MCQs, share and download verified notes and past papers in Boardly Commons, track your daily study streaks, and climb the Grand Line leaderboard. Click this notification anytime to review what is new — we are glad to have you onboard!', 'A5YMRimdHRcmeDWutxtUGt2e4hf2', 'shsvirtualadmin@gmail.com', 'SHS Virtual Academy', 1, 1, 1743465600000, 1743465600000);
+  ('welcome_to_boardly', 'Welcome to Boardly', 'Welcome to Boardly! Practice entrance and board exam MCQs, share and download verified notes and past papers in Boardly Commons, track your daily study streaks, and climb the Boardly Arena leaderboard. Click this notification anytime to review what is new — we are glad to have you onboard!', 'A5YMRimdHRcmeDWutxtUGt2e4hf2', 'shsvirtualadmin@gmail.com', 'SHS Virtual Academy', 1, 1, 1743465600000, 1743465600000);
 
 -- =============================================================================
 -- UNIVERSITY-BASED ADMIN MCQ BANK (D1 ONLY)

@@ -22,7 +22,7 @@ const STEPS = [
   {
     num: '03',
     title: 'Learn Together in Boardly Commons',
-    desc: 'Read peer-shared notes, solved past papers, and formula sheets in Boardly Commons, keep your PKT midnight streak alive, and compete on Grand Line public tests.',
+    desc: 'Read peer-shared notes, solved past papers, and formula sheets in Boardly Commons, keep your PKT midnight streak alive, and compete on Boardly Arena public tests.',
     link: '/commons',
     linkLabel: 'Explore Boardly Commons →',
   },
@@ -32,8 +32,8 @@ export const HowItWorksPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
-        title="How Boardly Works — Adaptive MCQ Practice, Commons & Grand Line"
-        description="See how Boardly helps Pakistani FSc, ICS, MDCAT, and ECAT students master every chapter through interactive MCQs, KaTeX derivations, Boardly Commons notes, and Grand Line mock exams."
+        title="How Boardly Works — Adaptive MCQ Practice, Commons & Boardly Arena"
+        description="See how Boardly helps Pakistani FSc, ICS, MDCAT, and ECAT students master every chapter through interactive MCQs, KaTeX derivations, Boardly Commons notes, and Boardly Arena mock exams."
         canonicalPath="/how-it-works"
       />
 
@@ -95,7 +95,7 @@ export const HowItWorksPage: React.FC = () => {
 
           <Link to="/grand-line" className="glass-card-interactive p-6 block">
             <Trophy size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Grand Line Public Tests</h3>
+            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-1.5">Boardly Arena Public Tests</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
               Compete in public mock exams created by Nakama Captains and view real-time standings.
             </p>

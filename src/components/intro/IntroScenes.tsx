@@ -36,7 +36,7 @@ export const INTRO_SCENES: IntroSceneSpec[] = [
   { id: 'weak', title: 'Find your weak chapters', startMs: 29400, durationMs: 4200 },
   { id: 'crew', title: 'Live Leaderboards', startMs: 33600, durationMs: 4300 },
   { id: 'commons', title: 'Commons and Study Material', startMs: 37900, durationMs: 4000 },
-  { id: 'grandline', title: 'Grand Line and Nakama Captain', startMs: 41900, durationMs: 4200 },
+  { id: 'grandline', title: 'Boardly Arena and Nakama Captain', startMs: 41900, durationMs: 4200 },
   { id: 'kobans', title: 'Kobans', startMs: 46100, durationMs: 4000 },
   { id: 'pricing', title: 'Pricing teaser', startMs: 50100, durationMs: 4000 },
   { id: 'end', title: 'End card', startMs: 54100, durationMs: 3900 },
@@ -1175,7 +1175,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           className="space-y-3"
         >
           <div className="text-[11.5px] font-medium text-[#D71921] tracking-wide">
-            Grand Line &amp; Nakama Captain
+            Boardly Arena &amp; Nakama Captain
           </div>
           <h2
             style={DOT_FONT}
@@ -1186,7 +1186,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             Publish tests, top the leaderboard.
           </h2>
           <p className="text-[13px] text-white/65 leading-relaxed">
-            Compete in Grand Line mocks or lead your campus as a Nakama Captain.
+            Compete in Boardly Arena mocks or lead your campus as a Nakama Captain.
           </p>
         </div>
       }
@@ -1200,7 +1200,7 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             }}
           >
             <div className="min-w-0">
-              <div className="text-[10.5px] text-[#D71921] font-medium">Grand Line Mock</div>
+              <div className="text-[10.5px] text-[#D71921] font-medium">Boardly Arena Mock</div>
               <div className="text-[13px] font-semibold text-white truncate">
                 Full-Length Physics &amp; Math Challenge
               </div>
@@ -1220,14 +1220,14 @@ const SceneGrandLine: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
           >
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-mono uppercase tracking-wider text-white/55">
-                Grand Line National Rank
+                Boardly Arena National Rank
               </span>
               <span className="w-7 h-7 rounded-full bg-[#D71921]/20 border border-[#D71921]/50 flex items-center justify-center text-[#D71921]">
                 <Award className="w-4 h-4" aria-hidden="true" />
               </span>
             </div>
             <div style={DOT_FONT} className="text-[16px] font-bold text-white">
-              1st Position · Grand Line
+              1st Position · Boardly Arena
             </div>
             <div className="text-[11.5px] text-white/60">
               Live national leaderboard · Ranked by accuracy &amp; speed

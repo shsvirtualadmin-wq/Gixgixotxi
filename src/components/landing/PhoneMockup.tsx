@@ -367,7 +367,7 @@ export const PhoneMockup = React.memo(function PhoneMockup({
             <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card-highlight animate-float-1 transition-transform">
               <div className="text-xs text-[#D71921] font-semibold mb-1 flex items-center gap-1.5">
                 <Target size={14} />
-                Grand Line Arena
+                Boardly Arena
               </div>
               <div className="text-base sm:text-lg font-bold text-[var(--text)] font-dot">
                 Public Tests by Captains

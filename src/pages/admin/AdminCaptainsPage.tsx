@@ -186,7 +186,7 @@ export function AdminCaptainsPage() {
     <section data-admin-page="captains" className="space-y-6 w-full max-w-full pb-16">
       <AdminPageHeader
         title={`${BOARDLY_EXAMINERS_NAME}`}
-        subtitle="Manage approved Boardly Examiners who host live Grand Line quizzes and issue monthly 5,000 Koban grants."
+        subtitle="Manage approved Boardly Examiners who host live Boardly Arena quizzes and issue monthly 5,000 Koban grants."
         actions={
           <>
             {totalCaptains > 0 && (

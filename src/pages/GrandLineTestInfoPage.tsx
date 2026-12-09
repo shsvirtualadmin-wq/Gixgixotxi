@@ -145,7 +145,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
       <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 flex items-center justify-center">
         <div className="glass-panel p-8 max-w-md w-full text-center">
           <AlertTriangle size={28} className="text-[#D71921] mx-auto mb-3" />
-          <h1 className="font-dot text-xl font-bold text-[var(--text)] mb-2">Could not load Grand Line drill</h1>
+          <h1 className="font-dot text-xl font-bold text-[var(--text)] mb-2">Could not load Boardly Arena drill</h1>
           <p className="text-xs text-[var(--muted)] mb-6">{loadError}</p>
           <div className="flex items-center justify-center gap-3">
             <button
@@ -157,7 +157,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
               <span>Retry</span>
             </button>
             <Link to="/grand-line" className="btn-secondary px-5 py-2.5 text-xs font-semibold">
-              Back to Grand Line
+              Back to Boardly Arena
             </Link>
           </div>
         </div>
@@ -214,7 +214,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
       return;
     }
     requireAuth(
-      `take the "${test.title}" Grand Line test and record your ranking`,
+      `take the "${test.title}" Boardly Arena test and record your ranking`,
       () => {
         navigate(routes.grandLineTestRun(test.id));
       },
@@ -225,15 +225,15 @@ export const GrandLineTestInfoPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
-        title={`${test.title} — Grand Line Public Test by ${creatorName}`}
-        description={`View syllabus, question count, duration, and live top scorers for "${test.title}" (${test.subject}) created by Nakama Captain ${creatorName} on Boardly Grand Line.`}
+        title={`${test.title} — Boardly Arena Public Test by ${creatorName}`}
+        description={`View syllabus, question count, duration, and live top scorers for "${test.title}" (${test.subject}) created by Nakama Captain ${creatorName} on Boardly Arena.`}
         canonicalPath={canonicalPath}
       />
 
       <div className="max-w-4xl mx-auto">
         <Breadcrumbs
           items={[
-            { label: 'Grand Line', href: '/grand-line' },
+            { label: 'Boardly Arena', href: '/grand-line' },
             { label: test.title },
           ]}
         />
@@ -243,7 +243,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <div className="section-chip-red">
                 <Trophy size={13} />
-                <span>Grand Line Public Mock Test</span>
+                <span>Boardly Arena Public Mock Test</span>
               </div>
               <GrandLineStatusPills
                 test={test}
@@ -467,7 +467,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
           </div>
           {myAttempt && (
             <p className="text-xs text-[var(--muted)] mt-3">
-              Each Grand Line test can only be attempted once.
+              Each Boardly Arena test can only be attempted once.
             </p>
           )}
         </section>
@@ -480,7 +480,7 @@ export const GrandLineTestInfoPage: React.FC = () => {
                 Top Scorers on This Test
               </h2>
               <p className="text-xs text-[var(--muted)]">
-                Real-time rankings from verified Grand Line test attempts.
+                Real-time rankings from verified Boardly Arena test attempts.
               </p>
             </div>
             <span className="glass-pill px-3 py-1 text-xs text-[var(--muted)] shrink-0">

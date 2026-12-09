@@ -1449,7 +1449,7 @@ export async function grantCaptainMonthlyAllotment(
         userId: safeCaptainUid,
         type: 'reward',
         title: 'Nakama Captain Koban Grant!',
-        message: `You received +${txResult.delta.toLocaleString()} Kobans for ${monthLabel} (${serverUsed.toLocaleString()} / ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} monthly cap used). Thank you for hosting live quizzes on Grand Line!`,
+        message: `You received +${txResult.delta.toLocaleString()} Kobans for ${monthLabel} (${serverUsed.toLocaleString()} / ${CAPTAIN_MONTHLY_GRANT_CAP.toLocaleString()} monthly cap used). Thank you for hosting live quizzes on Boardly Arena!`,
         link: '/dashboard/captain',
         read: false,
         createdAt: serverTimestamp(),

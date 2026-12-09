@@ -1875,7 +1875,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         onClick={() => navigateTo('/bookmarks')}
       />
     ),
-    matchesSearch(t('nav.grandLine'), 'grand line mock tests', 'mock tests', 'exams', 'mcqs') && (
+    matchesSearch(t('nav.grandLine'), 'Boardly Arena mock tests', 'mock tests', 'exams', 'mcqs') && (
       <SettingsRow
         key="grand-line"
         icon={<Compass />}

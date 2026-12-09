@@ -13346,7 +13346,7 @@ Please explain step-by-step why Option ${optionLetters[mcqContext.correctOption 
       <a href="https://boardly.cfd/material">Study Material</a> |
       <a href="https://boardly.cfd/features">Features</a> |
       <a href="https://boardly.cfd/leaderboard">Leaderboard</a> |
-      <a href="https://boardly.cfd/grand-line">Grand Line</a> |
+      <a href="https://boardly.cfd/grand-line">Boardly Arena</a> |
       <a href="https://boardly.cfd/captains">Nakama Captains</a> |
       <a href="https://boardly.cfd/crew">Study Crew</a> |
       <a href="https://boardly.cfd/store">Store</a> |

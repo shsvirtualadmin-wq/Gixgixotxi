@@ -752,7 +752,7 @@ async function ensureD1Schema(db: D1Database): Promise<void> {
           ) VALUES (
             'welcome_to_boardly',
             'Welcome to Boardly',
-            'Welcome to Boardly! Practice entrance and board exam MCQs, share and download verified notes and past papers in Boardly Commons, track your daily study streaks, and climb the Grand Line leaderboard. Click this notification anytime to review what is new — we are glad to have you onboard!',
+            'Welcome to Boardly! Practice entrance and board exam MCQs, share and download verified notes and past papers in Boardly Commons, track your daily study streaks, and climb the Boardly Arena leaderboard. Click this notification anytime to review what is new — we are glad to have you onboard!',
             'A5YMRimdHRcmeDWutxtUGt2e4hf2',
             'shsvirtualadmin@gmail.com',
             'SHS Virtual Academy',

@@ -35,8 +35,8 @@ const FAQ_ITEMS = [
     a: 'Boardly Commons is our open student academic community where students and educators share handwritten notes, solved past papers, concise formula sheets, and conceptual doubts. Every public post can be read by visitors, while signed-in students can upload study resources, upvote helpful guides, comment with step-by-step solutions, and report inaccurate material for moderator review.',
   },
   {
-    q: 'What are Grand Line public mocks and who are Boardly Examiners?',
-    a: 'Boardly Examiners are verified student mentors, subject specialists, and educators approved by our academic team to author and publish structured mock exams on the Grand Line arena. Students can inspect test syllabi and live standings publicly, and sign in to take full timed exams and compare their performance nationwide.',
+    q: 'What are Boardly Arena public mocks and who are Boardly Examiners?',
+    a: 'Boardly Examiners are verified student mentors, subject specialists, and educators approved by our academic team to author and publish structured mock exams on Boardly Arena. Students can inspect test syllabi and live standings publicly, and sign in to take full timed exams and compare their performance nationwide.',
   },
   {
     q: 'How do I pay for a paid plan if I do not have an international credit card?',
@@ -91,7 +91,7 @@ export const FaqPage: React.FC = () => {
             Frequently Asked Questions
           </h1>
           <p className="text-sm sm:text-base text-[var(--text-secondary)] leading-relaxed">
-            Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, and upgrading with local Pakistani payment methods.
+            Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Boardly Arena mocks published by Boardly Examiners, and upgrading with local Pakistani payment methods.
           </p>
         </div>
 

@@ -144,7 +144,7 @@ export function ArenaDashboardPage() {
           }`}
           style={{ fontFamily: 'var(--font-heading)' }}
         >
-          Grand Line
+          Mock exams
         </button>
       </div>
 
@@ -267,14 +267,14 @@ export function ArenaDashboardPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-4 max-w-lg">
               <Badge color="red-outline" dot>
-                Grand Line
+                Mock exams
               </Badge>
 
               <h2
                 className="text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight leading-tight"
                 style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
               >
-                Grand Line: Public Tests by Boardly Examiners
+                Boardly Arena: Public Tests by Boardly Examiners
               </h2>
 
               <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
@@ -283,7 +283,7 @@ export function ArenaDashboardPage() {
 
               <div className="pt-2">
                 <Link to="/grand-line" className="btn-red inline-flex items-center gap-2 px-6 py-3 text-xs font-bold">
-                  <span>Browse Grand Line</span>
+                  <span>Browse Boardly Arena</span>
                   <ArrowRight size={14} />
                 </Link>
               </div>

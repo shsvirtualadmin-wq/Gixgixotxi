@@ -163,8 +163,8 @@ export const GrandLineLeaderboardPage: React.FC = () => {
   return (
     <div data-student-page="arena" className="min-h-full bg-[var(--bg)] text-[var(--text)] pt-2 sm:pt-3 pb-12 px-3 sm:px-6 overflow-x-clip">
       <PageMeta
-        title="Grand Line Leaderboard — Live Standings & Top Scorers | Boardly"
-        description="View real-time student rankings and top scorers across public Grand Line mock tests authored by Boardly Examiners."
+        title="Boardly Arena Mock Exam Leaderboard — Live Standings"
+        description="View real-time student rankings and top scorers across public Boardly Arena mock tests authored by Boardly Examiners."
         canonicalPath="/grand-line/leaderboard"
         noindex={!loading && (loadError || scorers.length === 0)}
       />
@@ -172,7 +172,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
       <div className="max-w-5xl mx-auto">
         <Breadcrumbs
           items={[
-            { label: 'Grand Line', href: '/grand-line' },
+            { label: 'Boardly Arena', href: '/grand-line' },
             { label: 'Leaderboard' },
           ]}
         />
@@ -184,10 +184,10 @@ export const GrandLineLeaderboardPage: React.FC = () => {
               <span>LIVE STANDINGS</span>
             </div>
             <h1 className="font-dot text-2xl sm:text-4xl font-bold text-[var(--text)] mb-2">
-              Grand Line Top Scorers
+              Boardly Arena Top Scorers
             </h1>
             <p className="text-sm text-[var(--muted)]">
-              Real-time rankings from public Grand Line test attempts across Pakistan.
+              Real-time rankings from public Boardly Arena test attempts across Pakistan.
             </p>
           </div>
           <Link
@@ -258,13 +258,13 @@ export const GrandLineLeaderboardPage: React.FC = () => {
                 No attempts yet. Be the first.
               </p>
               <p className="text-xs text-[var(--muted)] mb-4">
-                Boardly Examiners publish tests on Grand Line anytime.
+                Boardly Examiners publish tests on Boardly Arena anytime.
               </p>
               <Link
                 to="/grand-line"
                 className="btn-primary min-h-[44px] px-5 py-2 text-xs font-semibold inline-flex items-center justify-center"
               >
-                Explore Grand Line Tests
+                Explore Boardly Arena Tests
               </Link>
             </div>
           ) : (
@@ -358,7 +358,7 @@ export const GrandLineLeaderboardPage: React.FC = () => {
         {tests.length > 0 && (
           <section className="captain-glass-panel p-5 sm:p-6">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)] mb-4">
-              ACTIVE GRAND LINE TESTS
+              ACTIVE BOARDLY ARENA TESTS
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
               {tests.map((t) => {

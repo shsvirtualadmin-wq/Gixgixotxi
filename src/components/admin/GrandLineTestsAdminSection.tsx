@@ -61,10 +61,10 @@ export const GrandLineTestsAdminSection: React.FC = () => {
         <div className="space-y-1">
           <Pill tone="accent">
             <Compass size={11} />
-            <span>Grand Line Tests · Schedule &amp; Status (PKT)</span>
+            <span>Boardly Arena Tests · Schedule &amp; Status (PKT)</span>
           </Pill>
           <DotHeading as="h2" size="section">
-            Grand Line tests management
+            Boardly Arena tests management
           </DotHeading>
           <p className="text-[12.5px] text-[var(--sa-mu)] m-0">
             Control start/end schedules in Pakistan Standard Time (PKT, UTC+5) or manually set tests to Live, Ended, or Draft.
@@ -87,7 +87,7 @@ export const GrandLineTestsAdminSection: React.FC = () => {
         <SkeletonListRows rows={3} />
       ) : tests.length === 0 ? (
         <div className="py-8 text-center text-[13px] text-[var(--sa-mu)]">
-          No Grand Line tests found.
+          No Boardly Arena tests found.
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-stretch">

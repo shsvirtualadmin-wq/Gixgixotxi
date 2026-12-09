@@ -2,8 +2,58 @@
  * Centralized branding constants for Boardly.
  * Keeps event and feature naming unified across pages, cards, emails, and admin panels.
  */
-export const GRAND_LINE_NAME = 'Grand Line';
+export const GRAND_LINE_NAME = 'Boardly Arena';
 export const GRAND_LINE_TAGLINE = 'National Public Mocks & Competitive Drills';
+
+/** Aliases for the original platform-owned mock fixtures, not examiner-authored copy. */
+const LEGACY_MOCK_TAILS = [
+  'Kinematics & Dynamics',
+  'Atomic Structure & Bonding',
+  'Cell Biology & Enzymes',
+  'Calculus & Limits Sprint',
+  'Electromagnetism & Waves',
+  'Organic Hydrocarbons',
+  'Bioenergetics & Genetics',
+  'Matrices, Vectors & Conics',
+  'Precision Grammar & Vocab',
+  'Modern Physics & Electronics',
+  'Full Grand Line Championship',
+] as const;
+
+export function formatMockCircuitTitle(rawTitle: string, id?: string): string {
+  if (id === '1553f47d-325a-47e4-ab28-fa787d6e8b56' && rawTitle === 'Grand Line Physics Mechanics & Waves Drill') {
+    return `${GRAND_LINE_NAME} Physics Mechanics & Waves Drill`;
+  }
+  const match = rawTitle.match(/^Grand Line Mock #(0[1-9]|1[01]) — (.+)$/);
+  if (!match || match[2] !== LEGACY_MOCK_TAILS[Number(match[1]) - 1] || (id && id !== `gl_mock_${match[1]}`)) {
+    return rawTitle;
+  }
+  const tail = match[1] === '11' ? 'Full Mock Championship' : match[2];
+  return `${GRAND_LINE_NAME} Mock #${match[1]} — ${tail}`;
+}
+
+export function formatMockCircuitDescription(rawDescription: string, id: string): string {
+  const match = id.match(/^gl_mock_(0[1-9]|1[01])$/);
+  if (match && /^Official Grand Line [A-Za-z ]+ championship drill \(GL#(?:0[1-9]|1[01])\)\.$/.test(rawDescription) &&
+    rawDescription.endsWith(`(GL#${match[1]}).`)) {
+    return rawDescription.replace('Official Grand Line ', `Official ${GRAND_LINE_NAME} `);
+  }
+  if (id === '1553f47d-325a-47e4-ab28-fa787d6e8b56' &&
+    rawDescription === 'Comprehensive Grand Line assessment on kinematics, dynamics, work-energy theorem, and wave optics.') {
+    return rawDescription.replace('Grand Line', GRAND_LINE_NAME);
+  }
+  return rawDescription;
+}
+
+export function formatMockCircuitCrew(rawCrew: string): string {
+  switch (rawCrew) {
+    case 'Grand Line Crew': return `${GRAND_LINE_NAME} Crew`;
+    case 'Grand Line Fleet': return `${GRAND_LINE_NAME} Fleet`;
+    case 'Grand Line Live Quiz': return `${GRAND_LINE_NAME} Live Quiz`;
+    default: return rawCrew;
+  }
+}
+
 
 export const NAKAMA_CAPTAINS_NAME = 'Boardly Examiners';
 export const NAKAMA_CAPTAIN_SINGULAR = 'Boardly Examiner';
