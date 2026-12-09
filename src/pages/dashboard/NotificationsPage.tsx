@@ -1,5 +1,11 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Bell, BellOff, CheckCheck, ChevronDown, ChevronRight, Inbox, Pin,
+  RefreshCw, Search, SearchX, X,
+} from 'lucide-react';
+import { searchNotificationInbox, type InboxReadMode } from '@/utils/notificationInboxView';
+import './NotificationsInbox.css';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfileModal } from '@/contexts/ProfileModalContext';
 import { BoardlyAvatar, resolveCosmeticItemId } from '@/components/ui/BoardlyAvatar';
@@ -49,6 +55,7 @@ import {
 
 type FilterType = NotificationFilterTab;
 type DateGroupKey = 'Today' | 'Yesterday' | 'Earlier';
+type InboxGroupKey = 'Pinned' | DateGroupKey;
 type DisplayCategory = NotificationDisplayCategory;
 
 const INITIAL_VISIBLE_COUNT = 20;
@@ -348,6 +355,41 @@ function TypeBadgeIcon({ category }: { category: DisplayCategory }) {
   );
 }
 
+function inboxFollowerUid(notif: AppNotification): string {
+  const direct = notif.authorId || notif.actorId || notif.followerId;
+  if (direct) return direct;
+  const parts = notif.id.startsWith('follow_') ? notif.id.split('_') : [];
+  return parts.length >= 3 ? parts[1] : '';
+}
+
+function inboxDestination(notif: AppNotification, userId?: string): string | null {
+  const resolvedActorUid = resolveDirectActorUid(notif);
+  const resolvedActorName = extractActorNameFromNotification(notif);
+  return resolveNotificationDestination({
+    id: notif.id,
+    type: notif.type,
+    rawType: notif.rawType,
+    title: notif.title,
+    message: notif.message,
+    link: notif.link,
+    userId,
+    authorId: resolvedActorUid || notif.authorId,
+    actorId: notif.actorId || resolvedActorUid || notif.authorId,
+    followerId: notif.followerId || resolvedActorUid || notif.authorId,
+    senderId: notif.senderId || resolvedActorUid,
+    authorName: resolvedActorName || notif.authorName,
+    conversationId: notif.conversationId,
+    requestId: notif.requestId,
+    postId: notif.postId,
+    postSlug: notif.postSlug,
+    postTitle: notif.title,
+    commentId: notif.commentId,
+    isAnnouncement: notif.isAnnouncement,
+    announcementId: notif.announcementId,
+  });
+
+}
+
 export function NotificationsPage() {
   const { user } = useAuth();
   return <NotificationsInbox key={user?.uid || ''} />;
@@ -357,9 +399,12 @@ function NotificationsInbox() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { openProfile } = useProfileModal();
-  const { t, formatNumber } = useLanguage();
+  const { t, formatNumber, isRtl } = useLanguage();
 
+  const rowIdPrefix = useId();
   const [filter, setFilter] = useState<FilterType>('all');
+  const [readMode, setReadMode] = useState<InboxReadMode>('all');
+  const [search, setSearch] = useState('');
   const [storeSnapshot, setStoreSnapshot] = useState(() =>
     getNotificationStoreSnapshot(user?.uid)
   );
@@ -379,6 +424,7 @@ function NotificationsInbox() {
 
   const touchStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const swipeRef = useRef<{ id: string; at: number } | null>(null);
 
   // Subscribe to the single-source-of-truth notification store and clean up on unmount
   useEffect(() => {
@@ -626,10 +672,18 @@ function NotificationsInbox() {
     };
   }, [allNotifications]);
 
-  const filteredNotifications = useMemo(
-    () => filterNotificationsByTab(allNotifications, filter, resolveDisplayCategory),
-    [allNotifications, filter]
+  const scopedNotifications = useMemo(
+    () => searchNotificationInbox(allNotifications, readMode, search),
+    [allNotifications, readMode, search]
   );
+
+  const filteredNotifications = useMemo(() => {
+    const items = filterNotificationsByTab(scopedNotifications, filter, resolveDisplayCategory);
+    return [...items].sort((a, b) =>
+      Number(isPinnedNotification(b)) - Number(isPinnedNotification(a)) ||
+      toMillis(b.createdAt) - toMillis(a.createdAt)
+    );
+  }, [scopedNotifications, filter]);
 
   const displayedNotifications = useMemo(
     () => filteredNotifications.slice(0, visibleCount),
@@ -665,24 +719,20 @@ function NotificationsInbox() {
 
   // Group displayed notifications into Today, Yesterday, and Earlier
   const groupedNotifications = useMemo(() => {
-    const groups: Record<DateGroupKey, AppNotification[]> = {
+    const groups: Record<InboxGroupKey, AppNotification[]> = {
+      Pinned: [],
       Today: [],
       Yesterday: [],
       Earlier: [],
     };
     for (const item of displayedNotifications) {
-      const groupKey = resolveDateGroup(item);
-      groups[groupKey].push(item);
+      const key = isPinnedNotification(item) ? 'Pinned' : resolveDateGroup(item);
+      groups[key].push(item);
     }
-    const order: DateGroupKey[] = ['Today', 'Yesterday', 'Earlier'];
-    return order
-      .filter((key) => groups[key].length > 0)
-      .map((key) => ({
-        label: key,
-        items: groups[key].sort(
-          (a, b) => toMillis(b.createdAt) - toMillis(a.createdAt)
-        ),
-      }));
+    const order: InboxGroupKey[] = ['Pinned', 'Today', 'Yesterday', 'Earlier'];
+    return order.flatMap((label) =>
+      groups[label].length ? [{ label, items: groups[label] }] : []
+    );
   }, [displayedNotifications]);
 
   const unreadCount = useMemo(
@@ -691,8 +741,8 @@ function NotificationsInbox() {
   );
 
   const counts = useMemo(
-    () => computeNotificationFilterCounts(allNotifications, resolveDisplayCategory),
-    [allNotifications]
+    () => computeNotificationFilterCounts(scopedNotifications, resolveDisplayCategory),
+    [scopedNotifications]
   );
 
   const handleMarkOneRead = useCallback(
@@ -737,48 +787,14 @@ function NotificationsInbox() {
         return;
       }
 
-      // 2. Follower notifications open that user's full profile
-      if (category === 'follower') {
-        let followerUid = notif.authorId || notif.actorId || notif.followerId || '';
-        if (!followerUid && notif.id.startsWith('follow_')) {
-          const parts = notif.id.split('_');
-          if (parts.length >= 3) followerUid = parts[1];
-        }
-        if (followerUid) {
-          openProfile(followerUid);
-          return;
-        }
+      const profileTarget = category === 'follower' ? inboxFollowerUid(notif) : '';
+      if (profileTarget) {
+        openProfile(profileTarget);
+        return;
       }
 
-      // 3. Post, Message, Reward, Crew, and System notifications navigate to their target page
-      const resolvedActorUid = resolveDirectActorUid(notif);
-      const resolvedActorName = extractActorNameFromNotification(notif);
-      const destination = resolveNotificationDestination({
-        id: notif.id,
-        type: notif.type,
-        rawType: notif.rawType,
-        title: notif.title,
-        message: notif.message,
-        link: notif.link,
-        userId: user?.uid,
-        authorId: resolvedActorUid || notif.authorId,
-        actorId: notif.actorId || resolvedActorUid || notif.authorId,
-        followerId: notif.followerId || resolvedActorUid || notif.authorId,
-        senderId: notif.senderId || resolvedActorUid,
-        authorName: resolvedActorName || notif.authorName,
-        conversationId: notif.conversationId,
-        requestId: notif.requestId,
-        postId: notif.postId,
-        postSlug: notif.postSlug,
-        postTitle: notif.title,
-        commentId: notif.commentId,
-        isAnnouncement: notif.isAnnouncement,
-        announcementId: notif.announcementId,
-      });
-
-      if (destination) {
-        navigate(destination);
-      }
+      const destination = inboxDestination(notif, user?.uid);
+      if (destination) navigate(destination);
     },
     [handleMarkOneRead, navigate, openProfile, user?.uid]
   );
@@ -823,7 +839,8 @@ function NotificationsInbox() {
       const deltaX = touch.clientX - start.x;
       const deltaY = Math.abs(touch.clientY - start.y);
 
-      if (deltaX < -85 && deltaY < 40) {
+      if (Math.abs(deltaX) > 85 && deltaY < 40 && deltaX * (isRtl ? -1 : 1) < 0) {
+        swipeRef.current = { id: notif.id, at: Date.now() };
         if (!notif.read) {
           void handleMarkOneRead(notif);
         } else if (!isPinnedNotification(notif)) {
@@ -836,12 +853,13 @@ function NotificationsInbox() {
         }
       }
     },
-    [handleMarkOneRead, notificationAliasMap]
+    [handleMarkOneRead, isRtl, notificationAliasMap]
   );
 
   const isLoading = storeSnapshot.loading && !storeSnapshot.initialized;
 
-  const dateGroupLabels: Record<DateGroupKey, string> = {
+  const dateGroupLabels: Record<InboxGroupKey, string> = {
+    Pinned: t('notifications.tagPinned'),
     Today: t('notifications.groupToday'),
     Yesterday: t('notifications.groupYesterday'),
     Earlier: t('notifications.groupEarlier'),
@@ -862,7 +880,7 @@ function NotificationsInbox() {
       case 'follower':
         return t('notifications.tagFollower');
       case 'announcement':
-        return 'Announcement';
+        return t('notifications.tabAnnouncements');
       case 'reward':
         return t('notifications.tagReward');
       case 'crew':
@@ -873,79 +891,120 @@ function NotificationsInbox() {
     }
   };
 
+  const updateReadMode = (mode: InboxReadMode) => {
+    setReadMode(mode);
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
+  };
+  const updateSearch = (value: string) => {
+    setSearch(value);
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
+  };
+  const hasFilters = Boolean(search.trim() || readMode === 'unread' || filter !== 'all');
+  const emptyHeading = search.trim() ? t('notifications.inboxNoMatches')
+    : readMode === 'unread' ? t('notifications.inboxNoUnread')
+    : filter === 'following' ? t('notifications.emptyFollowing')
+    : filter === 'announcements' ? t('notifications.emptyAnnouncements')
+    : filter === 'rewards' ? t('notifications.emptyRewards')
+    : filter === 'system' ? t('notifications.emptySystem')
+    : t('notifications.emptyTitle');
+
   let runningIndex = 0;
 
   return (
-    <div data-student-page="notifications" className="ntf-root">
-      <div className="ntf-wrap">
-        {/* Title Row */}
-        <div className="ntf-ttl">
-          <h1 className="ntf-d">{t('notifications.title')}</h1>
-        </div>
-
-        {/* Unread Pill + Mark All Read + Refresh */}
-        <div className="ntf-ac">
-          {unreadCount > 0 && (
-            <span className="ntf-un ltr-nums">
-              {t('notifications.unreadCount', { count: formatNumber(unreadCount) })}
+    <div data-student-page="notifications" className="ntf-root bd-inbox">
+      <div className="bd-inbox-wrap">
+        <header className="bd-inbox-hero">
+          <div className="bd-inbox-hero-copy">
+            <div className="bd-inbox-kicker">
+              <Bell size={14} aria-hidden="true" />
+              <span>{t('notifications.kicker')}</span>
+            </div>
+            <h1>{t('notifications.title')}</h1>
+            <p>{t('notifications.subtitle')}</p>
+          </div>
+          <div className="bd-inbox-unread" role="status" aria-live="polite">
+            <span className="bd-inbox-unread-dot" aria-hidden="true" />
+            <span className="ltr-nums">
+              {isLoading ? t('common.loading') : t('notifications.unreadCount', { count: formatNumber(unreadCount) })}
             </span>
-          )}
-          <span className="ntf-sp" aria-hidden="true" />
-          <button
-            type="button"
-            className="ntf-pb ntf-go"
-            onClick={handleMarkAllRead}
-            disabled={unreadCount === 0 || isLoading || loadingMore}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 12l5 5L17 7M12 16l1 1L22 7" />
-            </svg>
-            <span>{t('notifications.markAllRead')}</span>
-          </button>
-          <button
-            type="button"
-            className={`ntf-rb${refreshing ? ' ntf-spin' : ''}`}
-            onClick={handleRefresh}
-            disabled={refreshing || isLoading}
-            aria-label={t('notifications.refresh')}
-            title={t('notifications.refresh')}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5" />
-            </svg>
-          </button>
-        </div>
+          </div>
+        </header>
 
-        {/* Horizontally Scrollable Filter Chips */}
-        <div className="ntf-ch" role="tablist" aria-label={t('notifications.filtersAria')}>
-          {filterChips.map((tab) => {
-            const active = filter === tab.id;
-            return (
+        <section className="bd-inbox-tools" aria-label={t('notifications.filtersAria')}>
+          <div className="bd-inbox-toolbar">
+            <div className="bd-inbox-segment" role="group" aria-label={t('notifications.inboxReadFilter')}>
+              <button type="button" aria-pressed={readMode === 'all'} onClick={() => updateReadMode('all')}>
+                <Inbox size={16} aria-hidden="true" />{t('notifications.inboxAll')}
+              </button>
+              <button type="button" aria-pressed={readMode === 'unread'} onClick={() => updateReadMode('unread')}>
+                <Bell size={15} aria-hidden="true" />{t('notifications.unread')}
+              </button>
+            </div>
+            <div className="bd-inbox-actions">
+              <button
+                type="button"
+                className="bd-inbox-action bd-inbox-action--mark"
+                onClick={handleMarkAllRead}
+                disabled={!user?.uid || unreadCount === 0 || isLoading || loadingMore || refreshing}
+              >
+                <CheckCheck size={19} aria-hidden="true" />
+                <span>{t('notifications.markAllRead')}</span>
+              </button>
+              <button
+                type="button"
+                className={`bd-inbox-action bd-inbox-action--icon${refreshing ? ' bd-inbox-spin' : ''}`}
+                onClick={handleRefresh}
+                disabled={!user?.uid || refreshing || isLoading}
+                aria-label={t('notifications.refresh')}
+                title={t('notifications.refresh')}
+              >
+                <RefreshCw size={17} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="bd-inbox-search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              type="text"
+              inputMode="search"
+              aria-label={t('notifications.inboxSearch')}
+              placeholder={t('notifications.inboxSearch')}
+              value={search}
+              onChange={(event) => updateSearch(event.target.value)}
+            />
+            {search && (
+              <button type="button" onClick={() => updateSearch('')} aria-label={t('notifications.inboxClearSearch')}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="bd-inbox-categories" role="group" aria-label={t('notifications.filtersAria')}>
+            {filterChips.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
-                className={`ntf-cp${active ? ' ntf-on' : ''}`}
+                aria-pressed={filter === tab.id}
                 onClick={() => {
                   setFilter(tab.id);
                   setVisibleCount(INITIAL_VISIBLE_COUNT);
                 }}
               >
                 <span>{tab.label}</span>
-                <em className="ltr-nums">{formatNumber(tab.count)}</em>
+                <small className="ltr-nums">{isLoading ? '–' : formatNumber(tab.count)}</small>
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        </section>
 
         {/* Error state with Retry */}
         {error && !isLoading && (
-          <div className="ntf-err" role="alert">
+          <div className="bd-inbox-error" role="alert">
             <p>{error}</p>
             <button
               type="button"
-              className="ntf-pb"
+              className="bd-inbox-action"
               onClick={handleRefresh}
               disabled={refreshing}
             >
@@ -956,43 +1015,55 @@ function NotificationsInbox() {
 
         {/* Loading skeleton cards */}
         {isLoading ? (
-          <div className="ntf-list" aria-busy="true" aria-label={t('notifications.loadingAria')}>
+          <div className="bd-inbox-list" aria-busy="true" aria-label={t('notifications.loadingAria')}>
             {[0, 1, 2, 3].map((n) => (
-              <div key={n} className="ntf-card ntf-skel">
-                <div className="ntf-av ntf-skel-av" />
-                <div className="ntf-bd">
-                  <div className="ntf-tp">
-                    <span className="ntf-skel-bar ntf-skel-sm" />
-                    <span className="ntf-skel-bar ntf-skel-xs" />
+              <div key={n} className="bd-inbox-card bd-inbox-skeleton">
+                <div className="bd-inbox-avatar bd-inbox-skeleton-avatar" />
+                <div className="bd-inbox-body">
+                  <div className="bd-inbox-meta">
+                    <span className="bd-inbox-skeleton-bar bd-inbox-skeleton-sm" />
+                    <span className="bd-inbox-skeleton-bar bd-inbox-skeleton-xs" />
                   </div>
-                  <div className="ntf-skel-bar ntf-skel-lg" />
-                  <div className="ntf-skel-bar ntf-skel-md" />
+                  <div className="bd-inbox-skeleton-bar bd-inbox-skeleton-lg" />
+                  <div className="bd-inbox-skeleton-bar bd-inbox-skeleton-md" />
                 </div>
               </div>
             ))}
           </div>
         ) : filteredNotifications.length === 0 ? (
-          <div className="ntf-em">
-            {filter === 'all'
-              ? 'You’re all caught up.'
-              : filter === 'following'
-              ? t('notifications.emptyFollowing')
-              : filter === 'announcements'
-              ? t('notifications.emptyAnnouncements')
-              : filter === 'rewards'
-              ? t('notifications.emptyRewards')
-              : t('notifications.emptySystem')}
+          <div className="bd-inbox-empty" role="status">
+            <div className="bd-inbox-empty-icon">
+              {search.trim() ? <SearchX size={24} aria-hidden="true" /> : <BellOff size={24} aria-hidden="true" />}
+            </div>
+            <h2>{emptyHeading}</h2>
+            <p>{hasFilters ? t('notifications.inboxEmptyFiltered') : t('notifications.emptyDesc')}</p>
+            {hasFilters && (
+              <button type="button" className="bd-inbox-action" onClick={() => {
+                setFilter('all');
+                updateReadMode('all');
+                updateSearch('');
+              }}>
+                {t('notifications.inboxClearFilters')}
+              </button>
+            )}
           </div>
         ) : (
           <>
             {groupedNotifications.map((group) => (
-              <section key={group.label} aria-label={dateGroupLabels[group.label]}>
-                <div className="ntf-gl">{dateGroupLabels[group.label]}</div>
-                <div className="ntf-list">
+              <section key={group.label} className="bd-inbox-group" aria-label={dateGroupLabels[group.label]}>
+                <h2 className="bd-inbox-group-title">
+                  {group.label === 'Pinned' && <Pin size={14} aria-hidden="true" />}
+                  {dateGroupLabels[group.label]}
+                </h2>
+                <div className="bd-inbox-list">
                   {group.items.map((notif) => {
                     const idx = runningIndex++;
                     const category = resolveDisplayCategory(notif);
                     const isAnnouncement = category === 'announcement';
+                    const hasDestination = !isAnnouncement && Boolean(
+                      (category === 'follower' && inboxFollowerUid(notif)) ||
+                      inboxDestination(notif, user?.uid)
+                    );
                     const isExpanded =
                       isAnnouncement && expandedAnnouncementIds.has(notif.id);
                     const { heading, preview, expandedBody } =
@@ -1052,10 +1123,10 @@ function NotificationsInbox() {
 
                         return (
                           <div
-                            className={`ntf-av${resolvedEquippedAvatar ? ' ntf-av--img' : ''}`}
+                            className={`bd-inbox-avatar${resolvedEquippedAvatar ? ' bd-inbox-avatar--img' : ''}`}
                           >
                             {resolvedEquippedAvatar ? (
-                              <span className="ntf-av-clip">
+                              <span className="bd-inbox-avatar-clip">
                                 <BoardlyAvatar
                                   uid={
                                     actorUid ||
@@ -1076,7 +1147,7 @@ function NotificationsInbox() {
                             ) : (
                               <span aria-hidden="true">{initial}</span>
                             )}
-                            <span className="ntf-tb" aria-hidden="true">
+                            <span className="bd-inbox-type" aria-hidden="true">
                               <TypeBadgeIcon category={category} />
                             </span>
                           </div>
@@ -1085,10 +1156,10 @@ function NotificationsInbox() {
 
                       const variantClass =
                         category === 'announcement'
-                          ? ' ntf-av--a'
+                          ? ' bd-inbox-avatar--a'
                           : category === 'reward' || category === 'crew'
-                          ? ' ntf-av--g'
-                          : ' ntf-av--s';
+                          ? ' bd-inbox-avatar--g'
+                          : ' bd-inbox-avatar--s';
                       const letter =
                         category === 'announcement'
                           ? 'B'
@@ -1099,9 +1170,9 @@ function NotificationsInbox() {
                           : 'S';
 
                       return (
-                        <div className={`ntf-av${variantClass}`}>
+                        <div className={`bd-inbox-avatar${variantClass}`}>
                           <span aria-hidden="true">{letter}</span>
-                          <span className="ntf-tb" aria-hidden="true">
+                          <span className="bd-inbox-type" aria-hidden="true">
                             <TypeBadgeIcon category={category} />
                           </span>
                         </div>
@@ -1109,40 +1180,51 @@ function NotificationsInbox() {
                     };
 
                     const bodyText = isExpanded ? expandedBody : preview;
+                    const rowId = `${rowIdPrefix}-${encodeURIComponent(notif.id)}`;
 
                     return (
                       <button
                         key={notif.id}
                         type="button"
-                        onClick={() => handleNotificationTap(notif)}
+                        onClick={(event) => {
+                          const swipe = swipeRef.current;
+                          if (event.detail > 0 && swipe?.id === notif.id && Date.now() - swipe.at < 500) {
+                            swipeRef.current = null;
+                            return;
+                          }
+                          void handleNotificationTap(notif);
+                        }}
                         onTouchStart={(e) => handleTouchStart(notif.id, e)}
                         onTouchEnd={(e) => handleTouchEnd(notif, e)}
+                        onTouchCancel={() => { touchStartRef.current = null; }}
+                        aria-labelledby={`${rowId}-title`}
+                        aria-describedby={`${rowId}-meta${bodyText ? ` ${rowId}-body` : ''}`}
                         aria-expanded={isAnnouncement ? isExpanded : undefined}
-                        className={`ntf-card${notif.read ? ' ntf-rd' : ''}`}
+                        data-kind={category}
+                        className={`bd-inbox-card${notif.read ? ' bd-inbox-read' : ''}`}
                         style={{ '--i': Math.min(idx, 12) } as React.CSSProperties}
                       >
                         {renderAvatar()}
 
-                        <div className="ntf-bd">
-                          <div className="ntf-tp">
-                            <span className="ntf-tg">{getTagLabel(category)}</span>
-                            <span className="ntf-tm ltr-nums">
+                        <div className="bd-inbox-body">
+                          <div className="bd-inbox-meta" id={`${rowId}-meta`}>
+                            <span className="bd-inbox-tag">{getTagLabel(category)}</span>
+                            <span className="bd-inbox-time ltr-nums">
                               {formatNotificationTime(notif.createdAt)}
                             </span>
-                            <b
-                              className="ntf-dt"
-                              aria-label={
-                                notif.read
-                                  ? t('notifications.read')
-                                  : t('notifications.unread')
-                              }
-                            />
+                            {!notif.read && <span className="bd-inbox-read-dot" aria-hidden="true" />}
+                            <span className="sr-only">{t(notif.read ? 'notifications.read' : 'notifications.unread')}</span>
                           </div>
-                          <h3>{heading}</h3>
+                          <h3 id={`${rowId}-title`}>{heading}</h3>
                           {bodyText && (
-                            <p className={isExpanded ? 'ntf-exp' : undefined}>{bodyText}</p>
+                            <p id={`${rowId}-body`} className={isExpanded ? 'bd-inbox-full' : undefined}>{bodyText}</p>
                           )}
                         </div>
+                        <span className="bd-inbox-row-arrow" aria-hidden="true">
+                          {isAnnouncement
+                            ? <ChevronDown size={17} className={isExpanded ? 'bd-inbox-expanded' : undefined} />
+                            : hasDestination ? <ChevronRight size={17} className="bd-inbox-chevron" /> : null}
+                        </span>
                       </button>
                     );
                   })}
@@ -1154,10 +1236,10 @@ function NotificationsInbox() {
         )}
 
         {!isLoading && canLoadMore && (
-          <div ref={sentinelRef} className="ntf-more" aria-live="polite">
+          <div ref={sentinelRef} className="bd-inbox-more" aria-live="polite">
             <button
               type="button"
-              className="ntf-pb"
+              className="bd-inbox-action"
               disabled={loadingMore || refreshing}
               onClick={hasHiddenRows ? revealMore : handleLoadMore}
             >
@@ -1167,7 +1249,7 @@ function NotificationsInbox() {
             </button>
           </div>
         )}
-        {loadMoreFailed && <div className="ntf-err" role="alert">{t('notifications.refreshError')}</div>}
+        {loadMoreFailed && <div className="bd-inbox-error" role="alert">{t('notifications.refreshError')}</div>}
 
         <AdSlot
           slotId="commons_feed"
