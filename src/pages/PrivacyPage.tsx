@@ -277,13 +277,13 @@ export const PrivacyPage: React.FC = () => {
                       and Zenryu companion state.
                     </td>
                     <td className="p-3 align-top">
-                      Calculate scores, track streaks, and rank Grand Line leaderboards.
+                      Calculate scores, track streaks, and rank Boardly Arena leaderboards.
                     </td>
                     <td className="p-3 align-top">
                       Boardly study records (`attempts`, `users`, `test_attempts`).
                     </td>
                     <td className="p-3 align-top">
-                      Boardly cloud storage. Grand Line leaderboard scores are publicly viewable.
+                      Boardly cloud storage. Boardly Arena leaderboard scores are publicly viewable.
                     </td>
                   </tr>
                   <tr>
@@ -471,7 +471,7 @@ export const PrivacyPage: React.FC = () => {
               <li>
                 <strong>What Other Students Can See:</strong> Your display name, `@username`,
                 profile avatar, plan seal, examiner badge, target university, public Commons
-                posts/comments, and leaderboard/Grand Line mock rankings are
+                posts/comments, and leaderboard/Boardly Arena mock rankings are
                 visible to other users. Your email address, Google/Gmail profile photo, password,
                 2FA settings, and private payment TIDs are <strong>never</strong> shown publicly.
               </li>

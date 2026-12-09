@@ -53,7 +53,7 @@ import { recordCompletedPracticeForStreak } from '@/services/streakEngine';
 import { trackStreakBatch } from '@/services/boardlyStreakService';
 
 const DEFAULT_ALREADY_ATTEMPTED_MSG =
-  'Each Grand Line test can only be attempted once.';
+  'Each Boardly Arena test can only be attempted once.';
 
 export function GrandLineTestRunnerPage() {
   const { testId: rawTestId } = useParams<{ testId: string }>();
@@ -168,10 +168,10 @@ export function GrandLineTestRunnerPage() {
       if (attempt) {
         setScoreResult({
           attemptId: attempt.id,
-          testTitle: attempt.testTitle || testMeta?.title || test?.title || 'Grand Line Drill',
+          testTitle: attempt.testTitle || testMeta?.title || test?.title || 'Boardly Arena Drill',
           subject: attempt.subject || testMeta?.subject || test?.subject || 'General',
           captainName: attempt.captainName || testMeta?.captainName || test?.captainName || 'Captain',
-          crewName: testMeta?.crewName || test?.crewName || 'Grand Line Crew',
+          crewName: testMeta?.crewName || test?.crewName || 'Boardly Arena Crew',
           studentName: attempt.userName || attempt.studentName || resolveStudentProfileName(),
           date: attempt.date,
           score: attempt.score,
@@ -242,10 +242,10 @@ export function GrandLineTestRunnerPage() {
           if (attempt) {
             setScoreResult({
               attemptId: attempt.id,
-              testTitle: attempt.testTitle || testMeta?.title || 'Grand Line Drill',
+              testTitle: attempt.testTitle || testMeta?.title || 'Boardly Arena Drill',
               subject: attempt.subject || testMeta?.subject || 'General',
               captainName: attempt.captainName || testMeta?.captainName || 'Captain',
-              crewName: testMeta?.crewName || 'Grand Line Crew',
+              crewName: testMeta?.crewName || 'Boardly Arena Crew',
               studentName: attempt.userName || attempt.studentName || resolveStudentProfileName(),
               date: attempt.date,
               score: attempt.score,
@@ -296,8 +296,8 @@ export function GrandLineTestRunnerPage() {
         notifyTestStarted({
           attemptId: res.id,
           studentName: resolveStudentProfileName(),
-          testName: res.title || 'Grand Line Captain Drill',
-          universityPattern: res.crewName ? `Grand Line · ${res.crewName}` : 'Grand Line Drill',
+          testName: res.title || 'Boardly Arena Captain Drill',
+          universityPattern: res.crewName || 'Boardly Arena Drill',
           subjectScope: res.subject || 'General',
           totalQuestions: res.questions?.length || res.questionCount || 10,
           durationMinutes: res.durationMinutes || 20,
@@ -326,8 +326,8 @@ export function GrandLineTestRunnerPage() {
                 err?.rawMessage ||
                 err?.message ||
                 (eff === 'scheduled'
-                  ? 'This Grand Line test has not started yet.'
-                  : 'This Grand Line test has ended and can no longer be started.'),
+                  ? 'This Boardly Arena test has not started yet.'
+                  : 'This Boardly Arena test has ended and can no longer be started.'),
             });
           }
         } else if (err?.status === 404 || errCode === 'NOT_FOUND') {
@@ -389,7 +389,7 @@ export function GrandLineTestRunnerPage() {
         testTitle: attempt.testTitle || test.title,
         subject: attempt.subject || test.subject,
         captainName: attempt.captainName || test.captainName,
-        crewName: test.crewName || 'Grand Line Crew',
+        crewName: test.crewName || 'Boardly Arena Crew',
         studentName: attempt.userName || attempt.studentName || studentName,
         date: attempt.date,
         score: attempt.score,
@@ -446,8 +446,8 @@ export function GrandLineTestRunnerPage() {
       notifyTestCompleted({
         attemptId: attempt.id || test.id,
         studentName: attempt.userName || attempt.studentName || studentName,
-        testName: attempt.testTitle || test.title || 'Grand Line Drill',
-        universityPattern: test.crewName ? `Grand Line · ${test.crewName}` : 'Grand Line Captain Test',
+        testName: attempt.testTitle || test.title || 'Boardly Arena Drill',
+        universityPattern: test.crewName || 'Boardly Arena Examiner Test',
         subjectScope: attempt.subject || test.subject || 'General',
         durationSeconds: attempt.timeTakenSeconds || elapsedSec,
         totalQuestions: totalQ,
@@ -500,7 +500,7 @@ export function GrandLineTestRunnerPage() {
             variant="section"
             showSkeletons
             skeletonCount={3}
-            messages={['Preparing Grand Line drill...']}
+            messages={['Preparing Boardly Arena drill...']}
           />
         </div>
       </div>
@@ -571,7 +571,7 @@ export function GrandLineTestRunnerPage() {
               className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs sm:text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] inline-flex items-center justify-center gap-2"
             >
               <ArrowLeft size={15} />
-              <span>Back to Grand Line</span>
+              <span>Back to Boardly Arena</span>
             </Link>
           </div>
         </div>
@@ -608,7 +608,7 @@ export function GrandLineTestRunnerPage() {
               {prevAttempt?.testTitle || 'Drill Already Completed'}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
-              Each Grand Line test can only be attempted once.
+              Each Boardly Arena test can only be attempted once.
             </p>
           </div>
 
@@ -715,7 +715,7 @@ export function GrandLineTestRunnerPage() {
               className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs sm:text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] inline-flex items-center justify-center gap-2"
             >
               <ArrowLeft size={15} />
-              <span>Back to Grand Line</span>
+              <span>Back to Boardly Arena</span>
             </Link>
           </div>
         </div>
@@ -765,7 +765,7 @@ export function GrandLineTestRunnerPage() {
               {takenMins > 0 ? `${takenMins}m ${takenSecs}s` : `${takenSecs}s`}
             </p>
             <p className="text-[11px] text-[var(--muted)] mt-1">
-              Each Grand Line test can only be attempted once.
+              Each Boardly Arena test can only be attempted once.
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
@@ -845,7 +845,7 @@ export function GrandLineTestRunnerPage() {
                 className="px-4 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-xs font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] flex items-center gap-1.5"
               >
                 <Compass size={14} />
-                <span>Back to Grand Line</span>
+                <span>Back to Boardly Arena</span>
               </Link>
             </div>
           </div>
@@ -965,7 +965,7 @@ export function GrandLineTestRunnerPage() {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] text-xs font-bold"
             >
               <ArrowLeft size={14} />
-              <span>Back to Grand Line</span>
+              <span>Back to Boardly Arena</span>
             </Link>
           </div>
         </div>

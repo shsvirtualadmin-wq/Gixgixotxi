@@ -114,7 +114,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
         title={`${displayName} — Boardly Examiner & Test Author | Boardly`}
-        description={`View public Grand Line mock tests and study resources published by Boardly Examiner ${displayName}.`}
+        description={`View public Boardly Arena mock tests and study resources published by Boardly Examiner ${displayName}.`}
         canonicalPath={`/examiners/${encodeURIComponent(username)}`}
         noindex={true}
       />
@@ -150,7 +150,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
                 />
               </div>
               <p className="text-xs sm:text-sm text-[var(--muted)]">
-                Verified Boardly Examiner · {tests.length} Published Grand Line Test
+                Verified Boardly Examiner · {tests.length} Published Boardly Arena Test
                 {tests.length === 1 ? '' : 's'}
               </p>
             </div>
@@ -168,7 +168,7 @@ export const CaptainPublicProfilePage: React.FC = () => {
         <section className="glass-panel p-6 sm:p-8">
           <h2 className="font-dot text-xl font-bold text-[var(--text)] mb-4 flex items-center gap-2">
             <Trophy size={18} className="text-[var(--accent-text)]" />
-            <span>Published Grand Line Tests</span>
+            <span>Published Boardly Arena Tests</span>
           </h2>
 
           {loading ? (
@@ -180,10 +180,10 @@ export const CaptainPublicProfilePage: React.FC = () => {
                 No public tests published yet
               </p>
               <p className="text-xs text-[var(--muted)] mb-4">
-                Explore other public tests in the Grand Line arena.
+                Explore other public tests in Boardly Arena.
               </p>
               <Link to="/grand-line" className="btn-primary px-5 py-2 text-xs font-semibold">
-                Browse Grand Line
+                Browse Boardly Arena
               </Link>
             </div>
           ) : (

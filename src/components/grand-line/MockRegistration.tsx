@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarCheck, CheckCircle2, X } from 'lucide-react';
+import { Calendar, CalendarCheck, CheckCircle2, Clock, Eye, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { GRAND_LINE_NAME, formatMockCircuitTitle } from '@/constants/branding';
 import { routes } from '@/utils/routes';
 import { formatPktDateTime, msToPktDatetimeLocal, pktDatetimeLocalToMs } from '@/utils/grandLineSchedule';
 import {
@@ -67,8 +68,8 @@ function RegistrationSheet({ mock, onClose }: { mock: MockRegistration; onClose:
             <X size={18} aria-hidden="true" />
           </button>
         </div>
-        <h2 id="mock-registration-title">{mock.title}</h2>
-        <p className="mock-registration-muted">Grand Line · {mock.subject}</p>
+        <h2 id="mock-registration-title">{formatMockCircuitTitle(mock.title, mock.id)}</h2>
+        <p className="mock-registration-muted">{GRAND_LINE_NAME} · {mock.subject}</p>
         <div className="mock-registration-date">
           <span>{registered ? 'You’re on the list' : 'Registration closes'}</span>
           <strong>{formatPktDateTime(registered ? mock.startsAt : mock.closesAt)}</strong>
@@ -159,7 +160,11 @@ function DetailsRegistration({ testId }: { testId: string }) {
   );
 }
 
-export function MockRegistrationEditor({ testId }: { testId: string }) {
+type FeaturedMock = { title: string; nowMs: number; scheduledStartAt: number };
+
+export function MockRegistrationEditor({ testId, featured }: { testId: string; featured?: FeaturedMock }) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const [settings, setSettings] = useState<Awaited<ReturnType<typeof getMockRegistrationSettings>> | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -170,11 +175,18 @@ export function MockRegistrationEditor({ testId }: { testId: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [failed, setFailed] = useState(false);
+  const shouldReadSettings = Boolean(featured) || expanded;
+  const scheduledStartAt = featured?.scheduledStartAt;
   useEffect(() => {
-    if (!expanded) return;
+    if (!shouldReadSettings) return;
     let active = true;
+    setLoaded(false);
+    setFailed(false);
+    setNotice('');
+    setSettings(null);
     getMockRegistrationSettings(testId).then((data) => {
       if (!active) return;
+      setSettings(data);
       setStartsAt(data.startsAt);
       setOpens(msToPktDatetimeLocal(data.opensAt));
       setCloses(msToPktDatetimeLocal(data.closesAt));
@@ -184,7 +196,7 @@ export function MockRegistrationEditor({ testId }: { testId: string }) {
       if (active) { setFailed(true); setNotice('Could not load registration settings.'); }
     });
     return () => { active = false; };
-  }, [expanded, testId, retry]);
+  }, [shouldReadSettings, scheduledStartAt, testId, retry]);
   async function save() {
     const opensAt = pktDatetimeLocalToMs(opens);
     const closesAt = pktDatetimeLocalToMs(closes);
@@ -197,8 +209,10 @@ export function MockRegistrationEditor({ testId }: { testId: string }) {
     setNotice('');
     setFailed(false);
     try {
-      await saveMockRegistrationSettings(testId, enabled && opensAt && closesAt
+      const saved = await saveMockRegistrationSettings(testId, enabled && opensAt && closesAt
         ? { enabled: true, opensAt, closesAt } : { enabled: false });
+      setSettings(saved);
+      setStartsAt(saved.startsAt);
       setNotice(enabled ? 'Registration window saved.' : 'Registration is off. Existing reservations are kept.');
     } catch (e) {
       setFailed(true);
@@ -207,11 +221,61 @@ export function MockRegistrationEditor({ testId }: { testId: string }) {
         : 'Could not save registration. Please try again.');
     } finally { setBusy(false); }
   }
+  const authoritativeStart = settings ? settings.startsAt : scheduledStartAt;
+  const opensAt = settings?.opensAt;
+  const closesAt = settings?.closesAt;
+  const hasWindow = Boolean(featured && settings && opensAt && closesAt && authoritativeStart &&
+    opensAt < closesAt && closesAt <= authoritativeStart && authoritativeStart > featured.nowMs);
+  const registrationStatus = !featured ? null
+    : !settings ? (failed ? 'Registration status unavailable' : null)
+    : hasWindow && opensAt && closesAt
+      ? featured.nowMs < opensAt ? 'Registration scheduled'
+        : featured.nowMs < closesAt ? 'Registration open' : 'Registration closed'
+      : 'Registration off';
+
   return (
-    <details className="rounded-2xl border p-3" style={{ borderColor: 'var(--cw-line)' }} onToggle={(event) => {
-      setExpanded(event.currentTarget.open);
-      if (event.currentTarget.open) { setLoaded(false); setNotice(''); setFailed(false); }
-    }}>
+    <>
+      {featured && (
+        <div className="space-y-3" data-examiner-next-mock-registration>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border px-3 py-2.5 text-sm"
+            style={{ backgroundColor: 'var(--cw-card2)', borderColor: 'var(--cw-line)' }}>
+            {registrationStatus && (
+              <span className={registrationStatus === 'Registration open' ? 'ncd-chip-green' : 'ncd-chip-muted'}>
+                {registrationStatus}
+              </span>
+            )}
+            {hasWindow && closesAt && (
+              <span className="inline-flex items-center gap-1.5">
+                <Clock size={14} aria-hidden="true" style={{ color: 'var(--cw-red-text)' }} />
+                {featured.nowMs < closesAt ? 'Closes' : 'Closed'} <strong>{formatPktDateTime(closesAt)}</strong>
+              </span>
+            )}
+            {authoritativeStart && (
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar size={14} aria-hidden="true" style={{ color: 'var(--cw-red-text)' }} />
+                Starts <strong>{formatPktDateTime(authoritativeStart)}</strong>
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="ncd-btn ncd-glass min-h-[44px] border px-4 text-sm"
+              type="button" style={{ borderColor: 'var(--cw-line)' }} onClick={() => {
+                const editor = detailsRef.current;
+                if (!editor) return;
+                editor.open = true;
+                editor.querySelector<HTMLElement>('summary')?.focus();
+              }}>
+              <CalendarCheck size={16} aria-hidden="true" /> Manage registration
+            </button>
+            <Link className="ncd-btn ncd-glass min-h-[44px] border px-4 text-sm"
+              style={{ borderColor: 'var(--cw-line)' }} to={routes.grandLineTest(testId, featured.title)}>
+              <Eye size={16} aria-hidden="true" /> View mock
+            </Link>
+          </div>
+        </div>
+      )}
+    <details ref={detailsRef} className="rounded-2xl border p-3" style={{ borderColor: 'var(--cw-line)' }}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary className="cursor-pointer text-sm font-bold">Student registration</summary>
       <div className="mt-3 space-y-3 text-sm">
         {!loaded && !failed && <p role="status">Loading registration settings…</p>}
@@ -235,5 +299,6 @@ export function MockRegistrationEditor({ testId }: { testId: string }) {
         {notice && <p role={failed ? 'alert' : 'status'}>{notice}</p>}
       </div>
     </details>
+    </>
   );
 }

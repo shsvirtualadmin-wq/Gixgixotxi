@@ -45,7 +45,7 @@ const PREVIEWS: PreviewItem[] = [
   },
   {
     screen: 3,
-    title: 'Grand Line & Arena',
+    title: 'Arena mock exams & live battles',
     subtitle: 'Public Tests by Student Leaders',
     desc: 'Compete in open test sessions created by student leaders across Pakistan with live percentiles and rankings.',
     icon: Sparkles,
@@ -490,7 +490,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card-highlight">
                     <div className="text-xs text-[#D71921] font-semibold mb-1 flex items-center gap-1.5">
                       <Target size={14} />
-                      Grand Line Arena
+                      Boardly Arena
                     </div>
                     <div className="text-base sm:text-lg font-bold text-[var(--text)] font-dot">
                       Public Tests by Captains

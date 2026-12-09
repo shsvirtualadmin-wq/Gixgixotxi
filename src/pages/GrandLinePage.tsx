@@ -179,7 +179,7 @@ export function GrandLinePage() {
 
     if (!user) {
       requireAuth(
-        `take "${test.title}" on Grand Line`,
+        `take "${test.title}" on Boardly Arena`,
         undefined,
         `/grand-line/test/${test.id}/run`
       );
@@ -324,7 +324,7 @@ export function GrandLinePage() {
             <div className="space-y-3">
               <BubbleLoader
                 variant="top-bar"
-                messages={['Loading Grand Line public drills...']}
+                messages={['Loading Boardly Arena public drills...']}
               />
               <Skeleton height={80} />
               <Skeleton height={80} />
@@ -611,7 +611,7 @@ export function GrandLinePage() {
             <div className="space-y-2.5">
               <BubbleLoader
                 variant="top-bar"
-                messages={['Loading live Grand Line rankings...']}
+                messages={['Loading live Boardly Arena rankings...']}
               />
               <Skeleton height={56} />
               <Skeleton height={56} />

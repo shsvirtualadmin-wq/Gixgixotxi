@@ -51,7 +51,7 @@ export const TermsPage: React.FC = () => {
           Terms of Service
         </h1>
         <p className="text-[var(--muted)] text-base sm:text-lg leading-relaxed">
-          Plain-language rules for using Boardly&apos;s practice tests, Grand Line national mocks,
+          Plain-language rules for using Boardly&apos;s practice tests, Boardly Arena national mocks,
           Boardly Commons, Kobans rewards, and Boardly plans.
         </p>
       </div>
@@ -319,7 +319,7 @@ export const TermsPage: React.FC = () => {
             <ul className="list-disc pl-5 space-y-2.5">
               <li>
                 <strong>Practice Tests &amp; University MCQ Banks:</strong> Boardly provides timed
-                practice tests, subject drills, and Grand Line competitive mocks. Every plan has
+                practice tests, subject drills, and Boardly Arena competitive mocks. Every plan has
                 clear numeric allowances: Free (10 tests/day, 30 AI credits/month), Plus (30
                 tests/day, 300 AI credits/month), Pro (60 tests/day, 800 AI credits/month), and
                 Max (120 tests/day, 2,000 AI credits/month).
@@ -359,7 +359,7 @@ export const TermsPage: React.FC = () => {
               </li>
               <li>
                 <strong>Boardly Examiners:</strong> Students and educators can apply to become
-                verified Boardly Examiners to create and publish public Grand Line practice tests.
+                verified Boardly Examiners to create and publish public Boardly Arena practice tests.
               </li>
             </ul>
           </section>

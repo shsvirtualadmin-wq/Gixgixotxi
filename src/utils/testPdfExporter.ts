@@ -265,13 +265,13 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     await registerPdfMathFont(doc);
     doc.setDocumentProperties({
       title: isAdminAnswerKey
-        ? `Grand Line Official Answer Key - ${testTitle}`
-        : `Grand Line Verified Drill Report - ${testTitle}`,
+        ? `Boardly Arena Official Answer Key - ${testTitle}`
+        : `Boardly Arena Verified Drill Report - ${testTitle}`,
       subject: isAdminAnswerKey
         ? `Official Answer Key for ${testTitle} (Admin: ${adminName || studentName})`
         : `Verified Drill Report for ${studentName}`,
       author: 'Boardly by SHS Virtual Academy',
-      keywords: 'Boardly, Grand Line, FSC, MDCAT, MCQs, Verified Drill Report, Answer Key',
+      keywords: 'Boardly, Boardly Arena, FSC, MDCAT, MCQs, Verified Drill Report, Answer Key',
       creator: 'Boardly (boardly.cfd)',
     });
 
@@ -312,7 +312,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     doc.setFontSize(6.2);
     doc.setTextColor(203, 213, 225);
     doc.text(
-      isAdminAnswerKey ? 'ADMIN ANSWER KEY · BOARDLY GRAND LINE' : 'GRAND LINE VERIFIED DRILL REPORT',
+      isAdminAnswerKey ? 'ADMIN ANSWER KEY · BOARDLY ARENA' : 'BOARDLY ARENA VERIFIED DRILL REPORT',
       46,
       currentY + 6.4
     );
@@ -775,8 +775,8 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     doc.setTextColor(15, 23, 42);
     doc.text(
       isAdminAnswerKey
-        ? 'OFFICIAL VERIFIED ANSWER KEY · BOARDLY GRAND LINE'
-        : 'OFFICIAL VERIFIED DRILL REPORT · BOARDLY GRAND LINE',
+        ? 'OFFICIAL VERIFIED ANSWER KEY · BOARDLY ARENA'
+        : 'OFFICIAL VERIFIED DRILL REPORT · BOARDLY ARENA',
       15,
       currentY + 3.8
     );
@@ -813,8 +813,8 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
         doc.setFontSize(6.8);
         doc.setTextColor(71, 85, 105);
         const headerTitle = isAdminAnswerKey
-          ? `Boardly Grand Line (Answer Key) · ${testTitle}`
-          : `Boardly Grand Line · ${testTitle}`;
+          ? `Boardly Arena (Answer Key) · ${testTitle}`
+          : `Boardly Arena · ${testTitle}`;
         doc.text(headerTitle, 12, 9.5);
 
         doc.setFont('helvetica', 'normal');
@@ -837,7 +837,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       doc.setFontSize(6.6);
       doc.setTextColor(100, 116, 139);
       doc.text(
-        `Boardly Grand Line · ${testTitle} · Page ${p + 1} of ${totalPages} · ${footerUserLabel} · ${formattedDate}`,
+        `Boardly Arena · ${testTitle} · Page ${p + 1} of ${totalPages} · ${footerUserLabel} · ${formattedDate}`,
         12,
         288.8
       );
@@ -930,7 +930,7 @@ export async function downloadDrillResultPdfByTestId(
   const testTitle =
     resolvedAttempt?.testTitle ||
     attemptResult?.test?.title ||
-    'Grand Line Drill';
+    'Boardly Arena Drill';
   const subject =
     resolvedAttempt?.subject ||
     attemptResult?.test?.subject ||

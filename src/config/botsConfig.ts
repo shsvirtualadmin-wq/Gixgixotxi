@@ -354,7 +354,7 @@ export const DEFAULT_WELCOME_ANNOUNCEMENT = {
   id: 'welcome_to_boardly',
   title: 'Welcome to Boardly',
   message:
-    'Welcome to Boardly! Explore Boardly Commons to share and download peer study notes, solved board past papers, formula sheets, and entrance exam doubts across Mathematics, Physics, Chemistry, Biology, English, and Computer Science. Head to Practice and Grand Line to test your preparation with real-time analytics.',
+    'Welcome to Boardly! Explore Boardly Commons to share and download peer study notes, solved board past papers, formula sheets, and entrance exam doubts across Mathematics, Physics, Chemistry, Biology, English, and Computer Science. Head to Practice and Boardly Arena to test your preparation with real-time analytics.',
   isPinned: true,
   authorUid: 'A5YMRimdHRcmeDWutxtUGt2e4hf2',
   authorEmail: 'shsvirtualadmin@gmail.com',

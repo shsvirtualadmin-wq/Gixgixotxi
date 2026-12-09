@@ -465,17 +465,17 @@ function ensureStoreDefaults(store: D1StoreData): boolean {
     mutated = true;
   }
   const canonicalMocks = [
-    { id: 'gl_mock_01', mockNumber: 1, title: 'Grand Line Mock #01 — Kinematics & Dynamics', subject: 'Physics', finalised: true, attemptsCount: 48, avgScore: 84 },
-    { id: 'gl_mock_02', mockNumber: 2, title: 'Grand Line Mock #02 — Atomic Structure & Bonding', subject: 'Chemistry', finalised: true, attemptsCount: 42, avgScore: 79 },
-    { id: 'gl_mock_03', mockNumber: 3, title: 'Grand Line Mock #03 — Cell Biology & Enzymes', subject: 'Biology', finalised: true, attemptsCount: 51, avgScore: 86 },
-    { id: 'gl_mock_04', mockNumber: 4, title: 'Grand Line Mock #04 — Calculus & Limits Sprint', subject: 'Mathematics', finalised: false, attemptsCount: 37, avgScore: 76 },
-    { id: 'gl_mock_05', mockNumber: 5, title: 'Grand Line Mock #05 — Electromagnetism & Waves', subject: 'Physics', finalised: false, attemptsCount: 33, avgScore: 81 },
-    { id: 'gl_mock_06', mockNumber: 6, title: 'Grand Line Mock #06 — Organic Hydrocarbons', subject: 'Chemistry', finalised: false, attemptsCount: 29, avgScore: 74 },
-    { id: 'gl_mock_07', mockNumber: 7, title: 'Grand Line Mock #07 — Bioenergetics & Genetics', subject: 'Biology', finalised: false, attemptsCount: 44, avgScore: 83 },
-    { id: 'gl_mock_08', mockNumber: 8, title: 'Grand Line Mock #08 — Matrices, Vectors & Conics', subject: 'Mathematics', finalised: false, attemptsCount: 25, avgScore: 78 },
-    { id: 'gl_mock_09', mockNumber: 9, title: 'Grand Line Mock #09 — Precision Grammar & Vocab', subject: 'English', finalised: false, attemptsCount: 39, avgScore: 88 },
-    { id: 'gl_mock_10', mockNumber: 10, title: 'Grand Line Mock #10 — Modern Physics & Electronics', subject: 'Physics', finalised: false, attemptsCount: 31, avgScore: 80 },
-    { id: 'gl_mock_11', mockNumber: 11, title: 'Grand Line Mock #11 — Full Grand Line Championship', subject: 'Biology', finalised: false, attemptsCount: 64, avgScore: 85 },
+    { id: 'gl_mock_01', mockNumber: 1, title: 'Boardly Arena Mock #01 — Kinematics & Dynamics', subject: 'Physics', finalised: true, attemptsCount: 48, avgScore: 84 },
+    { id: 'gl_mock_02', mockNumber: 2, title: 'Boardly Arena Mock #02 — Atomic Structure & Bonding', subject: 'Chemistry', finalised: true, attemptsCount: 42, avgScore: 79 },
+    { id: 'gl_mock_03', mockNumber: 3, title: 'Boardly Arena Mock #03 — Cell Biology & Enzymes', subject: 'Biology', finalised: true, attemptsCount: 51, avgScore: 86 },
+    { id: 'gl_mock_04', mockNumber: 4, title: 'Boardly Arena Mock #04 — Calculus & Limits Sprint', subject: 'Mathematics', finalised: false, attemptsCount: 37, avgScore: 76 },
+    { id: 'gl_mock_05', mockNumber: 5, title: 'Boardly Arena Mock #05 — Electromagnetism & Waves', subject: 'Physics', finalised: false, attemptsCount: 33, avgScore: 81 },
+    { id: 'gl_mock_06', mockNumber: 6, title: 'Boardly Arena Mock #06 — Organic Hydrocarbons', subject: 'Chemistry', finalised: false, attemptsCount: 29, avgScore: 74 },
+    { id: 'gl_mock_07', mockNumber: 7, title: 'Boardly Arena Mock #07 — Bioenergetics & Genetics', subject: 'Biology', finalised: false, attemptsCount: 44, avgScore: 83 },
+    { id: 'gl_mock_08', mockNumber: 8, title: 'Boardly Arena Mock #08 — Matrices, Vectors & Conics', subject: 'Mathematics', finalised: false, attemptsCount: 25, avgScore: 78 },
+    { id: 'gl_mock_09', mockNumber: 9, title: 'Boardly Arena Mock #09 — Precision Grammar & Vocab', subject: 'English', finalised: false, attemptsCount: 39, avgScore: 88 },
+    { id: 'gl_mock_10', mockNumber: 10, title: 'Boardly Arena Mock #10 — Modern Physics & Electronics', subject: 'Physics', finalised: false, attemptsCount: 31, avgScore: 80 },
+    { id: 'gl_mock_11', mockNumber: 11, title: 'Boardly Arena Mock #11 — Full Mock Championship', subject: 'Biology', finalised: false, attemptsCount: 64, avgScore: 85 },
   ];
   if (anyStore.captainTests.length < 11) {
     for (let i = 0; i < canonicalMocks.length; i++) {
@@ -490,7 +490,7 @@ function ensureStoreDefaults(store: D1StoreData): boolean {
           mutated = true;
         }
         if (!existingByMock.editionLabel) {
-          existingByMock.editionLabel = `GL#${String(m.mockNumber).padStart(2, '0')} · GRAND LINE`;
+          existingByMock.editionLabel = `GL#${String(m.mockNumber).padStart(2, '0')} · BOARDLY ARENA`;
           existingByMock.edition_label = existingByMock.editionLabel;
           mutated = true;
         }
@@ -501,7 +501,7 @@ function ensureStoreDefaults(store: D1StoreData): boolean {
       anyStore.captainTests.push({
         id: m.id,
         title: m.title,
-        description: `Official Grand Line ${m.subject} championship drill (GL#${String(m.mockNumber).padStart(2, '0')}).`,
+        description: `Official Boardly Arena ${m.subject} championship drill (GL#${String(m.mockNumber).padStart(2, '0')}).`,
         subject: m.subject,
         durationMinutes: 25,
         visibility: 'public',
@@ -510,7 +510,7 @@ function ensureStoreDefaults(store: D1StoreData): boolean {
         captainUid: 'JBGCDTLuWUMUIUMCLek7SdgvUNn1',
         captainName: 'Captain Hashir',
         crewId: 'crew_grand_line',
-        crewName: 'Grand Line Fleet',
+        crewName: 'Boardly Arena Fleet',
         questionCount: 3,
         resultsFinalised: m.finalised ? 1 : 0,
         results_finalised: m.finalised ? 1 : 0,
@@ -518,8 +518,8 @@ function ensureStoreDefaults(store: D1StoreData): boolean {
         finalised_at: finalisedAtMs,
         mockNumber: m.mockNumber,
         mock_number: m.mockNumber,
-        editionLabel: `GL#${String(m.mockNumber).padStart(2, '0')} · GRAND LINE`,
-        edition_label: `GL#${String(m.mockNumber).padStart(2, '0')} · GRAND LINE`,
+        editionLabel: `GL#${String(m.mockNumber).padStart(2, '0')} · BOARDLY ARENA`,
+        edition_label: `GL#${String(m.mockNumber).padStart(2, '0')} · BOARDLY ARENA`,
         questions: [
           {
             id: `${m.id}_q1`,
@@ -8451,7 +8451,7 @@ ${postSitemaps}
         captainUid: t.captainUid,
         captainName: t.captainName,
         crewId: t.crewId || null,
-        crewName: t.crewName || 'Grand Line Crew',
+        crewName: t.crewName || 'Boardly Arena Crew',
         attemptsCount: Number(t.attemptsCount || 0),
         avgScore: Number(t.avgScore || 0),
         resultsFinalised: Boolean(t.resultsFinalised ?? t.results_finalised),
@@ -8527,7 +8527,7 @@ ${postSitemaps}
       captainUid: user.uid,
       captainName: String(body.captainName || user.email?.split('@')[0] || 'Captain'),
       crewId: crew?.id || null,
-      crewName: String(body.crewName || crew?.name || 'Grand Line Crew'),
+      crewName: String(body.crewName || crew?.name || 'Boardly Arena Crew'),
       questionCount: questions.length,
       resultsFinalised: 0,
       results_finalised: 0,
@@ -8611,7 +8611,7 @@ ${postSitemaps}
             captainName: test.captainName,
             creatorShortId: test.creatorShortId || 'CAPT',
             crewId: test.crewId || null,
-            crewName: test.crewName || 'Grand Line Crew',
+            crewName: test.crewName || 'Boardly Arena Crew',
             adminName,
           },
         });
@@ -8630,7 +8630,7 @@ ${postSitemaps}
       attempt: {
         ...existingAttempt,
         testId,
-        testTitle: existingAttempt.testTitle || test?.title || 'Grand Line Drill',
+        testTitle: existingAttempt.testTitle || test?.title || 'Boardly Arena Drill',
         subject: existingAttempt.subject || test?.subject || 'General',
         captainUid: existingAttempt.captainUid || test?.captainUid || '',
         captainName: existingAttempt.captainName || test?.captainName || 'Captain',
@@ -8653,7 +8653,7 @@ ${postSitemaps}
             captainUid: test.captainUid,
             captainName: test.captainName,
             crewId: test.crewId || null,
-            crewName: test.crewName || 'Grand Line Crew',
+            crewName: test.crewName || 'Boardly Arena Crew',
           }
         : null,
     });
@@ -8754,10 +8754,10 @@ ${postSitemaps}
       if (effectiveStatus !== 'live') {
         const message =
           effectiveStatus === 'scheduled'
-            ? 'This Grand Line test is scheduled and has not started yet.'
+            ? 'This Boardly Arena test is scheduled and has not started yet.'
             : effectiveStatus === 'ended'
-            ? 'This Grand Line test has ended and can no longer be started.'
-            : 'This Grand Line test is not currently live.';
+            ? 'This Boardly Arena test has ended and can no longer be started.'
+            : 'This Boardly Arena test is not currently live.';
         return res.status(403).json({
           error: message,
           message,
@@ -8933,7 +8933,7 @@ ${postSitemaps}
     const isQuizOwner = Boolean(existing && user.uid && String(existing.captainUid || existing.creatorUid || '') === String(user.uid));
     if (!isQuizOwner && !hasAdminPermission(store, user, requiredPerm, { targetId: resolvedTargetId })) {
       return res.status(403).json({
-        error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
+        error: `Permission denied: ${requiredPerm} is required to change a Boardly Arena test schedule or status.`,
         code: 'PERMISSION_DENIED',
         permission: requiredPerm,
       });
@@ -9002,7 +9002,7 @@ ${postSitemaps}
 
     if (touchesScheduleOrStatusMode && !hasPerm) {
       return res.status(403).json({
-        error: `Permission denied: ${requiredPerm} is required to change a Grand Line test schedule or status.`,
+        error: `Permission denied: ${requiredPerm} is required to change a Boardly Arena test schedule or status.`,
         code: 'PERMISSION_DENIED',
         permission: requiredPerm,
       });
@@ -9255,7 +9255,7 @@ ${postSitemaps}
       if (effectiveStatus !== 'live') {
         if (effectiveStatus === 'draft' || effectiveStatus === 'scheduled') {
           return res.status(403).json({
-            error: 'This Grand Line test is not currently live and cannot accept submissions.',
+            error: 'This Boardly Arena test is not currently live and cannot accept submissions.',
             code: 'TEST_NOT_LIVE',
             effectiveStatus,
             serverTimeMs: nowMs,
@@ -9266,7 +9266,7 @@ ${postSitemaps}
         const forceCloseAt = normalizeOptionalTimestampMs(test.forceCloseAttemptsAt);
         if (forceCloseAt && nowMs > forceCloseAt + 60_000) {
           return res.status(403).json({
-            error: 'This Grand Line test was closed by an administrator and is no longer accepting submissions.',
+            error: 'This Boardly Arena test was closed by an administrator and is no longer accepting submissions.',
             code: 'TEST_FORCE_CLOSED',
             effectiveStatus: 'ended',
             serverTimeMs: nowMs,
@@ -9292,7 +9292,7 @@ ${postSitemaps}
 
         if (!startedBeforeEndAndWithinDuration && !withinDurationAfterScheduledEnd) {
           return res.status(403).json({
-            error: 'This Grand Line test has ended and the submission window has closed.',
+            error: 'This Boardly Arena test has ended and the submission window has closed.',
             code: 'TEST_ENDED',
             effectiveStatus: 'ended',
             serverTimeMs: nowMs,
@@ -9578,7 +9578,7 @@ ${postSitemaps}
           percentage: attemptPct,
           bestPercentage: attemptPct,
           timeTakenSeconds: timeSec,
-          lastTestTitle: a.testTitle || 'Grand Line Drill',
+          lastTestTitle: a.testTitle || 'Boardly Arena Drill',
           updatedAt: a.createdAt,
         });
       } else {

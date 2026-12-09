@@ -82,7 +82,7 @@ export const AboutPage: React.FC = () => {
               Curriculum &amp; Quality Stewardship
             </p>
             <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              Backed by SHS Virtual Academy, Boardly’s syllabus taxonomy, chapter weightages, and community moderation standards ensure every question, formula sheet, and public Grand Line test aligns with official Pakistani board and university standards.
+              Backed by SHS Virtual Academy, Boardly’s syllabus taxonomy, chapter weightages, and community moderation standards ensure every question, formula sheet, and public Boardly Arena test aligns with official Pakistani board and university standards.
             </p>
           </div>
         </section>
@@ -107,9 +107,9 @@ export const AboutPage: React.FC = () => {
 
           <div className="glass-card p-6">
             <Award size={20} className="text-[var(--accent-text)] mb-3" />
-            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Boardly Examiners &amp; Grand Line</h3>
+            <h3 className="font-dot text-lg font-bold text-[var(--text)] mb-2">Boardly Examiners &amp; Boardly Arena</h3>
             <p className="text-xs text-[var(--muted)] leading-relaxed">
-              Verified student educators and subject specialists publish public mock exams on Grand Line with live standings to keep peers sharp, disciplined, and accountable before test day.
+              Verified student educators and subject specialists publish public mock exams on Boardly Arena with live standings to keep peers sharp, disciplined, and accountable before test day.
             </p>
           </div>
         </section>

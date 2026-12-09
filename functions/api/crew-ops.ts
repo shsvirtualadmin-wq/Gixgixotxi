@@ -843,7 +843,7 @@ export async function handleNakamaApplicationReview(
             uid: targetUid,
             type: 'reward',
             title: 'You are now a Nakama Captain!',
-            message: `${applicantName ? `Congrats ${applicantName}! ` : ''}Your Nakama Captain application${track ? ` (${track})` : ''} was approved. Open your Captain Panel to create live quizzes in Grand Line and earn up to 5000 kobans per month.`,
+            message: `${applicantName ? `Congrats ${applicantName}! ` : ''}Your Nakama Captain application${track ? ` (${track})` : ''} was approved. Open your Captain Panel to create live quizzes in Boardly Arena and earn up to 5000 kobans per month.`,
             link: '/dashboard/captain',
             read: false,
             createdAt: nowIso,

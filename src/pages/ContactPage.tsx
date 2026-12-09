@@ -518,7 +518,7 @@ export function ContactPage() {
                 Boardly Examiners &amp; Institutional Partnerships
               </h3>
               <p className="text-xs text-[var(--muted)] leading-relaxed">
-                Educators, academies, and verified top-performing students interested in authoring Grand Line mock exams or collaborating with SHS Virtual Academy can email{' '}
+                Educators, academies, and verified top-performing students interested in authoring Boardly Arena mock exams or collaborating with SHS Virtual Academy can email{' '}
                 <a href="mailto:support@boardly.cfd" className="underline text-[var(--text)]">
                   support@boardly.cfd
                 </a>{' '}

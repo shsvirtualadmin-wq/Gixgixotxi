@@ -21,10 +21,10 @@ export function ArenaPage() {
           className="font-dot text-2xl sm:text-4xl font-extrabold text-[var(--text)] tracking-tight"
           style={{ fontFamily: 'var(--font-dot)', letterSpacing: '0.01em' }}
         >
-          Boardly Live Arena &amp; Grand Line
+          Boardly Arena: Mock Exams &amp; Live Battles
         </h1>
         <p>
-          Real-time entrance exam simulations and public Grand Line test papers created by Boardly Examiners. Experience true test pressure, clock discipline, and national rankings before the real day.
+          Real-time entrance exam simulations and public Boardly Arena test papers created by Boardly Examiners. Experience true test pressure, clock discipline, and national rankings before the real day.
         </p>
       </div>
 

@@ -377,7 +377,7 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
       <a href="/material" style="color:inherit;">Study Material</a>
       <a href="/commons" style="color:inherit;">Commons</a>
       <a href="/formulas" style="color:inherit;">Formula Vault</a>
-      <a href="/grand-line" style="color:inherit;">Grand Line</a>
+      <a href="/grand-line" style="color:inherit;">Boardly Arena</a>
       <a href="/features" style="color:inherit;">Features</a>
       <a href="/pricing" style="color:inherit;">Pricing</a>
     </nav>
@@ -679,12 +679,12 @@ function buildStaticPages(syllabus, posts, pricing) {
           <h2>Founder — Muhammad Hashir</h2>
           <p>Muhammad Hashir, Founder and Lead Architect of Boardly, designed the platform to replace scattered WhatsApp PDFs and outdated keybooks with a precision study cockpit featuring step-by-step KaTeX derivations, authentic negative-marking test simulations, and peer-driven learning in Boardly Commons.</p>
           <h2>Academic Institution — SHS Virtual Academy</h2>
-          <p>Backed by SHS Virtual Academy, Boardly’s syllabus taxonomy, chapter weightages, and community moderation standards ensure every question, formula sheet, and public Grand Line test aligns with official Pakistani board and university standards.</p>
+          <p>Backed by SHS Virtual Academy, Boardly’s syllabus taxonomy, chapter weightages, and community moderation standards ensure every question, formula sheet, and public Boardly Arena test aligns with official Pakistani board and university standards.</p>
           <h2>Core Pillars of Boardly</h2>
           <ul>
             <li><strong>Authentic Exam Patterns:</strong> Timed practice sessions with university-accurate marking schemes, chapter-by-chapter syllabus tracking, and clear mathematical derivations rendered cleanly across mobile and desktop screens.</li>
             <li><strong>Open Student Commons:</strong> Open peer sharing of handwritten notes, solved past papers, formula sheets, and academic doubt resolution—freely readable by every student without paywalls or login walls for browsing.</li>
-            <li><strong>Boardly Examiners &amp; Grand Line:</strong> Verified student educators and subject specialists publish public mock exams on Grand Line with live standings to keep peers sharp, disciplined, and accountable before test day.</li>
+            <li><strong>Boardly Examiners &amp; Boardly Arena:</strong> Verified student educators and subject specialists publish public mock exams on Boardly Arena with live standings to keep peers sharp, disciplined, and accountable before test day.</li>
           </ul>
           <h2>How Boardly Supports Pakistani Exam Candidates</h2>
           <p>Preparing for HSSC Part I and Part II board examinations across FBISE, Punjab (BISE Lahore, Rawalpindi, Multan, Faisalabad, Gujranwala), Sindh, KPK, and Balochistan boards—while simultaneously targeting PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI—often forces students to juggle fragmented PDFs, unverified answer keys, and rigid coaching schedules. Boardly brings syllabus-aligned chapter banks, formula vaults, study notes, and peer Q&amp;A into one distraction-free study workspace built specifically for Pakistan’s academic calendar and PKT (Asia/Karachi) midnight study resets.</p>
@@ -718,7 +718,7 @@ function buildStaticPages(syllabus, posts, pricing) {
           <h3>MCQ, Answer Key &amp; Formula Corrections</h3>
           <p>Accuracy matters for high-stakes exams like PMDC MDCAT, NUST NET, UET ECAT, FAST, and HSSC board papers. If you spot a typo, KaTeX formatting issue, or textbook discrepancy in any question or formula sheet, send us the chapter URL and details for academic review.</p>
           <h3>Boardly Examiners &amp; Institutional Partnerships</h3>
-          <p>Educators, academies, and verified top-performing students interested in authoring Grand Line mock exams or collaborating with SHS Virtual Academy can email <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> with their subject specialization and background.</p>
+          <p>Educators, academies, and verified top-performing students interested in authoring Boardly Arena mock exams or collaborating with SHS Virtual Academy can email <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> with their subject specialization and background.</p>
           <h3>Content Removal, Copyright &amp; Privacy Requests</h3>
           <p>To report inappropriate posts in Boardly Commons, submit a copyright/DMCA takedown notice, or request account deletion under our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>, write to <a href="mailto:support@boardly.cfd">support@boardly.cfd</a> with the exact page link. You can also review quick answers on our <a href="/faq">FAQ</a> page.</p>
         `,
@@ -765,7 +765,7 @@ function buildStaticPages(syllabus, posts, pricing) {
         heading: 'Frequently Asked Questions',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'FAQ' }],
         bodyHtml: `
-          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, choosing between Free, Plus, Pro, and Max plans, and upgrading with local Pakistani payment methods.</p>
+          <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Boardly Arena mocks published by Boardly Examiners, choosing between Free, Plus, Pro, and Max plans, and upgrading with local Pakistani payment methods.</p>
           <h2>What are the Boardly plans and how much do they cost in PKR?</h2>
           <p>Boardly offers four plans in ascending order: <strong>Free</strong> (PKR 0), <strong>Plus</strong> (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), <strong>Pro</strong> (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and <strong>Max</strong> (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Yearly plans include a <strong>Save about 2 months</strong> discount compared to paying monthly. Pro includes everything in Plus, and Max includes everything in Pro.</p>
           <h2>Can I practice with timed conditions and negative marking?</h2>
@@ -778,8 +778,8 @@ function buildStaticPages(syllabus, posts, pricing) {
           <p>No. Visitors can freely explore our public Subject MCQs directory, chapter syllabi, Formula Vault, Study Material Library, and Boardly Commons discussions without creating an account. Signing in for free unlocks saved attempt history, personalized weak-topic analytics, PDF downloads, posting in Commons, and full timed mock sessions.</p>
           <h2>What is Boardly Commons and how does peer note sharing work?</h2>
           <p>Boardly Commons is our open student academic community where students and educators share handwritten notes, solved past papers, concise formula sheets, and conceptual doubts. Every public post can be read by visitors, while signed-in students can upload study resources, upvote helpful guides, comment with step-by-step solutions, and report inaccurate material for moderator review.</p>
-          <h2>What are Grand Line public mocks and who are Boardly Examiners?</h2>
-          <p>Boardly Examiners are verified student mentors, subject specialists, and educators approved by our academic team to author and publish structured mock exams on the Grand Line arena. Students can inspect test syllabi and live standings publicly, and sign in to take full timed exams and compare their performance nationwide.</p>
+          <h2>What are Boardly Arena public mocks and who are Boardly Examiners?</h2>
+          <p>Boardly Examiners are verified student mentors, subject specialists, and educators approved by our academic team to author and publish structured mock exams on Boardly Arena. Students can inspect test syllabi and live standings publicly, and sign in to take full timed exams and compare their performance nationwide.</p>
           <h2>How do I pay for a paid plan if I do not have an international credit card?</h2>
           <p>Boardly is built for Pakistani students and supports 100% local payment methods including JazzCash, Opay, SadaPay, NayaPay, and direct local bank transfer. After submitting your payment slip reference, our support team verifies the transaction quickly so you can continue preparing without needing a Visa or Mastercard.</p>
           <h2>Can I study effectively on a smartphone or low-bandwidth connection?</h2>
@@ -862,7 +862,7 @@ function buildStaticPages(syllabus, posts, pricing) {
             <li><strong>Timed Exam Simulations &amp; Negative Marking:</strong> Practice with countdown clocks and enable penalties only when your target exam uses them.</li>
             <li><strong>Formula Vault:</strong> Quick-reference mathematical, physical, and chemical equations cleanly formatted with KaTeX for rapid pre-exam revision.</li>
             <li><strong>Boardly Commons &amp; Study Material Library:</strong> Browse handwritten notes, solved past papers, and subject discussions shared by students across Pakistan.</li>
-            <li><strong>Grand Line Public Mocks:</strong> Compete in structured mock exams authored by verified Boardly Examiners and benchmark your score against peers nationwide.</li>
+            <li><strong>Boardly Arena Public Mocks:</strong> Compete in structured mock exams authored by verified Boardly Examiners and benchmark your score against peers nationwide.</li>
           </ul>
           <p><a href="/mcqs">Explore Subject MCQs</a> &middot; <a href="/material">Browse Study Material</a> &middot; <a href="/pricing">Compare Plans</a></p>
         `,
@@ -884,7 +884,7 @@ function buildStaticPages(syllabus, posts, pricing) {
             <li><strong>Pick Your Subject or University Track:</strong> Open the <a href="/mcqs">Subject MCQs</a> hub and choose either your Class 11/12 subject or your target admission exam track.</li>
             <li><strong>Review Notes &amp; Formulas First:</strong> Use the <a href="/material">Study Material Library</a> and <a href="/formulas">Formula Vault</a> to refresh core equations, definitions, and solved board questions.</li>
             <li><strong>Run Focused Chapter Drills:</strong> Practice chapter-by-chapter MCQs to pinpoint conceptual gaps before attempting full-length timed papers.</li>
-            <li><strong>Test Yourself on Grand Line:</strong> Take timed public mock exams published by verified <a href="/examiners">Boardly Examiners</a> to build stamina under exam pressure.</li>
+            <li><strong>Test Yourself on Boardly Arena:</strong> Take timed public mock exams published by verified <a href="/examiners">Boardly Examiners</a> to build stamina under exam pressure.</li>
             <li><strong>Ask Doubts &amp; Share Notes in Commons:</strong> Join <a href="/commons">Boardly Commons</a> to discuss tricky derivations and download peer-reviewed revision sheets.</li>
           </ol>
         `,
@@ -977,38 +977,38 @@ function buildStaticPages(syllabus, posts, pricing) {
     },
     {
       path: '/grand-line',
-      title: 'Grand Line — Public Timed Mock Exams | Boardly',
+      title: 'Boardly Arena — Public Timed Mock Exams',
       description:
-        'Explore public timed mock exams on Boardly Grand Line authored by verified Boardly Examiners for MDCAT, NUST NET, UET ECAT, FAST, GIKI, and HSSC board prep.',
+        'Explore public timed mock exams on Boardly Arena authored by verified Boardly Examiners for MDCAT, NUST NET, UET ECAT, FAST, GIKI, and HSSC board prep.',
       priority: '0.8',
       changefreq: 'daily',
       bodyHtml: renderSharedShell({
-        heading: 'Grand Line — Public Mock Exams',
-        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Grand Line' }],
+        heading: 'Boardly Arena — Public Mock Exams',
+        breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Boardly Arena' }],
         bodyHtml: `
-          <p>Grand Line is Boardly’s public timed mock exam arena where verified <a href="/examiners">Boardly Examiners</a> publish structured full-length and chapter mock tests for Pakistani HSSC and university entrance candidates.</p>
+          <p>Boardly Arena is Boardly’s public timed mock exam arena where verified <a href="/examiners">Boardly Examiners</a> publish structured full-length and chapter mock tests for Pakistani HSSC and university entrance candidates.</p>
           <p>Browse published exam syllabi, question counts, and marking criteria openly, then sign in to sit realistic timed tests and benchmark your readiness across Physics, Chemistry, Biology, Mathematics, Computer Science, and English.</p>
-          <p><a href="/grand-line/about">How Grand Line Works</a> &middot; <a href="/mcqs">Practice Subject MCQs</a></p>
+          <p><a href="/grand-line/about">How Boardly Arena Works</a> &middot; <a href="/mcqs">Practice Subject MCQs</a></p>
         `,
       }),
     },
     {
       path: '/grand-line/about',
-      title: 'About Grand Line — Competitive Mock Exam System | Boardly',
+      title: 'About Boardly Arena — Competitive Mock Exam System | Boardly',
       description:
-        'Learn how Boardly Grand Line timed mock exams, Examiner-authored tests, scoring rules, and fair-play verification help students prepare for exam day.',
+        'Learn how Boardly Arena timed mock exams, Examiner-authored tests, scoring rules, and fair-play verification help students prepare for exam day.',
       priority: '0.7',
       changefreq: 'weekly',
       bodyHtml: renderSharedShell({
-        heading: 'About Boardly Grand Line',
+        heading: 'About Boardly Arena',
         breadcrumbs: [
           { label: 'Home', href: '/' },
-          { label: 'Grand Line', href: '/grand-line' },
-          { label: 'About Grand Line' },
+          { label: 'Boardly Arena', href: '/grand-line' },
+          { label: 'About Boardly Arena' },
         ],
         bodyHtml: `
-          <p>Grand Line bridges the gap between casual chapter practice and high-pressure admission exam halls. Every mock published on Grand Line follows transparent timing rules, subject distributions, and clear post-test score breakdowns authored by approved <a href="/examiners">Boardly Examiners</a>.</p>
-          <p>Whether you are preparing for PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, GIKI, or FBISE/BISE board finals, sitting timed Grand Line tests builds pacing discipline and exposes weak topics early enough to fix them.</p>
+          <p>Boardly Arena bridges the gap between casual chapter practice and high-pressure admission exam halls. Every mock published on Boardly Arena follows transparent timing rules, subject distributions, and clear post-test score breakdowns authored by approved <a href="/examiners">Boardly Examiners</a>.</p>
+          <p>Whether you are preparing for PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, GIKI, or FBISE/BISE board finals, sitting timed Boardly Arena tests builds pacing discipline and exposes weak topics early enough to fix them.</p>
         `,
       }),
     },
@@ -1023,7 +1023,7 @@ function buildStaticPages(syllabus, posts, pricing) {
         heading: 'Boardly Examiners Program',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Boardly Examiners' }],
         bodyHtml: `
-          <p>Boardly Examiners are verified educators, subject specialists, and high-achieving university students approved by Boardly Technologies and SHS Virtual Academy to author structured mock exams on <a href="/grand-line">Grand Line</a> and contribute high-accuracy study material in <a href="/commons">Boardly Commons</a>.</p>
+          <p>Boardly Examiners are verified educators, subject specialists, and high-achieving university students approved by Boardly Technologies and SHS Virtual Academy to author structured mock exams on <a href="/grand-line">Boardly Arena</a> and contribute high-accuracy study material in <a href="/commons">Boardly Commons</a>.</p>
           <p>Every Examiner applicant is vetted for subject mastery across HSSC and university entry test curricula so students can trust the rigor, clarity, and syllabus alignment of Examiner-published assessments. Interested educators can contact <a href="mailto:support@boardly.cfd">support@boardly.cfd</a>.</p>
         `,
       }),
@@ -1446,14 +1446,14 @@ function buildNoindexPages(syllabus) {
       title: 'Boardly Arena — Live Student Challenges',
       description: 'Timed live student challenges and practice competitions on Boardly.',
       heading: 'Boardly Arena',
-      text: 'Boardly Arena hosts live timed challenges for signed-in students. Explore public mock exams on Grand Line or practice Subject MCQs anytime.',
+      text: 'Join live timed battles in Boardly Arena. For full-length practice, browse examiner-led mock exams or practice Subject MCQs anytime.',
     },
     {
       path: '/grand-line/leaderboard',
-      title: 'Grand Line Leaderboard — Boardly',
-      description: 'Live Grand Line mock exam standings on Boardly.',
-      heading: 'Grand Line Leaderboard',
-      text: 'Live standings for published Grand Line mock exams load dynamically for participants.',
+      title: 'Boardly Arena Mock Exam Leaderboard',
+      description: 'Live Boardly Arena mock exam standings on Boardly.',
+      heading: 'Boardly Arena Mock Exam Leaderboard',
+      text: 'Live standings for published Boardly Arena mock exams load dynamically for participants.',
     },
     {
       path: '/examiners/leaderboard',
@@ -1722,7 +1722,7 @@ function main() {
     `- [Formula Vault](${SITE_ORIGIN}/formulas)`,
     `- [Study Material Library](${SITE_ORIGIN}/material)`,
     `- [Boardly Commons](${SITE_ORIGIN}/commons)`,
-    `- [Grand Line Mock Arena](${SITE_ORIGIN}/grand-line)`,
+    `- [Boardly Arena](${SITE_ORIGIN}/grand-line)`,
     `- [FAQ](${SITE_ORIGIN}/faq)`,
     '',
   ].join('\n');

@@ -140,7 +140,7 @@ export const DEFAULT_BOARDLY_OFFERS: BoardlyOffer[] = [
   {
     id: 'captain',
     title: 'Become a Boardly Examiner',
-    text: 'Publish Grand Line live quizzes and guide fellow students.',
+    text: 'Publish Boardly Arena live quizzes and guide fellow students.',
     buttonLabel: 'Apply now',
     link: '/examiner/apply',
     active: true,
@@ -271,8 +271,8 @@ export const DEFAULT_AD_SLOTS: Record<AdSlotId, AdSlotConfig> = {
   },
   grandline_mid: {
     id: 'grandline_mid',
-    name: 'Grand Line Mid',
-    location: 'Grand Line, between Examiner Tests and Test Leaderboard',
+    name: 'Boardly Arena Mid',
+    location: 'Boardly Arena, between Examiner Tests and Test Leaderboard',
     enabled: true,
     mode: 'boardly',
     googleSlotId: '',

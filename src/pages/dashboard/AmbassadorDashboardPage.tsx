@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import { LineLoader, ButtonLineLoader } from '@/components/ui/LineLoader';
 import { UserBadges } from '@/components/ui/UserBadges';
+import { Logo } from '@/components/ui/Logo';
 import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import {
@@ -215,7 +216,7 @@ export function AmbassadorDashboardPage() {
         setSelectedResultTestId(testsList[0].id);
       }
     } catch (err: any) {
-      showApiToast(err?.message || 'Failed to load Captain workspace.', 'error');
+      showApiToast(err?.message || 'Failed to load the Examiner Dashboard.', 'error');
     } finally {
       setLoading(false);
     }
@@ -303,6 +304,25 @@ export function AmbassadorDashboardPage() {
   const grantsUsedThisMonth = grantSummary?.usedThisMonth ?? 0;
   const grantsMonthlyCap = grantSummary?.monthlyCap ?? CAPTAIN_MONTHLY_GRANT_CAP;
   const grantsRemainingThisMonth = grantSummary?.remainingThisMonth ?? CAPTAIN_MONTHLY_GRANT_CAP;
+
+  // Match student registration eligibility; highlight the nearest upcoming
+  // published mock the current examiner can actually manage.
+  const nextMock = myTests.reduce<AmbassadorCustomTest | null>((next, test) => {
+    const start = test.startAt;
+    if ((!isSuperAdmin && test.captainUid !== user?.uid) ||
+      test.status !== 'published' || test.visibility !== 'public' ||
+      (test.statusMode && test.statusMode !== 'auto') || test.questionCount <= 0 ||
+      !start || start <= nowMs || (test.endAt != null && test.endAt <= start) ||
+      computeGrandLineTestStatus(test, nowMs) !== 'scheduled') return next;
+    if (!next || start < Number(next.startAt) || (start === next.startAt && test.id < next.id)) {
+      return test;
+    }
+    return next;
+  }, null);
+  // Place the featured card first without duplicating or removing any controls.
+  const displayedTests = nextMock
+    ? [nextMock, ...myTests.filter((test) => test.id !== nextMock.id)]
+    : myTests;
 
   // Measure sliding tab indicator position
   const updateTabIndicator = useCallback(() => {
@@ -473,7 +493,7 @@ export function AmbassadorDashboardPage() {
           questions: questionsToSave,
           captainUid: user.uid,
           captainName,
-          crewName: 'Grand Line Live Quiz',
+          crewName: `${GRAND_LINE_NAME} Live Quiz`,
         });
         showApiToast(
           `Published "${title.trim()}" (${questionsToSave.length} questions)!`,
@@ -552,9 +572,16 @@ export function AmbassadorDashboardPage() {
       <div className="ncd-card">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-1.5">
-            <div className="ncd-chip-red w-fit">
-              <Award size={12} />
-              <span>{BOARDLY_EXAMINER_SINGULAR} Panel</span>
+            <div className="flex items-center gap-3 flex-wrap">
+              <Logo
+                viewBox="220 278 1360 353"
+                height={24}
+                style={{ aspectRatio: '1360 / 353', color: 'var(--cw-text)' }}
+              />
+              <div className="ncd-chip-red w-fit">
+                <Award size={12} aria-hidden="true" />
+                <span>{BOARDLY_EXAMINER_SINGULAR} Panel</span>
+              </div>
             </div>
             <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
               <h1
@@ -564,7 +591,7 @@ export function AmbassadorDashboardPage() {
                   color: 'var(--cw-text)',
                 }}
               >
-                {captainName}
+                Examiner Dashboard
               </h1>
               <UserBadges
                 planTier={ownSubscriptionPlan}
@@ -575,7 +602,7 @@ export function AmbassadorDashboardPage() {
               />
             </div>
             <p className="text-xs sm:text-sm break-words hyphens-none" style={{ color: 'var(--cw-muted)' }}>
-              {GRAND_LINE_NAME} Live Quiz Host · Earn up to{' '}
+              <span className="font-bold">{captainName}</span> · {GRAND_LINE_NAME} Live Quiz Host · Earn up to{' '}
               <span className="font-bold" style={{ color: 'var(--cw-text)' }}>
                 5,000 Kobans/month
               </span>
@@ -585,14 +612,14 @@ export function AmbassadorDashboardPage() {
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
               to="/grand-line"
-              title="Explore Grand Line"
-              aria-label="Explore Grand Line"
+              title={`Explore ${GRAND_LINE_NAME}`}
+              aria-label={`Explore ${GRAND_LINE_NAME}`}
               {...getNcdPressHandlers()}
               className="ncd-btn ncd-glass min-h-[44px] px-4 py-2.5 text-xs sm:text-sm whitespace-nowrap"
               style={{ color: 'var(--cw-text)' }}
             >
               <Compass size={15} style={{ color: 'var(--cw-red-text)' }} className="shrink-0" />
-              <span>Grand Line</span>
+              <span>{GRAND_LINE_NAME}</span>
             </Link>
 
             <button
@@ -768,6 +795,14 @@ export function AmbassadorDashboardPage() {
       {/* ── 4. TAB 1: MY TESTS ───────────────────────────────────────────────── */}
       {activeTab === 'tests' && (
         <div className="space-y-3">
+          {!loading && myTests.length > 0 && (
+            <div className="flex items-center justify-between gap-2 px-1">
+              <h2 className="ncd-font-doto text-lg font-bold">My Quizzes</h2>
+              <span className="text-sm" style={{ color: 'var(--cw-muted)' }}>
+                {myTests.length} {myTests.length === 1 ? 'test' : 'tests'}
+              </span>
+            </div>
+          )}
           {loading ? (
             <LineLoader context="dashboard" variant="section" />
           ) : myTests.length === 0 ? (
@@ -784,7 +819,7 @@ export function AmbassadorDashboardPage() {
                 className="text-xs mt-1 max-w-md mx-auto"
                 style={{ color: 'var(--cw-muted)' }}
               >
-                Click &ldquo;Create Test&rdquo; above to upload questions and publish your first test to the Grand Line.
+                Click &ldquo;Create Test&rdquo; above to upload questions and publish your first test to {GRAND_LINE_NAME}.
               </p>
               <button
                 type="button"
@@ -798,7 +833,8 @@ export function AmbassadorDashboardPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-stretch">
-              {myTests.map((t) => {
+              {displayedTests.map((t) => {
+                const isNextMock = t.id === nextMock?.id && Boolean(t.startAt);
                 const isPublished = t.status === 'published';
                 const isPublic = t.visibility === 'public';
                 const qCount = Number(t.questionCount) || 0;
@@ -814,12 +850,14 @@ export function AmbassadorDashboardPage() {
                   <article
                     key={t.id}
                     data-captain-quiz-card="true"
-                    className="ncd-test-row w-full min-w-0 h-full flex flex-col justify-between gap-3.5"
+                    className={`ncd-test-row w-full min-w-0 h-full flex flex-col justify-between gap-3.5 ${isNextMock ? 'lg:col-span-2 2xl:col-span-3' : ''}`}
+                    data-examiner-next-mock={isNextMock ? true : undefined}
                   >
                     <div className="w-full min-w-0 flex-1 flex flex-col gap-2.5">
                       {/* Row 1: Badges in a single horizontal flex-wrap row */}
                       <div className="flex flex-row items-center gap-2 flex-wrap min-w-0">
-                        <span className="ncd-chip-red whitespace-nowrap">{t.subject}</span>
+                        {isNextMock && <span className="ncd-chip-red">Next mock</span>}
+                        <span className={isNextMock ? "ncd-chip-muted" : "ncd-chip-red whitespace-nowrap"}>{t.subject}</span>
 
                         <span className={`${isPublic ? 'ncd-chip-green' : 'ncd-chip-muted'} whitespace-nowrap`}>
                           {isPublic ? <Globe size={11} className="shrink-0" /> : <Lock size={11} className="shrink-0" />}
@@ -868,7 +906,12 @@ export function AmbassadorDashboardPage() {
                       </div>
                     </div>
 
-                    <MockRegistrationEditor testId={t.id} />
+                    <MockRegistrationEditor
+                      testId={t.id}
+                      featured={isNextMock && t.startAt
+                        ? { title: t.title, nowMs, scheduledStartAt: t.startAt }
+                        : undefined}
+                    />
 
                     {/* Row 4: Action buttons (flex-wrap left-aligned on >=768px; primary + "..." overflow menu on <768px) */}
                     <div
@@ -1266,7 +1309,7 @@ export function AmbassadorDashboardPage() {
                       No attempts recorded for this test yet
                     </p>
                     <p className="text-xs mt-1" style={{ color: 'var(--cw-muted)' }}>
-                      Share this test with your crew or on the Grand Line to see student rankings here.
+                      Share this test with your crew or on {GRAND_LINE_NAME} to see student rankings here.
                     </p>
                   </div>
                 ) : (

@@ -226,7 +226,7 @@ export function CaptainApplyPage() {
       notifyApplicationSubmitted({
         applicationId: user.uid,
         studentUid: user.uid,
-        programName: 'Boardly Examiner (Grand Line Quiz Host)',
+        programName: 'Boardly Examiner (Boardly Arena Quiz Host)',
         applicantName: name.trim(),
         applicantEmail: (user.email || '').trim().toLowerCase(),
         applicantPhone: '',
@@ -262,8 +262,8 @@ export function CaptainApplyPage() {
   return (
     <div className="max-w-[680px] mx-auto py-8 px-4 sm:px-6 pb-36 sm:pb-44">
       <PageMeta
-        title="Apply to Become a Boardly Examiner — Grand Line Quiz Host"
-        description="Apply to join the Boardly Examiners program and publish live practice quizzes on Grand Line."
+        title="Apply to Become a Boardly Examiner — Boardly Arena Quiz Host"
+        description="Apply to join the Boardly Examiners program and publish live practice quizzes on Boardly Arena."
         canonicalPath="/examiner/apply"
         noindex={true}
       />
@@ -412,7 +412,7 @@ export function CaptainApplyPage() {
           <div>
             <div className="section-chip section-chip-red mb-3">
               <Sparkles size={12} className="text-[#D71921]" />
-              <span>Grand Line Live Quiz Host</span>
+              <span>Boardly Arena Live Quiz Host</span>
             </div>
             <h1
               className="text-2xl sm:text-3xl font-bold text-[var(--text)] tracking-tight font-dot"
@@ -559,7 +559,7 @@ export function CaptainApplyPage() {
                     if (fieldErrors.shortIntro)
                       setFieldErrors((p) => ({ ...p, shortIntro: undefined }));
                   }}
-                  placeholder="Tell us about your academic background, strong subjects, and why you want to host live quizzes on Grand Line..."
+                  placeholder="Tell us about your academic background, strong subjects, and why you want to host live quizzes on Boardly Arena..."
                   className={`w-full rounded-2xl bg-[var(--input-bg)] border p-4 text-sm text-[var(--text)] placeholder-[var(--muted)] focus:outline-none ${
                     fieldErrors.shortIntro ? 'border-[var(--danger)]' : 'border-[var(--input-border)]'
                   }`}

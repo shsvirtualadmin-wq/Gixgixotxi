@@ -342,7 +342,7 @@ export function KobansPage() {
                   </span>
                 </div>
                 <p className="text-xs text-[var(--muted)] leading-relaxed max-w-xl">
-                  Approved student leaders who serve as verified Boardly Examiners receive a discretionary monthly allowance of 5,000 Kobans (PKR 500 equivalent) to recognize mock-exam authoring on Grand Line. Discretionary, non-cash, and requires active Examiner status.
+                  Approved student leaders who serve as verified Boardly Examiners receive a discretionary monthly allowance of 5,000 Kobans (PKR 500 equivalent) to recognize mock-exam authoring on Boardly Arena. Discretionary, non-cash, and requires active Examiner status.
                 </p>
               </div>
             </div>

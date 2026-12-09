@@ -40,7 +40,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   'users.role': 'Assign or Change System Roles',
   'users.plan': 'Grant or Extend Subscription Plans (Plus, Pro, Max)',
   'coupons.grant': 'Grant Kobans & Manage Student Wallets',
-  'tests.manage': 'Create, Edit or Schedule Grand Line Tests',
+  'tests.manage': 'Create, Edit or Schedule Boardly Arena Tests',
   'tests.end': 'End Live Tests & Finalise Results',
   'announcements.manage': 'Send Announcements, Broadcasts & Banners',
   'security.reset': 'Reset 2FA, Sessions or Passwords for Users',
@@ -70,7 +70,7 @@ export const SYSTEM_ROLE_SELECTOR_ORDER: Array<{
     key: 'examiner',
     label: 'Examiner',
     shortLabel: 'Examiner',
-    description: 'Verified academic mentor with an Examiner checkmark badge who can author and manage own Grand Line mock tests.',
+    description: 'Verified academic mentor with an Examiner checkmark badge who can author and manage own Boardly Arena mock tests.',
   },
   {
     key: 'admin',

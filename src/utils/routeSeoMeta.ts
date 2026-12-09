@@ -487,9 +487,9 @@ export function resolveStaticOrPatternRouteMeta(
   // 9. Leaderboards & Grand Line: /leaderboard, /grand-line, /grand-line/leaderboard, /grand-line/test/:id
   if (cleanPath === '/leaderboard' || cleanPath === '/grand-line/leaderboard') {
     return {
-      title: 'Grand Line Leaderboard — Top Student Rankings | Boardly',
+      title: 'Boardly Arena Leaderboard — Top Student Rankings | Boardly',
       description:
-        'See the top-scoring students across Pakistan on the Boardly Grand Line leaderboard. Compete in verified timed drills and track your national rank.',
+        'See the top-scoring students across Pakistan on the Boardly Arena leaderboard. Compete in verified timed drills and track your national rank.',
       canonicalUrl,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -497,9 +497,9 @@ export function resolveStaticOrPatternRouteMeta(
   }
   if (cleanPath === '/grand-line') {
     return {
-      title: 'The Grand Line — National Scholarship & Merit Drills | Boardly',
+      title: 'Boardly Arena — Timed Mock Exams',
       description:
-        'Compete in official timed entrance exam drills on Boardly Grand Line. One verified attempt per drill, live rankings, and downloadable PDF solutions.',
+        'Compete in official timed entrance exam drills on Boardly Arena. One verified attempt per drill, live rankings, and downloadable PDF solutions.',
       canonicalUrl,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -507,9 +507,9 @@ export function resolveStaticOrPatternRouteMeta(
   }
   if (cleanPath === '/grand-line/about') {
     return {
-      title: 'About The Grand Line — Rules & Rankings | Boardly',
+      title: 'About Boardly Arena — Rules & Rankings | Boardly',
       description:
-        'Learn how Boardly Grand Line national scholarship drills work, including verification rules, scoring, and leaderboards.',
+        'Learn how Boardly Arena national scholarship drills work, including verification rules, scoring, and leaderboards.',
       canonicalUrl,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -519,10 +519,10 @@ export function resolveStaticOrPatternRouteMeta(
     const slug = decodeURIComponent(cleanPath.slice('/grand-line/test/'.length).replace(/\/run$/, ''));
     const testTitle = dynamicData?.test?.title || formatSlugLabel(slug);
     return {
-      title: `${testTitle} — Grand Line Verified Drill | Boardly`,
+      title: `${testTitle} — Boardly Arena Verified Drill | Boardly`,
       description:
         dynamicData?.test?.description ||
-        `Take the "${testTitle}" verified drill on Boardly Grand Line and benchmark your score on the national leaderboard.`,
+        `Take the "${testTitle}" verified drill on Boardly Arena and benchmark your score on the national leaderboard.`,
       canonicalUrl,
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -602,7 +602,7 @@ export function resolveStaticOrPatternRouteMeta(
     '/captains': {
       title: 'Boardly Examiners Program — Lead Your Campus | Boardly',
       description:
-        'Apply to become a verified Boardly Examiner, create drills for your college, and publish Grand Line mock exams.',
+        'Apply to become a verified Boardly Examiner, create drills for your college, and publish Boardly Arena mock exams.',
     },
     '/captains/apply': {
       title: 'Apply to Become a Boardly Examiner — Boardly',

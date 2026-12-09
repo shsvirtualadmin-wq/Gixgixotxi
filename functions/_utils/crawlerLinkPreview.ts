@@ -1,3 +1,4 @@
+import { GRAND_LINE_NAME, formatMockCircuitDescription, formatMockCircuitTitle } from '../../src/constants/branding';
 import type { Env } from '../../cloudflare/worker';
 import {
   DEFAULT_OG_IMAGE,
@@ -447,16 +448,17 @@ async function lookupPublicGrandLineTest(
         .bind(clean, idGuess)
         .first<Record<string, any>>();
       if (row && String(row.title || '').trim()) {
+        const displayTitle = formatMockCircuitTitle(String(row.title).trim(), String(row.id));
         const qCount = Number(row.question_count || 0);
         const subj = String(row.subject || '').trim();
         const fallbackDesc =
-          `Take ${row.title}` +
+          `Take ${displayTitle}` +
           (subj ? ` (${subj})` : '') +
           (qCount > 0 ? ` — ${qCount} verified MCQs` : '') +
-          ' on Boardly Grand Line.';
+          ` on ${GRAND_LINE_NAME}.`;
         return {
-          title: String(row.title).trim(),
-          description: String(row.description || '').trim() || fallbackDesc,
+          title: displayTitle,
+          description: formatMockCircuitDescription(String(row.description || '').trim(), String(row.id)) || fallbackDesc,
         };
       }
     } catch {
@@ -466,11 +468,12 @@ async function lookupPublicGrandLineTest(
 
   const fsDoc = await fetchFirestoreDocument('grandLineTests', clean, env, deadlineMs);
   if (fsDoc && String(fsDoc.title || '').trim() && String(fsDoc.status || '').toLowerCase() !== 'draft') {
+    const displayTitle = formatMockCircuitTitle(String(fsDoc.title).trim(), idGuess);
     return {
-      title: String(fsDoc.title).trim(),
+      title: displayTitle,
       description:
-        String(fsDoc.description || '').trim() ||
-        `Take ${fsDoc.title} — verified Grand Line timed drill on Boardly.`,
+        formatMockCircuitDescription(String(fsDoc.description || '').trim(), idGuess) ||
+        `Take ${displayTitle} — a verified timed drill on ${GRAND_LINE_NAME}.`,
     };
   }
 
@@ -617,7 +620,7 @@ async function resolvePreviewMetaInternal(
     const test = await lookupPublicGrandLineTest(testMatch[1], env, deadlineMs);
     if (test) {
       return {
-        title: formatSeoTitle(`${test.title} — Grand Line`, 65),
+        title: formatSeoTitle(`${test.title} — ${GRAND_LINE_NAME}`, 65),
         description: truncateDescription(test.description, MAX_DESCRIPTION_CHARS),
         ogImage: DEFAULT_OG_IMAGE,
         ogUrl: canonicalUrl,

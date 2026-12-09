@@ -785,7 +785,7 @@ export const GrandLineQuickToggleConfirmModal: React.FC<{
         <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
           {isEnding
             ? 'Students will no longer be able to start this test. Past results, answers, and the leaderboard will remain visible.'
-            : 'Students will immediately be able to start and submit this Grand Line test regardless of any prior end date.'}
+            : 'Students will immediately be able to start and submit this Boardly Arena test regardless of any prior end date.'}
         </p>
 
         {isEnding && (
