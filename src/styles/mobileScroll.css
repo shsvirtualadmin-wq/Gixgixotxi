@@ -9,6 +9,8 @@
 
   html:is(.light, [data-theme="light"]) body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
     background: linear-gradient(135deg, #790c19, #a3162b) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 
   html body .sdn-dock,
