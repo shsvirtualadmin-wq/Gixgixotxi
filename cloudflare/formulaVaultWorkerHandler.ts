@@ -6,6 +6,8 @@ import {
   buildFormulaSlug,
 } from '../src/constants/formulaVaultSeed';
 import { validateMath } from '../src/lib/math';
+import { FORMULA_PDF_WINDOW_MS, formulaPdfQuotaStatus } from '../src/lib/formulaPdfQuota';
+import { type PlanTier } from '../src/lib/planTier';
 
 const edgeGuestRateMap = new Map<string, { count: number; resetAt: number }>();
 
@@ -361,13 +363,6 @@ async function repositionFormulaNumberD1(
 
 let formulaSchemaEnsured = false;
 let formulaHierarchyColumnsEnsured = false;
-
-const PDF_HOURLY_LIMITS: Record<'free' | 'pro' | 'plus', number> = {
-  free: 0,
-  pro: 1,
-  plus: 2,
-};
-const PDF_WINDOW_MS = 60 * 60 * 1000;
 
 function cleanPipeTags(raw: unknown): string {
   if (!raw) return '';
@@ -830,7 +825,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
   cors: Record<string, string>;
   verifyFirebaseIdToken: (req: Request, env: any) => Promise<any>;
   jsonResponse: (data: unknown, status?: number, extraHeaders?: Record<string, string>) => Response;
-  resolveUserPlanTier?: (user: { uid: string; role?: string; email?: string }) => Promise<'free' | 'pro' | 'plus'>;
+  resolveUserPlanTier?: (user: { uid: string; role?: string; email?: string }) => Promise<PlanTier>;
 }): Promise<Response> {
   const { req, env, url, cors, verifyFirebaseIdToken, jsonResponse, resolveUserPlanTier } = params;
   if (!env.DB) {
@@ -1220,168 +1215,82 @@ export async function handleFormulaVaultWorkerRequest(params: {
     return resp;
   }
 
-  // GET /api/formulas/pdf-quota — Authoritative rolling-hour PDF quota for the signed-in user's real plan
-  if (sub === '/pdf-quota' && method === 'GET') {
-    if (!user?.uid || String(user.uid).startsWith('guest_')) {
-      return jsonResponse(
-        {
-          success: true,
-          planTier: 'free',
-          limit: 0,
-          used: 0,
-          left: 0,
-          nextInMin: 0,
-          timestamps: [],
-          windowMs: PDF_WINDOW_MS,
-        },
-        200,
-        { ...cors, 'Cache-Control': 'private, no-store' }
-      );
-    }
-    const planTier: 'free' | 'pro' | 'plus' = isAdmin
-      ? 'plus'
-      : resolveUserPlanTier
-      ? await resolveUserPlanTier(user).catch(() => 'free' as const)
-      : 'free';
-    const limit = PDF_HOURLY_LIMITS[planTier] ?? 0;
+  // Keep all authorization and accounting on the server using the published plan limits.
+  const isPdfQuotaStatus = sub === '/pdf-quota' && method === 'GET';
+  const isPdfQuotaConsume = sub === '/pdf-quota/consume' && method === 'POST';
+  if (isPdfQuotaStatus || isPdfQuotaConsume) {
+    const headers = { ...cors, 'Cache-Control': 'private, no-store' };
     const nowMs = Date.now();
-    const cutoff = nowMs - PDF_WINDOW_MS;
-    const rowsRes = await env.DB.prepare(
-      'SELECT created_at_ms FROM formula_pdf_downloads WHERE user_id = ? AND created_at_ms > ? ORDER BY created_at_ms ASC LIMIT 20'
-    )
-      .bind(user.uid, cutoff)
-      .all()
-      .catch(() => ({ results: [] }));
-    const timestamps = (rowsRes.results || [])
-      .map((r: any) => Number(r.created_at_ms || 0))
-      .filter((t: number) => Number.isFinite(t) && t > cutoff);
-    const used = timestamps.length;
-    const left = Math.max(0, limit - used);
-    const nextInMin =
-      limit > 0 && left === 0 && timestamps.length > 0
-        ? Math.max(1, Math.ceil((timestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
-        : 0;
-    return jsonResponse(
-      {
-        success: true,
-        planTier,
-        limit,
-        used,
-        left,
-        nextInMin,
-        timestamps,
-        windowMs: PDF_WINDOW_MS,
-      },
-      200,
-      { ...cors, 'Cache-Control': 'private, no-store' }
-    );
-  }
-
-  // POST /api/formulas/pdf-quota/consume — Enforce & record a rolling-hour PDF download for Pro/Plus plans
-  if (sub === '/pdf-quota/consume' && method === 'POST') {
+    const cutoff = nowMs - FORMULA_PDF_WINDOW_MS;
     if (!user?.uid || String(user.uid).startsWith('guest_')) {
-      return jsonResponse(
-        {
-          success: false,
-          code: 'AUTH_REQUIRED',
-          error: 'Sign in with a Pro or Plus plan to download formula PDFs.',
-          planTier: 'free',
-          limit: 0,
-          used: 0,
-          left: 0,
-          nextInMin: 0,
-          timestamps: [],
-        },
-        401,
-        cors
-      );
+      const quota = formulaPdfQuotaStatus('free', [], nowMs);
+      return isPdfQuotaStatus
+        ? jsonResponse({ success: true, ...quota }, 200, headers)
+        : jsonResponse({
+            success: false, code: 'AUTH_REQUIRED',
+            error: 'Sign in with a Pro, Plus, or Max plan to download formula PDFs.',
+            ...quota,
+          }, 401, headers);
     }
-    const planTier: 'free' | 'pro' | 'plus' = isAdmin
-      ? 'plus'
+
+    const planTier: PlanTier = isAdmin
+      ? 'max'
       : resolveUserPlanTier
-      ? await resolveUserPlanTier(user).catch(() => 'free' as const)
-      : 'free';
-    const limit = PDF_HOURLY_LIMITS[planTier] ?? 0;
-    if (limit <= 0) {
-      return jsonResponse(
-        {
-          success: false,
-          code: 'PLAN_REQUIRED',
-          error: 'PDF downloads are available on Pro and Plus plans.',
-          planTier,
-          limit: 0,
-          used: 0,
-          left: 0,
-          nextInMin: 0,
-          timestamps: [],
-        },
-        403,
-        cors
-      );
+        ? await resolveUserPlanTier(user).catch(() => 'free' as const)
+        : 'free';
+    const emptyQuota = formulaPdfQuotaStatus(planTier, [], nowMs);
+    if (isPdfQuotaConsume && emptyQuota.limit === 0) {
+      return jsonResponse({
+        success: false, code: 'PLAN_REQUIRED',
+        error: 'PDF downloads are available on Pro, Plus, and Max plans.',
+        ...emptyQuota,
+      }, 403, headers);
     }
+    const timestampStatement = () => env.DB.prepare(
+      'SELECT created_at_ms FROM formula_pdf_downloads WHERE user_id = ? AND created_at_ms > ? ORDER BY created_at_ms ASC'
+    ).bind(user.uid, cutoff);
+    const mapTimestamps = (rows: { results?: Array<{ created_at_ms: number }> }): number[] =>
+      (rows.results || [])
+        .map((row) => Number(row.created_at_ms))
+        .filter((value) => Number.isFinite(value) && value > cutoff);
 
-    const nowMs = Date.now();
-    const cutoff = nowMs - PDF_WINDOW_MS;
-    const rowsRes = await env.DB.prepare(
-      'SELECT created_at_ms FROM formula_pdf_downloads WHERE user_id = ? AND created_at_ms > ? ORDER BY created_at_ms ASC LIMIT 20'
-    )
-      .bind(user.uid, cutoff)
-      .all()
-      .catch(() => ({ results: [] }));
-    const timestamps = (rowsRes.results || [])
-      .map((r: any) => Number(r.created_at_ms || 0))
-      .filter((t: number) => Number.isFinite(t) && t > cutoff);
+    try {
+      if (isPdfQuotaStatus) {
+        const quota = formulaPdfQuotaStatus(planTier, mapTimestamps(await timestampStatement().all()), nowMs);
+        return jsonResponse({ success: true, ...quota }, 200, headers);
+      }
 
-    if (timestamps.length >= limit) {
-      const nextInMin = Math.max(1, Math.ceil((timestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000));
-      return jsonResponse(
-        {
-          success: false,
-          code: 'QUOTA_EXCEEDED',
-          error: `Hourly limit reached. Next download in ${nextInMin} min.`,
-          planTier,
-          limit,
-          used: timestamps.length,
-          left: 0,
-          nextInMin,
-          timestamps,
-        },
-        429,
-        cors
-      );
+      const body = await req.json().catch(() => ({})) as Record<string, unknown> | null;
+      const scope = String(body?.scope || 'topic').slice(0, 32);
+      const title = String(body?.title || '').slice(0, 120);
+      const rawCount = Number(body?.formula_count ?? body?.formulaCount ?? 0);
+      const formulaCount = Number.isFinite(rawCount) ? Math.max(0, Math.trunc(rawCount)) : 0;
+      const dlId = `fpdf_${nowMs}_${crypto.randomUUID()}`;
+      const insert = env.DB.prepare(
+        `INSERT INTO formula_pdf_downloads (id, user_id, scope, title, formula_count, created_at_ms)
+         SELECT ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM formula_pdf_downloads WHERE user_id = ? AND created_at_ms > ?) < ?`
+      ).bind(dlId, user.uid, scope, title, formulaCount, nowMs, user.uid, cutoff, emptyQuota.limit);
+      const [result, read] = await env.DB.batch([insert, timestampStatement()]);
+      if (result.success !== true || read.success !== true || ![0, 1].includes(result.meta?.changes)) {
+        throw new Error('Formula PDF download was not recorded');
+      }
+
+      const quota = formulaPdfQuotaStatus(planTier, mapTimestamps(read), nowMs);
+      if (result.meta.changes === 0) {
+        return jsonResponse({
+          success: false, code: 'QUOTA_EXCEEDED',
+          error: `Hourly limit reached. Next download in ${quota.nextInMin} min.`,
+          ...quota,
+        }, 429, headers);
+      }
+      return jsonResponse({ success: true, ...quota }, 200, headers);
+    } catch {
+      return jsonResponse({
+        success: false, code: 'QUOTA_UNAVAILABLE',
+        error: 'PDF download availability could not be checked. Please try again.',
+      }, 503, headers);
     }
-
-    const body = (await req.json().catch(() => ({}))) as Record<string, any>;
-    const scope = String(body.scope || 'topic').slice(0, 32);
-    const title = String(body.title || '').slice(0, 120);
-    const formulaCount = Math.max(0, Number(body.formulaCount || 0));
-    const dlId = `fpdf_${nowMs}_${crypto.randomUUID().slice(0, 6)}`;
-    await env.DB.prepare(
-      'INSERT INTO formula_pdf_downloads (id, user_id, scope, title, formula_count, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)'
-    )
-      .bind(dlId, user.uid, scope, title, formulaCount, nowMs)
-      .run();
-
-    const updatedTimestamps = [...timestamps, nowMs];
-    const used = updatedTimestamps.length;
-    const left = Math.max(0, limit - used);
-    const nextInMin =
-      left === 0
-        ? Math.max(1, Math.ceil((updatedTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
-        : 0;
-    return jsonResponse(
-      {
-        success: true,
-        planTier,
-        limit,
-        used,
-        left,
-        nextInMin,
-        timestamps: updatedTimestamps,
-      },
-      200,
-      { ...cors, 'Cache-Control': 'private, no-store' }
-    );
   }
 
   // GET /api/formulas/export-csv — Export formulas in the canonical 9-column hierarchy CSV schema

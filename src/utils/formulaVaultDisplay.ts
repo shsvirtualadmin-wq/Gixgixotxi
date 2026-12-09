@@ -1,4 +1,5 @@
 import { BOARDLY_PLANS, type PlanTier } from '../lib/planTier';
+import { FORMULA_PDF_WINDOW_MS, formulaPdfQuotaStatus } from '../lib/formulaPdfQuota';
 import type { D1FormulaItemRow } from '../constants/formulaVaultSeed';
 
 /**
@@ -333,7 +334,7 @@ export const FORMULA_PDF_HOURLY_LIMITS: Record<FormulaPdfPlanTier, number> = {
   max: BOARDLY_PLANS.max.limits.pdfDownloadsPerHour,
 };
 
-export const FORMULA_PDF_WINDOW_MS = 60 * 60 * 1000;
+export { FORMULA_PDF_WINDOW_MS };
 
 export interface FormulaPdfQuotaStatus {
   planTier: FormulaPdfPlanTier;
@@ -352,21 +353,8 @@ export function computePdfQuotaStatus(
   const active = timestamps
     .filter((t) => Number.isFinite(t) && nowMs - t < FORMULA_PDF_WINDOW_MS && t <= nowMs + 60_000)
     .sort((a, b) => a - b);
-  const limit = FORMULA_PDF_HOURLY_LIMITS[planTier] ?? 0;
-  const used = active.length;
-  const left = Math.max(0, limit - used);
-  const nextInMin =
-    limit > 0 && left === 0 && active.length > 0
-      ? Math.max(1, Math.ceil((active[0] + FORMULA_PDF_WINDOW_MS - nowMs) / 60_000))
-      : 0;
-  return {
-    planTier,
-    limit,
-    used,
-    left,
-    nextInMin,
-    activeTimestamps: active,
-  };
+  const { limit, used, left, nextInMin } = formulaPdfQuotaStatus(planTier, active, nowMs);
+  return { planTier, limit, used, left, nextInMin, activeTimestamps: active };
 }
 
 export function formatPdfQuotaText(quota: FormulaPdfQuotaStatus): string {
