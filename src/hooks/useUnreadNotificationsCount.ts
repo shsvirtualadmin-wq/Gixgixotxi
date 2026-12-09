@@ -7,23 +7,22 @@ import {
 
 export function useUnreadNotificationsCount(): number {
   const { user } = useAuth();
-  const [count, setCount] = useState<number>(() =>
-    user?.uid ? getNotificationStoreSnapshot(user.uid).unreadCount : 0
-  );
+  const userId = user?.uid ?? '';
+  const [unread, setUnread] = useState(() => ({
+    userId,
+    count: getNotificationStoreSnapshot(userId).unreadCount,
+  }));
 
   useEffect(() => {
-    if (!user?.uid) {
-      setCount(0);
+    if (!userId) {
+      setUnread({ userId: '', count: 0 });
       return;
     }
-
-    setCount(getNotificationStoreSnapshot(user.uid).unreadCount);
-    const unsub = subscribeToUnreadNotifications(user.uid, (nextCount) => {
-      setCount(nextCount);
+    return subscribeToUnreadNotifications(userId, (count) => {
+      setUnread({ userId, count });
     });
+  }, [userId]);
 
-    return () => unsub();
-  }, [user?.uid]);
-
-  return count;
+  // Effects subscribe after rendering; never show the previous account's badge.
+  return unread.userId === userId ? unread.count : 0;
 }

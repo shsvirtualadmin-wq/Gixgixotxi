@@ -134,9 +134,9 @@ let activeStore: InternalStoreState = {
 
 let activeFirestoreUnsub: (() => void) | null = null;
 let activePollTimer: ReturnType<typeof setInterval> | null = null;
-let syncInFlightPromise: Promise<void> | null = null;
+let syncInFlight: { store: InternalStoreState; promise: Promise<void> } | null = null;
 
-const storeSubscribers = new Set<(snapshot: NotificationStoreSnapshot) => void>();
+const storeSubscribers = new Set<{ userId: string; notify: (snapshot: NotificationStoreSnapshot) => void }>();
 const unreadRefreshSubscribers = new Set<() => void>();
 const cleanedDuplicateIds = new Set<string>();
 const cleanedUnfollowedNotifIds = new Set<string>();
@@ -712,29 +712,34 @@ function buildSnapshot(state: InternalStoreState): NotificationStoreSnapshot {
 
 function emitStoreChange(): void {
   const snapshot = buildSnapshot(activeStore);
-  storeSubscribers.forEach((cb) => {
+  storeSubscribers.forEach(({ userId, notify }) => {
     try {
-      cb(snapshot);
+      if (userId === snapshot.userId) notify(snapshot);
+      else notify(emptyNotificationSnapshot(userId, Boolean(snapshot.userId)));
     } catch {
       // Ignore subscriber error
     }
   });
 }
 
-export function getNotificationStoreSnapshot(userId?: string): NotificationStoreSnapshot {
-  if (userId && activeStore.userId !== userId) {
-    return {
-      userId,
-      notifications: [],
-      userNotifications: [],
-      announcements: [],
-      readAnnouncementIds: new Set(),
-      followingIds: new Set(),
-      followingLoaded: false,
-      unreadCount: 0,
-      loading: true,
-      initialized: false,
-    };
+function emptyNotificationSnapshot(userId: string, loading: boolean): NotificationStoreSnapshot {
+  return {
+    userId,
+    notifications: [],
+    userNotifications: [],
+    announcements: [],
+    readAnnouncementIds: new Set(),
+    followingIds: new Set(),
+    followingLoaded: false,
+    unreadCount: 0,
+    loading,
+    initialized: false,
+  };
+}
+
+export function getNotificationStoreSnapshot(userId = ''): NotificationStoreSnapshot {
+  if (!userId || activeStore.userId !== userId) {
+    return emptyNotificationSnapshot(userId, Boolean(userId));
   }
   return buildSnapshot(activeStore);
 }
@@ -1043,6 +1048,7 @@ export async function ensureWelcomeNotificationForUser(userId: string): Promise<
     // Ignore storage read error
   }
   ensuredWelcomeSessionSet.add(userId);
+  const store = activeStore;
 
   try {
     const headers = await getOptionalBearerHeader();
@@ -1065,9 +1071,10 @@ export async function ensureWelcomeNotificationForUser(userId: string): Promise<
       // Ignore storage write error
     }
 
-    if (d1Resp?.read) {
-      activeStore.readAnnouncementIds.add(WELCOME_ANNOUNCEMENT_ID);
-      activeStore.optimisticReadIds.add(WELCOME_ANNOUNCEMENT_ID);
+    if (d1Resp?.read && activeStore === store && store.userId === userId) {
+      store.readAnnouncementIds.add(WELCOME_ANNOUNCEMENT_ID);
+      store.optimisticReadIds.add(WELCOME_ANNOUNCEMENT_ID);
+      emitStoreChange();
     }
 
     const welcomeTitle = d1Resp?.announcement?.title || DEFAULT_WELCOME_ANNOUNCEMENT.title;
@@ -1186,16 +1193,18 @@ export async function fetchAnnouncements(limitCount = 50, userId?: string): Prom
     return cachedAnnouncements.data.slice(0, limitCount);
   }
 
+  const store = activeStore;
+  const effectiveUserId = userId || store.userId;
   try {
     const [{ announcement: welcomeItem, userStatus }, snap] = await Promise.all([
-      fetchWelcomeAnnouncement(userId || activeStore.userId),
+      fetchWelcomeAnnouncement(effectiveUserId),
       getDocs(
         query(collection(db, 'announcements'), orderBy('createdAt', 'desc'), limit(limitCount))
       ).catch(() => null),
     ]);
 
-    if (userStatus?.read && (userId || activeStore.userId)) {
-      activeStore.readAnnouncementIds.add(WELCOME_ANNOUNCEMENT_ID);
+    if (userStatus?.read && activeStore === store && effectiveUserId && effectiveUserId === store.userId) {
+      store.readAnnouncementIds.add(WELCOME_ANNOUNCEMENT_ID);
     }
 
     const firestoreItems: AnnouncementItem[] = snap
@@ -1622,10 +1631,9 @@ async function cleanupUnfollowedPostNotifications(
  * Synchronizes the single-source-of-truth notification store with D1 and Firestore.
  */
 export async function syncUserNotificationsStore(userId: string): Promise<void> {
-  if (!userId) return;
-  if (syncInFlightPromise && activeStore.userId === userId) {
-    return syncInFlightPromise;
-  }
+  const store = activeStore;
+  if (!userId || store.userId !== userId) return;
+  if (syncInFlight?.store === store) return syncInFlight.promise;
 
   const doSync = async () => {
     try {
@@ -1637,10 +1645,9 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
         fetchCurrentUserFollowingSet(userId),
       ]);
 
-      if (activeStore.userId === userId) {
-        activeStore.followingIds = followingSet;
-        activeStore.followingLoaded = true;
-      }
+      if (activeStore !== store) return;
+      store.followingIds = followingSet;
+      store.followingLoaded = true;
 
       const followingParam = encodeURIComponent(Array.from(followingSet).join(','));
 
@@ -1669,7 +1676,7 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
               ).catch(() => null),
         ]);
 
-      if (activeStore.userId !== userId) return;
+      if (activeStore !== store) return;
 
       // Update readAnnouncementIds from all sources
       if (firestoreReadAnns) {
@@ -1845,17 +1852,19 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
       activeStore.initialized = true;
       emitStoreChange();
     } catch (err) {
+      if (activeStore !== store) return;
       console.warn('[notificationService] syncUserNotificationsStore error:', err);
       activeStore.loading = false;
       activeStore.initialized = true;
       emitStoreChange();
     } finally {
-      syncInFlightPromise = null;
+      if (syncInFlight?.store === store) syncInFlight = null;
     }
   };
 
-  syncInFlightPromise = doSync();
-  return syncInFlightPromise;
+  const promise = doSync();
+  syncInFlight = { store, promise };
+  return promise;
 }
 
 function attachUserRealtimeStore(userId: string): void {
@@ -1912,6 +1921,8 @@ function attachUserRealtimeStore(userId: string): void {
   };
   emitStoreChange();
 
+  const store = activeStore;
+
   // Live Firestore listener for instant new-notification & read-state updates
   try {
     const qNotif = query(
@@ -1922,7 +1933,7 @@ function attachUserRealtimeStore(userId: string): void {
     activeFirestoreUnsub = onSnapshot(
       qNotif,
       (snap) => {
-        if (activeStore.userId !== userId) return;
+        if (activeStore !== store) return;
         const nextFsMap = new Map<string, AppNotification>();
         const seenSemKeys = new Map<string, string>();
         const dupIdsToDelete: string[] = [];
@@ -2017,7 +2028,7 @@ function attachUserRealtimeStore(userId: string): void {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       return;
     }
-    if (activeStore.userId === userId && storeSubscribers.size > 0) {
+    if (activeStore === store) {
       void syncUserNotificationsStore(userId);
     }
   }, 10 * 60 * 1000);
@@ -2032,18 +2043,18 @@ export function subscribeToNotificationStore(
   onSnapshotChange: (snapshot: NotificationStoreSnapshot) => void
 ): () => void {
   if (!userId) {
-    attachUserRealtimeStore('');
-    onSnapshotChange(buildSnapshot(activeStore));
+    onSnapshotChange(getNotificationStoreSnapshot());
     return () => {};
   }
 
   attachUserRealtimeStore(userId);
-  storeSubscribers.add(onSnapshotChange);
-  onSnapshotChange(buildSnapshot(activeStore));
+  const subscriber = { userId, notify: onSnapshotChange };
+  storeSubscribers.add(subscriber);
+  onSnapshotChange(getNotificationStoreSnapshot(userId));
 
   return () => {
-    storeSubscribers.delete(onSnapshotChange);
-    if (storeSubscribers.size === 0) {
+    storeSubscribers.delete(subscriber);
+    if (![...storeSubscribers].some((entry) => entry.userId === activeStore.userId)) {
       attachUserRealtimeStore('');
     }
   };
@@ -2061,15 +2072,17 @@ export async function markNotificationAsRead(
   explicitUserId?: string
 ): Promise<void> {
   if (!notificationId) return;
-  const userId = explicitUserId || activeStore.userId || auth.currentUser?.uid || '';
+  const store = activeStore;
+  const userId = explicitUserId || store.userId || auth.currentUser?.uid || '';
+  if (!userId || store.userId !== userId) return;
 
   if (notificationId === WELCOME_ANNOUNCEMENT_ID) {
     await markAnnouncementAsRead(userId, WELCOME_ANNOUNCEMENT_ID);
     return;
   }
 
-  const prevD1Entry = activeStore.d1Notifications.get(notificationId);
-  const prevFsEntry = activeStore.firestoreNotifications.get(notificationId);
+  const prevD1Entry = store.d1Notifications.get(notificationId);
+  const prevFsEntry = store.firestoreNotifications.get(notificationId);
   const targetPostId = prevD1Entry?.postId || prevFsEntry?.postId;
   const deterministicPostId =
     targetPostId && userId ? `post_${targetPostId}_follower_${userId}` : null;
@@ -2083,24 +2096,25 @@ export async function markNotificationAsRead(
 
   // 1. Optimistic update immediately
   allTargetIds.forEach((id) => {
-    activeStore.optimisticReadIds.add(id);
-    const d1Item = activeStore.d1Notifications.get(id);
+    store.optimisticReadIds.add(id);
+    const d1Item = store.d1Notifications.get(id);
     if (d1Item) {
-      activeStore.d1Notifications.set(id, { ...d1Item, read: true });
+      store.d1Notifications.set(id, { ...d1Item, read: true });
     }
-    const fsItem = activeStore.firestoreNotifications.get(id);
+    const fsItem = store.firestoreNotifications.get(id);
     if (fsItem) {
-      activeStore.firestoreNotifications.set(id, { ...fsItem, read: true });
+      store.firestoreNotifications.set(id, { ...fsItem, read: true });
     }
   });
   saveLocalReadIds(userId, [
-    ...activeStore.optimisticReadIds,
-    ...activeStore.readAnnouncementIds,
+    ...store.optimisticReadIds,
+    ...store.readAnnouncementIds,
   ]);
   emitStoreChange();
 
   // 2. Update database (D1 + Firestore) across all alias IDs
   const headers = await getOptionalBearerHeader();
+  if (activeStore !== store) return;
   const d1Promises = userId
     ? Array.from(allTargetIds).map((id) =>
         fetch('/api/notifications/read', {
@@ -2134,20 +2148,22 @@ export async function markAnnouncementAsRead(
   userId: string,
   announcementId: string
 ): Promise<void> {
-  const effectiveUserId = userId || activeStore.userId || auth.currentUser?.uid || '';
-  if (!effectiveUserId || !announcementId) return;
+  const store = activeStore;
+  const effectiveUserId = userId || store.userId || auth.currentUser?.uid || '';
+  if (!effectiveUserId || store.userId !== effectiveUserId || !announcementId) return;
 
   // 1. Optimistic update immediately
-  activeStore.readAnnouncementIds.add(announcementId);
-  activeStore.optimisticReadIds.add(announcementId);
+  store.readAnnouncementIds.add(announcementId);
+  store.optimisticReadIds.add(announcementId);
   saveLocalReadIds(effectiveUserId, [
-    ...activeStore.optimisticReadIds,
-    ...activeStore.readAnnouncementIds,
+    ...store.optimisticReadIds,
+    ...store.readAnnouncementIds,
   ]);
   emitStoreChange();
 
   // 2. Persist to D1 and Firestore
   const headers = await getOptionalBearerHeader();
+  if (activeStore !== store) return;
 
   const d1Calls: Promise<unknown>[] = [
     fetch('/api/notifications/read', {
@@ -2196,61 +2212,63 @@ export async function markAllNotificationsAsRead(
   userNotifications?: AppNotification[],
   announcements?: AnnouncementItem[]
 ): Promise<void> {
-  const effectiveUserId = userId || activeStore.userId || auth.currentUser?.uid || '';
-  if (!effectiveUserId) return;
+  const store = activeStore;
+  const effectiveUserId = userId || store.userId || auth.currentUser?.uid || '';
+  if (!effectiveUserId || store.userId !== effectiveUserId) return;
 
-  const snapNow = buildSnapshot(activeStore);
+  const snapNow = buildSnapshot(store);
   const targetUserNotifs =
     userNotifications && userNotifications.length > 0
       ? userNotifications
       : snapNow.userNotifications;
   const targetAnnouncements =
-    announcements && announcements.length > 0 ? announcements : activeStore.announcements;
+    announcements && announcements.length > 0 ? announcements : store.announcements;
 
   // 1. Optimistic update immediately
-  activeStore.readAnnouncementIds.add(WELCOME_ANNOUNCEMENT_ID);
-  activeStore.optimisticReadIds.add(WELCOME_ANNOUNCEMENT_ID);
+  store.readAnnouncementIds.add(WELCOME_ANNOUNCEMENT_ID);
+  store.optimisticReadIds.add(WELCOME_ANNOUNCEMENT_ID);
 
   for (const a of targetAnnouncements) {
-    activeStore.readAnnouncementIds.add(a.id);
-    activeStore.optimisticReadIds.add(a.id);
+    store.readAnnouncementIds.add(a.id);
+    store.optimisticReadIds.add(a.id);
   }
 
   for (const n of snapNow.notifications) {
-    activeStore.optimisticReadIds.add(n.id);
+    store.optimisticReadIds.add(n.id);
     if (n.isAnnouncement || n.announcementId) {
-      activeStore.readAnnouncementIds.add(n.announcementId || n.id);
+      store.readAnnouncementIds.add(n.announcementId || n.id);
     }
   }
 
   for (const n of targetUserNotifs) {
-    activeStore.optimisticReadIds.add(n.id);
+    store.optimisticReadIds.add(n.id);
   }
 
-  activeStore.d1Notifications.forEach((n, id) => {
-    activeStore.d1Notifications.set(id, { ...n, read: true });
-    activeStore.optimisticReadIds.add(id);
+  store.d1Notifications.forEach((n, id) => {
+    store.d1Notifications.set(id, { ...n, read: true });
+    store.optimisticReadIds.add(id);
   });
 
-  activeStore.firestoreNotifications.forEach((n, id) => {
-    activeStore.firestoreNotifications.set(id, { ...n, read: true });
-    activeStore.optimisticReadIds.add(id);
+  store.firestoreNotifications.forEach((n, id) => {
+    store.firestoreNotifications.set(id, { ...n, read: true });
+    store.optimisticReadIds.add(id);
   });
 
   saveLocalReadIds(effectiveUserId, [
-    ...activeStore.optimisticReadIds,
-    ...activeStore.readAnnouncementIds,
+    ...store.optimisticReadIds,
+    ...store.readAnnouncementIds,
   ]);
   emitStoreChange();
 
   // 2. Persist to D1 and Firestore
   const headers = await getOptionalBearerHeader();
+  if (activeStore !== store) return;
 
   const announcementIds = Array.from(
     new Set([
       WELCOME_ANNOUNCEMENT_ID,
       ...targetAnnouncements.map((a) => a.id),
-      ...Array.from(activeStore.readAnnouncementIds),
+      ...Array.from(store.readAnnouncementIds),
     ])
   );
 
@@ -2285,14 +2303,14 @@ export async function markAllNotificationsAsRead(
       targetUserNotifs
         .filter((n) => !n.isAnnouncement && n.id !== WELCOME_ANNOUNCEMENT_ID)
         .forEach((n) => unreadFsIds.add(n.id));
-      activeStore.firestoreNotifications.forEach((_n, id) => {
+      store.firestoreNotifications.forEach((_n, id) => {
         unreadFsIds.add(id);
       });
 
       Array.from(unreadFsIds)
         .slice(0, 200)
         .forEach((id) => {
-          if (activeStore.firestoreNotifications.has(id)) {
+          if (store.firestoreNotifications.has(id)) {
             batch.update(doc(db, 'notifications', id), {
               read: true,
               readAt: serverTimestamp(),
@@ -2334,13 +2352,15 @@ export async function fetchUserNotificationsPage(params: {
   hasMore: boolean;
 }> {
   const { userId, pageSize = 20, lastDoc } = params;
-  if (!userId) {
+  const store = activeStore;
+  if (!userId || store.userId !== userId) {
     return { notifications: [], lastDoc: null, hasMore: false };
   }
 
   try {
     if (!lastDoc) {
       await syncUserNotificationsStore(userId);
+      if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
       const snap = getNotificationStoreSnapshot(userId);
       return {
         notifications: snap.userNotifications.slice(0, pageSize),
@@ -2358,14 +2378,15 @@ export async function fetchUserNotificationsPage(params: {
     );
 
     const snap = await getDocs(q);
-    const followingSet = activeStore.followingLoaded
-      ? activeStore.followingIds
+    const followingSet = store.followingLoaded
+      ? store.followingIds
       : await fetchCurrentUserFollowingSet(userId);
+    if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
     const notifications: AppNotification[] = snap.docs
       .filter((d) => d.data()?.announcementId !== WELCOME_ANNOUNCEMENT_ID)
       .map((d) => {
         const data = d.data();
-        const isRead = Boolean(data.read) || activeStore.optimisticReadIds.has(d.id);
+        const isRead = Boolean(data.read) || store.optimisticReadIds.has(d.id);
         const actorMeta = extractNotificationActorMeta(data, d.id);
         const cleanTitle = sanitizeNotificationText(data.title, actorMeta.authorName);
         const cleanMsg = sanitizeNotificationText(data.message, actorMeta.authorName);
