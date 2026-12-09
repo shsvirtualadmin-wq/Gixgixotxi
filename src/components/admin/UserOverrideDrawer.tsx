@@ -1,3 +1,4 @@
+import { saveVerifiedAdminPlan } from '@/services/adminPlanGrantService';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   X,
@@ -9,7 +10,7 @@ import {
   CheckCircle2,
   Loader2,
 } from 'lucide-react';
-import type { UserProfile, UserRole, UserPlan, UserTwoFactorSummary } from '@/types';
+import type { UserProfile, UserRole, UserTwoFactorSummary } from '@/types';
 import {
   updateUserOverride,
   deleteUserAccount,
@@ -33,7 +34,7 @@ import {
 } from '@/constants/permissions';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { RequestAccessSheet } from './RequestAccessSheet';
-import { getSubscriptionPlan, parsePlanExpiryMs } from '@/lib/planTier';
+import { getSubscriptionPlan, parsePlanExpiryMs, type PlanTier } from '@/lib/planTier';
 import { BOARDLY_PLANS, PLANS } from '@/config/plans';
 import { UserBadges, isExaminerRoleValue } from '@/components/ui/UserBadges';
 import { PlanSeal } from '@/components/ui/PlanSeal';
@@ -149,7 +150,7 @@ export function UserOverrideDrawer({
     []
   );
 
-  const canChangePlan = hasPermission('users.plan', user?.uid);
+  const canChangePlan = isSuperAdmin && hasPermission('users.plan', user?.uid);
   const canChangeRole = isSuperAdmin && hasPermission('users.role', user?.uid);
   const canSuspendUser = hasPermission('users.suspend', user?.uid);
   const canDeleteUser = hasPermission('users.delete', user?.uid);
@@ -168,7 +169,7 @@ export function UserOverrideDrawer({
     | 'free';
 
   const [role, setRole] = useState<CanonicalUserRole>('student');
-  const [plan, setPlan] = useState<UserPlan>('free');
+  const [plan, setPlan] = useState<PlanTier>('free');
   const [selectedPlan, setSelectedPlan] = useState<SelectedPlanPreset>('free');
   const [baselineSelectedPlan, setBaselineSelectedPlan] = useState<SelectedPlanPreset>('free');
   const [planTouched, setPlanTouched] = useState<boolean>(false);
@@ -179,7 +180,7 @@ export function UserOverrideDrawer({
 
   // Baseline values for dirty-state detection so "Save changes" is disabled until something changed
   const [baselineRole, setBaselineRole] = useState<CanonicalUserRole>('student');
-  const [baselinePlan, setBaselinePlan] = useState<UserPlan>('free');
+  const [baselinePlan, setBaselinePlan] = useState<PlanTier>('free');
   const [baselineSuspended, setBaselineSuspended] = useState<boolean>(false);
 
   // Track which UID has been initialized so background 2FA or list refetches never overwrite unsaved edits!
@@ -310,7 +311,7 @@ export function UserOverrideDrawer({
     const initialCanonicalRole = normalizeCanonicalRole(
       user.isExaminer ? 'examiner' : user.role
     );
-    const initialPlan: UserPlan = getSubscriptionPlan(user);
+    const initialPlan: PlanTier = getSubscriptionPlan(user);
     const initialSusp = Boolean(user.suspended || user.isSuspended);
     const rawExp =
       initialPlan === 'max'
@@ -676,16 +677,30 @@ export function UserOverrideDrawer({
         maxUntil: user.maxUntil,
       };
 
-      const updatedProfile = await updateUserOverride(
-        adminEmail,
-        user.uid,
-        user.email,
-        updates,
-        previous
+      const changePlan = planTouched || plan !== baselinePlan || selectedPlan !== baselineSelectedPlan || extendMonths > 0;
+      if (changePlan && (role !== baselineRole || isSuspended !== baselineSuspended)) {
+        setError('Save the plan change separately from role or suspension changes.');
+        return;
+      }
+      const planResult = changePlan
+        ? await saveVerifiedAdminPlan({
+            student: user,
+            plan,
+            expectedPlan: baselinePlan,
+            expiresAtMs: parsePlanExpiryMs(updates.planExpiresAt),
+            billingCycle: (updates.billingCycle ?? null) as 'monthly' | 'annual' | 'custom' | null,
+          })
+        : null;
+      const updatedProfile = planResult?.profile ?? await updateUserOverride(
+        adminEmail, user.uid, user.email, updates, previous
       );
       refreshActiveGrants().catch(() => {});
 
-      const resolvedPlan: UserPlan = getSubscriptionPlan(updatedProfile);
+      const resolvedPlan: PlanTier = getSubscriptionPlan(updatedProfile);
+      const grantEmailNote = !planResult || resolvedPlan === 'free' ? '' : planResult.email === 'queued'
+        ? ' Confirmation email queued.'
+        : planResult.email === 'failed' ? ' The plan is active, but email could not be sent.'
+        : ' No confirmation email was sent.';
       const resolvedRole = normalizeCanonicalRole(
         updatedProfile.isExaminer ? 'examiner' : updatedProfile.role
       );
@@ -763,8 +778,8 @@ export function UserOverrideDrawer({
           ? `Saved changes: ${planLabelMap[resolvedPreset]} active until ${formattedExp || '30 days'}`
           : 'Saved changes: Plan set to Free';
 
-      setVerifiedNotice(successText);
-      showApiToast(successText, 'success');
+      setVerifiedNotice(successText + grantEmailNote);
+      showApiToast(successText + grantEmailNote, 'success');
       onSuccess();
     } catch (err: any) {
       const msg = err?.message || 'Unable to save changes. Please try again.';
@@ -776,7 +791,7 @@ export function UserOverrideDrawer({
   };
 
   const handleSelectPlanPreset = (preset: SelectedPlanPreset) => {
-    const nextPlan: UserPlan =
+    const nextPlan: PlanTier =
       preset === 'free'
         ? 'free'
         : preset.startsWith('max_')
@@ -796,6 +811,10 @@ export function UserOverrideDrawer({
       max_custom: 'Custom Max',
       free: 'Revoke / Free',
     };
+    if (!isSuperAdmin) {
+      setError('A Super Admin must save live subscription changes.');
+      return;
+    }
     if (!canChangePlan) {
       setRequestAccessModal({
         permission: 'users.plan',

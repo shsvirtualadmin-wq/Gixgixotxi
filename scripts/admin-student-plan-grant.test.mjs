@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handleAdminStudentPlan, parseStudentPlanGrant } from '../functions/_utils/adminStudentPlanGrant.ts';
+import { sendVerifiedProductEmail } from '../functions/_utils/verifiedProductEmail.ts';
+import { getSubscriptionPlan } from '../src/lib/planTier.ts';
+const now = Date.parse('2026-12-09T12:00:00Z');
+const uid = 'student_fixture';
+const origin = 'https://boardly.cfd';
+const requestId='1f3187c1-1234-41c7-a328-ffb4015cd172';
+const expires=now+30*86400000;
+const grant = { plan:'plus', expectedPlan:'free', billingCycle:'monthly', expiresAtMs:expires, requestId };
+const req = (data=grant, host=origin, header='root', sentOrigin=host) => new Request(host+'/api/admin/users/'+uid+'/plan', {
+  method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+header,Origin:sentOrigin},body:JSON.stringify(data),
+});
+function fixture() {
+  const data=new Map([['users/'+uid,{plan:'free',email:'edited@example.test', role:'student'}]]);
+  let sends=0;
+  const verify=(header)=>Promise.resolve(
+    header==='Bearer root' ? {uid:'root',email:'owner@example.test',emailVerified:true,superAdmin:true} :
+    header==='Bearer admin' ? {uid:'admin',email:'admin@example.test',emailVerified:true,admin:true} : null);
+  const firestore={
+    getDoc:async path=>data.get(path)??null,
+    setDoc:async(path, fields)=>{assert.match(path,/^adminPlanGrantEvents\//);data.set(path,{...data.get(path),...fields});},
+    async runTransaction(fn) {
+      const writes=[];
+      const returned=await fn({
+        getDoc:async path=>data.get(path)??null,
+        setDoc:(path,value,merge)=>writes.push([path,merge?{...data.get(path),...value}:value]),
+        createDoc:(path,value)=>{assert.ok(!data.has(path));writes.push([path,value]);},
+      });
+      writes.forEach(([k,v])=>data.set(k,v));return returned;
+    },
+  };
+  const keys=new Set();
+  const deps={
+    now, firestore, verify, verifiedSession:async()=>true,
+    resolveAccount:async u => ({ok:true,user:{uid:u,email:'verified@example.test',emailVerified:true}}),
+    notify:async (_,email)=>{
+      assert.equal(email.to,'verified@example.test');
+      assert.match(email.subject,/Boardly Pro/);
+      assert.match(email.text,/No payment was taken/);
+      assert.equal(getSubscriptionPlan(data.get('users/'+uid),now),'plus');
+      if (!keys.has(email.key)) sends++;
+      keys.add(email.key);
+      return 'queued';
+    },
+  };
+  return {data,deps,get sends(){return sends}};
+}
+const env={OWNER_EMAIL:'owner@example.test'};
+test('saving a paid grant verifies the displayed plan and sends only to the verified Auth email', async () => {
+  const f=fixture();
+  const res=await handleAdminStudentPlan(req(),env,f.deps);
+  assert.deepEqual(await res.json(),{ok:true,user:{uid,plan:'plus',billingCycle:'monthly',planExpiresAtMs:expires},email:'queued'});
+  assert.equal(getSubscriptionPlan(f.data.get('publicProfiles/'+uid),now),'plus');
+  assert.equal(f.sends,1);
+  await handleAdminStudentPlan(req(),env,f.deps);
+  assert.equal(f.sends,1);
+});
+test('unsigned, ordinary admin, incomplete 2FA, cross-origin and preview requests do not mutate or send', async () => {
+  const f=fixture();
+  for(const [request,status,override] of [
+    [req(grant,origin,'unknown'),401,{}],
+    [req(grant,origin,'admin'),403,{}],
+    [req(),403,{verifiedSession:async()=>false}],
+    [req(grant,'https://preview.scholario.pages.dev'),403,{}],
+    [req(grant,origin,'root','https://elsewhere.example'),403,{}],
+  ]) assert.equal((await handleAdminStudentPlan(request,env,{...f.deps,...override})).status,status);
+  assert.equal(f.data.get('users/'+uid).plan,'free');
+  assert.equal(f.sends,0);
+});
+test('stale plan selection and invalid expiry fail without an email', async () => {
+  const f=fixture();
+  assert.equal((await handleAdminStudentPlan(req({...grant,expectedPlan:'max'}),env,f.deps)).status,409);
+  assert.equal(parseStudentPlanGrant({...grant,expiresAtMs:now-10},now),null);
+  assert.equal(f.sends,0);
+});
+test('email failure is reported separately from the verified saved grant', async () => {
+  const f=fixture();
+  const response=await handleAdminStudentPlan(req(),env,{...f.deps,notify:async()=> 'failed'});
+  assert.equal((await response.json()).email,'failed');
+  assert.equal(getSubscriptionPlan(f.data.get('users/'+uid),now),'plus');
+});
+test('successful transport requires a provider receipt, uses a stable key, and never proves inbox delivery', async () => {
+  const email={to:'student@example.test',subject:'Test fixture',text:'No external send',key:'stable-fixture'};
+  const mock=async (url,init)=>{
+    assert.equal(url,'https://api.resend.com/emails');
+    assert.equal(init.headers['Idempotency-Key'],'stable-fixture');
+    return Response.json({id:'mock-message'});
+  };
+  assert.equal(await sendVerifiedProductEmail({RESEND_API_KEY:'mock-key'},email,mock),'queued');
+  assert.equal(await sendVerifiedProductEmail({},email,mock),'failed');
+});

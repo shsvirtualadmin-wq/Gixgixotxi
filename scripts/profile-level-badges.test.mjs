@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { handleProfileLevel, canonicalProfileLevelAnswer, parseProfileLevelBatch } from '../functions/api/profile-level.ts';
+import { handleProfileLevel, canonicalProfileLevelAnswer, parseProfileLevelBatch, sendProfileLevelAwardNotice } from '../functions/api/profile-level.ts';
 import { profileLevelForCounts, profileLevels } from '../src/lib/profileLevels.ts';
 
 const base = 'https://boardly.cfd';
@@ -32,12 +32,12 @@ function fixture() {
     prepare(sql) {
       const statement = sqlite.prepare(sql);
       const bound = (vals) => ({
-        run: async () => { statement.run(...vals); return { success: true }; },
+        run: async () => { const writes = statement.run(...vals); return { success: true, meta:{ changes:Number(writes.changes) } }; },
         first: async () => statement.get(...vals) || null,
         all: async () => ({ results: statement.all(...vals) }),
       });
       if (sql.includes('?1')) {
-        return { bind(a,b) { return bound([{ '1': a, '2': b }]); } };
+        return { bind(...values) { return bound([Object.fromEntries(values.map((v,i)=>[String(i+1),v]))]); } };
       }
       return { ...bound([]), bind: (...vals) => bound(vals) };
     },
@@ -47,7 +47,7 @@ function fixture() {
     header === 'Bearer guest' ? { uid:'guest_123' } :
     header === 'Bearer anonymous' ? { uid:'anon123', signInProvider:'anonymous' } : null;
   const run = (r) => handleProfileLevel(r, { DB: db }, verify);
-  return { sqlite, run };
+  return { sqlite, run, db };
 }
 
 function post(data, token='registered', origin=base, host=base) {
@@ -105,4 +105,19 @@ test('preview and production award records are independent', async () => {
   const preview='https://a123.scholario.pages.dev';
   assert.equal((await (await run(post({bank,answers:twenty},'registered',preview,preview))).json()).level,2);
   assert.deepEqual(await (await run(new Request(url+'?uid=student_a'))).json(),{ok:true,level:1});
+});
+
+test('award email uses a stable key and is only sent once per attained level', async () => {
+  const {db}=fixture();
+  const delivered=[];
+  const send=async (_env, message) => { delivered.push(message); return 'queued'; };
+  await sendProfileLevelAwardNotice(db, {}, 'student_a', 'test@example.test', 1, send);
+  await sendProfileLevelAwardNotice(db, {}, 'student_a', 'test@example.test', 3, send,1000000);
+  await sendProfileLevelAwardNotice(db, {}, 'student_a', 'test@example.test', 3, send,2000000);
+  await sendProfileLevelAwardNotice(db, {}, 'student_a', 'test@example.test', 2, send,2000000);
+  await sendProfileLevelAwardNotice(db, {}, 'student_a', 'test@example.test', 4, send,2000000);
+  assert.equal(delivered.length,2);
+  assert.match(delivered[0].subject,/Learner/);
+  assert.match(delivered[1].subject,/Contributor/);
+  assert.match(delivered[1].key,/^profile-level-4-[a-f0-9]{64}$/);
 });

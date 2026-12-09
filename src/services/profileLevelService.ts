@@ -59,3 +59,21 @@ export async function recordProfileLevelAnswers(
     // The core test submission must not fail because its optional badge sync failed.
   }
 }
+
+
+export async function checkProfileLevelAward(uid = auth.currentUser?.uid): Promise<void> {
+  const me = auth.currentUser;
+  if (!uid || me?.uid !== uid || me.isAnonymous || uid.startsWith('guest_')) return;
+  try {
+    const token = await me.getIdToken();
+    if (auth.currentUser?.uid !== uid) return;
+    const res = await fetch('/api/profile-level', {
+      method:'POST', keepalive:true,
+      headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
+      body: JSON.stringify({ checkAward:true }),
+    });
+    if (res.ok) window.dispatchEvent(new Event(profileLevelUpdated));
+  } catch {
+    // Do not block posts on badge acknowledgement.
+  }
+}

@@ -170,7 +170,7 @@ function accessPayload(config: IntelligenceConfig, canManage: boolean) {
   };
 }
 
-async function verifySessionStrict(db: RewardsD1Database, token: VerifiedFirebaseToken, request: Request, secret?: string) {
+export async function verifySessionStrict(db: RewardsD1Database, token: VerifiedFirebaseToken, request: Request, secret?: string) {
   // The shared helper tolerates missing auth tables for legacy/local callers; a
   // private beta must not treat a failed auth-storage lookup as 2FA turned off.
   let unavailable = false;
