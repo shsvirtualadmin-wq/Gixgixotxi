@@ -1,0 +1,89 @@
+/* Shared timings for short, input-driven feedback. No perpetual animation. */
+:root {
+  --boardly-motion-quick: 140ms;
+  --boardly-motion-route: 180ms;
+  --boardly-motion-panel: 200ms;
+  --boardly-motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --boardly-motion-panel-offset: 6px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --boardly-motion-quick: 120ms;
+    --boardly-motion-route: 150ms;
+    --boardly-motion-panel: 170ms;
+    --boardly-motion-panel-offset: 4px;
+  }
+}
+
+@keyframes boardly-route-in-a {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+
+@keyframes boardly-route-in-b {
+  from { opacity: 0.92; }
+  to { opacity: 1; }
+}
+
+@keyframes boardly-panel-in {
+  from {
+    opacity: 0.72;
+    translate: 0 var(--boardly-motion-panel-offset);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Existing shells may hold sticky or fixed children. Never move a route
+     container or leave an animation fill mode that creates a stacking context. */
+  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+    & [data-boardly-route-enter="a"] {
+      animation: boardly-route-in-a var(--boardly-motion-route) var(--boardly-motion-ease);
+    }
+
+    & [data-boardly-route-enter="b"] {
+      animation: boardly-route-in-b var(--boardly-motion-route) var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-panel {
+      animation: boardly-panel-in var(--boardly-motion-panel) var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-control,
+    & .bds-nav-item,
+    & [data-admin-shell="true"] .sa-bt,
+    & [data-admin-portal="true"] .sa-bt {
+      transition-property: background-color, border-color, color, box-shadow, opacity, scale, transform;
+      transition-duration: var(--boardly-motion-quick);
+      transition-timing-function: var(--boardly-motion-ease);
+    }
+
+    & .boardly-motion-press:active:not(:disabled, [aria-disabled="true"]) {
+      scale: 0.98;
+    }
+
+    & .glass-card-interactive {
+      transition-property: background-color, border-color, color, box-shadow, scale, translate;
+      transition-duration: var(--boardly-motion-quick);
+      transition-timing-function: var(--boardly-motion-ease);
+    }
+
+    & .glass-card-interactive:focus-within {
+      border-color: var(--accent);
+    }
+
+    & :where(a, button, [role="button"]).glass-card-interactive:active:not(:disabled, [aria-disabled="true"]) {
+      scale: 0.985;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      & .glass-card-interactive:hover {
+        translate: 0 -2px;
+      }
+    }
+  }
+}

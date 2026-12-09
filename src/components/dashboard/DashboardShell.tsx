@@ -27,6 +27,7 @@ import { AdSlot } from '@/components/AdSlot';
 import { isAdBlockedRoute } from '@/config/ads';
 import { useShowAds } from '@/hooks/useShowAds';
 import { useAdsConfig } from '@/services/adsConfigService';
+import { RouteMotionMarker } from '../layout/RouteMotion';
 
 const GuestUpgradeModal = React.lazy(() =>
   import('@/components/auth/GuestUpgradeModal').then((m) => ({ default: m.GuestUpgradeModal }))
@@ -34,7 +35,12 @@ const GuestUpgradeModal = React.lazy(() =>
 
 function SingleSuspenseOutlet() {
   const currentOutlet = useOutlet();
-  return <BoardlySuspenseBoundary variant="page">{currentOutlet}</BoardlySuspenseBoundary>;
+  return (
+    <BoardlySuspenseBoundary variant="page">
+      {currentOutlet}
+      <RouteMotionMarker />
+    </BoardlySuspenseBoundary>
+  );
 }
 
 export function DashboardShell() {
@@ -251,6 +257,7 @@ export function DashboardShell() {
 
   const mainElement = (
     <main
+      data-boardly-motion-route
       className={`flex-1 w-full min-w-0 box-border overflow-x-clip mx-auto flex flex-col ${
         isSettingsRoute ||
         isCommonsRoute ||

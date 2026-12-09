@@ -28,7 +28,7 @@ export const GuestLogoutConfirmModal: React.FC<GuestLogoutConfirmModalProps> = (
       aria-labelledby="guest-logout-confirm-title"
       data-testid="guest-logout-confirm-modal"
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text-primary)] shadow-[var(--shadow-lg)]">
+      <div className="boardly-motion-panel relative w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-[var(--text-primary)] shadow-[var(--shadow-lg)]">
         <button
           type="button"
           onClick={onCancel}

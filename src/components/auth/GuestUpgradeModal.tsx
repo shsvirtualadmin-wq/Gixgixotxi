@@ -144,7 +144,7 @@ export const GuestUpgradeModal: React.FC<GuestUpgradeModalProps> = ({
         aria-hidden="true"
       />
       <div
-        className="relative z-10 w-full max-w-md rounded-[28px] border border-[var(--border)] bg-[var(--card)] p-6 sm:p-7 text-start shadow-2xl space-y-5"
+        className="boardly-motion-panel relative z-10 w-full max-w-md rounded-[28px] border border-[var(--border)] bg-[var(--card)] p-6 sm:p-7 text-start shadow-2xl space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <button

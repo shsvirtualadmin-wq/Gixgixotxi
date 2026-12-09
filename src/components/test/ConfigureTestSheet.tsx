@@ -205,7 +205,7 @@ export function ConfigureTestSheet({
         <section
           aria-label={t('dashboard.setupTest')}
           onClick={(e) => e.stopPropagation()}
-          className="w-full sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-white dark:bg-[#141418] rounded-t-[30px] sm:rounded-[28px] shadow-[0_-10px_30px_rgba(0,0,0,0.15)] sm:shadow-[0_24px_60px_rgba(0,0,0,0.24)] dark:shadow-[0_-12px_36px_rgba(0,0,0,0.6)] sm:border sm:border-black/[0.08] dark:sm:border-white/[0.09] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200"
+          className="w-full sm:max-w-[520px] max-h-full sm:max-h-[min(85dvh,820px)] bg-white dark:bg-[#141418] rounded-t-[30px] sm:rounded-[28px] shadow-[0_-10px_30px_rgba(0,0,0,0.15)] sm:shadow-[0_24px_60px_rgba(0,0,0,0.24)] dark:shadow-[0_-12px_36px_rgba(0,0,0,0.6)] sm:border sm:border-black/[0.08] dark:sm:border-white/[0.09] flex flex-col overflow-hidden boardly-motion-panel"
         >
           {/* Mobile drag handle */}
           <div className="sm:hidden shrink-0 pt-2.5 pb-1.5 flex justify-center" aria-hidden="true">

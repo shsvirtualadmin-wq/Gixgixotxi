@@ -5,6 +5,7 @@ import { LanguageProvider } from './contexts/LanguageContext';
 import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalContext';
 import { useReferralCapture } from './hooks/useReferral';
 import { PublicLayout } from './components/layout/PublicLayout';
+import { StandaloneRouteMotion } from './components/layout/RouteMotion';
 import { DashboardErrorBoundary } from './components/dashboard/DashboardErrorBoundary';
 import { DashboardShell } from './components/dashboard/DashboardShell';
 import {
@@ -547,12 +548,14 @@ function AppInner() {
           <Route path="/free-pro" element={<Navigate to="/" replace />} />
           <Route path="/free-pro/*" element={<Navigate to="/" replace />} />
           {/* Auth routes */}
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/signup" element={<SignupPage />} />
-          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/verify-email" element={<VerifyEmailPage />} />
-          <Route path="/onboarding" element={<OnboardingPage />} />
-          <Route path="/intro" element={<IntroPage />} />
+          <Route element={<StandaloneRouteMotion />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/onboarding" element={<OnboardingPage />} />
+            <Route path="/intro" element={<IntroPage />} />
+          </Route>
 
           {/* Boardly Examiner Shortcuts */}
           <Route path="/examiner" element={<Navigate to="/dashboard/examiner" replace />} />

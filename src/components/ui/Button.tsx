@@ -69,7 +69,7 @@ export function Button({
       disabled={disabled || loading}
       className={`
         relative overflow-hidden inline-flex items-center justify-center gap-2 rounded-full font-semibold
-        transition-transform duration-150 cursor-pointer active:scale-[0.98]
+        boardly-motion-control boardly-motion-press cursor-pointer
         disabled:opacity-75 disabled:cursor-not-allowed
         ${fullWidth ? 'w-full' : ''}
         ${className}

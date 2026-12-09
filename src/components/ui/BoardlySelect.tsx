@@ -242,7 +242,7 @@ export const BoardlySelect: React.FC<BoardlySelectProps> = ({
             aria-label={ariaLabel || 'Options'}
             style={menuStyle}
             onKeyDown={handleKeyDown}
-            className={`rounded-[20px] bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border)] shadow-[var(--shadow-lg)] overflow-y-auto overscroll-contain p-1.5 backdrop-blur-xl ${
+            className={`boardly-motion-panel rounded-[20px] bg-[var(--surface)] text-[var(--text-primary)] border border-[var(--border)] shadow-[var(--shadow-lg)] overflow-y-auto overscroll-contain p-1.5 backdrop-blur-xl ${
               flippedUp ? 'origin-bottom' : 'origin-top'
             }`}
           >
@@ -323,7 +323,7 @@ export const BoardlySelect: React.FC<BoardlySelectProps> = ({
         disabled={disabled}
         onClick={() => (open ? closeMenu(false) : openMenu())}
         onKeyDown={handleKeyDown}
-        className={`w-full min-h-[46px] px-4 rounded-full bg-[var(--bg)] border text-[15px] text-[var(--text)] flex items-center justify-between gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none ${
+        className={`w-full min-h-[46px] px-4 rounded-full bg-[var(--bg)] border text-[15px] text-[var(--text)] flex items-center justify-between gap-2 boardly-motion-control boardly-motion-press cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ${
           open
             ? 'border-[var(--text-muted)]/60'
             : 'border-[var(--border)] hover:border-[var(--text-muted)]/50'

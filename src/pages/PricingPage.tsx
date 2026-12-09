@@ -204,7 +204,7 @@ export function PricingPage() {
               role="tab"
               aria-selected={billingCycle === 'monthly'}
               onClick={() => setBillingCycle('monthly')}
-              className="min-h-[40px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold boardly-motion-control boardly-motion-press cursor-pointer whitespace-nowrap"
               style={
                 billingCycle === 'monthly'
                   ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
@@ -218,7 +218,7 @@ export function PricingPage() {
               role="tab"
               aria-selected={billingCycle === 'annual'}
               onClick={() => setBillingCycle('annual')}
-              className="min-h-[40px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              className="min-h-[40px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold boardly-motion-control boardly-motion-press cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
               style={
                 billingCycle === 'annual'
                   ? { backgroundColor: 'var(--text)', color: 'var(--card)' }
