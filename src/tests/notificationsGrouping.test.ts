@@ -235,7 +235,8 @@ function makeNotif(overrides: Partial<AppNotification> & { id: string }): AppNot
     }),
     makeNotif({
       id: 'msg_1',
-      type: 'new_message',
+      type: 'system',
+      rawType: 'new_message',
       title: 'New message from Bilal',
       message: 'Can you share Chapter 4 notes?',
       createdAt: 1_700_000_550_000,

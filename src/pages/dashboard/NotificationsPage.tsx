@@ -350,6 +350,11 @@ function TypeBadgeIcon({ category }: { category: DisplayCategory }) {
 
 export function NotificationsPage() {
   const { user } = useAuth();
+  return <NotificationsInbox key={user?.uid || ''} />;
+}
+
+function NotificationsInbox() {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const { openProfile } = useProfileModal();
   const { t, formatNumber } = useLanguage();
