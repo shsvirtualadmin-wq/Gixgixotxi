@@ -82,6 +82,8 @@ import { getDisplayName, getUsernameHandle, getRawUsername } from '@/utils/displ
 import { getEquippedLoadout } from '@/utils/userStateSource';
 import { useBodyScrollLock } from '@/utils/scrollLock';
 import { ProfilePostsSection } from './ProfilePostsSection';
+import { ProfileLevelCollection, ProfileLevelShield } from './ProfileLevelBadge';
+import { useProfileLevel } from './useProfileLevel';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 const PROFILE_REQUEST_TIMEOUT_MS = 10_000;
@@ -590,6 +592,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [basicsError, setBasicsError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [activeTab, setActiveTab] = useState<ProfileTabId>('overview');
+  const profileLevel = useProfileLevel(uid, isOwnProfile, !previewMode && !isGuest && profile?.uid === uid, reloadToken);
 
   // Independent follows state (non-blocking; seeded strictly from canonical query cache, never stale user doc counters)
   const [isFollowing, setIsFollowing] = useState(false);
@@ -2875,9 +2878,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     priority={5}
                   />
                 </div>
-                <span className="absolute -bottom-1 right-0 z-20 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--accent)] text-white font-doto-title text-[11px] tracking-wider border-2 border-[var(--card)] shadow-sm">
-                  LV {levelInfo.level}
-                </span>
+                {!profileLevel && (
+                  <span className="absolute -bottom-1 right-0 z-20 inline-flex items-center px-2.5 py-0.5 rounded-full bg-[var(--accent)] text-white font-doto-title text-[11px] tracking-wider border-2 border-[var(--card)] shadow-sm">
+                    LV {levelInfo.level}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -2887,6 +2892,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 <h2 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-[var(--text)] leading-tight break-words">
                   {displayName}
                 </h2>
+                {profileLevel && <ProfileLevelShield level={profileLevel.level} animated />}
                 {isOwnBadgeLoading ? (
                   <PlanBadgeSkeleton size={18} />
                 ) : (
@@ -2926,7 +2932,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <div className="mt-4 rounded-[22px] bg-[var(--bg)] border border-[var(--border)] p-2.5 grid grid-cols-4 items-center text-center divide-x rtl:divide-x-reverse divide-[var(--border)]">
               <div className="px-1 py-1">
                 <div className="font-inter-num ltr-nums text-[17px] sm:text-[18px] font-bold text-[var(--text)]">
-                  {formatNumber(levelInfo.level)}
+                  {formatNumber(profileLevel?.level ?? levelInfo.level)}
                 </div>
                 <div className="text-[11px] font-medium text-[var(--text-muted)] mt-0.5">
                   {t('profile.levelLabel')}
@@ -3112,6 +3118,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             )}
           </div>
         </section>
+
+        {isOwnProfile && profileLevel && (
+          <>
+            <ProfileLevelCollection progress={profileLevel} />
+            <p className="px-1 text-xs text-[var(--text-muted)]">Legacy XP level: {formatNumber(levelInfo.level)}</p>
+          </>
+        )}
 
         {/* 2. OVERVIEW & POSTS */}
         <div className="space-y-4">

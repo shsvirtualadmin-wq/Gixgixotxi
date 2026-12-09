@@ -1,3 +1,4 @@
+import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -814,6 +815,13 @@ export function OverviewPage() {
         markingLabel: criteria?.negativeMarking ?? spec.markingLabel,
         topicBreakdown,
       });
+
+      if (gradableCount > 0) {
+        void recordProfileLevelAnswers(user?.uid, 'university', testMcqs.flatMap(({id}) => {
+          const picked = answers[id];
+          return picked ? [{ id, picked }] : [];
+        }));
+      }
 
       setVerifiedMap(nextVerifiedMap);
       setTestResultSummary({

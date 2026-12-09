@@ -21,6 +21,7 @@ import {
 } from './crew-ops';
 import { handleStickersRequest } from './stickers';
 import { handleCaptainGrantsRequest } from './captain-grants';
+import { handleProfileLevel } from './profile-level';
 import { handleAuthApiRequest } from './auth/[[path]]';
 import { onRequest as handlePublicAdsRequest } from './ads/[[path]]';
 import { onRequest as handleAdminAdsRequest } from './admin/ads/[[path]]';
@@ -68,6 +69,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
       console.error(`[PagesFunction:${path}] D1 binding missing (env.DB is undefined).`);
       return d1BindingMissingResponse(request);
     }
+  }
+
+  if (path === '/api/profile-level') {
+    return handleProfileLevel(request, env);
   }
 
   if (path === '/api/plus-badge' || path === '/api/user/plus-badge') {

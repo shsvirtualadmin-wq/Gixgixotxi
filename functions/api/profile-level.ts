@@ -1,0 +1,187 @@
+import {
+  DEFAULT_FIREBASE_PROJECT_ID, verifyFirebaseIdToken,
+  type RewardsD1Database,
+} from '../_utils/firestoreRestAdmin';
+import {
+  profileLevelForCounts, profileLevelMaxAnswers, type ProfileLevelAnswer, type ProfileLevelBank,
+} from '../../src/lib/profileLevels';
+
+type Env = { DB?: RewardsD1Database; FIREBASE_PROJECT_ID?: string; VITE_FIREBASE_PROJECT_ID?: string };
+type Row = Record<string, unknown>;
+const requestLimit = 128 * 1024;
+const uidPattern = /^[A-Za-z0-9_-]{1,128}$/;
+const questionIdPattern = /^[A-Za-z0-9_.:-]{1,160}$/;
+
+function scopeOf(url: URL): string | null {
+  if (url.protocol === 'https:' && !url.port) {
+    if (url.hostname === 'boardly.cfd' || url.hostname === 'www.boardly.cfd') return 'production';
+    if (/^(?:[a-z0-9-]+\.)?scholario\.pages\.dev$/.test(url.hostname)) return 'preview:' + url.hostname;
+  }
+  if (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)) return 'local:' + url.host;
+  return null;
+}
+
+function response(value: unknown, status = 200): Response {
+  return Response.json(value, { status, headers: {
+    'Cache-Control': 'private, no-store, max-age=0',
+    'X-Robots-Tag': 'noindex',
+    'X-Content-Type-Options': 'nosniff',
+    Vary: 'Authorization',
+  } });
+}
+
+function failure(status: number, error: string) { return response({ ok: false, error }, status); }
+
+async function readBoundedJson(request: Request): Promise<unknown> {
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json') || !request.body) return null;
+  if (Number(request.headers.get('content-length')) > requestLimit) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let body = '';
+  let seen = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      seen += value.byteLength;
+      if (seen > requestLimit) {
+        await reader.cancel();
+        return null;
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(body + decoder.decode());
+  } catch {
+    return null;
+  }
+}
+
+function isObject(value: unknown): value is Row {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+export function parseProfileLevelBatch(raw: unknown): { bank: ProfileLevelBank; answers: ProfileLevelAnswer[] } | null {
+  if (!isObject(raw) || (raw.bank !== 'practice' && raw.bank !== 'university') ||
+      !Array.isArray(raw.answers) || raw.answers.length < 1 || raw.answers.length > profileLevelMaxAnswers) return null;
+  const seen = new Set<string>();
+  const answers: ProfileLevelAnswer[] = [];
+  for (const answer of raw.answers) {
+    if (!isObject(answer) || typeof answer.id !== 'string' || !questionIdPattern.test(answer.id) ||
+        typeof answer.picked !== 'string' || answer.picked.length < 1 || answer.picked.length > 1500 ||
+        (raw.bank === 'university' && !/^[A-D]$/.test(answer.picked))) return null;
+    if (!seen.has(answer.id)) answers.push({ id: answer.id, picked: answer.picked });
+    seen.add(answer.id);
+  }
+  return { bank: raw.bank, answers };
+}
+
+function clean(value: unknown): string {
+  return typeof value === 'string' ? value.normalize('NFKC').replace(/\s+/g, ' ').trim() : '';
+}
+
+export function canonicalProfileLevelAnswer(answer: ProfileLevelAnswer, row: Row, bank: ProfileLevelBank): string | null {
+  let options: string[] = [];
+  let correct = -1;
+  if (bank === 'university') {
+    options = [row.option_a, row.option_b, row.option_c, row.option_d].map(clean);
+    const letter = clean(row.correct_answer).toUpperCase();
+    if (!/^[A-D]$/.test(letter) || answer.picked !== letter) return null;
+    correct = 'ABCD'.indexOf(letter);
+  } else {
+    try {
+      const parsed: unknown = JSON.parse(String(row.options_json));
+      if (!Array.isArray(parsed)) return null;
+      options = parsed.map(clean);
+    } catch { return null; }
+    if (typeof row.correct_answer !== 'number' || !Number.isInteger(row.correct_answer)) return null;
+    correct = row.correct_answer;
+    const picked = clean(answer.picked);
+    if (!picked || options[correct] !== picked || options.filter((v) => v === picked).length !== 1) return null;
+  }
+  const stem = clean(bank === 'university' ? row.question : row.question_text);
+  if (!stem || !options[correct] || options.filter((v) => v.length > 0).length < 2) return null;
+  return JSON.stringify([stem, options.filter(Boolean).sort()]);
+}
+
+async function grade(
+  db: RewardsD1Database, bank: ProfileLevelBank, answers: ProfileLevelAnswer[],
+): Promise<string[]> {
+  const fingerprints = new Set<string>();
+  // D1 limits bind placeholders; each query stays well below the cap.
+  for (let offset = 0; offset < answers.length; offset += 75) {
+    const part = answers.slice(offset, offset + 75);
+    const marks = part.map(() => '?').join(',');
+    const sql = bank === 'university'
+      ? `SELECT m.id, m.question, m.option_a, m.option_b, m.option_c, m.option_d, m.correct_answer
+         FROM mcqs m JOIN universities u ON u.id = m.university_id WHERE u.is_live = 1 AND m.id IN (${marks})`
+      : `SELECT id, question_text, options_json, correct_answer FROM questions
+         WHERE status = 'published' AND COALESCE(needs_review, 0) = 0 AND id IN (${marks})`;
+    const rows = await db.prepare(sql).bind(...part.map(({id}) => id)).all<Row>();
+    const lookup = new Map(rows.results.map((row) => [row.id, row]));
+    for (const answer of part) {
+      const row = lookup.get(answer.id);
+      const answerKey = row ? canonicalProfileLevelAnswer(answer, row, bank) : null;
+      if (answerKey) fingerprints.add(answerKey);
+    }
+  }
+  return Promise.all([...fingerprints].map(async (key) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+    return [...new Uint8Array(digest)].map((v) => v.toString(16).padStart(2, '0')).join('');
+  }));
+}
+
+const init = 'CREATE TABLE IF NOT EXISTS profile_level_solves (scope TEXT NOT NULL, uid TEXT NOT NULL, question_digest TEXT NOT NULL, PRIMARY KEY (scope, uid, question_digest)) WITHOUT ROWID';
+const record = 'INSERT OR IGNORE INTO profile_level_solves(scope, uid, question_digest) VALUES ';
+const current = `SELECT
+  (SELECT COUNT(*) FROM profile_level_solves WHERE scope = ?1 AND uid = ?2) AS solved,
+  (SELECT COUNT(*) FROM posts WHERE author_uid = ?2 AND status = 'published' AND visibility = 'public'
+    AND COALESCE(is_hidden, 0) = 0 AND COALESCE(is_anonymous, 0) = 0
+    AND LOWER(COALESCE(type, '')) NOT IN ('repost','share','reshare')) AS posts`;
+
+export async function handleProfileLevel(
+  request: Request, env: Env = {}, verify = verifyFirebaseIdToken,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const scope = scopeOf(url);
+  if (!scope) return failure(404, 'Not found');
+  if (request.method !== 'GET' && request.method !== 'POST') return failure(405, 'Method not allowed');
+  const publicUid = url.searchParams.get('uid');
+  if (publicUid && (request.method !== 'GET' || !uidPattern.test(publicUid) || publicUid.startsWith('guest_'))) {
+    return failure(400, 'Invalid profile');
+  }
+  if (request.method === 'POST' && request.headers.get('origin') !== url.origin) {
+    return failure(403, 'Invalid origin');
+  }
+  const token = publicUid ? null : await verify(request.headers.get('authorization'),
+    env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID, env).catch(() => null);
+  const uid = publicUid ?? token?.uid;
+  if (!uid || !uidPattern.test(uid) || uid.startsWith('guest_') || token?.signInProvider === 'anonymous') {
+    return failure(401, 'Sign in to see your level');
+  }
+  if (!env.DB) return failure(503, 'Level progress unavailable');
+  const db = env.DB;
+  try {
+    const batch = request.method === 'POST' ? parseProfileLevelBatch(await readBoundedJson(request)) : null;
+    if (request.method === 'POST' && !batch) return failure(400, 'Invalid answers');
+    if (!(await db.prepare(init).run()).success) throw new Error('Badge storage unavailable');
+    if (batch) {
+      const graded = await grade(db, batch.bank, batch.answers);
+      const writes = [];
+      for (let offset = 0; offset < graded.length; offset += 30) {
+        const digests = graded.slice(offset, offset + 30);
+        writes.push(db.prepare(record + digests.map(() => '(?,?,?)').join(','))
+          .bind(...digests.flatMap((digest) => [scope, uid, digest])));
+      }
+      if (writes.length) await db.batch(writes);
+    }
+    const row = await db.prepare(current).bind(scope, uid).first<{ solved: number; posts: number }>();
+    if (!row) throw new Error('Badge progress unavailable');
+    const level = profileLevelForCounts(row.solved, row.posts).level;
+    return response({ ok: true, level, ...(publicUid ? {} : { solved: row.solved, posts: row.posts }) });
+  } catch {
+    return failure(503, 'Level progress unavailable');
+  }
+}
+
+export function onRequest(context: { request: Request; env?: Env }): Promise<Response> {
+  return handleProfileLevel(context.request, context.env);
+}
