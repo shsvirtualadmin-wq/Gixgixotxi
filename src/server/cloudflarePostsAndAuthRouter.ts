@@ -1412,7 +1412,7 @@ export async function verifyFirebaseJwtZeroFirestore(
       if (authHeader) headersObj.set('Authorization', authHeader);
       if (guestSessionHeader) headersObj.set('X-Guest-Session', guestSessionHeader);
       if (cookieHeader) headersObj.set('Cookie', cookieHeader);
-      const webReq = new Request('http://localhost/api/check', { headers: headersObj });
+      const webReq = new globalThis.Request('http://localhost/api/check', { headers: headersObj });
       const guestUser = await authenticateD1GuestSession(webReq, getSharedLocalD1Database());
       if (guestUser) {
         if (guestUser.isPostingBanned) {
@@ -10695,7 +10695,7 @@ ${postSitemaps}
         body.commitLock !== true
       ) {
         const { handleEconomyApiRequest } = await import('../../functions/api/economy/[[path]]');
-        const webReq = new Request(`http://localhost:3000/api/pro/submit-payment`, {
+        const webReq = new globalThis.Request(`http://localhost:3000/api/pro/submit-payment`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -10794,7 +10794,7 @@ ${postSitemaps}
         ? targetPath
         : `http://localhost:3000${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
       const method = String(req.method || 'POST').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -10965,7 +10965,7 @@ ${postSitemaps}
         ? targetUrl
         : `http://localhost:3000${targetUrl.startsWith('/') ? '' : '/'}${targetUrl}`;
       const method = String(req.method || 'GET').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -11735,7 +11735,7 @@ ${postSitemaps}
         ? targetPath
         : `${proto}://${host}${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
       const method = String(req.method || 'GET').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -11856,7 +11856,7 @@ ${postSitemaps}
         ? targetPath
         : `http://localhost:3000${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
       const method = String(req.method || 'GET').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -13230,7 +13230,7 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
         if (typeof v === 'string') headersObj.set(k, v);
         else if (Array.isArray(v)) headersObj.set(k, v.join(', '));
       }
-      const webReq = new Request(parsedUrl.toString(), {
+      const webReq = new globalThis.Request(parsedUrl.toString(), {
         method,
         headers: headersObj,
       });
@@ -13302,7 +13302,7 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
         rawBodyText = JSON.stringify(req.body);
       }
 
-      const webReq = new Request(parsedUrl.toString(), {
+      const webReq = new globalThis.Request(parsedUrl.toString(), {
         method,
         headers: headersObj,
         body: method !== 'GET' && method !== 'HEAD' ? rawBodyText : undefined,

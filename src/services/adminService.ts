@@ -22,7 +22,9 @@ import {
   arrayRemove,
   increment,
   documentId,
+  type Query,
   type QueryConstraint,
+  type QuerySnapshot,
   type DocumentData,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
@@ -146,6 +148,21 @@ export class AdminFirestoreError extends Error {
     this.collection = collection;
     this.operation = operation;
   }
+}
+
+function wrapFirestoreError(err: unknown, collection: string, operation: string): AdminFirestoreError {
+  if (err instanceof AdminFirestoreError) return err;
+
+  const details = err && typeof err === 'object' ? err as { code?: unknown; message?: unknown } : null;
+  const rawMessage = typeof err === 'string' ? err : details?.message;
+  const message = typeof rawMessage === 'string' && rawMessage.trim()
+    ? rawMessage
+    : `Failed to fetch records from Firestore collection "${collection}".`;
+  const code = typeof details?.code === 'string' && details.code.trim()
+    ? details.code
+    : `${collection}-fetch-error`;
+
+  return new AdminFirestoreError(message, code, collection, operation);
 }
 
 export class AdminStatCardError extends Error {
@@ -1088,12 +1105,12 @@ function isTransientFirestoreError(err: any): boolean {
   );
 }
 
-async function getDocsWithTimeoutAndRetry(
-  q: Parameters<typeof getDocs>[0],
+async function getDocsWithTimeoutAndRetry<AppModel, DbModel extends DocumentData>(
+  q: Query<AppModel, DbModel>,
   label: string,
   timeoutMs = 9000,
   maxAttempts = 3
-): Promise<Awaited<ReturnType<typeof getDocs>>> {
+): Promise<QuerySnapshot<AppModel, DbModel>> {
   const runOnce = async (ms: number) =>
     Promise.race([
       getDocsFromServer(q),
@@ -2534,7 +2551,7 @@ export async function fetchUsersPaginated(options?: {
             planExpiresAt: existing.planExpiresAt || d1u.planExpiresAt || null,
             suspended: existing.suspended ?? d1u.suspended ?? false,
             // Only fall back to D1 createdAt in display if Firestore document has no real timestamp
-            createdAt: existingCreatedMs !== null ? existing.createdAt : d1u.createdAt ?? null,
+            createdAt: existingCreatedMs !== null ? existing.createdAt : d1u.createdAt,
             proBadgeDesign: (existing as any).proBadgeDesign || (d1u as any).proBadgeDesign,
             proBadgeVisible: (existing as any).proBadgeVisible ?? (d1u as any).proBadgeVisible,
             plus_badge_design:
@@ -2812,12 +2829,13 @@ export class AdminSearchHttpError extends Error {
   }
 }
 
+type KobanSearchSnapshot = QuerySnapshot<DocumentData, DocumentData>;
 type KobanSearchSnapTuple = [
-  Awaited<ReturnType<typeof getDocs>>,
-  Awaited<ReturnType<typeof getDocs>> | null,
-  Awaited<ReturnType<typeof getDocs>> | null,
-  Awaited<ReturnType<typeof getDocs>> | null,
-  Awaited<ReturnType<typeof getDocs>> | null
+  KobanSearchSnapshot,
+  KobanSearchSnapshot | null,
+  KobanSearchSnapshot | null,
+  KobanSearchSnapshot | null,
+  KobanSearchSnapshot | null
 ];
 
 let cachedKobanSearchSnapshots: { at: number; snaps: KobanSearchSnapTuple } | null = null;
@@ -3576,7 +3594,7 @@ export async function updateUserOverride(
     await setDoc(ref, safeUpdates, { merge: true });
     const verifiedSnap = await getDocFromServer(ref);
     if (verifiedSnap.exists()) {
-      verifiedProfile = { uid: targetUid, ...(verifiedSnap.data() as UserProfile) };
+      verifiedProfile = { ...(verifiedSnap.data() as UserProfile), uid: targetUid };
     }
   } catch (fsErr) {
     console.warn('[AdminService] Firestore user doc sync notice (D1 persisted):', fsErr);
@@ -5581,29 +5599,22 @@ export async function deleteReview(adminEmail: string, reviewId: string): Promis
 // ─── AUDIT LOGS ──────────────────────────────────────────────────────────────
 export async function fetchAuditLogs(limitCount = 100): Promise<AuditLog[]> {
   const mergeLogs = (firestoreLogs: AuditLog[], serverLogs: AuditLog[]): AuditLog[] => {
-    const byKey = new Map<string, AuditLog>();
+    const byKey = new Map<string | symbol, AuditLog>();
     for (const item of [...firestoreLogs, ...serverLogs]) {
-      const ms = item.timestamp?.toMillis
-        ? item.timestamp.toMillis()
-        : (item.timestamp as any)?.seconds
-        ? (item.timestamp as any).seconds * 1000
-        : 0;
-      const d = (item.details || {}) as Record<string, any>;
-      // Deduplicate if both client Firestore and server recorded the same schedule update within 5s
+      const ms = extractTimestampMs(item.timestamp);
+      const d = typeof item.details === 'object' && item.details ? item.details : {};
+      // Deduplicate if both client Firestore and server recorded the same schedule update within 5s.
+      // Keep unrelated entries without an ID instead of collapsing them under one key.
       const dedupKey =
         item.action === 'grand_line_schedule_status_updated' && d.testId
           ? `gl_sched:${d.testId}:${d.newStatus}:${d.newWindow}:${Math.floor(ms / 5000)}`
-          : item.id;
+          : item.id || Symbol();
       if (!byKey.has(dedupKey)) {
         byKey.set(dedupKey, item);
       }
     }
     return Array.from(byKey.values())
-      .sort((a, b) => {
-        const aMs = a.timestamp?.toMillis ? a.timestamp.toMillis() : ((a.timestamp as any)?.seconds || 0) * 1000;
-        const bMs = b.timestamp?.toMillis ? b.timestamp.toMillis() : ((b.timestamp as any)?.seconds || 0) * 1000;
-        return bMs - aMs;
-      })
+      .sort((a, b) => extractTimestampMs(b.timestamp) - extractTimestampMs(a.timestamp))
       .slice(0, limitCount);
   };
 

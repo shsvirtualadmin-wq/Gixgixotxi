@@ -1,3 +1,4 @@
+import type { D1Database, D1PreparedStatement, ExecutionContext, R2Bucket } from '@cloudflare/workers-types';
 /**
  * ============================================================================
  * BOARDLY COMMONS — CLOUDFLARE WORKER (D1 + R2 + EDGE CACHE + FIREBASE JWT)
