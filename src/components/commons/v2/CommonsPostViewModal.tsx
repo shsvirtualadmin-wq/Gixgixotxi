@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CommonsComment, CommonsFileAttachment, CommonsPost } from '@/types/commons';
-import { COMMONS_POST_TYPES } from '@/types/commons';
+import { commonsPostBadge } from '@/lib/commonsDisplay';
 import {
   addPostComment,
   checkUserSaved,
@@ -87,7 +87,7 @@ function groupThreadedComments(
   const rootByLowerName = new Map<string, { comment: CommonsComment; replies: CommonsComment[] }>();
 
   for (const cm of chronological) {
-    const text = String(cm.text || cm.body || '');
+    const text = cm.text;
     const mentionMatch = text.match(/^@([^\n@]{2,40}?)\s+/);
     let attachedToParent = false;
     if (mentionMatch) {
@@ -299,9 +299,9 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
 
     const snap = getPostLikeSnapshot(post.id, post.upvotes || 0, currentUser?.uid);
     setLikesCount(snap.count);
-    setHasVoted(snap.hasKnownVote ? snap.voted : Boolean((post as Record<string, unknown>).votedByMe));
+    setHasVoted(snap.hasKnownVote ? snap.voted : post.votedByMe === true);
     setReactionIdx(getSavedPostReactionIndex(post.id));
-    setIsSaved(Boolean((post as Record<string, unknown>).savedByMe));
+    setIsSaved(post.savedByMe === true);
 
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
@@ -491,18 +491,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
     (post.authorRole === 'bot' ||
       String(post.authorCustomRole || '').toLowerCase() === 'bot');
   const useSubjectPfp = (post.tags || []).some((t) => t.toLowerCase() === 'subject-pfp');
-  const typeLabel =
-    post.type === 'doubt'
-      ? 'Doubt'
-      : post.type === 'past_paper'
-      ? 'Past Paper'
-      : post.type === 'formula_sheet'
-      ? 'Formulas'
-      : post.type === 'study_tip'
-      ? 'Study Tip'
-      : theme.name === 'News'
-      ? 'News'
-      : COMMONS_POST_TYPES[post.type]?.badgeLabel || 'Notes';
+  const typeLabel = commonsPostBadge(post.type, theme.name === 'News');
 
   const timeLabel = formatRelativeTimePkt(post, nowMs);
   const classOrTarget =
@@ -827,7 +816,7 @@ export const CommonsPostViewModal: React.FC<CommonsPostViewModalProps> = ({
             <small>{formatRelativeTimePkt(c, nowMs)}</small>
           </div>
           <p className="cm-cm-txt">
-            <CommonsMathText text={c.text || c.body || ''} />
+            <CommonsMathText text={c.text} />
           </p>
           <div className="cm-ca">
             {!isReply && (
