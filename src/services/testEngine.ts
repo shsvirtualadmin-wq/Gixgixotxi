@@ -1,3 +1,4 @@
+import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { decideAttemptExit } from '@/utils/practiceAttemptLifecycle';
 import {
   doc,
@@ -1219,6 +1220,13 @@ export async function submitAttempt(
       submittedAt: serverTimestamp(),
     });
   });
+
+  // The level endpoint grades against the published bank, not the browser's score.
+  void recordProfileLevelAnswers(uid, 'practice', questions.flatMap((q, i) => {
+    const choice = userAnswers[String(i)];
+    const picked = typeof choice === 'number' ? q.options?.[choice] : undefined;
+    return typeof picked === 'string' && picked ? [{ id: toD1QuestionId(q.id), picked }] : [];
+  }));
 
   // 2. Update users/{uid}/chapterStats subcollection strictly by chapter SLUG
   try {

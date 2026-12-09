@@ -5,6 +5,7 @@
   ],
   "exclude": [
     "/assets/*",
+    "/profile-levels/*",
     "/og/*",
     "/fonts/*",
     "/ai/*",
