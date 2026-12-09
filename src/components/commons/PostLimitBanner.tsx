@@ -46,9 +46,9 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
     });
     const upgradeDesc =
       upgradeTarget === 'pro'
-        ? `Upgrade to Pro (${POST_LIMITS.pro}/day), Plus (${POST_LIMITS.plus}/day), or Max (${POST_LIMITS.max}/day) for more daily posts.`
+        ? `Upgrade to Plus (${POST_LIMITS.pro}/day), Pro (${POST_LIMITS.plus}/day), or Max (${POST_LIMITS.max}/day) for more daily posts.`
         : upgradeTarget === 'plus'
-          ? `Upgrade to Plus (${POST_LIMITS.plus}/day) or Max (${POST_LIMITS.max}/day) for more daily posts.`
+          ? `Upgrade to Pro (${POST_LIMITS.plus}/day) or Max (${POST_LIMITS.max}/day) for more daily posts.`
           : upgradeTarget === 'max'
             ? `Upgrade to Max (${POST_LIMITS.max}/day) for the highest daily post limit.`
             : 'Your daily post limit resets automatically at 12:00 AM PKT.';
@@ -82,8 +82,8 @@ export const PostLimitBanner: React.FC<PostLimitBannerProps> = ({
       upgradeTarget === 'max'
         ? `Upgrade to Max (${POST_LIMITS.max}/day)`
         : upgradeTarget === 'plus'
-          ? `Upgrade to Plus (${POST_LIMITS.plus}/day)`
-          : `Upgrade to Pro (${POST_LIMITS.pro}/day)`;
+          ? `Upgrade to Pro (${POST_LIMITS.plus}/day)`
+          : `Upgrade to Plus (${POST_LIMITS.pro}/day)`;
 
     return (
       <div role="alert" className={`my-2 ${className}`}>

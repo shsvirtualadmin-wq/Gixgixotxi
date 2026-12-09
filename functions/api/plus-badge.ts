@@ -571,7 +571,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
 
   if (!currentUser || !currentUser.uid) {
     return jsonResponse(
-      { ok: false, error: 'Authentication required to access PLUS badge settings.' },
+      { ok: false, error: 'Authentication required to access PRO badge settings.' },
       401,
       request
     );
@@ -733,7 +733,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
     return jsonResponse(
       {
         ok: false,
-        error: 'Guest accounts cannot customize PLUS badges. Please sign in and upgrade to Plus.',
+        error: 'Guest accounts cannot customize PRO badges. Please sign in and upgrade to Pro.',
         code: 'GUEST_FORBIDDEN',
       },
       403,
@@ -746,7 +746,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
     return jsonResponse(
       {
         ok: false,
-        error: 'Too many PLUS badge updates. Please wait a moment before saving again.',
+        error: 'Too many PRO badge updates. Please wait a moment before saving again.',
         retryAfterSec: rateCheck.retryAfterSec || 1,
       },
       429,
@@ -765,7 +765,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
   const validation = validatePlusBadgePayload(rawBody);
   if (!validation.valid || !validation.value) {
     return jsonResponse(
-      { ok: false, error: validation.error || 'Invalid PLUS badge settings.' },
+      { ok: false, error: validation.error || 'Invalid PRO badge settings.' },
       400,
       request
     );
@@ -778,7 +778,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
     return jsonResponse(
       {
         ok: false,
-        error: 'An active Boardly Plus plan is required to customize and save a PLUS badge.',
+        error: 'An active Boardly Pro plan is required to customize and save a PRO badge.',
         code: 'PLUS_REQUIRED',
       },
       403,
@@ -817,7 +817,7 @@ export async function handlePlusBadgeRequest(opts: HandlePlusBadgeOptions): Prom
       return jsonResponse(
         {
           ok: false,
-          error: err?.message || 'Failed to save PLUS badge settings.',
+          error: err?.message || 'Failed to save PRO badge settings.',
         },
         500,
         request

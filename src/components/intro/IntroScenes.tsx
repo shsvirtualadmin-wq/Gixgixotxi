@@ -804,7 +804,7 @@ const SceneAiMentor: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             Stuck on a step?
           </h2>
           <p className="text-[13.5px] text-white/70 leading-relaxed">
-            Walk through tricky derivations in seconds. Pro gets 50 credits a day.
+            Walk through tricky derivations in seconds. Plus includes 300 credits a month.
           </p>
         </div>
       }
@@ -816,7 +816,7 @@ const SceneAiMentor: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               AI Mentor
             </span>
             <span style={MONO_FONT} className="text-[#D71921] tabular-nums">
-              50 credits / day on Pro
+              300 credits / month on Plus
             </span>
           </div>
 
@@ -1269,7 +1269,7 @@ const SceneKobans: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
               isVertical ? 'text-[24px]' : 'text-[26px] sm:text-[30px]'
             }`}
           >
-            Pay for Pro with Kobans
+            Pay for Plus with Kobans
           </h2>
           <p className="text-[14px] font-medium text-white/75">No card needed.</p>
         </div>
@@ -1308,7 +1308,7 @@ const SceneKobans: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             }}
           >
             <span className="text-[12.5px] font-semibold text-white">
-              Boardly Pro unlocked
+              Boardly Plus unlocked
             </span>
             <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-emerald-300">
               <Check className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1353,7 +1353,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
             isVertical ? 'text-[24px]' : 'text-[28px] sm:text-[32px]'
           }`}
         >
-          Boardly Pro &amp; Plus
+          Boardly Plus &amp; Pro
         </h2>
       </div>
 
@@ -1371,7 +1371,7 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         >
           <div className="flex items-center justify-between">
             <span style={DOT_FONT} className="text-[17px] font-bold text-white">
-              Pro
+              Plus
             </span>
             <span className="text-[11px] text-white/55">Ad-free</span>
           </div>
@@ -1389,9 +1389,9 @@ const ScenePricing: React.FC<SceneRenderProps> = ({ localMs, aspect }) => {
         >
           <div className="flex items-center justify-between">
             <span style={DOT_FONT} className="text-[17px] font-bold text-white">
-              Plus
+              Pro
             </span>
-            <span className="text-[11px] text-[#D71921] font-medium">Everything in Pro</span>
+            <span className="text-[11px] text-[#D71921] font-medium">Everything in Plus</span>
           </div>
           <p className="text-[12px] text-white/70 leading-relaxed">
             Expanded AI Mentor limits, formula PDF exports, and full ad-free access.

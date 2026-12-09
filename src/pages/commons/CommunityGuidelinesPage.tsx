@@ -254,7 +254,7 @@ export function CommunityGuidelinesPage() {
               className="text-sm sm:text-base block text-[#FF5A65]"
               style={{ fontFamily: "'Doto', var(--font-dot), monospace", fontWeight: 800 }}
             >
-              Free: {POST_LIMITS.free} posts/day · Pro: {POST_LIMITS.pro} posts/day · Plus:{' '}
+              Free: {POST_LIMITS.free} posts/day · Plus: {POST_LIMITS.pro} posts/day · Pro:{' '}
               {POST_LIMITS.plus} posts/day · Max: {POST_LIMITS.max} posts/day
             </span>
             <p className="text-xs sm:text-sm leading-relaxed text-[var(--muted)]">

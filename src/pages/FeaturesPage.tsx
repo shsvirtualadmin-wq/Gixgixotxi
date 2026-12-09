@@ -85,7 +85,7 @@ const REAL_FEATURES = [
     icon: <Clock size={22} />,
     title: 'Clear Plan Allowances',
     badge: 'Real Numbers',
-    desc: `Start free with ${FREE_DAILY_TESTS} tests/day, 30 AI credits/month, and 3 Commons posts/day. Scale up anytime with Pro (PKR ${PLANS.pro_monthly.price_pkr}/mo), Plus (PKR ${PLANS.plus_monthly.price_pkr}/mo), or Max (PKR ${PLANS.max_monthly.price_pkr}/mo).`,
+    desc: `Start free with ${FREE_DAILY_TESTS} tests/day, 30 AI credits/month, and 3 Commons posts/day. Scale up anytime with Plus (PKR ${PLANS.pro_monthly.price_pkr}/mo), Pro (PKR ${PLANS.plus_monthly.price_pkr}/mo), or Max (PKR ${PLANS.max_monthly.price_pkr}/mo).`,
     link: '/pricing',
     linkText: 'See Plan Limits',
   },

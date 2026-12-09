@@ -102,7 +102,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           </div>
           <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200">
             <h4 class="font-bold text-slate-900 mb-1">Transparent Pricing</h4>
-            <p class="text-sm">Start free forever or upgrade to Pro (PKR 999/mo), Plus (PKR 1,499/mo), or Max (PKR 1,999/mo) — Save 2 months yearly.</p>
+            <p class="text-sm">Start free forever or upgrade to Plus (PKR 999/mo), Pro (PKR 1,499/mo), or Max (PKR 1,999/mo) — Save 2 months yearly.</p>
           </div>
         </div>
       </section>
@@ -174,21 +174,21 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
   },
   {
     path: '/pricing',
-    title: 'Pricing Plans | Boardly Free, Pro, Plus & Max',
-    description: 'Compare Boardly plans: Free (PKR 0), Pro (PKR 999/mo or 9,999/yr), Plus (PKR 1,499/mo or 14,999/yr), and Max (PKR 1,999/mo or 19,999/yr). Save 2 months yearly.',
+    title: 'Pricing Plans | Boardly Free, Plus, Pro & Max',
+    description: 'Compare Boardly plans: Free (PKR 0), Plus (PKR 999/mo or 9,999/yr), Pro (PKR 1,499/mo or 14,999/yr), and Max (PKR 1,999/mo or 19,999/yr). Save 2 months yearly.',
     canonical: 'https://boardly.cfd/pricing',
     robots: 'index,follow',
     schema: {
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: 'Boardly Exam Prep Memberships',
-      description: 'Affordable online exam preparation subscriptions (Pro, Plus, and Max) for Matric, FSC, MDCAT, NET, and ECAT students.',
+      description: 'Affordable online exam preparation subscriptions (Plus, Pro, and Max) for Matric, FSC, MDCAT, NET, and ECAT students.',
       offers: [
         { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'PKR' },
-        { '@type': 'Offer', name: 'Boardly Pro Monthly', price: '999', priceCurrency: 'PKR' },
-        { '@type': 'Offer', name: 'Boardly Pro Yearly (Save 2 months)', price: '9999', priceCurrency: 'PKR' },
-        { '@type': 'Offer', name: 'Boardly Plus Monthly', price: '1499', priceCurrency: 'PKR' },
-        { '@type': 'Offer', name: 'Boardly Plus Yearly (Save 2 months)', price: '14999', priceCurrency: 'PKR' },
+        { '@type': 'Offer', name: 'Boardly Plus Monthly', price: '999', priceCurrency: 'PKR' },
+        { '@type': 'Offer', name: 'Boardly Plus Yearly (Save 2 months)', price: '9999', priceCurrency: 'PKR' },
+        { '@type': 'Offer', name: 'Boardly Pro Monthly', price: '1499', priceCurrency: 'PKR' },
+        { '@type': 'Offer', name: 'Boardly Pro Yearly (Save 2 months)', price: '14999', priceCurrency: 'PKR' },
         { '@type': 'Offer', name: 'Boardly Max Monthly', price: '1999', priceCurrency: 'PKR' },
         { '@type': 'Offer', name: 'Boardly Max Yearly (Save 2 months)', price: '19999', priceCurrency: 'PKR' },
       ],
@@ -202,7 +202,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           Choose Your Path to <span class="text-blue-600">Success</span>
         </h1>
         <p class="text-lg text-slate-600 max-w-3xl mx-auto leading-relaxed">
-          Flexible plans in clear ascending order — Free, Pro, Plus, and Max — designed to fit your preparation journey. Start free and upgrade anytime via local payments.
+          Flexible plans in clear ascending order — Free, Plus, Pro, and Max — designed to fit your preparation journey. Start free and upgrade anytime via local payments.
         </p>
       </section>
 
@@ -229,8 +229,8 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
 
           <div class="p-7 rounded-3xl bg-white border-2 border-emerald-500 shadow-sm flex flex-col justify-between">
             <div>
-              <span class="text-xs font-bold text-emerald-700 uppercase tracking-wider">Pro</span>
-              <h3 class="text-2xl font-bold text-slate-900 mt-2 mb-4">Boardly Pro</h3>
+              <span class="text-xs font-bold text-emerald-700 uppercase tracking-wider">Plus</span>
+              <h3 class="text-2xl font-bold text-slate-900 mt-2 mb-4">Boardly Plus</h3>
               <div class="text-4xl font-black text-slate-900 mb-2">PKR 999 <span class="text-sm font-normal text-slate-500">/ month</span></div>
               <p class="text-xs text-slate-500 mb-6">PKR 9,999 / year (Save 2 months).</p>
               <ul class="space-y-3 text-sm text-slate-700">
@@ -240,7 +240,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
                 <li>✓ 2 PDF downloads an hour · Ad-free</li>
               </ul>
             </div>
-            <a href="/login" class="mt-8 block w-full py-3 text-center rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-md">Get Pro</a>
+            <a href="/login" class="mt-8 block w-full py-3 text-center rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-md">Get Plus</a>
           </div>
 
           <div class="p-7 rounded-3xl bg-blue-50/50 border-2 border-blue-600 shadow-xl flex flex-col justify-between relative">
@@ -248,18 +248,18 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
               Best Value
             </span>
             <div>
-              <span class="text-xs font-bold text-blue-600 uppercase tracking-wider">Plus</span>
-              <h3 class="text-2xl font-bold text-slate-900 mt-2 mb-4">Boardly Plus</h3>
+              <span class="text-xs font-bold text-blue-600 uppercase tracking-wider">Pro</span>
+              <h3 class="text-2xl font-bold text-slate-900 mt-2 mb-4">Boardly Pro</h3>
               <div class="text-4xl font-black text-slate-900 mb-2">PKR 1,499 <span class="text-sm font-normal text-slate-500">/ month</span></div>
               <p class="text-xs text-slate-500 mb-6">PKR 14,999 / year (Save 2 months).</p>
               <ul class="space-y-3 text-sm text-slate-700">
-                <li>✓ Everything in Pro, plus 800 AI credits/mo</li>
+                <li>✓ Everything in Plus, plus 800 AI credits/mo</li>
                 <li>✓ 60 tests a day · 5 PDFs/hour</li>
                 <li>✓ Mistake review &amp; 200 saved questions</li>
                 <li>✓ 90 days history · Priority support</li>
               </ul>
             </div>
-            <a href="/login" class="mt-8 block w-full py-3 text-center rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-md">Get Plus</a>
+            <a href="/login" class="mt-8 block w-full py-3 text-center rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-md">Get Pro</a>
           </div>
 
           <div class="p-7 rounded-3xl bg-white border border-indigo-300 shadow-sm flex flex-col justify-between">
@@ -269,7 +269,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
               <div class="text-4xl font-black text-slate-900 mb-2">PKR 1,999 <span class="text-sm font-normal text-slate-500">/ month</span></div>
               <p class="text-xs text-slate-500 mb-6">PKR 19,999 / year (Save 2 months).</p>
               <ul class="space-y-3 text-sm text-slate-700">
-                <li>✓ Everything in Plus, plus 2,000 AI credits/mo</li>
+                <li>✓ Everything in Pro, plus 2,000 AI credits/mo</li>
                 <li>✓ 120 tests a day · 10 PDFs/hour</li>
                 <li>✓ Mistake review &amp; 500 saved questions</li>
                 <li>✓ 12 months history · Fastest priority support</li>
@@ -289,7 +289,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           </div>
           <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
             <h4 class="font-bold text-slate-900 mb-1">Can I upgrade or renew later?</h4>
-            <p>Yes, you can upgrade from Free to Pro, Plus, or Max anytime without losing test history, bookmarks, or mock percentiles.</p>
+            <p>Yes, you can upgrade from Free to Plus, Pro, or Max anytime without losing test history, bookmarks, or mock percentiles.</p>
           </div>
         </div>
       </section>
@@ -692,7 +692,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           <h2 class="text-xl font-bold text-slate-900">1. Educational License &amp; Fair Use</h2>
           <p>Boardly grants students a personal, non-transferable license to access our proprietary MCQ database, derivations, and AI study tools for individual exam preparation. Automated scraping or redistribution of test materials is strictly prohibited.</p>
           <h2 class="text-xl font-bold text-slate-900">2. Subscriptions &amp; Digital Purchases</h2>
-          <p>Pro, Plus, and Max memberships provide immediate digital access to extended question banks and AI capabilities. Due to the immediate delivery of digital materials, all sales are subject to our standard non-refundable digital product policy.</p>
+          <p>Plus, Pro, and Max memberships provide immediate digital access to extended question banks and AI capabilities. Due to the immediate delivery of digital materials, all sales are subject to our standard non-refundable digital product policy.</p>
           <h2 class="text-xl font-bold text-slate-900">3. Academic Integrity</h2>
           <p>Boardly Blitz, Boardly Arena, and leaderboard contests are operated under an honor code. Accounts engaging in unauthorized automated scripts or sharing credentials will be disqualified.</p>
         </div>
@@ -702,7 +702,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
   {
     path: '/crew',
     title: 'Boardly Crew: Lead your campus',
-    description: 'Represent Boardly at your college or university as an official student ambassador. Unlock 30 days of free Pro, peer referral rewards, and paid internship opportunities.',
+    description: 'Represent Boardly at your college or university as an official student ambassador. Unlock 30 days of free Plus, peer referral rewards, and paid internship opportunities.',
     canonical: 'https://boardly.cfd/crew',
     ogImage: 'https://boardly.cfd/assets/boardly-crew-og.png',
     robots: 'index,follow',
@@ -722,7 +722,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           Be the face of Boardly at your campus. <span class="text-violet-600">Lead your batch.</span>
         </h1>
         <p class="text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed mb-8">
-          Join Pakistan's premier student ambassador network. Empower your peers with national-standard test prep, build verifiable leadership experience, and unlock 30 days free Pro, live dashboards, and paid internship tracks.
+          Join Pakistan's premier student ambassador network. Empower your peers with national-standard test prep, build verifiable leadership experience, and unlock 30 days free Plus, live dashboards, and paid internship tracks.
         </p>
         <div class="flex flex-wrap justify-center gap-4 mb-12">
           <a href="/crew/apply" class="px-8 py-3.5 rounded-full bg-violet-600 text-white font-bold hover:bg-violet-700 shadow-lg">Apply to Join Crew</a>
@@ -733,7 +733,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
         <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mb-8 text-center">Ambassador Perks &amp; Rewards</h2>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
-            <h3 class="text-lg font-bold text-slate-900 mb-2">30 Days Free Pro</h3>
+            <h3 class="text-lg font-bold text-slate-900 mb-2">30 Days Free Plus</h3>
             <p class="text-sm text-slate-600">Immediate unrestricted access to all 25,000+ MCQs, past papers, and 24/7 Boardy AI tutoring.</p>
           </div>
           <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
@@ -751,7 +751,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
   {
     path: '/crew/how-it-works',
     title: 'How Boardly Crew Works | Campus Ambassador Program',
-    description: 'Discover the 4 steps to becoming a verified Boardly Crew Ambassador: Apply, get verified, unlock Pro & dashboard, and earn rewards.',
+    description: 'Discover the 4 steps to becoming a verified Boardly Crew Ambassador: Apply, get verified, unlock Plus & dashboard, and earn rewards.',
     canonical: 'https://boardly.cfd/crew/how-it-works',
     ogImage: 'https://boardly.cfd/assets/boardly-crew-og.png',
     robots: 'index,follow',
@@ -775,8 +775,8 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
             <p class="text-sm text-slate-600">Our student community team verifies your details within 24–48 hours and confirms your admission.</p>
           </div>
           <div class="p-6 rounded-2xl bg-white border border-slate-200">
-            <h3 class="font-bold text-lg text-slate-900 mb-1">3. Unlock 30 Days Free Pro &amp; Dashboard</h3>
-            <p class="text-sm text-slate-600">Your account receives 30 days of free Pro access along with your custom referral code and tracking portal.</p>
+            <h3 class="font-bold text-lg text-slate-900 mb-1">3. Unlock 30 Days Free Plus &amp; Dashboard</h3>
+            <p class="text-sm text-slate-600">Your account receives 30 days of free Plus access along with your custom referral code and tracking portal.</p>
           </div>
           <div class="p-6 rounded-2xl bg-white border border-slate-200">
             <h3 class="font-bold text-lg text-slate-900 mb-1">4. Lead, Grow &amp; Unlock Career Rewards</h3>
@@ -792,7 +792,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
   {
     path: '/crew/perks',
     title: 'Boardly Crew Perks & Benefits | Lead Your Campus',
-    description: 'Explore ambassador perks: 30 days free Pro, 1-year tenure, live referral dashboard, verifiable CV credentials, and paid internship tracks.',
+    description: 'Explore ambassador perks: 30 days free Plus, 1-year tenure, live referral dashboard, verifiable CV credentials, and paid internship tracks.',
     canonical: 'https://boardly.cfd/crew/perks',
     ogImage: 'https://boardly.cfd/assets/boardly-crew-og.png',
     robots: 'index,follow',
@@ -808,7 +808,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
         <p class="text-slate-600 mb-12 text-center max-w-xl mx-auto">Tangible value that propels your academic scores and elevates your professional resume.</p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
-            <h3 class="font-bold text-lg text-slate-900 mb-2">30 Days Free Pro Access</h3>
+            <h3 class="font-bold text-lg text-slate-900 mb-2">30 Days Free Plus Access</h3>
             <p class="text-sm text-slate-600">Full access to 25,000+ MCQs, chapter past paper vaults, and 24/7 AI tutoring.</p>
           </div>
           <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
@@ -871,7 +871,7 @@ const PUBLIC_ROUTES: RouteMetadata[] = [
           </div>
           <div class="p-6 rounded-2xl bg-white border border-slate-200">
             <h3 class="font-bold text-slate-900 mb-2">Is it completely free?</h3>
-            <p class="text-sm text-slate-600">Yes, 100% free with zero fees or purchases required. Approved members get 30 days of free Pro access.</p>
+            <p class="text-sm text-slate-600">Yes, 100% free with zero fees or purchases required. Approved members get 30 days of free Plus access.</p>
           </div>
         </div>
       </section>

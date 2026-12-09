@@ -765,7 +765,7 @@ export const AdSlot = memo(function AdSlot({
             Hidden: ad-free plan
           </span>
           <span className="text-[11px] text-[var(--text-muted)]">
-            Pro, Plus, and Max members see no ads here.
+            Plus, Pro, and Max members see no ads here.
           </span>
         </div>
       );

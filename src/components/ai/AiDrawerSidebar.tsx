@@ -81,9 +81,9 @@ export const AiDrawerSidebar: React.FC<AiDrawerSidebarProps> = ({
     plan === 'max' || isUnlimited
       ? 'Max plan'
       : plan === 'plus'
-        ? 'Plus plan'
+        ? 'Pro plan'
         : plan === 'pro'
-          ? 'Pro plan'
+          ? 'Plus plan'
           : 'Free plan';
 
   const initialLetter = (userName || 'S').trim().charAt(0).toUpperCase() || 'S';

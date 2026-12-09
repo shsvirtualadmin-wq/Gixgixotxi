@@ -395,7 +395,7 @@ export function TestRunnerPage() {
           const data = (await res.json()) as { message?: string; remainingMinutes?: number };
           setPdfLimitMessage(
             data.message ||
-              `Download limit: Pro members can download 1 PDF per hour. Please wait before downloading another test PDF.`
+              `Download limit: Plus members can download 1 PDF per hour. Please wait before downloading another test PDF.`
           );
           return;
         }
@@ -410,7 +410,7 @@ export function TestRunnerPage() {
           if (elapsed < oneHour) {
             const remainingMinutes = Math.ceil((oneHour - elapsed) / (60 * 1000));
             setPdfLimitMessage(
-              `Download limit: Pro members can download 1 PDF per hour. Please wait ${remainingMinutes} minute${
+              `Download limit: Plus members can download 1 PDF per hour. Please wait ${remainingMinutes} minute${
                 remainingMinutes === 1 ? '' : 's'
               } before downloading another test PDF.`
             );
@@ -814,7 +814,7 @@ export function TestRunnerPage() {
               variant="popup"
               accent="indigo-blue"
               illustrationId="boy-books"
-              chip="Boardly Pro"
+              chip="Boardly Plus"
               headline={t('plans.upgradeToPro')}
               description={t('plans.unlimitedPractice')}
               ctaLabel={t('plans.upgradeToPro')}

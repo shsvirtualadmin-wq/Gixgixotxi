@@ -549,7 +549,7 @@ export function resolveStaticOrPatternRouteMeta(
     '/pricing': {
       title: 'Pricing & Local Plans — Boardly',
       description:
-        'Compare current Boardly Free, Pro, Plus, and Max plans, including monthly and yearly rates and local payment options.',
+        'Compare current Boardly Free, Plus, Pro, and Max plans, including monthly and yearly rates and local payment options.',
     },
     '/faq': {
       title: 'Frequently Asked Questions (FAQ) — Boardly',

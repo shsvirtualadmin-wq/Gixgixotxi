@@ -189,7 +189,7 @@ export async function processAmbassadorReferralOnSignup(params: {
         type: 'reward',
         title: 'New Student Joined via Your Link!',
         message: `${safeNewName}${newShortId ? ` (#${newShortId})` : ''} signed up using your link! You earned 1 bonus week of ${
-          isActivePlusAmbassador ? 'Boardly Plus' : 'Boardly Pro'
+          isActivePlusAmbassador ? 'Boardly Pro' : 'Boardly Plus'
         } access.`,
         link: '/dashboard/rewards',
         read: false,

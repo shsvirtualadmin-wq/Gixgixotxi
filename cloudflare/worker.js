@@ -3270,7 +3270,7 @@ export default {
                 ok: false,
                 blocked: true,
                 code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-                error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Pro or Plus, or join a Study Crew to practice unlimited.`,
+                error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Plus or Pro, or join a Study Crew to practice unlimited.`,
                 uid: effectiveUid,
                 dateKey,
                 timezone: 'Asia/Karachi',
@@ -3318,7 +3318,7 @@ export default {
                 ok: false,
                 blocked: true,
                 code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-                error: `Daily test limit reached (${usedCount}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Pro or Plus, or join a Study Crew to practice unlimited.`,
+                error: `Daily test limit reached (${usedCount}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Plus or Pro, or join a Study Crew to practice unlimited.`,
                 uid: effectiveUid,
                 dateKey,
                 timezone: 'Asia/Karachi',
@@ -3609,7 +3609,7 @@ export default {
           pro_monthly: {
             id: 'pro_monthly',
             tier: 'pro',
-            name: 'Boardly Pro, Monthly Pass',
+            name: 'Boardly Plus, Monthly Pass',
             duration_days: 30,
             price_pkr: proMonthlyPkr,
             price_kobans: proMonthlyKobans,
@@ -3617,7 +3617,7 @@ export default {
           pro_annual: {
             id: 'pro_annual',
             tier: 'pro',
-            name: 'Boardly Pro, Annual Pass',
+            name: 'Boardly Plus, Annual Pass',
             duration_days: 365,
             price_pkr: proAnnualPkr,
             price_kobans: proAnnualKobans,
@@ -3625,7 +3625,7 @@ export default {
           plus_monthly: {
             id: 'plus_monthly',
             tier: 'plus',
-            name: 'Boardly Plus, Monthly Pass',
+            name: 'Boardly Pro, Monthly Pass',
             duration_days: 30,
             price_pkr: plusMonthlyPkr,
             price_kobans: plusMonthlyKobans,
@@ -3633,7 +3633,7 @@ export default {
           plus_annual: {
             id: 'plus_annual',
             tier: 'plus',
-            name: 'Boardly Plus, Annual Pass',
+            name: 'Boardly Pro, Annual Pass',
             duration_days: 365,
             price_pkr: plusAnnualPkr,
             price_kobans: plusAnnualKobans,
@@ -3702,7 +3702,7 @@ export default {
           {
             id: 'promo_early21_default',
             code: 'EARLY21',
-            label: 'Early offer: 20% off Pro, Plus, and Max',
+            label: 'Early offer: 20% off Plus, Pro, and Max',
             discount_type: 'percent',
             percent_off: 20,
             appliesToPlans: ['pro', 'plus', 'max'],
@@ -3851,7 +3851,7 @@ export default {
           !coupon.appliesToPlans.includes(targetPlan.tier)
         ) {
           const allowedLabels = coupon.appliesToPlans
-            .map((t) => (t === 'plus' ? 'Boardly Plus' : 'Boardly Pro'))
+            .map((t) => (t === 'plus' ? 'Boardly Pro' : 'Boardly Plus'))
             .join(' and ');
           return failCoupon(
             'COUPON_PLAN_MISMATCH',
@@ -4116,7 +4116,7 @@ export default {
           return errorResponse(
             request,
             env,
-            'An active Boardly Plus plan is required to customize and save a PLUS badge.',
+            'An active Boardly Pro plan is required to customize and save a PRO badge.',
             'PLUS_REQUIRED',
             403
           );
@@ -4161,7 +4161,7 @@ export default {
           return errorResponse(
             request,
             env,
-            'Invalid PLUS badge design. Choose a design from #01 to #50 (or null to clear).',
+            'Invalid PRO badge design. Choose a design from #01 to #50 (or null to clear).',
             'INVALID_DESIGN',
             400
           );

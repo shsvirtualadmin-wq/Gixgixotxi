@@ -675,10 +675,10 @@ export function AdminKobansPage() {
               <span>10 Kobans = PKR 1</span>
             </span>
             <span className="akb-rate-chip">
-              <span>Pro: {plansConfig.pro.priceKobansMonthly.toLocaleString()}</span>
+              <span>Plus: {plansConfig.pro.priceKobansMonthly.toLocaleString()}</span>
               <span>·</span>
               <span className="font-bold">
-                Plus: {plansConfig.plus.priceKobansMonthly.toLocaleString()}
+                Pro: {plansConfig.plus.priceKobansMonthly.toLocaleString()}
               </span>
             </span>
           </div>
@@ -960,9 +960,9 @@ export function AdminKobansPage() {
                             {selectedUser.plan === 'max'
                               ? 'Max'
                               : selectedUser.plan === 'plus'
-                              ? 'Plus'
+                              ? 'Pro'
                               : selectedUser.plan === 'pro'
-                                ? 'Pro'
+                                ? 'Plus'
                                 : 'Free'}
                           </span>
                           <span className="akb-chip akb-chip--muted">{selectedUser.role}</span>

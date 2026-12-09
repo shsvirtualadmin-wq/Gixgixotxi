@@ -11,6 +11,7 @@ import {
 import type { UnifiedPlanStatusResult } from '@/config/plans';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { PlanSeal } from '@/components/ui/PlanSeal';
+import { formatPlanPassLabel } from '@/lib/planTier';
 
 interface ProLockedStateCardProps {
   planStatus: UnifiedPlanStatusResult;
@@ -69,7 +70,7 @@ export const ProLockedStateCard: React.FC<ProLockedStateCardProps> = ({
                 {t('plans.activePlanDesc', {
                   planName:
                     planStatus.planName ||
-                    (isMax ? 'Boardly Max' : isPlus ? 'Boardly Plus' : 'Boardly Pro'),
+                    (isMax ? 'Boardly Max' : isPlus ? 'Boardly Pro' : 'Boardly Plus'),
                 })}
               </p>
             </div>
@@ -152,7 +153,7 @@ export const ProLockedStateCard: React.FC<ProLockedStateCardProps> = ({
                 {t('plans.paymentVerifyingTitle')}
               </h3>
               <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1 leading-relaxed">
-                {t('plans.paymentSubmissionReceived', { planName: req.planName || 'Boardly Pro' })}
+                {t('plans.paymentSubmissionReceived', { planName: req.planName || formatPlanPassLabel(req.planTier, req.billing) })}
               </p>
             </div>
           </div>

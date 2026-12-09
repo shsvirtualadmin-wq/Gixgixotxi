@@ -376,7 +376,7 @@ test('7. Server /api/pro/purchase-kobans: blocks Plus->Pro with exact message, u
   const blockJson = (await blockRes.json()) as any;
   assert.equal(blockJson.code, 'PLUS_ALREADY_INCLUDES_PRO');
   assert.equal(blockJson.error, PLUS_ALREADY_INCLUDES_PRO_MSG);
-  assert.equal(blockJson.error, 'You already have Plus, which includes Pro.');
+  assert.equal(blockJson.error, 'You already have Pro, which includes Plus.');
 
   // Case B: Pro user with 15 days left upgrades to Plus Monthly -> strictly 30 days (no Pro day stacking), 14,990 Kobans deducted
   docs.set(`users/${uidPro}`, {
@@ -603,7 +603,7 @@ test('9. PLUS badge: valid default #01 for entitled Plus users, Superadmin saves
     assert.equal(freeJson.code, 'PLUS_REQUIRED');
     assert.equal(
       freeJson.error,
-      'An active Boardly Plus plan is required to customize and save a PLUS badge.'
+      'An active Boardly Pro plan is required to customize and save a PRO badge.'
     );
 
     // 6. Pro-only (non-Plus) user attempting to save -> still receives 403 PLUS_REQUIRED

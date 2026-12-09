@@ -20,6 +20,7 @@ import {
   type UnifiedPlanStatusResult,
 } from '@/config/plans';
 import {
+  formatPlanLabel,
   getPlan,
   getSubscriptionPlan,
   isExaminerUser,
@@ -154,10 +155,7 @@ export function isCrewPaidActive(_paidUntil?: string | null, _nowMs: number = Da
 const noopRefresh = async () => {};
 
 export function formatEffectivePlanLabel(tier: PlanTier, isSuperAdmin: boolean): string {
-  if (isSuperAdmin || tier === 'max') return 'Boardly Max';
-  if (tier === 'plus') return 'Boardly Plus';
-  if (tier === 'pro') return 'Boardly Pro';
-  return 'Free';
+  return formatPlanLabel(isSuperAdmin ? 'max' : tier);
 }
 
 function makeResult(

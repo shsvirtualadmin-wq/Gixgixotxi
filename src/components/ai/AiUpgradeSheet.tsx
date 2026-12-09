@@ -77,13 +77,13 @@ export const AiUpgradeSheet: React.FC<AiUpgradeSheetProps> = ({
         : [
             `${config.pro.aiCreditsPerMonth.toLocaleString()} AI Mentor credits every month`,
             'Unlock Deep & Max thinking plus 30 tests/day and 2 PDF downloads/hour',
-            `Need more? Plus gives ${config.plus.aiCreditsPerMonth.toLocaleString()}/mo and Max gives ${config.max.aiCreditsPerMonth.toLocaleString()}/mo`,
+            `Need more? Pro gives ${config.plus.aiCreditsPerMonth.toLocaleString()}/mo and Max gives ${config.max.aiCreditsPerMonth.toLocaleString()}/mo`,
           ];
 
   const savingsBadge = getAnnualSavingsBadgeLabel(config.annualDiscountPercent);
   const priceSummary = `PKR ${monthlyPlan.price_pkr.toLocaleString()}/month · Or PKR ${annualPlan.price_pkr.toLocaleString()}/year (Yearly · ${savingsBadge}) · or ${monthlyPlan.price_kobans.toLocaleString()} Kobans`;
   const targetLabel =
-    targetTier === 'max' ? 'Boardly Max' : targetTier === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
+    targetTier === 'max' ? 'Boardly Max' : targetTier === 'plus' ? 'Boardly Pro' : 'Boardly Plus';
 
   return (
     <div

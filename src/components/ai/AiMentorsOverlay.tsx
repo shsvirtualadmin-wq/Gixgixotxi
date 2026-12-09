@@ -457,7 +457,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     (lockedMentorId: AiMentorId) => {
       const m = getMentorConfig(lockedMentorId);
       const req = getMentorRequiredPlan(lockedMentorId);
-      const planName = req === 'plus' ? 'Boardly Plus' : 'Boardly Pro';
+      const planName = req === 'plus' ? 'Boardly Pro' : 'Boardly Plus';
       showToast(`${m.name} requires ${planName}`);
       setUpgradeSheetState({
         open: true,
@@ -1793,7 +1793,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                 <div className="bai-mi-txt">
                   <strong>{m.name}</strong>
                   {reqPlan !== 'free' && (
-                    <span className="bai-pl">{reqPlan === 'plus' ? 'Plus' : 'Pro'}</span>
+                    <span className="bai-pl">{reqPlan === 'plus' ? 'Pro' : 'Plus'}</span>
                   )}
                   <small>
                     {m.role} · {vp.vibe} voice
@@ -1824,7 +1824,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           })}
 
           <p className="bai-note">
-            Hamza and Mahnoor are included in Pro. Aisha is included in Plus.
+            Hamza and Mahnoor are included in Plus. Aisha is included in Pro.
           </p>
 
           <button
@@ -1850,10 +1850,10 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
         deepMaxUnlocked={credits.deepMaxUnlocked}
         onSelectDepth={(d) => setDepthId(d)}
         onLockedDepth={(label) => {
-          showToast(`${label} depth requires Boardly Pro`);
+          showToast(`${label} depth requires Boardly Plus`);
           setUpgradeSheetState({
             open: true,
-            reason: `${label} thinking unlocks deeper multi-step reasoning and exam-grade breakdowns on Boardly Pro and Plus.`,
+            reason: `${label} thinking unlocks deeper multi-step reasoning and exam-grade breakdowns on Boardly Plus and Pro.`,
           });
         }}
         onClose={() => setSpeedoOpen(false)}

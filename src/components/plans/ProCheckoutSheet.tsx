@@ -189,8 +189,8 @@ export function ProCheckoutSheet({
   const selectedTierLabel = isMaxCheckout
     ? 'Boardly Max'
     : isPlusCheckout
-      ? 'Boardly Plus'
-      : 'Boardly Pro';
+      ? 'Boardly Pro'
+      : 'Boardly Plus';
   const tierPlanPair: [ProPlanId, ProPlanId] = isMaxCheckout
     ? ['max_monthly', 'max_annual']
     : isPlusCheckout
@@ -477,8 +477,8 @@ export function ProCheckoutSheet({
                     completedState.planTier === 'max'
                       ? 'Boardly Max'
                       : completedState.planTier === 'plus'
-                        ? 'Boardly Plus'
-                        : 'Boardly Pro',
+                        ? 'Boardly Pro'
+                        : 'Boardly Plus',
                   date: completedState.newExpiryLabel || t('plans.activeMembership'),
                 })}
               </h3>
@@ -498,8 +498,8 @@ export function ProCheckoutSheet({
                         (completedState.planTier === 'max'
                           ? 'Boardly Max'
                           : completedState.planTier === 'plus'
-                            ? 'Boardly Plus'
-                            : 'Boardly Pro'),
+                            ? 'Boardly Pro'
+                            : 'Boardly Plus'),
                       days: formatNumber(completedState.durationDays ?? 0),
                     })}
               </p>
@@ -545,7 +545,7 @@ export function ProCheckoutSheet({
                 {t('plans.requestReceivedBody', {
                   amount: formatPKR(completedState.pkrAmount ?? 0),
                   tid: completedState.tid || '—',
-                  planName: completedState.planName || 'Boardly Pro',
+                  planName: completedState.planName || 'Boardly Plus',
                 })}
               </p>
             </div>

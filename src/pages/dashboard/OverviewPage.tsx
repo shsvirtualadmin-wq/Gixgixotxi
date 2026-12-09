@@ -384,14 +384,14 @@ export function OverviewPage() {
     }
     if (planTier === 'plus') {
       return {
-        label: 'Boardly Plus',
+        label: 'Boardly Pro',
         color: 'var(--db-amb)',
         credits: plansConfig.plus.aiCreditsPerMonth,
       };
     }
     if (planTier === 'pro') {
       return {
-        label: 'Boardly Pro',
+        label: 'Boardly Plus',
         color: 'var(--db-red)',
         credits: plansConfig.pro.aiCreditsPerMonth,
       };

@@ -8,7 +8,7 @@ const FAQS = [
   },
   {
     q: 'When do daily practice limits refresh?',
-    a: 'All Free and Pro quotas refresh precisely at 12:00 AM (midnight) Pakistan Standard Time (PKT, UTC+5). If you study late at night, your new allowance is available right at midnight.',
+    a: 'All Free and Plus quotas refresh precisely at 12:00 AM (midnight) Pakistan Standard Time (PKT, UTC+5). If you study late at night, your new allowance is available right at midnight.',
   },
   {
     q: 'Which subjects and levels are covered?',
@@ -20,7 +20,7 @@ const FAQS = [
   },
   {
     q: 'How do I pay if I do not have an international credit card?',
-    a: 'We accept local Pakistani payment methods: JazzCash, Opay, SadaPay, NayaPay, and direct bank transfer. Upload your transaction screenshot on the Plans page and our team activates Pro within minutes.',
+    a: 'We accept local Pakistani payment methods: JazzCash, Opay, SadaPay, NayaPay, and direct bank transfer. Upload your transaction screenshot on the Plans page and our team activates Plus within minutes.',
   },
   {
     q: 'Can I study effectively on my smartphone?',

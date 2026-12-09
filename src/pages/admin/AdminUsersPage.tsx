@@ -515,8 +515,8 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
                 {resolvedTier === 'max'
                   ? 'Boardly Max'
                   : resolvedTier === 'plus'
-                    ? 'Boardly Plus'
-                    : 'Boardly Pro'}
+                    ? 'Boardly Pro'
+                    : 'Boardly Plus'}
               </p>
             )}
             <div className="flex items-center gap-2 mt-0.5 min-w-0">
@@ -633,9 +633,9 @@ const AdminUserMobileCard = memo(function AdminUserMobileCard({
                 {resolvedTier === 'max'
                   ? 'Max'
                   : resolvedTier === 'plus'
-                  ? 'Plus'
-                  : resolvedTier === 'pro'
                   ? 'Pro'
+                  : resolvedTier === 'pro'
+                  ? 'Plus'
                   : 'Free'}
               </span>
             </span>
@@ -748,8 +748,8 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
                 {resolvedTier === 'max'
                   ? 'Boardly Max'
                   : resolvedTier === 'plus'
-                    ? 'Boardly Plus'
-                    : 'Boardly Pro'}
+                    ? 'Boardly Pro'
+                    : 'Boardly Plus'}
               </span>
             )}
           </div>
@@ -779,9 +779,9 @@ const AdminUserTableRow = memo(function AdminUserTableRow({
               {resolvedTier === 'max'
                 ? 'Max'
                 : resolvedTier === 'plus'
-                ? 'Plus'
-                : resolvedTier === 'pro'
                 ? 'Pro'
+                : resolvedTier === 'pro'
+                ? 'Plus'
                 : 'Free'}
             </span>
           </span>
@@ -1492,8 +1492,8 @@ export function AdminUsersPage() {
       const map: Record<string, string> = {
         registered: 'Registered',
         guest: 'Guest',
-        pro: 'Pro',
-        plus: 'Plus',
+        pro: 'Plus',
+        plus: 'Pro',
         max: 'Max',
       };
       chips.push({
@@ -1506,8 +1506,8 @@ export function AdminUsersPage() {
     if (planFilter !== 'all') {
       const map: Record<string, string> = {
         free: 'Free',
-        pro: 'Pro',
-        plus: 'Plus',
+        pro: 'Plus',
+        plus: 'Pro',
         max: 'Max',
         guest: 'Guest',
         registered: 'Registered',
@@ -2268,8 +2268,8 @@ export function AdminUsersPage() {
                 >
                   <option value="all" className="bg-[var(--card)] text-[var(--text)]">Plan: All</option>
                   <option value="free" className="bg-[var(--card)] text-[var(--text)]">Plan: Free</option>
-                  <option value="pro" className="bg-[var(--card)] text-[var(--text)]">Plan: Pro</option>
-                  <option value="plus" className="bg-[var(--card)] text-[var(--text)]">Plan: Plus</option>
+                  <option value="pro" className="bg-[var(--card)] text-[var(--text)]">Plan: Plus</option>
+                  <option value="plus" className="bg-[var(--card)] text-[var(--text)]">Plan: Pro</option>
                   <option value="max" className="bg-[var(--card)] text-[var(--text)]">Plan: Max</option>
                 </select>
                 <ChevronDown size={13} aria-hidden="true" className="pointer-events-none absolute right-2 text-[var(--muted)]" />
@@ -2422,7 +2422,7 @@ export function AdminUsersPage() {
                   onClick={() => void handleBulkPlanAction('pro')}
                   className="ag-ios-btn ag-ios-btn--primary !min-h-[40px] !py-1.5 !px-3.5 !rounded-full !text-xs"
                 >
-                  Grant Pro (30d)
+                  Grant Plus (30d)
                 </button>
                 <button
                   type="button"
@@ -2436,7 +2436,7 @@ export function AdminUsersPage() {
                   }
                 >
                   <Sparkles size={12} />
-                  <span>Grant Plus (30d)</span>
+                  <span>Grant Pro (30d)</span>
                 </button>
                 <button
                   type="button"
@@ -2917,8 +2917,8 @@ export function AdminUsersPage() {
                     {[
                       { value: 'all', label: 'All' },
                       { value: 'free', label: 'Free' },
-                      { value: 'pro', label: 'Pro' },
-                      { value: 'plus', label: 'Plus' },
+                      { value: 'pro', label: 'Plus' },
+                      { value: 'plus', label: 'Pro' },
                       { value: 'max', label: 'Max' },
                     ].map((opt) => {
                       const active = planFilter === opt.value;

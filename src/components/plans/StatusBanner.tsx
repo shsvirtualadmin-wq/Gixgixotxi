@@ -193,11 +193,11 @@ export function StatusBanner({
               </span>
             ) : isPlusActive ? (
               <span>
-                Boardly Plus is active with {formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month, 60 tests/day, and 5 PDF downloads/hour.
+                Boardly Pro is active with {formatNumber(plansConfig.plus.aiCreditsPerMonth)} AI credits/month, 60 tests/day, and 5 PDF downloads/hour.
               </span>
             ) : isProActive ? (
               <span>
-                Boardly Pro is active with {formatNumber(plansConfig.pro.aiCreditsPerMonth)} AI credits/month, 30 tests/day, and 2 PDF downloads/hour.
+                Boardly Plus is active with {formatNumber(plansConfig.pro.aiCreditsPerMonth)} AI credits/month, 30 tests/day, and 2 PDF downloads/hour.
               </span>
             ) : isPending ? (
               <span>{t('plans.bannerPending')}</span>
@@ -271,8 +271,8 @@ export function StatusBanner({
                 (String(pendingProRequest.plan || '').startsWith('max')
                   ? 'Boardly Max'
                   : String(pendingProRequest.plan || '').startsWith('plus')
-                    ? 'Boardly Plus'
-                    : 'Boardly Pro')}{' '}
+                    ? 'Boardly Pro'
+                    : 'Boardly Plus')}{' '}
               · <span className="ltr-nums">{formatPKR(pendingProRequest.amount_pkr ?? pendingProRequest.amount)}</span>{' '}
               {t('plans.viaMethod', { method: formatPaymentMethodLabel(pendingProRequest.method) })} · TID:{' '}
               <span className="font-mono font-semibold text-[var(--text)] ltr-nums">

@@ -4,7 +4,7 @@ export interface PlusBadgeDesignMeta {
   /** 1-based canonical PLUS badge ID (1..50). */
   id: number;
   number: number;
-  /** Rendered pill label ("PLUS"). */
+  /** Rendered pill label (current public branding). */
   label: string;
   name: string;
   tagline: string;
@@ -452,7 +452,7 @@ export const PLUS_BADGE_DESIGNS: readonly PlusBadgeDesignMeta[] = RAW_PLUS_BADGE
     return {
       id,
       number: id,
-      label: 'PLUS',
+      label: 'PRO',
       name,
       tagline,
       cssText,
@@ -678,7 +678,7 @@ export function validatePlusBadgePayload(raw: unknown): {
     if (!isValidPlusBadgeId(rawDesign)) {
       return {
         valid: false,
-        error: `Invalid PLUS badge design "${String(rawDesign)}". Must be an integer from ${PLUS_BADGE_MIN_ID} to ${PLUS_BADGE_MAX_ID} or null.`,
+        error: `Invalid PRO badge design "${String(rawDesign)}". Must be an integer from ${PLUS_BADGE_MIN_ID} to ${PLUS_BADGE_MAX_ID} or null.`,
       };
     }
     parsedDesign = rawDesign;
@@ -688,7 +688,7 @@ export function validatePlusBadgePayload(raw: unknown): {
     if (resolved === null) {
       return {
         valid: false,
-        error: `Invalid PLUS badge design "${trimmed}". Must be one of the ${PLUS_BADGE_DESIGNS.length} PLUS designs.`,
+        error: `Invalid PRO badge design "${trimmed}". Must be one of the ${PLUS_BADGE_DESIGNS.length} PRO designs.`,
       };
     }
     parsedDesign = resolved;

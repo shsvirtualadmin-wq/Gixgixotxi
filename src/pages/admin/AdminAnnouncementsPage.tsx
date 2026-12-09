@@ -520,8 +520,8 @@ export function AdminAnnouncementsPage() {
                 [
                   { id: 'all', label: 'All users' },
                   { id: 'free', label: 'Free' },
-                  { id: 'pro', label: 'Pro' },
-                  { id: 'plus', label: 'Plus' },
+                  { id: 'pro', label: 'Plus' },
+                  { id: 'plus', label: 'Pro' },
                   { id: 'max', label: 'Max' },
                 ] as const
               ).map((aud) => (
@@ -713,8 +713,8 @@ export function AdminAnnouncementsPage() {
               { id: 'all_filter', label: 'Any audience' },
               { id: 'all', label: 'All users' },
               { id: 'free', label: 'Free' },
-              { id: 'pro', label: 'Pro' },
-              { id: 'plus', label: 'Plus' },
+              { id: 'pro', label: 'Plus' },
+              { id: 'plus', label: 'Pro' },
               { id: 'max', label: 'Max' },
             ] as const
           ).map((opt) => (

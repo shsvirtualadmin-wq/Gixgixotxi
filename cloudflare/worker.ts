@@ -22,7 +22,7 @@ import {
   getDailyPostWindow,
   type DailyPostWindow,
 } from '../src/config/postLimits';
-import { getEffectiveUserPlan, getPlan, getSubscriptionPlan, type PlanTier } from '../src/lib/planTier';
+import { formatPlanPassLabel, getBillingFromPlanId, getEffectiveUserPlan, getPlan, getPlanTierFromPlanId, getSubscriptionPlan, type PlanTier } from '../src/lib/planTier';
 import {
   resolveCanonicalAvatarValue,
   resolveSafeAvatarUrl,
@@ -7951,7 +7951,7 @@ ${urls
           {
             ok: false,
             code: 'UNAUTHENTICATED',
-            error: 'Authentication required to check or purchase Boardly Pro.',
+            error: 'Authentication required to check or purchase Boardly Plus.',
           },
           401,
           cors
@@ -7984,7 +7984,7 @@ ${urls
                 timeLeftLabel: null,
                 pendingRequest: null,
                 canStartPurchase: false,
-                blockReason: 'Create a registered account to upgrade to Boardly Pro.',
+                blockReason: 'Create a registered account to upgrade to Boardly Plus.',
               },
             },
             200,
@@ -7995,7 +7995,7 @@ ${urls
           {
             ok: false,
             code: 'GUEST_UPGRADE_FORBIDDEN',
-            error: 'Guest accounts cannot purchase Boardly Pro. Please create a registered account to upgrade.',
+            error: 'Guest accounts cannot purchase Boardly Plus. Please create a registered account to upgrade.',
           },
           403,
           cors
@@ -8244,7 +8244,7 @@ ${urls
           activePending = {
             id: String(d1Lock.pending_request_id || `pending_${uid}`),
             plan: String(d1Lock.plan_id || 'pro_monthly'),
-            planName: String(d1Lock.plan_name || 'Boardly Pro, Monthly Pass'),
+            planName: String(d1Lock.plan_name || 'Boardly Plus, Monthly Pass'),
             amount_pkr: Number(d1Lock.amount_pkr || 999),
             method: String(d1Lock.method || 'jazzcash'),
             TID: String(d1Lock.tid || ''),
@@ -8272,11 +8272,11 @@ ${urls
           : 'Boardly Max, Monthly Pass'
         : isFlaggedPlus
           ? isAnnual
-            ? 'Boardly Plus, Annual Pass'
-            : 'Boardly Plus, Monthly Pass'
-          : isAnnual
             ? 'Boardly Pro, Annual Pass'
-            : 'Boardly Pro, Monthly Pass';
+            : 'Boardly Pro, Monthly Pass'
+          : isAnnual
+            ? 'Boardly Plus, Annual Pass'
+            : 'Boardly Plus, Monthly Pass';
 
       let resolvedStatus: Record<string, any>;
       if (hasFutureExpiry || (isFlaggedPaid && !isExpired)) {
@@ -8292,8 +8292,8 @@ ${urls
           : isFlaggedMax
             ? 'Active Max membership'
             : isFlaggedPlus
-              ? 'Active Plus membership'
-              : 'Active Pro membership';
+              ? 'Active Pro membership'
+              : 'Active Plus membership';
         resolvedStatus = {
           state: 'active',
           planTier: activeTier,
@@ -8321,11 +8321,11 @@ ${urls
           blockReason: isFlaggedMax
             ? `You already have Boardly Max (${planName}) active until ${expFmt} (${timeLeft}).`
             : isFlaggedPlus
-              ? `You already have Boardly Plus (${planName}) active until ${expFmt} (${timeLeft}).`
-              : `You already have Boardly Pro (${planName}) active until ${expFmt} (${timeLeft}). You can renew or upgrade anytime.`,
+              ? `You already have Boardly Pro (${planName}) active until ${expFmt} (${timeLeft}).`
+              : `You already have Boardly Plus (${planName}) active until ${expFmt} (${timeLeft}). You can renew or upgrade anytime.`,
         };
       } else if (activePending) {
-        const pRaw = String(activePending.plan || '').toLowerCase();
+        const pRaw = String(activePending.planId || activePending.plan || '').toLowerCase();
         const pMax = pRaw.includes('max');
         const pPlus = !pMax && pRaw.includes('plus');
         const pAnnual = pRaw.includes('annual');
@@ -8340,20 +8340,7 @@ ${urls
             : pAnnual
               ? 'pro_annual'
               : 'pro_monthly';
-        const pName = String(
-          activePending.planName ||
-            (pMax
-              ? pAnnual
-                ? 'Boardly Max, Annual Pass'
-                : 'Boardly Max, Monthly Pass'
-              : pPlus
-                ? pAnnual
-                  ? 'Boardly Plus, Annual Pass'
-                  : 'Boardly Plus, Monthly Pass'
-                : pAnnual
-                  ? 'Boardly Pro, Annual Pass'
-                  : 'Boardly Pro, Monthly Pass')
-        );
+        const pName = formatPlanPassLabel(pMax ? 'max' : pPlus ? 'plus' : 'pro', pAnnual ? 'annual' : 'monthly');
         const subMs = parseAnyMs(activePending.createdAt ?? activePending.submittedAt);
         resolvedStatus = {
           state: 'pending',
@@ -8463,7 +8450,7 @@ ${urls
                 state: 'active',
                 serverNowMs,
                 status: resolvedStatus,
-                error: 'You already have Plus, which includes Pro.',
+                error: 'You already have Pro, which includes Plus.',
               },
               409,
               cors
@@ -8545,7 +8532,7 @@ ${urls
               uid,
               lockState,
               String(body.planId || 'pro_monthly'),
-              String(body.planName || 'Boardly Pro, Monthly Pass'),
+              formatPlanPassLabel(getPlanTierFromPlanId(body.planId), getBillingFromPlanId(body.planId)),
               Number(body.amountPkr ?? 0),
               String(body.method || 'koban'),
               String(body.tid || ''),

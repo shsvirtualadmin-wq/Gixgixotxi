@@ -504,7 +504,7 @@ export function AdminAdsPage() {
                     Google AdSense Publisher ID
                   </label>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    Format: <code className="font-mono">ca-pub-XXXXXXXXXXXXXXXX</code>. Loaded only for Free users and visitors — hidden automatically for Pro, Plus, and Max plans.
+                    Format: <code className="font-mono">ca-pub-XXXXXXXXXXXXXXXX</code>. Loaded only for Free users and visitors — hidden automatically for Plus, Pro, and Max plans.
                   </p>
                   <input
                     id="ads-publisher-id"
@@ -1153,7 +1153,7 @@ export function AdminAdsPage() {
                 options={[
                   { value: 'guest', label: 'Guest' },
                   { value: 'free', label: 'Free' },
-                  { value: 'paid', label: 'Pro/Plus/Max' },
+                  { value: 'paid', label: 'Plus/Pro/Max' },
                 ]}
               />
             </div>

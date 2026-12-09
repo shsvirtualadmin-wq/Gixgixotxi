@@ -10179,7 +10179,7 @@ ${postSitemaps}
         ok: false,
         blocked: true,
         code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-        error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Pro, Plus, or Max, or join a Study Crew to practice unlimited.`,
+        error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Plus, Pro, or Max, or join a Study Crew to practice unlimited.`,
         uid: effectiveUid,
         dateKey,
         timezone: 'Asia/Karachi',
@@ -10538,7 +10538,7 @@ ${postSitemaps}
             id: existingLock.pending_request_id || `pending_${uid}`,
             userId: uid,
             plan: existingLock.plan_id || 'pro_monthly',
-            planName: existingLock.plan_name || 'Boardly Pro, Monthly Pass',
+            planName: getProPlanById(existingLock.plan_id || 'pro_monthly').name,
             amount_pkr: existingLock.amount_pkr || getProPlanById('pro_monthly').price_pkr,
             method: existingLock.method || 'jazzcash',
             TID: existingLock.tid || '',
@@ -10631,7 +10631,7 @@ ${postSitemaps}
       return res.status(401).json({
         ok: false,
         code: 'UNAUTHENTICATED',
-        error: 'You must be signed in to purchase Boardly Pro.',
+        error: 'You must be signed in to purchase Boardly Plus.',
       });
     }
 
@@ -10640,7 +10640,7 @@ ${postSitemaps}
       return res.status(403).json({
         ok: false,
         code: 'GUEST_UPGRADE_FORBIDDEN',
-        error: 'Guest accounts cannot purchase Boardly Pro. Please create a registered account to upgrade.',
+        error: 'Guest accounts cannot purchase Boardly Plus. Please create a registered account to upgrade.',
       });
     }
 
@@ -10730,7 +10730,7 @@ ${postSitemaps}
             uid,
             state: 'pending',
             plan_id: String(pr.plan || 'pro_monthly'),
-            plan_name: String(pr.planName || 'Boardly Pro, Monthly Pass'),
+            plan_name: String(pr.planName || 'Boardly Plus, Monthly Pass'),
             amount_pkr: Number(pr.amount_pkr ?? pr.amount ?? getProPlanById('pro_monthly').price_pkr),
             method: String(pr.method || 'jazzcash'),
             tid: String(pr.TID || pr.transactionId || ''),

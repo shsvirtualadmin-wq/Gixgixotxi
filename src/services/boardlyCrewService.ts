@@ -1750,7 +1750,7 @@ export async function sendCrewChatMessage(params: {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data?.ok) {
-      throw new Error(data?.error || 'Custom GIFs require Boardly Plus.');
+      throw new Error(data?.error || 'Custom GIFs require Boardly Pro.');
     }
   }
 

@@ -86,8 +86,8 @@ export function getDailyPostWindow(nowMs: number = Date.now()): DailyPostWindow 
 
 export const PLAN_LABELS: Record<PlanTier, 'Free' | 'Pro' | 'Plus' | 'Max'> = {
   free: 'Free',
-  pro: 'Pro',
-  plus: 'Plus',
+  pro: 'Plus',
+  plus: 'Pro',
   max: 'Max',
 };
 
@@ -163,16 +163,16 @@ export function formatPostLimitReachedMessage(quota: DailyPostQuotaStatus): stri
     quota.plan === 'max'
       ? 'Boardly Max'
       : quota.plan === 'plus'
-        ? 'Boardly Plus'
+        ? 'Boardly Pro'
         : quota.plan === 'pro'
-          ? 'Boardly Pro'
+          ? 'Boardly Plus'
           : 'Free';
   const cap = quota.limit ?? POST_LIMITS.free;
   const upgradeHint =
     quota.plan === 'free'
-      ? `Upgrade to Pro (${POST_LIMITS.pro}/day), Plus (${POST_LIMITS.plus}/day), or Max (${POST_LIMITS.max}/day) for higher daily limits.`
+      ? `Upgrade to Plus (${POST_LIMITS.pro}/day), Pro (${POST_LIMITS.plus}/day), or Max (${POST_LIMITS.max}/day) for higher daily limits.`
       : quota.plan === 'pro'
-        ? `Upgrade to Plus (${POST_LIMITS.plus}/day) or Max (${POST_LIMITS.max}/day) for higher daily limits.`
+        ? `Upgrade to Pro (${POST_LIMITS.plus}/day) or Max (${POST_LIMITS.max}/day) for higher daily limits.`
         : quota.plan === 'plus'
           ? `Upgrade to Boardly Max (${POST_LIMITS.max}/day) for higher daily limits.`
           : 'Your daily quota refreshes automatically at midnight PKT.';

@@ -492,7 +492,7 @@ test('(e) Security: CSRF cross-origin POST without header is rejected with 403',
   assert.equal(csrfBlocked.json.code, 'CSRF_REJECTED');
 });
 
-test('(f) Live saved-accounts plan refresh resolves Admin with Plus as Boardly Plus (never stale Boardly Pro)', async () => {
+test('(f) Live saved accounts show Max for the admin and Boardly Pro for the legacy plus SKU', async () => {
   const db = new InMemoryD1Database();
   const jar = new CookieJar();
   const storage = createMemoryStorage();
@@ -544,7 +544,7 @@ test('(f) Live saved-accounts plan refresh resolves Admin with Plus as Boardly P
     assert.equal(reg.status, 200);
   }
 
-  // Live Firestore records: admin has Boardly Plus, student has Boardly Plus
+  // Both stored records use the same legacy SKU, but superadmins retain Max access.
   const mockDocs: Record<string, Record<string, any>> = {
     'users/uid_admin': {
       uid: 'uid_admin',
@@ -581,12 +581,12 @@ test('(f) Live saved-accounts plan refresh resolves Admin with Plus as Boardly P
   assert.ok(adminAccount);
   assert.ok(studentAccount);
   assert.equal(adminAccount.sessionStatus, 'active');
-  assert.equal(adminAccount.planTier, 'plus');
-  assert.equal(formatPlanLabel(adminAccount.planTier), 'Boardly Plus');
+  assert.equal(adminAccount.planTier, 'max');
+  assert.equal(formatPlanLabel(adminAccount.planTier), 'Boardly Max');
   assert.equal(studentAccount.planTier, 'plus');
-  assert.equal(formatPlanLabel(studentAccount.planTier), 'Boardly Plus');
+  assert.equal(formatPlanLabel(studentAccount.planTier), 'Boardly Pro');
 
-  // Exchange also returns canonical live planTier ('plus')
+  // Exchange also returns the unchanged superadmin entitlement.
   const exchangeRes = await callAuth({
     db,
     jar,
@@ -597,8 +597,8 @@ test('(f) Live saved-accounts plan refresh resolves Admin with Plus as Boardly P
     storeGetDoc: async (docPath) => mockDocs[docPath] ?? null,
   });
   assert.equal(exchangeRes.status, 200);
-  assert.equal(exchangeRes.json.planTier, 'plus');
-  assert.equal(formatPlanLabel(exchangeRes.json.planTier), 'Boardly Plus');
+  assert.equal(exchangeRes.json.planTier, 'max');
+  assert.equal(formatPlanLabel(exchangeRes.json.planTier), 'Boardly Max');
 });
 
 test('(g) Per-account error and expiry isolation in GET /api/auth/switch-session/accounts never fails the whole list', async () => {

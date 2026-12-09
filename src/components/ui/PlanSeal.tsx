@@ -1,5 +1,5 @@
 import React from 'react';
-import type { PlanTier } from '@/lib/planTier';
+import { BOARDLY_PLANS, type PlanTier } from '@/lib/planTier';
 
 export type PaidPlanSealTier = 'pro' | 'plus' | 'max';
 
@@ -70,22 +70,22 @@ const SEAL_META: Record<
   }
 > = {
   pro: {
-    label: 'Boardly Pro',
-    shortLabel: 'PRO',
+    label: BOARDLY_PLANS.pro.name,
+    shortLabel: BOARDLY_PLANS.pro.shortName.toUpperCase(),
     pillBg: 'var(--seal-pro-bg)',
     pillBorder: 'var(--seal-pro-border)',
     pillText: 'var(--seal-pro-text)',
   },
   plus: {
-    label: 'Boardly Plus',
-    shortLabel: 'PLUS',
+    label: BOARDLY_PLANS.plus.name,
+    shortLabel: BOARDLY_PLANS.plus.shortName.toUpperCase(),
     pillBg: 'var(--seal-plus-bg)',
     pillBorder: 'var(--seal-plus-border)',
     pillText: 'var(--seal-plus-text)',
   },
   max: {
-    label: 'Boardly Max',
-    shortLabel: 'MAX',
+    label: BOARDLY_PLANS.max.name,
+    shortLabel: BOARDLY_PLANS.max.shortName.toUpperCase(),
     pillBg: 'var(--seal-max-bg)',
     pillBorder: 'var(--seal-max-border)',
     pillText: 'var(--seal-max-text)',

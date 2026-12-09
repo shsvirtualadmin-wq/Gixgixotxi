@@ -411,7 +411,7 @@ export const AiSpeedometerSheet: React.FC<AiSpeedometerSheetProps> = ({
                 onClick={() => tryPickDepth(d.id)}
               >
                 <span>{d.label}</span>
-                <small>{isLocked ? 'Pro' : `${cr} cr`}</small>
+                <small>{isLocked ? 'Plus' : `${cr} cr`}</small>
               </button>
             );
           })}

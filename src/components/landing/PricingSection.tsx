@@ -83,7 +83,7 @@ export const PricingSection = React.memo(function PricingSection() {
             Choose your plan
           </h2>
           <p className="text-sm sm:text-base text-[var(--muted)] leading-relaxed">
-            Four plans: Free, Pro, Plus, and Max. Every limit is a real number.
+            Four plans: Free, Plus, Pro, and Max. Every limit is a real number.
           </p>
 
           {/* Monthly / Yearly Toggle */}
