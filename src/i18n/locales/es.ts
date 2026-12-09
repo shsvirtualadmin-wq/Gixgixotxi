@@ -672,7 +672,6 @@ export const es: TranslationDictionary = {
   'auth.errGuestSession': 'No se pudo iniciar la sesión de invitado.',
   'auth.errInvalidCredentials': 'Correo, usuario o contraseña incorrectos.',
   'auth.errInvalidUsernameFormat': 'Usa de 3 a 20 letras, números, puntos o guiones bajos.',
-  'auth.errPasskeySignIn': 'El acceso con llave de paso falló o se canceló.',
   'auth.errPasswordLength': 'La contraseña debe tener al menos 6 caracteres.',
   'auth.errPasswordsMismatch': 'Las contraseñas no coinciden.',
   'auth.errRegistrationFailed': 'No se pudo crear tu cuenta. Inténtalo de nuevo.',
@@ -716,7 +715,6 @@ export const es: TranslationDictionary = {
   'auth.signInAgain': 'Iniciar sesión de nuevo',
   'auth.signInAnotherTitle': 'Iniciar sesión en otra cuenta',
   'auth.signInNotice': 'Aviso de inicio',
-  'auth.signInWithPasskey': 'Acceder con llave de paso',
   'auth.signUpNotice': 'Aviso de registro',
   'auth.signUpSubtitle': 'Únete a Boardly para practicar exámenes universitarios y seguir tu puesto.',
   'auth.strengthFair': 'Media',
@@ -730,7 +728,6 @@ export const es: TranslationDictionary = {
   'auth.username': 'Usuario',
   'auth.usernameHint': 'Letras, números, puntos y guiones bajos (3–20)',
   'auth.usernameRulesHint': '3 a 20 caracteres: solo letras, números, puntos y guiones bajos',
-  'auth.verifyingPasskey': 'Verificando llave...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'Cerrar chat',

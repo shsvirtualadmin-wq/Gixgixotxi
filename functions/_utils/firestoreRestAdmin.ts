@@ -2543,36 +2543,6 @@ export interface InMemoryD1Tables {
         updated_at: number;
       }
     >;
-    passkeys: Map<
-      string,
-      {
-        id: string;
-        user_id: string;
-        email?: string | null;
-        credential_id: string;
-        public_key_b64: string;
-        algorithm: number;
-        counter: number;
-        transports: string;
-        name: string;
-        device_type: string;
-        created_at: number;
-        last_used_at: number | null;
-      }
-    >;
-    webauthn_challenges: Map<
-      string,
-      {
-        id: string;
-        user_id: string | null;
-        email: string | null;
-        challenge: string;
-        type: string;
-        expires_at: number;
-        used: number;
-        created_at: number;
-      }
-    >;
     sessions: Map<
       string,
       {
@@ -2687,8 +2657,6 @@ export class InMemoryD1Database implements RewardsD1Database {
     user_koban_style: new Map(),
     user_pro_badge: new Map(),
     user_plus_badge: new Map(),
-    passkeys: new Map(),
-    webauthn_challenges: new Map(),
     sessions: new Map(),
     security_events: new Map(),
     device_account_sessions: new Map(),
@@ -2857,11 +2825,6 @@ export class InMemoryD1Database implements RewardsD1Database {
           if (r && r.uid) this.tables.user_roles.set(String(r.uid), r);
         }
       }
-      if (Array.isArray(raw.passkeys)) {
-        for (const r of raw.passkeys) {
-          if (r && r.id) this.tables.passkeys.set(String(r.id), r);
-        }
-      }
       if (Array.isArray(raw.sessions)) {
         for (const r of raw.sessions) {
           if (r && r.id) this.tables.sessions.set(String(r.id), r);
@@ -2948,7 +2911,6 @@ export class InMemoryD1Database implements RewardsD1Database {
         trusted_devices: Array.from(this.tables.trusted_devices.values()),
         security_audit_logs: Array.from(this.tables.security_audit_logs.values()),
         user_roles: Array.from(this.tables.user_roles.values()),
-        passkeys: Array.from(this.tables.passkeys.values()),
         sessions: Array.from(this.tables.sessions.values()),
         security_events: Array.from(this.tables.security_events.values()),
         device_account_sessions: Array.from(this.tables.device_account_sessions.values()),
@@ -3603,62 +3565,6 @@ export class InMemoryD1Database implements RewardsD1Database {
         return row ? [{ ...row }] : [];
       }
       return Array.from(this.tables.user_plus_badge.values()).map((r) => ({ ...r }));
-    }
-
-    // 25. passkeys
-    if (upper.includes('FROM PASSKEYS')) {
-      const all = Array.from(this.tables.passkeys.values());
-      if (upper.includes('COUNT(*)') && upper.includes('WHERE USER_ID =')) {
-        const uid = String(args[0] ?? '');
-        return [{ cnt: all.filter((r) => r.user_id === uid).length }];
-      }
-      if (upper.includes('WHERE CREDENTIAL_ID =')) {
-        const cid = String(args[0] ?? '');
-        const found = all.find((r) => r.credential_id === cid);
-        return found ? [{ ...found }] : [];
-      }
-      if (upper.includes('WHERE ID =') && upper.includes('AND USER_ID =')) {
-        const id = String(args[0] ?? '');
-        const uid = String(args[1] ?? '');
-        const row = this.tables.passkeys.get(id);
-        return row && row.user_id === uid ? [{ ...row }] : [];
-      }
-      if (upper.includes('WHERE ID =')) {
-        const id = String(args[0] ?? '');
-        const row = this.tables.passkeys.get(id);
-        return row ? [{ ...row }] : [];
-      }
-      if (upper.includes('WHERE USER_ID =')) {
-        const uid = String(args[0] ?? '');
-        return all
-          .filter((r) => r.user_id === uid)
-          .sort((a, b) => b.created_at - a.created_at)
-          .map((r) => ({ ...r }));
-      }
-      if (upper.includes('EMAIL') && upper.includes('WHERE')) {
-        const emailLower = String(args[0] ?? '').trim().toLowerCase();
-        return all
-          .filter((r) => String(r.email || '').trim().toLowerCase() === emailLower)
-          .sort((a, b) => b.created_at - a.created_at)
-          .map((r) => ({ ...r }));
-      }
-      return all.sort((a, b) => b.created_at - a.created_at).map((r) => ({ ...r }));
-    }
-
-    // 26. webauthn_challenges
-    if (upper.includes('FROM WEBAUTHN_CHALLENGES')) {
-      const all = Array.from(this.tables.webauthn_challenges.values());
-      if (upper.includes('WHERE ID =')) {
-        const id = String(args[0] ?? '');
-        const row = this.tables.webauthn_challenges.get(id);
-        return row ? [{ ...row }] : [];
-      }
-      if (upper.includes('WHERE CHALLENGE =')) {
-        const ch = String(args[0] ?? '');
-        const found = all.find((r) => r.challenge === ch);
-        return found ? [{ ...found }] : [];
-      }
-      return all.map((r) => ({ ...r }));
     }
 
     // 27. sessions
@@ -5073,122 +4979,6 @@ export class InMemoryD1Database implements RewardsD1Database {
     if (upper.startsWith('DELETE FROM USER_PLUS_BADGE')) {
       const user_id = String(args[0] ?? '');
       return this.tables.user_plus_badge.delete(user_id) ? 1 : 0;
-    }
-
-    // 19. passkeys
-    if (upper.includes('INTO PASSKEYS')) {
-      const hasEmailCol = upper.includes('USER_ID, EMAIL, CREDENTIAL_ID');
-      const id = String(args[0]);
-      const user_id = String(args[1] ?? '');
-      const email = hasEmailCol ? (args[2] != null ? String(args[2]) : null) : null;
-      const offset = hasEmailCol ? 1 : 0;
-      const credential_id = String(args[2 + offset] ?? '');
-      const public_key_b64 = String(args[3 + offset] ?? '');
-      const algorithm = Number(args[4 + offset] ?? -7);
-      const counter = Number(args[5 + offset] ?? 0);
-      const transports = String(args[6 + offset] ?? '[]');
-      const name = String(args[7 + offset] ?? 'Passkey');
-      const device_type = String(args[8 + offset] ?? 'platform');
-      const created_at = Number(args[9 + offset] ?? Date.now());
-      const last_used_at = args[10 + offset] != null ? Number(args[10 + offset]) : null;
-      this.tables.passkeys.set(id, {
-        id,
-        user_id,
-        email,
-        credential_id,
-        public_key_b64,
-        algorithm,
-        counter,
-        transports,
-        name,
-        device_type,
-        created_at,
-        last_used_at,
-      });
-      return 1;
-    }
-
-    if (upper.startsWith('UPDATE PASSKEYS')) {
-      if (upper.includes('SET NAME =') && upper.includes('WHERE ID =') && upper.includes('AND USER_ID =')) {
-        const name = String(args[0] ?? 'Passkey');
-        const id = String(args[1] ?? '');
-        const uid = String(args[2] ?? '');
-        const row = this.tables.passkeys.get(id);
-        if (!row || row.user_id !== uid) return 0;
-        row.name = name;
-        return 1;
-      }
-      if (upper.includes('SET USER_ID =') && upper.includes('EMAIL =') && upper.includes('WHERE ID =')) {
-        const nextUid = String(args[0] ?? '');
-        const nextEmail = args[1] != null ? String(args[1]) : null;
-        const id = String(args[2] ?? '');
-        const row = this.tables.passkeys.get(id);
-        if (!row) return 0;
-        row.user_id = nextUid;
-        row.email = nextEmail;
-        return 1;
-      }
-      if (upper.includes('SET EMAIL =') && upper.includes('WHERE ID =')) {
-        const nextEmail = args[0] != null ? String(args[0]) : null;
-        const id = String(args[1] ?? '');
-        const row = this.tables.passkeys.get(id);
-        if (!row) return 0;
-        row.email = nextEmail;
-        return 1;
-      }
-      if (upper.includes('SET COUNTER =') && upper.includes('WHERE ID =')) {
-        const counter = Number(args[0] ?? 0);
-        const lastUsed = Number(args[1] ?? Date.now());
-        const id = String(args[2] ?? '');
-        const row = this.tables.passkeys.get(id);
-        if (!row) return 0;
-        row.counter = counter;
-        row.last_used_at = lastUsed;
-        return 1;
-      }
-    }
-
-    if (upper.startsWith('DELETE FROM PASSKEYS')) {
-      if (upper.includes('WHERE ID =') && upper.includes('AND USER_ID =')) {
-        const id = String(args[0] ?? '');
-        const uid = String(args[1] ?? '');
-        const row = this.tables.passkeys.get(id);
-        if (!row || row.user_id !== uid) return 0;
-        return this.tables.passkeys.delete(id) ? 1 : 0;
-      }
-    }
-
-    // 20. webauthn_challenges
-    if (upper.includes('INTO WEBAUTHN_CHALLENGES')) {
-      const id = String(args[0]);
-      const user_id = args[1] != null ? String(args[1]) : null;
-      const email = args[2] != null ? String(args[2]) : null;
-      const challenge = String(args[3] ?? '');
-      const type = String(args[4] ?? 'register');
-      const expires_at = Number(args[5] ?? Date.now() + 5 * 60 * 1000);
-      const used = Number(args[6] ?? 0);
-      const created_at = Number(args[7] ?? Date.now());
-      this.tables.webauthn_challenges.set(id, {
-        id,
-        user_id,
-        email,
-        challenge,
-        type,
-        expires_at,
-        used,
-        created_at,
-      });
-      return 1;
-    }
-
-    if (upper.startsWith('UPDATE WEBAUTHN_CHALLENGES')) {
-      if (upper.includes('SET USED = 1') && upper.includes('WHERE ID =')) {
-        const id = String(args[0] ?? '');
-        const row = this.tables.webauthn_challenges.get(id);
-        if (!row) return 0;
-        row.used = 1;
-        return 1;
-      }
     }
 
     // 21. sessions

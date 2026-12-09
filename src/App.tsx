@@ -225,10 +225,6 @@ const AdminAccessRequestsPage = lazyWithRetry(() =>
 const AdminAdsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage }))
 );
-const AdminIntelligencePage = lazyWithRetry(() =>
-  import('./pages/admin/AdminIntelligencePage').then((m) => ({ default: m.AdminIntelligencePage }))
-);
-const IntelligenceEntryPage = lazyWithRetry(() => import('./pages/dashboard/IntelligenceEntryPage'));
 const AiMentorsPage = lazyWithRetry(() =>
   import('./pages/dashboard/AiMentorsPage').then((m) => ({ default: m.AiMentorsPage }))
 );
@@ -256,7 +252,6 @@ import { AppBootSplash } from './components/ui/AppBootSplash';
 import { AuthGateProvider } from './contexts/AuthGateContext';
 import { KobanStyleProvider } from './contexts/KobanStyleContext';
 import { useLanguage } from './contexts/LanguageContext';
-import { DeviceUnlockGate } from './components/security/DeviceUnlockGate';
 import { useTheme } from './hooks/useTheme';
 import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
@@ -388,8 +383,6 @@ function AppInner() {
             <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
           </Route>
 
-          <Route path="/intelligence" element={<IntelligenceEntryPage />} />
-
           {/* Admin & Super-Admin Portal */}
           <Route
             path="/admin"
@@ -409,7 +402,6 @@ function AppInner() {
             <Route path="payments" element={<AdminPaymentsPage />} />
             <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="ads" element={<AdminAdsPage />} />
-            <Route path="intelligence" element={<AdminIntelligencePage />} />
             <Route path="examiners" element={<AdminCaptainsPage />} />
             <Route path="captains" element={<AdminCaptainsPage />} />
 
@@ -448,7 +440,6 @@ function AppInner() {
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="access-requests" element={<AdminAccessRequestsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
-            <Route path="intelligence" element={<AdminIntelligencePage />} />
             <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="health" element={<AdminHealthPage />} />
             <Route path="*" element={<AdminUsersPage />} />
@@ -670,7 +661,6 @@ function AppInner() {
         </Routes>
       </BoardlySuspenseBoundary>
       <ProfileModalHost />
-      <DeviceUnlockGate />
       {import.meta.env.DEV && (
         <Suspense fallback={null}>
           <LazyDebugPanel />

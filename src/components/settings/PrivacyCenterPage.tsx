@@ -67,7 +67,7 @@ const PRIVACY_APPROACH_CARDS = [
   {
     icon: Lock,
     title: 'Encrypted security credentials',
-    body: 'Two-step verification secrets are encrypted at rest, verification codes are stored strictly as one-way HMAC hashes, and passkeys never leave your device.',
+    body: 'Two-step verification secrets are encrypted at rest, and verification codes are stored strictly as one-way HMAC hashes.',
   },
   {
     icon: UserCheck,

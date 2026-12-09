@@ -6,7 +6,7 @@ import {
   type RewardsEnv, type VerifiedFirebaseToken,
 } from './firestoreRestAdmin';
 import { requireSuperAdmin } from './adminRoleGate';
-import { verifySessionStrict } from '../api/admin/intelligence';
+import { verifySessionStrict } from './adminSessionStrict';
 import { sendVerifiedProductEmail, type ProductEmailEnv } from './verifiedProductEmail';
 import { getPlanDisplayName, getSubscriptionPlan, parsePlanExpiryMs, type PlanTier } from '../../src/lib/planTier';
 

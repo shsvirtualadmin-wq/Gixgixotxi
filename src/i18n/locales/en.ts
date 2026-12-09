@@ -678,7 +678,6 @@ export const en: TranslationDictionary = {
   'auth.errGuestSession': 'Could not start guest session. Please try again.',
   'auth.errInvalidCredentials': 'Incorrect email, username, or password.',
   'auth.errInvalidUsernameFormat': 'Use 3–20 letters, numbers, dots, or underscores.',
-  'auth.errPasskeySignIn': 'Passkey sign-in failed or was cancelled.',
   'auth.errPasswordLength': 'Password must be at least 6 characters.',
   'auth.errPasswordsMismatch': 'Passwords do not match.',
   'auth.errRegistrationFailed': 'Could not create your account. Please try again.',
@@ -722,7 +721,6 @@ export const en: TranslationDictionary = {
   'auth.signInAgain': 'Sign in again',
   'auth.signInAnotherTitle': 'Sign in to another account',
   'auth.signInNotice': 'Sign-In Notice',
-  'auth.signInWithPasskey': 'Sign in with passkey',
   'auth.signUpNotice': 'Sign-Up Notice',
   'auth.signUpSubtitle': 'Join Boardly to practice official university entry test papers and track your rank.',
   'auth.strengthFair': 'Fair',
@@ -736,7 +734,6 @@ export const en: TranslationDictionary = {
   'auth.username': 'Username',
   'auth.usernameHint': 'Letters, numbers, dots & underscores (3–20 chars)',
   'auth.usernameRulesHint': '3 to 20 characters: letters, numbers, dots and underscores only',
-  'auth.verifyingPasskey': 'Verifying passkey...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'Close conversation',

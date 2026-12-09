@@ -258,21 +258,6 @@ test('switch-session/exchange returns 503 CUSTOM_TOKEN_PROJECT_MISMATCH instead 
   assert.equal(revRes.status, 200);
 });
 
-function toBase64Url(bytes: Uint8Array | string): string {
-  const buf = typeof bytes === 'string' ? Buffer.from(bytes, 'utf8') : Buffer.from(bytes);
-  return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function buildMinimalAuthData(signCount = 1): string {
-  const bytes = new Uint8Array(37);
-  bytes[32] = 0x05; // UP + UV flags set
-  bytes[33] = (signCount >>> 24) & 0xff;
-  bytes[34] = (signCount >>> 16) & 0xff;
-  bytes[35] = (signCount >>> 8) & 0xff;
-  bytes[36] = signCount & 0xff;
-  return toBase64Url(bytes);
-}
-
 test('GET /api/auth/health is admin-protected and reports only boolean projectMatched without leaking secrets', async () => {
   const { pem } = await generateTestRsaKeypair();
   const db = new InMemoryD1Database();
@@ -370,197 +355,78 @@ test('GET /api/auth/health is admin-protected and reports only boolean projectMa
   }
 });
 
-test('passkeys/login/verify returns friendly fallback + pre-filled email on project mismatch, and remaps stale passkey UID by email without deleting passkey or creating duplicate users', async () => {
-  const { pem } = await generateTestRsaKeypair();
-  const db = new InMemoryD1Database();
-  const t0 = Date.UTC(2026, 10, 30, 15, 0, 0);
-
-  // Seed a student whose passkey was registered under an OLD UID (uid_old_student),
-  // while their current active Firebase Auth account has UID uid_current_student with the same email.
-  await db
-    .prepare(
-      `INSERT OR REPLACE INTO user_usernames (username_lower, username_display, uid, email, display_name, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`
-    )
-    .bind('ayesha_s', 'ayesha_s', 'uid_old_student', 'ayesha@boardly.cfd', 'Ayesha Siddiqui', t0, t0)
-    .run();
-
-  await db
-    .prepare(
-      `INSERT INTO passkeys (id, user_id, email, credential_id, public_key_b64, algorithm, counter, transports, name, device_type, created_at, last_used_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)`
-    )
-    .bind(
-      'pk_stale_uid_1',
-      'uid_old_student',
-      'ayesha@boardly.cfd',
-      'cred_ayesha_phone',
-      'attestation-only',
-      -7,
-      0,
-      '["internal"]',
-      'Pixel Passkey',
-      'platform',
-      t0,
-      null
-    )
-    .run();
-
-  const wrongEnv = {
-    OTP_HMAC_SECRET: 'test-hmac-secret-123456',
-    FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
-    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
-      project_id: 'wrong-project-id',
-      client_email: 'firebase-adminsdk@wrong-project-id.iam.gserviceaccount.com',
-      private_key: pem,
-    }),
-  };
-
-  const validEnv = {
-    OTP_HMAC_SECRET: 'test-hmac-secret-123456',
-    FIREBASE_PROJECT_ID: DEFAULT_FIREBASE_PROJECT_ID,
-    FIREBASE_SERVICE_ACCOUNT: JSON.stringify({
-      project_id: DEFAULT_FIREBASE_PROJECT_ID,
-      client_email: `firebase-adminsdk@${DEFAULT_FIREBASE_PROJECT_ID}.iam.gserviceaccount.com`,
-      private_key: pem,
-    }),
-  };
-
-  // Helper to get a fresh login challenge
-  const startPasskeyLogin = async (envObj: Record<string, string>, nowMs: number) => {
-    const optRes = await handleAuthApiRequest({
-      request: new Request('https://boardly.cfd/api/auth/passkeys/login/options', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
-        body: JSON.stringify({ identifier: 'ayesha@boardly.cfd' }),
-      }),
-      env: envObj,
+test('retired passkey methods are gone before database, authentication or session work', async () => {
+  const wouldUseDatabase = () => { throw new Error('Retired routes must not touch the database'); };
+  const db = new Proxy(new InMemoryD1Database(), { get: wouldUseDatabase });
+  for (const [method, suffix] of [
+    ['POST', '/login/options'],
+    ['POST', '/login/verify'],
+    ['POST', '/register/options'],
+    ['POST', '/register/verify'],
+    ['GET', ''],
+    ['PATCH', '/stored-key'],
+    ['DELETE', '/stored-key'],
+    ['OPTIONS', '/login/verify'],
+  ]) {
+    const response = await handleAuthApiRequest({
+      request: new Request('https://boardly.cfd/api/auth/passkeys' + suffix, { method }),
       dbOverride: db,
-      nowMsOverride: nowMs,
+      tokenVerifierOverride: async () => { throw new Error('Retired routes must not check a token'); },
     });
-    assert.equal(optRes.status, 200);
-    return (await optRes.json()) as {
-      ok: true;
-      challengeId: string;
-      options: { challenge: string; allowCredentials: Array<{ id: string }> };
-    };
-  };
-
-  // 1) Mismatched service account -> friendly 503 with fallbackToStandardLogin & pre-filled email
-  const opt1 = await startPasskeyLogin(wrongEnv, t0 + 1000);
-  assert.ok(opt1.options.allowCredentials.some((c) => c.id === 'cred_ayesha_phone'));
-
-  const mismatchRes = await handleAuthApiRequest({
-    request: new Request('https://boardly.cfd/api/auth/passkeys/login/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
-      body: JSON.stringify({
-        challengeId: opt1.challengeId,
-        credentialId: 'cred_ayesha_phone',
-        clientDataJSON: toBase64Url(
-          JSON.stringify({ type: 'webauthn.get', challenge: opt1.options.challenge, origin: 'https://boardly.cfd' })
-        ),
-        authenticatorData: buildMinimalAuthData(1),
-        signature: toBase64Url('sig1'),
-      }),
-    }),
-    env: wrongEnv,
-    dbOverride: db,
-    nowMsOverride: t0 + 2000,
-  });
-  assert.equal(mismatchRes.status, 503);
-  const mismatchBody = (await mismatchRes.json()) as Record<string, any>;
-  assert.equal(mismatchBody.ok, false);
-  assert.equal(mismatchBody.verified, true);
-  assert.equal(mismatchBody.fallbackToStandardLogin, true);
-  assert.equal(mismatchBody.code, 'CUSTOM_TOKEN_PROJECT_MISMATCH');
-  assert.equal(mismatchBody.email, 'ayesha@boardly.cfd');
-  assert.ok(!String(mismatchBody.error).includes('service account'));
-
-  // 2) Correct service account + stale UID -> maps by email to uid_current_student, keeps passkey, mints token for uid_current_student
-  const opt2 = await startPasskeyLogin(validEnv, t0 + 3000);
-  const remapRes = await handleAuthApiRequest({
-    request: new Request('https://boardly.cfd/api/auth/passkeys/login/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
-      body: JSON.stringify({
-        challengeId: opt2.challengeId,
-        credentialId: 'cred_ayesha_phone',
-        clientDataJSON: toBase64Url(
-          JSON.stringify({ type: 'webauthn.get', challenge: opt2.options.challenge, origin: 'https://boardly.cfd' })
-        ),
-        authenticatorData: buildMinimalAuthData(2),
-        signature: toBase64Url('sig2'),
-      }),
-    }),
-    env: validEnv,
-    dbOverride: db,
-    firebaseAccountLookupOverride: async (query) => {
-      if (query.uid === 'uid_old_student') {
-        return { ok: true, user: null };
-      }
-      if (query.email === 'ayesha@boardly.cfd') {
-        return {
-          ok: true,
-          user: {
-            uid: 'uid_current_student',
-            email: 'ayesha@boardly.cfd',
-            emailVerified: true,
-            displayName: 'Ayesha Siddiqui',
-            disabled: false,
-          },
-        };
-      }
-      return { ok: true, user: null };
-    },
-    nowMsOverride: t0 + 4000,
-  });
-  assert.equal(remapRes.status, 200);
-  const remapBody = (await remapRes.json()) as Record<string, any>;
-  assert.equal(remapBody.ok, true);
-  assert.equal(remapBody.uid, 'uid_current_student');
-  assert.equal(remapBody.uidRemapped, true);
-  assert.equal(remapBody.email, 'ayesha@boardly.cfd');
-  assert.ok(typeof remapBody.customToken === 'string' && remapBody.customToken.split('.').length === 3);
-
-  const tokenPayload = decodeBase64UrlJson(remapBody.customToken.split('.')[1]);
-  assert.equal(tokenPayload.uid, 'uid_current_student', 'Custom token must target the real current UID');
-
-  // Verify passkey was updated in place (NOT deleted)
-  const storedPk = await db
-    .prepare('SELECT id, user_id, email FROM passkeys WHERE credential_id = ?1 LIMIT 1')
-    .bind('cred_ayesha_phone')
-    .first<{ id: string; user_id: string; email: string }>();
-  assert.ok(storedPk, 'Passkey must NOT be deleted when remapped');
-  assert.equal(storedPk?.user_id, 'uid_current_student');
-  assert.equal(storedPk?.email, 'ayesha@boardly.cfd');
-
-  // 3) If neither UID nor email exists in Firebase Auth -> refuse to mint (never create duplicate blank account)
-  const opt3 = await startPasskeyLogin(validEnv, t0 + 5000);
-  const orphanRes = await handleAuthApiRequest({
-    request: new Request('https://boardly.cfd/api/auth/passkeys/login/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Host: 'boardly.cfd' },
-      body: JSON.stringify({
-        challengeId: opt3.challengeId,
-        credentialId: 'cred_ayesha_phone',
-        clientDataJSON: toBase64Url(
-          JSON.stringify({ type: 'webauthn.get', challenge: opt3.options.challenge, origin: 'https://boardly.cfd' })
-        ),
-        authenticatorData: buildMinimalAuthData(3),
-        signature: toBase64Url('sig3'),
-      }),
-    }),
-    env: validEnv,
-    dbOverride: db,
-    firebaseAccountLookupOverride: async () => ({ ok: true, user: null }),
-    nowMsOverride: t0 + 6000,
-  });
-  assert.equal(orphanRes.status, 404);
-  const orphanBody = (await orphanRes.json()) as Record<string, any>;
-  assert.equal(orphanBody.ok, false);
-  assert.equal(orphanBody.fallbackToStandardLogin, true);
-  assert.equal(orphanBody.code, 'PASSKEY_ACCOUNT_NOT_FOUND');
-  assert.equal(orphanBody.customToken, undefined);
+    assert.equal(response.status, 410);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(response.headers.get('set-cookie'), null);
+    const payload = await response.json() as Record<string, unknown>;
+    assert.equal(payload.ok, false);
+    assert.equal(payload.customToken, undefined);
+  }
 });
 
+test('security settings still report MFA and active sessions after passkey retirement', async () => {
+  const backingDb = new InMemoryD1Database();
+  const sqlSeen: string[] = [];
+  const db = new Proxy(backingDb, {
+    get(target, key, receiver) {
+      if (key !== 'prepare') return Reflect.get(target, key, receiver);
+      return (sql: string) => {
+        sqlSeen.push(sql);
+        return target.prepare(sql);
+      };
+    },
+  });
+  const nowMs = Date.UTC(2026, 11, 9, 12);
+  const request = (path: string, method = 'GET', sessionId?: string) => handleAuthApiRequest({
+    request: new Request('https://boardly.cfd/api/auth/' + path, {
+      method,
+      headers: {
+        Authorization: 'Bearer verified-fixture',
+        ...(sessionId ? { 'X-Session-Id': sessionId } : {}),
+      },
+    }),
+    env: { OTP_HMAC_SECRET: 'fixture-hmac-secret' },
+    dbOverride: db,
+    nowMsOverride: nowMs,
+    tokenVerifierOverride: async (header) => header === 'Bearer verified-fixture'
+      ? { uid: 'uid-security-fixture', email: 'member@example.test', emailVerified: true }
+      : null,
+  });
+
+  const heartbeat = await request('sessions/heartbeat', 'POST');
+  assert.equal(heartbeat.status, 200);
+  const { sessionId } = await heartbeat.json() as { sessionId: string };
+  assert.ok(sessionId);
+
+  const summaryResponse = await request('security/summary', 'GET', sessionId);
+  assert.equal(summaryResponse.status, 200);
+  const summary = await summaryResponse.json() as {
+    activeSessionsCount: number;
+    twoFactor: { twoFactorEnabled: boolean };
+    recommendations: Array<{ id: string; targetSection: string }>;
+  };
+  assert.equal(summary.activeSessionsCount, 1);
+  assert.equal(summary.twoFactor.twoFactorEnabled, false);
+  assert.deepEqual(summary.recommendations.map(({ id, targetSection }) => ({ id, targetSection })),
+    [{ id: 'two_factor_off', targetSection: 'mfa' }]);
+  assert.ok(!('passkeysCount' in summary));
+  assert.ok(!sqlSeen.some((query) => /passkeys|webauthn/i.test(query)));
+});

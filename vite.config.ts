@@ -2113,14 +2113,6 @@ export default defineConfig({
     drop: ['debugger'],
     pure: ['console.log', 'console.debug'],
   },
-  worker: {
-    rollupOptions: {
-      output: {
-        entryFileNames: (chunk) => /^(engine\.worker|assistantToolsPdf\.worker)$/.test(chunk.name)
-          ? 'intelligence-private/[name]-[hash].js' : 'assets/[name]-[hash].js',
-      },
-    },
-  },
   build: {
     target: 'es2020',
     minify: 'esbuild',
@@ -2129,8 +2121,6 @@ export default defineConfig({
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
-        chunkFileNames: (chunk) => chunk.name === 'IntelligenceLab'
-          ? 'intelligence-private/[name]-[hash].js' : 'assets/[name]-[hash].js',
         manualChunks(id) {
           if (id.includes('preload-helper')) return 'vendor-react';
           if (id.includes('node_modules')) {

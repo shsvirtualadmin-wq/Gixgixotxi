@@ -1,5 +1,4 @@
 import { auth } from '../lib/firebase';
-import { signInWithCustomToken } from 'firebase/auth';
 import { recordRequestTiming } from '../utils/userStateSource';
 
 const SESSION_ID_STORAGE_KEY = 'boardly_active_session_id_v1';
@@ -32,11 +31,11 @@ export function setStoredSessionId(sessionId: string | null): void {
 }
 
 export interface SecurityRecommendation {
-  id: 'no_passkey' | 'two_factor_off' | 'unknown_session';
+  id: 'two_factor_off' | 'unknown_session';
   title: string;
   subtitle: string;
   actionLabel: string;
-  targetSection: 'passkeys' | 'mfa' | 'sessions';
+  targetSection: 'mfa' | 'sessions';
 }
 
 export interface SecuritySummary {
@@ -51,23 +50,12 @@ export interface SecuritySummary {
     recoveryPending: boolean;
     recoveryDisableAt: number | null;
   };
-  passkeysCount: number;
   activeSessionsCount: number;
   otherActiveSessionsCount?: number;
   trustedDevicesCount: number;
   unknownSessionsCount: number;
   recommendations: SecurityRecommendation[];
   hasRecommendations: boolean;
-}
-
-export interface PasskeyItem {
-  id: string;
-  credentialId: string;
-  name: string;
-  deviceType: 'platform' | 'cross-platform' | string;
-  transports: string[];
-  createdAt: number;
-  lastUsedAt: number | null;
 }
 
 export interface ActiveSessionItem {
@@ -100,36 +88,6 @@ export interface SecurityEventItem {
   deviceLabel: string;
   metadata: Record<string, unknown>;
   createdAt: number;
-}
-
-function bufferToBase64Url(buf: ArrayBuffer | Uint8Array): string {
-  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function base64UrlToUint8Array(base64Url: string): Uint8Array {
-  const normalized = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
-  const binary = atob(normalized + pad);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    out[i] = binary.charCodeAt(i);
-  }
-  return out;
-}
-
-export function isWebAuthnSupported(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.PublicKeyCredential !== 'undefined' &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.credentials?.create === 'function' &&
-    typeof navigator.credentials?.get === 'function'
-  );
 }
 
 async function fetchWithTimeout(
@@ -286,274 +244,6 @@ export async function revokeAllSessions(keepCurrent = false): Promise<void> {
   if (!keepCurrent) {
     setStoredSessionId(null);
   }
-}
-
-export async function listPasskeys(): Promise<PasskeyItem[]> {
-  const res = await fetchWithTimeout('/api/auth/passkeys', { method: 'GET' });
-  const data = await parseJsonResponse<{ ok: true; passkeys: PasskeyItem[] }>(res);
-  return data.passkeys || [];
-}
-
-export async function registerPasskey(customName?: string): Promise<PasskeyItem> {
-  if (!isWebAuthnSupported()) {
-    throw new Error('Passkeys are not supported on this browser or device.');
-  }
-
-  const optRes = await fetchWithTimeout('/api/auth/passkeys/register/options', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({}),
-  });
-  const optData = await parseJsonResponse<{
-    ok: true;
-    challengeId: string;
-    options: {
-      challenge: string;
-      rp: { name: string; id: string };
-      user: { id: string; name: string; displayName: string };
-      pubKeyCredParams: PublicKeyCredentialParameters[];
-      timeout: number;
-      attestation: AttestationConveyancePreference;
-      authenticatorSelection: AuthenticatorSelectionCriteria;
-      excludeCredentials?: Array<{ id: string; type: 'public-key' }>;
-    };
-  }>(optRes);
-
-  const publicKeyOptions: PublicKeyCredentialCreationOptions = {
-    challenge: base64UrlToUint8Array(optData.options.challenge) as BufferSource,
-    rp: optData.options.rp,
-    user: {
-      id: base64UrlToUint8Array(optData.options.user.id) as BufferSource,
-      name: optData.options.user.name,
-      displayName: optData.options.user.displayName,
-    },
-    pubKeyCredParams: optData.options.pubKeyCredParams,
-    timeout: optData.options.timeout,
-    attestation: optData.options.attestation,
-    authenticatorSelection: optData.options.authenticatorSelection,
-    excludeCredentials: (optData.options.excludeCredentials || []).map((c) => ({
-      id: base64UrlToUint8Array(c.id) as BufferSource,
-      type: 'public-key',
-    })),
-  };
-
-  let credential: Credential | null = null;
-  try {
-    credential = await navigator.credentials.create({ publicKey: publicKeyOptions });
-  } catch (err: any) {
-    if (err?.name === 'NotAllowedError') {
-      throw new Error('Passkey setup was cancelled.');
-    }
-    if (err?.name === 'InvalidStateError') {
-      throw new Error('This device already has a passkey for your account.');
-    }
-    throw new Error(err?.message || 'Could not create passkey on this device.');
-  }
-
-  if (!credential || credential.type !== 'public-key') {
-    throw new Error('No passkey credential returned.');
-  }
-
-  const pubCred = credential as PublicKeyCredential;
-  const response = pubCred.response as AuthenticatorAttestationResponse;
-
-  let publicKeyB64 = 'attestation-only';
-  let algorithm = -7;
-  let transports: string[] = [];
-
-  if (typeof response.getPublicKey === 'function') {
-    const spki = response.getPublicKey();
-    if (spki) publicKeyB64 = bufferToBase64Url(spki);
-  }
-  if (typeof response.getPublicKeyAlgorithm === 'function') {
-    algorithm = response.getPublicKeyAlgorithm();
-  }
-  if (typeof response.getTransports === 'function') {
-    transports = response.getTransports() || [];
-  }
-
-  const verifyRes = await fetchWithTimeout('/api/auth/passkeys/register/verify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      challengeId: optData.challengeId,
-      credentialId: bufferToBase64Url(pubCred.rawId),
-      publicKey: publicKeyB64,
-      algorithm,
-      clientDataJSON: bufferToBase64Url(response.clientDataJSON),
-      transports,
-      name: customName || undefined,
-      deviceType: transports.includes('internal') ? 'platform' : 'cross-platform',
-    }),
-  });
-  const verifyData = await parseJsonResponse<{ ok: true; passkey: PasskeyItem }>(verifyRes);
-  return verifyData.passkey;
-}
-
-export async function renamePasskey(passkeyId: string, name: string): Promise<void> {
-  const res = await fetchWithTimeout(`/api/auth/passkeys/${encodeURIComponent(passkeyId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-  await parseJsonResponse(res);
-}
-
-export async function deletePasskey(passkeyId: string): Promise<void> {
-  const res = await fetchWithTimeout(`/api/auth/passkeys/${encodeURIComponent(passkeyId)}`, {
-    method: 'DELETE',
-  });
-  await parseJsonResponse(res);
-}
-
-export async function signInWithPasskey(identifier?: string): Promise<{
-  uid: string;
-  email?: string;
-  passkeyName: string;
-  signedInWithCustomToken: boolean;
-  uidRemapped?: boolean;
-}> {
-  if (!isWebAuthnSupported()) {
-    throw new Error('Passkeys are not supported on this browser or device.');
-  }
-
-  const optRes = await fetchWithTimeout('/api/auth/passkeys/login/options', {
-    method: 'POST',
-    requireAuth: false,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ identifier: identifier || '' }),
-  });
-  const optData = await parseJsonResponse<{
-    ok: true;
-    challengeId: string;
-    options: {
-      challenge: string;
-      rpId: string;
-      timeout: number;
-      userVerification: UserVerificationRequirement;
-      allowCredentials?: Array<{ id: string; type: 'public-key'; transports?: AuthenticatorTransport[] }>;
-    };
-  }>(optRes);
-
-  const publicKeyOptions: PublicKeyCredentialRequestOptions = {
-    challenge: base64UrlToUint8Array(optData.options.challenge) as BufferSource,
-    rpId: optData.options.rpId,
-    timeout: optData.options.timeout,
-    userVerification: optData.options.userVerification,
-    ...(optData.options.allowCredentials && optData.options.allowCredentials.length > 0
-      ? {
-          allowCredentials: optData.options.allowCredentials.map((c) => ({
-            id: base64UrlToUint8Array(c.id) as BufferSource,
-            type: 'public-key' as const,
-            ...(c.transports ? { transports: c.transports } : {}),
-          })),
-        }
-      : {}),
-  };
-
-  let assertion: Credential | null = null;
-  try {
-    assertion = await navigator.credentials.get({ publicKey: publicKeyOptions });
-  } catch (err: any) {
-    console.error('[Boardly Passkey] navigator.credentials.get failed:', {
-      name: err?.name || null,
-      message: err?.message || String(err),
-      rpId: optData.options.rpId,
-      origin: typeof window !== 'undefined' ? window.location.origin : null,
-      error: err,
-    });
-    if (err?.name === 'NotAllowedError' || err?.name === 'AbortError') {
-      const cancelErr = new Error('Passkey sign-in was cancelled.') as SecurityApiError;
-      cancelErr.code = 'USER_CANCELLED';
-      throw cancelErr;
-    }
-    if (err?.name === 'SecurityError') {
-      const originErr = new Error(
-        'Passkey origin mismatch. Passkey sign-in must be used on https://boardly.cfd.'
-      ) as SecurityApiError;
-      originErr.code = 'ORIGIN_MISMATCH';
-      throw originErr;
-    }
-    throw new Error(err?.message || 'Passkey verification failed on this device.');
-  }
-
-  if (!assertion || assertion.type !== 'public-key') {
-    const emptyErr = new Error('No passkey credential was selected.') as SecurityApiError;
-    emptyErr.code = 'USER_CANCELLED';
-    throw emptyErr;
-  }
-
-  const pubCred = assertion as PublicKeyCredential;
-  const response = pubCred.response as AuthenticatorAssertionResponse;
-
-  const verifyRes = await fetchWithTimeout('/api/auth/passkeys/login/verify', {
-    method: 'POST',
-    requireAuth: false,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      challengeId: optData.challengeId,
-      credentialId: bufferToBase64Url(pubCred.rawId),
-      clientDataJSON: bufferToBase64Url(response.clientDataJSON),
-      authenticatorData: bufferToBase64Url(response.authenticatorData),
-      signature: bufferToBase64Url(response.signature),
-      ...(response.userHandle ? { userHandle: bufferToBase64Url(response.userHandle) } : {}),
-    }),
-  });
-
-  const verifyData = await parseJsonResponse<{
-    ok: true;
-    uid: string;
-    uidRemapped?: boolean;
-    email?: string;
-    passkeyName: string;
-    customToken?: string;
-  }>(verifyRes);
-
-  if (verifyData.customToken) {
-    try {
-      await signInWithCustomToken(auth, verifyData.customToken);
-      return {
-        uid: verifyData.uid,
-        email: verifyData.email,
-        passkeyName: verifyData.passkeyName,
-        signedInWithCustomToken: true,
-        uidRemapped: Boolean(verifyData.uidRemapped),
-      };
-    } catch (err: any) {
-      const code = String(err?.code || '');
-      console.error('[Boardly Passkey] Custom token exchange failed:', {
-        stage: 'token_exchange',
-        code: code || null,
-        uid: verifyData.uid,
-        error: err,
-      });
-      if (code === 'auth/custom-token-mismatch' || code === 'auth/invalid-custom-token') {
-        const friendlyErr = new Error(
-          `Passkey verified, but Firebase rejected the session token (${code}). Please sign in with your password or Google below.`
-        ) as SecurityApiError;
-        friendlyErr.code = code;
-        friendlyErr.stage = 'token_exchange';
-        friendlyErr.email = verifyData.email || undefined;
-        friendlyErr.verified = true;
-        friendlyErr.fallbackToStandardLogin = true;
-        throw friendlyErr;
-      }
-      throw err;
-    }
-  }
-
-  console.error('[Boardly Passkey] Server verify response missing customToken:', {
-    uid: verifyData.uid,
-    email: verifyData.email || null,
-  });
-  const fallbackErr = new Error(
-    'Passkey verified, but the server did not return a sign-in session token (MISSING_CUSTOM_TOKEN). Please sign in with your password or Google below.'
-  ) as SecurityApiError;
-  fallbackErr.code = 'MISSING_CUSTOM_TOKEN';
-  fallbackErr.email = verifyData.email || undefined;
-  fallbackErr.verified = true;
-  fallbackErr.fallbackToStandardLogin = true;
-  throw fallbackErr;
 }
 
 export async function listTrustedDevices(): Promise<TrustedDeviceItem[]> {

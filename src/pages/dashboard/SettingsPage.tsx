@@ -10,7 +10,7 @@ export const SettingsPage: React.FC = () => {
     <>
       <PageMeta
         title="Settings — Boardly"
-        description="Manage your Boardly account, customization, security, sessions, passkeys, and privacy settings."
+        description="Manage your Boardly account, customization, security, sessions, and privacy settings."
         canonicalPath={subPage ? `/settings/${subPage}` : '/settings'}
       />
       <BoardlySettingsFlow initialSubPage={subPage} scrollContainer="window" />

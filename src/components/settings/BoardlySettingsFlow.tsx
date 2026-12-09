@@ -564,7 +564,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   // Security summary (for yellow dot on Security and login row) — SWR cached for instant render
   const [securitySummary, setSecuritySummary] = useState<SecuritySummary | null>(() =>
-    user?.uid ? readSwrCache<SecuritySummary>(`sec:summary:${user.uid}`) : null
+    user?.uid ? readSwrCache<SecuritySummary>(`sec:summary:v2:${user.uid}`) : null
   );
 
   useEffect(() => {
@@ -579,12 +579,12 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   useEffect(() => {
     if (!user?.uid || isGuest) return;
-    const cached = readSwrCache<SecuritySummary>(`sec:summary:${user.uid}`);
+    const cached = readSwrCache<SecuritySummary>(`sec:summary:v2:${user.uid}`);
     if (cached) setSecuritySummary(cached);
     let active = true;
     void fetchSecuritySummary()
       .then((res) => {
-        writeSwrCache(`sec:summary:${user.uid}`, res);
+        writeSwrCache(`sec:summary:v2:${user.uid}`, res);
         if (active) setSecuritySummary(res);
       })
       .catch(() => {});
@@ -1830,7 +1830,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     matchesSearch(
       t('settings.security'),
       'security and login',
-      'passkey',
       '2fa',
       'authenticator',
       'sessions',
