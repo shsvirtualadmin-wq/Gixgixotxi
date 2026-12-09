@@ -720,6 +720,10 @@ export async function createCommonsPost(
     throw new Error(data?.error || 'Failed to publish post.');
   }
 
+  if (!payload.isAnonymous && data?.postId) {
+    void import('./profileLevelService').then(({ checkProfileLevelAward }) => checkProfileLevelAward()).catch(() => {});
+  }
+
   const post = normalizeCloudflarePost(data?.post || { ...payload, id: data?.postId });
   const finalPostId = String(data?.postId || post.id);
   invalidateCommonsPostsCache();

@@ -1,12 +1,13 @@
+import { sendVerifiedProductEmail, type ProductEmailEnv } from '../_utils/verifiedProductEmail';
 import {
   DEFAULT_FIREBASE_PROJECT_ID, verifyFirebaseIdToken,
   type RewardsD1Database,
 } from '../_utils/firestoreRestAdmin';
 import {
-  profileLevelForCounts, profileLevelMaxAnswers, type ProfileLevelAnswer, type ProfileLevelBank,
+  profileLevelForCounts, profileLevels, profileLevelMaxAnswers, type ProfileLevelAnswer, type ProfileLevelBank,
 } from '../../src/lib/profileLevels';
 
-type Env = { DB?: RewardsD1Database; FIREBASE_PROJECT_ID?: string; VITE_FIREBASE_PROJECT_ID?: string };
+type Env = ProductEmailEnv & { DB?: RewardsD1Database; FIREBASE_PROJECT_ID?: string; VITE_FIREBASE_PROJECT_ID?: string };
 type Row = Record<string, unknown>;
 const requestLimit = 128 * 1024;
 const uidPattern = /^[A-Za-z0-9_-]{1,128}$/;
@@ -137,8 +138,40 @@ const current = `SELECT
     AND COALESCE(is_hidden, 0) = 0 AND COALESCE(is_anonymous, 0) = 0
     AND LOWER(COALESCE(type, '')) NOT IN ('repost','share','reshare')) AS posts`;
 
+export async function sendProfileLevelAwardNotice(
+  db: RewardsD1Database, env: Env, uid: string, email: string, level: number,
+  send = sendVerifiedProductEmail, now = Date.now(),
+): Promise<void> {
+  const badge = profileLevels.find((row) => row.level === level);
+  if (!badge || badge.level < 2 || !email) return;
+  const table = await db.prepare(`CREATE TABLE IF NOT EXISTS profile_level_award_emails (
+    uid TEXT NOT NULL, level INTEGER NOT NULL, claimed_at INTEGER NOT NULL, sent_at INTEGER,
+    PRIMARY KEY (uid, level)) WITHOUT ROWID`).run();
+  if (!table.success) return;
+  const claim = await db.prepare(`INSERT INTO profile_level_award_emails(uid,level,claimed_at)
+    SELECT ?1,?2,?3 WHERE NOT EXISTS
+      (SELECT 1 FROM profile_level_award_emails WHERE uid=?1 AND level>=?2 AND sent_at IS NOT NULL)
+    ON CONFLICT(uid,level) DO UPDATE SET claimed_at=excluded.claimed_at
+    WHERE sent_at IS NULL AND claimed_at <= ?4`)
+    .bind(uid,level,now,now-10*60_000).run();
+  if (!claim.success || claim.meta?.changes !== 1) return;
+  const keyBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(uid));
+  const key = Array.from(new Uint8Array(keyBytes), (value) => value.toString(16).padStart(2,'0')).join('');
+  const receipt = await send(env, {
+    to:email,
+    subject:`You earned the ${badge.name} badge on Boardly`,
+    text:`You reached Level ${badge.level}: ${badge.name}. Your new badge is already on your Boardly profile. Nothing to claim.\n\nView your profile: https://boardly.cfd/profile`,
+    key:`profile-level-${badge.level}-${key}`,
+  });
+  if (receipt === 'queued') {
+    await db.prepare('UPDATE profile_level_award_emails SET sent_at = ?1 WHERE uid = ?2 AND level = ?3')
+      .bind(now,uid,level).run();
+  }
+}
+
 export async function handleProfileLevel(
   request: Request, env: Env = {}, verify = verifyFirebaseIdToken,
+  waitUntil?: (task: Promise<unknown>) => void,
 ): Promise<Response> {
   const url = new URL(request.url);
   const scope = scopeOf(url);
@@ -160,8 +193,11 @@ export async function handleProfileLevel(
   if (!env.DB) return failure(503, 'Level progress unavailable');
   const db = env.DB;
   try {
-    const batch = request.method === 'POST' ? parseProfileLevelBatch(await readBoundedJson(request)) : null;
-    if (request.method === 'POST' && !batch) return failure(400, 'Invalid answers');
+    const isPost = request.method === 'POST';
+    const raw = isPost ? await readBoundedJson(request) : null;
+    const awardOnly = isObject(raw) && Object.keys(raw).length === 1 && raw.checkAward === true;
+    const batch = isPost && !awardOnly ? parseProfileLevelBatch(raw) : null;
+    if (isPost && !batch && !awardOnly) return failure(400, 'Invalid answers');
     if (!(await db.prepare(init).run()).success) throw new Error('Badge storage unavailable');
     if (batch) {
       const graded = await grade(db, batch.bank, batch.answers);
@@ -176,12 +212,18 @@ export async function handleProfileLevel(
     const row = await db.prepare(current).bind(scope, uid).first<{ solved: number; posts: number }>();
     if (!row) throw new Error('Badge progress unavailable');
     const level = profileLevelForCounts(row.solved, row.posts).level;
+    if (isPost && scope === 'production' && token?.email && (token.emailVerified || token.hasGoogleProvider) &&
+      level > 1 && env.RESEND_API_KEY) {
+      const notice = sendProfileLevelAwardNotice(db, env, uid, token.email, level).catch(() => {});
+      if (waitUntil) waitUntil(notice);
+      else await notice;
+    }
     return response({ ok: true, level, ...(publicUid ? {} : { solved: row.solved, posts: row.posts }) });
   } catch {
     return failure(503, 'Level progress unavailable');
   }
 }
 
-export function onRequest(context: { request: Request; env?: Env }): Promise<Response> {
-  return handleProfileLevel(context.request, context.env);
+export function onRequest(context: { request: Request; env?: Env; waitUntil?: (task: Promise<unknown>) => void }): Promise<Response> {
+  return handleProfileLevel(context.request, context.env, undefined, context.waitUntil?.bind(context));
 }
