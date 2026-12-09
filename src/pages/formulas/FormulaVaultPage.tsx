@@ -381,7 +381,13 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
 });
 
 export const FormulaVaultPage: React.FC = () => {
-  const { user, profile, isGuest, isAdmin, isSuperAdmin } = useAuth();
+  const { user, isGuest } = useAuth();
+  // The Saved tab and download allowance belong to this account.
+  return <AccountFormulaVault key={`${isGuest ? 'guest' : 'account'}:${user?.uid ?? ''}`} />;
+};
+
+const AccountFormulaVault: React.FC = () => {
+  const { user, profile, isGuest, isAdmin, isSuperAdmin, authStatus } = useAuth();
   const effectivePlan = useEffectivePlan();
   const { config: adsConfig } = useAdsConfig();
   const navigate = useNavigate();
@@ -492,51 +498,46 @@ export const FormulaVaultPage: React.FC = () => {
     return () => window.clearInterval(id);
   }, []);
 
-  // Load real overview, all live formulas, and user's PDF quota
+  // Load the overview and live formulas after auth has settled.
   const loadLibrary = useCallback(async () => {
+    if (authStatus === 'loading') return;
     setLoading(true);
     setLoadError(null);
     try {
-      const [overview, items, quotaRes] = await Promise.all([
-        fetchFormulaVaultOverview(),
-        fetchFormulaItems(),
-        fetchFormulaPdfQuota().catch(() => null),
-      ]);
+      const [overview, items] = await Promise.all([fetchFormulaVaultOverview(), fetchFormulaItems()]);
       setCategories(overview.categories || []);
       setChapters(overview.chapters || []);
       setRawFormulas(items || []);
       setBookmarkedIds(new Set(overview.bookmarkedIds || []));
-      if (quotaRes) {
-        setQuotaTimestamps(quotaRes.timestamps || []);
-        if (isSignedIn) {
-          setServerPlanTier(quotaRes.planTier);
-        }
-      }
     } catch (err: any) {
       setLoadError(err?.message || 'Unable to load formulas right now.');
     } finally {
       setLoading(false);
     }
-  }, [isSignedIn]);
+  }, [authStatus]);
 
   useEffect(() => {
     void loadLibrary();
   }, [loadLibrary]);
 
-  // Re-fetch quota whenever signed-in status or plan tier changes
+  // Only the latest quota read can update this account's allowance.
   useEffect(() => {
+    if (authStatus === 'loading') return;
     if (!isSignedIn) {
       setQuotaTimestamps([]);
       setServerPlanTier('free');
       return;
     }
+    let current = true;
     void fetchFormulaPdfQuota(resolvedPlanTier)
       .then((q) => {
+        if (!current) return;
         setQuotaTimestamps(q.timestamps || []);
         setServerPlanTier(q.planTier);
       })
       .catch(() => {});
-  }, [isSignedIn, resolvedPlanTier]);
+    return () => { current = false; };
+  }, [authStatus, isSignedIn, resolvedPlanTier]);
 
   const effectiveQuotaPlanTier: FormulaPdfPlanTier = useMemo(() => {
     if (!isSignedIn) return 'free';
