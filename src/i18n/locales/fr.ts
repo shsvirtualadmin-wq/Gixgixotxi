@@ -672,7 +672,6 @@ export const fr: TranslationDictionary = {
   'auth.errGuestSession': 'Impossible de lancer le mode invité.',
   'auth.errInvalidCredentials': "E-mail, nom d'utilisateur ou mot de passe incorrect.",
   'auth.errInvalidUsernameFormat': '3 à 20 lettres, chiffres, points ou tirets bas.',
-  'auth.errPasskeySignIn': 'Connexion par clé d’accès échouée ou annulée.',
   'auth.errPasswordLength': 'Le mot de passe doit contenir au moins 6 caractères.',
   'auth.errPasswordsMismatch': 'Les mots de passe ne correspondent pas.',
   'auth.errRegistrationFailed': 'Impossible de créer le compte. Réessayez.',
@@ -716,7 +715,6 @@ export const fr: TranslationDictionary = {
   'auth.signInAgain': 'Se reconnecter',
   'auth.signInAnotherTitle': 'Connexion à un autre compte',
   'auth.signInNotice': 'Avis de connexion',
-  'auth.signInWithPasskey': "Connexion par clé d'accès",
   'auth.signUpNotice': "Avis d'inscription",
   'auth.signUpSubtitle': 'Rejoignez Boardly pour préparer les concours universitaires et suivre votre rang.',
   'auth.strengthFair': 'Moyen',
@@ -730,7 +728,6 @@ export const fr: TranslationDictionary = {
   'auth.username': "Nom d'utilisateur",
   'auth.usernameHint': 'Lettres, chiffres, points et tirets bas (3–20)',
   'auth.usernameRulesHint': '3 à 20 caractères : lettres, chiffres, points et tirets bas uniquement',
-  'auth.verifyingPasskey': 'Vérification de la clé...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'Fermer la discussion',

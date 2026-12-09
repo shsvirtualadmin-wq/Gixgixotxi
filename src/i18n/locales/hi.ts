@@ -672,7 +672,6 @@ export const hi: TranslationDictionary = {
   'auth.errGuestSession': 'गेस्ट सत्र शुरू नहीं हो सका। कृपया पुनः प्रयास करें।',
   'auth.errInvalidCredentials': 'गलत ईमेल, यूज़रनेम या पासवर्ड।',
   'auth.errInvalidUsernameFormat': '3–20 अक्षर, अंक, बिंदु या अंडरस्कोर उपयोग करें।',
-  'auth.errPasskeySignIn': 'पासकी साइन-इन विफल रहा या रद्द कर दिया गया।',
   'auth.errPasswordLength': 'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।',
   'auth.errPasswordsMismatch': 'पासवर्ड मेल नहीं खाते।',
   'auth.errRegistrationFailed': 'खाता नहीं बन सका। कृपया फिर से कोशिश करें।',
@@ -716,7 +715,6 @@ export const hi: TranslationDictionary = {
   'auth.signInAgain': 'फिर से साइन इन करें',
   'auth.signInAnotherTitle': 'दूसरे खाते में साइन इन करें',
   'auth.signInNotice': 'साइन-इन सूचना',
-  'auth.signInWithPasskey': 'पासकी से साइन इन करें',
   'auth.signUpNotice': 'साइन-अप सूचना',
   'auth.signUpSubtitle': 'असली विश्वविद्यालय प्रवेश परीक्षा पेपर्स का अभ्यास करने और रैंक ट्रैक करने के लिए Boardly से जुड़ें।',
   'auth.strengthFair': 'सामान्य',
@@ -730,7 +728,6 @@ export const hi: TranslationDictionary = {
   'auth.username': 'यूज़रनेम',
   'auth.usernameHint': 'अक्षर, अंक, बिंदु और अंडरस्कोर (3–20 अक्षर)',
   'auth.usernameRulesHint': 'केवल 3 से 20 अक्षर, अंक, बिंदु और अंडरस्कोर',
-  'auth.verifyingPasskey': 'पासकी सत्यापित हो रही है...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'चैट बंद करें',

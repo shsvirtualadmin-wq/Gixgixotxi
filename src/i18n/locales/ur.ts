@@ -672,7 +672,6 @@ export const ur: TranslationDictionary = {
   'auth.errGuestSession': 'گیسٹ سیشن شروع نہیں ہو سکا۔ دوبارہ کوشش کریں۔',
   'auth.errInvalidCredentials': 'ای میل، یوزرنیم یا پاس ورڈ غلط ہے۔',
   'auth.errInvalidUsernameFormat': '3 سے 20 حروف، اعداد، نقطے یا انڈراسکور استعمال کریں۔',
-  'auth.errPasskeySignIn': 'پاس کی سائن ان ناکام یا منسوخ ہو گیا۔',
   'auth.errPasswordLength': 'پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے۔',
   'auth.errPasswordsMismatch': 'دونوں پاس ورڈ مماثل نہیں ہیں۔',
   'auth.errRegistrationFailed': 'اکاؤنٹ نہیں بن سکا۔ دوبارہ کوشش کریں۔',
@@ -716,7 +715,6 @@ export const ur: TranslationDictionary = {
   'auth.signInAgain': 'دوبارہ سائن ان کریں',
   'auth.signInAnotherTitle': 'دوسرے اکاؤنٹ میں سائن ان کریں',
   'auth.signInNotice': 'سائن ان اطلاع',
-  'auth.signInWithPasskey': 'پاس کی سے سائن ان کریں',
   'auth.signUpNotice': 'سائن اپ اطلاع',
   'auth.signUpSubtitle': 'یونیورسٹی انٹری ٹیسٹ کی مشق اور رینک ٹریک کرنے کے لیے Boardly جوائن کریں۔',
   'auth.strengthFair': 'مناسب',
@@ -730,7 +728,6 @@ export const ur: TranslationDictionary = {
   'auth.username': 'یوزرنیم',
   'auth.usernameHint': 'حروف، اعداد، نقطے اور انڈراسکور (3–20 حروف)',
   'auth.usernameRulesHint': '3 سے 20 حروف: صرف انگریزی حروف، اعداد، نقطے اور انڈراسکور',
-  'auth.verifyingPasskey': 'پاس کی کی تصدیق ہو رہی ہے...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'گفتگو بند کریں',

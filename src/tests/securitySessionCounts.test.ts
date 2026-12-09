@@ -31,7 +31,6 @@ function makeSummary(overrides: Partial<SecuritySummary> = {}): SecuritySummary 
       recoveryPending: false,
       recoveryDisableAt: null,
     },
-    passkeysCount: 1,
     activeSessionsCount: 57,
     trustedDevicesCount: 1,
     unknownSessionsCount: 48,

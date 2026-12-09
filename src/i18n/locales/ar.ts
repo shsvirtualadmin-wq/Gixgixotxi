@@ -672,7 +672,6 @@ export const ar: TranslationDictionary = {
   'auth.errGuestSession': 'تعذّر بدء جلسة الضيف. حاول مجدداً.',
   'auth.errInvalidCredentials': 'البريد الإلكتروني أو اسم المستخدم أو كلمة المرور غير صحيحة.',
   'auth.errInvalidUsernameFormat': 'استخدم 3 إلى 20 حرفاً أو رقماً أو نقطة أو شرطة سفلية.',
-  'auth.errPasskeySignIn': 'فشل تسجيل الدخول بمفتاح المرور أو تم إلغاؤه.',
   'auth.errPasswordLength': 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.',
   'auth.errPasswordsMismatch': 'كلمتا المرور غير متطابقتين.',
   'auth.errRegistrationFailed': 'تعذّر إنشاء الحساب. يرجى المحاولة مجدداً.',
@@ -716,7 +715,6 @@ export const ar: TranslationDictionary = {
   'auth.signInAgain': 'تسجيل الدخول مجدداً',
   'auth.signInAnotherTitle': 'تسجيل الدخول إلى حساب آخر',
   'auth.signInNotice': 'تنبيه تسجيل الدخول',
-  'auth.signInWithPasskey': 'الدخول بمفتاح المرور',
   'auth.signUpNotice': 'تنبيه التسجيل',
   'auth.signUpSubtitle': 'انضم إلى Boardly للتدرّب على اختبارات القبول الجامعي ومتابعة ترتيبك.',
   'auth.strengthFair': 'متوسطة',
@@ -730,7 +728,6 @@ export const ar: TranslationDictionary = {
   'auth.username': 'اسم المستخدم',
   'auth.usernameHint': 'أحرف وأرقام ونقاط وشرطات سفلية (3–20 حرفاً)',
   'auth.usernameRulesHint': 'من 3 إلى 20 حرفاً: أحرف وأرقام ونقاط وشرطات سفلية فقط',
-  'auth.verifyingPasskey': 'جارٍ التحقق من مفتاح المرور...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'إغلاق المحادثة',

@@ -672,7 +672,6 @@ export const zh: TranslationDictionary = {
   'auth.errGuestSession': '无法启动访客模式，请重试。',
   'auth.errInvalidCredentials': '邮箱、用户名或密码不正确。',
   'auth.errInvalidUsernameFormat': '请输入 3–20 位字母、数字、点或下划线。',
-  'auth.errPasskeySignIn': '通行密钥登录失败或已取消。',
   'auth.errPasswordLength': '密码至少需要 6 个字符。',
   'auth.errPasswordsMismatch': '两次输入的密码不一致。',
   'auth.errRegistrationFailed': '创建账号失败，请重试。',
@@ -716,7 +715,6 @@ export const zh: TranslationDictionary = {
   'auth.signInAgain': '重新登录',
   'auth.signInAnotherTitle': '登录其他账号',
   'auth.signInNotice': '登录提示',
-  'auth.signInWithPasskey': '使用通行密钥登录',
   'auth.signUpNotice': '注册提示',
   'auth.signUpSubtitle': '加入 Boardly，刷官方高校入学真题，追踪你的排名。',
   'auth.strengthFair': '一般',
@@ -730,7 +728,6 @@ export const zh: TranslationDictionary = {
   'auth.username': '用户名',
   'auth.usernameHint': '3–20 位字母、数字、点或下划线',
   'auth.usernameRulesHint': '仅限 3 至 20 位字母、数字、点和下划线',
-  'auth.verifyingPasskey': '正在验证通行密钥...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': '关闭对话',

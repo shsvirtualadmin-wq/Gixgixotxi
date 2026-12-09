@@ -39,6 +39,7 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { auth, db, TARGET_PROJECT_ID } from '@/lib/firebase';
+import { hasRetiredDeviceLock, retireDeviceLockSession } from '@/utils/retiredDeviceLock';
 import {
   getStoredGuestSessionToken,
   setStoredGuestSessionToken,
@@ -2057,6 +2058,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       if (firebaseUser) {
+        const retiredLockStorage = (() => {
+          try { return window.localStorage; } catch { return null; }
+        })();
+        if (retiredLockStorage && hasRetiredDeviceLock(firebaseUser.uid, retiredLockStorage)) {
+          // Preserve the former protection: only this browser must sign in normally again.
+          clearOptimisticUserSnapshot();
+          clearSecurityStatusCache();
+          try { retiredLockStorage.removeItem('boardly_user_authenticated'); } catch { /* storage unavailable */ }
+          lastAuthUidRef.current = null;
+          setAuthStatus('unauthenticated');
+          setUser(null);
+          setProfile(null);
+          setProfileLoading(false);
+          setTokenClaims({ superAdmin: false, admin: false, captain: false, verified: false });
+          setActiveGrants([]);
+          await retireDeviceLockSession(firebaseUser.uid, retiredLockStorage, () => firebaseSignOut(auth)).catch(() => {});
+          return;
+        }
         const previousUid = lastAuthUidRef.current;
         const switchedAccount = Boolean(previousUid && previousUid !== firebaseUser.uid);
         lastAuthUidRef.current = firebaseUser.uid;

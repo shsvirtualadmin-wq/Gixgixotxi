@@ -672,7 +672,6 @@ export const urLatn: TranslationDictionary = {
   'auth.errGuestSession': 'Guest mode start nahi ho saka. Dobara try karein.',
   'auth.errInvalidCredentials': 'Email, username ya password ghalat hai.',
   'auth.errInvalidUsernameFormat': '3–20 huroof, numbers, dots ya underscores use karein.',
-  'auth.errPasskeySignIn': 'Passkey sign-in fail ya cancel ho gaya.',
   'auth.errPasswordLength': 'Password kam az kam 6 huroof ka hona chahiye.',
   'auth.errPasswordsMismatch': 'Dono passwords match nahi karte.',
   'auth.errRegistrationFailed': 'Account nahi ban saka. Dobara try karein.',
@@ -716,7 +715,6 @@ export const urLatn: TranslationDictionary = {
   'auth.signInAgain': 'Dobara sign in karein',
   'auth.signInAnotherTitle': 'Kisi aur account mein sign in karein',
   'auth.signInNotice': 'Sign-In Notice',
-  'auth.signInWithPasskey': 'Passkey se sign in karein',
   'auth.signUpNotice': 'Sign-Up Notice',
   'auth.signUpSubtitle': 'University entry tests ki practice aur rank track karne ke liye Boardly join karein.',
   'auth.strengthFair': 'Theek hai',
@@ -730,7 +728,6 @@ export const urLatn: TranslationDictionary = {
   'auth.username': 'Username',
   'auth.usernameHint': 'Letters, numbers, dots aur underscores (3–20 huroof)',
   'auth.usernameRulesHint': '3 se 20 huroof: sirf letters, numbers, dots aur underscores',
-  'auth.verifyingPasskey': 'Passkey verify ho rahi hai...',
 
   // ── Chat (Extended) ─────────────────────────────────────────────────
   'chat.closeConversation': 'Chat band karein',

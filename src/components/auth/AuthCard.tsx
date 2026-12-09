@@ -12,7 +12,6 @@ import {
   UserCheck,
   Loader2,
   Check,
-  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth, TARGET_PROJECT_ID } from '@/lib/firebase';
@@ -20,7 +19,6 @@ import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { logRedirect } from '@/utils/debugTracker';
 import { OtpVerificationCard } from './OtpVerificationCard';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
-import { isWebAuthnSupported, signInWithPasskey } from '@/services/securityCenterService';
 import {
   clearSavedAccountSessionToken,
   formatSavedAccountDisplayName,
@@ -59,7 +57,7 @@ function sanitizeFriendlyAuthMessage(raw?: string | null): string {
       raw
     )
   ) {
-    return 'Passkey or quick sign-in could not finish right now. Please sign in with your password or Google below.';
+    return 'Quick sign-in could not finish right now. Please sign in with your password or Google below.';
   }
   return raw
     .replace(/\[auth\/[^\]]+\]\s*/gi, '')
@@ -130,7 +128,6 @@ export function AuthCard({
     uid?: string;
     email: string;
     message?: string;
-    allowPasskeyRetry?: boolean;
   } | null>(null);
   const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -167,7 +164,6 @@ export function AuthCard({
       uid?: string;
       email?: string | null;
       message?: string;
-      allowPasskeyRetry?: boolean;
     }) => {
       const cleanEmail = String(target.email || '').trim().toLowerCase();
       setMode('signin');
@@ -184,7 +180,6 @@ export function AuthCard({
         uid: target.uid,
         email: cleanEmail,
         message: target.message,
-        allowPasskeyRetry: target.allowPasskeyRetry,
       });
       focusPasswordField();
     },
@@ -248,95 +243,14 @@ export function AuthCard({
   // Status State
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState('');
   const [retryAction, setRetryAction] = useState<
-    | { type: 'passkey' }
     | { type: 'saved_account'; account: SavedAccountEntry }
     | null
   >(null);
   const [emailAlreadyInUse, setEmailAlreadyInUse] = useState(false);
-  const passkeySupported = useMemo(() => isWebAuthnSupported(), []);
-
-  const handlePasskeySignIn = useCallback(async () => {
-    setGeneralError('');
-    setRetryAction(null);
-    setReauthPrompt(null);
-    clearAuthError();
-    clearProfileError();
-    setPasskeyLoading(true);
-    try {
-      await signInWithPasskey(email.trim() || undefined);
-      const nextUid = auth.currentUser?.uid ?? null;
-      setSubmittedTargetUid(nextUid);
-      setHasSubmittedNewAuth(true);
-      onAuthSubmitSuccess?.(nextUid);
-    } catch (err: any) {
-      const code = String(err?.code || '');
-      const fallbackEmail = String(err?.email || email || '').trim().toLowerCase();
-      console.error('[Boardly Passkey] Sign-in failed:', {
-        code: code || null,
-        stage: err?.stage || null,
-        status: err?.status || null,
-        message: err?.message || String(err),
-        error: err,
-      });
-
-      const specificByCode: Record<string, string> = {
-        PASSKEY_NOT_FOUND: 'Passkey credential not found for any Boardly account.',
-        PASSKEY_ACCOUNT_NOT_FOUND: 'Passkey credential not found for any active Boardly account.',
-        CHALLENGE_MISMATCH: 'Passkey challenge mismatch. Please try signing in again.',
-        CHALLENGE_EXPIRED: 'Passkey challenge expired. Please try signing in again.',
-        ORIGIN_MISMATCH: 'Passkey origin mismatch. Please sign in at https://boardly.cfd.',
-        RP_ID_MISMATCH: 'Passkey domain mismatch (expected boardly.cfd).',
-        USER_CANCELLED: 'Passkey sign-in was cancelled.',
-        REPLAY_DETECTED: 'Passkey signature counter mismatch detected.',
-        INVALID_SIGNATURE: 'Passkey signature verification failed.',
-      };
-
-      const shouldFallbackToStandardLogin =
-        Boolean(err?.fallbackToStandardLogin) ||
-        code === 'CUSTOM_TOKEN_PROJECT_MISMATCH' ||
-        code === 'MISSING_SERVICE_ACCOUNT' ||
-        code === 'INVALID_SERVICE_ACCOUNT_JSON' ||
-        code === 'INVALID_PRIVATE_KEY_PEM' ||
-        code === 'PRIVATE_KEY_SIGN_FAILED' ||
-        code === 'MISSING_CUSTOM_TOKEN' ||
-        code === 'PASSKEY_ACCOUNT_NOT_FOUND' ||
-        code === 'auth/custom-token-mismatch' ||
-        code === 'auth/invalid-custom-token';
-
-      if (shouldFallbackToStandardLogin) {
-        const specificReason =
-          specificByCode[code] ||
-          (err?.message && !/couldn't finish right now/i.test(String(err.message))
-            ? String(err.message)
-            : `Passkey session sign-in failed (${code || 'SERVER_TOKEN_ERROR'}).`);
-        promptFreshSignInForAccount({
-          email: fallbackEmail || undefined,
-          message: fallbackEmail
-            ? `${specificReason} Please sign in with your password or Google to continue as ${fallbackEmail}.`
-            : `${specificReason} Please sign in with your password or Google below.`,
-          allowPasskeyRetry: code !== 'PASSKEY_ACCOUNT_NOT_FOUND',
-        });
-        return;
-      }
-
-      const msg =
-        specificByCode[code] ||
-        sanitizeFriendlyAuthMessage(err?.message) ||
-        t('auth.errPasskeySignIn');
-      setGeneralError(msg);
-      if (/challenge|token|project|try again|retry|expired/i.test(msg)) {
-        setRetryAction({ type: 'passkey' });
-      }
-    } finally {
-      setPasskeyLoading(false);
-    }
-  }, [clearAuthError, clearProfileError, email, onAuthSubmitSuccess, promptFreshSignInForAccount, t]);
-
   // Segmented thumb liquid stretch state
   const [segStretching, setSegStretching] = useState(false);
   const triggerSegStretch = useCallback(() => {
@@ -1221,7 +1135,7 @@ export function AuthCard({
         </div>
       )}
 
-      {/* Friendly re-sign-in prompt when a saved quick sign-in or passkey sign-in falls back to standard login */}
+      {/* Friendly re-sign-in prompt when a saved quick sign-in falls back to standard login */}
       {reauthPrompt && mode === 'signin' && !displayedError && (
         <div
           role="status"
@@ -1235,16 +1149,6 @@ export function AuthCard({
                 : 'Please sign in again to continue.')}
           </p>
           <div className="flex items-center gap-1.5 shrink-0">
-            {reauthPrompt.allowPasskeyRetry && passkeySupported && (
-              <button
-                type="button"
-                disabled={passkeyLoading}
-                onClick={handlePasskeySignIn}
-                className="py-1 px-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--surface-hover)] text-[var(--text)] font-semibold text-[11px] transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {t('common.retry') || 'Retry'}
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setReauthPrompt(null)}
@@ -1293,17 +1197,13 @@ export function AuthCard({
               <div className="pt-2 border-t border-[#D71921]/25 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={passkeyLoading || Boolean(switchingSavedUid)}
+                  disabled={Boolean(switchingSavedUid)}
                   onClick={async () => {
                     const action = retryAction;
                     setGeneralError('');
                     setRetryAction(null);
                     clearAuthError();
                     clearProfileError();
-                    if (action.type === 'passkey') {
-                      await handlePasskeySignIn();
-                      return;
-                    }
                     if (action.type === 'saved_account') {
                       const acc = action.account;
                       setSwitchingSavedUid(acc.uid);
@@ -1794,28 +1694,10 @@ export function AuthCard({
           <span>{t('auth.continueWithGoogle')}</span>
         </button>
 
-        {mode === 'signin' && passkeySupported && (
-          <button
-            type="button"
-            onClick={handlePasskeySignIn}
-            disabled={googleLoading || loading || passkeyLoading}
-            className="btn-secondary w-full min-h-[52px] px-5 rounded-full text-xs sm:text-sm font-semibold text-[var(--text)] cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
-          >
-            {passkeyLoading ? (
-              <Loader2 size={16} className="animate-spin shrink-0 text-[var(--accent)]" />
-            ) : (
-              <KeyRound size={16} className="text-[var(--accent)] shrink-0" />
-            )}
-            <span>
-              {passkeyLoading ? t('auth.verifyingPasskey') : t('auth.signInWithPasskey')}
-            </span>
-          </button>
-        )}
-
         <button
           type="button"
           onClick={handleStartGuestMode}
-          disabled={googleLoading || loading || passkeyLoading}
+          disabled={googleLoading || loading}
           className="btn-secondary w-full min-h-[52px] px-5 rounded-full text-xs sm:text-sm font-semibold text-[var(--text)] cursor-pointer inline-flex items-center justify-center gap-2.5 disabled:opacity-50"
         >
           <UserCheck size={16} className="text-[#D71921] shrink-0" />

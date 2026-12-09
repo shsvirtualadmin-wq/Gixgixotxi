@@ -190,30 +190,6 @@
 }
 
 /* Messages / Empty state */
-.bai-intelligence-strip {
-  flex: none;
-  padding: 0 12px 8px;
-}
-.bai-intelligence-shortcut {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-height: 48px;
-  padding: 6px 12px;
-  color: var(--txt, inherit);
-  text-align: start;
-  text-decoration: none;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-}
-.bai-intelligence-shortcut:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
-.bai-intelligence-icon { color: var(--ac); flex: none; }
-.bai-intelligence-copy { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 12px; line-height: 1.25; }
-.bai-intelligence-copy > strong { font-size: 13px; }
-.bai-intelligence-copy > span, .bai-intelligence-arrow { color: var(--mut); }
-.bai-intelligence-arrow { font-size: 22px; flex: none; }
-
 .bai-msgs {
   flex: 1;
   min-height: 0;

@@ -105,7 +105,7 @@ describe('userStateSource — measureRequest & SWR cache', () => {
   });
 
   it('ranks the slowest three requests descending by duration', () => {
-    recordRequestTiming('security:passkeys', 120, 'ok');
+    recordRequestTiming('security:sessions', 120, 'ok');
     recordRequestTiming('wallet:sync', 980, 'ok');
     recordRequestTiming('plans:requests', 410, 'ok');
     recordRequestTiming('security:sessions', 1420, 'ok');
@@ -135,8 +135,8 @@ describe('userStateSource — measureRequest & SWR cache', () => {
   });
 
   it('reads and writes SWR cache entries cleanly', () => {
-    writeSwrCache('security:summary:u1', { passkeysCount: 2 });
-    const cached = readSwrCache<{ passkeysCount: number }>('security:summary:u1');
-    assert.deepEqual(cached, { passkeysCount: 2 });
+    writeSwrCache('security:summary:u1', { activeSessionsCount: 2 });
+    const cached = readSwrCache<{ activeSessionsCount: number }>('security:summary:u1');
+    assert.deepEqual(cached, { activeSessionsCount: 2 });
   });
 });

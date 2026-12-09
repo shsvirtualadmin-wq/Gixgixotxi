@@ -3,14 +3,11 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronRight,
-  Fingerprint,
   History,
-  KeyRound,
   Laptop,
   Lock,
   LogOut,
   Mail,
-  Pencil,
   RefreshCw,
   Shield,
   ShieldAlert,
@@ -31,38 +28,24 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { SettingsPage } from './SettingsPage';
 import { SettingsGroup } from './SettingsGroup';
 import { SettingsRow } from './SettingsRow';
-import { SettingsToggleRow } from './SettingsToggleRow';
 import { SettingsConfirmSheet, SettingsSheet } from './SettingsSheet';
 import { SecuritySettingsSection } from '@/components/profile/SecuritySettingsSection';
 import {
-  deletePasskey,
   fetchSecurityEvents,
   fetchSecuritySummary,
-  isWebAuthnSupported,
-  listPasskeys,
   listSessions,
   listTrustedDevices,
   logClientSecurityEvent,
-  registerPasskey,
   removeTrustedDevice,
-  renamePasskey,
   revokeAllSessions,
   revokeSession,
   type ActiveSessionItem,
-  type PasskeyItem,
   type SecurityEventItem,
   type SecuritySummary,
   type TrustedDeviceItem,
 } from '@/services/securityCenterService';
 import { notifyPasswordChanged } from '@/services/emailNotificationService';
-import {
-  checkDeviceUnlockSupport,
-  disableDeviceUnlock,
-  enableDeviceUnlock,
-  getDeviceUnlockConfig,
-} from '@/services/deviceUnlockService';
 import { clearCachedAuthAndAdminStorage } from '@/components/dashboard/HamburgerMenuSheet';
-import { getDisplayName } from '@/utils/displayName';
 import { readSwrCache, writeSwrCache } from '@/utils/userStateSource';
 import {
   computeConsistentSessionCounts,
@@ -71,7 +54,6 @@ import {
 
 export type SecuritySubView =
   | 'overview'
-  | 'passkeys'
   | 'mfa'
   | 'sessions'
   | 'trusted-devices'
@@ -173,7 +155,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
   scrollContainer = 'window',
   onSummaryChange,
 }) => {
-  const { user, profile, isGuest, signOutUser } = useAuth();
+  const { user, isGuest, signOutUser } = useAuth();
   const { t } = useLanguage();
   const [subView, setSubView] = useState<SecuritySubView>('overview');
 
@@ -181,21 +163,14 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
 
   // Overview summary state (hydrated instantly from SWR cache)
   const [summary, setSummary] = useState<SecuritySummary | null>(() =>
-    uid ? readSwrCache<SecuritySummary>(`sec:summary:${uid}`) : null
+    uid ? readSwrCache<SecuritySummary>(`sec:summary:v2:${uid}`) : null
   );
   const [summaryLoading, setSummaryLoading] = useState<boolean>(() =>
-    uid ? !readSwrCache<SecuritySummary>(`sec:summary:${uid}`) : false
+    uid ? !readSwrCache<SecuritySummary>(`sec:summary:v2:${uid}`) : false
   );
   const [summaryRowSpinner, setSummaryRowSpinner] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
 
-  // Device unlock per-device state
-  const [unlockSupport, setUnlockSupport] = useState<{ supported: boolean; reason: string }>({
-    supported: false,
-    reason: 'Checking device capabilities…',
-  });
-  const [unlockEnabled, setUnlockEnabled] = useState(false);
-  const [unlockBusy, setUnlockBusy] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Danger zone sheets
@@ -204,21 +179,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
   const [dangerPassword, setDangerPassword] = useState('');
   const [dangerBusy, setDangerBusy] = useState(false);
   const [dangerError, setDangerError] = useState<string | null>(null);
-
-  // Passkeys sub-view state (SWR cached)
-  const [passkeys, setPasskeys] = useState<PasskeyItem[]>(
-    () => (uid ? readSwrCache<PasskeyItem[]>(`sec:passkeys:${uid}`) : null) || []
-  );
-  const [passkeysLoadedOnce, setPasskeysLoadedOnce] = useState<boolean>(() =>
-    Boolean(uid && readSwrCache<PasskeyItem[]>(`sec:passkeys:${uid}`))
-  );
-  const [passkeysLoading, setPasskeysLoading] = useState(false);
-  const [passkeysError, setPasskeysError] = useState<string | null>(null);
-  const [addingPasskey, setAddingPasskey] = useState(false);
-  const [renamingPasskey, setRenamingPasskey] = useState<PasskeyItem | null>(null);
-  const [renameInput, setRenameInput] = useState('');
-  const [deletingPasskey, setDeletingPasskey] = useState<PasskeyItem | null>(null);
-  const [passkeyBusy, setPasskeyBusy] = useState(false);
 
   // Active sessions sub-view state (SWR cached)
   const [sessions, setSessions] = useState<ActiveSessionItem[]>(
@@ -300,7 +260,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
       setSummaryRowSpinner(false);
       return;
     }
-    const cached = readSwrCache<SecuritySummary>(`sec:summary:${user.uid}`);
+    const cached = readSwrCache<SecuritySummary>(`sec:summary:v2:${user.uid}`);
     if (cached) {
       setSummary(cached);
       setSummaryLoading(false);
@@ -318,7 +278,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
 
     try {
       const data = await fetchSecuritySummary();
-      writeSwrCache(`sec:summary:${user.uid}`, data);
+      writeSwrCache(`sec:summary:v2:${user.uid}`, data);
       setSummary(data);
       onSummaryChange?.(data);
     } catch (err: any) {
@@ -330,7 +290,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
     }
   }, [user, isGuest, onSummaryChange]);
 
-  // Parallel SWR prefetch on Security overview mount so passkeys, sessions, and trusted devices open instantly
+  // Parallel SWR prefetch on Security overview mount so sessions and trusted devices open instantly
   useEffect(() => {
     if (!user?.uid || isGuest) {
       setSummaryLoading(false);
@@ -339,8 +299,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
     let active = true;
     const targetUid = user.uid;
 
-    const cachedSummary = readSwrCache<SecuritySummary>(`sec:summary:${targetUid}`);
-    const cachedPasskeys = readSwrCache<PasskeyItem[]>(`sec:passkeys:${targetUid}`);
+    const cachedSummary = readSwrCache<SecuritySummary>(`sec:summary:v2:${targetUid}`);
     const cachedSessions = readSwrCache<ActiveSessionItem[]>(`sec:sessions:${targetUid}`);
     const cachedDevices = readSwrCache<TrustedDeviceItem[]>(`sec:devices:${targetUid}`);
     if (cachedSummary) {
@@ -350,10 +309,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
     } else {
       setSummaryLoading(true);
       setSummaryRowSpinner(true);
-    }
-    if (cachedPasskeys) {
-      setPasskeys(cachedPasskeys);
-      setPasskeysLoadedOnce(true);
     }
     if (cachedSessions) {
       setSessions(cachedSessions);
@@ -370,15 +325,14 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
 
     void Promise.allSettled([
       fetchSecuritySummary(),
-      listPasskeys(),
       listSessions(),
       listTrustedDevices(),
-    ]).then(([sumRes, pkRes, sesRes, devRes]) => {
+    ]).then(([sumRes, sesRes, devRes]) => {
       window.clearTimeout(spinnerCap);
       if (!active) return;
 
       if (sumRes.status === 'fulfilled') {
-        writeSwrCache(`sec:summary:${targetUid}`, sumRes.value);
+        writeSwrCache(`sec:summary:v2:${targetUid}`, sumRes.value);
         setSummary(sumRes.value);
         onSummaryChange?.(sumRes.value);
         setSummaryError(null);
@@ -388,11 +342,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
       setSummaryLoading(false);
       setSummaryRowSpinner(false);
 
-      if (pkRes.status === 'fulfilled') {
-        writeSwrCache(`sec:passkeys:${targetUid}`, pkRes.value);
-        setPasskeys(pkRes.value);
-        setPasskeysLoadedOnce(true);
-      }
       if (sesRes.status === 'fulfilled') {
         writeSwrCache(`sec:sessions:${targetUid}`, sesRes.value.sessions);
         setSessions(sesRes.value.sessions);
@@ -410,33 +359,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
       window.clearTimeout(spinnerCap);
     };
   }, [user?.uid, isGuest, onSummaryChange]);
-
-  useEffect(() => {
-    let active = true;
-    void checkDeviceUnlockSupport().then((res) => {
-      if (active) setUnlockSupport(res);
-    });
-    setUnlockEnabled(Boolean(getDeviceUnlockConfig(user?.uid)?.enabled));
-    return () => {
-      active = false;
-    };
-  }, [user?.uid]);
-
-  const loadPasskeys = useCallback(async () => {
-    const hasCached = Boolean(uid && readSwrCache<PasskeyItem[]>(`sec:passkeys:${uid}`));
-    if (!hasCached && !passkeysLoadedOnce) setPasskeysLoading(true);
-    setPasskeysError(null);
-    try {
-      const list = await listPasskeys();
-      if (uid) writeSwrCache(`sec:passkeys:${uid}`, list);
-      setPasskeys(list);
-      setPasskeysLoadedOnce(true);
-    } catch (err: any) {
-      setPasskeysError(err?.message || 'Could not load passkeys.');
-    } finally {
-      setPasskeysLoading(false);
-    }
-  }, [uid, passkeysLoadedOnce]);
 
   const loadSessions = useCallback(async () => {
     const hasCached = Boolean(uid && readSwrCache<ActiveSessionItem[]>(`sec:sessions:${uid}`));
@@ -494,80 +416,10 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
   }, [uid, eventsLoadedOnce]);
 
   useEffect(() => {
-    if (subView === 'passkeys') void loadPasskeys();
-    else if (subView === 'sessions') void loadSessions();
+    if (subView === 'sessions') void loadSessions();
     else if (subView === 'trusted-devices') void loadTrustedDevices();
     else if (subView === 'history') void loadHistory(1, false);
-  }, [subView, loadPasskeys, loadSessions, loadTrustedDevices, loadHistory]);
-
-  const handleToggleDeviceUnlock = async (next: boolean) => {
-    if (!user?.uid || unlockBusy) return;
-    setUnlockBusy(true);
-    try {
-      if (next) {
-        await enableDeviceUnlock(user.uid, getDisplayName(profile, user.email || 'Boardly Student'));
-        setUnlockEnabled(true);
-        showToast('Device unlock enabled on this device.');
-      } else {
-        await disableDeviceUnlock(user.uid);
-        setUnlockEnabled(false);
-        showToast('Device unlock turned off.');
-      }
-    } catch (err: any) {
-      showToast(err?.message || 'Could not update device unlock.');
-    } finally {
-      setUnlockBusy(false);
-    }
-  };
-
-  const handleAddPasskey = async () => {
-    if (addingPasskey) return;
-    setAddingPasskey(true);
-    setPasskeysError(null);
-    try {
-      const created = await registerPasskey();
-      setPasskeys((prev) => [created, ...prev]);
-      showToast(`Added passkey "${created.name}".`);
-      void loadSummary();
-    } catch (err: any) {
-      setPasskeysError(err?.message || 'Could not add passkey.');
-    } finally {
-      setAddingPasskey(false);
-    }
-  };
-
-  const handleSaveRenamePasskey = async () => {
-    if (!renamingPasskey || !renameInput.trim()) return;
-    setPasskeyBusy(true);
-    try {
-      await renamePasskey(renamingPasskey.id, renameInput.trim());
-      setPasskeys((prev) =>
-        prev.map((p) => (p.id === renamingPasskey.id ? { ...p, name: renameInput.trim() } : p))
-      );
-      setRenamingPasskey(null);
-      showToast('Passkey renamed.');
-    } catch (err: any) {
-      setPasskeysError(err?.message || 'Could not rename passkey.');
-    } finally {
-      setPasskeyBusy(false);
-    }
-  };
-
-  const handleConfirmDeletePasskey = async () => {
-    if (!deletingPasskey) return;
-    setPasskeyBusy(true);
-    try {
-      await deletePasskey(deletingPasskey.id);
-      setPasskeys((prev) => prev.filter((p) => p.id !== deletingPasskey.id));
-      setDeletingPasskey(null);
-      showToast('Passkey removed.');
-      void loadSummary();
-    } catch (err: any) {
-      setPasskeysError(err?.message || 'Could not remove passkey.');
-    } finally {
-      setPasskeyBusy(false);
-    }
-  };
+  }, [subView, loadSessions, loadTrustedDevices, loadHistory]);
 
   const handleRevokeSession = async () => {
     if (!confirmSession) return;
@@ -742,136 +594,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
       setDangerBusy(false);
     }
   };
-
-  // ── SUB-VIEW: Passkeys & security keys ─────────────────────────────────────
-  if (subView === 'passkeys') {
-    const webAuthnReady = isWebAuthnSupported();
-    return (
-      <SettingsPage
-        title="Passkeys & security keys"
-        onBack={() => setSubView('overview')}
-        scrollContainer={scrollContainer}
-      >
-        {passkeysError && (
-          <InlineErrorCard message={passkeysError} onRetry={() => void loadPasskeys()} />
-        )}
-
-        <SettingsGroup
-          helperText="Passkeys let you sign in with Face ID, Touch ID, Windows Hello, or a hardware security key without typing a password."
-        >
-          <SettingsRow
-            icon={<KeyRound />}
-            label={addingPasskey ? 'Creating passkey…' : 'Add a passkey'}
-            subtitle={
-              webAuthnReady
-                ? 'Register this device or a security key'
-                : 'Not supported on this browser'
-            }
-            value={webAuthnReady ? 'Add' : 'Unavailable'}
-            actionValue={webAuthnReady}
-            chevron="none"
-            loading={addingPasskey}
-            disabled={!webAuthnReady}
-            onClick={() => void handleAddPasskey()}
-          />
-        </SettingsGroup>
-
-        {passkeysLoading ? (
-          <SkeletonRowsCard rows={2} />
-        ) : passkeys.length === 0 ? (
-          <SettingsGroup label="Your passkeys">
-            <SettingsRow
-              label="No passkeys added yet"
-              subtitle="Add one above for faster, phishing-resistant sign-in."
-              chevron="none"
-            />
-          </SettingsGroup>
-        ) : (
-          <SettingsGroup label="Your passkeys">
-            {passkeys.map((pk) => (
-              <SettingsRow
-                key={pk.id}
-                icon={pk.deviceType === 'platform' ? <Fingerprint /> : <KeyRound />}
-                label={pk.name}
-                subtitle={`Added ${formatRelativeTime(pk.createdAt)} · Last used ${formatRelativeTime(pk.lastUsedAt)}`}
-                chevron="none"
-                rightElement={
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`Rename ${pk.name}`}
-                      onClick={() => {
-                        setRenamingPasskey(pk);
-                        setRenameInput(pk.name);
-                      }}
-                      className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[var(--settings-row-hover)] cursor-pointer"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${pk.name}`}
-                      onClick={() => setDeletingPasskey(pk)}
-                      className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[var(--settings-row-hover)] cursor-pointer"
-                      style={{ color: 'var(--danger)' }}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                }
-              />
-            ))}
-          </SettingsGroup>
-        )}
-
-        {/* Rename passkey sheet */}
-        <SettingsSheet
-          open={Boolean(renamingPasskey)}
-          onClose={() => setRenamingPasskey(null)}
-          title="Rename passkey"
-        >
-          <label className="mb-2 block text-[14px]" style={{ color: 'var(--text-muted)' }}>
-            Passkey name
-          </label>
-          <input
-            type="text"
-            value={renameInput}
-            onChange={(e) => setRenameInput(e.target.value)}
-            maxLength={60}
-            placeholder="e.g. MacBook Pro Touch ID"
-            className="mb-4 h-[52px] w-full rounded-full px-5 text-[16px] outline-none placeholder:text-[var(--placeholder)]"
-            style={{
-              backgroundColor: 'var(--bg)',
-              border: '1px solid var(--border)',
-              color: 'var(--text)',
-            }}
-          />
-          <button
-            type="button"
-            disabled={passkeyBusy || !renameInput.trim()}
-            onClick={() => void handleSaveRenamePasskey()}
-            className="flex min-h-[52px] w-full items-center justify-center rounded-full text-[16px] font-semibold text-white disabled:opacity-50 cursor-pointer"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            {passkeyBusy ? 'Saving…' : 'Save name'}
-          </button>
-        </SettingsSheet>
-
-        {/* Confirm delete passkey sheet */}
-        <SettingsConfirmSheet
-          open={Boolean(deletingPasskey)}
-          onClose={() => setDeletingPasskey(null)}
-          title="Remove passkey?"
-          description={`You will no longer be able to sign in with "${deletingPasskey?.name || 'this passkey'}".`}
-          confirmLabel="Remove passkey"
-          tone="danger"
-          loading={passkeyBusy}
-          onConfirm={handleConfirmDeletePasskey}
-        />
-      </SettingsPage>
-    );
-  }
 
   // ── SUB-VIEW: Multi-factor authentication (TOTP, Email code, Backup codes) ─
   if (subView === 'mfa') {
@@ -1142,7 +864,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
             <SettingsRow
               icon={<History />}
               label="No security events yet"
-              subtitle="Sign-ins, password updates, passkey changes, and session logouts will appear here."
+              subtitle="Sign-ins, password updates, and session logouts will appear here."
               chevron="none"
             />
           </SettingsGroup>
@@ -1155,8 +877,6 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
                   icon={
                     ev.type === 'failed_sign_in' ? (
                       <ShieldAlert />
-                    ) : ev.type.startsWith('passkey') ? (
-                      <KeyRound />
                     ) : ev.type.startsWith('two_factor') ? (
                       <ShieldCheck />
                     ) : (
@@ -1351,9 +1071,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
                         style={{ color: 'var(--text)' }}
                         aria-hidden="true"
                       >
-                        {rec.targetSection === 'passkeys' ? (
-                          <KeyRound />
-                        ) : rec.targetSection === 'mfa' ? (
+                        {rec.targetSection === 'mfa' ? (
                           <ShieldCheck />
                         ) : (
                           <Laptop />
@@ -1412,39 +1130,23 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
               <SettingsRow
                 icon={<CheckCircle2 />}
                 label="You're all set"
-                subtitle="Passkey, two-step verification, and recent sessions look good."
+                subtitle="Two-step verification and recent sessions look good."
                 chevron="none"
               />
             </SettingsGroup>
           ) : null}
 
           {/* 2. Log in */}
-          <SettingsGroup label={t('nav.signIn')}>
-            <SettingsRow
-              icon={<KeyRound />}
-              label="Passkeys & security keys"
-              value={
-                !effectiveSummary
-                  ? summaryRowSpinner
-                    ? undefined
-                    : '—'
-                  : (effectiveSummary.passkeysCount || 0) === 0
-                    ? t('common.open')
-                    : `${effectiveSummary.passkeysCount}`
-              }
-              actionValue={Boolean(effectiveSummary) && (effectiveSummary?.passkeysCount || 0) === 0}
-              loading={!effectiveSummary && summaryRowSpinner}
-              onClick={() => setSubView('passkeys')}
-            />
-            {hasPasswordProvider && (
+          {hasPasswordProvider && (
+            <SettingsGroup label={t('nav.signIn')}>
               <SettingsRow
                 icon={<Lock />}
                 label={t('settings.changePassword')}
                 value={t('common.edit')}
                 onClick={() => setSubView('password')}
               />
-            )}
-          </SettingsGroup>
+            </SettingsGroup>
+          )}
 
           {/* 3. Multi-factor authentication */}
           <SettingsGroup
@@ -1477,7 +1179,7 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
             />
           </SettingsGroup>
 
-          {/* 4. Sessions & device unlock */}
+          {/* 4. Sessions and trusted devices */}
           <SettingsGroup
             label={t('settings.activeSessions')}
             helperText="Review devices signed into your account and devices trusted to skip two-step verification."
@@ -1510,29 +1212,12 @@ export const SecurityCenterPages: React.FC<SecurityCenterPagesProps> = ({
             />
           </SettingsGroup>
 
-          <SettingsGroup
-            helperText={
-              unlockSupport.supported
-                ? 'Requires your device biometrics or screen PIN when opening Boardly on this device.'
-                : unlockSupport.reason
-            }
-          >
-            <SettingsToggleRow
-              icon={<Fingerprint />}
-              label="Require device unlock"
-              checked={unlockEnabled}
-              disabled={!unlockSupport.supported}
-              loading={unlockBusy}
-              onChange={(val) => void handleToggleDeviceUnlock(val)}
-            />
-          </SettingsGroup>
-
           {/* 5. Security history */}
           <SettingsGroup radius="compact">
             <SettingsRow
               icon={<History />}
               label="Security history"
-              subtitle="Sign-ins, password changes, passkeys, and sessions"
+              subtitle="Sign-ins, password changes, and sessions"
               onClick={() => setSubView('history')}
             />
           </SettingsGroup>
