@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import { findUniversityCriteria } from '@/constants/universityCriteria';
@@ -12,16 +12,19 @@ import {
   MAX_CUSTOM_MINUTES,
   MIN_CUSTOM_MINUTES,
   buildMarkingDisplay,
+  buildSectionDraws,
   buildSectionsViewModel,
   buildTimePresets,
   computeLiveTestStats,
   formatCleanNumber,
+  getSectionMarking,
   resolveUniversityFullName,
+  usesSectionQuotas,
   validateCustomMinutes,
   type UniTopicTreeSubject,
 } from './configureTestHelpers';
 
-type TimeOptionKey = 'official' | 'pct75' | 'pct50' | 'custom';
+type TimeOptionKey = 'default' | 'pct75' | 'pct50' | 'custom';
 
 export interface ConfigureTestSheetProps {
   university: D1UniversityRow;
@@ -56,36 +59,26 @@ export function ConfigureTestSheet({
 }: ConfigureTestSheetProps) {
   const spec = useMemo(() => getUniversityTestSpec(university), [university]);
   const criteria = useMemo(() => findUniversityCriteria(university), [university]);
-  const timePresets = useMemo(() => buildTimePresets(spec.durationMinutes), [spec.durationMinutes]);
-  const marking = useMemo(() => buildMarkingDisplay(spec), [spec]);
+  const defaultDuration = criteria?.durationMinutes ?? spec.durationMinutes;
+  const timePresets = useMemo(() => buildTimePresets(defaultDuration), [defaultDuration]);
+  const marking = useMemo(() => buildMarkingDisplay(spec, criteria), [spec, criteria]);
+  const durationGroupName = useId();
   const sectionsModel = useMemo(() => buildSectionsViewModel(criteria), [criteria]);
   const fullName = useMemo(
     () => resolveUniversityFullName(university, criteria),
     [university, criteria]
   );
 
-  const [timeOption, setTimeOption] = useState<TimeOptionKey>('official');
+  const [timeOption, setTimeOption] = useState<TimeOptionKey>('default');
   const [customMinutesInput, setCustomMinutesInput] = useState<string>(
     String(timePresets.official)
   );
 
   // Reset time selection when university changes
   useEffect(() => {
-    setTimeOption('official');
+    setTimeOption('default');
     setCustomMinutesInput(String(timePresets.official));
   }, [university.id, timePresets.official]);
-
-  // Close cleanly on Escape key
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const customValidation = useMemo(
     () => validateCustomMinutes(customMinutesInput),
@@ -93,7 +86,7 @@ export function ConfigureTestSheet({
   );
 
   const selectedMinutes = useMemo<number | null>(() => {
-    if (timeOption === 'official') return timePresets.official;
+    if (timeOption === 'default') return timePresets.official;
     if (timeOption === 'pct75') return timePresets.preset75;
     if (timeOption === 'pct50') return timePresets.preset50;
     return customValidation.valid ? customValidation.minutes : null;
@@ -101,17 +94,26 @@ export function ConfigureTestSheet({
 
   const isTimeValid = selectedMinutes !== null;
 
-  const stats = useMemo(
-    () =>
-      computeLiveTestStats({
-        uniMcqCount: Number(university.mcq_count || 0),
-        topicsTree,
-        selectedSubject,
-        selectedTopic,
-        positiveMarks: spec.positiveMarks,
-      }),
-    [university.mcq_count, topicsTree, selectedSubject, selectedTopic, spec.positiveMarks]
-  );
+  const stats = useMemo(() => {
+    const base = computeLiveTestStats({
+      uniMcqCount: Number(university.mcq_count || 0),
+      topicsTree,
+      selectedSubject,
+      selectedTopic,
+      positiveMarks: selectedSubject === 'all'
+        ? spec.positiveMarks
+        : getSectionMarking(criteria, spec, selectedSubject).positive,
+    });
+    if (selectedSubject === 'all' && selectedTopic === 'all' && usesSectionQuotas(criteria)) {
+      const draws = buildSectionDraws(criteria, topicsTree);
+      if (draws.length > 0) return {
+        ...base,
+        sessionQuestions: draws.reduce((sum, draw) => sum + draw.limit, 0),
+        sessionMarks: draws.reduce((sum, draw) => sum + draw.limit * draw.positiveMarks, 0),
+      };
+    }
+    return base;
+  }, [university.mcq_count, topicsTree, selectedSubject, selectedTopic, spec, criteria]);
 
   const activeSubjectEntry = useMemo(
     () =>
@@ -137,24 +139,11 @@ export function ConfigureTestSheet({
     university.name.replace(/\s*\(.*?\)\s*/g, '').trim() || university.name;
   const initials = useMemo(() => getUniversityInitials(university.name), [university.name]);
 
-  const canStart = !loadingMcqs && isTimeValid && stats.sessionQuestions > 0;
+  const canStart = !loadingTopics && !loadingMcqs && isTimeValid && stats.sessionQuestions > 0;
 
   const handleStartClick = () => {
     if (!canStart || selectedMinutes === null) return;
     onStartTest(selectedMinutes);
-  };
-
-  const handleSelectTimeOption = (next: TimeOptionKey) => {
-    if (next === 'custom' && timeOption !== 'custom') {
-      const seedMinutes =
-        timeOption === 'pct75'
-          ? timePresets.preset75
-          : timeOption === 'pct50'
-          ? timePresets.preset50
-          : timePresets.official;
-      setCustomMinutesInput(String(seedMinutes));
-    }
-    setTimeOption(next);
   };
 
   const formattedMarks = Number.isInteger(stats.sessionMarks)
@@ -290,18 +279,18 @@ export function ConfigureTestSheet({
             <div className="grid grid-cols-3 gap-2.5 mt-4">
               <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
                 <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
-                  {formatNumber(stats.sessionQuestions)}
+                  {loadingTopics ? '—' : formatNumber(stats.sessionQuestions)}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8a8a92] dark:text-[#9c9ca6] mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#62626b] dark:text-[#9c9ca6] mt-1">
                   Questions
                 </div>
               </div>
 
               <div className="rounded-[18px] bg-[#f6f6f8] dark:bg-[#1e1e24] border border-[#e8e8ec] dark:border-[#2c2c35] py-3 px-1.5 text-center">
                 <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
-                  {formattedMarks}
+                  {loadingTopics ? '—' : formattedMarks}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8a8a92] dark:text-[#9c9ca6] mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#62626b] dark:text-[#9c9ca6] mt-1">
                   Marks
                 </div>
               </div>
@@ -310,7 +299,7 @@ export function ConfigureTestSheet({
                 <div className="text-[26px] sm:text-[28px] font-bold text-[#111318] dark:text-[#f5f5f7] leading-[1.1] tabular-nums ltr-nums">
                   {selectedMinutes !== null ? formatNumber(selectedMinutes) : '—'}
                 </div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8a8a92] dark:text-[#9c9ca6] mt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#62626b] dark:text-[#9c9ca6] mt-1">
                   Minutes
                 </div>
               </div>
@@ -328,7 +317,7 @@ export function ConfigureTestSheet({
             {sectionsModel && (
               <div className="mt-[18px] text-start">
                 <h3 className="text-[12px] font-bold uppercase tracking-[0.1em] text-[#6b6b73] dark:text-[#9c9ca6] mb-2">
-                  Sections
+                  Pattern reference
                 </h3>
 
                 {sectionsModel.mcqRows.length > 0 && (
@@ -371,7 +360,7 @@ export function ConfigureTestSheet({
                       >
                         {sec.name}
                       </span>
-                      <span className="text-[12px] text-[#8a8a92] dark:text-[#9c9ca6] whitespace-nowrap shrink-0">
+                      <span className="text-[12px] text-[#62626b] dark:text-[#9c9ca6] whitespace-nowrap shrink-0">
                         {sec.note}
                       </span>
                       <span className="flex-1 min-w-2" />
@@ -379,7 +368,7 @@ export function ConfigureTestSheet({
                         className={`text-[15px] font-bold tabular-nums ltr-nums shrink-0 ${
                           sec.isMcq
                             ? 'text-[#111318] dark:text-[#f5f5f7]'
-                            : 'text-[#8a8a92] dark:text-[#71717a]'
+                            : 'text-[#62626b] dark:text-[#71717a]'
                         }`}
                       >
                         {sec.isMcq || sec.count > 0 ? formatNumber(sec.count) : '—'}
@@ -510,7 +499,7 @@ export function ConfigureTestSheet({
               >
                 {(
                   [
-                    { key: 'official' as const, label: 'Official' },
+                    { key: 'default' as const, label: 'Default' },
                     { key: 'pct75' as const, label: `${formatNumber(timePresets.preset75)} min` },
                     { key: 'pct50' as const, label: `${formatNumber(timePresets.preset50)} min` },
                     { key: 'custom' as const, label: 'Custom' },
@@ -518,20 +507,24 @@ export function ConfigureTestSheet({
                 ).map((opt) => {
                   const isActive = timeOption === opt.key;
                   return (
-                    <button
+                    <label
                       key={opt.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={isActive}
-                      onClick={() => handleSelectTimeOption(opt.key)}
-                      className={`min-h-[44px] px-1 rounded-[12px] text-[13px] sm:text-[14px] font-semibold whitespace-nowrap transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                      className={`relative flex items-center justify-center min-h-[44px] px-1 rounded-[12px] text-[13px] sm:text-[14px] font-semibold whitespace-nowrap transition-colors cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-[var(--accent)] ${
                         isActive
                           ? 'bg-[var(--accent)] text-white shadow-[0_3px_8px_rgba(201,20,29,0.35)]'
                           : 'text-[#55555d] dark:text-[#a1a1aa] hover:text-[#111318] dark:hover:text-white'
                       }`}
                     >
+                      <input
+                        className="sr-only"
+                        type="radio"
+                        name={durationGroupName}
+                        checked={isActive}
+                        onChange={() => setTimeOption(opt.key)}
+                        aria-label={opt.key === 'default' ? `Default, ${formatNumber(timePresets.official)} minutes` : undefined}
+                      />
                       {opt.label}
-                    </button>
+                    </label>
                   );
                 })}
               </div>
@@ -556,15 +549,17 @@ export function ConfigureTestSheet({
                       onChange={(e) => setCustomMinutesInput(e.target.value)}
                       placeholder={String(timePresets.official)}
                       aria-invalid={!customValidation.valid}
+                      aria-describedby={!customValidation.valid ? "configure-test-custom-error" : undefined}
                       className="flex-1 min-w-0 min-h-[38px] bg-transparent text-[15px] font-bold text-[#111318] dark:text-[#f5f5f7] tabular-nums ltr-nums focus:outline-none"
                     />
-                    <span className="text-[12px] text-[#8a8a92] dark:text-[#9c9ca6] whitespace-nowrap">
+                    <span className="text-[12px] text-[#62626b] dark:text-[#9c9ca6] whitespace-nowrap">
                       {MIN_CUSTOM_MINUTES}–{MAX_CUSTOM_MINUTES} min
                     </span>
                   </div>
                   {!customValidation.valid && customValidation.error && (
                     <p
                       role="alert"
+                      id="configure-test-custom-error"
                       className="text-[12px] font-medium text-[var(--accent)] dark:text-[#ff6b72] px-1"
                     >
                       {customValidation.error}

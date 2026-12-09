@@ -35,6 +35,9 @@ function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
   document.documentElement.setAttribute('data-theme', resolved);
   document.documentElement.setAttribute('data-theme-setting', setting);
   document.documentElement.style.colorScheme = resolved;
+  // Replace the first-paint canvas colors set by the inline bootstrap.
+  document.documentElement.style.backgroundColor = resolved === 'dark' ? '#09090d' : '#f5f6f8';
+  document.documentElement.style.color = resolved === 'dark' ? '#f5f5f7' : '#111318';
 
   if (resolved === 'dark') {
     document.documentElement.classList.add('dark');
@@ -67,7 +70,7 @@ export function useTheme() {
 
   // Live listener for system dark/light changes when setting is 'system'
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || !window.matchMedia) return;
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleSystemChange = () => {
       if (themeSetting === 'system') {

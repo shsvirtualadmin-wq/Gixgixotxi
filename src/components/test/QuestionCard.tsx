@@ -1,4 +1,5 @@
-import { useState, memo } from 'react';
+import { useId, useLayoutEffect, useRef, useState, memo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   Check,
@@ -66,6 +67,40 @@ export const QuestionCard = memo(function QuestionCard({
   const [reportComment, setReportComment] = useState('');
   const [reporting, setReporting] = useState(false);
   const [reportSuccess, setReportSuccess] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const reportId = useId();
+  const reportDialogRef = useRef<HTMLDialogElement>(null);
+  const reportCloseRef = useRef<HTMLButtonElement>(null);
+  const reportReasonRef = useRef<HTMLSelectElement>(null);
+  const reportTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    const dialog = reportDialogRef.current;
+    if (!isReportOpen || !dialog) return;
+    const trigger = reportTriggerRef.current;
+    dialog.showModal();
+    reportReasonRef.current?.focus();
+    return () => {
+      dialog.close();
+      trigger?.focus();
+    };
+  }, [isReportOpen]);
+
+  useLayoutEffect(() => {
+    if (reportSuccess) reportCloseRef.current?.focus();
+  }, [reportSuccess]);
+
+  const closeReport = () => {
+    if (!reporting) setIsReportOpen(false);
+  };
+
+  const openReport = () => {
+    setReportError(null);
+    setReportSuccess(false);
+    setReportReason('wrong_key');
+    setReportComment('');
+    setIsReportOpen(true);
+  };
 
   const triggerHaptic = () => {
     if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
@@ -83,7 +118,12 @@ export const QuestionCard = memo(function QuestionCard({
   };
 
   const handleSendReport = async () => {
-    if (!user || reporting) return;
+    if (reporting) return;
+    if (!user) {
+      setReportError(t('auth.signInToContinue'));
+      return;
+    }
+    setReportError(null);
     setReporting(true);
     try {
       await reportQuestion({
@@ -94,13 +134,10 @@ export const QuestionCard = memo(function QuestionCard({
         userEmail: user.email || '',
       });
       setReportSuccess(true);
-      setTimeout(() => {
-        setIsReportOpen(false);
-        setReportSuccess(false);
-        setReportComment('');
-      }, 1400);
+
     } catch (err) {
       console.warn('[QuestionCard] Report question note:', err);
+      setReportError(t('common.somethingWrong'));
     } finally {
       setReporting(false);
     }
@@ -121,7 +158,7 @@ export const QuestionCard = memo(function QuestionCard({
   const subjectLabel = question.subject ? formatSubjectName(question.subject) : (university || 'SAT Math');
   const topicLabel = question.chapter
     ? formatChapterName(question.subject || 'mathematics', question.chapter)
-    : (question.topic || '');
+    : ('topic' in question && typeof question.topic === 'string' ? question.topic : '');
   const subjectTagText = topicLabel ? `${subjectLabel} · ${topicLabel}` : subjectLabel;
 
   // Repair any split or garbled options (e.g. "$1{" and "}170$" -> "1,170")
@@ -195,7 +232,8 @@ export const QuestionCard = memo(function QuestionCard({
           ) : (
             <button
               type="button"
-              onClick={() => setIsReportOpen(true)}
+              ref={reportTriggerRef}
+              onClick={openReport}
               className="nt-flag-pill"
               title={t('test.reportQuestion')}
             >
@@ -262,16 +300,26 @@ export const QuestionCard = memo(function QuestionCard({
       )}
 
       {/* ── REPORT ISSUE MODAL ────────────────────────────────────────────── */}
-      {isReportOpen && (
-        <div className="fixed inset-0 z-50 overlay-blur bg-black/60 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl text-[var(--text)]">
+      {isReportOpen && createPortal(
+        <dialog
+          ref={reportDialogRef}
+          aria-labelledby={`${reportId}-title`}
+          onCancel={(event) => {
+            event.preventDefault();
+            closeReport();
+          }}
+          className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-xl backdrop:bg-black/60"
+        >
+          <div className="space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-[var(--border)]">
-              <h3 className="font-bold text-sm" style={{ fontFamily: 'var(--font-heading)' }}>
+              <h3 id={`${reportId}-title`} className="font-bold text-sm" style={{ fontFamily: 'var(--font-heading)' }}>
                 {t('test.reportQuestion')}
               </h3>
               <button
                 type="button"
-                onClick={() => setIsReportOpen(false)}
+                ref={reportCloseRef}
+                onClick={closeReport}
+                disabled={reporting}
                 className="text-[var(--text-muted)] hover:text-[var(--text)] text-xs"
               >
                 {t('common.close')}
@@ -279,15 +327,18 @@ export const QuestionCard = memo(function QuestionCard({
             </div>
 
             {reportSuccess ? (
-              <div className="py-6 text-center space-y-2">
+              <div role="status" className="py-6 text-center space-y-2">
                 <CheckCircle2 className="mx-auto text-[var(--accent)]" size={32} />
                 <p className="text-sm font-semibold">{t('test.reportSubmitted')}</p>
               </div>
             ) : (
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold mb-1 text-[var(--text)]">{t('commons.reportReason')}</label>
+                  <label htmlFor={`${reportId}-reason`} className="block font-semibold mb-1 text-[var(--text)]">{t('commons.reportReason')}</label>
                   <select
+                    id={`${reportId}-reason`}
+                    ref={reportReasonRef}
+                    disabled={reporting}
                     value={reportReason}
                     onChange={(e) => setReportReason(e.target.value as 'wrong_key' | 'broken_math' | 'unclear' | 'other')}
                     className="w-full p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)]"
@@ -300,20 +351,24 @@ export const QuestionCard = memo(function QuestionCard({
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1 text-[var(--text)]">{t('common.optional')}</label>
+                  <label htmlFor={`${reportId}-details`} className="block font-semibold mb-1 text-[var(--text)]">{t('commons.additionalDetails')}</label>
                   <textarea
+                    id={`${reportId}-details`}
+                    disabled={reporting}
                     rows={3}
                     value={reportComment}
                     onChange={(e) => setReportComment(e.target.value)}
-                    placeholder={t('commons.reportReason')}
                     className="w-full p-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] resize-none"
                   />
                 </div>
 
+                {reportError && <p role="alert" className="font-semibold">{reportError}</p>}
+
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setIsReportOpen(false)}
+                    onClick={closeReport}
+                    disabled={reporting}
                     className="btn-outline px-3 py-1.5 rounded-xl text-xs"
                   >
                     {t('common.cancel')}
@@ -331,7 +386,8 @@ export const QuestionCard = memo(function QuestionCard({
               </div>
             )}
           </div>
-        </div>
+        </dialog>,
+        document.body
       )}
     </>
   );

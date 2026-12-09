@@ -492,7 +492,7 @@ export function AdminPaymentsPage() {
             }))}
           />
 
-          <div className="hidden sm:flex items-center gap-1.5 flex-wrap">
+          <div className="hidden sm:flex items-center gap-1.5 flex-wrap" role="group" aria-label="Payment status">
             {[
               { id: 'all', label: 'All' },
               { id: 'pending', label: 'Pending' },
@@ -502,6 +502,7 @@ export function AdminPaymentsPage() {
               <AdminButton
                 key={id}
                 variant={statusFilter === id ? 'primary' : 'pill'}
+                aria-pressed={statusFilter === id}
                 onClick={() => setStatusFilter(id)}
                 className="!min-h-[36px] !py-1.5 !px-3 !text-xs"
               >
@@ -894,7 +895,7 @@ export function AdminPaymentsPage() {
         <div className="space-y-4">
           <div className="space-y-2">
             <MonoLabel>Approval Status</MonoLabel>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Approval status">
               {[
                 { id: 'all', label: 'All' },
                 { id: 'pending', label: 'Pending' },
@@ -904,6 +905,7 @@ export function AdminPaymentsPage() {
                 <AdminButton
                   key={id}
                   variant={statusFilter === id ? 'primary' : 'secondary'}
+                  aria-pressed={statusFilter === id}
                   onClick={() => setStatusFilter(id)}
                   fullWidth
                 >

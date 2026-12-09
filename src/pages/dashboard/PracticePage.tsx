@@ -293,6 +293,7 @@ export function PracticePage() {
         subject: opts.subject && opts.subject !== 'all' ? opts.subject : undefined,
         topic: opts.topic && opts.topic !== 'all' ? opts.topic : undefined,
         limit: 50,
+        sampling: 'fresh',
         include_answers: true,
       });
       const list = Array.isArray(res?.mcqs) ? res.mcqs : [];

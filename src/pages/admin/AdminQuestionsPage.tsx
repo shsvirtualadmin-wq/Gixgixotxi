@@ -2740,9 +2740,10 @@ export const AdminQuestionsPage: React.FC = () => {
                 <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                   Subject
                 </div>
-                <div className="aqb-hscroll-fade">
+                <div className="aqb-hscroll-fade" role="group" aria-label="Subject">
                   <button
                     type="button"
+                    aria-pressed={filterSubject === 'all'}
                     onClick={() => {
                       setFilterSubject('all');
                       setFilterTopic('all');
@@ -2757,6 +2758,7 @@ export const AdminQuestionsPage: React.FC = () => {
                     <button
                       key={s.subject}
                       type="button"
+                      aria-pressed={filterSubject === s.subject}
                       onClick={() => {
                         setFilterSubject(s.subject);
                         setFilterTopic('all');
@@ -2777,11 +2779,12 @@ export const AdminQuestionsPage: React.FC = () => {
                 <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                   Difficulty
                 </div>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-4 gap-2" role="group" aria-label="Difficulty">
                   {(['all', 'easy', 'medium', 'hard'] as const).map((diff) => (
                     <button
                       key={diff}
                       type="button"
+                      aria-pressed={filterDifficulty === diff}
                       onClick={() => setFilterDifficulty(diff)}
                       className={`aqb-btn !min-h-[42px] !px-2 text-xs capitalize ${
                         filterDifficulty === diff ? 'aqb-btn--primary' : 'aqb-btn--glass'
@@ -2799,9 +2802,10 @@ export const AdminQuestionsPage: React.FC = () => {
                   <div className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                     Topic
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Topic">
                     <button
                       type="button"
+                      aria-pressed={filterTopic === 'all'}
                       onClick={() => setFilterTopic('all')}
                       className={`aqb-btn !min-h-[38px] !px-3 text-xs ${
                         filterTopic === 'all' ? 'aqb-btn--primary' : 'aqb-btn--glass'
@@ -2813,6 +2817,7 @@ export const AdminQuestionsPage: React.FC = () => {
                       <button
                         key={topicName}
                         type="button"
+                        aria-pressed={filterTopic === topicName}
                         onClick={() => setFilterTopic(topicName)}
                         className={`aqb-btn !min-h-[38px] !px-3 text-xs ${
                           filterTopic === topicName ? 'aqb-btn--primary' : 'aqb-btn--glass'

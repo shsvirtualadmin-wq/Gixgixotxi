@@ -991,30 +991,33 @@ export const FormulaVaultPage: React.FC = () => {
 
       setDownloadingPdf(true);
       try {
-        // Server + plan-enforced rolling-hour quota check & log
-        const updatedQuota = await consumeFormulaPdfQuota({
-          scope,
-          title,
-          formula_count: list.length,
-          planTier: effectiveQuotaPlanTier,
-        });
-        setQuotaTimestamps(updatedQuota.timestamps || []);
-        setServerPlanTier(updatedQuota.planTier);
-
         const { exportFormulaSheetToPdf } = await import('../../utils/formulaPdfExporter');
+        let quotaMessage = '';
         await exportFormulaSheetToPdf({
           title,
           formulas: list,
           includeNotes,
           subjectName: selectedSubject || title,
+          beforeDownload: async () => {
+            // Charge only a fully rendered, serialized PDF, but require server authorization
+            // before allowing the browser to download it.
+            const updatedQuota = await consumeFormulaPdfQuota({
+              scope,
+              title,
+              formula_count: list.length,
+              planTier: effectiveQuotaPlanTier,
+            });
+            setQuotaTimestamps(updatedQuota.timestamps || []);
+            setServerPlanTier(updatedQuota.planTier);
+            const nextStatus = computePdfQuotaStatus(
+              updatedQuota.planTier,
+              updatedQuota.timestamps,
+              Date.now()
+            );
+            quotaMessage = formatPdfQuotaText(nextStatus);
+          },
         });
-
-        const nextStatus = computePdfQuotaStatus(
-          updatedQuota.planTier,
-          updatedQuota.timestamps,
-          Date.now()
-        );
-        showToast(`Downloaded. ${formatPdfQuotaText(nextStatus)}`);
+        showToast(`Download started. ${quotaMessage}`);
         return true;
       } catch (err: any) {
         if (err?.quota) {
@@ -1102,7 +1105,7 @@ export const FormulaVaultPage: React.FC = () => {
           title="Formula Vault — Physics, Mathematics & Chemistry Formulas | Boardly"
           description="Browse 200+ organized Physics, Mathematics, and Chemistry formulas with crisp KaTeX typesetting for Class 11, Class 12, MDCAT, NUST NET, FAST, and ECAT exam revision."
           canonicalPath="/formulas"
-          noindex={Boolean(formulaId)}
+          noindex={Boolean(routeFormulaId)}
         />
       )}
       <div className="mx-auto w-full max-w-[600px] md:max-w-[980px] lg:max-w-[1100px] px-3 sm:px-5 pt-4 flex flex-col gap-3.5">

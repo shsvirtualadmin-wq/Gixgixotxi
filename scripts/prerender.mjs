@@ -2,7 +2,7 @@
  * Boardly Build-Time Prerender & Clean Sitemap Generator
  *
  * Runs right after `vite build`:
- * 1. Emits `dist/_spa.html` (no homepage canonical) and `dist/404.html` (noindex, follow).
+ * 1. Keeps Cloudflare Pages SPA fallback enabled by omitting a static 404 page.
  * 2. Prerenders full, authentic initial HTML (header, real page body, footer with trust links
  *    and support@boardly.cfd), unique <title>, <meta name="description">, single canonical URL,
  *    and proper robots meta for all public routes.
@@ -25,6 +25,10 @@ const PUBLIC_DIR = path.join(ROOT, 'public');
 const DATA_POSTS_PATH = path.join(ROOT, 'data', 'cloudflare_d1_posts.json');
 const SYLLABUS_TS_PATH = path.join(ROOT, 'src', 'constants', 'syllabusMap.ts');
 const PLAN_TIER_TS_PATH = path.join(ROOT, 'src', 'lib', 'planTier.ts');
+
+const OFFICIAL_EXAM_GUIDANCE = JSON.parse(
+  fs.readFileSync(path.join(ROOT, 'src', 'pages', 'mcqs', 'officialExamGuidance.json'), 'utf8')
+);
 
 const SITE_ORIGIN = 'https://boardly.cfd';
 const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/og/boardly-default.jpg`;
@@ -54,6 +58,10 @@ function slugify(text) {
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
+}
+
+function publicChapterSlug(text) {
+  return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
 function buildEntitySlug(id, title) {
@@ -543,13 +551,13 @@ const SUBJECT_OVERVIEWS = {
   physics:
     'Physics across Class 11 (HSSC-I) and Class 12 (HSSC-II) forms a decisive portion of FBISE, Punjab, Sindh, and KPK board exams as well as PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI admission tests. Strong performance depends on mastering unit conversions, vector resolution, kinematics graphs, energy conservation, simple harmonic motion, thermodynamics, electrostatics, DC and AC circuits, electromagnetic induction, and modern nuclear physics. Use the chapter index below to focus your preparation on one syllabus unit at a time, review key formulas, and build speed under realistic exam timing.',
   chemistry:
-    'Chemistry in FSc Pre-Medical and Pre-Engineering bridges quantitative physical principles, periodic trends in inorganic elements, and reaction mechanisms across organic families. Students preparing for FBISE, provincial BISE boards, PMDC MDCAT, NUMS, UET ECAT, and NUST NET are regularly tested on stoichiometry, atomic orbitals, chemical bonding, equilibrium constants, electrochemistry, s/p/d-block properties, hydrocarbons, carbonyl compounds, and macromolecules. Navigating chapter by chapter helps you connect textbook definitions directly to numerical calculations and multi-step synthesis problems.',
+    'Chemistry in FSc Pre-Medical and Pre-Engineering bridges quantitative physical principles, periodic trends in inorganic elements, and reaction mechanisms across organic families. Students preparing for FBISE, provincial BISE boards, PMDC MDCAT, NUMS, and UET ECAT are regularly tested on stoichiometry, atomic orbitals, chemical bonding, equilibrium constants, electrochemistry, s/p/d-block properties, hydrocarbons, carbonyl compounds, and macromolecules. Navigating chapter by chapter helps you connect textbook definitions directly to numerical calculations and multi-step synthesis problems.',
   biology:
     'Biology carries the highest single-subject weightage in PMDC MDCAT, NUMS, and Aga Khan University (AKU) medical entrance exams, alongside Class 11 and Class 12 Pre-Medical board examinations across Pakistan. High-scoring preparation requires precise recall of cell organelles, enzyme kinetics, bioenergetics, kingdom diversity, human organ systems, homeostasis, neural and hormonal coordination, Mendelian and molecular genetics, evolution, and biotechnology. Use the structured HSSC-I and HSSC-II chapter roadmap below to target high-yield textbook lines and diagram-based concepts systematically.',
   mathematics:
     'Mathematics is the core pillar of FSc Pre-Engineering, ICS, and Pakistan’s top engineering and computing admission tests including NUST NET, UET ECAT, FAST-NUCES, GIKI, and PIEAS. Exam papers emphasize rapid algebraic manipulation, trigonometric identities, matrices and determinants, sequences and series, analytical geometry, conic sections, limits, differentiation, integration, and vector calculus. Practicing by chapter allows you to isolate weak theorem areas, rehearse algebraic shortcuts, and gain confidence solving time-pressured multiple-choice derivations.',
   'computer-science':
-    'Computer Science for ICS Part I and Part II prepares students for board examinations as well as computing admission tracks at NUST NET (CS), FAST-NUCES, COMSATS, and ITU. Key syllabus domains cover number systems, Boolean algebra, digital logic gates, computer architecture, operating systems, computer networks and OSI layers, relational database design and SQL normalization, structured C and C++ programming, arrays, pointers, functions, and file handling. Work through each chapter module below to reinforce both conceptual theory and code-tracing accuracy.',
+    'Computer Science for ICS Part I and Part II prepares students for board examinations as well as foundational computing study. Key syllabus domains cover number systems, Boolean algebra, digital logic gates, computer architecture, operating systems, computer networks and OSI layers, relational database design and SQL normalization, structured C and C++ programming, arrays, pointers, functions, and file handling. Work through each chapter module below to reinforce both conceptual theory and code-tracing accuracy.',
   english:
     'English proficiency is tested across almost every Pakistani board exam and university admission test, including PMDC MDCAT, NUST NET, FAST-NUCES, GIKI, UET ECAT, and NTS NAT. High-yield questions focus on contextual vocabulary, synonyms and antonyms, subject-verb agreement, tense consistency, prepositions, sentence correction, active and passive voice, direct and indirect narration, and reading comprehension. Systematic topic-wise drills help eliminate common grammar traps and raise overall aggregate scores quickly.',
 };
@@ -560,16 +568,16 @@ const UNIVERSITY_TRACKS = [
     name: 'PMDC MDCAT',
     fullName: 'National Medical & Dental College Admission Test',
     subjects: ['biology', 'chemistry', 'physics', 'english'],
-    overview:
-      'The PMDC MDCAT (Medical & Dental College Admission Test) evaluates Pakistani Pre-Medical candidates across Biology, Chemistry, Physics, English, and Logical Reasoning based on the national HSSC curriculum. Because merit cutoffs for public and private MBBS and BDS seats are separated by fractions of a percent, consistent chapter-by-chapter revision across all four science and verbal domains is essential. Use the subject directories below to organize your MDCAT revision schedule and combine timed drills with verified notes and solved past papers.',
+    overview: OFFICIAL_EXAM_GUIDANCE.mdcat.overview,
+    source: OFFICIAL_EXAM_GUIDANCE.mdcat.source,
   },
   {
     slug: 'nust',
     name: 'NUST NET',
     fullName: 'NUST Entrance Test (Engineering & Computing)',
-    subjects: ['mathematics', 'physics', 'chemistry', 'computer-science', 'english'],
-    overview:
-      'The NUST Entrance Test (NET) is a 200-MCQ computer-based admission exam for Engineering, Computer Science, Software Engineering, and Applied Sciences programs at NUST Islamabad and partner campuses. Speed and syllabus breadth across FSc Mathematics, Physics, Chemistry or Computer Science, and English determine merit positions across NET Series 1 through 4. Select any subject below to review Class 11 and Class 12 chapters aligned with NET question distribution.',
+    subjects: ['mathematics', 'physics', 'english'],
+    overview: OFFICIAL_EXAM_GUIDANCE.nust.overview,
+    source: OFFICIAL_EXAM_GUIDANCE.nust.source,
   },
   {
     slug: 'ecat',
@@ -602,6 +610,20 @@ const UNIVERSITY_TRACKS = [
     subjects: ['biology', 'chemistry', 'physics', 'english'],
     overview:
       'The NUMS Entry Test is required for admission to Army Medical College (AMC) and NUMS-affiliated medical and dental colleges across Pakistan. Covering Biology, Chemistry, Physics, and English alongside psychological assessment, NUMS closely follows Federal and provincial HSSC textbooks with particular focus on conceptual clarity and textbook accuracy. Select any subject card below to jump directly into chapter-wise syllabus review.',
+  },
+  {
+    slug: 'pieas',
+    name: 'PIEAS',
+    fullName: 'PIEAS Undergraduate Admission Test',
+    subjects: ['mathematics', 'physics', 'chemistry', 'english'],
+    overview: 'Explore chapter-based practice and use the official PIEAS admission materials to confirm the current test format.',
+  },
+  {
+    slug: 'aku',
+    name: 'AKU',
+    fullName: 'Aga Khan University MBBS Aptitude Test',
+    subjects: ['biology', 'chemistry', 'physics', 'mathematics'],
+    overview: 'Explore chapter-based practice and use the official Aga Khan University admissions materials to confirm the current test format.',
   },
 ];
 
@@ -745,9 +767,9 @@ function buildStaticPages(syllabus, posts, pricing) {
         bodyHtml: `
           <p>Everything you need to know about practicing subject MCQs on Boardly, browsing study notes in Commons, taking timed Grand Line mocks published by Boardly Examiners, choosing between Free, Pro, Plus, and Max plans, and upgrading with local Pakistani payment methods.</p>
           <h2>What are the Boardly plans and how much do they cost in PKR?</h2>
-          <p>Boardly offers four plans in ascending order: <strong>Free</strong> (PKR 0), <strong>Pro</strong> (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), <strong>Plus</strong> (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and <strong>Max</strong> (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Yearly plans include a <strong>Save 2 months</strong> discount compared to paying monthly. Plus includes everything in Pro, and Max includes everything in Plus.</p>
+          <p>Boardly offers four plans in ascending order: <strong>Free</strong> (PKR 0), <strong>Pro</strong> (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month or PKR ${fmtNum(pricing.pro.annualPkr)}/year), <strong>Plus</strong> (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month or PKR ${fmtNum(pricing.plus.annualPkr)}/year), and <strong>Max</strong> (PKR ${fmtNum(pricing.max.monthlyPkr)}/month or PKR ${fmtNum(pricing.max.annualPkr)}/year). Yearly plans include a <strong>Save about 2 months</strong> discount compared to paying monthly. Plus includes everything in Pro, and Max includes everything in Plus.</p>
           <h2>Can I practice with timed conditions and negative marking?</h2>
-          <p>Yes. Boardly supports both untimed chapter-by-chapter learning and full timed mock tests with configurable negative marking matching PMDC MDCAT, UET ECAT, NUST NET, FAST-NUCES, and GIKI exam rules. You can practice by specific subject, textbook chapter, or university track and review your accuracy breakdown immediately after each attempt.</p>
+          <p>Yes. Boardly offers untimed chapter practice and timed mock tests. For mocks with a configurable penalty, leave it off when simulating PMDC MDCAT or NUST NET, as neither official exam deducts marks for incorrect answers. For other exams, follow the testing authority’s current rules.</p>
           <h2>When do daily practice limits and study streaks refresh?</h2>
           <p>Daily practice counters, free attempt quotas, and daily study streaks reset automatically every night at 12:00 AM Pakistan Standard Time (PKT, Asia/Karachi, UTC+5). This ensures your daily targets always align with Pakistan’s study schedule rather than foreign server timezones.</p>
           <h2>Which Pakistani boards, subjects, and university entry tests are covered?</h2>
@@ -837,7 +859,7 @@ function buildStaticPages(syllabus, posts, pricing) {
           <p>Boardly combines structured syllabus MCQ banks, realistic timed testing, peer-shared study material, and chapter-level analytics into one focused web application engineered for Class 11, Class 12, MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI candidates.</p>
           <ul>
             <li><strong>Chapter-Wise Subject MCQs:</strong> Practice Physics, Chemistry, Biology, Mathematics, Computer Science, and English aligned directly with FBISE and provincial HSSC textbooks.</li>
-            <li><strong>Timed Exam Simulations &amp; Negative Marking:</strong> Train under real countdown clocks and penalty-marking rules used by UET ECAT, FAST, GIKI, and NUST NET.</li>
+            <li><strong>Timed Exam Simulations &amp; Negative Marking:</strong> Practice with countdown clocks and enable penalties only when your target exam uses them.</li>
             <li><strong>Formula Vault:</strong> Quick-reference mathematical, physical, and chemical equations cleanly formatted with KaTeX for rapid pre-exam revision.</li>
             <li><strong>Boardly Commons &amp; Study Material Library:</strong> Browse handwritten notes, solved past papers, and subject discussions shared by students across Pakistan.</li>
             <li><strong>Grand Line Public Mocks:</strong> Compete in structured mock exams authored by verified Boardly Examiners and benchmark your score against peers nationwide.</li>
@@ -872,7 +894,7 @@ function buildStaticPages(syllabus, posts, pricing) {
       path: '/pricing',
       title: 'Pricing & Local Plans — Boardly',
       description:
-        `Compare Boardly plans: Free (PKR 0), Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/mo), Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/mo), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/mo). Save 2 months on yearly plans.`,
+        `Compare Boardly plans: Free (PKR 0), Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/mo), Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/mo), and Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/mo). Save about 2 months on yearly plans.`,
       priority: '0.8',
       changefreq: 'weekly',
       jsonLd: {
@@ -885,24 +907,24 @@ function buildStaticPages(syllabus, posts, pricing) {
         offers: [
           { '@type': 'Offer', name: 'Free', price: '0', priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
           { '@type': 'Offer', name: 'Boardly Pro Monthly', price: String(pricing.pro.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Pro Yearly (Save 2 months)', price: String(pricing.pro.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Pro Yearly (Save about 2 months)', price: String(pricing.pro.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
           { '@type': 'Offer', name: 'Boardly Plus Monthly', price: String(pricing.plus.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Plus Yearly (Save 2 months)', price: String(pricing.plus.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Plus Yearly (Save about 2 months)', price: String(pricing.plus.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
           { '@type': 'Offer', name: 'Boardly Max Monthly', price: String(pricing.max.monthlyPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
-          { '@type': 'Offer', name: 'Boardly Max Yearly (Save 2 months)', price: String(pricing.max.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
+          { '@type': 'Offer', name: 'Boardly Max Yearly (Save about 2 months)', price: String(pricing.max.annualPkr), priceCurrency: 'PKR', url: `${SITE_ORIGIN}/pricing` },
         ],
       },
       bodyHtml: renderSharedShell({
         heading: 'Honest Local Pricing for Pakistani Students',
         breadcrumbs: [{ label: 'Home', href: '/' }, { label: 'Pricing & Plans' }],
         bodyHtml: `
-          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Paid tiers scale cleanly in order from <strong>Pro</strong> to <strong>Plus</strong> to <strong>Max</strong>, and yearly plans include a <strong>Save 2 months</strong> discount.</p>
-          <h2>Boardly Plans in PKR (Monthly &amp; Yearly — Save 2 months)</h2>
+          <p>Boardly offers a generous free tier so every student across Pakistan can browse Subject MCQs, Formula Vault sheets, and Boardly Commons without paying a rupee. Paid tiers scale cleanly in order from <strong>Pro</strong> to <strong>Plus</strong> to <strong>Max</strong>, and yearly plans include a <strong>Save about 2 months</strong> discount.</p>
+          <h2>Boardly Plans in PKR (Monthly &amp; Yearly — Save about 2 months)</h2>
           <ul>
             <li><strong>Free (PKR 0):</strong> ${pricing.free.aiCreditsPerMonth} AI credits/month, ${pricing.free.testsPerDay} tests/day, core chapters, ${pricing.free.historyLabel} history, online formula sheets.</li>
-            <li><strong>Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.pro.annualPkr)}/year — Save 2 months):</strong> ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free studying.</li>
-            <li><strong>Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.plus.annualPkr)}/year — Save 2 months):</strong> Everything in Pro plus ${fmtNum(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review &amp; downloadable formula sheets.</li>
-            <li><strong>Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.max.annualPkr)}/year — Save 2 months):</strong> Everything in Plus plus ${fmtNum(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan &amp; fastest priority support.</li>
+            <li><strong>Pro (PKR ${fmtNum(pricing.pro.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.pro.annualPkr)}/year — Save about 2 months):</strong> ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free studying.</li>
+            <li><strong>Plus (PKR ${fmtNum(pricing.plus.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.plus.annualPkr)}/year — Save about 2 months):</strong> Everything in Pro plus ${fmtNum(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review &amp; downloadable formula sheets.</li>
+            <li><strong>Max (PKR ${fmtNum(pricing.max.monthlyPkr)}/month &middot; PKR ${fmtNum(pricing.max.annualPkr)}/year — Save about 2 months):</strong> Everything in Plus plus ${fmtNum(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan &amp; fastest priority support.</li>
           </ul>
           <h2>Local Payment Methods Supported</h2>
           <p>No international credit card is required. Students can activate plans using JazzCash, Opay, SadaPay, NayaPay, or direct Pakistani bank transfers with rapid verification by our student helpdesk (<a href="mailto:support@boardly.cfd">support@boardly.cfd</a> or WhatsApp 0305 8969050).</p>
@@ -1109,13 +1131,13 @@ function buildStaticPages(syllabus, posts, pricing) {
           <h2>Class 11 (HSSC-I) ${escapeHtml(info.name)} Chapters</h2>
           <ol>
             ${info.class11
-              .map((ch) => `<li><a href="/mcqs/${slug}/${slugify(ch)}">${escapeHtml(ch)}</a></li>`)
+              .map((ch) => `<li><a href="/mcqs/${slug}/${publicChapterSlug(ch)}">${escapeHtml(ch)}</a></li>`)
               .join('')}
           </ol>
           <h2>Class 12 (HSSC-II) ${escapeHtml(info.name)} Chapters</h2>
           <ol>
             ${info.class12
-              .map((ch) => `<li><a href="/mcqs/${slug}/${slugify(ch)}">${escapeHtml(ch)}</a></li>`)
+              .map((ch) => `<li><a href="/mcqs/${slug}/${publicChapterSlug(ch)}">${escapeHtml(ch)}</a></li>`)
               .join('')}
           </ol>
           <p><a href="/material/subject/${slug}">${escapeHtml(info.name)} Notes &amp; Past Papers</a> &middot; <a href="/commons/subject/${slug}">${escapeHtml(info.name)} Community Discussions</a></p>
@@ -1124,7 +1146,7 @@ function buildStaticPages(syllabus, posts, pricing) {
     });
   }
 
-  // 6 University MCQ Tracks
+  // University MCQ Tracks
   for (const uni of UNIVERSITY_TRACKS) {
     pages.push({
       path: `/mcqs/${uni.slug}`,
@@ -1141,6 +1163,7 @@ function buildStaticPages(syllabus, posts, pricing) {
         ],
         bodyHtml: `
           <p>${escapeHtml(uni.overview)}</p>
+          ${uni.source ? `<p><a href="${escapeHtml(uni.source)}">Official ${escapeHtml(uni.name)} test format</a></p>` : ''}
           <h2>${escapeHtml(uni.name)} Syllabus Subjects</h2>
           ${uni.subjects
             .map((sSlug) => {
@@ -1148,9 +1171,9 @@ function buildStaticPages(syllabus, posts, pricing) {
               if (!info) return '';
               const topChapters = [...info.class11, ...info.class12].slice(0, 8);
               return `<section style="margin-bottom:18px;">
-                <h3><a href="/mcqs/${sSlug}">${escapeHtml(uni.name)} ${escapeHtml(info.name)}</a></h3>
+                <h3><a href="/mcqs/${uni.slug}/${sSlug}">${escapeHtml(uni.name)} ${escapeHtml(info.name)}</a></h3>
                 <ul>${topChapters
-                  .map((ch) => `<li><a href="/mcqs/${uni.slug}/${sSlug}/${slugify(ch)}">${escapeHtml(ch)}</a></li>`)
+                  .map((ch) => `<li><a href="/mcqs/${uni.slug}/${sSlug}/${publicChapterSlug(ch)}">${escapeHtml(ch)}</a></li>`)
                   .join('')}</ul>
               </section>`;
             })
@@ -1290,6 +1313,53 @@ function buildStaticPages(syllabus, posts, pricing) {
 
 function buildNoindexPages(syllabus) {
   const pages = [];
+  // Chapter shells need their own metadata before JavaScript; curated public
+  // previews are not substantive, so keep them out of the sitemap and index.
+  for (const [subjectSlug, info] of Object.entries(syllabus)) {
+    const chapters = [...info.class11, ...info.class12];
+    const tracks = [null, ...UNIVERSITY_TRACKS.filter((uni) => uni.subjects.includes(subjectSlug))];
+    for (const uni of tracks) {
+      const parent = uni ? `/mcqs/${uni.slug}/${subjectSlug}` : `/mcqs/${subjectSlug}`;
+      const subjectName = uni ? `${uni.name} ${info.name}` : info.name;
+      const breadcrumbs = [
+        { label: 'Home', href: '/' },
+        { label: 'Subject MCQs', href: '/mcqs' },
+        ...(uni ? [{ label: uni.name, href: `/mcqs/${uni.slug}` }] : []),
+        { label: info.name, href: parent },
+      ];
+      if (uni) {
+        pages.push({
+          path: parent,
+          title: `${subjectName} MCQs | Boardly`,
+          description: `Browse ${subjectName} chapters and public practice on Boardly.`,
+          bodyHtml: renderSharedShell({
+            heading: `${subjectName} Chapters & MCQs`,
+            breadcrumbs,
+            bodyHtml: `<ul>${chapters.map((name) =>
+              `<li><a href="${parent}/${publicChapterSlug(name)}">${escapeHtml(name)}</a></li>`
+            ).join('')}</ul>`,
+          }),
+        });
+      }
+      for (const [position, name] of chapters.entries()) {
+        const next = chapters[position + 1];
+        const description = `Explore ${name} in the ${subjectName} practice directory on Boardly.`;
+        pages.push({
+          path: `${parent}/${publicChapterSlug(name)}`,
+          title: `${name} MCQs — ${subjectName} | Boardly`,
+          description,
+          bodyHtml: renderSharedShell({
+            heading: `${name} — ${subjectName} MCQs`,
+            breadcrumbs: [...breadcrumbs, { label: name }],
+            bodyHtml: `<p>${escapeHtml(description)}</p>
+              <p>Open this page with JavaScript for an interactive preview, or browse the <a href="${parent}">${escapeHtml(subjectName)} chapter list</a>.</p>
+              ${next ? `<p><a href="${parent}/${publicChapterSlug(next)}">Next chapter: ${escapeHtml(next)}</a></p>` : ''}`,
+          }),
+        });
+      }
+    }
+  }
+
   const emptySubjects = [
     ['urdu', 'Urdu'],
     ['islamiat', 'Islamiat'],
@@ -1640,9 +1710,9 @@ function main() {
     '## Plans & Pricing (Ascending Order: Free, Pro, Plus, Max)',
     '',
     `- **Free (PKR 0)**: ${pricing.free.aiCreditsPerMonth} AI credits/month, ${pricing.free.testsPerDay} tests/day, core chapters, ${pricing.free.historyLabel} history, online formula sheets.`,
-    `- **Pro (PKR ${fmtPkr(pricing.pro.monthlyPkr)}/month or PKR ${fmtPkr(pricing.pro.annualPkr)}/year — Save 2 months)**: ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free.`,
-    `- **Plus (PKR ${fmtPkr(pricing.plus.monthlyPkr)}/month or PKR ${fmtPkr(pricing.plus.annualPkr)}/year — Save 2 months)**: Everything in Pro, plus ${fmtPkr(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review & downloadable formula sheets.`,
-    `- **Max (PKR ${fmtPkr(pricing.max.monthlyPkr)}/month or PKR ${fmtPkr(pricing.max.annualPkr)}/year — Save 2 months)**: Everything in Plus, plus ${fmtPkr(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan & fastest priority support.`,
+    `- **Pro (PKR ${fmtPkr(pricing.pro.monthlyPkr)}/month or PKR ${fmtPkr(pricing.pro.annualPkr)}/year — Save about 2 months)**: ${pricing.pro.aiCreditsPerMonth} AI credits/month, ${pricing.pro.testsPerDay} tests/day, all chapters unlocked, ${pricing.pro.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.pro.historyLabel} history, ad-free.`,
+    `- **Plus (PKR ${fmtPkr(pricing.plus.monthlyPkr)}/month or PKR ${fmtPkr(pricing.plus.annualPkr)}/year — Save about 2 months)**: Everything in Pro, plus ${fmtPkr(pricing.plus.aiCreditsPerMonth)} AI credits/month, ${pricing.plus.testsPerDay} tests/day, ${pricing.plus.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.plus.historyLabel} history, mistake review & downloadable formula sheets.`,
+    `- **Max (PKR ${fmtPkr(pricing.max.monthlyPkr)}/month or PKR ${fmtPkr(pricing.max.annualPkr)}/year — Save about 2 months)**: Everything in Plus, plus ${fmtPkr(pricing.max.aiCreditsPerMonth)} AI credits/month, ${pricing.max.testsPerDay} tests/day, ${pricing.max.pdfDownloadsPerHour} PDF downloads/hour, ${pricing.max.historyLabel} history, dynamic post-test study plan & fastest priority support.`,
     '',
     '## Public Pages',
     '',

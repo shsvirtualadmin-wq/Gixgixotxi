@@ -10,11 +10,15 @@ import {
 } from '@/config/ads';
 import { getBearerToken } from '@/lib/api';
 
-const CACHE_TTL_MS = 60_000; // 60-second short cache so admin changes go live within ~1 minute
-const SESSION_STORAGE_KEY = 'boardly_ads_config_cache_v1';
+const CACHE_TTL_MS = 45_000;
+const REFRESH_INTERVAL_MS = 10_000;
+const SESSION_STORAGE_KEY = 'boardly_ads_config_cache_v2';
+// Never render ads before the initial public config has been confirmed.
+const UNCONFIRMED_ADS_CONFIG = { ...DEFAULT_ADS_CONFIG, adsEnabled: false };
 
 let memoryConfig: AdsConfigDoc | null = null;
 let memoryFetchedAt = 0;
+let adminCacheGeneration = 0;
 let inflightPromise: Promise<AdsConfigDoc> | null = null;
 const configListeners = new Set<(cfg: AdsConfigDoc) => void>();
 
@@ -61,10 +65,11 @@ export function getCachedAdsConfigSync(): AdsConfigDoc {
     memoryFetchedAt = cached.fetchedAt;
     return cached.config;
   }
-  return DEFAULT_ADS_CONFIG;
+  return UNCONFIRMED_ADS_CONFIG;
 }
 
 export function invalidateAdsConfigCache(nextConfig?: AdsConfigDoc): void {
+  adminCacheGeneration += 1;
   if (nextConfig) {
     const normalized = normalizeAdsConfig(nextConfig);
     memoryConfig = normalized;
@@ -72,6 +77,7 @@ export function invalidateAdsConfigCache(nextConfig?: AdsConfigDoc): void {
     writeSessionCache(normalized, memoryFetchedAt);
     notifyListeners(normalized);
   } else {
+    memoryConfig = null;
     memoryFetchedAt = 0;
     try {
       if (typeof sessionStorage !== 'undefined') {
@@ -104,37 +110,65 @@ export async function fetchPublicAdsConfig(force = false): Promise<AdsConfigDoc>
 
   if (inflightPromise) return inflightPromise;
 
+  const generation = adminCacheGeneration;
   inflightPromise = (async () => {
-    const endpoints = ['/api/placements/config', '/api/ads/config'];
+    // The versioned URLs cannot hit old caching rules during deployment rollover.
+    const endpoints = ['/api/placements/config?v=2', '/api/ads/config?v=2'];
     for (const endpoint of endpoints) {
       try {
         const resp = await fetch(endpoint, {
           method: 'GET',
+          cache: 'no-store',
           headers: { Accept: 'application/json' },
         });
         if (!resp.ok) continue;
         const data = await resp.json();
-        const raw = data?.config || data;
-        if (!raw || typeof raw !== 'object') continue;
+        const raw = data?.config;
+        if (data?.ok !== true || !raw || typeof raw !== 'object') continue;
+        if (generation !== adminCacheGeneration) return memoryConfig || UNCONFIRMED_ADS_CONFIG;
         const normalized = normalizeAdsConfig(raw);
-        memoryConfig = normalized;
+        if (memoryConfig && Date.parse(normalized.updatedAt) < Date.parse(memoryConfig.updatedAt)) {
+          // If one backing store is temporarily unreachable, don't regress to its older mirror.
+          return memoryConfig;
+        }
+        const changed = !memoryConfig || JSON.stringify(memoryConfig) !== JSON.stringify(normalized);
+        if (changed) memoryConfig = normalized;
         memoryFetchedAt = Date.now();
         writeSessionCache(normalized, memoryFetchedAt);
-        notifyListeners(normalized);
-        return normalized;
+        if (changed) notifyListeners(normalized);
+        return memoryConfig || normalized;
       } catch {
         // Try next endpoint or fall back to built-in defaults
       }
     }
-    const fallback = memoryConfig || DEFAULT_ADS_CONFIG;
-    memoryConfig = fallback;
-    memoryFetchedAt = Date.now();
-    return fallback;
+    // Keep the last known value during an outage, without marking it fresh.
+    return memoryConfig || UNCONFIRMED_ADS_CONFIG;
   })().finally(() => {
     inflightPromise = null;
   });
 
   return inflightPromise;
+}
+
+let refreshTimer: number | undefined;
+
+function refreshVisibleAdsConfig(): void {
+  if (document.visibilityState !== 'hidden') void fetchPublicAdsConfig();
+}
+
+function startAdsConfigRefresh(): void {
+  if (typeof window === 'undefined' || refreshTimer !== undefined) return;
+  window.addEventListener('focus', refreshVisibleAdsConfig);
+  document.addEventListener('visibilitychange', refreshVisibleAdsConfig);
+  refreshTimer = window.setInterval(refreshVisibleAdsConfig, REFRESH_INTERVAL_MS);
+}
+
+function stopAdsConfigRefresh(): void {
+  if (typeof window === 'undefined' || refreshTimer === undefined) return;
+  window.removeEventListener('focus', refreshVisibleAdsConfig);
+  document.removeEventListener('visibilitychange', refreshVisibleAdsConfig);
+  window.clearInterval(refreshTimer);
+  refreshTimer = undefined;
 }
 
 export function useAdsConfig(): { config: AdsConfigDoc; loaded: boolean } {
@@ -158,21 +192,11 @@ export function useAdsConfig(): { config: AdsConfigDoc; loaded: boolean } {
       }
     });
 
-    const onFocus = () => {
-      if (Date.now() - memoryFetchedAt >= CACHE_TTL_MS) {
-        fetchPublicAdsConfig(false);
-      }
-    };
-    if (typeof window !== 'undefined') {
-      window.addEventListener('focus', onFocus);
-    }
-
+    startAdsConfigRefresh();
     return () => {
       active = false;
       configListeners.delete(listener);
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('focus', onFocus);
-      }
+      if (!configListeners.size) stopAdsConfigRefresh();
     };
   }, []);
 
@@ -524,9 +548,7 @@ export async function fetchAdminAdsConfig(): Promise<AdsConfigDoc> {
   const res = await adminAdsFetch<{ ok: true; config: AdsConfigDoc }>('/api/admin/ads/config', {
     method: 'GET',
   });
-  const normalized = normalizeAdsConfig(res.config);
-  invalidateAdsConfigCache(normalized);
-  return normalized;
+  return normalizeAdsConfig(res.config);
 }
 
 export async function saveAdminAdsConfig(config: AdsConfigDoc): Promise<AdsConfigDoc> {

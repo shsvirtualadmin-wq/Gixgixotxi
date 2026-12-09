@@ -1,5 +1,6 @@
 name = "boardly"
 compatibility_date = "2025-02-01"
+compatibility_flags = ["nodejs_compat"]
 pages_build_output_dir = "dist"
 
 # Smart Placement runs Cloudflare Pages Functions close to upstream backends

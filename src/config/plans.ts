@@ -109,7 +109,7 @@ export interface PlansCatalog {
 }
 
 export const ANNUAL_SAVINGS_PERCENT = DEFAULT_PLANS_CONFIG.annualDiscountPercent;
-export const ANNUAL_SAVINGS_BADGE = 'Save 2 months';
+export const ANNUAL_SAVINGS_BADGE = 'Save about 2 months';
 
 export function getAnnualSavingsBadgeLabel(
   discountPercent: number = DEFAULT_ANNUAL_DISCOUNT_PERCENT

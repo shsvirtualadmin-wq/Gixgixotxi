@@ -16,7 +16,7 @@ const FAQ_ITEMS = [
   },
   {
     q: 'Can I practice with timed conditions and negative marking?',
-    a: 'Yes. Boardly supports both untimed chapter-by-chapter learning and full timed mock tests with configurable negative marking matching PMDC MDCAT, UET ECAT, NUST NET, FAST-NUCES, and GIKI exam rules. You can practice by specific subject, textbook chapter, or university track and review your accuracy breakdown immediately after each attempt.',
+    a: 'Yes. Boardly offers untimed chapter practice and timed mock tests. For mocks with a configurable penalty, leave it off when simulating PMDC MDCAT or NUST NET, as neither official exam deducts marks for incorrect answers. For other exams, follow the testing authority’s current rules.',
   },
   {
     q: 'When do daily practice limits and study streaks refresh?',

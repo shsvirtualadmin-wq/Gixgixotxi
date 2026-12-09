@@ -588,6 +588,88 @@ function convertUnwrappedTextSegment(segment: string): string {
   return s;
 }
 
+const BARE_FUNCTION_ARGUMENTS: Readonly<Record<string, number>> = {
+  frac: 2, dfrac: 2, tfrac: 2, sqrt: 1, text: 1, mathrm: 1, mathbf: 1,
+  overline: 1, underline: 1, vec: 1, hat: 1, boxed: 1,
+};
+const BARE_MATH_SYMBOLS = new Set([
+  ...GREEK_WORDS, 'partial', 'nabla', 'infty', 'times', 'div', 'cdot',
+  'pm', 'mp', 'neq', 'approx', 'leq', 'geq', 'le', 'ge', 'to', 'rightarrow',
+]);
+
+function readBalancedLatexGroup(value: string, start: number, open: string, close: string): number {
+  if (value[start] !== open) return -1;
+  let depth = 0;
+  for (let i = start; i < value.length; i++) {
+    if (value[i] === '\\') {
+      i += 1;
+      continue;
+    }
+    if (value[i] === open) depth++;
+    if (value[i] === close && --depth === 0) return i + 1;
+    if (value[i] === '\n' || value[i] === '$') return -1;
+  }
+  return -1;
+}
+
+// Older stems and explanations store trusted-format commands without math delimiters.
+function convertSegmentWithBareLatex(segment: string): string {
+  const spans: { start: number; end: number }[] = [];
+  const command = /\\([a-zA-Z]+)/g;
+  let match: RegExpExecArray | null;
+  while ((match = command.exec(segment)) !== null) {
+    const name = match[1];
+    const argc = Object.hasOwn(BARE_FUNCTION_ARGUMENTS, name) ? BARE_FUNCTION_ARGUMENTS[name] : 0;
+    if (!argc && !BARE_MATH_SYMBOLS.has(name)) continue;
+    let end = command.lastIndex;
+    if (name === 'sqrt' && segment[end] === '[') {
+      end = readBalancedLatexGroup(segment, end, '[', ']');
+      if (end < 0) continue;
+    }
+    for (let i = 0; i < (argc ?? 0) && end >= 0; i++) {
+      while (segment[end] === ' ' || segment[end] === '\t') end++;
+      end = readBalancedLatexGroup(segment, end, '{', '}');
+    }
+    if (end < 0) continue;
+    while (segment[end] === '^' || segment[end] === '_') {
+      const next = end + 1;
+      if (segment[next] === '{') {
+        const groupEnd = readBalancedLatexGroup(segment, next, '{', '}');
+        if (groupEnd < 0) break;
+        end = groupEnd;
+      } else if (/[\da-zA-Z]/.test(segment[next] || '')) {
+        end = next + 1;
+      } else {
+        break;
+      }
+    }
+    const prior = spans.at(-1);
+    let start = match.index;
+    const prefix = segment.slice(prior?.end ?? 0, start).match(
+      /(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[ \t]*(?:\\[,;!]\s*)?)?$/
+    );
+    if (prefix) start -= prefix[0].length;
+
+    if (prior && /^(?:[\t 0-9=+*/^_()<>-]|\\[,;!])*$/.test(segment.slice(prior.end, start))) {
+      prior.end = end;
+    } else {
+      spans.push({ start, end });
+    }
+    // Do not tokenize commands inside a group that already belongs to this expression.
+    command.lastIndex = end;
+  }
+
+  if (spans.length === 0) return convertUnwrappedTextSegment(segment);
+  let result = '';
+  let offset = 0;
+  for (const span of spans) {
+    result += convertUnwrappedTextSegment(segment.slice(offset, span.start));
+    result += `$${segment.slice(span.start, span.end)}$`;
+    offset = span.end;
+  }
+  return result + convertUnwrappedTextSegment(segment.slice(offset));
+}
+
 /**
  * Repairs corrupted JS escape sequences in LaTeX strings AND converts un-delimited
  * plain ASCII math into standardized `$...$` LaTeX while protecting currency `$` signs.
@@ -632,7 +714,7 @@ export function convertAsciiMathToLatex(text: string): string {
   while ((match = mathDelimiterRegex.exec(currencySafe)) !== null) {
     if (match.index > lastIndex) {
       const outside = currencySafe.slice(lastIndex, match.index);
-      result += convertUnwrappedTextSegment(outside);
+      result += convertSegmentWithBareLatex(outside);
     }
     const token = match[0];
     // Standardize \(...\) to $...$ and \[...\] to $$...$$
@@ -647,7 +729,7 @@ export function convertAsciiMathToLatex(text: string): string {
   }
 
   if (lastIndex < currencySafe.length) {
-    result += convertUnwrappedTextSegment(currencySafe.slice(lastIndex));
+    result += convertSegmentWithBareLatex(currencySafe.slice(lastIndex));
   }
 
   return result;

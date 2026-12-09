@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { GuestUpgradeModal } from '@/components/auth/GuestUpgradeModal';
 import { LineLoader } from '@/components/ui/LineLoader';
 import { MathText } from '@/components/ui/MathText';
 import { CommonsImageAttachment } from '@/components/commons/CommonsImageAttachment';
@@ -22,7 +23,9 @@ import { CommonsReportModal } from '@/components/commons/CommonsReportModal';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { GonePage } from '@/pages/GonePage';
 import { fetchCommonsPostById, fetchCommonsPosts } from '@/services/commonsService';
-import { resolveCommonsAttachmentUrl } from '@/services/commonsUploadService';
+import { downloadCommonsAttachment } from '@/services/commonsUploadService';
+import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind } from '@/utils/studyMaterialAttachments';
+import { stripMarkdown } from '@/utils/stripMarkdown';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
@@ -78,7 +81,7 @@ export const MaterialDetailPage: React.FC = () => {
   const rawSlugParam = (idSlug || slug || itemId || '').trim();
   const isSubjectRoute = KNOWN_SUBJECT_SLUGS.has(rawSlugParam.toLowerCase());
   const materialId = isSubjectRoute ? '' : extractIdFromSlug(rawSlugParam);
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const { requireAuth } = useAuthGate();
   const effectivePlan = useEffectivePlan();
 
@@ -89,6 +92,8 @@ export const MaterialDetailPage: React.FC = () => {
   const [viewerImage, setViewerImage] = useState<{ url: string; name?: string } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [guestUpgradeOpen, setGuestUpgradeOpen] = useState(false);
 
   const loadMaterial = useCallback(async () => {
     if (isSubjectRoute) {
@@ -181,21 +186,13 @@ export const MaterialDetailPage: React.FC = () => {
     ? material.anonymousAlias || 'Anonymous Student'
     : sanitizeStudentDisplayName(material.authorName, material.authorUid);
 
-  const files = (material.files || []).filter(
-    (f) => Boolean(f && (f.url?.trim() || f.r2Key?.trim()))
-  );
-  const imageFiles = files.filter(
-    (f) =>
-      f.type?.startsWith('image/') ||
-      /\.(png|jpe?g|webp|gif|svg)$/i.test(f.name || '') ||
-      /\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(f.url || '')
-  );
-  const docFiles = files.filter(
-    (f) =>
-      !f.type?.startsWith('image/') &&
-      !/\.(png|jpe?g|webp|gif|svg)$/i.test(f.name || '') &&
-      !/\.(png|jpe?g|webp|gif|svg)(\?|$)/i.test(f.url || '')
-  );
+  const files = (material.files || []).flatMap((file) => {
+    if (!file) return [];
+    const url = getStudyMaterialDownloadUrl(file);
+    return url ? [{ ...file, url, downloadUrl: url }] : [];
+  });
+  const imageFiles = files.filter((file) => getStudyMaterialFileKind(file) === 'IMG');
+  const docFiles = files.filter((file) => getStudyMaterialFileKind(file) !== 'IMG');
 
   const practiceTarget = routes.practiceFromMaterial(material);
 
@@ -279,7 +276,7 @@ export const MaterialDetailPage: React.FC = () => {
           </div>
 
           <h1 className="boardly-post-title font-dot text-2xl sm:text-3xl font-bold text-[var(--text)] mb-3 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
-            <MathText text={material.title} />
+            <MathText text={stripMarkdown(material.title) || material.title} />
           </h1>
 
           {/* Public Metadata Table */}
@@ -350,7 +347,7 @@ export const MaterialDetailPage: React.FC = () => {
           {/* Downloadable Files Section (Requires Login) */}
           <div className="space-y-3 w-full max-w-full min-w-0">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Download Files
+              {docFiles.length > 0 ? 'Download Files' : 'Discussion'}
             </h2>
             {docFiles.length > 0 ? (
               docFiles.map((file, idx) => (
@@ -376,52 +373,54 @@ export const MaterialDetailPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {user ? (
+                  {user && !isGuest ? (
                     <button
                       type="button"
                       onClick={async () => {
                         setDownloadNotice(null);
-                        const isPdf =
-                          String(file.type || '').toLowerCase().includes('pdf') ||
-                          String(file.name || '').toLowerCase().endsWith('.pdf') ||
-                          String(file.url || '').toLowerCase().includes('.pdf');
+                        const isPdf = getStudyMaterialFileKind(file) === 'PDF';
                         if (isPdf && !effectivePlan.isSuperAdmin) {
-                          const ts = getLocalPdfDownloadTimestamps(user.uid, Date.now());
-                          const quota = computePdfQuotaStatus(effectivePlan.plan, ts, Date.now());
+                          const now = Date.now();
+                          const quota = computePdfQuotaStatus(
+                            effectivePlan.plan, getLocalPdfDownloadTimestamps(user.uid, now), now
+                          );
                           if (quota.limit <= 0) {
-                            setDownloadNotice(
-                              'PDF downloads are not included on Free. Upgrade to Pro (2/hr), Plus (5/hr), or Max (10/hr).'
-                            );
+                            setDownloadNotice('PDF downloads are not included on Free. Upgrade to a paid plan to download.');
                             return;
                           }
                           if (quota.left <= 0) {
-                            setDownloadNotice(
-                              `Hourly PDF download limit reached (${quota.limit}/hr). Next download available in ${quota.nextInMin} min.`
-                            );
+                            setDownloadNotice(`Hourly PDF download limit reached (${quota.limit}/hr). Next download available in ${quota.nextInMin} min.`);
                             return;
                           }
-                          const updatedTs = recordLocalPdfDownloadTimestamp(user.uid, Date.now());
-                          const updatedQuota = computePdfQuotaStatus(
-                            effectivePlan.plan,
-                            updatedTs,
-                            Date.now()
-                          );
-                          setDownloadNotice(formatPdfQuotaText(updatedQuota));
                         }
+
+                        setDownloadBusy(true);
                         try {
-                          const resolvedUrl = await resolveCommonsAttachmentUrl(file.url);
-                          const a = document.createElement('a');
-                          a.href = resolvedUrl;
-                          a.download = file.name || 'study-material.pdf';
-                          a.target = '_blank';
-                          a.rel = 'ugc nofollow noopener noreferrer';
-                          document.body.appendChild(a);
-                          a.click();
-                          document.body.removeChild(a);
-                        } catch (err) {
-                          console.warn('[MaterialDetailPage] Attachment download error:', err);
+                          if (file.url.startsWith('/api/')) {
+                            // Same-origin only: the helper attaches an account token.
+                            await downloadCommonsAttachment({ name: file.name, url: file.url });
+                          } else {
+                            const link = document.createElement('a');
+                            link.href = file.url;
+                            link.target = '_blank';
+                            link.rel = 'ugc nofollow noopener noreferrer';
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                          }
+                          if (isPdf && !effectivePlan.isSuperAdmin) {
+                            const now = Date.now();
+                            setDownloadNotice(formatPdfQuotaText(computePdfQuotaStatus(
+                              effectivePlan.plan, recordLocalPdfDownloadTimestamp(user.uid, now), now
+                            )));
+                          }
+                        } catch {
+                          setDownloadNotice('Could not download this file. Please try again.');
+                        } finally {
+                          setDownloadBusy(false);
                         }
                       }}
+                      disabled={downloadBusy}
                       className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                     >
                       <Download size={15} />
@@ -430,11 +429,14 @@ export const MaterialDetailPage: React.FC = () => {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => requireAuth('download this study material file')}
+                      onClick={() => {
+                        if (isGuest) setGuestUpgradeOpen(true);
+                        else requireAuth('download this study material file');
+                      }}
                       className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
                     >
                       <Lock size={14} />
-                      <span>Sign in to Download</span>
+                      <span>{isGuest ? 'Create account to download' : 'Sign in to download'}</span>
                     </button>
                   )}
                 </div>
@@ -442,7 +444,7 @@ export const MaterialDetailPage: React.FC = () => {
             ) : (
               <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-4 min-w-0">
                 <span className="text-xs text-[var(--text-secondary)] min-w-0">
-                  View full community discussion and comments on this study note:
+                  No downloadable files attached. You can still read the discussion in Commons.
                 </span>
                 <Link
                   to={`/commons/post/${canonicalSlug}`}
@@ -453,7 +455,7 @@ export const MaterialDetailPage: React.FC = () => {
               </div>
             )}
             {downloadNotice && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-[var(--text)]">
+              <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-[var(--text)]">
                 <span>{downloadNotice}</span>
                 {effectivePlan.plan === 'free' && (
                   <Link
@@ -524,6 +526,9 @@ export const MaterialDetailPage: React.FC = () => {
         )}
       </div>
 
+      {isGuest && guestUpgradeOpen && (
+        <GuestUpgradeModal isOpen onClose={() => setGuestUpgradeOpen(false)} onUpgraded={() => setGuestUpgradeOpen(false)} />
+      )}
       <CommonsImageViewerModal
         isOpen={Boolean(viewerImage)}
         imageUrl={viewerImage?.url || null}

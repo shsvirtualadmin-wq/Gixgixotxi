@@ -1,3 +1,4 @@
+import { publicChapterSlug as slugify } from './publicChapters';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -39,7 +40,7 @@ const UNIVERSITY_TRACKS: UniversityTrackDef[] = [
     slug: 'mdcat',
     name: 'PMDC MDCAT',
     fullName: 'National Medical & Dental College Admission Test',
-    badge: '200 MCQs · Medical',
+    badge: '180 MCQs · Medical (2026)',
     subjects: [
       { name: 'Biology', slug: 'biology' },
       { name: 'Chemistry', slug: 'chemistry' },
@@ -55,8 +56,6 @@ const UNIVERSITY_TRACKS: UniversityTrackDef[] = [
     subjects: [
       { name: 'Mathematics', slug: 'mathematics' },
       { name: 'Physics', slug: 'physics' },
-      { name: 'Chemistry', slug: 'chemistry' },
-      { name: 'Computer Science', slug: 'computer-science' },
       { name: 'English', slug: 'english' },
     ],
   },
@@ -109,13 +108,6 @@ const UNIVERSITY_TRACKS: UniversityTrackDef[] = [
     ],
   },
 ];
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
 
 const SUBJECT_DEFS: SubjectCardDef[] = [
   {

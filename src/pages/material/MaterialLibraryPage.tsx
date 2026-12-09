@@ -4,7 +4,6 @@ import { navigateToParentRoute } from '@/utils/navigationParentMap';
 import {
   ArrowLeft,
   BookOpen,
-  Download,
   FileText,
   Filter,
   Search,
@@ -29,7 +28,8 @@ import {
   type WizardPostType,
 } from '@/components/commons/PostingWizardModal';
 import { createCommonsPost, fetchCommonsPosts } from '@/services/commonsService';
-import { uploadCommonsAttachment, extractR2KeyFromUrl } from '@/services/commonsUploadService';
+import { uploadCommonsAttachment } from '@/services/commonsUploadService';
+import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind } from '@/utils/studyMaterialAttachments';
 import { buildEntitySlug, maskPublicUserText } from '@/utils/privacy';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { resolveCreatedAtMs, formatRelativeTimePkt } from '@/utils/dateFormat';
@@ -236,21 +236,10 @@ export const MaterialLibraryPage: React.FC = () => {
             // ignore
           }
         }
-        parsedFiles = parsedFiles.map((f: any) => {
-          const rawUrl = String(f?.url || '').trim();
-          const r2Key = f?.r2Key || extractR2KeyFromUrl(rawUrl);
-          const safeUrl =
-            r2Key && r2Key.startsWith('commons/')
-              ? `/api/r2/${r2Key}`
-              : rawUrl.startsWith('/api/commons/r2/')
-              ? `/api/r2/${rawUrl.slice('/api/commons/r2/'.length)}`
-              : rawUrl;
-          return {
-            name: f?.name,
-            url: safeUrl,
-            size: f?.size,
-            mimeType: f?.mimeType || f?.type,
-          };
+        parsedFiles = parsedFiles.flatMap((f: any) => {
+          if (!f || typeof f !== 'object') return [];
+          const url = getStudyMaterialDownloadUrl(f);
+          return url ? [{ name: f.name, url, size: f.size, mimeType: f.mimeType || f.type }] : [];
         });
 
         const createdMs = resolveCreatedAtMs(p).ms ?? 0;
@@ -711,9 +700,7 @@ export const MaterialLibraryPage: React.FC = () => {
             {filteredMaterials.map((item, idx) => {
               const { label: typeLabel, Icon: TypeIcon } = getTypeBadgeAndIcon(item.type);
               const firstFile = item.files?.[0];
-              const fileTypeLabel = firstFile?.mimeType?.includes('image')
-                ? 'IMG'
-                : 'PDF';
+              const fileTypeLabel = firstFile ? getStudyMaterialFileKind(firstFile) : 'Text note';
               const sizeStr = formatFileSize(firstFile?.size);
 
               return (
@@ -743,7 +730,7 @@ export const MaterialLibraryPage: React.FC = () => {
                           to={`/material/${buildEntitySlug(item.id, item.title)}`}
                           className="block text-[16px] font-bold text-[var(--text)] hover:text-[#D71921] dark:hover:text-[#ff6b72] transition-colors line-clamp-2 leading-snug"
                         >
-                          {item.title}
+                          {stripMarkdown(item.title) || item.title}
                         </Link>
                       </div>
                     </div>
@@ -765,30 +752,18 @@ export const MaterialLibraryPage: React.FC = () => {
                         <span>{formatDateShort(item.createdAt)}</span>
                         <span>·</span>
                         <span>
-                          {fileTypeLabel} ({sizeStr})
+                          {fileTypeLabel}{firstFile?.size ? ` (${sizeStr})` : ''}
                         </span>
                       </div>
                     </div>
 
-                    {firstFile?.url ? (
-                      <a
-                        href={firstFile.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="boardly-red-pill press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>Download</span>
-                      </a>
-                    ) : (
-                      <Link
-                        to={`/material/${buildEntitySlug(item.id, item.title)}`}
-                        className="boardly-glass-pill press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
-                      >
-                        <Eye className="w-3.5 h-3.5 text-[#D71921]" />
-                        <span>Open</span>
-                      </Link>
-                    )}
+                    <Link
+                      to={`/material/${buildEntitySlug(item.id, item.title)}`}
+                      className="boardly-glass-pill press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-[#D71921]" />
+                      <span>{firstFile ? 'Open files' : 'Open note'}</span>
+                    </Link>
                   </div>
                   </article>
                   {(idx + 1 === materialFirstAfter ||

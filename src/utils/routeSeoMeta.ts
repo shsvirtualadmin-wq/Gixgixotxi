@@ -148,13 +148,13 @@ export const UNIVERSITY_META: Record<
     name: 'MDCAT',
     fullName: 'PMDC National MDCAT Medical Entrance Test',
     description:
-      'Practice 10,000+ chapter-wise PMDC MDCAT Biology, Chemistry, Physics, English & Logical Reasoning MCQs with instant explanations on Boardly.',
+      'Practice PMDC MDCAT Biology, Chemistry, Physics, English and Logical Reasoning sample questions on Boardly.',
   },
   nust: {
     name: 'NUST NET',
     fullName: 'NUST Entrance Test (NET) Engineering & CS',
     description:
-      'Master NUST NET Mathematics, Physics, Chemistry, Computer Science & English MCQs with timed topic drills and explanations on Boardly.',
+      'Prepare for NUST NET Engineering and Computing with Mathematics, Physics and English practice on Boardly.',
   },
   fast: {
     name: 'FAST NU',
@@ -549,7 +549,7 @@ export function resolveStaticOrPatternRouteMeta(
     '/pricing': {
       title: 'Pricing & Local Plans — Boardly',
       description:
-        'Compare Boardly plans: Free, Pro (PKR 999/mo), Plus (PKR 1,499/mo), and Max (PKR 1,999/mo). Save 2 months yearly via JazzCash, SadaPay, NayaPay, or bank.',
+        'Compare current Boardly Free, Pro, Plus, and Max plans, including monthly and yearly rates and local payment options.',
     },
     '/faq': {
       title: 'Frequently Asked Questions (FAQ) — Boardly',

@@ -6499,7 +6499,7 @@ ${urls
           const qIds = answers
             .map((a: any) => String(a?.questionId || a?.id || '').trim())
             .filter(Boolean);
-          const results: Record<string, any> = {};
+          const results: Record<string, any> = Object.create(null);
           if (qIds.length > 0) {
             const placeholders = qIds.map(() => '?').join(',');
             const { results: rows } = await env.DB.prepare(
@@ -6515,7 +6515,9 @@ ${urls
               const qId = String(item?.questionId || item?.id || '').trim();
               const row = rowMap.get(qId);
               if (!row) continue;
-              const canonicalIdx = letterToIdx[String(row.correct_answer || 'A').toUpperCase()] ?? 0;
+              const canonicalLetter = String(row.correct_answer || '').trim().toUpperCase();
+              if (!/^[A-D]$/.test(canonicalLetter)) continue;
+              const canonicalIdx = letterToIdx[canonicalLetter];
               const canonicalOpts = [row.option_a, row.option_b, row.option_c, row.option_d];
               const canonicalText = canonicalOpts[canonicalIdx] || row.option_a;
               let resolvedIdx = canonicalIdx;
@@ -6536,8 +6538,8 @@ ${urls
                 selectedAnswer: selected,
                 correctIndex: resolvedIdx,
                 correct_answer: resolvedIdx,
-                correctAnswer: row.correct_answer || 'A',
-                correct_letter: row.correct_answer,
+                correctAnswer: canonicalLetter,
+                correct_letter: canonicalLetter,
                 canonical_correct_answer: canonicalIdx,
                 isCorrect,
                 explanation: row.explanation || '',
@@ -6727,7 +6729,7 @@ ${urls
           return jsonResponse({ success: true }, 200, cors);
         }
 
-        // GET /api/mcqs (index-friendly COLLATE NOCASE + random range sampling + cached counts + rate limit)
+        // GET /api/mcqs (indexed filters + optional fresh sampling + cached lists + rate limit)
         if (mcqSub === '/' && req.method === 'GET') {
           const hasAuth = Boolean(req.headers.get('Authorization'));
           const adminUser = hasAuth ? await verifyD1Admin().catch(() => null) : null;
@@ -6755,13 +6757,18 @@ ${urls
             url.searchParams.get('q') ||
             ''
           ).trim();
+          const freshSample = url.searchParams.get('sampling') === 'fresh';
           const isRandom =
-            url.searchParams.get('random') === '1' || url.searchParams.get('random') === 'true';
+            freshSample ||
+            url.searchParams.get('random') === '1' ||
+            url.searchParams.get('random') === 'true';
           const limit = Math.min(
             200,
             Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10) || 50)
           );
-          const offset = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
+          const offset = isRandom
+            ? 0
+            : Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
 
           // Serve deterministic, non-admin paginated reads from 2-min in-memory cache
           const canCacheMcqResponse = !isAdmin && !isRandom && !searchParam;
@@ -6788,6 +6795,10 @@ ${urls
               v === 'mixed'
             );
           };
+          const isAllSelection = (val: string): boolean => {
+            const v = val.trim().toLowerCase();
+            return isAllFilter(val) && (!freshSample || (v !== 'general' && v !== 'mixed'));
+          };
 
           let clauses: string[] = [];
           let binds: any[] = [];
@@ -6799,11 +6810,11 @@ ${urls
             clauses.push('university_id = ?');
             binds.push(matchedUniInfo ? matchedUniInfo.id : uniParam);
           }
-          if (!isAllFilter(subjectParam)) {
+          if (!isAllSelection(subjectParam)) {
             clauses.push('subject = ? COLLATE NOCASE');
             binds.push(subjectParam);
           }
-          if (!isAllFilter(topicParam)) {
+          if (!isAllSelection(topicParam)) {
             clauses.push('topic = ? COLLATE NOCASE');
             binds.push(topicParam);
           }
@@ -6822,19 +6833,19 @@ ${urls
           let whereSql = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
           const isUniOnlyFilter =
             Boolean(matchedUniInfo) &&
-            isAllFilter(subjectParam) &&
-            isAllFilter(topicParam) &&
+            isAllSelection(subjectParam) &&
+            isAllSelection(topicParam) &&
             isAllFilter(difficultyParam) &&
             !searchParam;
 
           // Avoid recounting only when cached university mcq_count is positive;
           // if stale 0, always count live from mcqs so "All subjects" never silently returns 0!
           let total: number;
-          if (isUniOnlyFilter && matchedUniInfo && matchedUniInfo.mcq_count > 0) {
+          if (!isRandom && isUniOnlyFilter && matchedUniInfo && matchedUniInfo.mcq_count > 0) {
             total = matchedUniInfo.mcq_count;
           } else {
             const countKey = `mcqs:count:${whereSql}:${binds.join('|')}`;
-            const cachedCount = getWorkerCached<number>(countKey);
+            const cachedCount = isRandom ? null : getWorkerCached<number>(countKey);
             if (cachedCount !== null && cachedCount > 0) {
               total = cachedCount;
             } else {
@@ -6898,49 +6909,16 @@ ${urls
 
           if (total > 0) {
             if (isRandom) {
-              // Index-friendly random sampling: pick random indexed slice(s) within [0, total) and shuffle in JS
-              // Replaces full-table-scanning ORDER BY RANDOM()
-              if (total <= limit) {
-                const res = await env.DB.prepare(
-                  `SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ?`
-                )
-                  .bind(...binds, limit)
-                  .all<D1McqRow>();
-                results = shuffleInPlace([...(res.results || [])]);
-              } else if (limit >= 10 && total >= limit * 2) {
-                // Split into 2 non-overlapping random indexed slices across the range for better variety
-                const half1 = Math.ceil(limit / 2);
-                const half2 = limit - half1;
-                const mid = Math.floor(total / 2);
-                const off1 = Math.floor(Math.random() * Math.max(1, mid - half1 + 1));
-                const off2 = mid + Math.floor(Math.random() * Math.max(1, total - mid - half2 + 1));
-                const [r1, r2] = await env.DB.batch([
-                  env.DB.prepare(
-                    `SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-                  ).bind(...binds, half1, off1),
-                  env.DB.prepare(
-                    `SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-                  ).bind(...binds, half2, off2),
-                ]);
-                const seenIds = new Set<string>();
-                const combined: D1McqRow[] = [];
-                for (const row of [...((r1?.results || []) as D1McqRow[]), ...((r2?.results || []) as D1McqRow[])]) {
-                  if (!seenIds.has(row.id)) {
-                    seenIds.add(row.id);
-                    combined.push(row);
-                  }
-                }
-                results = shuffleInPlace(combined);
-              } else {
-                const maxStart = Math.max(0, total - limit);
-                const randOffset = Math.floor(Math.random() * (maxStart + 1));
-                const res = await env.DB.prepare(
-                  `SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
-                )
-                  .bind(...binds, limit, randOffset)
-                  .all<D1McqRow>();
-                results = shuffleInPlace([...(res.results || [])]);
-              }
+              // Randomize only IDs, not full question rows. The independent draw scans
+              // matching IDs and samples without replacement; no upload-order clusters.
+              const res = await env.DB.prepare(
+                `SELECT ${selectCols} FROM mcqs WHERE id IN (
+                   SELECT id FROM mcqs ${whereSql} ORDER BY RANDOM() LIMIT ?
+                 )`
+              )
+                .bind(...binds, limit)
+                .all<D1McqRow>();
+              results = shuffleInPlace([...(res.results || [])]);
             } else {
               const res = await env.DB.prepare(
                 `SELECT ${selectCols} FROM mcqs ${whereSql} ORDER BY created_at DESC, id ASC LIMIT ? OFFSET ?`
@@ -7015,7 +6993,7 @@ ${urls
             total,
             limit,
             offset,
-            hasMore: offset + mcqs.length < total,
+            hasMore: !isRandom && offset + mcqs.length < total,
           };
           if (canCacheMcqResponse) {
             setWorkerCached(listCacheKey, responsePayload, 2 * 60_000);
@@ -7026,7 +7004,7 @@ ${urls
             200,
             canCacheMcqResponse
               ? { ...cors, 'Cache-Control': 'public, max-age=60, s-maxage=120' }
-              : cors
+              : isRandom ? { ...cors, 'Cache-Control': 'no-store' } : cors
           );
         }
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link, useLocation } from 'react-router-dom';
+import { useParams, Link, Navigate, useLocation } from 'react-router-dom';
 import { BookOpen, ArrowRight, FolderOpen, MessageSquare, GraduationCap, Share2, Check } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
@@ -9,13 +9,8 @@ import { useAuthGate } from '@/contexts/AuthGateContext';
 import { UNIVERSITY_META } from '@/utils/routeSeoMeta';
 import { McqsHubPage } from './McqsHubPage';
 import { AdSlot } from '@/components/AdSlot';
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
+import officialExamGuidance from './officialExamGuidance.json';
+import { publicChapterSlug as slugify } from './publicChapters';
 
 const SUBJECT_META: Record<
   string,
@@ -122,7 +117,7 @@ const UNIVERSITY_SUBJECTS: Record<string, string[]> = {
   mdcat: ['biology', 'chemistry', 'physics', 'english'],
   nums: ['biology', 'chemistry', 'physics', 'english'],
   aku: ['biology', 'chemistry', 'physics', 'mathematics'],
-  nust: ['mathematics', 'physics', 'chemistry', 'computer-science', 'english'],
+  nust: ['mathematics', 'physics', 'english'],
   ecat: ['mathematics', 'physics', 'chemistry', 'computer-science', 'english'],
   fast: ['mathematics', 'physics', 'computer-science', 'english'],
   giki: ['mathematics', 'physics', 'english'],
@@ -133,22 +128,20 @@ const SUBJECT_OVERVIEW_COPY: Record<string, string> = {
   physics:
     'Physics across Class 11 (HSSC-I) and Class 12 (HSSC-II) forms a decisive portion of FBISE, Punjab, Sindh, and KPK board exams as well as PMDC MDCAT, NUST NET, UET ECAT, FAST-NUCES, and GIKI admission tests. Strong performance depends on mastering unit conversions, vector resolution, kinematics graphs, energy conservation, simple harmonic motion, thermodynamics, electrostatics, DC/AC circuits, electromagnetic induction, and modern nuclear physics. Use the chapter index below to focus your preparation on one syllabus unit at a time, review key formulas, and build speed under realistic exam timing.',
   chemistry:
-    'Chemistry in FSc Pre-Medical and Pre-Engineering bridges quantitative physical principles, periodic trends in inorganic elements, and reaction mechanisms across organic families. Students preparing for FBISE, provincial BISE boards, PMDC MDCAT, NUMS, UET ECAT, and NUST NET are regularly tested on stoichiometry, atomic orbitals, chemical bonding, equilibrium constants, electrochemistry, s/p/d-block properties, hydrocarbons, carbonyl compounds, and macromolecules. Navigating chapter by chapter helps you connect textbook definitions directly to numerical calculations and multi-step synthesis problems.',
+    'Chemistry in FSc Pre-Medical and Pre-Engineering bridges quantitative physical principles, periodic trends in inorganic elements, and reaction mechanisms across organic families. Students preparing for FBISE, provincial BISE boards, PMDC MDCAT, NUMS, and UET ECAT are regularly tested on stoichiometry, atomic orbitals, chemical bonding, equilibrium constants, electrochemistry, s/p/d-block properties, hydrocarbons, carbonyl compounds, and macromolecules. Navigating chapter by chapter helps you connect textbook definitions directly to numerical calculations and multi-step synthesis problems.',
   biology:
     'Biology carries the highest single-subject weightage in PMDC MDCAT, NUMS, and Aga Khan University (AKU) medical entrance exams, alongside Class 11 and Class 12 Pre-Medical board examinations across Pakistan. High-scoring preparation requires precise recall of cell organelles, enzyme kinetics, bioenergetics, kingdom diversity, human organ systems, homeostasis, neural and hormonal coordination, Mendelian and molecular genetics, evolution, and biotechnology. Use the structured HSSC-I and HSSC-II chapter roadmap below to target high-yield textbook lines and diagram-based concepts systematically.',
   mathematics:
     'Mathematics is the core pillar of FSc Pre-Engineering, ICS, and Pakistan’s top engineering and computing admission tests including NUST NET, UET ECAT, FAST-NUCES, GIKI, and PIEAS. Exam papers emphasize rapid algebraic manipulation, trigonometric identities, matrices and determinants, sequences and series, analytical geometry, conic sections, limits, differentiation, integration, and vector calculus. Practicing by chapter allows you to isolate weak theorem areas, rehearse algebraic shortcuts, and gain confidence solving time-pressured multiple-choice derivations.',
   'computer-science':
-    'Computer Science for ICS Part I and Part II prepares students for board examinations as well as computing admission tracks at NUST NET (CS), FAST-NUCES, COMSATS, and ITU. Key syllabus domains cover number systems, Boolean algebra, digital logic gates, computer architecture, operating systems, computer networks and OSI layers, relational database design and SQL normalization, structured C/C++ programming, arrays, pointers, functions, and file handling. Work through each chapter module below to reinforce both conceptual theory and code-tracing accuracy.',
+    'Computer Science for ICS Part I and Part II prepares students for board examinations as well as foundational computing study. Key syllabus domains cover number systems, Boolean algebra, digital logic gates, computer architecture, operating systems, computer networks and OSI layers, relational database design and SQL normalization, structured C/C++ programming, arrays, pointers, functions, and file handling. Work through each chapter module below to reinforce both conceptual theory and code-tracing accuracy.',
   english:
     'English proficiency is tested across almost every Pakistani board exam and university admission test, including PMDC MDCAT, NUST NET, FAST-NUCES, GIKI, UET ECAT, and NTS NAT. High-yield questions focus on contextual vocabulary, synonyms and antonyms, subject-verb agreement, tense consistency, prepositions, sentence correction, active and passive voice, direct and indirect narration, and reading comprehension. Systematic topic-wise drills help eliminate common grammar traps and raise overall aggregate scores quickly.',
 };
 
 const UNIVERSITY_OVERVIEW_COPY: Record<string, string> = {
-  mdcat:
-    'The PMDC MDCAT (Medical & Dental College Admission Test) evaluates Pakistani Pre-Medical candidates across Biology, Chemistry, Physics, English, and Logical Reasoning based on the national HSSC curriculum. Because merit cutoffs for public and private MBBS/BDS seats are separated by fractions of a percent, consistent chapter-by-chapter revision across all four science and verbal domains is essential. Use the subject modules below to organize your MDCAT revision plan and pair MCQ drills with handwritten notes and past papers.',
-  nust:
-    'The NUST Entrance Test (NET) is a 200-MCQ computer-based admission test for Engineering, Computer Science, Software Engineering, and Applied Sciences programs at NUST Islamabad and partner campuses. Speed and breadth across FSc Mathematics, Physics, Chemistry or Computer Science, and English determine merit positions across NET Series 1 through 4. Select any subject below to review HSSC-I and HSSC-II chapters aligned with NET question distribution.',
+  mdcat: officialExamGuidance.mdcat.overview,
+  nust: officialExamGuidance.nust.overview,
   ecat:
     'The UET ECAT (Combined Engineering Entrance Test) is the gateway exam for public engineering universities across Punjab, featuring negative marking that rewards precision over guesswork. Candidates are assessed on FSc Mathematics, Physics, English, and either Chemistry or Computer Science depending on their HSSC stream. Explore the chapter breakdown below to focus on calculation-heavy topics and build accuracy before sitting full-length timed drills.',
   fast:
@@ -191,6 +184,9 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
   if (!rawUniversity && UNIVERSITY_META[rawSubject]) {
     const uniKey = rawSubject;
     const uni = UNIVERSITY_META[uniKey];
+    const officialGuidance = uniKey === 'mdcat' || uniKey === 'nust'
+      ? officialExamGuidance[uniKey]
+      : undefined;
     const uniSubjectKeys = UNIVERSITY_SUBJECTS[uniKey] || [
       'physics',
       'chemistry',
@@ -203,7 +199,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
       <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
         <PageMeta
           title={`${uni.name} MCQs & Chapter-Wise Practice Bank — ${uni.fullName} | Boardly`}
-          description={uni.description}
+          description={officialGuidance ? officialGuidance.overview.split('. ')[0] + '.' : uni.description}
           canonicalPath={`/mcqs/${uniKey}`}
         />
 
@@ -227,6 +223,11 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
               <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-2xl leading-relaxed">
                 {UNIVERSITY_OVERVIEW_COPY[uniKey] || `${uni.description} Select any subject or chapter below to open its dedicated ${uni.name} practice page.`}
               </p>
+              {officialGuidance && (
+                <a className="mt-2 inline-block text-sm text-[var(--accent-text)] underline" href={officialGuidance.source}>
+                  Official {uni.name} test format
+                </a>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-3 shrink-0">
@@ -340,6 +341,9 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
   }
 
   const { name: subjectName, syllabusKey, topicKey, canonicalSlug } = meta;
+  if (rawUniversity === 'nust' && !UNIVERSITY_SUBJECTS.nust.includes(canonicalSlug)) {
+    return <Navigate replace to={`/mcqs/${canonicalSlug}`} />;
+  }
   const syllabus = SYLLABUS_MAP[syllabusKey];
   const class11Chapters = syllabus?.chaptersClass11.map((c) => c.name) || [];
   const class12Chapters = syllabus?.chaptersClass12.map((c) => c.name) || [];
@@ -383,7 +387,7 @@ export const McqSubjectPage: React.FC<McqSubjectPageProps> = ({
           uniMeta ? `${uniMeta.name} ` : 'Class 11 and Class 12 '
         }${subjectName} chapters on Boardly. Practice topic-wise MCQs for FBISE, Punjab Board, MDCAT, NUST NET, and ECAT with instant explanations.`}
         canonicalPath={canonicalPath}
-        noindex={isSubjectsRoute}
+        noindex={isSubjectsRoute || Boolean(uniMeta)}
         jsonLd={jsonLd}
       />
 

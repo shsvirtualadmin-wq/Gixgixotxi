@@ -26463,8 +26463,12 @@ html.smooth-mode .bfx-layer,
   .bds-nav-item.is-active {
     background: color-mix(in srgb, #d71921 12%, transparent);
     border-color: color-mix(in srgb, #d71921 26%, transparent);
-    color: #d71921;
+    color: #a6141b;
     font-weight: 700;
+  }
+
+  :root[data-theme='dark'] .bds-nav-item.is-active {
+    color: #ff7a81;
   }
 
   .bds-nav-icon {
