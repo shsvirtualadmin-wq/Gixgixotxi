@@ -367,10 +367,11 @@ export const McqChapterPage: React.FC = () => {
                       <button
                         key={optIdx}
                         type="button"
+                        aria-pressed={isThisChosen}
                         onClick={() => {
                           setSelectedAnswers((prev) => ({ ...prev, [mcq.id]: optIdx }));
                         }}
-                        className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left text-xs sm:text-sm transition-all cursor-pointer ${optionStyle}`}
+                        className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left text-xs sm:text-sm boardly-motion-control cursor-pointer ${optionStyle}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span className="w-6 h-6 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center font-mono text-xs shrink-0">
@@ -382,10 +383,10 @@ export const McqChapterPage: React.FC = () => {
                         </div>
 
                         {hasAnswered && isThisCorrect && (
-                          <CheckCircle2 size={17} className="text-[var(--success)] shrink-0" />
+                          <CheckCircle2 size={17} aria-hidden="true" className="motion-answer-mark text-[var(--success)] shrink-0" />
                         )}
                         {hasAnswered && isThisChosen && !isThisCorrect && (
-                          <XCircle size={17} className="text-[var(--danger)] shrink-0" />
+                          <XCircle size={17} aria-hidden="true" className="motion-answer-mark text-[var(--danger)] shrink-0" />
                         )}
                       </button>
                     );
@@ -394,7 +395,7 @@ export const McqChapterPage: React.FC = () => {
 
                 {/* Step-by-step Explanation (only shown if explanation exists in stored data) */}
                 {hasAnswered && (
-                  <div className="mt-5 pt-4 border-t border-[var(--border)] animate-in fade-in duration-200">
+                  <div className="mt-5 pt-4 border-t border-[var(--border)] boardly-motion-panel">
                     <div className="flex items-center gap-2 mb-2">
                       {isCorrect ? (
                         <span className="text-xs font-bold text-[var(--success)] uppercase tracking-wider">

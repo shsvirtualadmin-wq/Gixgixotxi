@@ -252,7 +252,9 @@ export const QuestionCard = memo(function QuestionCard({
           </div>
         ) : (
           <div className="nt-qcard-stem select-text" dir="ltr">
-            <MathText text={question.stem || question.q || ''} block />
+            <div className="motion-question-stem" key={`${question.id}:${index}`}>
+              <MathText text={question.stem || question.q || ''} block />
+            </div>
           </div>
         )}
       </section>
@@ -286,9 +288,11 @@ export const QuestionCard = memo(function QuestionCard({
                 aria-checked={isSelected}
                 disabled={showReview}
                 onClick={() => handleOptionClick(optIdx)}
-                className={`nt-option-card ${isSelected ? 'nt-option-card--selected' : ''}`}
+                className={`nt-option-card boardly-motion-control ${isSelected ? 'nt-option-card--selected' : ''}`}
               >
-                <span className="nt-option-badge">{letter}</span>
+                <span className="nt-option-badge" data-motion-picked={isSelected && !showReview}>
+                  {letter}
+                </span>
                 <span className="nt-option-text select-text">
                   <MathText text={optText} />
                 </span>
