@@ -228,6 +228,7 @@ const AdminAdsPage = lazyWithRetry(() =>
 const AdminIntelligencePage = lazyWithRetry(() =>
   import('./pages/admin/AdminIntelligencePage').then((m) => ({ default: m.AdminIntelligencePage }))
 );
+const IntelligenceEntryPage = lazyWithRetry(() => import('./pages/dashboard/IntelligenceEntryPage'));
 const AiMentorsPage = lazyWithRetry(() =>
   import('./pages/dashboard/AiMentorsPage').then((m) => ({ default: m.AiMentorsPage }))
 );
@@ -387,9 +388,7 @@ function AppInner() {
             <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
           </Route>
 
-          <Route path="/intelligence" element={<AiMentorsPage />} />
-          <Route path="/dashboard/ai" element={<AiMentorsPage />} />
-          <Route path="/dashboard/ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
+          <Route path="/intelligence" element={<IntelligenceEntryPage />} />
 
           {/* Admin & Super-Admin Portal */}
           <Route
@@ -479,6 +478,8 @@ function AppInner() {
               <Route path="rewards" element={<Navigate to="/rewards" replace />} />
               <Route path="past-papers" element={<PlaceholderPage title="Past Papers" />} />
               <Route path="arena" element={<ArenaDashboardPage />} />
+              <Route path="ai" element={<AiMentorsPage />} />
+              <Route path="ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
               <Route path="merit-meter" element={<PlaceholderPage title="Merit Meter" />} />
               <Route path="study-circles" element={<PlaceholderPage title="Study Circles" />} />
               {/* Boardly Examiner Studio */}

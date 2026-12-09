@@ -1914,7 +1914,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
 };
 
 export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = (props) => {
-  const { user, isGuest, authStatus, isAdmin, isSuperAdmin } = useAuth();
+  const { user, isGuest, authStatus } = useAuth();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
   if (typeof document === 'undefined') return null;
@@ -1922,18 +1922,6 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = (props) => {
     return createPortal(
       <div className="bai-root flex items-center justify-center" role="status">Loading AI Mentor…</div>,
       document.body
-    );
-  }
-  if (!isAdmin && !isSuperAdmin) {
-    return createPortal(
-      <div className="bai-root flex items-center justify-center px-6">
-        <section className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 text-center" aria-labelledby="intelligence-coming-soon">
-          <p className="text-sm font-semibold text-[var(--mut)]">Boardly Intelligence</p>
-          <h1 id="intelligence-coming-soon" className="mt-2 text-3xl font-bold">Coming soon</h1>
-          <p className="mt-3 text-sm text-[var(--mut)]">Six specialized AI assistants for learning, diagrams, voice and more are currently in private testing.</p>
-          <button type="button" onClick={props.onClose} className="mt-6 min-h-11 rounded-lg border border-[var(--line)] !px-4">Back to Boardly</button>
-        </section>
-      </div>, document.body
     );
   }
   if (!user || isGuest) {

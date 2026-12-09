@@ -1,6 +1,6 @@
 # Boardly Intelligence private beta
 
-Entry: `/intelligence` and legacy `/dashboard/ai`. Administration: `/admin/intelligence`.
+Entry: `/intelligence`. Administration: `/admin/intelligence`. Existing AI Mentors stays separate at `/dashboard/ai`.
 
 The default is **private testing off**. Students and guests see Coming Soon even when an administrator enables the master switch. No configuration allows public release or automatic student data collection. Only a verified superadmin can save changes. Private testing configuration and approved references are isolated by deployment origin in D1, even though the Pages environments may share a D1 binding.
 
