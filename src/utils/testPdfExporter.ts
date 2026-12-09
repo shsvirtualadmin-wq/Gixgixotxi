@@ -1,7 +1,4 @@
 import type { jsPDF as JsPDFInstance } from 'jspdf';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
-import { getUniversityRulesSummary } from '@/constants/universityCriteria';
 import { formatSubjectName } from '@/constants/taxonomy';
 import {
   getMyTestAttemptForTest,
@@ -10,6 +7,8 @@ import {
 } from '@/services/ambassadorTestService';
 import type { AttemptQuestion } from '@/types/index';
 import { convertAsciiMathToLatex } from '@/lib/math';
+import { latexToReadablePdfMath } from './pdfMath';
+import mathFontUrl from '@/assets/pdf-math-sans.ttf?url';
 import { drawVectorDottedLogoOnPdf } from './logoDottedSvg';
 
 export interface PdfExportProgress {
@@ -25,6 +24,7 @@ export interface ExportPdfOptions {
   studentName?: string;
   studentEmail?: string;
   questions: AttemptQuestion[];
+  includeAnswerKey?: boolean;
   signal?: AbortSignal;
   onProgress?: (progress: PdfExportProgress) => void;
 }
@@ -38,174 +38,72 @@ export interface ExportDrillResultPdfOptions {
   isAdminAnswerKey?: boolean;
   date?: string;
   score: number;
+  maxScore?: number;
   totalQuestions: number;
   percentage: number;
   timeTakenSeconds: number;
-  gradedQuestions?: GradedAttemptQuestion[];
+  gradedQuestions?: PdfGradedQuestion[];
   signal?: AbortSignal;
   onProgress?: (progress: PdfExportProgress) => void;
 }
 
-/**
- * Sanitizes and converts both plain-ASCII math and LaTeX math, integrals, Greek characters,
- * subscripts, and superscripts into clean, universally renderable Unicode strings for vector jsPDF output.
- */
+type PdfGradedQuestion = Omit<GradedAttemptQuestion, 'selectedIndex' | 'correctIndex'> & {
+  selectedIndex: number | null;
+  correctIndex?: number;
+};
+
 export function cleanMathForPdf(raw: string): string {
-  if (!raw) return '';
-  let str = convertAsciiMathToLatex(String(raw).trim());
-
-  // Definite & indefinite integrals: \int_{a}^{b} -> ∫[a→b]
-  str = str
-    .replace(/\\int_\{([^}]+)\}\^\{([^}]+)\}/g, '∫[$1→$2] ')
-    .replace(/\\int_([^\s^]+)\^([^\s]+)/g, '∫[$1→$2] ')
-    .replace(/\\int\b/g, '∫ ')
-    .replace(/\\,/g, ' ');
-
-  // Greek alphabet
-  const greek: Record<string, string> = {
-    '\\alpha': 'α',
-    '\\beta': 'β',
-    '\\gamma': 'γ',
-    '\\delta': 'δ',
-    '\\epsilon': 'ε',
-    '\\varepsilon': 'ε',
-    '\\theta': 'θ',
-    '\\lambda': 'λ',
-    '\\mu': 'μ',
-    '\\pi': 'π',
-    '\\sigma': 'σ',
-    '\\omega': 'ω',
-    '\\Delta': 'Δ',
-    '\\Gamma': 'Γ',
-    '\\Lambda': 'Λ',
-    '\\Omega': 'Ω',
-    '\\Phi': 'Φ',
-    '\\Pi': 'Π',
-    '\\Psi': 'Ψ',
-    '\\Sigma': 'Σ',
-    '\\Theta': 'Θ',
-    '\\phi': 'φ',
-    '\\rho': 'ρ',
-    '\\tau': 'τ',
-    '\\nu': 'ν',
-    '\\eta': 'η',
-  };
-  for (const [k, v] of Object.entries(greek)) {
-    str = str.split(k).join(v);
-  }
-
-  // Math operators & symbols
-  str = str
-    .replace(/\\times/g, '×')
-    .replace(/\\cdot/g, '·')
-    .replace(/\\div/g, '÷')
-    .replace(/\\pm/g, '±')
-    .replace(/\\leq|\\le\b/g, '≤')
-    .replace(/\\geq|\\ge\b/g, '≥')
-    .replace(/\\neq|\\ne\b/g, '≠')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\infty/g, '∞')
-    .replace(/\\degree|\^\\circ/g, '°')
-    .replace(/\\implies|\\Rightarrow/g, '⇒')
-    .replace(/\\to|\\rightarrow/g, '→')
-    .replace(/\\leftarrow/g, '←');
-
-  // Fractions: \frac{num}{den} -> (num / den) or num/den
-  str = str.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, (_m, num: string, den: string) => {
-    const n = num.trim();
-    const d = den.trim();
-    if (/^[0-9a-zA-Zα-ωΑ-Ω]+$/.test(n) && /^[0-9a-zA-Zα-ωΑ-Ω]+$/.test(d)) {
-      return `${n}/${d}`;
-    }
-    return `(${n})/(${d})`;
-  });
-
-  // Cube & square roots: \sqrt[3]{val} -> ∛(val), \sqrt{val} -> √(val)
-  str = str.replace(/\\sqrt\[3\]\{([^}]+)\}/g, '∛($1)');
-  str = str.replace(/\\sqrt\{([^}]+)\}/g, '√($1)');
-
-  // Text wrapper: \text{...} -> ...
-  str = str.replace(/\\text\{([^}]+)\}/g, '$1');
-
-  // Superscripts
-  const supers: Record<string, string> = {
-    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
-    '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-    '+': '⁺', '-': '⁻', 'n': 'ⁿ', 'x': 'ˣ',
-  };
-  str = str.replace(/\^([0-9+\-nx])/g, (_, ch) => supers[ch] || '^' + ch);
-  str = str.replace(/\^\{([^}]+)\}/g, (_, seq: string) => {
-    if ([...seq].every((c) => supers[c])) {
-      return [...seq].map((c) => supers[c]).join('');
-    }
-    return `^(${seq})`;
-  });
-
-  // Subscripts
-  const subs: Record<string, string> = {
-    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
-    '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
-    '+': '₊', '-': '₋', 'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ', 'x': 'ₓ',
-  };
-  str = str.replace(/_([0-9+\-aeox])/g, (_, ch) => subs[ch] || '_' + ch);
-  str = str.replace(/_\{([0-9+\-aeox]+)\}/g, (_, seq: string) =>
-    seq.split('').map((c: string) => subs[c] || c).join('')
-  );
-
-  // Remove LaTeX delimiters and dangling macros (preserving escaped \$)
-  str = str
-    .replace(/\\\$/g, '__LITERAL_DOLLAR__')
-    .replace(/\$/g, '')
-    .replace(/__LITERAL_DOLLAR__/g, '$')
-    .replace(/\\([a-zA-Z]+)/g, '$1');
-
-  // Collapse consecutive whitespace
-  return str.replace(/\s+/g, ' ').trim();
+  return latexToReadablePdfMath(convertAsciiMathToLatex(String(raw || '').trim()));
 }
 
-async function resolveQuestionKeys(questions: AttemptQuestion[]): Promise<AttemptQuestion[]> {
-  const unresolved = questions.filter(
-    (q) => q.correct === undefined || (q.correct === 0 && !q.explain)
-  );
-
-  const keyMap = new Map<string, { correct: number; explain?: string }>();
-
-  if (unresolved.length > 0) {
-    await Promise.all(
-      unresolved.map(async (q) => {
-        try {
-          const snap = await getDoc(doc(db, 'questionKeys', q.id));
-          if (snap.exists()) {
-            const data = snap.data();
-            keyMap.set(q.id, {
-              correct: typeof data.correct === 'number' ? data.correct : 0,
-              explain: data.explain || data.explanation || '',
-            });
-          }
-        } catch (err) {
-          console.warn(`[testPdfExporter] Key load fallback for ${q.id}:`, err);
-        }
-      })
-    );
-  }
-
-  return questions.map((q) => {
-    const key = keyMap.get(q.id);
-    let resolvedCorrect = typeof q.correct === 'number' ? q.correct : (key?.correct ?? 0);
-
-    if (key && Array.isArray(q.optionMapping) && q.optionMapping.length > 0) {
-      const mappedIdx = q.optionMapping.indexOf(key.correct);
-      if (mappedIdx !== -1) {
-        resolvedCorrect = mappedIdx;
-      }
+export const PDF_MATH_FONT = 'BoardlyMath';
+let mathFontData: Promise<string> | undefined;
+export async function registerPdfMathFont(pdf: JsPDFInstance): Promise<void> {
+  mathFontData ??= fetch(mathFontUrl).then(async (response) => {
+    if (!response.ok) throw new Error('Could not load the PDF math font.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     }
-
-    return {
-      ...q,
-      correct: resolvedCorrect,
-      explain: key?.explain || q.explain || '',
-    };
+    return binary;
+  }).catch((error) => {
+    mathFontData = undefined;
+    throw error;
   });
+  pdf.addFileToVFS('BoardlyMath.ttf', await mathFontData);
+  pdf.addFont('BoardlyMath.ttf', PDF_MATH_FONT, 'normal');
+}
+
+function validAnswerIndex(value: unknown, options: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 &&
+    Array.isArray(options) && value < options.length && typeof options[value] === 'string' &&
+    options[value].trim() ? value : -1;
+}
+
+// Fall back to a page-splittable layout if a card cannot fit on a fresh page.
+function drawPaginatedText(
+  pdf: JsPDFInstance,
+  text: string,
+  startY: number,
+  endY: number,
+  newPage: () => number,
+  signal?: AbortSignal
+): number {
+  pdf.setFont(PDF_MATH_FONT, 'normal');
+  pdf.setFontSize(7);
+  const lines: string[] = pdf.splitTextToSize(text, 178);
+  let y = startY;
+  for (const line of lines) {
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
+    if (y + 4 > endY) y = newPage();
+    pdf.setFont(PDF_MATH_FONT, 'normal');
+    pdf.setFontSize(7);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text(line, 15, y + 3);
+    y += 3.4;
+  }
+  return y + 2;
 }
 
 /**
@@ -261,6 +159,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     isAdminAnswerKey = false,
     date,
     score,
+    maxScore,
     totalQuestions,
     percentage,
     timeTakenSeconds,
@@ -288,19 +187,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     if ((!gradedQuestions || gradedQuestions.length === 0) && testId) {
       try {
         const fetched = await getMyTestAttemptForTest(testId);
-        gradedQuestions =
-          fetched?.attempt?.gradedQuestions && fetched.attempt.gradedQuestions.length > 0
-            ? fetched.attempt.gradedQuestions
-            : (fetched?.test?.questions || []).map((q, idx) => ({
-                id: q.id || `q_${idx}`,
-                position: typeof q.position === 'number' ? q.position : idx,
-                question: q.question,
-                options: q.options,
-                selectedIndex: -1,
-                correctIndex: q.correctIndex ?? 0,
-                isCorrect: false,
-                explanation: q.explanation,
-              }));
+        gradedQuestions = fetched?.attempt?.gradedQuestions ?? fetched?.gradedQuestions;
       } catch (fetchErr) {
         console.warn('[testPdfExporter] Could not fetch attempt from API:', fetchErr);
       }
@@ -330,9 +217,9 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     > = {};
 
     gradedQuestions.forEach((q) => {
-      const selectedIdx = typeof q.selectedIndex === 'number' ? q.selectedIndex : -1;
-      const correctIdx = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
-      const isCorrect = q.isCorrect ?? (selectedIdx === correctIdx);
+      const selectedIdx = validAnswerIndex(q.selectedIndex, q.options);
+      const correctIdx = validAnswerIndex(q.correctIndex, q.options);
+      const isCorrect = q.isCorrect ?? (selectedIdx >= 0 && selectedIdx === correctIdx);
 
       if (selectedIdx < 0) {
         skippedCount++;
@@ -375,6 +262,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       compress: true,
     });
 
+    await registerPdfMathFont(doc);
     doc.setDocumentProperties({
       title: isAdminAnswerKey
         ? `Grand Line Official Answer Key - ${testTitle}`
@@ -499,7 +387,8 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       doc.setTextColor(100, 116, 139);
       doc.text('Score:', 84, row1Baseline);
       doc.setTextColor(15, 23, 42);
-      doc.text(`${score} / ${totalQuestions} (${percentage}%)`, 92.5, row1Baseline);
+      const totalMarks = typeof maxScore === 'number' && Number.isFinite(maxScore) && maxScore > 0 ? ` / ${maxScore}` : '';
+      doc.text(`${score}${totalMarks} (${percentage}%)`, 92.5, row1Baseline);
 
       doc.setTextColor(100, 116, 139);
       doc.text('Correct:', 126, row1Baseline);
@@ -639,9 +528,9 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       }
 
       const q = gradedQuestions[i];
-      const selectedIdx = typeof q.selectedIndex === 'number' ? q.selectedIndex : -1;
-      const correctIdx = typeof q.correctIndex === 'number' ? q.correctIndex : 0;
-      const isCorrect = q.isCorrect ?? (selectedIdx === correctIdx);
+      const selectedIdx = validAnswerIndex(q.selectedIndex, q.options);
+      const correctIdx = validAnswerIndex(q.correctIndex, q.options);
+      const isCorrect = q.isCorrect ?? (selectedIdx >= 0 && selectedIdx === correctIdx);
 
       const statusLabel = isAdminAnswerKey ? 'ANSWER KEY' : selectedIdx < 0 ? 'UNANSWERED' : isCorrect ? 'CORRECT' : 'WRONG';
       const statusColor: [number, number, number] = isAdminAnswerKey
@@ -652,14 +541,14 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
         ? [21, 128, 61]
         : [220, 38, 38];
 
-      const cleanStem = cleanMathForPdf(q.question || 'Question content');
-      doc.setFont('helvetica', 'normal');
+      const cleanStem = cleanMathForPdf(q.question || 'Question content unavailable');
+      doc.setFont(PDF_MATH_FONT, 'normal');
       doc.setFontSize(6.8);
       const stemLineH = 2.65;
       const stemLines = doc.splitTextToSize(cleanStem, 178);
       const stemH = Math.max(2.8, stemLines.length * stemLineH);
 
-      const opts = Array.isArray(q.options) && q.options.length >= 2 ? q.options : ['A', 'B', 'C', 'D'];
+      const opts = Array.isArray(q.options) ? q.options : [];
       const cleanOpts = opts.slice(0, 4).map((o) => cleanMathForPdf(String(o || '')));
 
       doc.setFontSize(6.0);
@@ -678,20 +567,35 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       const optionsTotalH = row1H + row2H + 0.9;
 
       const selectedLetter = selectedIdx >= 0 ? OPT_LABELS[selectedIdx] || String(selectedIdx + 1) : 'Skipped';
-      const correctLetter = OPT_LABELS[correctIdx] || 'A';
+      const correctLetter = correctIdx < 0 ? 'N/A' : OPT_LABELS[correctIdx] || String(correctIdx + 1);
 
       const cleanExp = cleanMathForPdf(
-        q.explanation || 'Step-by-step derivation verified by Boardly Grand Line.'
+        q.explanation || 'No explanation available.'
       );
       doc.setFontSize(5.8);
       const expLineH = 2.4;
-      const expLines = doc.splitTextToSize(cleanExp, 162).slice(0, 2);
+      const expLines = doc.splitTextToSize(cleanExp, 162);
       const expBoxH = Math.max(1, expLines.length) * expLineH + 1.7;
 
       // Total height of question card
       const headerRowH = 4.9;
       const answerStripH = 3.4;
       const cardHeight = headerRowH + stemH + 0.8 + optionsTotalH + answerStripH + expBoxH + 1.2;
+
+      if (cardHeight > maxUsableY - 14 || opts.length > 4) {
+        const rows = [
+          `Q${i + 1}. [${statusLabel}] ${cleanStem}`,
+          ...opts.map((option, index) => `(${OPT_LABELS[index] ?? index + 1}) ${cleanMathForPdf(option)}`),
+          isAdminAnswerKey ? `Correct answer: ${correctLetter}` : `Your answer: ${selectedLetter} | Correct answer: ${correctLetter}`,
+          `Explanation: ${cleanExp}`,
+        ];
+        currentY = drawPaginatedText(doc, rows.join('\n'), currentY, maxUsableY, () => {
+          doc.addPage();
+          stampPageBackgroundWatermarks(doc, pageWidth);
+          return 14;
+        }, signal);
+        continue;
+      }
 
       // Only start a new page if this question card would cross maxUsableY
       if (currentY + cardHeight > maxUsableY) {
@@ -727,7 +631,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
 
       // 3. Question Stem Text
       const stemTopY = currentY + headerRowH;
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_MATH_FONT, 'normal');
       doc.setFontSize(6.8);
       doc.setTextColor(15, 23, 42);
       doc.text(stemLines, 15, stemTopY + 2.0, { lineHeightFactor: 1.15 });
@@ -775,7 +679,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
         doc.setFontSize(6.0);
         doc.text(`(${letter})`, x + 2.2, firstLineBaseline);
 
-        doc.setFont('helvetica', isOptCorrect ? 'bold' : 'normal');
+        doc.setFont(PDF_MATH_FONT, 'normal');
         doc.text(lines, x + 8.0, firstLineBaseline, { lineHeightFactor: 1.16 });
       };
 
@@ -800,7 +704,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
 
         doc.setFont('helvetica', 'normal');
         doc.setTextColor(100, 116, 139);
-        doc.text(`(Option ${correctLetter} is the verified key)`, 40.5, ansBaseline);
+        doc.text(correctIdx < 0 ? '(Key unavailable)' : `(Option ${correctLetter} is the verified key)`, 40.5, ansBaseline);
       } else {
         // Student Mode: "Your Answer [ X ] | Correct Answer [ Y ]"
         doc.setFont('helvetica', 'bold');
@@ -846,7 +750,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       doc.setTextColor(15, 23, 42);
       doc.text('Explanation:', 18, expFirstBaseline);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_MATH_FONT, 'normal');
       doc.setTextColor(51, 65, 85);
       doc.text(expLines, 31.5, expFirstBaseline, { lineHeightFactor: 1.15 });
 
@@ -986,7 +890,7 @@ export async function downloadDrillResultPdfByTestId(
   let attemptResult: {
     attempt: AmbassadorTestAttempt | null;
     test: any;
-    gradedQuestions?: GradedAttemptQuestion[];
+    gradedQuestions?: PdfGradedQuestion[];
     isAdminAnswerKey?: boolean;
     isAdmin?: boolean;
   } | null = null;
@@ -999,8 +903,7 @@ export async function downloadDrillResultPdfByTestId(
 
   const isAnswerKey =
     preferAnswerKey ||
-    Boolean(attemptResult?.isAdminAnswerKey) ||
-    (!attemptResult?.attempt && !fallbackAttempt && Boolean(attemptResult?.test));
+    Boolean(attemptResult?.isAdminAnswerKey);
 
   const resolvedAttempt = attemptResult?.attempt || fallbackAttempt;
 
@@ -1008,18 +911,18 @@ export async function downloadDrillResultPdfByTestId(
     throw new Error('No verified attempt found for this drill. Please take the drill first.');
   }
 
-  const resolvedQuestions: GradedAttemptQuestion[] =
+  const resolvedQuestions: PdfGradedQuestion[] =
     Array.isArray(attemptResult?.gradedQuestions) && attemptResult.gradedQuestions.length > 0
       ? attemptResult.gradedQuestions
       : Array.isArray(resolvedAttempt?.gradedQuestions) && resolvedAttempt.gradedQuestions.length > 0
       ? resolvedAttempt.gradedQuestions
-      : (attemptResult?.test?.questions || []).map((q: any, idx: number) => ({
+      : (isAnswerKey ? attemptResult?.test?.questions || [] : []).map((q: any, idx: number) => ({
           id: q.id || `q_${idx}`,
           position: typeof q.position === 'number' ? q.position : idx,
           question: q.question,
           options: q.options,
-          selectedIndex: isAnswerKey ? -1 : -1,
-          correctIndex: q.correctIndex ?? 0,
+          selectedIndex: null,
+          correctIndex: q.correctIndex,
           isCorrect: isAnswerKey ? true : false,
           explanation: q.explanation,
         }));
@@ -1063,7 +966,7 @@ export async function downloadDrillResultPdfByTestId(
 }
 
 /**
- * Exports a full Practice Test paper with questions and official answer key appendix (pure vector jsPDF).
+ * Exports a practice paper. An answer key is opt-in and uses only supplied answers.
  */
 export async function exportTestToPdf(
   options: ExportPdfOptions,
@@ -1075,6 +978,7 @@ export async function exportTestToPdf(
     markingScheme,
     studentName = 'Candidate',
     questions,
+    includeAnswerKey = false,
     signal,
     onProgress,
   } = options;
@@ -1086,8 +990,12 @@ export async function exportTestToPdf(
   legacyProgressCallback?.('Formatting test paper layout...');
   onProgress?.({ current: 1, totalPages: 1, message: 'Formatting test paper layout...' });
 
-  const resolvedMarkingScheme = markingScheme || getUniversityRulesSummary(university);
-  const resolvedQuestions = await resolveQuestionKeys(questions);
+  // Some callers still pass a full official exam template. A shorter practice
+  // paper must not claim that template's question count, marks, or duration.
+  const resolvedMarkingScheme = (markingScheme || '').replace(
+    /^\s*\d+\s+Questions?[^|]*\|\s*/i, ''
+  ).trim() || 'Not specified';
+  const resolvedQuestions = questions;
   const OPT_LABELS = ['A', 'B', 'C', 'D'];
   const formattedDate = new Date().toLocaleDateString('en-GB');
 
@@ -1099,6 +1007,7 @@ export async function exportTestToPdf(
     compress: true,
   });
 
+  await registerPdfMathFont(doc);
   doc.setDocumentProperties({
     title: `Boardly Entry Test Paper - ${title}`,
     subject: `Official Test Paper for ${studentName}`,
@@ -1159,7 +1068,11 @@ export async function exportTestToPdf(
   // Candidate Metadata Strip
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.25);
-  doc.roundedRect(12, currentY, contentWidth, 9.5, 1.5, 1.5, 'S');
+  doc.setFont(PDF_MATH_FONT, 'normal');
+  doc.setFontSize(6.5);
+  const rulesLines = doc.splitTextToSize(resolvedMarkingScheme, 55);
+  const metaHeight = Math.max(9.5, 6.5 + rulesLines.length * 2.65);
+  doc.roundedRect(12, currentY, contentWidth, metaHeight, 1.5, 1.5, 'S');
 
   const metaBaseline = currentY + 5.5;
   doc.setFontSize(6.5);
@@ -1178,10 +1091,10 @@ export async function exportTestToPdf(
   doc.setTextColor(100, 116, 139);
   doc.text('Rules:', 130, metaBaseline);
   doc.setTextColor(15, 23, 42);
-  const rulesSnippet = doc.splitTextToSize(resolvedMarkingScheme, 55);
-  doc.text(rulesSnippet[0] || resolvedMarkingScheme, 138, metaBaseline);
+  doc.setFont(PDF_MATH_FONT, 'normal');
+  doc.text(rulesLines, 138, metaBaseline, { lineHeightFactor: 1.15 });
 
-  currentY += 12;
+  currentY += metaHeight + 2.5;
 
   // Questions
   for (let i = 0; i < resolvedQuestions.length; i++) {
@@ -1195,13 +1108,13 @@ export async function exportTestToPdf(
     const stemRaw = q.stem || q.q || 'Question content';
     const cleanStem = cleanMathForPdf(stemRaw);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_MATH_FONT, 'normal');
     doc.setFontSize(7.0);
     const stemLineH = 2.85;
     const stemLines = doc.splitTextToSize(cleanStem, 178);
     const stemH = Math.max(3.2, stemLines.length * stemLineH);
 
-    const opts = Array.isArray(q.options) && q.options.length >= 2 ? q.options : ['A', 'B', 'C', 'D'];
+    const opts = Array.isArray(q.options) ? q.options : [];
     const cleanOpts = opts.slice(0, 4).map((o) => cleanMathForPdf(String(o || '')));
 
     doc.setFontSize(6.2);
@@ -1219,6 +1132,19 @@ export async function exportTestToPdf(
 
     const cardHeight = 4.8 + stemH + optionsTotalH + 2.2;
 
+    if (cardHeight > maxUsableY - 14.5 || opts.length > 4) {
+      const rows = [
+        `Q${i + 1}. ${cleanStem}`,
+        ...opts.map((option, index) => `(${OPT_LABELS[index] ?? index + 1}) ${cleanMathForPdf(option)}`),
+      ];
+      currentY = drawPaginatedText(doc, rows.join('\n'), currentY, maxUsableY, () => {
+        doc.addPage();
+        stampPageBackgroundWatermarks(doc, pageWidth);
+        return 14.5;
+      }, signal);
+      continue;
+    }
+
     if (currentY + cardHeight > maxUsableY) {
       doc.addPage();
       stampPageBackgroundWatermarks(doc, pageWidth);
@@ -1234,7 +1160,7 @@ export async function exportTestToPdf(
     doc.setTextColor(15, 23, 42);
     doc.text(`Q${i + 1}.`, 15, currentY + 4.0);
 
-    doc.setFont('helvetica', 'normal');
+    doc.setFont(PDF_MATH_FONT, 'normal');
     doc.setFontSize(7.0);
     doc.setTextColor(15, 23, 42);
     doc.text(stemLines, 15, currentY + 7.2, { lineHeightFactor: 1.15 });
@@ -1259,7 +1185,7 @@ export async function exportTestToPdf(
       doc.setFontSize(6.2);
       doc.text(`(${letter})`, x + 2.2, firstBaseline);
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(PDF_MATH_FONT, 'normal');
       doc.text(lines, x + 8.2, firstBaseline, { lineHeightFactor: 1.18 });
     };
 
@@ -1271,65 +1197,80 @@ export async function exportTestToPdf(
     currentY += cardHeight + 1.8;
   }
 
-  // Answer Key Section
-  if (currentY + 18 > maxUsableY) {
-    doc.addPage();
-    stampPageBackgroundWatermarks(doc, pageWidth);
-    currentY = 14.5;
-  }
-
-  doc.setFillColor(215, 25, 33);
-  doc.roundedRect(12, currentY, contentWidth, 6.8, 1.5, 1.5, 'F');
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.2);
-  doc.setTextColor(255, 255, 255);
-  doc.text('OFFICIAL ANSWER KEY & EXPLANATIONS', 16, currentY + 4.3);
-  doc.text(`${resolvedQuestions.length} Questions`, 192, currentY + 4.3, { align: 'right' });
-  currentY += 8.5;
-
-  for (let i = 0; i < resolvedQuestions.length; i++) {
-    const q = resolvedQuestions[i];
-    const correctIdx = typeof q.correct === 'number' ? q.correct : 0;
-    const correctLetter = OPT_LABELS[correctIdx] || 'A';
-    const explanationRaw = q.explain || q.explanation || 'Step-by-step derivation verified by Boardly study portal.';
-    const cleanExp = cleanMathForPdf(explanationRaw);
-
-    doc.setFontSize(6.0);
-    const expLines = doc.splitTextToSize(cleanExp, 172);
-    const keyCardH = 5.2 + expLines.length * 2.6 + 2.0;
-
-    if (currentY + keyCardH > maxUsableY) {
+  if (includeAnswerKey) {
+    // Answer Key Section
+    if (currentY + 18 > maxUsableY) {
       doc.addPage();
       stampPageBackgroundWatermarks(doc, pageWidth);
       currentY = 14.5;
     }
 
-    doc.setDrawColor(203, 213, 225);
-    doc.roundedRect(12, currentY, contentWidth, keyCardH, 1.1, 1.1, 'S');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.8);
-    doc.setTextColor(15, 23, 42);
-    doc.text(`Q${i + 1}.`, 15, currentY + 3.8);
-
-    const kBadgeX = 23;
-    const kBadgeY = currentY + 1.0;
-    const kBadgeW = 9.5;
-    const kBadgeH = 4.0;
     doc.setFillColor(215, 25, 33);
-    doc.roundedRect(kBadgeX, kBadgeY, kBadgeW, kBadgeH, 0.9, 0.9, 'F');
-    doc.setFontSize(5.8);
+    doc.roundedRect(12, currentY, contentWidth, 6.8, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
     doc.setTextColor(255, 255, 255);
-    doc.text(`[ ${correctLetter} ]`, kBadgeX + kBadgeW / 2, kBadgeY + kBadgeH / 2 + 0.72, {
-      align: 'center',
-    });
+    doc.text('OFFICIAL ANSWER KEY & EXPLANATIONS', 16, currentY + 4.3);
+    doc.text(`${resolvedQuestions.length} Questions`, 192, currentY + 4.3, { align: 'right' });
+    currentY += 8.5;
 
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.0);
-    doc.setTextColor(51, 65, 85);
-    doc.text(expLines, 15, currentY + 7.2, { lineHeightFactor: 1.15 });
+    for (let i = 0; i < resolvedQuestions.length; i++) {
+      const q = resolvedQuestions[i];
+      const correctIdx = validAnswerIndex(q.correct, q.options);
+      const correctLetter = correctIdx < 0 ? 'N/A' : OPT_LABELS[correctIdx] || String(correctIdx + 1);
+      const explanationRaw = q.explain || q.explanation || 'No explanation available.';
+      const cleanExp = cleanMathForPdf(explanationRaw);
 
-    currentY += keyCardH + 1.6;
+      doc.setFont(PDF_MATH_FONT, 'normal');
+      doc.setFontSize(6.0);
+      const expLines = doc.splitTextToSize(cleanExp, 172);
+      const keyCardH = 5.2 + expLines.length * 2.6 + 2.0;
+
+      if (signal?.aborted) throw new Error('PDF export cancelled.');
+      if (keyCardH > maxUsableY - 14.5) {
+        currentY = drawPaginatedText(doc, `Q${i + 1}. [ ${correctLetter} ]\n${cleanExp}`,
+          currentY, maxUsableY, () => {
+            doc.addPage();
+            stampPageBackgroundWatermarks(doc, pageWidth);
+            return 14.5;
+          }, signal);
+        continue;
+      }
+
+      if (currentY + keyCardH > maxUsableY) {
+        doc.addPage();
+        stampPageBackgroundWatermarks(doc, pageWidth);
+        currentY = 14.5;
+      }
+
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(12, currentY, contentWidth, keyCardH, 1.1, 1.1, 'S');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.8);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`Q${i + 1}.`, 15, currentY + 3.8);
+
+      const kBadgeX = 23;
+      const kBadgeY = currentY + 1.0;
+      const kBadgeW = 13;
+      const kBadgeH = 4.0;
+      doc.setFillColor(215, 25, 33);
+      doc.roundedRect(kBadgeX, kBadgeY, kBadgeW, kBadgeH, 0.9, 0.9, 'F');
+      doc.setFontSize(5.8);
+      doc.setTextColor(255, 255, 255);
+      doc.text(`[ ${correctLetter} ]`, kBadgeX + kBadgeW / 2, kBadgeY + kBadgeH / 2 + 0.72, {
+        align: 'center',
+      });
+
+      doc.setFont(PDF_MATH_FONT, 'normal');
+      doc.setFontSize(6.0);
+      doc.setTextColor(51, 65, 85);
+      doc.text(expLines, 15, currentY + 7.2, { lineHeightFactor: 1.15 });
+
+      currentY += keyCardH + 1.6;
+    }
+
   }
 
   // Stamp Running Headers and Footers on all pages

@@ -412,11 +412,12 @@ export function AdminPlansPage() {
               <Pill tone="neutral">Tier 0</Pill>
             </div>
 
-            <Field label="AI Credits / Month">
+            <Field label="Free AI Credits / Month" htmlFor="plans-freeCreditsMonthly">
               {loading ? (
                 <Skeleton className="h-10 w-full rounded-xl" />
               ) : (
                 <input
+                  id="plans-freeCreditsMonthly"
                   type="number"
                   min={0}
                   max={50000}
@@ -425,7 +426,7 @@ export function AdminPlansPage() {
                     setFreeCreditsMonthly(e.target.value);
                     setDirty(true);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
                 />
               )}
             </Field>
@@ -458,11 +459,12 @@ export function AdminPlansPage() {
             </div>
 
             <div className="space-y-3">
-              <Field label="Monthly Price (PKR)">
+              <Field label="Pro Monthly Price (PKR)" htmlFor="plans-proPricePkr">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-proPricePkr"
                     type="number"
                     min={1}
                     max={100000}
@@ -471,16 +473,17 @@ export function AdminPlansPage() {
                       setProPricePkr(e.target.value);
                       setDirty(true);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
                   />
                 )}
               </Field>
 
-              <Field label="Monthly Price (Kobans)">
+              <Field label="Pro Monthly Price (Kobans)" htmlFor="plans-proPriceKobans">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-proPriceKobans"
                     type="number"
                     min={1}
                     max={1000000}
@@ -489,16 +492,17 @@ export function AdminPlansPage() {
                       setProPriceKobans(e.target.value);
                       setDirty(true);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
                   />
                 )}
               </Field>
 
-              <Field label="AI Credits / Month">
+              <Field label="Pro AI Credits / Month" htmlFor="plans-proCreditsMonthly">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-proCreditsMonthly"
                     type="number"
                     min={1}
                     max={100000}
@@ -507,7 +511,7 @@ export function AdminPlansPage() {
                       setProCreditsMonthly(e.target.value);
                       setDirty(true);
                     }}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
                   />
                 )}
               </Field>
@@ -546,11 +550,12 @@ export function AdminPlansPage() {
             </div>
 
             <div className="space-y-3">
-              <Field label="Monthly Price (PKR)">
+              <Field label="Plus Monthly Price (PKR)" htmlFor="plans-plusPricePkr">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-plusPricePkr"
                     type="number"
                     min={1}
                     max={100000}
@@ -564,11 +569,12 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="Monthly Price (Kobans)">
+              <Field label="Plus Monthly Price (Kobans)" htmlFor="plans-plusPriceKobans">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-plusPriceKobans"
                     type="number"
                     min={1}
                     max={1000000}
@@ -582,11 +588,12 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="AI Credits / Month">
+              <Field label="Plus AI Credits / Month" htmlFor="plans-plusCreditsMonthly">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-plusCreditsMonthly"
                     type="number"
                     min={1}
                     max={100000}
@@ -635,11 +642,12 @@ export function AdminPlansPage() {
             </div>
 
             <div className="space-y-3">
-              <Field label="Monthly Price (PKR)">
+              <Field label="Max Monthly Price (PKR)" htmlFor="plans-maxPricePkr">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-maxPricePkr"
                     type="number"
                     min={1}
                     max={100000}
@@ -653,11 +661,12 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="Monthly Price (Kobans)">
+              <Field label="Max Monthly Price (Kobans)" htmlFor="plans-maxPriceKobans">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-maxPriceKobans"
                     type="number"
                     min={1}
                     max={1000000}
@@ -671,11 +680,12 @@ export function AdminPlansPage() {
                 )}
               </Field>
 
-              <Field label="AI Credits / Month">
+              <Field label="Max AI Credits / Month" htmlFor="plans-maxCreditsMonthly">
                 {loading ? (
                   <Skeleton className="h-10 w-full rounded-xl" />
                 ) : (
                   <input
+                    id="plans-maxCreditsMonthly"
                     type="number"
                     min={1}
                     max={250000}
@@ -709,9 +719,10 @@ export function AdminPlansPage() {
         {/* Annual Discount & Pro->Plus Upgrade Credit Summary (Plain English with live prices) */}
         <GlassCard variant="glass" padding="md" className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
           <div className="space-y-2">
-            <Field label="Annual Billing Discount (%)">
+            <Field label="Annual Billing Discount (%)" htmlFor="plans-annualDiscountPct">
               <div className="flex items-center gap-3">
                 <input
+                  id="plans-annualDiscountPct"
                   type="number"
                   min={0}
                   max={90}
@@ -720,10 +731,10 @@ export function AdminPlansPage() {
                     setAnnualDiscountPct(e.target.value);
                     setDirty(true);
                   }}
-                  className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none"
+                  className="w-32 px-3.5 py-2.5 rounded-xl bg-[var(--card-2)] border border-[var(--border)] text-sm font-mono font-bold text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--sa-bd)]"
                 />
                 <span className="text-xs font-heading text-[var(--muted)]">
-                  Default 17% = Save 2 months: Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Plus (PKR{' '}
+                  Annual preview ({parsed.annualDiscountPct}% discount): Pro (PKR {parsed.proAnnualPkr.toLocaleString()}/yr), Plus (PKR{' '}
                   {parsed.plusAnnualPkr.toLocaleString()}/yr), Max (PKR {parsed.maxAnnualPkr.toLocaleString()}/yr).
                 </span>
               </div>

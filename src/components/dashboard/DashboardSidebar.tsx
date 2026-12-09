@@ -25,7 +25,7 @@ import {
 import { perfMarkStart } from '@/lib/perfMetrics';
 import {
   buildStudentNavItems,
-  resolveActiveStudentNavId,
+  resolveActiveStudentSidebarId,
   type StudentNavItemConfig,
   type StudentNavItemId,
 } from '@/config/studentNav';
@@ -86,30 +86,11 @@ function DashboardSidebarComponent() {
     [isAuthenticated, homeUrl, t, requireAuth]
   );
 
-  const activeNavId = useMemo(
-    () => resolveActiveStudentNavId(location.pathname, navState.activeTabId),
-    [location.pathname, navState.activeTabId]
-  );
-
-  const isSettingsActive =
-    location.pathname === '/settings' ||
-    location.pathname.startsWith('/settings/') ||
-    location.pathname === '/dashboard/settings' ||
-    location.pathname.startsWith('/dashboard/settings/');
-
-  const isLibraryActive =
-    location.pathname === '/material' ||
-    location.pathname.startsWith('/dashboard/formulas') ||
-    location.pathname.startsWith('/formulas');
-
-  const isLeaderboardActive =
-    location.pathname === '/leaderboard' ||
-    location.pathname === '/dashboard/leaderboard';
-
-  const isProfileActive =
-    location.pathname === '/profile' ||
-    location.pathname.startsWith('/profile/') ||
-    location.pathname.startsWith('/dashboard/profile');
+  const activeNavId = resolveActiveStudentSidebarId(location.pathname, navState.activeTabId);
+  const isLibraryActive = activeNavId === 'library';
+  const isLeaderboardActive = activeNavId === 'leaderboard';
+  const isSettingsActive = activeNavId === 'settings';
+  const isProfileActive = activeNavId === 'profile';
 
   const resolvedPhotoUrl =
     livePublicProfile?.avatarUrl ||

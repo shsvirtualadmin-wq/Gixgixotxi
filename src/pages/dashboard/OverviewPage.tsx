@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Flag,
+  Grid3X3,
   Award,
   Bookmark,
 } from 'lucide-react';
@@ -53,11 +54,15 @@ import { repairSplitOrGarbledMcqOptions } from '@/lib/math';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
 import type { AttemptQuestion } from '@/types/index';
-import type { GradedAttemptQuestion } from '@/services/ambassadorTestService';
 import { AdSlot } from '@/components/AdSlot';
 import { AD_SLOTS } from '@/config/ads';
 import { DesktopQuestionSidePanel } from '@/components/test/DesktopQuestionSidePanel';
 import { ConfigureTestSheet } from '@/components/test/ConfigureTestSheet';
+import { findUniversityCriteria } from '@/constants/universityCriteria';
+import {
+  buildSectionDraws, CHOICE_LETTERS, gradeUniversityQuestions, parseChoice, readRunnerClock,
+  UNIVERSITY_TEST_SESSION_LIMIT, usesSectionQuotas,
+} from '@/components/test/configureTestHelpers';
 import {
   UniversityLogoBox,
   preloadUniversityLogosInBatches,
@@ -129,15 +134,15 @@ function formatDurationClock(totalSeconds: number): string {
   return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function mapD1McqToAttemptQuestion(q: D1McqRow, verified?: { correctAnswer: string; explanation: string }): AttemptQuestion {
-  const letter = String(verified?.correctAnswer || q.correct_answer || 'A').toUpperCase();
-  const correctIdx = letter === 'B' ? 1 : letter === 'C' ? 2 : letter === 'D' ? 3 : 0;
+function getDisplayedOptions(q: D1McqRow) {
+  return repairSplitOrGarbledMcqOptions([q.option_a, q.option_b, q.option_c, q.option_d]);
+}
+
+function mapD1McqToAttemptQuestion(q: D1McqRow): AttemptQuestion {
   return {
     id: q.id,
     q: q.question,
-    options: [q.option_a, q.option_b, q.option_c, q.option_d],
-    correct: correctIdx,
-    explain: verified?.explanation || q.explanation || '',
+    options: getDisplayedOptions(q),
     subject: q.subject || 'General',
     chapter: q.topic || 'General',
     difficulty: q.difficulty || 'medium',
@@ -411,6 +416,13 @@ export function OverviewPage() {
   const [testStage, setTestStage] = useState<'overview' | 'loading' | 'running' | 'results'>('overview');
   const [testMcqs, setTestMcqs] = useState<D1McqRow[]>([]);
   const [loadingMcqs, setLoadingMcqs] = useState(false);
+  const requestVersion = useRef(0);
+  const topicsVersion = useRef(0);
+  const sessionClock = useRef({ startedAt: 0, deadline: 0 });
+  const submittingRef = useRef(false);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({});
@@ -429,6 +441,7 @@ export function OverviewPage() {
     answeredCount: number;
     correctCount: number;
     wrongCount: number;
+    ungradedCount: number;
     score: number;
     maxScore: number;
     accuracy: number;
@@ -438,6 +451,8 @@ export function OverviewPage() {
   // Close non-running test setup popup if user navigates away while OverviewPage stays in KeepAlive
   useEffect(() => {
     if (!isOverviewRouteActive && activeUni && testStage !== 'running') {
+      requestVersion.current++;
+      setLoadingMcqs(false);
       setActiveUni(null);
     }
   }, [isOverviewRouteActive, activeUni, testStage]);
@@ -470,6 +485,8 @@ export function OverviewPage() {
     const onPopState = () => {
       // Keep runner open and show exit confirmation instead of silently abandoning
       window.history.pushState({ boardlyFullTestRunner: true }, '');
+      setConfirmSubmitOpen(false);
+      setMobilePaletteOpen(false);
       setConfirmExitOpen(true);
     };
 
@@ -487,17 +504,75 @@ export function OverviewPage() {
   }, [activeUni, testStage]);
 
   const handleRequestCloseRunner = useCallback(() => {
-    if (testStage === 'running' && !submittingTest) {
+    if (submittingRef.current) return;
+    if (testStage === 'running') {
       setConfirmExitOpen(true);
       return;
     }
+    requestVersion.current++;
+    setLoadingMcqs(false);
     setConfirmExitOpen(false);
     setConfirmSubmitOpen(false);
     setMobilePaletteOpen(false);
     setActiveUni(null);
-  }, [testStage, submittingTest]);
+  }, [testStage]);
+
+  useEffect(() => {
+    if (!isTestPopupOpen) return;
+    const opener = document.activeElement;
+    const openingDialog = dialogRef.current;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        queueMicrotask(() => {
+          if (!openingDialog?.isConnected && opener.isConnected) opener.focus({ preventScroll: true });
+        });
+      }
+    };
+  }, [isTestPopupOpen]);
+
+  useEffect(() => {
+    const shell = dialogRef.current;
+    if (!isTestPopupOpen || !shell) return;
+    const dialog = shell.querySelector<HTMLElement>('[data-active-test-dialog]') ?? shell;
+    const tabbable = () => Array.from(dialog.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]',
+    )).filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
+    const focusFirst = () => (tabbable()[0] ?? dialog).focus({ preventScroll: true });
+    if (!dialog.contains(document.activeElement)) focusFirst();
+
+    const containFocus = (event: FocusEvent) => {
+      if (event.target instanceof Node && !dialog.contains(event.target)) focusFirst();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (confirmExitOpen) setConfirmExitOpen(false);
+        else if (confirmSubmitOpen) setConfirmSubmitOpen(false);
+        else if (mobilePaletteOpen) setMobilePaletteOpen(false);
+        else handleRequestCloseRunner();
+      }
+      if (event.key === 'Tab') {
+        const controls = tabbable();
+        const first = controls[0];
+        const last = controls.at(-1);
+        if (!first || !last || (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last ?? dialog : first ?? dialog).focus();
+        }
+      }
+    };
+
+    document.addEventListener('focusin', containFocus);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('focusin', containFocus);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isTestPopupOpen, testStage, confirmExitOpen, confirmSubmitOpen, mobilePaletteOpen, handleRequestCloseRunner]);
 
   const handleConfirmAbandonTest = useCallback(() => {
+    if (submittingRef.current) return;
     setConfirmExitOpen(false);
     setConfirmSubmitOpen(false);
     setMobilePaletteOpen(false);
@@ -520,15 +595,19 @@ export function OverviewPage() {
       setConfirmSubmitOpen(false);
       setConfirmExitOpen(false);
       setTestResultSummary(null);
+      requestVersion.current++;
+      setLoadingMcqs(false);
+      setUniTopicsTree([]);
       setLoadingTopics(true);
+      const version = ++topicsVersion.current;
 
       try {
         const res = await fetchUniversityTopics(uni.id);
-        setUniTopicsTree(Array.isArray(res?.subjects) ? res.subjects : []);
+        if (version === topicsVersion.current) setUniTopicsTree(Array.isArray(res?.subjects) ? res.subjects : []);
       } catch {
-        setUniTopicsTree([]);
+        if (version === topicsVersion.current) setUniTopicsTree([]);
       } finally {
-        setLoadingTopics(false);
+        if (version === topicsVersion.current) setLoadingTopics(false);
       }
     },
     []
@@ -550,19 +629,57 @@ export function OverviewPage() {
       }
 
       const spec = getUniversityTestSpec(uni);
+      const criteria = findUniversityCriteria(uni);
+      const version = ++requestVersion.current;
       const effectiveDurationMinutes =
         typeof customDurationMinutes === 'number' &&
         Number.isFinite(customDurationMinutes) &&
         customDurationMinutes >= 1
           ? Math.round(customDurationMinutes)
-          : spec.durationMinutes;
+          : criteria?.durationMinutes ?? spec.durationMinutes;
       setLoadingMcqs(true);
       setTestError(null);
+      setSubmitError(null);
       setRemainingSeconds(effectiveDurationMinutes * 60);
       setElapsedSeconds(0);
       setTestStage('loading');
       try {
-        // Enforce per-tier daily test limit (Free 10, Pro 30, Plus 60, Max 120)
+        const cleanSubject = String(subjectFilter || '').trim();
+        const cleanTopic = String(topicFilter || '').trim();
+        const isAllSub = !cleanSubject || ['all', 'all subjects'].includes(cleanSubject.toLowerCase());
+        const isAllTop = !cleanTopic || ['all', 'all topics'].includes(cleanTopic.toLowerCase());
+        const useBlueprint = isAllSub && isAllTop && usesSectionQuotas(criteria);
+        // Exact labels come from the bank inventory (e.g. "Math" vs "Mathematics").
+        const drawPlan = useBlueprint
+          ? buildSectionDraws(criteria, (await fetchUniversityTopics(uni.id)).subjects)
+          : [];
+        if (version !== requestVersion.current) return;
+        const responses = await Promise.all(
+          (drawPlan.length > 0
+            ? drawPlan
+            : [{
+                subject: isAllSub ? undefined : cleanSubject,
+                limit: UNIVERSITY_TEST_SESSION_LIMIT,
+              }]
+          ).map(({ subject, limit }) => fetchMcqs({
+            university_id: uni.id,
+            subject,
+            topic: isAllTop ? undefined : cleanTopic,
+            limit,
+            sampling: 'fresh',
+          })),
+        );
+        if (version !== requestVersion.current) return;
+        const list = Array.from(new Map(
+          responses.flatMap((result) => result?.mcqs ?? []).map((question) => [question.id, question]),
+        ).values());
+        if (list.length === 0) {
+          setTestError('No questions found for the selected filter in this university.');
+          setTestStage('overview');
+          return;
+        }
+
+        // Count only sessions that can actually start with questions.
         if (user?.uid) {
           const limitRes = await startTestSessionWithLimit({
             uid: user.uid,
@@ -580,35 +697,24 @@ export function OverviewPage() {
           if (typeof limitRes.testsStarted === 'number') {
             setServerTestsStarted(limitRes.testsStarted);
           }
+          if (version !== requestVersion.current) return;
         }
-
-        const cleanSubject = String(subjectFilter || '').trim();
-        const cleanTopic = String(topicFilter || '').trim();
-        const isAllSub = !cleanSubject || ['all', 'all subjects', 'any', 'general'].includes(cleanSubject.toLowerCase());
-        const isAllTop = !cleanTopic || ['all', 'all topics', 'any', 'general'].includes(cleanTopic.toLowerCase());
-        const res = await fetchMcqs({
-          university_id: uni.id,
-          subject: isAllSub ? undefined : cleanSubject,
-          topic: isAllTop ? undefined : cleanTopic,
-          limit: 100,
-        });
-        const list = Array.isArray(res?.mcqs) ? res.mcqs : [];
-        if (list.length === 0) {
-          setTestError('No questions found for the selected filter in this university.');
-          setTestStage('overview');
-          setLoadingMcqs(false);
-          return;
-        }
+        setSessionNotice(useBlueprint && (drawPlan.length === 0 || list.length < criteria.totalQuestions)
+          ? `Shortened practice: the bank supplied ${list.length} of ${criteria.totalQuestions} pattern questions.`
+          : null);
         setTestMcqs(list);
         setCurrentIndex(0);
         setAnswers({});
         setFlaggedMap({});
         setVerifiedMap({});
         setTestResultSummary(null);
+        const startedAt = Date.now();
+        sessionClock.current = { startedAt, deadline: startedAt + effectiveDurationMinutes * 60_000 };
         setRemainingSeconds(effectiveDurationMinutes * 60);
         setElapsedSeconds(0);
         setTestStage('running');
       } catch (err: any) {
+        if (version !== requestVersion.current) return;
         if (
           err instanceof DailyTestLimitError ||
           err?.code === 'DAILY_TESTS_LIMIT_EXCEEDED'
@@ -628,72 +734,40 @@ export function OverviewPage() {
         setTestError(cleanMsg);
         setTestStage('overview');
       } finally {
-        setLoadingMcqs(false);
+        if (version === requestVersion.current) setLoadingMcqs(false);
       }
     },
     [dailyTestLimit, effectiveTodayTests, effectivePlan.isSuperAdmin, planTier, user?.email, user?.uid]
   );
 
   const submitUniversityD1Test = useCallback(async () => {
-    if (!activeUni || testMcqs.length === 0 || submittingTest) return;
+    if (!activeUni || testMcqs.length === 0 || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitError(null);
+    const { elapsed } = readRunnerClock(sessionClock.current.startedAt, sessionClock.current.deadline, Date.now());
+    setElapsedSeconds(elapsed);
+    setConfirmExitOpen(false);
     setConfirmSubmitOpen(false);
     setMobilePaletteOpen(false);
     setSubmittingTest(true);
     try {
       const spec = getUniversityTestSpec(activeUni);
+      const criteria = findUniversityCriteria(activeUni);
       const qIds = testMcqs.map((q) => q.id);
-      const verified = await verifyMcqAnswers(qIds);
-
-      let answeredCount = 0;
-      let correctCount = 0;
-      let wrongCount = 0;
-      const breakdownMap = new Map<
-        string,
-        { subject: string; topic: string; answered: number; correct: number }
-      >();
-      const nextVerifiedMap: Record<string, { correctAnswer: string; explanation: string }> = {};
-
-      for (const q of testMcqs) {
-        const userAns = answers[q.id];
-        const v = verified[q.id];
-        const correctLetter = String(v?.correctAnswer || q.correct_answer || 'A').toUpperCase();
-        const explanation = String(v?.explanation ?? q.explanation ?? '');
-        nextVerifiedMap[q.id] = { correctAnswer: correctLetter, explanation };
-
-        if (userAns) {
-          answeredCount += 1;
-          const isCorrect = userAns === correctLetter;
-          if (isCorrect) {
-            correctCount += 1;
-          } else {
-            wrongCount += 1;
-          }
-          const subj = q.subject || 'General';
-          const top = q.topic || 'General';
-          const bKey = `${subj}::${top}`;
-          const prev = breakdownMap.get(bKey);
-          if (prev) {
-            prev.answered += 1;
-            if (isCorrect) prev.correct += 1;
-          } else {
-            breakdownMap.set(bKey, {
-              subject: subj,
-              topic: top,
-              answered: 1,
-              correct: isCorrect ? 1 : 0,
-            });
-          }
-        }
+      let verified: Awaited<ReturnType<typeof verifyMcqAnswers>>;
+      try {
+        verified = await verifyMcqAnswers(qIds);
+      } catch {
+        setSubmitError('Could not reach the answer key service. Your answers are still here. Please try submitting again.');
+        return;
       }
 
-      const rawScore =
-        correctCount * spec.positiveMarks - wrongCount * spec.negativeMarks;
-      const score = Math.max(0, Math.round(rawScore * 100) / 100);
-      const maxScore = testMcqs.length * spec.positiveMarks;
-      const accuracy =
-        testMcqs.length > 0 ? Math.round((correctCount / testMcqs.length) * 100) : 0;
+      const {
+        answeredCount, correctCount, wrongCount, score, maxScore, accuracy, gradableCount,
+        ungradedCount, topicBreakdown, verifiedMap: nextVerifiedMap,
+      } = gradeUniversityQuestions(testMcqs, answers, verified, criteria, spec);
 
-      saveD1UniversityAttempt(user?.uid, {
+      if (gradableCount > 0) saveD1UniversityAttempt(user?.uid, {
         universityId: activeUni.id,
         universityName: activeUni.name,
         universitySlug: activeUni.slug,
@@ -706,9 +780,9 @@ export function OverviewPage() {
         score,
         maxScore,
         accuracy,
-        durationSeconds: Math.max(1, elapsedSeconds),
-        markingLabel: spec.markingLabel,
-        topicBreakdown: Array.from(breakdownMap.values()),
+        durationSeconds: Math.max(1, elapsed),
+        markingLabel: criteria?.negativeMarking ?? spec.markingLabel,
+        topicBreakdown,
       });
 
       setVerifiedMap(nextVerifiedMap);
@@ -717,32 +791,43 @@ export function OverviewPage() {
         answeredCount,
         correctCount,
         wrongCount,
+        ungradedCount,
         score,
         maxScore,
         accuracy,
       });
       setTestStage('results');
     } finally {
+      submittingRef.current = false;
       setSubmittingTest(false);
     }
-  }, [activeUni, answers, elapsedSeconds, selectedSubject, selectedTopic, submittingTest, testMcqs, user?.uid]);
+  }, [activeUni, answers, selectedSubject, selectedTopic, testMcqs, user?.uid]);
 
-  // Countdown timer while university test is running
+  const submitLatestRef = useRef(submitUniversityD1Test);
+  useEffect(() => {
+    submitLatestRef.current = submitUniversityD1Test;
+  }, [submitUniversityD1Test]);
+
+  // Count against a fixed deadline: rerenders, answer changes and hidden tabs do not add time.
   useEffect(() => {
     if (testStage !== 'running') return;
-    const timer = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          void submitUniversityD1Test();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [testStage, submitUniversityD1Test]);
+    let autoSubmitted = false;
+    const updateClock = () => {
+      const { startedAt, deadline } = sessionClock.current;
+      const { remaining } = readRunnerClock(startedAt, deadline, Date.now());
+      setRemainingSeconds(remaining);
+      if (remaining === 0 && !autoSubmitted) {
+        autoSubmitted = true;
+        if (!submittingRef.current) void submitLatestRef.current();
+      }
+    };
+    const timer = window.setInterval(updateClock, 250);
+    document.addEventListener('visibilitychange', updateClock);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', updateClock);
+    };
+  }, [testStage]);
 
   const handleDrillWeakChapter = useCallback(
     async (item: D1WeakChapterItem) => {
@@ -791,7 +876,7 @@ export function OverviewPage() {
       setReportNotice('Question reported for review.');
       setTimeout(() => setReportNotice(null), 3000);
     } catch {
-      setReportNotice('Report saved.');
+      setReportNotice('Could not send this report. Please try again.');
       setTimeout(() => setReportNotice(null), 2500);
     }
   };
@@ -804,9 +889,10 @@ export function OverviewPage() {
       const { exportTestToPdf } = await import('@/utils/testPdfExporter');
       const mappedQuestions: AttemptQuestion[] = testMcqs.map((q) => mapD1McqToAttemptQuestion(q));
       await exportTestToPdf({
-        title: `${activeUni.name} Official Mock Test`,
+        title: `${activeUni.name} Practice Test`,
         university: activeUni.name,
-        markingScheme: spec.markingLabel,
+        markingScheme: findUniversityCriteria(activeUni)?.negativeMarking ?? spec.markingLabel,
+        includeAnswerKey: false,
         studentName: cleanFullName,
         studentEmail: user?.email || undefined,
         questions: mappedQuestions,
@@ -822,23 +908,19 @@ export function OverviewPage() {
     async (onProgress: (p: any) => void, signal?: AbortSignal) => {
       if (!activeUni || !testResultSummary || testMcqs.length === 0) return;
       const { exportDrillResultToPdf } = await import('@/utils/testPdfExporter');
-      const gradedQuestions: GradedAttemptQuestion[] = testMcqs.map((q) => {
+      const gradedQuestions = testMcqs.map((q, position) => {
         const ver = verifiedMap[q.id];
-        const correctLetter = (ver?.correctAnswer || q.correct_answer || 'A').toUpperCase() as 'A' | 'B' | 'C' | 'D';
-        const chosen = answers[q.id] ?? null;
+        const correct = parseChoice(ver?.correctAnswer);
+        const chosen = answers[q.id];
         return {
           id: q.id,
+          position,
           question: q.question,
-          optionA: q.option_a,
-          optionB: q.option_b,
-          optionC: q.option_c,
-          optionD: q.option_d,
-          correctOption: correctLetter,
-          selectedOption: chosen,
-          isCorrect: chosen !== null && chosen === correctLetter,
-          explanation: ver?.explanation || q.explanation || '',
-          topic: q.topic || 'General',
-          difficulty: q.difficulty || 'medium',
+          options: getDisplayedOptions(q),
+          correctIndex: correct ? CHOICE_LETTERS.indexOf(correct) : undefined,
+          selectedIndex: chosen ? CHOICE_LETTERS.indexOf(chosen) : null,
+          isCorrect: Boolean(chosen && chosen === correct),
+          explanation: ver?.explanation || '',
         };
       });
 
@@ -851,9 +933,12 @@ export function OverviewPage() {
           month: 'short',
           day: 'numeric',
         }),
-        score: testResultSummary.correctCount,
+        score: testResultSummary.score,
+        maxScore: testResultSummary.maxScore,
         totalQuestions: testResultSummary.totalQuestions,
-        percentage: testResultSummary.accuracy,
+        percentage: testResultSummary.maxScore > 0
+          ? Math.round(testResultSummary.score / testResultSummary.maxScore * 100)
+          : 0,
         timeTakenSeconds: Math.max(1, elapsedSeconds),
         gradedQuestions,
         signal,
@@ -1253,6 +1338,8 @@ export function OverviewPage() {
             className="fixed inset-0 z-[9999] nt-quiz-shell select-none"
             style={{ position: 'fixed', inset: 0, height: '100dvh', maxHeight: '100dvh', zIndex: 9999 }}
             data-fullscreen-modal="true"
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={`${activeUni.name} Test Runner`}
@@ -1345,6 +1432,12 @@ export function OverviewPage() {
                 )}
 
                 {/* STAGE C: RUNNING TEST QUESTION & OPTIONS (Apple × Nothing OS + Desktop Side Panel) */}
+                {testStage === 'running' && sessionNotice && (
+                  <p className="text-xs text-[var(--text-muted)] px-2" role="status">{sessionNotice}</p>
+                )}
+                {testStage === 'running' && submitError && (
+                  <p className="text-sm text-[var(--text)] px-2" role="alert">{submitError}</p>
+                )}
                 {testStage === 'running' && currentMcq && (
                   <div className="nt-quiz-body-grid">
                     <div className="nt-quiz-question-col">
@@ -1354,9 +1447,20 @@ export function OverviewPage() {
                         <span className="nt-progress-qnum nt-doto ltr-nums">
                           {currentIndex + 1} / {testMcqs.length}
                         </span>
-                        <span className="nt-progress-answered">
-                          {t('test.answered')} <span className="ltr-nums">{answeredCount}/{testMcqs.length}</span>
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="nt-progress-answered">
+                            {t('test.answered')} <span className="ltr-nums">{answeredCount}/{testMcqs.length}</span>
+                          </span>
+                          <button
+                            type="button"
+                            className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-xl border border-[var(--nt-border)] text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] lg:hidden"
+                            aria-label={t('test.paletteTitle')}
+                            aria-haspopup="dialog"
+                            onClick={() => setMobilePaletteOpen(true)}
+                          >
+                            <Grid3X3 size={17} />
+                          </button>
+                        </div>
                       </div>
 
                       <div
@@ -1366,23 +1470,15 @@ export function OverviewPage() {
                             '--nt-dot-cols': Math.max(1, Math.ceil(testMcqs.length / 2)),
                           } as React.CSSProperties
                         }
-                        role="tablist"
-                        aria-label="Questions navigation strip"
+                        aria-hidden="true"
                       >
                         {testMcqs.map((q, dotIdx) => {
                           const isCurrent = dotIdx === currentIndex;
                           const isDotAnswered = Boolean(answers[q.id]);
                           return (
-                            <button
+                            <span
                               key={q.id}
-                              type="button"
-                              role="tab"
-                              aria-selected={isCurrent}
-                              aria-label={`Question ${dotIdx + 1}${
-                                isDotAnswered ? ' (Answered)' : ''
-                              }`}
-                              onClick={() => setCurrentIndex(dotIdx)}
-                              className={`nt-dot ${
+                              className={`nt-dot !cursor-default ${
                                 isCurrent
                                   ? 'nt-dot--current'
                                   : isDotAnswered
@@ -1434,12 +1530,11 @@ export function OverviewPage() {
 
                     {/* 4. OPTIONS: A–D rounded 22px cards, resizing to fit remaining space (4 rows mobile, 2x2 >=700px) */}
                     {(() => {
-                      const cleanOpts = repairSplitOrGarbledMcqOptions([
-                        currentMcq.option_a,
-                        currentMcq.option_b,
-                        currentMcq.option_c,
-                        currentMcq.option_d,
-                      ]);
+                      const cleanOpts = getDisplayedOptions(currentMcq);
+                      const selectOption = (letter: typeof CHOICE_LETTERS[number]) => {
+                        if (submittingRef.current || Date.now() >= sessionClock.current.deadline) return;
+                        setAnswers((prev) => ({ ...prev, [currentMcq.id]: letter }));
+                      };
                       const optionPairs = [
                         ['A', cleanOpts[0]],
                         ['B', cleanOpts[1]],
@@ -1452,6 +1547,18 @@ export function OverviewPage() {
                           className="nt-options-grid"
                           role="radiogroup"
                           aria-label={`Question ${currentIndex + 1} options`}
+                          onKeyDown={(event) => {
+                            const step = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1
+                              : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
+                            if (!step || !(event.target instanceof HTMLButtonElement)) return;
+                            const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+                            const current = options.indexOf(event.target);
+                            if (current === -1) return;
+                            event.preventDefault();
+                            const next = (current + step + options.length) % options.length;
+                            selectOption(CHOICE_LETTERS[next]);
+                            options[next]?.focus();
+                          }}
                         >
                           {optionPairs.map(([letter, optText]) => {
                             const selected = answers[currentMcq.id] === letter;
@@ -1461,12 +1568,9 @@ export function OverviewPage() {
                                 type="button"
                                 role="radio"
                                 aria-checked={selected}
-                                onClick={() =>
-                                  setAnswers((prev) => ({
-                                    ...prev,
-                                    [currentMcq.id]: letter,
-                                  }))
-                                }
+                                disabled={submittingTest || remainingSeconds === 0}
+                                tabIndex={selected || (!answers[currentMcq.id] && letter === 'A') ? 0 : -1}
+                                onClick={() => selectOption(letter)}
                                 className={`nt-option-card ${
                                   selected ? 'nt-option-card--selected' : ''
                                 }`}
@@ -1624,7 +1728,9 @@ export function OverviewPage() {
                               {activeUni.name} — {t('test.resultsTitle')}
                             </h3>
                             <p className="text-xs sm:text-sm text-[var(--text-muted)]">
-                              {testResultSummary.accuracy >= 80
+                              {testResultSummary.maxScore === 0
+                                ? 'No questions could be graded.'
+                                : testResultSummary.accuracy >= 80
                                 ? t('test.greatJob')
                                 : testResultSummary.accuracy >= 50
                                 ? t('test.keepPracticing')
@@ -1641,7 +1747,7 @@ export function OverviewPage() {
                                 className="text-base sm:text-lg font-bold text-[var(--accent)] tabular-nums ltr-nums"
                                 style={{ fontFamily: 'var(--font-heading)' }}
                               >
-                                {formatNumber(testResultSummary.accuracy)}%
+                                {testResultSummary.maxScore === 0 ? '—' : `${formatNumber(testResultSummary.accuracy)}%`}
                               </div>
                             </div>
                             <div className="cockpit-subrow p-3">
@@ -1652,7 +1758,7 @@ export function OverviewPage() {
                                 className="text-base sm:text-lg font-bold text-[var(--text)] tabular-nums ltr-nums"
                                 style={{ fontFamily: 'var(--font-heading)' }}
                               >
-                                {formatNumber(testResultSummary.correctCount)}/{formatNumber(testResultSummary.totalQuestions)}
+                                {testResultSummary.maxScore === 0 ? '—' : `${formatNumber(testResultSummary.correctCount)}/${formatNumber(testResultSummary.totalQuestions - testResultSummary.ungradedCount)}`}
                               </div>
                             </div>
                             <div className="cockpit-subrow p-3">
@@ -1663,17 +1769,19 @@ export function OverviewPage() {
                                 className="text-base sm:text-lg font-bold text-[var(--text)] tabular-nums ltr-nums"
                                 style={{ fontFamily: 'var(--font-heading)' }}
                               >
-                                {formatNumber(testResultSummary.score)}/{formatNumber(testResultSummary.maxScore)}
+                                {testResultSummary.maxScore === 0 ? '—' : `${formatNumber(testResultSummary.score)}/${formatNumber(testResultSummary.maxScore)}`}
                               </div>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-center gap-2.5 flex-wrap pt-2">
-                            <PdfDownloadButton
-                              onDownload={handleDownloadResultsPdf}
-                              label="PDF"
-                              variant="primary"
-                            />
+                            {testResultSummary.maxScore > 0 && (
+                              <PdfDownloadButton
+                                onDownload={handleDownloadResultsPdf}
+                                label="PDF"
+                                variant="primary"
+                              />
+                            )}
                             <button
                               type="button"
                               onClick={() => setTestStage('overview')}
@@ -1691,18 +1799,20 @@ export function OverviewPage() {
                           </div>
                         </div>
 
+                        {testResultSummary.ungradedCount > 0 && (
+                          <p className="text-sm text-[var(--text-muted)]" role="status">
+                            {testResultSummary.ungradedCount} {testResultSummary.ungradedCount === 1 ? 'question was' : 'questions were'} left ungraded because the answer key was unavailable.
+                          </p>
+                        )}
+
                         <AdSlot slotId={AD_SLOTS.result_below} wrapperClassName="my-6 sm:my-8" />
 
                         <div className="space-y-3">
                           {testMcqs.map((q, idx) => {
                             const userAns = answers[q.id];
                             const ver = verifiedMap[q.id];
-                            const correctAns = (
-                              ver?.correctAnswer ||
-                              q.correct_answer ||
-                              'A'
-                            ).toUpperCase();
-                            const isCorrect = userAns === correctAns;
+                            const correctAns = parseChoice(ver?.correctAnswer);
+                            const isCorrect = Boolean(correctAns && userAns === correctAns);
                             return (
                               <div
                                 key={q.id}
@@ -1720,15 +1830,30 @@ export function OverviewPage() {
                                     }`}
                                   >
                                     {userAns ? `Your Ans: ${userAns}` : 'Unanswered'} · Correct:{' '}
-                                    {correctAns}
+                                    {correctAns ?? 'Answer key unavailable'}
                                   </span>
                                 </div>
                                 <div className="text-[var(--text)] font-medium">
                                   <MathText text={q.question} block />
                                 </div>
-                                {(ver?.explanation || q.explanation) && (
+                                <ol className="grid gap-2 sm:grid-cols-2">
+                                  {getDisplayedOptions(q).map((option, optionIndex) => {
+                                    const letter = CHOICE_LETTERS[optionIndex];
+                                    return (
+                                      <li key={letter} className="cockpit-subrow p-2 text-[var(--text)]">
+                                        <strong>{letter}. </strong><MathText text={option} />
+                                        {(letter === correctAns || letter === userAns) && (
+                                          <div className="mt-1 text-xs font-semibold text-[var(--text-muted)]">
+                                            {[letter === correctAns && 'Correct answer', letter === userAns && 'Your answer'].filter(Boolean).join(' · ')}
+                                          </div>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
+                                {ver?.explanation && (
                                   <div className="text-xs text-[var(--text-muted)] pt-2 border-t border-[var(--border)]">
-                                    <MathText text={ver?.explanation || q.explanation} block />
+                                    <MathText text={ver.explanation} block />
                                   </div>
                                 )}
                               </div>
@@ -1743,11 +1868,63 @@ export function OverviewPage() {
             </>
           )}
 
+          {mobilePaletteOpen && !confirmExitOpen && !confirmSubmitOpen && (
+            <div
+              className="fixed inset-0 z-[120] bg-[var(--overlay-scrim)] backdrop-blur-sm flex items-center justify-center p-4"
+              role="dialog"
+              tabIndex={-1}
+              data-active-test-dialog
+              aria-modal="true"
+              aria-label={t('test.paletteTitle')}
+            >
+              <div className="cockpit-surface-card w-full max-w-md max-h-[80dvh] flex flex-col p-4 gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-[var(--text)]">{t('test.paletteTitle')}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setMobilePaletteOpen(false)}
+                    className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl bg-[var(--surface-2)] text-[var(--text)]"
+                    aria-label={t('common.close')}
+                  >
+                    <X size={17} />
+                  </button>
+                </div>
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 overflow-y-auto p-1">
+                  {testMcqs.map((q, index) => {
+                    const isCurrent = currentIndex === index;
+                    const isAnswered = Boolean(answers[q.id]);
+                    const isFlagged = Boolean(flaggedMap[q.id]);
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        aria-current={isCurrent ? 'step' : undefined}
+                        aria-label={`Question ${index + 1}${isAnswered ? ', answered' : ''}${isFlagged ? ', flagged' : ''}`}
+                        className={`min-h-[44px] rounded-xl border text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+                          isCurrent ? 'bg-[var(--accent)] text-white border-transparent'
+                            : 'bg-[var(--surface-2)] text-[var(--text)] border-[var(--border)]'
+                        }`}
+                        onClick={() => {
+                          setCurrentIndex(index);
+                          setMobilePaletteOpen(false);
+                        }}
+                      >
+                        {formatNumber(index + 1)}{isAnswered ? '✓' : ''}{isFlagged ? ' ⚑' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* CONFIRM FINISH & SUBMIT DIALOG (Shows Unanswered Count) */}
           {confirmSubmitOpen && (
             <div
               className="fixed inset-0 z-[120] bg-[var(--overlay-scrim)] backdrop-blur-sm flex items-center justify-center p-4"
               role="dialog"
+              tabIndex={-1}
+              data-active-test-dialog
               aria-modal="true"
               aria-label={t('test.confirmSubmitTitle')}
             >
@@ -1821,6 +1998,8 @@ export function OverviewPage() {
             <div
               className="fixed inset-0 z-[120] bg-[var(--overlay-scrim)] backdrop-blur-sm flex items-center justify-center p-4"
               role="dialog"
+              tabIndex={-1}
+              data-active-test-dialog
               aria-modal="true"
               aria-label={t('test.exitConfirmTitle')}
             >

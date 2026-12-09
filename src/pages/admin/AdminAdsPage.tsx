@@ -350,7 +350,7 @@ export function AdminAdsPage() {
     <section data-admin-page="ads" className="space-y-5 pb-24 w-full max-w-full">
       <AdminPageHeader
         title="Ads & offers"
-        subtitle="Control Google AdSense slots and Boardly offers live with no redeploy. Changes refresh within 60 seconds."
+        subtitle="Control Google AdSense slots and Boardly offers live with no redeploy. Saved changes reach online, active pages within about a minute."
         actions={
           <>
             <AdminButton
@@ -365,7 +365,7 @@ export function AdminAdsPage() {
             <AdminButton
               variant="accent"
               onClick={handleSave}
-              disabled={loading || saving}
+              disabled={loading || saving || resetting || !hasUnsavedChanges}
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -484,7 +484,7 @@ export function AdminAdsPage() {
                       Ads on / off (Master switch)
                     </h2>
                     <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                      Turn off to immediately hide all Google ads and Boardly offer banners across the entire site.
+                      Turn off and save to hide Google ads and Boardly offer banners across the site.
                     </p>
                   </div>
                   <ToggleSwitch
@@ -1127,7 +1127,7 @@ export function AdminAdsPage() {
         onSave={handleSave}
         onResetDefaults={() => setConfirmResetOpen(true)}
         resetLabel="Reset to defaults"
-        disabled={loading || saving}
+        disabled={loading || saving || resetting}
       />
 
       {/* ================= PHONE-SIZE PREVIEW MODAL (SOLID OPAQUE) ================= */}

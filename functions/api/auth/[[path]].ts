@@ -14,6 +14,7 @@
  * - Generic error messages ("Invalid or expired code"). Never logs or returns the code in any API response.
  */
 
+import { getGuestAttemptCounts } from '../../../src/utils/guestAttemptCounts';
 import {
   ABANDONED_GUEST_GRACE_PERIOD_MS,
   DEFAULT_FIREBASE_PROJECT_ID,
@@ -2627,6 +2628,7 @@ export async function handleAuthApiRequest(
       action?: 'start' | 'progress' | 'submit';
       attemptId?: string;
       attempt?: Record<string, any>;
+      questionsSolvedDelta?: number;
       statsDelta?: {
         testsCompletedDelta?: number;
         questionsSolvedDelta?: number;
@@ -2685,22 +2687,11 @@ export async function handleAuthApiRequest(
       (body.action === 'submit' || mergedAttempt.status === 'completed') &&
       !wasAlreadyCompleted
     ) {
-      const solvedDelta = Math.max(
-        0,
-        Number(
-          body.statsDelta?.questionsSolvedDelta ??
-            mergedAttempt.totalQuestions ??
-            (Array.isArray(mergedAttempt.questionIds) ? mergedAttempt.questionIds.length : 0)
-        )
-      );
+      const { solvedDelta, correctDelta } = getGuestAttemptCounts(mergedAttempt, body);
       nextTests += 1;
       nextSolved += solvedDelta;
       if (nextStreak === 0) nextStreak = 1;
 
-      const correctDelta = Math.max(
-        0,
-        Number(body.statsDelta?.correctAnswersDelta ?? mergedAttempt.correctAnswers ?? mergedAttempt.score ?? 0)
-      );
       parsedStats.testsCompleted = nextTests;
       parsedStats.totalQuestionsSolved = nextSolved;
       parsedStats.correctAnswers = Number(parsedStats.correctAnswers || 0) + correctDelta;

@@ -415,8 +415,8 @@ function AdminLayoutInner() {
                 data-testid="admin-theme-toggle"
                 className="sa-bt sa-so sa-thm"
                 onClick={toggleTheme}
-                aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-                title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+                aria-label={isDark ? 'Switch admin appearance to light mode' : 'Switch admin appearance to dark mode'}
+                title={isDark ? 'Switch admin appearance to light mode' : 'Switch admin appearance to dark mode'}
               >
                 {isDark ? <Sun size={16} /> : <Moon size={16} />}
               </button>

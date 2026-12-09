@@ -7,7 +7,7 @@ import {
   markUniversityLogoCached,
   normalizeUniversityLogoUrl,
 } from '@/components/ui/UniversityLogoBox';
-import { CountUpNumber, DashboardIcon } from './DashboardIcons';
+import { DashboardIcon } from './DashboardIcons';
 
 const FALLBACK_COLORS = [
   '#d71921',
@@ -187,7 +187,8 @@ const UniversityBankCard = memo(function UniversityBankCard({
 
   const activeSrc = cleanLogoUrl ? appendLogoRetryQuery(cleanLogoUrl, retryAttempt) : '';
   const shouldAttemptImg = Boolean(activeSrc && !logoFailed);
-  const mcqCount = Math.max(0, Number(uni.mcq_count || 0));
+  const mcqCount = Number(uni.mcq_count);
+  const hasConfirmedCount = Number.isFinite(mcqCount) && mcqCount > 0;
 
   return (
     <article
@@ -228,9 +229,9 @@ const UniversityBankCard = memo(function UniversityBankCard({
 
       <div className="db-ub">
         <div className="db-n db-d">
-          <CountUpNumber value={mcqCount} />
+          {hasConfirmedCount ? Math.round(mcqCount).toLocaleString('en-US') : '—'}
         </div>
-        <small>MCQS</small>
+        <small>{hasConfirmedCount ? 'MCQS' : 'MCQ COUNT UNAVAILABLE'}</small>
         <h3 title={uni.name}>{uni.name}</h3>
         <button
           type="button"

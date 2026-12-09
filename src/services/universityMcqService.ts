@@ -784,6 +784,7 @@ export interface FetchMcqsParams {
   search?: string;
   limit?: number;
   offset?: number;
+  sampling?: 'fresh';
   include_answers?: boolean;
 }
 
@@ -795,15 +796,21 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
     const v = String(val || '').trim().toLowerCase();
     return !v || v === 'all' || v === 'all subjects' || v === 'all topics' || v === 'any' || v === 'general' || v === 'mixed';
   };
+  const freshSample = params.sampling === 'fresh';
+  const isAllSelection = (val?: string): boolean => {
+    const v = (val || '').trim().toLowerCase();
+    return isAllLike(val) && (!freshSample || (v !== 'general' && v !== 'mixed'));
+  };
   const qs = new URLSearchParams();
+  if (freshSample) qs.set('sampling', 'fresh');
   if (params.university_id && !isAllLike(params.university_id)) qs.set('university_id', params.university_id);
   if (params.university && !isAllLike(params.university)) qs.set('university', params.university);
-  if (params.subject && !isAllLike(params.subject)) qs.set('subject', params.subject);
-  if (params.topic && !isAllLike(params.topic)) qs.set('topic', params.topic);
+  if (params.subject && !isAllSelection(params.subject)) qs.set('subject', params.subject);
+  if (params.topic && !isAllSelection(params.topic)) qs.set('topic', params.topic);
   if (params.difficulty && !isAllLike(params.difficulty)) qs.set('difficulty', params.difficulty);
   if (params.search) qs.set('search', params.search);
   if (typeof params.limit === 'number') qs.set('limit', String(params.limit));
-  if (typeof params.offset === 'number') qs.set('offset', String(params.offset));
+  if (!freshSample && typeof params.offset === 'number') qs.set('offset', String(params.offset));
   if (params.include_answers) qs.set('include_answers', '1');
 
   try {
@@ -832,19 +839,19 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
         )
       : null;
     const filtered = mirror.mcqs.filter((m) => {
-      if (uniParam && uniParam !== 'all') {
+      if (!isAllLike(uniParam)) {
         const targetId = matchedUni ? matchedUni.id : uniParam;
         if (m.university_id !== targetId) return false;
       }
-      if (params.subject && params.subject !== 'all' && m.subject.toLowerCase() !== params.subject.toLowerCase()) {
+      if (params.subject && !isAllSelection(params.subject) && m.subject.toLowerCase() !== params.subject.toLowerCase()) {
         return false;
       }
-      if (params.topic && params.topic !== 'all' && m.topic.toLowerCase() !== params.topic.toLowerCase()) {
+      if (params.topic && !isAllSelection(params.topic) && m.topic.toLowerCase() !== params.topic.toLowerCase()) {
         return false;
       }
       if (
         params.difficulty &&
-        params.difficulty !== 'all' &&
+        !isAllLike(params.difficulty) &&
         m.difficulty.toLowerCase() !== params.difficulty.toLowerCase()
       ) {
         return false;
@@ -856,8 +863,15 @@ export async function fetchMcqs(params: FetchMcqsParams = {}): Promise<{
       }
       return true;
     });
-    const offset = params.offset || 0;
-    const limit = params.limit || 50;
+    const offset = freshSample ? 0 : Math.max(0, params.offset || 0);
+    const limit = Math.min(200, Math.max(1, params.limit || 50));
+    if (freshSample) {
+      // Partial Fisher–Yates: each eligible row is equally likely to be drawn.
+      for (let i = 0; i < Math.min(limit, filtered.length); i++) {
+        const j = i + Math.floor(Math.random() * (filtered.length - i));
+        [filtered[i], filtered[j]] = [filtered[j], filtered[i]];
+      }
+    }
     return {
       mcqs: filtered.slice(offset, offset + limit),
       total: filtered.length,
@@ -1102,45 +1116,57 @@ export async function verifyMcqAnswers(
   if (!Array.isArray(questionIds) || !questionIds.length) return {};
   lastVerifiedMcqBatch = { ids: questionIds.map(String), ts: Date.now() };
   try {
-    const res = await apiRequest<{
-      ok?: boolean;
-      results?: Record<string, any>;
-    }>('/api/mcqs/verify', {
-      method: 'POST',
-      body: JSON.stringify({ questionIds }),
-    });
-    const rawResults = res.results && typeof res.results === 'object' ? res.results : {};
-    const normalized: Record<string, { correctIndex: number; correctAnswer: string; explanation: string }> = {};
-    const letterToIdx: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
-    for (const [k, val] of Object.entries(rawResults)) {
-      if (!val || typeof val !== 'object') continue;
-      const ans = String(val.correctAnswer || val.correct_answer || val.correct_letter || 'A').toUpperCase();
-      const idx =
-        typeof val.correctIndex === 'number'
-          ? val.correctIndex
-          : typeof val.correct_index === 'number'
-          ? val.correct_index
-          : letterToIdx[ans] ?? 0;
-      normalized[k] = {
-        correctIndex: idx,
-        correctAnswer: ans,
-        explanation: String(val.explanation || ''),
-      };
-    }
-    return normalized;
-  } catch {
-    const mirror = loadLocalD1Mirror();
-    const letterToIdx: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
-    const out: Record<string, { correctIndex: number; correctAnswer: string; explanation: string }> = {};
-    for (const qId of questionIds) {
-      const m = mirror.mcqs.find((x) => x.id === qId);
-      if (m) {
-        out[qId] = {
-          correctIndex: letterToIdx[m.correct_answer] ?? 0,
-          correctAnswer: m.correct_answer,
-          explanation: m.explanation || '',
+    // Keep each query below D1's parameter limit, including full-length tests.
+    const ids = [...new Set(questionIds.map(String))];
+    const normalized: Record<string, { correctIndex: number; correctAnswer: string; explanation: string }> =
+      Object.create(null);
+    const letters = 'ABCD';
+    const batches = Array.from({ length: Math.ceil(ids.length / 90) }, (_, i) => ids.slice(i * 90, (i + 1) * 90));
+    await Promise.all(batches.map(async (batch) => {
+      const res = await apiRequest<{
+        ok?: boolean;
+        results?: Record<string, any>;
+      }>('/api/mcqs/verify', {
+        method: 'POST',
+        body: JSON.stringify({ questionIds: batch }),
+      });
+      const results = res.results && typeof res.results === 'object' ? res.results : {};
+      for (const id of batch) {
+        if (!Object.prototype.hasOwnProperty.call(results, id)) continue;
+        const val = results[id];
+        if (!val || typeof val !== 'object') continue;
+        const rawLetter = val.correctAnswer ?? val.correct_letter ??
+          (typeof val.correct_answer === 'string' ? val.correct_answer : undefined);
+        const rawIndex = val.correctIndex ?? val.correct_index ??
+          (typeof val.correct_answer === 'number' ? val.correct_answer : undefined);
+        const letter = typeof rawLetter === 'string' ? rawLetter.trim().toUpperCase() : '';
+        if (rawLetter != null && !/^[A-D]$/.test(letter)) continue;
+        if (rawIndex != null && !(Number.isInteger(rawIndex) && rawIndex >= 0 && rawIndex < letters.length)) continue;
+        const idx = rawIndex ?? letters.indexOf(letter);
+        if ((rawIndex == null && !letter) || (letter && letters[idx] !== letter)) continue;
+        normalized[id] = {
+          correctIndex: idx,
+          correctAnswer: letters[idx],
+          explanation: String(val.explanation || ''),
         };
       }
+    }));
+    return normalized;
+  } catch (error) {
+    if (!import.meta.env.DEV) throw error;
+    const mirror = loadLocalD1Mirror();
+    const requested = new Set(questionIds);
+    const out: Record<string, { correctIndex: number; correctAnswer: string; explanation: string }> =
+      Object.create(null);
+    for (const m of mirror.mcqs) {
+      if (!requested.has(m.id)) continue;
+      const letter = String(m.correct_answer || '').trim().toUpperCase();
+      if (!/^[A-D]$/.test(letter)) continue;
+      out[m.id] = {
+        correctIndex: 'ABCD'.indexOf(letter),
+        correctAnswer: letter,
+        explanation: m.explanation || '',
+      };
     }
     return out;
   }
@@ -2272,14 +2298,14 @@ const UNIVERSITY_SPEC_MAP: Record<string, D1UniversityTestSpec> = {
     positiveMarks: 1,
     negativeMarks: 0,
     markingLabel: '+1 / 0 (No Negative)',
-    patternLabel: 'Mathematics · Physics · Chemistry/CS · English · Intelligence',
+    patternLabel: 'Mathematics (50%) · Physics (30%) · English (20%)',
   },
   'net-nust': {
     durationMinutes: 180,
     positiveMarks: 1,
     negativeMarks: 0,
     markingLabel: '+1 / 0 (No Negative)',
-    patternLabel: 'Mathematics · Physics · Chemistry/CS · English · Intelligence',
+    patternLabel: 'Mathematics (50%) · Physics (30%) · English (20%)',
   },
   ned: {
     durationMinutes: 120,

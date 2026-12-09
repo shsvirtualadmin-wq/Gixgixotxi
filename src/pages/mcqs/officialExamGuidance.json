@@ -1,0 +1,10 @@
+{
+  "mdcat": {
+    "overview": "The 2026 PMDC MDCAT has 180 questions: Biology 81, Chemistry 45, Physics 36, English 9, and Logical Reasoning 9. There is no negative marking. Boardly's chapter directory below covers Biology, Chemistry, Physics, and English; Logical Reasoning is part of the official exam but does not have a directory here.",
+    "source": "https://pmdc.pk/Documents/Others/Public%20Notice%20Regarding%20Opening%20of%20Online%20Registration%20Portal%20for%20MDCAT-2026.pdf#page=2"
+  },
+  "nust": {
+    "overview": "The NUST NET for Engineering and Computing has 200 questions, weighted 50% Mathematics, 30% Physics, and 20% English. Chemistry and Computer Science are not separate sections of this NET. There is no negative marking.",
+    "source": "https://nust.edu.pk/admissions/undergraduates/subjects-included-in-net-with-weightings"
+  }
+}

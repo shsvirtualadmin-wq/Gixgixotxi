@@ -2,6 +2,7 @@ import {
   DEFAULT_FIREBASE_PROJECT_ID,
   DEFAULT_FIRESTORE_DATABASE_ID,
   FirestoreRestAdapter,
+  InMemoryD1Database,
   getSharedLocalD1Database,
   parseServiceAccountFromEnv,
   resolveTargetFirestoreDatabaseId,
@@ -25,19 +26,6 @@ import {
 export interface AdsApiEnv extends RewardsEnv {
   DB?: RewardsD1Database & Record<string, any>;
   [key: string]: any;
-}
-
-// Edge / process-level shared fallback stores (keep instant consistency in dev & edge warm instances)
-let edgeAdsConfigCache: AdsConfigDoc | null = null;
-let edgeAdsConfigLoadedAt = 0;
-const EDGE_CONFIG_TTL_MS = 5 * 60_000;
-
-function getAdsEdgeCache(): Cache | null {
-  try {
-    return (caches as any)?.default || null;
-  } catch {
-    return null;
-  }
 }
 
 // Key: `${date}::${slotId}::${offerId}` -> { impressions, clicks }
@@ -83,27 +71,23 @@ async function fetchPublicFirestoreDoc(
   env: AdsApiEnv | undefined,
   docPath: string
 ): Promise<Record<string, any> | null> {
-  try {
-    const projectId = resolveTargetFirestoreProjectId(
-      env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID
-    );
-    const databaseId = resolveTargetFirestoreDatabaseId(
-      env?.FIREBASE_DATABASE_ID ||
-        env?.VITE_FIREBASE_DATABASE_ID ||
-        env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-        DEFAULT_FIRESTORE_DATABASE_ID
-    );
-    const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(
-      databaseId
-    )}/documents/${docPath.replace(/^\/+/, '')}`;
-    const resp = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!resp.ok) return null;
-    const json = (await resp.json()) as { fields?: Record<string, any> };
-    if (!json?.fields) return null;
-    return decodeFirestoreFields(json.fields);
-  } catch {
-    return null;
-  }
+  const projectId = resolveTargetFirestoreProjectId(
+    env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID
+  );
+  const databaseId = resolveTargetFirestoreDatabaseId(
+    env?.FIREBASE_DATABASE_ID ||
+      env?.VITE_FIREBASE_DATABASE_ID ||
+      env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+      DEFAULT_FIRESTORE_DATABASE_ID
+  );
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(
+    databaseId
+  )}/documents/${docPath.replace(/^\/+/, '')}`;
+  const resp = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+  if (resp.status === 404) return null;
+  if (!resp.ok) throw new Error(`Ads Firestore read failed: HTTP ${resp.status}`);
+  const json = (await resp.json()) as { fields?: Record<string, any> };
+  return json?.fields ? decodeFirestoreFields(json.fields) : null;
 }
 
 function decodeFirestoreValue(field: Record<string, any>): any {
@@ -169,74 +153,60 @@ async function ensureAdsD1Tables(db: RewardsD1Database): Promise<void> {
   }
 }
 
-export function invalidateServerAdsConfigCache(): void {
-  edgeAdsConfigLoadedAt = 0;
+function getDurableAdsD1(env?: AdsApiEnv): RewardsD1Database | undefined {
+  // The Node adapter supplies this process-local fake DB even in production.
+  return env?.DB instanceof InMemoryD1Database ? undefined : env?.DB;
 }
 
-export async function loadAdsConfigServer(
-  env?: AdsApiEnv,
-  forceRefresh = false
-): Promise<AdsConfigDoc> {
-  const now = Date.now();
-  if (!forceRefresh && edgeAdsConfigCache && now - edgeAdsConfigLoadedAt < EDGE_CONFIG_TTL_MS) {
-    return edgeAdsConfigCache;
-  }
+function configTimestamp(config: Record<string, any> | null | undefined): number {
+  const timestamp = Date.parse(config?.updatedAt);
+  return Number.isFinite(timestamp) ? timestamp : 0;
+}
 
-  // 1. Try Firestore via Admin REST adapter
+export async function loadAdsConfigServer(env?: AdsApiEnv): Promise<AdsConfigDoc> {
   const adapter = getFirestoreAdapter(env);
-  if (adapter) {
-    try {
-      const fsDoc = await adapter.getDoc('config/ads');
-      if (fsDoc && typeof fsDoc === 'object') {
-        const normalized = normalizeAdsConfig(fsDoc);
-        edgeAdsConfigCache = normalized;
-        edgeAdsConfigLoadedAt = now;
-        return normalized;
+  const db = getDurableAdsD1(env);
+  const [firestore, d1] = await Promise.allSettled([
+    (async () => {
+      if (adapter) {
+        try {
+          return await adapter.getDoc('config/ads');
+        } catch {
+          // An expired Admin credential shouldn't block the public read.
+        }
       }
-    } catch {
-      // Fall through to D1 / public Firestore
-    }
-  }
+      return fetchPublicFirestoreDoc(env, 'config/ads');
+    })(),
+    (async () => {
+      if (!db) return null;
+      await ensureAdsD1Tables(db);
+      const row = await db
+        .prepare('SELECT config_json FROM ads_config WHERE id = ?1 LIMIT 1')
+        .bind('default')
+        .first<{ config_json?: string }>();
+      return row?.config_json ? (JSON.parse(row.config_json) as Record<string, any>) : null;
+    })(),
+  ]);
 
-  // 2. Try D1 ads_config table
-  const db: RewardsD1Database = env?.DB || getSharedLocalD1Database();
-  try {
-    await ensureAdsD1Tables(db);
-    const row = await db
-      .prepare('SELECT config_json FROM ads_config WHERE id = ?1 LIMIT 1')
-      .bind('default')
-      .first<{ config_json?: string }>();
-    if (row?.config_json) {
-      const parsed = JSON.parse(row.config_json);
-      const normalized = normalizeAdsConfig(parsed);
-      edgeAdsConfigCache = normalized;
-      edgeAdsConfigLoadedAt = now;
-      return normalized;
-    }
-  } catch {
-    // Fall through
-  }
-
-  // 3. Try public Firestore REST read (config/ads is publicly readable)
-  const pubDoc = await fetchPublicFirestoreDoc(env, 'config/ads');
-  if (pubDoc) {
-    const normalized = normalizeAdsConfig(pubDoc);
-    edgeAdsConfigCache = normalized;
-    edgeAdsConfigLoadedAt = now;
+  const fsDoc = firestore.status === 'fulfilled' ? firestore.value : null;
+  const d1Doc = d1.status === 'fulfilled' ? d1.value : null;
+  // Both stores receive the same revision. If a mirror write failed, the
+  // older copy must never mask the newer, successfully persisted change.
+  const latest = !fsDoc || (d1Doc && configTimestamp(d1Doc) > configTimestamp(fsDoc))
+    ? d1Doc
+    : fsDoc;
+  if (latest) {
+    const normalized = normalizeAdsConfig(latest);
+    if (!configTimestamp(latest)) normalized.updatedAt = new Date(0).toISOString();
     return normalized;
   }
-
-  // 4. Return edge memory cache if available, otherwise defaults
-  if (edgeAdsConfigCache) {
-    edgeAdsConfigLoadedAt = now;
-    return edgeAdsConfigCache;
+  if (firestore.status === 'rejected' || d1.status === 'rejected') {
+    throw new Error('Ads settings storage is unavailable');
   }
-
-  const defaults = createDefaultAdsConfig();
-  edgeAdsConfigCache = defaults;
-  edgeAdsConfigLoadedAt = now;
-  return defaults;
+  return { ...createDefaultAdsConfig(), updatedAt: new Date(0).toISOString() };
 }
+
+export class AdsConfigPersistenceError extends Error {}
 
 export async function saveAdsConfigServer(
   env: AdsApiEnv | undefined,
@@ -250,35 +220,39 @@ export async function saveAdsConfigServer(
     normalized.updatedBy = updatedBy;
   }
 
-  // Update warm cache immediately
-  edgeAdsConfigCache = normalized;
-  edgeAdsConfigLoadedAt = Date.now();
-
-  // 1. Persist to D1 ads_config
-  const db: RewardsD1Database = env?.DB || getSharedLocalD1Database();
-  try {
-    await ensureAdsD1Tables(db);
-    await db
-      .prepare(
-        `INSERT INTO ads_config (id, config_json, updated_at)
-         VALUES (?1, ?2, ?3)
-         ON CONFLICT(id) DO UPDATE SET config_json = ?2, updated_at = ?3`
-      )
-      .bind('default', JSON.stringify(normalized), Date.now())
-      .run();
-  } catch (err) {
-    console.error('[AdsConfig] Failed to save to D1:', err);
+  const db = getDurableAdsD1(env);
+  let savedToD1 = false;
+  let savedToFirestore = false;
+  if (db) {
+    try {
+      await ensureAdsD1Tables(db);
+      const result = await db
+        .prepare(
+          `INSERT INTO ads_config (id, config_json, updated_at)
+           VALUES (?1, ?2, ?3)
+           ON CONFLICT(id) DO UPDATE SET config_json = ?2, updated_at = ?3
+           WHERE ads_config.updated_at <= excluded.updated_at`
+        )
+        .bind('default', JSON.stringify(normalized), Date.parse(normalized.updatedAt))
+        .run();
+      savedToD1 = result.success && result.meta?.changes !== 0;
+      if (!savedToD1) throw new Error('D1 did not apply the update');
+    } catch (err) {
+      console.error('[AdsConfig] Failed to save to D1:', err);
+    }
   }
 
-  // 2. Persist to Firestore config/ads (via service account OR admin caller bearer token)
+  // Mirror to Firestore when available; a successful save needs at least one durable write.
   const adapter = getFirestoreAdapter(env);
   if (adapter) {
     try {
       await adapter.setDoc('config/ads', normalized as unknown as Record<string, any>, false);
+      savedToFirestore = true;
     } catch (err) {
       console.error('[AdsConfig] Failed to save to Firestore via admin adapter:', err);
     }
-  } else if (bearerHeader && bearerHeader.startsWith('Bearer ')) {
+  }
+  if (!savedToFirestore && bearerHeader?.startsWith('Bearer ')) {
     // Fallback: write using the verified admin's Firebase ID token (allowed by firestore.rules config/ads)
     try {
       const projectId = resolveTargetFirestoreProjectId(
@@ -313,7 +287,7 @@ export async function saveAdsConfigServer(
       for (const [k, v] of Object.entries(normalized)) {
         if (v !== undefined) fields[k] = encodeVal(v);
       }
-      await fetch(
+      const response = await fetch(
         `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(
           databaseId
         )}/documents/config/ads`,
@@ -325,12 +299,17 @@ export async function saveAdsConfigServer(
           },
           body: JSON.stringify({ fields }),
         }
-      ).catch(() => null);
-    } catch {
-      // Non-fatal; D1 + cache already updated
+      );
+      if (!response.ok) throw new Error(`Ads Firestore write failed: HTTP ${response.status}`);
+      savedToFirestore = true;
+    } catch (err) {
+      console.error('[AdsConfig] Failed to save to Firestore via admin token:', err);
     }
   }
 
+  if (!savedToD1 && !savedToFirestore) {
+    throw new AdsConfigPersistenceError('Ad settings could not be saved. Please try again.');
+  }
   return normalized;
 }
 
@@ -529,26 +508,12 @@ export async function handlePublicAdsApiRequest(params: {
       pathClean === '/api/placements') &&
     method === 'GET'
   ) {
-    const edgeCache = getAdsEdgeCache();
-    const edgeKey = new Request(url.toString(), { method: 'GET' });
-    if (edgeCache) {
-      const hit = await edgeCache.match(edgeKey).catch(() => undefined);
-      if (hit) return new Response(hit.body, hit);
-    }
     try {
       const config = await loadAdsConfigServer(env);
-      const resp = jsonAdsResponse(
-        { ok: true, config },
-        200,
-        'public, max-age=120, s-maxage=300, stale-while-revalidate=300'
-      );
-      if (edgeCache) {
-        await edgeCache.put(edgeKey, resp.clone()).catch(() => {});
-      }
-      return resp;
+      return jsonAdsResponse({ ok: true, config });
     } catch (err) {
       console.error('[GET /api/ads/config] Failed:', err);
-      return jsonAdsResponse({ ok: true, config: createDefaultAdsConfig() }, 200, 'public, max-age=30');
+      return jsonAdsResponse({ ok: false, error: 'Ad settings are temporarily unavailable.' }, 503);
     }
   }
 

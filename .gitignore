@@ -31,3 +31,14 @@ duplicates-report.md
 math-review.md
 log.json
 public/screenshots/phase_a_390px.png
+
+# Keep production database snapshots and raw user exports out of Git.
+/backups/
+/data/*auth*guest*.json
+/data/*account*session*.json
+/data/*contact*inquir*.json
+/data/*applications*.json
+/data/*promo*redemption*.json
+/data/*study_buddy_logs*.json
+/data/*test_results*.json
+/data/cloudflare_d1_posts.json

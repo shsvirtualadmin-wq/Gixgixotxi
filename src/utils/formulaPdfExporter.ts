@@ -1,3 +1,4 @@
+import mathFontUrl from '@/assets/pdf-math-sans.ttf?url';
 import type { PdfExportProgress } from './testPdfExporter';
 import type { D1FormulaChapterRow, D1FormulaItemRow } from '../constants/formulaVaultSeed';
 import {
@@ -20,262 +21,13 @@ export interface ExportFormulaSheetPdfOptions {
   includeNotes?: boolean;
   studentName?: string;
   signal?: AbortSignal;
+  /** Authorize the download after PDF rendering and serialization succeed. */
+  beforeDownload?: () => Promise<void>;
   onProgress?: (progress: PdfExportProgress) => void;
 }
 
-const GREEK_AND_SYMBOLS: Record<string, string> = {
-  alpha: 'α',
-  beta: 'β',
-  gamma: 'γ',
-  delta: 'δ',
-  epsilon: 'ε',
-  varepsilon: 'ε',
-  zeta: 'ζ',
-  eta: 'η',
-  theta: 'θ',
-  vartheta: 'ϑ',
-  iota: 'ι',
-  kappa: 'κ',
-  lambda: 'λ',
-  mu: 'μ',
-  nu: 'ν',
-  xi: 'ξ',
-  pi: 'π',
-  rho: 'ρ',
-  sigma: 'σ',
-  tau: 'τ',
-  upsilon: 'υ',
-  phi: 'φ',
-  varphi: 'φ',
-  chi: 'χ',
-  psi: 'ψ',
-  omega: 'ω',
-  Gamma: 'Γ',
-  Delta: 'Δ',
-  Theta: 'Θ',
-  Lambda: 'Λ',
-  Xi: 'Ξ',
-  Pi: 'Π',
-  Sigma: 'Σ',
-  Phi: 'Φ',
-  Psi: 'Ψ',
-  Omega: 'Ω',
-  sum: '∑',
-  prod: '∏',
-  int: '∫',
-  oint: '∮',
-  cdots: '⋯',
-  ldots: '…',
-  dots: '…',
-  times: '×',
-  cdot: '·',
-  pm: '±',
-  mp: '∓',
-  leq: '≤',
-  geq: '≥',
-  le: '≤',
-  ge: '≥',
-  neq: '≠',
-  ne: '≠',
-  approx: '≈',
-  sim: '∼',
-  equiv: '≡',
-  propto: '∝',
-  infty: '∞',
-  div: '÷',
-  to: '→',
-  rightarrow: '→',
-  leftarrow: '←',
-  leftrightarrow: '↔',
-  implies: '⇒',
-  Rightarrow: '⇒',
-  Leftarrow: '⇐',
-  iff: '⇔',
-  Leftrightarrow: '⇔',
-  partial: '∂',
-  nabla: '∇',
-  forall: '∀',
-  exists: '∃',
-  in: '∈',
-  notin: '∉',
-  subset: '⊂',
-  subseteq: '⊆',
-  cup: '∪',
-  cap: '∩',
-  emptyset: '∅',
-  perp: '⊥',
-  parallel: '∥',
-  angle: '∠',
-  degree: '°',
-  circ: '°',
-  pmod: 'mod ',
-  bmod: 'mod ',
-  quad: '  ',
-  qquad: '   ',
-};
-
-const SUPERSCRIPTS: Record<string, string> = {
-  '0': '⁰',
-  '1': '¹',
-  '2': '²',
-  '3': '³',
-  '4': '⁴',
-  '5': '⁵',
-  '6': '⁶',
-  '7': '⁷',
-  '8': '⁸',
-  '9': '⁹',
-  '+': '⁺',
-  '-': '⁻',
-  '=': '⁼',
-  '(': '⁽',
-  ')': '⁾',
-  a: 'ᵃ',
-  b: 'ᵇ',
-  c: 'ᶜ',
-  d: 'ᵈ',
-  e: 'ᵉ',
-  f: 'ᶠ',
-  g: 'ᵍ',
-  h: 'ʰ',
-  i: 'ⁱ',
-  j: 'ʲ',
-  k: 'ᵏ',
-  l: 'ˡ',
-  m: 'ᵐ',
-  n: 'ⁿ',
-  o: 'ᵒ',
-  p: 'ᵖ',
-  r: 'ʳ',
-  s: 'ˢ',
-  t: 'ᵗ',
-  u: 'ᵘ',
-  v: 'ᵛ',
-  w: 'ʷ',
-  x: 'ˣ',
-  y: 'ʸ',
-  z: 'ᶻ',
-};
-
-const SUBSCRIPTS: Record<string, string> = {
-  '0': '₀',
-  '1': '₁',
-  '2': '₂',
-  '3': '₃',
-  '4': '₄',
-  '5': '₅',
-  '6': '₆',
-  '7': '₇',
-  '8': '₈',
-  '9': '₉',
-  '+': '₊',
-  '-': '₋',
-  '=': '₌',
-  '(': '₍',
-  ')': '₎',
-  a: 'ₐ',
-  e: 'ₑ',
-  h: 'ₕ',
-  i: 'ᵢ',
-  j: 'ⱼ',
-  k: 'ₖ',
-  l: 'ₗ',
-  m: 'ₘ',
-  n: 'ₙ',
-  o: 'ₒ',
-  p: 'ₚ',
-  r: 'ᵣ',
-  s: 'ₛ',
-  t: 'ₜ',
-  u: 'ᵤ',
-  v: 'ᵥ',
-  x: 'ₓ',
-};
-
-function convertScript(text: string, table: Record<string, string>, fallbackPrefix: string): string {
-  const cleaned = text.trim();
-  if (!cleaned) return '';
-  const chars = [...cleaned];
-  if (chars.every((ch) => Boolean(table[ch]))) {
-    return chars.map((ch) => table[ch]).join('');
-  }
-  return `${fallbackPrefix}(${cleaned})`;
-}
-
-/**
- * Converts a LaTeX math string into crisp Unicode math typography for canvas-rendered A4 PDFs,
- * ensuring no raw ASCII like x^2 or sqrt(5) appears in the downloaded formula sheet.
- */
-export function latexToReadablePdfMath(rawLatex: string): string {
-  let s = String(rawLatex || '')
-    .trim()
-    .replace(/^\$\$([\s\S]+)\$\$$/, '$1')
-    .replace(/^\$([\s\S]+)\$$/, '$1')
-    .trim();
-
-  if (!s) return '';
-
-  // Unwrap styling/text commands cleanly
-  for (let pass = 0; pass < 3; pass++) {
-    s = s
-      .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|ce|boldsymbol|mathbb)\{([^{}]*)\}/g, '$1')
-      .replace(/\\overline\{([^{}]*)\}/g, '$1̄')
-      .replace(/\\vec\{([^{}]*)\}/g, '$1⃗')
-      .replace(/\\hat\{([^{}]*)\}/g, '$1̂')
-      .replace(/\\binom\{([^{}]*)\}\{([^{}]*)\}/g, 'C($1, $2)');
-  }
-
-  s = s
-    .replace(/\\[td]frac\b/g, '\\frac')
-    .replace(/\\(?:left|right|bigl|bigr|Bigl|Bigr|!)/g, '')
-    .replace(/\\%/g, '%')
-    .replace(/\\\{/g, '{')
-    .replace(/\\\}/g, '}');
-
-  // Resolve nested \sqrt[n]{...} and \sqrt{...}
-  for (let pass = 0; pass < 3; pass++) {
-    s = s
-      .replace(/\\sqrt\[([^{}\]]+)\]\{([^{}]*)\}/g, (_m, deg: string, inner: string) => {
-        const supDeg = convertScript(deg, SUPERSCRIPTS, '^');
-        return `${supDeg}√(${inner})`;
-      })
-      .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)');
-  }
-
-  // Resolve nested \frac{num}{den}
-  let prev = '';
-  let fracPasses = 0;
-  while (prev !== s && fracPasses < 6) {
-    prev = s;
-    fracPasses++;
-    s = s.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, (_m, num: string, den: string) => {
-      const n = num.trim();
-      const d = den.trim();
-      const simpleN = /^[0-9a-zA-Zα-ωΑ-Ω⁰-⁹₀-₉]+$/.test(n);
-      const simpleD = /^[0-9a-zA-Zα-ωΑ-Ω⁰-⁹₀-₉]+$/.test(d);
-      return `${simpleN ? n : `(${n})`}/${simpleD ? d : `(${d})`}`;
-    });
-  }
-
-  // Convert superscripts and subscripts to Unicode scripts
-  s = s
-    .replace(/\^\{([^{}]*)\}|\^([a-zA-Z0-9])/g, (_m, a: string | undefined, b: string | undefined) =>
-      convertScript(a ?? b ?? '', SUPERSCRIPTS, '^')
-    )
-    .replace(/_\{([^{}]*)\}|_([a-zA-Z0-9])/g, (_m, a: string | undefined, b: string | undefined) =>
-      convertScript(a ?? b ?? '', SUBSCRIPTS, '_')
-    );
-
-  // Replace LaTeX commands with Unicode symbols
-  s = s
-    .replace(/\\([a-zA-Z]+)/g, (_m, name: string) => GREEK_AND_SYMBOLS[name] ?? name)
-    .replace(/\\[ ,;:]/g, ' ')
-    .replace(/[{}]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  return s;
-}
+export { latexToReadablePdfMath } from "./pdfMath";
+import { latexToReadablePdfMath } from "./pdfMath";
 
 function isNormalizedRecord(
   item: NormalizedFormulaRecord | D1FormulaItemRow
@@ -332,6 +84,7 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     includeNotes = true,
     signal,
     onProgress,
+    beforeDownload,
   } = options;
 
   if (signal?.aborted) {
@@ -381,11 +134,17 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     }
   }
 
+  if (typeof FontFace !== 'undefined' && document.fonts) {
+    const mathFace = await new FontFace('Boardly PDF Math', `url("${mathFontUrl}")`).load();
+    document.fonts.add(mathFace);
+  }
+
   const W = 1588;
   const H = 2246;
   const Mg = 112;
   const contentW = W - 2 * Mg;
   const SG = '"Space Grotesk", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
+  const MATH = '"Boardly PDF Math", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
   const DOTO = 'Doto, "Courier New", monospace';
 
   const pages: HTMLCanvasElement[] = [];
@@ -519,7 +278,7 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
 
     const readableMath = latexToReadablePdfMath(r.formula_latex) || r.plain_text || r.formula_latex;
     const mathFontSize = readableMath.length > 90 ? 32 : readableMath.length > 60 ? 36 : 40;
-    const mathFont = `500 ${mathFontSize}px ${SG}`;
+    const mathFont = `400 ${mathFontSize}px ${MATH}`;
     const mathLineH = mathFontSize + 16;
 
     const titleWrapped = wrapText(r.title, `700 31px ${SG}`, contentW - 84);
@@ -694,5 +453,22 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
   const safeSlug = sheetTitle
     .replace(/[^\w]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'Formulas';
-  doc.save(`Boardly-${safeSlug}.pdf`);
+  const blob = doc.output('blob');
+  const url = URL.createObjectURL(blob);
+  try {
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
+    await beforeDownload?.();
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Boardly-${safeSlug}.pdf`;
+    document.body.appendChild(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
+  } finally {
+    // Let browsers begin reading the blob before releasing its URL.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
 }

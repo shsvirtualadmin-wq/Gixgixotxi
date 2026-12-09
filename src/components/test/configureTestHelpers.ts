@@ -176,7 +176,10 @@ export function validateCustomMinutes(rawInput: string): CustomMinutesValidation
   };
 }
 
-export function buildMarkingDisplay(spec: D1UniversityTestSpec): MarkingDisplay {
+export function buildMarkingDisplay(spec: D1UniversityTestSpec, criteria?: UniversityCriteria | null): MarkingDisplay {
+  if (criteria?.id === 'GIKI') {
+    return { pillText: 'Section marking', sentence: 'Math and Physics: +3 / −1. English: +1 / 0.' };
+  }
   const positive = Number.isFinite(spec.positiveMarks) && spec.positiveMarks > 0 ? spec.positiveMarks : 1;
   const negative = Number.isFinite(spec.negativeMarks) && spec.negativeMarks > 0 ? Math.abs(spec.negativeMarks) : 0;
 
@@ -272,5 +275,136 @@ export function buildSectionsViewModel(criteria: UniversityCriteria | null): Sec
     mcqRows,
     mcqTotal,
     hasNonMcq,
+  };
+}
+
+const SECTIONED_RUNNERS = new Set(['NUST NET', 'MDCAT', 'GIKI']);
+
+export function usesSectionQuotas(criteria: UniversityCriteria | null): criteria is UniversityCriteria {
+  return Boolean(criteria && SECTIONED_RUNNERS.has(criteria.id));
+}
+
+const SUBJECT_ALIASES: Record<string, string> = {
+  math: 'mathematics',
+  maths: 'mathematics',
+  mathmatics: 'mathematics',
+  'english language': 'english',
+  'english comprehension': 'english',
+  'logical reasoning': 'analytical',
+  'logic reasoning': 'analytical',
+  'analytical reasoning': 'analytical',
+  logic: 'analytical',
+};
+
+function subjectKey(label: string): string {
+  const normalized = label.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+  return SUBJECT_ALIASES[normalized] ?? normalized;
+}
+
+export function getSectionMarking(
+  criteria: UniversityCriteria | null,
+  spec: Pick<D1UniversityTestSpec, 'positiveMarks' | 'negativeMarks'>,
+  subject: string,
+) {
+  const key = subjectKey(subject);
+  const section = criteria?.sections.find(
+    (item) => item.isMcq !== false && (subjectKey(item.subject) === key || subjectKey(item.name) === key),
+  );
+  if (section) {
+    return {
+      positive: section.correctMarks,
+      penalty: section.hasPenalty ? Math.abs(section.negativePenalty) : 0,
+    };
+  }
+  // Do not apply the Math/Physics penalty to misc. GIKI practice rows.
+  if (criteria?.id === 'GIKI') return { positive: 1, penalty: 0 };
+  return { positive: spec.positiveMarks, penalty: Math.abs(spec.negativeMarks) };
+}
+
+export function buildSectionDraws(criteria: UniversityCriteria, topics: UniTopicTreeSubject[]) {
+  return criteria.sections.filter((section) => section.isMcq !== false).flatMap((section) => {
+    let remaining = section.count;
+    const matching = topics.filter(({ subject }) => {
+      const key = subjectKey(subject);
+      return key === subjectKey(section.subject) || key === subjectKey(section.name);
+    });
+    return matching.flatMap(({ subject, total }) => {
+      const limit = Math.min(remaining, Math.max(0, Math.floor(Number(total) || 0)));
+      remaining -= limit;
+      return limit > 0 ? [{ subject, limit, positiveMarks: section.correctMarks }] : [];
+    });
+  });
+}
+
+export const CHOICE_LETTERS = ['A', 'B', 'C', 'D'] as const;
+export type ChoiceLetter = typeof CHOICE_LETTERS[number];
+
+export function parseChoice(value: unknown): ChoiceLetter | undefined {
+  const upper = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return CHOICE_LETTERS.find((letter) => letter === upper);
+}
+
+export function readRunnerClock(startedAt: number, deadline: number, now: number) {
+  const boundedNow = Math.min(deadline, Math.max(startedAt, now));
+  return {
+    remaining: Math.ceil((deadline - boundedNow) / 1000),
+    elapsed: Math.floor((boundedNow - startedAt) / 1000),
+  };
+}
+
+export function gradeUniversityQuestions(
+  questions: ReadonlyArray<{ id: string; subject: string; topic: string }>,
+  answers: Readonly<Partial<Record<string, ChoiceLetter>>>,
+  verified: Readonly<Partial<Record<string, { correctAnswer: string; explanation: string }>>>,
+  criteria: UniversityCriteria | null,
+  spec: Pick<D1UniversityTestSpec, 'positiveMarks' | 'negativeMarks'>,
+) {
+  let answeredCount = 0;
+  let correctCount = 0;
+  let wrongCount = 0;
+  let ungradedCount = 0;
+  let rawScore = 0;
+  let maxScore = 0;
+  const verifiedMap: Record<string, { correctAnswer: ChoiceLetter; explanation: string }> = {};
+  const breakdown = new Map<string, { subject: string; topic: string; answered: number; correct: number }>();
+
+  for (const q of questions) {
+    const selected = answers[q.id];
+    const key = verified[q.id];
+    const correct = parseChoice(key?.correctAnswer);
+    if (selected) answeredCount++;
+    if (!correct || !key) {
+      ungradedCount++;
+      continue;
+    }
+    verifiedMap[q.id] = { correctAnswer: correct, explanation: key.explanation };
+    const { positive, penalty } = getSectionMarking(criteria, spec, q.subject);
+    maxScore += positive;
+    if (!selected) continue;
+    const isCorrect = selected === correct;
+    if (isCorrect) {
+      correctCount++;
+      rawScore += positive;
+    } else {
+      wrongCount++;
+      rawScore -= penalty;
+    }
+    const subject = q.subject || 'General';
+    const topic = q.topic || 'General';
+    const topicKey = JSON.stringify([subject, topic]);
+    const item = breakdown.get(topicKey) ?? { subject, topic, answered: 0, correct: 0 };
+    item.answered++;
+    if (isCorrect) item.correct++;
+    breakdown.set(topicKey, item);
+  }
+
+  const gradableCount = questions.length - ungradedCount;
+  return {
+    gradableCount, answeredCount, correctCount, wrongCount, ungradedCount,
+    score: Math.round(rawScore * 100) / 100,
+    maxScore: Math.round(maxScore * 100) / 100,
+    accuracy: gradableCount > 0 ? Math.round(correctCount / gradableCount * 100) : 0,
+    topicBreakdown: [...breakdown.values()],
+    verifiedMap,
   };
 }

@@ -1,6 +1,7 @@
 import { requireAdmin, type TokenVerifierFn } from '../../../_utils/adminRoleGate';
 import { createDefaultAdsConfig } from '../../../../src/config/ads';
 import {
+  AdsConfigPersistenceError,
   getAdStatsServer,
   loadAdsConfigServer,
   saveAdsConfigServer,
@@ -64,7 +65,7 @@ export async function handleAdminAdsApiRequest(params: {
   // GET /api/admin/ads/config (or /api/admin/ads)
   if ((pathClean === '/api/admin/ads/config' || pathClean === '/api/admin/ads') && method === 'GET') {
     try {
-      const config = await loadAdsConfigServer(env, true);
+      const config = await loadAdsConfigServer(env);
       return jsonAdminAdsResponse({ ok: true, config }, 200);
     } catch (err) {
       console.error('[GET /api/admin/ads/config] Failed:', err);
@@ -82,10 +83,13 @@ export async function handleAdminAdsApiRequest(params: {
   ) {
     try {
       const body = (await request.json().catch(() => null)) as Record<string, any> | null;
-      if (!body || typeof body !== 'object') {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
         return jsonAdminAdsResponse({ ok: false, error: 'Invalid configuration payload.' }, 400);
       }
-      const incomingConfig = body.config && typeof body.config === 'object' ? body.config : body;
+      const incomingConfig = 'config' in body ? body.config : body;
+      if (!incomingConfig || typeof incomingConfig.adsEnabled !== 'boolean') {
+        return jsonAdminAdsResponse({ ok: false, error: 'Choose whether ads are on or off before saving.' }, 400);
+      }
       const saved = await saveAdsConfigServer(
         env,
         incomingConfig,
@@ -95,6 +99,9 @@ export async function handleAdminAdsApiRequest(params: {
       return jsonAdminAdsResponse({ ok: true, config: saved }, 200);
     } catch (err) {
       console.error('[PUT /api/admin/ads/config] Failed:', err);
+      if (err instanceof AdsConfigPersistenceError) {
+        return jsonAdminAdsResponse({ ok: false, error: err.message }, 503);
+      }
       return jsonAdminAdsResponse(
         { ok: false, error: 'Something went wrong. Please try again.' },
         500
@@ -115,6 +122,9 @@ export async function handleAdminAdsApiRequest(params: {
       return jsonAdminAdsResponse({ ok: true, config: saved }, 200);
     } catch (err) {
       console.error('[POST /api/admin/ads/reset] Failed:', err);
+      if (err instanceof AdsConfigPersistenceError) {
+        return jsonAdminAdsResponse({ ok: false, error: err.message }, 503);
+      }
       return jsonAdminAdsResponse(
         { ok: false, error: 'Something went wrong. Please try again.' },
         500

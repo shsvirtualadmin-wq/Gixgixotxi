@@ -117,3 +117,21 @@ export function resolveActiveStudentNavId(
   }
   return null;
 }
+
+type StudentSidebarItemId = StudentNavItemId | 'library' | 'leaderboard' | 'settings' | 'profile';
+
+function matchesPath(pathname: string, routes: string[]): boolean {
+  return routes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
+}
+
+/** Match dedicated sidebar pages before consulting the optimistic primary nav store. */
+export function resolveActiveStudentSidebarId(
+  pathname: string,
+  activeTabId: BottomNavTabId | null
+): StudentSidebarItemId | null {
+  if (matchesPath(pathname, ['/formulas', '/formula-vault', '/dashboard/formulas', '/dashboard/formula-vault', '/material', '/study-material'])) return 'library';
+  if (matchesPath(pathname, ['/leaderboard', '/dashboard/leaderboard', '/grand-line/leaderboard'])) return 'leaderboard';
+  if (matchesPath(pathname, ['/settings', '/dashboard/settings'])) return 'settings';
+  if (matchesPath(pathname, ['/profile', '/dashboard/profile'])) return 'profile';
+  return resolveActiveStudentNavId(pathname, activeTabId);
+}

@@ -1350,7 +1350,7 @@ export async function reportQuestion(params: {
   userId: string;
   userEmail?: string;
 }): Promise<void> {
-  await fetch('/api/mcqs/reports', {
+  const response = await fetch('/api/mcqs/reports', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -1360,6 +1360,9 @@ export async function reportQuestion(params: {
       reported_by: params.userEmail || params.userId || 'student',
     }),
   });
+  if (!response.ok) throw new Error(`Question report failed (HTTP ${response.status})`);
+  const result: { success?: boolean } | null = await response.json().catch(() => null);
+  if (result?.success !== true) throw new Error('Question report was not confirmed');
 }
 
 /**
