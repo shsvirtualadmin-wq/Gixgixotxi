@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   BellRing,
   Sparkles,
+  Radio,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
@@ -903,25 +904,12 @@ export function AdminOverviewPage() {
     unavailable: 'Queue counts unavailable. Retry the cards below.',
   }[queueTotal.status];
 
-  // Derive 7 bar heights from real subject distribution (or graceful baseline while loading)
-  const subjectBars = (() => {
-    const subjects = questionBankCard.data?.subjects ?? [];
-    if (subjects.length === 0) {
-      return [38, 56, 44, 72, 64, 86, 54];
-    }
-    const top7 = subjects.slice(0, 7);
-    const maxCount = Math.max(1, ...top7.map((s) => s.count));
-    const normalized = top7.map((s) => Math.max(24, Math.round((s.count / maxCount) * 100)));
-    while (normalized.length < 7) normalized.push(32);
-    return normalized;
-  })();
-
   return (
     <section data-admin-page="overview" className="sa-pg w-full max-w-full">
       {/* ─── PAGE HEADER ────────────────────────────────────────────────────── */}
       <AdminPageHeader
-        title="Needs attention"
-        subtitle="Everything waiting for you, live platform metrics, and pending queues."
+        title="Operations overview"
+        subtitle="Review pending work and monitor Boardly from one place."
         actions={
           <AdminButton
             variant="secondary"
@@ -941,34 +929,24 @@ export function AdminOverviewPage() {
         retrying={isRefreshing}
       />
 
-      {/* ─── DARK DOT-MATRIX HERO CARD WITH EQUALIZER ───────────────────────── */}
-      <div className="sa-hero">
-        <div>
-          <span className="sa-hl">Waiting for you</span>
-          <b className="sa-bg-num" data-testid="admin-overview-total-attention">
+      <div className="bw-priority" data-queue-state={queueTotal.status}>
+        <div className="bw-priority-main">
+          <span className="bw-eyebrow"><BellRing size={15} aria-hidden="true" /> Review queue</span>
+          <b className="bw-queue-number" data-testid="admin-overview-total-attention">
             {queueTotal.value?.toLocaleString() ?? '—'}
           </b>
-          <span className="sa-hl" role="status">{queueTotalLabel}</span>
+          <span className="bw-queue-note" role="status">{queueTotalLabel}</span>
         </div>
-
-        <div>
-          <div className="sa-sp" aria-hidden="true">
-            {subjectBars.map((h, idx) => (
-              <i key={idx} style={{ height: `${h}%` }} />
-            ))}
-          </div>
-          <span className="sa-hl mt-2">
-            {attemptsCard.data
-              ? `${attemptsCard.data.totalAttempts.toLocaleString()} total test attempts`
-              : questionBankCard.data
-                ? `${questionBankCard.data.totalQuestions.toLocaleString()} live MCQs`
-                : 'Live platform activity'}
-          </span>
+        <div className="bw-priority-links">
+          <a href="#bw-admin-queues">See work queues <ArrowRight size={16} aria-hidden="true" /></a>
+          {isSuperAdmin && <Link to="/admin/health">System health <ArrowRight size={16} aria-hidden="true" /></Link>}
         </div>
       </div>
 
       {/* ─── 5 QUICK QUEUE & METRIC TILES (.sa-qg) ──────────────────────────── */}
-      <div className="sa-qg">
+      <section className="bw-board-section" id="bw-admin-queues" tabIndex={-1} aria-labelledby="bw-queue-heading">
+        <div className="bw-section-head"><h2 id="bw-queue-heading">Work queues &amp; key totals</h2><span>Choose a card to open its tool</span></div>
+        <div className="sa-qg">
         <Link to="/admin/payments" className="sa-q">
           <span className="sa-ti sa-av">
             <CreditCard size={18} />
@@ -1020,7 +998,7 @@ export function AdminOverviewPage() {
               ? '—'
               : questionBankCard.error
                 ? '!'
-                : (questionBankCard.data?.totalQuestions ?? 0).toLocaleString()}
+                : (questionBankCard.data?.totalQuestions?.toLocaleString() ?? '—')}
           </b>
           <span className="sa-l">Questions</span>
         </Link>
@@ -1034,11 +1012,13 @@ export function AdminOverviewPage() {
               ? '—'
               : usersAndPlansCard.error
                 ? '!'
-                : (usersAndPlansCard.data?.users.totalUsers ?? 0).toLocaleString()}
+                : (usersAndPlansCard.data?.users.totalUsers?.toLocaleString() ?? '—')}
           </b>
           <span className="sa-l">Total accounts</span>
         </Link>
       </div>
+
+      </section>
 
       {/* ─── TWO-COLUMN RECENT ACTIVITY + SHORTCUTS (.sa-two) ───────────────── */}
       <div className="sa-two">
@@ -1061,9 +1041,9 @@ export function AdminOverviewPage() {
               {[0, 1, 2, 3].map((idx) => (
                 <div key={idx} className="flex items-center gap-3">
                   <Skeleton className="w-8 h-8 rounded-full shrink-0" />
-                  <div className="space-y-1.5 flex-1">
-                    <Skeleton className="h-3.5 w-40" />
-                    <Skeleton className="h-3 w-24" />
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <Skeleton className="h-3.5 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-24 max-w-full" />
                   </div>
                   <Skeleton className="h-3 w-14" />
                 </div>
@@ -1107,24 +1087,34 @@ export function AdminOverviewPage() {
         </div>
 
         <div className="sa-cd">
-          <h3>Shortcuts</h3>
+          <h3>Operator shortcuts</h3>
+          <Link to="/admin/ads" className="sa-bt sa-so !justify-start">
+            <Radio size={15} />
+            <span>Open ads controls</span>
+          </Link>
+          {isSuperAdmin && (
+            <Link to="/admin/plans" className="sa-bt sa-so !justify-start">
+              <Sparkles size={15} />
+              <span>Open plans &amp; pricing</span>
+            </Link>
+          )}
           <Link to="/admin/payments" className="sa-bt sa-ac !justify-start">
             <CreditCard size={15} />
-            <span>Approve payments</span>
+            <span>Open payment queue</span>
           </Link>
           <Link to="/admin/commons" className="sa-bt sa-so !justify-start">
             <FileCheck2 size={15} />
-            <span>Review flagged posts</span>
+            <span>Open moderation queue</span>
           </Link>
           {isSuperAdmin && (
             <>
               <Link to="/admin/announcements" className="sa-bt sa-so !justify-start">
                 <Megaphone size={15} />
-                <span>Send announcement</span>
+                <span>Open announcements</span>
               </Link>
               <Link to="/admin/health" className="sa-bt sa-so !justify-start">
                 <Activity size={15} />
-                <span>Run health check</span>
+                <span>Open system health</span>
               </Link>
             </>
           )}
@@ -1416,14 +1406,14 @@ export function AdminOverviewPage() {
                 key={idx}
                 className="ag-flat-card px-4 py-3 flex items-center justify-between gap-3"
               >
-                <div className="flex items-center gap-3 flex-1">
+                <div className="flex items-center gap-3 flex-1 min-w-0">
                   <Skeleton className="h-10 w-10 rounded-full shrink-0" />
-                  <div className="space-y-1.5 flex-1">
-                    <Skeleton className="h-3.5 w-28" />
-                    <Skeleton className="h-3 w-40" />
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <Skeleton className="h-3.5 w-28 max-w-full" />
+                    <Skeleton className="h-3 w-40 max-w-full" />
                   </div>
                 </div>
-                <Skeleton className="h-8 w-24 rounded-full shrink-0" />
+                <Skeleton className="h-8 w-16 sm:w-24 rounded-full shrink-0" />
               </div>
             ))}
           </div>
@@ -1575,7 +1565,7 @@ export function AdminOverviewPage() {
                   className="ag-flat-card p-3 flex items-center justify-between gap-3"
                 >
                   <div className="flex flex-col gap-1.5 flex-1">
-                    <Skeleton className="h-3.5 w-28" />
+                    <Skeleton className="h-3.5 w-28 max-w-full" />
                     <Skeleton className="h-2.5 w-20" />
                   </div>
                   <Skeleton className="h-5 w-16 rounded-full" />
