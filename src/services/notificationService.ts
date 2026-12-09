@@ -138,9 +138,6 @@ let syncInFlight: { store: InternalStoreState; promise: Promise<void> } | null =
 
 const storeSubscribers = new Set<{ userId: string; notify: (snapshot: NotificationStoreSnapshot) => void }>();
 const unreadRefreshSubscribers = new Set<() => void>();
-const cleanedDuplicateIds = new Set<string>();
-const cleanedUnfollowedNotifIds = new Set<string>();
-const cleanedUnfollowedUsersSession = new Set<string>();
 const dedupIdAliases = new Map<string, Set<string>>();
 
 function getLocalReadIdsKey(userId: string): string {
@@ -499,54 +496,6 @@ export function normalizeNotificationType(
   return 'system';
 }
 
-function normalizeDedupToken(str: string): string {
-  return String(str || '')
-    .toLowerCase()
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-/**
- * Generates a semantic deduplication key so duplicate notifications (e.g. same post published
- * or fanned out twice, or duplicate Crew/Captain/Reward notifications) collapse into one card.
- */
-function getSemanticDedupKey(n: AppNotification): string {
-  if (n.isAnnouncement || n.type === 'announcement') {
-    return `ann_${n.announcementId || n.id}`;
-  }
-
-  if (n.type === 'new_follower') {
-    let actor = n.authorId || n.followerId || n.actorId || '';
-    if (!actor && n.id.startsWith('follow_')) {
-      const parts = n.id.split('_');
-      if (parts.length >= 3) actor = parts[1];
-    }
-    if (!actor) actor = normalizeDedupToken(n.title);
-    return `follow_${actor}`;
-  }
-
-  if (n.type === 'following_post') {
-    const cleanTitle = normalizeDedupToken(
-      n.title.includes('posted:') ? n.title.split('posted:').slice(1).join(' ') : n.title
-    );
-    const cleanMsgPrefix = normalizeDedupToken(n.message).slice(0, 60);
-    const authorKey = normalizeDedupToken(n.authorId || n.authorName || '');
-    // If title is generic like "important", combine with message prefix so distinct posts aren't merged,
-    // while identical posts ("IMPORTANT Russian Open Doors Scholarship" or "Harvard courses") merge cleanly.
-    const contentSig =
-      cleanTitle.length >= 12 ? cleanTitle : `${cleanTitle}_${cleanMsgPrefix}`;
-    if (contentSig) {
-      return `post_sig_${authorKey}_${contentSig}`;
-    }
-    if (n.postId) {
-      return `post_id_${n.postId}`;
-    }
-  }
-
-  return `${n.type}_${normalizeDedupToken(n.title)}_${normalizeDedupToken(n.message).slice(0, 80)}`;
-}
-
 export function isPostNotificationItem(
   n: Pick<AppNotification, 'type' | 'isAnnouncement' | 'title' | 'postId'>
 ): boolean {
@@ -569,27 +518,29 @@ export function isPostNotificationItem(
   );
 }
 
+function isDedicatedChatNotification(raw: AppNotification): boolean {
+  const rawTypeStr = String(raw.rawType || raw.type || '').trim().toLowerCase();
+  const rawLinkStr = String(raw.link || '').trim().toLowerCase();
+  const rawTitleLower = String(raw.title || '').trim().toLowerCase();
+  return (
+    rawTypeStr === 'new_message' ||
+    rawTypeStr === 'message' ||
+    rawTypeStr === 'chat_message' ||
+    rawTypeStr === 'chat_request' ||
+    rawTypeStr === 'chat_request_accepted' ||
+    rawTypeStr === 'message_request' ||
+    rawLinkStr.startsWith('/messages') ||
+    rawLinkStr.startsWith('/dashboard/messages') ||
+    rawTitleLower.includes('message request') ||
+    rawTitleLower.includes('new message from')
+  );
+}
+
 function buildSnapshot(state: InternalStoreState): NotificationStoreSnapshot {
   const sanitizedUserList: AppNotification[] = [];
 
   const collectUserNotification = (raw: AppNotification, id: string) => {
-    const rawTypeStr = String(raw.rawType || raw.type || '').trim().toLowerCase();
-    const rawLinkStr = String(raw.link || '').trim().toLowerCase();
-    const rawTitleLower = String(raw.title || '').trim().toLowerCase();
-    if (
-      rawTypeStr === 'new_message' ||
-      rawTypeStr === 'message' ||
-      rawTypeStr === 'chat_message' ||
-      rawTypeStr === 'chat_request' ||
-      rawTypeStr === 'chat_request_accepted' ||
-      rawTypeStr === 'message_request' ||
-      rawLinkStr.startsWith('/messages') ||
-      rawLinkStr.startsWith('/dashboard/messages') ||
-      rawTitleLower.includes('message request') ||
-      rawTitleLower.includes('new message from')
-    ) {
-      return;
-    }
+    if (isDedicatedChatNotification(raw)) return;
 
     const isRead = Boolean(raw.read) || state.optimisticReadIds.has(id);
     const sanitizedTitle = sanitizeNotificationText(raw.title, raw.authorName);
@@ -746,7 +697,7 @@ export function getNotificationStoreSnapshot(userId = ''): NotificationStoreSnap
 
 /**
  * Updates the current user's following set in the notification store immediately on follow/unfollow
- * and cleans up any post notifications from unfollowed authors.
+ * and filters the inbox without altering its stored notifications.
  */
 export function updateNotificationStoreFollowingIds(
   userId: string,
@@ -761,52 +712,11 @@ export function updateNotificationStoreFollowingIds(
       cleanSet.add(id);
     }
   }
+  if (unfollowedAuthorId) cleanSet.delete(unfollowedAuthorId);
   activeStore.followingIds = cleanSet;
   activeStore.followingLoaded = true;
   cachedFollowingSetByUser.set(userId, { at: Date.now(), ids: new Set(cleanSet) });
-
-  const fsIdsToDelete: string[] = [];
-  activeStore.d1Notifications.forEach((n, id) => {
-    if (isPostNotificationItem(n)) {
-      const authorUid = String(n.authorId || n.actorId || '').trim();
-      if (
-        !authorUid ||
-        authorUid === userId ||
-        !cleanSet.has(authorUid) ||
-        (unfollowedAuthorId && authorUid === unfollowedAuthorId)
-      ) {
-        activeStore.d1Notifications.delete(id);
-      }
-    }
-  });
-
-  activeStore.firestoreNotifications.forEach((n, id) => {
-    if (isPostNotificationItem(n)) {
-      const authorUid = String(n.authorId || n.actorId || '').trim();
-      if (
-        !authorUid ||
-        authorUid === userId ||
-        !cleanSet.has(authorUid) ||
-        (unfollowedAuthorId && authorUid === unfollowedAuthorId)
-      ) {
-        activeStore.firestoreNotifications.delete(id);
-        fsIdsToDelete.push(id);
-      }
-    }
-  });
-
   emitStoreChange();
-
-  if (fsIdsToDelete.length > 0) {
-    void Promise.all(
-      fsIdsToDelete.slice(0, 50).map((id) =>
-        Promise.all([
-          deleteDoc(doc(db, 'notifications', id)).catch(() => {}),
-          deleteDoc(doc(db, 'users', userId, 'notifications', id)).catch(() => {}),
-        ])
-      )
-    );
-  }
 }
 
 export function triggerUnreadNotificationsRefresh(): void {
@@ -1506,125 +1416,33 @@ async function fetchCurrentUserFollowingSet(userId: string): Promise<Set<string>
   if (cached && Date.now() - cached.at < FOLLOWING_CACHE_TTL_MS) {
     return new Set(cached.ids);
   }
-  try {
-    const [userSnap, pubSnap, followsSnap] = await Promise.all([
-      getDocs(query(collection(db, 'users', userId, 'following'), limit(200))).catch(() => null),
-      getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(200))).catch(
-        () => null
-      ),
-      getDocs(
-        query(collection(db, 'follows'), where('followerId', '==', userId), limit(200))
-      ).catch(() => null),
-    ]);
+  const [userSnap, pubSnap, followsSnap] = await Promise.all([
+    getDocs(query(collection(db, 'users', userId, 'following'), limit(200))).catch(() => null),
+    getDocs(query(collection(db, 'publicProfiles', userId, 'following'), limit(200))).catch(() => null),
+    getDocs(
+      query(collection(db, 'follows'), where('followerId', '==', userId), limit(200))
+    ).catch(() => null),
+  ]);
 
-    if (userSnap) {
-      userSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) ids.add(d.id);
-      });
-    }
-    if (pubSnap) {
-      pubSnap.docs.forEach((d) => {
-        if (d.id && d.id !== userId) ids.add(d.id);
-      });
-    }
-    if (followsSnap) {
-      followsSnap.docs.forEach((d) => {
-        const followingId = d.data()?.followingId;
-        if (followingId && String(followingId) !== userId) {
-          ids.add(String(followingId));
-        }
-      });
-    }
-    cachedFollowingSetByUser.set(userId, { at: Date.now(), ids: new Set(ids) });
-  } catch (err) {
-    console.warn('[notificationService] fetchCurrentUserFollowingSet notice:', err);
+  // Follow/unfollow can update the cache while the reads are pending.
+  const newest = cachedFollowingSetByUser.get(userId);
+  if (newest && newest !== cached) return new Set(newest.ids);
+  if (!userSnap && !pubSnap && !followsSnap) {
+    if (cached) return new Set(cached.ids);
+    throw new Error('Following list unavailable');
   }
+
+  for (const snap of [userSnap, pubSnap]) {
+    snap?.docs.forEach((d) => {
+      if (d.id && d.id !== userId) ids.add(d.id);
+    });
+  }
+  followsSnap?.docs.forEach((d) => {
+    const followingId = d.data()?.followingId;
+    if (followingId && String(followingId) !== userId) ids.add(String(followingId));
+  });
+  cachedFollowingSetByUser.set(userId, { at: Date.now(), ids: new Set(ids) });
   return ids;
-}
-
-async function cleanupUnfollowedPostNotifications(
-  userId: string,
-  followingSet: Set<string>,
-  unfollowedNotifIds: string[]
-): Promise<void> {
-  if (!userId) return;
-
-  const uniqueFsIds = Array.from(new Set(unfollowedNotifIds)).filter(
-    (id) => id && !cleanedUnfollowedNotifIds.has(id)
-  );
-  uniqueFsIds.forEach((id) => cleanedUnfollowedNotifIds.add(id));
-
-  if (uniqueFsIds.length > 0) {
-    void Promise.all(
-      uniqueFsIds.slice(0, 50).map((id) =>
-        Promise.all([
-          deleteDoc(doc(db, 'notifications', id)).catch(() => {}),
-          deleteDoc(doc(db, 'users', userId, 'notifications', id)).catch(() => {}),
-        ])
-      )
-    );
-  }
-
-  if (!cleanedUnfollowedUsersSession.has(userId)) {
-    cleanedUnfollowedUsersSession.add(userId);
-    void (async () => {
-      try {
-        const headers = await getOptionalBearerHeader();
-        await fetch('/api/notifications/cleanup-unfollowed', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...headers,
-          },
-          body: JSON.stringify({
-            userId,
-            followingIds: Array.from(followingSet),
-          }),
-        }).catch(() => {});
-
-        // Also check users/{userId}/notifications subcollection for any legacy post notifications from unfollowed authors
-        const subSnap = await getDocs(
-          query(collection(db, 'users', userId, 'notifications'), limit(100))
-        ).catch(() => null);
-        if (subSnap && !subSnap.empty) {
-          const subDeletes: Promise<unknown>[] = [];
-          subSnap.docs.forEach((d) => {
-            const data = d.data();
-            const actorMeta = extractNotificationActorMeta(data, d.id);
-            const cleanTitle = sanitizeNotificationText(data.title, actorMeta.authorName);
-            const cleanMsg = sanitizeNotificationText(data.message, actorMeta.authorName);
-            const resolvedType = normalizeNotificationType(
-              data.type,
-              false,
-              cleanTitle,
-              cleanMsg,
-              data.link,
-              actorMeta.postId
-            );
-            const isPost = isPostNotificationItem({
-              type: resolvedType,
-              isAnnouncement: false,
-              title: cleanTitle,
-              postId: actorMeta.postId,
-            });
-            if (isPost) {
-              const authorUid = String(actorMeta.authorId || actorMeta.actorId || '').trim();
-              if (!authorUid || authorUid === userId || !followingSet.has(authorUid)) {
-                subDeletes.push(
-                  deleteDoc(doc(db, 'users', userId, 'notifications', d.id)).catch(() => {})
-                );
-              }
-            }
-          });
-          if (subDeletes.length > 0) {
-            await Promise.all(subDeletes);
-          }
-        }
-      } catch {
-        // Ignore background cleanup error
-      }
-    })();
-  }
 }
 
 /**
@@ -1640,21 +1458,26 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
       if (!activeStore.initialized) {
         void ensureWelcomeNotificationForUser(userId).catch(() => {});
       }
+      const previousFollowing = store.followingIds;
       const [headers, followingSet] = await Promise.all([
         getOptionalBearerHeader(),
-        fetchCurrentUserFollowingSet(userId),
+        fetchCurrentUserFollowingSet(userId).catch(() => null),
       ]);
 
       if (activeStore !== store) return;
-      store.followingIds = followingSet;
-      store.followingLoaded = true;
+      if (followingSet && store.followingIds === previousFollowing) {
+        store.followingIds = followingSet;
+        store.followingLoaded = true;
+      }
 
-      const followingParam = encodeURIComponent(Array.from(followingSet).join(','));
+      const followHint = store.followingLoaded
+        ? `&followingKnown=1&followingIds=${encodeURIComponent(Array.from(store.followingIds).join(','))}`
+        : '';
 
       const [d1Data, announcements, firestoreReadAnns, fsNotifSnap] =
         await Promise.all([
           fetch(
-            `/api/notifications?userId=${encodeURIComponent(userId)}&followingKnown=1&followingIds=${followingParam}`,
+            `/api/notifications?userId=${encodeURIComponent(userId)}${followHint}`,
             {
               headers,
               cache: 'no-store',
@@ -1691,9 +1514,7 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
         });
       }
 
-      const unfollowedToCleanup: string[] = [];
-
-      // Update D1 notifications map (filtering out any post notifications from non-followed authors)
+      // Keep raw rows so changes to the following list only affect the rendered view.
       if (Array.isArray(d1Data?.notifications)) {
         const nextD1Map = new Map<string, AppNotification>();
         for (const item of d1Data.notifications) {
@@ -1739,24 +1560,14 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
             senderId: item.senderId || item.senderUid || actorMeta.authorId || undefined,
           };
 
-          if (isPostNotificationItem(notifItem)) {
-            const authorUid = String(notifItem.authorId || notifItem.actorId || '').trim();
-            if (!authorUid || authorUid === userId || !followingSet.has(authorUid)) {
-              unfollowedToCleanup.push(id);
-              continue;
-            }
-          }
-
           nextD1Map.set(id, notifItem);
         }
         activeStore.d1Notifications = nextD1Map;
       }
 
-      // Update Firestore notifications map if snapshot was fetched (or prune existing map against followingSet)
+      // Update the Firestore map only if we fetched a one-time snapshot.
       if (fsNotifSnap) {
         const nextFsMap = new Map<string, AppNotification>();
-        const seenSemKeys = new Map<string, string>();
-        const dupIdsToDelete: string[] = [];
 
         fsNotifSnap.docs.forEach((d) => {
           const data = d.data();
@@ -1799,49 +1610,10 @@ export async function syncUserNotificationsStore(userId: string): Promise<void> 
             senderId: data.senderId || data.senderUid || actorMeta.authorId || undefined,
           };
 
-          if (isPostNotificationItem(notifItem)) {
-            const authorUid = String(notifItem.authorId || notifItem.actorId || '').trim();
-            if (!authorUid || authorUid === userId || !followingSet.has(authorUid)) {
-              unfollowedToCleanup.push(d.id);
-              return;
-            }
-          }
-
-          const semKey = getSemanticDedupKey(notifItem);
-          if (seenSemKeys.has(semKey)) {
-            if (!cleanedDuplicateIds.has(d.id)) {
-              cleanedDuplicateIds.add(d.id);
-              dupIdsToDelete.push(d.id);
-            }
-          } else {
-            seenSemKeys.set(semKey, d.id);
-          }
           nextFsMap.set(d.id, notifItem);
         });
         activeStore.firestoreNotifications = nextFsMap;
-
-        if (dupIdsToDelete.length > 0) {
-          void Promise.all(
-            dupIdsToDelete.slice(0, 25).map((dupId) =>
-              deleteDoc(doc(db, 'notifications', dupId)).catch(() => {})
-            )
-          );
-        }
-      } else {
-        // Real-time listener already populated firestoreNotifications; prune any post notifications from non-followed authors
-        activeStore.firestoreNotifications.forEach((n, id) => {
-          if (isPostNotificationItem(n)) {
-            const authorUid = String(n.authorId || n.actorId || '').trim();
-            if (!authorUid || authorUid === userId || !followingSet.has(authorUid)) {
-              activeStore.firestoreNotifications.delete(id);
-              unfollowedToCleanup.push(id);
-            }
-          }
-        });
       }
-
-      // Run one-time cleanup for unfollowed post notifications
-      void cleanupUnfollowedPostNotifications(userId, followingSet, unfollowedToCleanup);
 
       saveLocalReadIds(userId, [
         ...activeStore.optimisticReadIds,
@@ -1935,9 +1707,6 @@ function attachUserRealtimeStore(userId: string): void {
       (snap) => {
         if (activeStore !== store) return;
         const nextFsMap = new Map<string, AppNotification>();
-        const seenSemKeys = new Map<string, string>();
-        const dupIdsToDelete: string[] = [];
-        const unfollowedIdsToDelete: string[] = [];
 
         snap.docs.forEach((d) => {
           const data = d.data();
@@ -1980,39 +1749,10 @@ function attachUserRealtimeStore(userId: string): void {
             senderId: data.senderId || data.senderUid || actorMeta.authorId || undefined,
           };
 
-          if (activeStore.followingLoaded && isPostNotificationItem(notifItem)) {
-            const authorUid = String(notifItem.authorId || notifItem.actorId || '').trim();
-            if (!authorUid || authorUid === userId || !activeStore.followingIds.has(authorUid)) {
-              if (!cleanedUnfollowedNotifIds.has(d.id)) {
-                cleanedUnfollowedNotifIds.add(d.id);
-                unfollowedIdsToDelete.push(d.id);
-              }
-              return;
-            }
-          }
-
-          const semKey = getSemanticDedupKey(notifItem);
-          if (seenSemKeys.has(semKey)) {
-            if (!cleanedDuplicateIds.has(d.id)) {
-              cleanedDuplicateIds.add(d.id);
-              dupIdsToDelete.push(d.id);
-            }
-          } else {
-            seenSemKeys.set(semKey, d.id);
-          }
           nextFsMap.set(d.id, notifItem);
         });
         activeStore.firestoreNotifications = nextFsMap;
         emitStoreChange();
-
-        const allDeletes = [...dupIdsToDelete, ...unfollowedIdsToDelete];
-        if (allDeletes.length > 0) {
-          void Promise.all(
-            allDeletes.slice(0, 25).map((delId) =>
-              deleteDoc(doc(db, 'notifications', delId)).catch(() => {})
-            )
-          );
-        }
       },
       () => {
         // Ignore Firestore listener permission/network error; D1 sync still runs
@@ -2210,7 +1950,8 @@ export async function markAnnouncementAsRead(
 export async function markAllNotificationsAsRead(
   userId: string,
   userNotifications?: AppNotification[],
-  announcements?: AnnouncementItem[]
+  announcements?: AnnouncementItem[],
+  historicalFirestoreIds: readonly string[] = []
 ): Promise<void> {
   const store = activeStore;
   const effectiveUserId = userId || store.userId || auth.currentUser?.uid || '';
@@ -2239,6 +1980,8 @@ export async function markAllNotificationsAsRead(
       store.readAnnouncementIds.add(n.announcementId || n.id);
     }
   }
+
+  historicalFirestoreIds.forEach((id) => store.optimisticReadIds.add(id));
 
   for (const n of targetUserNotifs) {
     store.optimisticReadIds.add(n.id);
@@ -2336,11 +2079,26 @@ export async function markAllNotificationsAsRead(
     }
   })();
 
-  await Promise.all([d1ReadAllPromise, fsBatchPromise]);
+  // Historical rows are not part of the live listener's Firestore map. Write
+  // them independently so a deleted row cannot undo read status for the others.
+  const historicalIds = [...new Set(historicalFirestoreIds)].filter(
+    (id) => !store.firestoreNotifications.has(id)
+  );
+  const fsHistoryPromise = (async () => {
+    for (let offset = 0; offset < historicalIds.length; offset += 20) {
+      if (activeStore !== store) return;
+      await Promise.all(historicalIds.slice(offset, offset + 20).map((id) =>
+        updateDoc(doc(db, 'notifications', id), { read: true, readAt: serverTimestamp() })
+          .catch(() => {})
+      ));
+    }
+  })();
+
+  await Promise.all([d1ReadAllPromise, fsBatchPromise, fsHistoryPromise]);
 }
 
 /**
- * Fetches a paginated page of user notifications (merging D1 + Firestore).
+ * Fetches an older Firestore page to merge with the live notification store.
  */
 export async function fetchUserNotificationsPage(params: {
   userId: string;
@@ -2358,23 +2116,12 @@ export async function fetchUserNotificationsPage(params: {
   }
 
   try {
-    if (!lastDoc) {
-      await syncUserNotificationsStore(userId);
-      if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
-      const snap = getNotificationStoreSnapshot(userId);
-      return {
-        notifications: snap.userNotifications.slice(0, pageSize),
-        lastDoc: null,
-        hasMore: snap.userNotifications.length > pageSize,
-      };
-    }
-
     const q = query(
       collection(db, 'notifications'),
       where('userId', '==', userId),
       orderBy('createdAt', 'desc'),
-      startAfter(lastDoc),
-      limit(pageSize)
+      ...(lastDoc ? [startAfter(lastDoc)] : []),
+      limit(pageSize + 1)
     );
 
     const snap = await getDocs(q);
@@ -2382,7 +2129,8 @@ export async function fetchUserNotificationsPage(params: {
       ? store.followingIds
       : await fetchCurrentUserFollowingSet(userId);
     if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
-    const notifications: AppNotification[] = snap.docs
+    const pageDocs = snap.docs.slice(0, pageSize);
+    const notifications: AppNotification[] = pageDocs
       .filter((d) => d.data()?.announcementId !== WELCOME_ANNOUNCEMENT_ID)
       .map((d) => {
         const data = d.data();
@@ -2422,6 +2170,7 @@ export async function fetchUserNotificationsPage(params: {
         };
       })
       .filter((n) => {
+        if (isDedicatedChatNotification(n)) return false;
         if (isPostNotificationItem(n)) {
           const authorUid = String(n.authorId || n.actorId || '').trim();
           return Boolean(authorUid && authorUid !== userId && followingSet.has(authorUid));
@@ -2429,13 +2178,14 @@ export async function fetchUserNotificationsPage(params: {
         return true;
       });
 
-    const newLastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
-    const hasMore = snap.docs.length === pageSize;
+    // Advance from the raw page, even if every row was filtered out.
+    const newLastDoc = pageDocs.at(-1) ?? null;
+    const hasMore = snap.docs.length > pageSize;
 
     return { notifications, lastDoc: newLastDoc, hasMore };
   } catch (err: unknown) {
-    console.warn('[notificationService] fetchUserNotificationsPage error:', err);
-    return { notifications: [], lastDoc: null, hasMore: false };
+    if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
+    throw err;
   }
 }
 

@@ -5110,52 +5110,6 @@ ${postSitemaps}
     if (!Array.isArray(store.userReadAnnouncements)) store.userReadAnnouncements = [];
     if (!Array.isArray(store.userWelcomeStatus)) store.userWelcomeStatus = [];
 
-    // Reconcile D1 store.follows and purge unfollowed post notifications when client passes authoritative followingIds
-    if (clientFollowingSet !== null) {
-      let mutated = false;
-      const beforeFollowsLen = store.follows.length;
-      store.follows = store.follows.filter(
-        (f) => f.follower_uid !== userId || clientFollowingSet.has(f.following_uid)
-      );
-      if (store.follows.length !== beforeFollowsLen) {
-        mutated = true;
-      }
-      for (const targetUid of clientFollowingSet) {
-        if (
-          !store.follows.some(
-            (f) => f.follower_uid === userId && f.following_uid === targetUid
-          )
-        ) {
-          store.follows.push({
-            follower_uid: userId,
-            following_uid: targetUid,
-            created_at: Date.now(),
-          });
-          mutated = true;
-        }
-      }
-
-      const beforeNotifsLen = store.notifications.length;
-      store.notifications = store.notifications.filter((n) => {
-        if (n.user_id !== userId) return true;
-        const isPost =
-          n.type === 'following_post' ||
-          n.type === 'new_post' ||
-          n.type === 'post' ||
-          Boolean(n.post_id) ||
-          /\bposted:\s*/i.test(String(n.title || ''));
-        if (!isPost) return true;
-        const authorUid = String(n.author_id || '').trim();
-        return Boolean(authorUid && authorUid !== userId && clientFollowingSet.has(authorUid));
-      });
-      if (store.notifications.length !== beforeNotifsLen) {
-        mutated = true;
-      }
-      if (mutated) {
-        saveD1Store(store);
-      }
-    }
-
     const d1FollowingSet =
       clientFollowingSet ??
       new Set(
@@ -5291,63 +5245,9 @@ ${postSitemaps}
     });
   });
 
-  app.post('/api/notifications/cleanup-unfollowed', async (req, res) => {
-    const user = await verifyFirebaseJwtZeroFirestore(req).catch(() => null);
-    const body = req.body || {};
-    const userId = String(user?.uid || body.userId || '').trim();
-    if (!userId) {
-      return res.status(400).json({ success: false, error: 'Missing userId.' });
-    }
-    const followingIds: string[] = Array.isArray(body.followingIds)
-      ? body.followingIds.map((id: unknown) => String(id || '').trim()).filter((id: string) => Boolean(id) && id !== userId)
-      : [];
-    const followingSet = new Set<string>(followingIds);
-
-    const store = loadD1Store();
-    if (!Array.isArray(store.notifications)) store.notifications = [];
-    if (!Array.isArray(store.follows)) store.follows = [];
-
-    const beforeNotifs = store.notifications.length;
-    store.notifications = store.notifications.filter((n) => {
-      if (n.user_id !== userId) return true;
-      const isPost =
-        n.type === 'following_post' ||
-        n.type === 'new_post' ||
-        n.type === 'post' ||
-        Boolean(n.post_id) ||
-        /\bposted:\s*/i.test(String(n.title || ''));
-      if (!isPost) return true;
-      const authorUid = String(n.author_id || '').trim();
-      return Boolean(authorUid && authorUid !== userId && followingSet.has(authorUid));
-    });
-    const deletedCount = beforeNotifs - store.notifications.length;
-
-    // Also sync store.follows for this user so D1 follows matches Firestore
-    const beforeFollows = store.follows.length;
-    store.follows = store.follows.filter(
-      (f) => f.follower_uid !== userId || followingSet.has(f.following_uid)
-    );
-    let followsMutated = store.follows.length !== beforeFollows;
-    for (const targetUid of followingSet) {
-      if (
-        !store.follows.some(
-          (f) => f.follower_uid === userId && f.following_uid === targetUid
-        )
-      ) {
-        store.follows.push({
-          follower_uid: userId,
-          following_uid: targetUid,
-          created_at: Date.now(),
-        });
-        followsMutated = true;
-      }
-    }
-
-    if (deletedCount > 0 || followsMutated) {
-      saveD1Store(store);
-    }
-
-    return res.status(200).json({ success: true, deletedCount });
+  app.post('/api/notifications/cleanup-unfollowed', (_req, res) => {
+    // Keep old clients compatible without altering stored notifications or follows.
+    return res.set('Cache-Control', 'no-store').status(200).json({ success: true, deletedCount: 0 });
   });
 
   app.post('/api/notifications', async (req, res) => {

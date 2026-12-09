@@ -5,11 +5,33 @@ import { setImmediate } from 'node:timers/promises';
 import { URL } from 'node:url';
 import { build } from 'esbuild';
 
-test('notifications, unread counts, and delayed refreshes stay with their account', async () => {
+test('notification sessions and historical pages stay with the active account', async () => {
   const originalFetch = globalThis.fetch;
   const pending = new Map();
   const firestoreListeners = [];
   globalThis.notificationTestListeners = firestoreListeners;
+  const historyWrites = [];
+  const historyQueries = [];
+  const histories = ['chat', 'welcome', 'first-visible', 'next-visible'].map((id, i) => ({
+    id,
+    data: () => ({
+      type: i === 0 ? 'new_message' : 'system',
+      announcementId: i === 1 ? 'welcome-to-boardly' : undefined,
+      title: id,
+      createdAt: new Date(Date.UTC(2026, 11, 1, 10 - i)),
+    }),
+  }));
+  globalThis.notificationTestWrite = (ref) => historyWrites.push(ref.at(-1));
+  let queryError = false;
+  globalThis.notificationTestQuery = (q) => {
+    if (q[0]?.[1] !== 'notifications') return { docs: [] };
+    const constraints = new Map(q.slice(1).filter(Boolean).map(([name, ...values]) => [name, values]));
+    historyQueries.push(constraints);
+    if (queryError) throw new Error('temporary offline');
+    const cursor = constraints.get('cursor')?.[0];
+    const start = cursor ? histories.findIndex((doc) => doc.id === cursor.id) + 1 : 0;
+    return { docs: histories.slice(start, start + constraints.get('limit')[0]) };
+  };
   const requests = [];
   globalThis.fetch = async (raw, options) => {
     const url = new URL(raw, 'https://test.invalid');
@@ -52,10 +74,12 @@ test('notifications, unread counts, and delayed refreshes stay with their accoun
               'firebase/firestore': `
                 const noop = () => {};
                 export const collection = (...p) => p, doc = collection, query = collection;
-                export const where = noop, orderBy = noop, limit = noop, startAfter = noop;
-                export const addDoc = noop, setDoc = noop, updateDoc = noop, deleteDoc = noop;
+                export const where = (...args) => ['where', ...args], orderBy = (...args) => ['order', ...args];
+                export const limit = (n) => ['limit', n], startAfter = (doc) => ['cursor', doc];
+                export const addDoc = noop, setDoc = noop, deleteDoc = noop;
+                export const updateDoc = async (ref) => { globalThis.notificationTestWrite(ref); };
                 export const serverTimestamp = noop, writeBatch = noop;
-                export const getDocs = async () => ({ docs: [] });
+                export const getDocs = async (q) => globalThis.notificationTestQuery(q);
                 export const getDoc = async () => ({ exists: () => true, data: () => ({ welcomed: true }) });
                 export const onSnapshot = (_q, next) => { globalThis.notificationTestListeners.push(next); return noop; };
               `,
@@ -115,6 +139,28 @@ test('notifications, unread counts, and delayed refreshes stay with their accoun
     publish('student-b', 'New session notice');
     await newSync;
     assert.equal(service.getNotificationStoreSnapshot('student-b').notifications.some((item) => item.title.startsWith('New session')), true);
+    // Query from a real cursor even when a page contains only excluded rows.
+    histories[1].data = () => ({ announcementId: service.WELCOME_ANNOUNCEMENT_ID });
+    const firstPagePromise = service.fetchUserNotificationsPage({ userId: 'student-b', pageSize: 2 });
+    await tick();
+    if (pending.get('student-b')?.length) publish('student-b', 'Unexpected live refresh');
+    const firstPage = await firstPagePromise;
+    assert.deepEqual(firstPage.notifications, []);
+    assert.equal(firstPage.lastDoc.id, 'welcome');
+    assert.equal(firstPage.hasMore, true);
+    assert.deepEqual(historyQueries.at(-1).get('where'), ['userId', '==', 'student-b']);
+    assert.deepEqual(historyQueries.at(-1).get('order'), ['createdAt', 'desc']);
+
+    queryError = true;
+    const nextPage = () => service.fetchUserNotificationsPage({ userId: 'student-b', pageSize: 2, lastDoc: firstPage.lastDoc });
+    await assert.rejects(nextPage(), /temporary offline/);
+    queryError = false;
+    const lastPage = await nextPage();
+    assert.deepEqual(lastPage.notifications.map((n) => n.id), ['first-visible', 'next-visible']);
+    assert.equal(lastPage.hasMore, false, 'an exactly full final page needs no extra fetch');
+    await service.markAllNotificationsAsRead('student-b', undefined, undefined, lastPage.notifications.map((n) => n.id));
+    assert.deepEqual(historyWrites, ['first-visible', 'next-visible']);
+    assert.ok((await nextPage()).notifications.every((n) => n.read));
     unsubscribeA();
     unsubscribeB();
     unsubscribeBadge();
@@ -123,5 +169,7 @@ test('notifications, unread counts, and delayed refreshes stay with their accoun
     service?.teardownNotificationStore();
     globalThis.fetch = originalFetch;
     delete globalThis.notificationTestListeners;
+    delete globalThis.notificationTestQuery;
+    delete globalThis.notificationTestWrite;
   }
 });

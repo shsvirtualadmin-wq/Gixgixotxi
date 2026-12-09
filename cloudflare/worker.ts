@@ -4103,53 +4103,10 @@ ${urls
       const user = await verifyFirebaseIdToken(req, env).catch(() => null);
 
       if (nSub === '/cleanup-unfollowed' && req.method === 'POST') {
-        const body = (await req.json().catch(() => ({}))) as Record<string, any>;
-        const userId = String(user?.uid || body.userId || '').trim();
-        if (!userId) {
-          return jsonResponse({ success: false, error: 'Missing userId' }, 400, cors);
-        }
-        const followingIds: string[] = Array.isArray(body.followingIds)
-          ? body.followingIds
-              .map((id: unknown) => String(id || '').trim())
-              .filter((id: string) => Boolean(id) && id !== userId)
-          : [];
-        const followingSet = new Set<string>(followingIds);
-
-        const { results: userNotifs } = await env.DB.prepare(
-          'SELECT id, type, title, author_id, post_id FROM notifications WHERE user_id = ?'
-        )
-          .bind(userId)
-          .all();
-
-        const idsToDelete: string[] = [];
-        for (const r of userNotifs || []) {
-          const rType = String((r as any).type || '');
-          const rTitle = String((r as any).title || '');
-          const isPost =
-            rType === 'following_post' ||
-            rType === 'new_post' ||
-            rType === 'post' ||
-            Boolean((r as any).post_id) ||
-            /\bposted:\s*/i.test(rTitle);
-          if (!isPost) continue;
-          const authorId = String((r as any).author_id || '').trim();
-          if (!authorId || authorId === userId || !followingSet.has(authorId)) {
-            idsToDelete.push(String((r as any).id));
-          }
-        }
-
-        if (idsToDelete.length > 0) {
-          const delStmts = idsToDelete.map((id) =>
-            env.DB!.prepare('DELETE FROM notifications WHERE id = ? AND user_id = ?').bind(
-              id,
-              userId
-            )
-          );
-          await env.DB.batch(delStmts);
-        }
-
+        // Backward compatibility for old clients: never delete inbox items
+        // using a partial client follow list.
         return jsonResponse(
-          { success: true, deletedCount: idsToDelete.length },
+          { success: true, deletedCount: 0 },
           200,
           { ...cors, 'Cache-Control': 'no-store' }
         );
