@@ -43,7 +43,7 @@ assert.match(
   /\.sdn-dock\s*\{[\s\S]*?padding:\s*var\(--sdn-dock-padding\)[\s\S]*?border-radius:\s*999px[\s\S]*?backdrop-filter:/,
   'src/index.css must style .sdn-dock as the frosted glass floating rounded pill'
 );
-assert.match(indexCss, /--sdn-tab-size:\s*48px/);
+assert.match(indexCss, /--sdn-tab-size:\s*clamp\(44px,\s*calc\(\(100vw - 60px\) \/ 5\),\s*54px\)/);
 assert.match(
   indexCss,
   /--sdn-dock-h:[^;]*var\(--sdn-tab-size\)[^;]*var\(--sdn-dock-padding\)[^;]*var\(--sdn-dock-border\)/,

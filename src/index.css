@@ -7561,7 +7561,8 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
    ========================================================================== */
 
 :root {
-  --sdn-tab-size: 48px;
+  /* Five targets, with room for the pill's trim and narrow phone gutters. */
+  --sdn-tab-size: clamp(44px, calc((100vw - 60px) / 5), 54px);
   --sdn-dock-padding: 6px;
   --sdn-dock-border: 1px;
   --sdn-dock-h: calc(var(--sdn-tab-size) + 2 * (var(--sdn-dock-padding) + var(--sdn-dock-border)));
@@ -7789,8 +7790,8 @@ body.modal-open .sdn-dock {
 
 .sdn-dock svg {
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   flex-shrink: 0;
   pointer-events: none;
   transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.4, 1);
