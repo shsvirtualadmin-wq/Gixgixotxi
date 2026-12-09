@@ -371,9 +371,11 @@ function NotificationsInbox() {
   const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastDoc, setLastDoc] = useState<DocumentSnapshot | null>(null);
-  const [hasMoreNotifications, setHasMoreNotifications] = useState(false);
+  const [hasMoreNotifications, setHasMoreNotifications] = useState(true);
+  const paginationRef = useRef<symbol | null>(null);
 
   const touchStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
@@ -394,12 +396,16 @@ function NotificationsInbox() {
 
   const handleRefresh = useCallback(async () => {
     if (!user?.uid) return;
+    paginationRef.current = null;
+    setLoadingMore(false);
+    setLoadMoreFailed(false);
     setRefreshing(true);
     setError(null);
     try {
       await syncUserNotificationsStore(user.uid);
       setExtraNotifications([]);
       setLastDoc(null);
+      setHasMoreNotifications(true);
       setVisibleCount(INITIAL_VISIBLE_COUNT);
     } catch {
       setError(t('notifications.refreshError'));
@@ -409,7 +415,10 @@ function NotificationsInbox() {
   }, [user?.uid, t]);
 
   const handleLoadMore = useCallback(async () => {
-    if (!user?.uid || loadingMore) return;
+    if (!user?.uid || refreshing || paginationRef.current) return;
+    const request = Symbol();
+    paginationRef.current = request;
+    setLoadMoreFailed(false);
     setLoadingMore(true);
     try {
       const res = await fetchUserNotificationsPage({
@@ -417,12 +426,14 @@ function NotificationsInbox() {
         pageSize: BATCH_INCREMENT,
         lastDoc,
       });
+      if (paginationRef.current !== request) return;
       setExtraNotifications((prev) => {
         const existingIds = new Set(prev.map((n) => n.id));
         const merged = [...prev];
         for (const item of res.notifications) {
           if (!existingIds.has(item.id)) {
             merged.push(item);
+            existingIds.add(item.id);
           }
         }
         return merged;
@@ -430,10 +441,15 @@ function NotificationsInbox() {
       setLastDoc(res.lastDoc);
       setHasMoreNotifications(res.hasMore);
       setVisibleCount((prev) => prev + BATCH_INCREMENT);
+    } catch {
+      if (paginationRef.current === request) setLoadMoreFailed(true);
     } finally {
-      setLoadingMore(false);
+      if (paginationRef.current === request) {
+        paginationRef.current = null;
+        setLoadingMore(false);
+      }
     }
-  }, [user?.uid, loadingMore, lastDoc]);
+  }, [user?.uid, refreshing, lastDoc]);
 
   const isNotificationFromFollowedAuthor = useCallback(
     (notif: AppNotification): boolean => {
@@ -620,38 +636,32 @@ function NotificationsInbox() {
     [filteredNotifications, visibleCount]
   );
 
-  // Automatic infinite scroll using IntersectionObserver
-  const canLoadMore =
-    filteredNotifications.length > visibleCount || hasMoreNotifications;
+  // Reveal already loaded rows as the student scrolls. Fetch history only on
+  // demand so a narrow filter cannot trigger a chain of requests.
+  const hasHiddenRows = filteredNotifications.length > visibleCount;
+  const canLoadMore = hasHiddenRows || Boolean(user?.uid && hasMoreNotifications);
+
+  const revealMore = useCallback(() => {
+    setVisibleCount((prev) => prev + BATCH_INCREMENT);
+  }, []);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !canLoadMore || storeSnapshot.loading) return;
+    if (!sentinel || !hasHiddenRows || storeSnapshot.loading ||
+        typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const first = entries[0];
-        if (!first?.isIntersecting || loadingMore) return;
-        if (filteredNotifications.length > visibleCount) {
-          setVisibleCount((prev) => prev + BATCH_INCREMENT);
-        } else if (hasMoreNotifications) {
-          void handleLoadMore();
-        }
+        if (!entries[0]?.isIntersecting) return;
+        observer.disconnect();
+        revealMore();
       },
       { root: null, rootMargin: '260px 0px', threshold: 0.01 }
     );
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [
-    canLoadMore,
-    storeSnapshot.loading,
-    loadingMore,
-    filteredNotifications.length,
-    visibleCount,
-    hasMoreNotifications,
-    handleLoadMore,
-  ]);
+  }, [hasHiddenRows, visibleCount, revealMore, storeSnapshot.loading]);
 
   // Group displayed notifications into Today, Yesterday, and Earlier
   const groupedNotifications = useMemo(() => {
@@ -782,7 +792,8 @@ function NotificationsInbox() {
       await markAllNotificationsAsRead(
         user.uid,
         storeSnapshot.userNotifications,
-        storeSnapshot.announcements
+        storeSnapshot.announcements,
+        extraNotifications.filter((n) => !n.read).map((n) => n.id)
       );
     } catch {
       // Optimistic update already applied
@@ -792,6 +803,7 @@ function NotificationsInbox() {
     unreadCount,
     storeSnapshot.userNotifications,
     storeSnapshot.announcements,
+    extraNotifications,
   ]);
 
   const handleTouchStart = useCallback((id: string, e: React.TouchEvent) => {
@@ -883,7 +895,7 @@ function NotificationsInbox() {
             type="button"
             className="ntf-pb ntf-go"
             onClick={handleMarkAllRead}
-            disabled={unreadCount === 0 || isLoading}
+            disabled={unreadCount === 0 || isLoading || loadingMore}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M2 12l5 5L17 7M12 16l1 1L22 7" />
@@ -1138,13 +1150,24 @@ function NotificationsInbox() {
               </section>
             ))}
 
-            {canLoadMore && (
-              <div ref={sentinelRef} className="ntf-more" aria-live="polite">
-                {loadingMore && <ButtonLineLoader label={t('common.loadingMore')} />}
-              </div>
-            )}
           </>
         )}
+
+        {!isLoading && canLoadMore && (
+          <div ref={sentinelRef} className="ntf-more" aria-live="polite">
+            <button
+              type="button"
+              className="ntf-pb"
+              disabled={loadingMore || refreshing}
+              onClick={hasHiddenRows ? revealMore : handleLoadMore}
+            >
+              {loadingMore
+                ? <ButtonLineLoader label={t('common.loadingMore')} />
+                : loadMoreFailed ? t('common.retry') : t('common.loadMore')}
+            </button>
+          </div>
+        )}
+        {loadMoreFailed && <div className="ntf-err" role="alert">{t('notifications.refreshError')}</div>}
 
         <AdSlot
           slotId="commons_feed"

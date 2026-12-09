@@ -518,27 +518,29 @@ export function isPostNotificationItem(
   );
 }
 
+function isDedicatedChatNotification(raw: AppNotification): boolean {
+  const rawTypeStr = String(raw.rawType || raw.type || '').trim().toLowerCase();
+  const rawLinkStr = String(raw.link || '').trim().toLowerCase();
+  const rawTitleLower = String(raw.title || '').trim().toLowerCase();
+  return (
+    rawTypeStr === 'new_message' ||
+    rawTypeStr === 'message' ||
+    rawTypeStr === 'chat_message' ||
+    rawTypeStr === 'chat_request' ||
+    rawTypeStr === 'chat_request_accepted' ||
+    rawTypeStr === 'message_request' ||
+    rawLinkStr.startsWith('/messages') ||
+    rawLinkStr.startsWith('/dashboard/messages') ||
+    rawTitleLower.includes('message request') ||
+    rawTitleLower.includes('new message from')
+  );
+}
+
 function buildSnapshot(state: InternalStoreState): NotificationStoreSnapshot {
   const sanitizedUserList: AppNotification[] = [];
 
   const collectUserNotification = (raw: AppNotification, id: string) => {
-    const rawTypeStr = String(raw.rawType || raw.type || '').trim().toLowerCase();
-    const rawLinkStr = String(raw.link || '').trim().toLowerCase();
-    const rawTitleLower = String(raw.title || '').trim().toLowerCase();
-    if (
-      rawTypeStr === 'new_message' ||
-      rawTypeStr === 'message' ||
-      rawTypeStr === 'chat_message' ||
-      rawTypeStr === 'chat_request' ||
-      rawTypeStr === 'chat_request_accepted' ||
-      rawTypeStr === 'message_request' ||
-      rawLinkStr.startsWith('/messages') ||
-      rawLinkStr.startsWith('/dashboard/messages') ||
-      rawTitleLower.includes('message request') ||
-      rawTitleLower.includes('new message from')
-    ) {
-      return;
-    }
+    if (isDedicatedChatNotification(raw)) return;
 
     const isRead = Boolean(raw.read) || state.optimisticReadIds.has(id);
     const sanitizedTitle = sanitizeNotificationText(raw.title, raw.authorName);
@@ -1948,7 +1950,8 @@ export async function markAnnouncementAsRead(
 export async function markAllNotificationsAsRead(
   userId: string,
   userNotifications?: AppNotification[],
-  announcements?: AnnouncementItem[]
+  announcements?: AnnouncementItem[],
+  historicalFirestoreIds: readonly string[] = []
 ): Promise<void> {
   const store = activeStore;
   const effectiveUserId = userId || store.userId || auth.currentUser?.uid || '';
@@ -1977,6 +1980,8 @@ export async function markAllNotificationsAsRead(
       store.readAnnouncementIds.add(n.announcementId || n.id);
     }
   }
+
+  historicalFirestoreIds.forEach((id) => store.optimisticReadIds.add(id));
 
   for (const n of targetUserNotifs) {
     store.optimisticReadIds.add(n.id);
@@ -2074,11 +2079,26 @@ export async function markAllNotificationsAsRead(
     }
   })();
 
-  await Promise.all([d1ReadAllPromise, fsBatchPromise]);
+  // Historical rows are not part of the live listener's Firestore map. Write
+  // them independently so a deleted row cannot undo read status for the others.
+  const historicalIds = [...new Set(historicalFirestoreIds)].filter(
+    (id) => !store.firestoreNotifications.has(id)
+  );
+  const fsHistoryPromise = (async () => {
+    for (let offset = 0; offset < historicalIds.length; offset += 20) {
+      if (activeStore !== store) return;
+      await Promise.all(historicalIds.slice(offset, offset + 20).map((id) =>
+        updateDoc(doc(db, 'notifications', id), { read: true, readAt: serverTimestamp() })
+          .catch(() => {})
+      ));
+    }
+  })();
+
+  await Promise.all([d1ReadAllPromise, fsBatchPromise, fsHistoryPromise]);
 }
 
 /**
- * Fetches a paginated page of user notifications (merging D1 + Firestore).
+ * Fetches an older Firestore page to merge with the live notification store.
  */
 export async function fetchUserNotificationsPage(params: {
   userId: string;
@@ -2096,23 +2116,12 @@ export async function fetchUserNotificationsPage(params: {
   }
 
   try {
-    if (!lastDoc) {
-      await syncUserNotificationsStore(userId);
-      if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
-      const snap = getNotificationStoreSnapshot(userId);
-      return {
-        notifications: snap.userNotifications.slice(0, pageSize),
-        lastDoc: null,
-        hasMore: snap.userNotifications.length > pageSize,
-      };
-    }
-
     const q = query(
       collection(db, 'notifications'),
       where('userId', '==', userId),
       orderBy('createdAt', 'desc'),
-      startAfter(lastDoc),
-      limit(pageSize)
+      ...(lastDoc ? [startAfter(lastDoc)] : []),
+      limit(pageSize + 1)
     );
 
     const snap = await getDocs(q);
@@ -2120,7 +2129,8 @@ export async function fetchUserNotificationsPage(params: {
       ? store.followingIds
       : await fetchCurrentUserFollowingSet(userId);
     if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
-    const notifications: AppNotification[] = snap.docs
+    const pageDocs = snap.docs.slice(0, pageSize);
+    const notifications: AppNotification[] = pageDocs
       .filter((d) => d.data()?.announcementId !== WELCOME_ANNOUNCEMENT_ID)
       .map((d) => {
         const data = d.data();
@@ -2160,6 +2170,7 @@ export async function fetchUserNotificationsPage(params: {
         };
       })
       .filter((n) => {
+        if (isDedicatedChatNotification(n)) return false;
         if (isPostNotificationItem(n)) {
           const authorUid = String(n.authorId || n.actorId || '').trim();
           return Boolean(authorUid && authorUid !== userId && followingSet.has(authorUid));
@@ -2167,13 +2178,14 @@ export async function fetchUserNotificationsPage(params: {
         return true;
       });
 
-    const newLastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
-    const hasMore = snap.docs.length === pageSize;
+    // Advance from the raw page, even if every row was filtered out.
+    const newLastDoc = pageDocs.at(-1) ?? null;
+    const hasMore = snap.docs.length > pageSize;
 
     return { notifications, lastDoc: newLastDoc, hasMore };
   } catch (err: unknown) {
-    console.warn('[notificationService] fetchUserNotificationsPage error:', err);
-    return { notifications: [], lastDoc: null, hasMore: false };
+    if (activeStore !== store) return { notifications: [], lastDoc: null, hasMore: false };
+    throw err;
   }
 }
 
