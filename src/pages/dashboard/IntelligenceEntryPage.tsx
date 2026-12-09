@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, LockKeyhole, Sparkles } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -99,7 +99,8 @@ function VerifiedLabEntry({ user, back }: { user: { uid: string; getIdToken: () 
 
 export function IntelligenceEntryPage() {
   const { user, authStatus, isGuest, isAdmin, isSuperAdmin, isSessionVerified, tokenClaims } = useAuth();
-  const back = user && !isGuest ? '/dashboard' : '/';
+  const [searchParams] = useSearchParams();
+  const back = searchParams.get('from') === 'mentors' ? '/dashboard/ai' : user && !isGuest ? '/dashboard' : '/';
   const canRequest = !!user && !isGuest && authStatus === 'authenticated' &&
     tokenClaims.verified && isSessionVerified && (isAdmin || isSuperAdmin);
   return <>

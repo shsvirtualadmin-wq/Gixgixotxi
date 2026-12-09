@@ -58,6 +58,7 @@ import {
 } from '@/utils/aiVoiceEngine';
 import './boardlyAi.css';
 import { BaiIcon } from './AiIcons';
+import { IntelligenceShortcut } from './IntelligenceShortcut';
 import { AiStructuredCard } from './AiStructuredCards';
 import { AiDrawerSidebar } from './AiDrawerSidebar';
 import { AiSpeedometerSheet } from './AiSpeedometerSheet';
@@ -1258,6 +1259,8 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
           </div>
         </header>
 
+        <div className="bai-intelligence-strip"><IntelligenceShortcut admin={showAdminErrorDetails} /></div>
+
         {/* Chat area or empty state */}
         <div ref={msgsScrollRef} className="bai-msgs">
           {visibleMessages.length === 0 && !sending ? (
@@ -1931,6 +1934,7 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = (props) => {
           <section className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 text-center">
             <h1 className="text-2xl font-bold">AI Mentor requires an account</h1>
             <p className="mt-2 text-sm text-[var(--mut)]">Use a registered Boardly account before starting a chat.</p>
+            <div className="mt-4"><IntelligenceShortcut /></div>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button type="button" onClick={props.onClose} className="min-h-11 rounded-lg border border-[var(--line)] !px-4">Back</button>
               {isGuest ? (
