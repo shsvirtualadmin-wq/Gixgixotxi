@@ -63,7 +63,7 @@ export function AdminDiagnosticBanner({
       role="alert"
       className="sa-cd border-[var(--danger-border)]"
     >
-      <div className="flex items-start justify-between gap-3 flex-wrap sm:flex-nowrap">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex items-start gap-3 min-w-0 flex-1">
           <div className="w-10 h-10 rounded-full bg-[var(--sa-bdb)] text-[var(--sa-bd)] flex items-center justify-center shrink-0">
             <AlertTriangle size={18} />
@@ -84,6 +84,7 @@ export function AdminDiagnosticBanner({
           <AdminButton
             variant="secondary"
             onClick={() => setDetailsOpen((prev) => !prev)}
+            aria-expanded={detailsOpen}
           >
             <span>{detailsOpen ? 'Hide details' : 'Details'}</span>
             {detailsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

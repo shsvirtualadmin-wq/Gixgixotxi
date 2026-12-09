@@ -5,6 +5,7 @@ import {
   Suspense,
   useCallback,
   useMemo,
+  useRef,
   type ComponentType,
 } from 'react';
 import { NavLink, Outlet, Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
@@ -33,6 +34,8 @@ import {
   Moon,
   Wallet,
   Radio,
+  Search,
+  LayoutGrid,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoutePageSkeleton } from '@/components/ui/Skeleton';
@@ -54,6 +57,7 @@ import { clearGenericErrorToasts } from '@/lib/api';
 import type { PermissionKey } from '@/constants/permissions';
 import { AdminThemeProvider, useAdminTheme } from '@/components/admin/AdminThemeContext';
 import '@/styles/adminGlass.css';
+import '@/styles/adminWorkspace.css';
 
 interface AdminNavItem {
   to: string;
@@ -68,7 +72,7 @@ interface AdminNavItem {
 
 const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   // Overview
-  { to: '/admin', label: 'Home', group: 'Overview', icon: Home, end: true },
+  { to: '/admin', label: 'Overview', group: 'Workspace', icon: Home, end: true },
 
   // People
   {
@@ -108,14 +112,14 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/payments',
     label: 'Payments',
-    group: 'Money',
+    group: 'Billing',
     icon: CreditCard,
     permission: 'users.plan',
   },
   {
     to: '/admin/kobans',
     label: 'Wallets',
-    group: 'Money',
+    group: 'Billing',
     icon: Wallet,
     permission: 'coupons.grant',
     superAdminOnly: true,
@@ -123,7 +127,7 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   {
     to: '/admin/plans',
     label: 'Plans',
-    group: 'Money',
+    group: 'Billing',
     icon: Sparkles,
     permission: 'users.plan',
     superAdminOnly: true,
@@ -207,6 +211,8 @@ function AdminLayoutInner() {
 
   const cachedBadges = getCachedAdminNavBadges();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [navQuery, setNavQuery] = useState('');
+  const menuButton = useRef<HTMLButtonElement>(null);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(
     cachedBadges?.pendingRequestsCount ?? 0
   );
@@ -217,6 +223,7 @@ function AdminLayoutInner() {
   // Close mobile menu and clean locks on route change
   useEffect(() => {
     setMobileNavOpen(false);
+    setNavQuery('');
     safetyCleanupScrollLocks();
     clearGenericErrorToasts();
     window.scrollTo(0, 0);
@@ -297,7 +304,9 @@ function AdminLayoutInner() {
 
   const groupedNav = useMemo(() => {
     const groups: Array<{ name: string; items: AdminNavItem[] }> = [];
+    const terms = navQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
     for (const item of visibleNavItems) {
+      if (!terms.every((term) => `${item.label} ${item.group}`.toLowerCase().includes(term))) continue;
       const existing = groups.find((g) => g.name === item.group);
       if (existing) {
         existing.items.push(item);
@@ -306,7 +315,7 @@ function AdminLayoutInner() {
       }
     }
     return groups;
-  }, [visibleNavItems]);
+  }, [visibleNavItems, navQuery]);
 
   const activeNavItem = useMemo(() => {
     return visibleNavItems.find((item) => {
@@ -314,7 +323,7 @@ function AdminLayoutInner() {
       if (item.end) {
         return location.pathname === base || (base === '/admin' && location.pathname === '/admin/');
       }
-      return location.pathname.startsWith(base);
+      return location.pathname === base || location.pathname.startsWith(base + '/');
     });
   }, [visibleNavItems, location.pathname]);
 
@@ -380,19 +389,28 @@ function AdminLayoutInner() {
   return (
     <div
       data-admin-shell="true"
+      data-admin-workspace="true"
       data-admin-glass="1"
       data-admin-theme={theme}
     >
+      <a href="#bw-admin-main" className="bw-skip">Skip to admin content</a>
       <div className="sa-app">
         {/* ─── BORDERLESS, TRANSPARENT NAVIGATION BAR (Desktop Sidebar + Mobile Collapsible) ─── */}
         <nav
-          aria-label="Super Admin"
+          aria-label="Admin workspace"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && mobileNavOpen) {
+              setMobileNavOpen(false);
+              setNavQuery('');
+              menuButton.current?.focus();
+            }
+          }}
           className={`sa-nav ${mobileNavOpen ? 'open' : ''}`}
         >
           <div className="sa-nav-top">
             <div className="sa-nav-head">
-              <Link to="/admin" className="sa-lg" aria-label="Boardly Super Admin Home">
-                Boardly<i aria-hidden="true" />
+              <Link to="/admin" className="sa-lg" aria-label="Boardly admin overview">
+                <span className="bw-brand-mark"><LayoutGrid size={17} aria-hidden="true" /></span> Boardly
               </Link>
             </div>
             <div className="sa-sb">
@@ -402,10 +420,14 @@ function AdminLayoutInner() {
             <div className="sa-nav-controls">
               <button
                 type="button"
+                ref={menuButton}
                 className="sa-bt sa-so sa-mbtn"
                 aria-expanded={mobileNavOpen}
                 aria-controls="sa-nav-links-panel"
-                onClick={() => setMobileNavOpen((prev) => !prev)}
+                onClick={() => {
+                  if (mobileNavOpen) setNavQuery('');
+                  setMobileNavOpen(!mobileNavOpen);
+                }}
               >
                 {mobileNavOpen ? <X size={16} /> : <Menu size={16} />}
                 <span className="truncate">{mobilePageLabel}</span>
@@ -425,6 +447,11 @@ function AdminLayoutInner() {
           </div>
 
           <div id="sa-nav-links-panel" className="sa-nav-links">
+            <label className="bw-nav-search">
+              <Search size={16} aria-hidden="true" />
+              <input type="search" aria-label="Find admin tools" placeholder="Find a tool…" value={navQuery} onChange={(event) => setNavQuery(event.target.value)} />
+            </label>
+            {groupedNav.length === 0 && <p className="bw-nav-empty" role="status">No matching tools.</p>}
             {groupedNav.map((group) => (
               <div key={group.name} className="contents">
                 <div className="sa-g">{group.name}</div>
@@ -463,7 +490,7 @@ function AdminLayoutInner() {
               </div>
             ))}
 
-            {/* Dashed Student view link — opens existing Student Dashboard untouched */}
+            <div className="bw-nav-footer">
             <Link
               to="/dashboard"
               onClick={() => setMobileNavOpen(false)}
@@ -483,11 +510,13 @@ function AdminLayoutInner() {
               <LogOut size={16} className="shrink-0" />
               <span className="truncate">Sign out</span>
             </button>
+            </div>
           </div>
         </nav>
 
         {/* ─── MAIN CONTENT VIEWPORT ─────────────────────────────────────────── */}
-        <main className="sa-main" data-boardly-motion-route>
+        <main className="sa-main" id="bw-admin-main" tabIndex={-1} data-boardly-motion-route>
+          <div className="bw-crumb"><Link to="/admin">Workspace</Link><span aria-hidden="true">/</span><span>{activeNavItem?.label ?? 'Admin'}</span></div>
           {!isAdmin && !isSuperAdmin ? (
             <div className="flex items-center justify-center py-12 px-4">
               <div className="sa-cd max-w-[460px] w-full text-center items-center p-6 sm:p-8">
