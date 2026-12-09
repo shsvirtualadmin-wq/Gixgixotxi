@@ -225,6 +225,9 @@ const AdminAccessRequestsPage = lazyWithRetry(() =>
 const AdminAdsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage }))
 );
+const AdminIntelligencePage = lazyWithRetry(() =>
+  import('./pages/admin/AdminIntelligencePage').then((m) => ({ default: m.AdminIntelligencePage }))
+);
 const AiMentorsPage = lazyWithRetry(() =>
   import('./pages/dashboard/AiMentorsPage').then((m) => ({ default: m.AiMentorsPage }))
 );
@@ -384,6 +387,10 @@ function AppInner() {
             <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
           </Route>
 
+          <Route path="/intelligence" element={<AiMentorsPage />} />
+          <Route path="/dashboard/ai" element={<AiMentorsPage />} />
+          <Route path="/dashboard/ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
+
           {/* Admin & Super-Admin Portal */}
           <Route
             path="/admin"
@@ -403,6 +410,7 @@ function AppInner() {
             <Route path="payments" element={<AdminPaymentsPage />} />
             <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="intelligence" element={<AdminIntelligencePage />} />
             <Route path="examiners" element={<AdminCaptainsPage />} />
             <Route path="captains" element={<AdminCaptainsPage />} />
 
@@ -441,6 +449,7 @@ function AppInner() {
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="access-requests" element={<AdminAccessRequestsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="intelligence" element={<AdminIntelligencePage />} />
             <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="health" element={<AdminHealthPage />} />
             <Route path="*" element={<AdminUsersPage />} />
@@ -470,8 +479,6 @@ function AppInner() {
               <Route path="rewards" element={<Navigate to="/rewards" replace />} />
               <Route path="past-papers" element={<PlaceholderPage title="Past Papers" />} />
               <Route path="arena" element={<ArenaDashboardPage />} />
-              <Route path="ai" element={<AiMentorsPage />} />
-              <Route path="ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
               <Route path="merit-meter" element={<PlaceholderPage title="Merit Meter" />} />
               <Route path="study-circles" element={<PlaceholderPage title="Study Circles" />} />
               {/* Boardly Examiner Studio */}

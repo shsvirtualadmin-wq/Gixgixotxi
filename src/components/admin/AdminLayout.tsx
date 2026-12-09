@@ -36,6 +36,7 @@ import {
   Radio,
   Search,
   LayoutGrid,
+  BrainCircuit,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { RoutePageSkeleton } from '@/components/ui/Skeleton';
@@ -172,6 +173,8 @@ const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     group: 'Growth',
     icon: Radio,
   },
+
+  { to: '/admin/intelligence', label: 'Intelligence', group: 'System', icon: BrainCircuit },
 
   // System
   {

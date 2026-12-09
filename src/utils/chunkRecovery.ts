@@ -83,7 +83,7 @@ export function performCacheBustingReload(force = false): boolean {
       cleanupTasks.push(
         caches
           .keys()
-          .then((keys) => Promise.all(keys.map((k) => caches.delete(k).catch(() => false))))
+          .then((keys) => Promise.all(keys.filter(k => k.startsWith('boardly-shell-')).map(k => caches.delete(k).catch(() => false))))
           .catch(() => {})
       );
     }
