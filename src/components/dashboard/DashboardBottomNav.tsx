@@ -94,7 +94,8 @@ const SWIPE_IGNORE_SELECTOR = [
   '.fsm-page',
 ].join(', ');
 
-function prefersReducedMotion(): boolean {
+function prefersReducedMotion(dock: HTMLElement | null): boolean {
+  if (dock?.classList.contains('low-fx')) return true;
   if (typeof window === 'undefined' || !window.matchMedia) return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -359,6 +360,7 @@ function DashboardBottomNavComponent() {
 
   const dockRef = useRef<HTMLElement | null>(null);
   const tipRef = useRef<HTMLElement | null>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
   const tabBtnRefs = useRef<Record<InteractiveTabId, HTMLButtonElement | null>>({
     commons: null,
     home: null,
@@ -387,7 +389,6 @@ function DashboardBottomNavComponent() {
   const bumpTimerRef = useRef<number | null>(null);
   const tipTimerRef = useRef<number | null>(null);
   const wheelTimerRef = useRef<number | null>(null);
-  const twClearTimerRef = useRef<number | null>(null);
   const skipClickTimeRef = useRef<number>(0);
 
   // Smooth rAF drag physics state: D = { x, t, v, on, raf }
@@ -457,9 +458,9 @@ function DashboardBottomNavComponent() {
 
   const bumpIndicator = useCallback((dist: number) => {
     const nav = dockRef.current;
-    if (!nav || prefersReducedMotion()) return;
-    nav.style.setProperty('--sx', String(1 + Math.min(0.5, dist / 22)));
-    nav.style.setProperty('--sy', String(1 - Math.min(0.22, dist / 80)));
+    if (!nav || prefersReducedMotion(nav)) return;
+    nav.style.setProperty('--sx', String(1 + Math.min(0.13, dist / 100)));
+    nav.style.setProperty('--sy', String(1 - Math.min(0.06, dist / 220)));
     if (bumpTimerRef.current !== null) {
       window.clearTimeout(bumpTimerRef.current);
     }
@@ -467,7 +468,7 @@ function DashboardBottomNavComponent() {
       nav.style.setProperty('--sx', '1');
       nav.style.setProperty('--sy', '1');
       bumpTimerRef.current = null;
-    }, 130);
+    }, 105);
   }, []);
 
   const placeIndicator = useCallback(
@@ -477,10 +478,10 @@ function DashboardBottomNavComponent() {
       const targetId = tabId ?? 'home';
       const btn = getTabButton(targetId);
       if (!btn) return;
-      const targetX = btn.offsetLeft - 6;
+      const targetX = btn.offsetLeft - (indicatorRef.current?.offsetLeft ?? 0);
       const oldX = parseFloat(nav.style.getPropertyValue('--x')) || 0;
 
-      if (!animate || prefersReducedMotion()) {
+      if (!animate || prefersReducedMotion(nav)) {
         nav.classList.add('is-instant');
         nav.style.setProperty('--x', `${targetX}px`);
         nav.style.setProperty('--sx', '1');
@@ -502,13 +503,14 @@ function DashboardBottomNavComponent() {
     const nav = dockRef.current;
     if (!D.on || !nav) return;
 
-    const nx = D.x + (D.t - D.x) * 0.3;
+    const reduceMotion = prefersReducedMotion(nav);
+    const nx = reduceMotion ? D.t : D.x + (D.t - D.x) * 0.3;
     D.v += (nx - D.x - D.v) * 0.35;
     D.x = nx;
 
     nav.style.setProperty('--x', `${nx.toFixed(2)}px`);
 
-    if (!prefersReducedMotion()) {
+    if (!reduceMotion) {
       const sx = 1 + Math.min(0.28, Math.abs(D.v) / 32);
       const sy = 1 - (sx - 1) * 0.6;
       nav.style.setProperty('--sx', sx.toFixed(3));
@@ -610,7 +612,6 @@ function DashboardBottomNavComponent() {
       if (bumpTimerRef.current !== null) window.clearTimeout(bumpTimerRef.current);
       if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
       if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
-      if (twClearTimerRef.current !== null) window.clearTimeout(twClearTimerRef.current);
     };
   }, []);
 
@@ -622,21 +623,10 @@ function DashboardBottomNavComponent() {
 
       const btn = tabBtnRefs.current[tabId];
       if (btn) {
-        if (!prefersReducedMotion()) {
-          btn.classList.remove('sdn-hop', 'sdn-wig', 'sdn-tw');
+        if (!prefersReducedMotion(dockRef.current)) {
+          btn.classList.remove('sdn-hop');
           void btn.offsetWidth;
-          if (tabId === 'ai') {
-            btn.classList.add('sdn-tw');
-            if (twClearTimerRef.current !== null) {
-              window.clearTimeout(twClearTimerRef.current);
-            }
-            twClearTimerRef.current = window.setTimeout(() => {
-              btn.classList.remove('sdn-tw');
-              twClearTimerRef.current = null;
-            }, 850);
-          } else {
-            btn.classList.add('sdn-hop');
-          }
+          btn.classList.add('sdn-hop');
         }
         showTooltip(btn, item.label);
       }
@@ -717,10 +707,13 @@ function DashboardBottomNavComponent() {
 
       const r = nav.getBoundingClientRect();
       const scale = r.width / nav.offsetWidth || 1;
-      const localX = (clientX - (r.left + r.width / 2)) / scale + nav.offsetWidth / 2 - 27;
+      const indicator = indicatorRef.current;
+      const indicatorLeft = indicator?.offsetLeft ?? 0;
+      const halfWidth = (indicator?.offsetWidth ?? firstBtn.offsetWidth) / 2;
+      const localX = (clientX - r.left) / scale - indicatorLeft - halfWidth;
 
-      const x0 = firstBtn.offsetLeft - 6;
-      const x1 = lastBtn.offsetLeft - 6;
+      const x0 = firstBtn.offsetLeft - indicatorLeft;
+      const x1 = lastBtn.offsetLeft - indicatorLeft;
       const minX = Math.min(x0, x1);
       const maxX = Math.max(x0, x1);
 
@@ -905,8 +898,9 @@ function DashboardBottomNavComponent() {
         const toBtn = tabBtnRefs.current[INTERACTIVE_TAB_IDS[j]];
         if (!fromBtn || !toBtn) return;
 
-        const a = fromBtn.offsetLeft - 6;
-        const b = toBtn.offsetLeft - 6;
+        const indicatorLeft = indicatorRef.current?.offsetLeft ?? 0;
+        const a = fromBtn.offsetLeft - indicatorLeft;
+        const b = toBtn.offsetLeft - indicatorLeft;
         ts.targetIdx = j;
         ts.progress = p;
 
@@ -1064,7 +1058,7 @@ function DashboardBottomNavComponent() {
           }`}
         >
           {/* Single-piece red glass indicator (never split, never moves onto hamburger) */}
-          <span className="sdn-ind" aria-hidden="true" />
+          <span ref={indicatorRef} className="sdn-ind" aria-hidden="true" />
 
           {interactiveTabs.map((item, index) => {
             const isSelected = activeInteractiveTabId === item.id;
@@ -1086,7 +1080,6 @@ function DashboardBottomNavComponent() {
                 aria-selected={isSelected}
                 aria-label={item.label}
                 title={item.label}
-                style={{ '--i': index } as React.CSSProperties}
                 onKeyDown={(e) => handleTabKeyDown(e, index)}
                 onTouchStart={(e) => {
                   e.stopPropagation();
@@ -1124,7 +1117,6 @@ function DashboardBottomNavComponent() {
             aria-selected={activeTabId === 'menu'}
             aria-label={t('nav.menu')}
             title={t('nav.menu')}
-            style={{ '--i': 7 } as React.CSSProperties}
             onKeyDown={(e) => handleTabKeyDown(e, INTERACTIVE_TAB_IDS.length)}
             onTouchStart={(e) => {
               e.stopPropagation();
