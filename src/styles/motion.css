@@ -136,3 +136,117 @@
     transition: none !important;
   }
 }
+
+/* Homepage product demo: one steady frame and one brief entrance per choice. */
+.motion-preview-stage {
+  touch-action: pan-y;
+}
+
+.motion-preview-panel {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.motion-preview-panel[data-active="true"] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+:is(.motion-preview-tab, .motion-preview-arrow, .motion-preview-toggle) {
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding-inline: clamp(4px, 2vw, 12px);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.motion-preview-tab {
+  font-size: clamp(10px, 3.3vw, 13px);
+}
+
+.motion-preview-arrow {
+  padding-inline: 0;
+}
+
+.motion-preview-toggle {
+  gap: 6px;
+}
+
+:is(.motion-preview-tab:not(.preview-tab-active), .motion-preview-arrow, .motion-preview-toggle):hover {
+  background-color: var(--surface-hover);
+  color: var(--text);
+}
+
+:is(.motion-preview-choice, .motion-preview-tab, .motion-preview-arrow, .motion-preview-toggle, .motion-preview-panel):focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
+@keyframes boardly-preview-in {
+  from {
+    opacity: 0.82;
+    translate: 0 var(--boardly-motion-panel-offset);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes boardly-demo-progress {
+  from { scale: 0.82 1; }
+  to { scale: 1 1; }
+}
+
+@keyframes boardly-answer-confirm {
+  from { scale: 0.9; }
+  to { scale: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+    & .motion-preview-panel[data-active="true"] {
+      animation: boardly-preview-in var(--boardly-motion-panel) var(--boardly-motion-ease);
+    }
+
+    & .motion-preview-panel[data-active="true"] .motion-preview-progress {
+      transform-origin: left center;
+      animation: boardly-demo-progress var(--boardly-motion-panel) var(--boardly-motion-ease);
+    }
+
+    & .motion-question-stem {
+      animation: boardly-route-in-a var(--boardly-motion-quick) var(--boardly-motion-ease);
+    }
+
+    & .motion-answer-mark,
+    & [data-motion-picked="true"] {
+      animation: boardly-answer-confirm var(--boardly-motion-quick) var(--boardly-motion-ease);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-option-card:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+:is(html.smooth-mode, html[data-smooth-mode="true"], html.low-fx, html[data-low-fx="true"])
+  .nt-option-card:active:not(:disabled) {
+  transform: none;
+}
+
+.motion-preview-tab:not(.preview-tab-active) {
+  border: 1px solid transparent;
+}
+
+:where([data-theme="dark"]) .motion-preview-tab.preview-tab-active {
+  color: var(--text);
+}

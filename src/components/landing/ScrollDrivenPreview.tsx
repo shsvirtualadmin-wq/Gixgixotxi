@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useSmoothMode } from '@/utils/smoothMode';
 import {
   Laptop,
   Users,
@@ -6,6 +7,8 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
+  Pause,
+  Play,
   Zap,
   Target,
 } from 'lucide-react';
@@ -56,112 +59,104 @@ const TABS: { id: 0 | 1 | 2 | 3; label: string }[] = [
   { id: 3, label: 'Arena' },
 ];
 
+function PreviewPanel({ screen, visible, children }: {
+  screen: PreviewItem['screen'];
+  visible: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      id={`home-preview-panel-${screen}`}
+      role="tabpanel"
+      aria-labelledby={`home-preview-tab-${screen}`}
+      aria-hidden={!visible}
+      tabIndex={visible ? 0 : -1}
+      data-active={visible}
+      className="motion-preview-panel w-full min-w-0 flex flex-col gap-2.5 sm:gap-4"
+    >
+      {children}
+    </div>
+  );
+}
+
 export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
-  const [activeScreen, setActiveScreen] = useState<0 | 1 | 2 | 3>(0);
-  const [isPaused, setIsPaused] = useState(false);
-
-  // Interaction timer for pausing auto-rotation (11s)
-  const isInteractingRef = useRef(false);
-  const resumeTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Touch swipe support
+  const [activeScreen, setActiveScreen] = useState<PreviewItem['screen']>(0);
+  const [rotate, setRotate] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [isInView, setIsInView] = useState(false);
+  const { smoothMode } = useSmoothMode();
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const touchStartXRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
 
-  const pauseAutoRotation = useCallback(() => {
-    isInteractingRef.current = true;
-    setIsPaused(true);
-    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
-    resumeTimerRef.current = setTimeout(() => {
-      isInteractingRef.current = false;
-      setIsPaused(false);
-    }, 11000);
+  const automaticMotionAllowed = !smoothMode && !reduceMotion;
+
+  const changeScreen = useCallback((next: PreviewItem['screen']) => {
+    setRotate(false);
+    setActiveScreen(next);
   }, []);
 
-  const changeScreen = useCallback(
-    (next: 0 | 1 | 2 | 3, userInitiated = true) => {
-      if (userInitiated) {
-        pauseAutoRotation();
-      }
-      setActiveScreen(next);
-    },
-    [pauseAutoRotation]
-  );
+  const moveScreen = useCallback((step: -1 | 1) => {
+    setRotate(false);
+    setActiveScreen((current) => ((current + step + TABS.length) % TABS.length) as PreviewItem['screen']);
+  }, []);
 
-  const handlePrev = useCallback(() => {
-    const next = ((activeScreen + 3) % 4) as 0 | 1 | 2 | 3;
-    changeScreen(next, true);
-  }, [activeScreen, changeScreen]);
+  const handlePrev = () => moveScreen(-1);
+  const handleNext = () => moveScreen(1);
 
-  const handleNext = useCallback(() => {
-    const next = ((activeScreen + 1) % 4) as 0 | 1 | 2 | 3;
-    changeScreen(next, true);
-  }, [activeScreen, changeScreen]);
+  const handleTabKeys = (event: React.KeyboardEvent<HTMLButtonElement>, index: PreviewItem['screen']) => {
+    const isRtl = window.getComputedStyle(event.currentTarget).direction === 'rtl';
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1
+      : event.key === 'ArrowRight' ? index + (isRtl ? -1 : 1)
+      : event.key === 'ArrowLeft' ? index + (isRtl ? 1 : -1) : null;
+    if (next === null) return;
+    event.preventDefault();
+    const target = ((next + TABS.length) % TABS.length) as PreviewItem['screen'];
+    changeScreen(target);
+    tabs.current[target]?.focus();
+  };
 
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const [isInView, setIsInView] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduceMotion(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
-  // Track viewport visibility so auto-rotation and idle float animations only run when visible
+  useEffect(() => {
+    if (!automaticMotionAllowed) setRotate(false);
+  }, [automaticMotionAllowed]);
+
   useEffect(() => {
     const el = sectionRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setIsInView(true);
-      return;
-    }
+    if (!el || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
-      (entries) => {
-        setIsInView(Boolean(entries[0]?.isIntersecting));
-      },
-      { threshold: 0.01, rootMargin: '120px 0px' }
+      ([entry]) => setIsInView(Boolean(entry?.isIntersecting)),
+      { threshold: 0.2 }
     );
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  // Synchronized auto-rotation every 5.5s (only while visible in viewport)
+  // Rotation is deliberately opt-in. It pauses while offscreen and never runs
+  // under either motion-reduction preference.
   useEffect(() => {
-    if (!isInView) return;
-    const interval = setInterval(() => {
-      if (!isInteractingRef.current && !document.hidden) {
-        setActiveScreen((prev) => ((prev + 1) % 4) as 0 | 1 | 2 | 3);
+    if (!rotate || !isInView || !automaticMotionAllowed) return;
+    const interval = window.setInterval(() => {
+      if (!document.hidden) {
+        setActiveScreen((index) => ((index + 1) % TABS.length) as PreviewItem['screen']);
       }
     }, 5500);
-
-    return () => clearInterval(interval);
-  }, [isInView]);
-
-  // Pause when browser tab is hidden
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        setIsPaused(true);
-      } else if (!isInteractingRef.current) {
-        setIsPaused(false);
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, []);
-
-  // Keyboard navigation (ArrowLeft & ArrowRight, only while visible)
-  useEffect(() => {
-    if (!isInView) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') {
-        handlePrev();
-      } else if (e.key === 'ArrowRight') {
-        handleNext();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handlePrev, handleNext, isInView]);
+    return () => window.clearInterval(interval);
+  }, [rotate, isInView, automaticMotionAllowed]);
 
   // Touch swipe gesture handlers
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartXRef.current = e.touches[0].clientX;
     touchStartYRef.current = e.touches[0].clientY;
-    pauseAutoRotation();
+    setRotate(false);
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
@@ -185,14 +180,12 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
     <section
       ref={sectionRef}
       id="preview"
-      className={`relative isolate py-14 sm:py-20 lg:py-28 overflow-hidden cv-auto-section ${
-        !isInView ? 'pause-animations-offscreen' : ''
-      }`}
+      className="relative isolate py-12 sm:py-20 lg:py-28 overflow-hidden cv-auto-section"
       style={{ scrollMarginTop: 'calc(var(--nav-h) + 24px)' }}
     >
       <div className="boardly-container">
         {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
+        <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-16">
           {/* Interactive Experience Pill */}
           <div className="flex justify-center mb-4 sm:mb-5">
             <span className="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold font-heading tracking-wide section-chip">
@@ -202,7 +195,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
 
           {/* Heading */}
           <h2
-            className="font-dot font-extrabold text-white tracking-tight leading-tight mb-3 sm:mb-4"
+            className="font-dot font-extrabold text-[var(--text)] tracking-tight leading-tight mb-3 sm:mb-4"
             style={{
               fontFamily: 'var(--font-dot)',
               letterSpacing: '0.01em',
@@ -222,83 +215,70 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
         {/* 2-Column Grid: Cards on left, Preview on right, vertically centered */}
         <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-8 lg:gap-12 items-center">
           {/* LEFT: The Four Selectable Cards */}
-          <div
-            className="space-y-3.5 sm:space-y-4"
-            onMouseEnter={pauseAutoRotation}
-          >
+          <div className="space-y-3 sm:space-y-4">
             {PREVIEWS.map((p) => {
               const Icon = p.icon;
               const isSelected = activeScreen === p.screen;
               return (
-                <div
+                <button
                   key={p.title}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   aria-pressed={isSelected}
-                  onClick={() => changeScreen(p.screen, true)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      changeScreen(p.screen, true);
-                    }
-                  }}
-                  className={`p-5 sm:p-6 rounded-[24px] sm:rounded-[28px] border transition-all duration-250 ease-out select-none cursor-pointer ${
-                    isSelected
-                      ? 'glass-card-highlight'
-                      : 'glass-card hover:-translate-y-1 hover:border-white/25 active:scale-[0.98]'
+                  onClick={() => changeScreen(p.screen)}
+                  className={`boardly-motion-control boardly-motion-press motion-preview-choice w-full text-start p-4 sm:p-6 rounded-[24px] sm:rounded-[28px] border select-none cursor-pointer ${
+                    isSelected ? 'glass-card-highlight' : 'glass-card hover:border-white/25'
                   }`}
                 >
-                  <div className="flex items-start gap-4">
-                    {/* Icon Tile */}
-                    <div
-                      className={`w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0 border transition-all duration-250 ${
+                  <span className="flex items-start gap-3 sm:gap-4">
+                    <span
+                      className={`boardly-motion-control w-10 h-10 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] flex items-center justify-center shrink-0 border ${
                         isSelected
                           ? 'bg-[#D71921] text-white border-[#D71921]'
-                          : 'icon-tile text-white/80'
+                          : 'icon-tile text-[var(--text)]'
                       }`}
                     >
-                      <Icon size={19} />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                        <h3
-                          className="text-base sm:text-lg font-bold text-white font-heading tracking-tight"
-                          style={{ fontFamily: 'var(--font-heading)', letterSpacing: '-0.02em' }}
-                        >
+                      <Icon size={19} aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                        <span className="text-base sm:text-lg font-bold text-[var(--text)] font-heading tracking-tight">
                           {p.title}
-                        </h3>
+                        </span>
                         <span className="text-xs text-[var(--muted)] font-normal">
                           · {p.subtitle}
                         </span>
-                      </div>
-                      <p className="text-xs sm:text-[13px] text-[var(--muted)] mt-1.5 leading-[1.65]">
+                      </span>
+                      <span className="block text-xs sm:text-[13px] text-[var(--muted)] mt-1.5 leading-[1.65]">
                         {p.desc}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                      </span>
+                    </span>
+                  </span>
+                </button>
               );
             })}
           </div>
 
           {/* RIGHT: Floating Glass Preview Widgets (No Phone Frame) */}
           <div
-            className="relative overflow-hidden isolate flex flex-col items-center w-full max-w-[480px] lg:max-w-[450px] mx-auto select-none"
-            onMouseEnter={pauseAutoRotation}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
+            className="motion-preview relative flex flex-col items-center w-full max-w-[480px] lg:max-w-[450px] mx-auto select-none"
           >
-            {/* Layered Composition of Floating Glass Widgets */}
-            <div className="relative w-full min-h-[380px] sm:min-h-[420px] flex flex-col justify-center py-2 sm:py-4">
+            {/* The panels share one grid cell, so switching never moves the controls. */}
+            <div
+              className="motion-preview-stage relative w-full min-h-[280px] sm:min-h-[350px] grid items-center py-2 sm:py-4"
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              onTouchCancel={() => {
+                touchStartXRef.current = null;
+                touchStartYRef.current = null;
+              }}
+            >
               {/* VIEW 0: COCKPIT */}
-              {activeScreen === 0 && (
-                <div className="w-full flex flex-col gap-3 sm:gap-4 transition-all duration-300 ease-out animate-in fade-in zoom-in-95">
+              <PreviewPanel screen={0} visible={activeScreen === 0}>
                   {/* Widget 1: Daily Goal & Track */}
-                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card animate-float-1 transition-transform">
+                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card">
                     <div className="flex items-center justify-between text-xs text-[var(--text-muted)] mb-1.5 font-medium">
                       <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-[#D71921] animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-[#D71921]" />
                         Active Track
                       </span>
                       <span className="text-[#D71921] font-semibold">Mathematics &amp; Science</span>
@@ -307,12 +287,12 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       Daily Goal: 25 MCQs
                     </div>
                     <div className="mt-2.5 w-full bg-[var(--border-strong)] rounded-full h-1.5 overflow-hidden">
-                      <div className="bg-[#d7141f] h-full rounded-full w-[72%]" />
+                      <div className="motion-preview-progress bg-[#d7141f] h-full rounded-full w-[72%]" />
                     </div>
                   </div>
 
                   {/* Widget 2: 7-Day Streak & Daily Ring */}
-                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex items-center justify-between gap-4 animate-float-2 transition-transform">
+                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex items-center justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-2 text-xs mb-2.5 text-[var(--text)] font-semibold">
                         <span className="w-2 h-2 rounded-full bg-[#D71921]" />
@@ -325,7 +305,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, idx) => (
                           <div key={idx} className="flex flex-col items-center gap-1">
                             <span
-                              className={`w-3 h-3 rounded-full transition-all ${
+                              className={`w-3 h-3 rounded-full ${
                                 idx < 5
                                   ? 'bg-[#D71921]'
                                   : 'bg-[var(--border-strong)]'
@@ -356,7 +336,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 3: Weak Chapters (< 50%) */}
-                  <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card flex flex-col gap-2.5 animate-float-3 transition-transform">
+                  <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card flex flex-col gap-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] text-[var(--text-muted)] font-semibold uppercase tracking-wider">
                         Weak Chapters (&lt; 50%)
@@ -366,7 +346,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       </span>
                     </div>
 
-                    <div className="p-3 rounded-[20px] glass-row flex items-center justify-between gap-3 hover:bg-white/[0.07] transition-colors">
+                    <div className="p-3 rounded-[20px] glass-row flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs sm:text-[13px] text-[var(--text)] font-semibold truncate">
                           Integration by Parts
@@ -375,16 +355,12 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                           Calculus &amp; Math
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={pauseAutoRotation}
-                        className="px-3.5 py-1.5 text-xs font-heading font-semibold rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white shrink-0 transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                      >
-                        Drill
-                      </button>
+                      <span className="px-2.5 py-1.5 text-[11px] font-heading font-semibold rounded-full bg-[#D71921] text-white shrink-0">
+                        Drill preview
+                      </span>
                     </div>
 
-                    <div className="p-3 rounded-[20px] glass-row flex items-center justify-between gap-3 hover:bg-white/[0.07] transition-colors">
+                    <div className="p-3 rounded-[20px] glass-row flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-xs sm:text-[13px] text-[var(--text)] font-semibold truncate">
                           Electromagnetism
@@ -393,23 +369,17 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                           Physics Track
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={pauseAutoRotation}
-                        className="px-3.5 py-1.5 text-xs font-heading font-semibold rounded-full bg-[#D71921] hover:bg-[#b8141b] text-white shrink-0 transition-all hover:scale-105 active:scale-95 cursor-pointer"
-                      >
-                        Drill
-                      </button>
+                      <span className="px-2.5 py-1.5 text-[11px] font-heading font-semibold rounded-full bg-[#D71921] text-white shrink-0">
+                        Drill preview
+                      </span>
                     </div>
                   </div>
-                </div>
-              )}
+              </PreviewPanel>
 
               {/* VIEW 1: CREW */}
-              {activeScreen === 1 && (
-                <div className="w-full flex flex-col gap-3 sm:gap-4 transition-all duration-300 ease-out animate-in fade-in zoom-in-95">
+              <PreviewPanel screen={1} visible={activeScreen === 1}>
                   {/* Widget 1: Weekly Squad Goal */}
-                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card flex items-center justify-between gap-3 animate-float-1 transition-transform">
+                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card flex items-center justify-between gap-3">
                     <div>
                       <span className="text-[11px] text-[var(--text-muted)] uppercase font-semibold block mb-1">
                         Weekly Squad Goal
@@ -430,7 +400,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 2: Squad Synergy */}
-                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5 animate-float-2 transition-transform">
+                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5">
                     <span className="text-[11px] text-[var(--text-muted)] font-semibold uppercase tracking-wider">
                       Squad Synergy
                     </span>
@@ -445,7 +415,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 3: Transparent Plan Quotas */}
-                  <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card-highlight flex items-center gap-3 animate-float-3 transition-transform">
+                  <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card-highlight flex items-center gap-3">
                     <div className="w-9 h-9 rounded-full bg-[#D71921] text-white flex items-center justify-center shrink-0 shadow-md">
                       <Zap size={18} />
                     </div>
@@ -458,14 +428,12 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
+              </PreviewPanel>
 
               {/* VIEW 2: CAPTAIN */}
-              {activeScreen === 2 && (
-                <div className="w-full flex flex-col gap-3 sm:gap-4 transition-all duration-300 ease-out animate-in fade-in zoom-in-95">
+              <PreviewPanel screen={2} visible={activeScreen === 2}>
                   {/* Widget 1: Campus Ambassador & Commission */}
-                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card animate-float-1 transition-transform">
+                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card">
                     <div className="flex items-center justify-between text-xs text-[var(--text-muted)] mb-1.5 font-medium">
                       <span>Campus Ambassador</span>
                       <span className="px-2 py-0.5 rounded-full bg-[var(--accent-red-soft)] text-[var(--accent-red)] border border-[var(--accent-red-border)] font-semibold text-[10px]">
@@ -484,7 +452,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 2: Captain Perks */}
-                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5 animate-float-2 transition-transform">
+                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5">
                     <span className="text-[11px] text-[var(--text-muted)] font-semibold uppercase tracking-wider">
                       Captain Perks
                     </span>
@@ -501,7 +469,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 3: Unique Referral */}
-                  <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card flex items-center justify-between gap-3 animate-float-3 transition-transform">
+                  <div className="w-full p-4 sm:p-5 rounded-[28px] glass-card flex items-center justify-between gap-3">
                     <div>
                       <span className="text-xs sm:text-[13px] font-semibold text-[var(--text)] block">
                         Unique Referral Link &amp; Code
@@ -514,14 +482,12 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       Live
                     </span>
                   </div>
-                </div>
-              )}
+              </PreviewPanel>
 
               {/* VIEW 3: ARENA */}
-              {activeScreen === 3 && (
-                <div className="w-full flex flex-col gap-3 sm:gap-4 transition-all duration-300 ease-out animate-in fade-in zoom-in-95">
+              <PreviewPanel screen={3} visible={activeScreen === 3}>
                   {/* Widget 1: Grand Line Arena */}
-                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card-highlight animate-float-1 transition-transform">
+                  <div className="w-full sm:w-[94%] ml-auto p-4 sm:p-5 rounded-[28px] glass-card-highlight">
                     <div className="text-xs text-[#D71921] font-semibold mb-1 flex items-center gap-1.5">
                       <Target size={14} />
                       Grand Line Arena
@@ -535,7 +501,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 2: Arena Details */}
-                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5 animate-float-2 transition-transform">
+                  <div className="w-full sm:w-[96%] mr-auto p-4 sm:p-5 rounded-[30px] glass-card flex flex-col gap-2.5">
                     <div className="p-3 px-4 rounded-[20px] glass-row flex items-center justify-between text-xs sm:text-[13px]">
                       <span className="text-[var(--text)] font-medium">Live Test Timer</span>
                       <span className="font-dot text-[#D71921] font-semibold">Synchronized</span>
@@ -547,7 +513,7 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   </div>
 
                   {/* Widget 3: Live Queue Banner */}
-                  <div className="relative overflow-hidden isolate w-full p-4 rounded-[28px] bg-[#D71921] shadow-[0_4px_14px_rgba(215,20,31,0.28)] flex items-center justify-between text-white animate-float-3 transition-transform px-5">
+                  <div className="relative overflow-hidden isolate w-full p-4 rounded-[28px] bg-[#D71921] shadow-[0_4px_14px_rgba(215,20,31,0.28)] flex items-center justify-between text-white px-5">
                     <div className="min-w-0">
                       <div className="text-xs sm:text-[13px] font-bold">Queue Active</div>
                       <div className="text-[11px] text-white/85">Sunday 8:00 PM PKT</div>
@@ -556,43 +522,38 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                       LIVE
                     </span>
                   </div>
-                </div>
-              )}
+              </PreviewPanel>
             </div>
 
-            {/* Compact Glass Control Bar under the widgets */}
-            <div className="mt-3 sm:mt-4 flex flex-col items-center gap-1.5 w-full">
-              <div
-                role="tablist"
-                aria-label="Preview views"
-                className="inline-flex items-center gap-1 p-1 sm:p-1.5 rounded-full glass-card"
-              >
-                {/* Back Arrow button */}
+            {/* Controls remain nearly stationary because each view shares the same grid track. */}
+            <div className="mt-3 sm:mt-4 flex flex-col items-center gap-2 w-full">
+              <div className="flex max-w-full items-center justify-center gap-1 rounded-full glass-card px-1">
                 <button
                   type="button"
                   onClick={handlePrev}
                   aria-label="Previous preview"
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.1] transition-all cursor-pointer active:scale-90"
-                  title="Previous preview (Left Arrow)"
+                  className="motion-preview-arrow boardly-motion-control boardly-motion-press"
                 >
-                  <ChevronLeft size={16} />
+                  <ChevronLeft size={16} aria-hidden="true" />
                 </button>
 
-                {/* 4 View Tabs */}
-                <div className="flex items-center gap-1">
+                <div role="tablist" aria-label="Preview views" className="flex min-w-0 items-center">
                   {TABS.map((tab) => {
                     const isActive = activeScreen === tab.id;
                     return (
                       <button
                         key={tab.id}
+                        ref={(element) => { tabs.current[tab.id] = element; }}
+                        id={`home-preview-tab-${tab.id}`}
                         type="button"
                         role="tab"
                         aria-selected={isActive}
-                        onClick={() => changeScreen(tab.id, true)}
-                        className={`h-7 sm:h-8 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-heading font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
-                          isActive
-                            ? 'preview-tab-active'
-                            : 'text-white/60 hover:text-white hover:bg-white/[0.06]'
+                        aria-controls={`home-preview-panel-${tab.id}`}
+                        tabIndex={isActive ? 0 : -1}
+                        onClick={() => changeScreen(tab.id)}
+                        onKeyDown={(event) => handleTabKeys(event, tab.id)}
+                        className={`motion-preview-tab boardly-motion-control boardly-motion-press ${
+                          isActive ? 'preview-tab-active' : ''
                         }`}
                       >
                         {tab.label}
@@ -601,23 +562,27 @@ export const ScrollDrivenPreview = React.memo(function ScrollDrivenPreview() {
                   })}
                 </div>
 
-                {/* Next Arrow button */}
                 <button
                   type="button"
                   onClick={handleNext}
                   aria-label="Next preview"
-                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-white/70 hover:text-white hover:bg-white/[0.1] transition-all cursor-pointer active:scale-90"
-                  title="Next preview (Right Arrow)"
+                  className="motion-preview-arrow boardly-motion-control boardly-motion-press"
                 >
-                  <ChevronRight size={16} />
+                  <ChevronRight size={16} aria-hidden="true" />
                 </button>
               </div>
 
-              {/* Small quiet caption underneath */}
-              <div className="flex items-center gap-2 text-[11px] font-heading text-white/50">
+              <div className="flex items-center gap-2 text-xs font-heading text-[var(--muted)]">
                 <span>Sample preview</span>
-                {isPaused && (
-                  <span className="text-[10px] text-[#D71921]/90 font-mono">· paused</span>
+                {automaticMotionAllowed && (
+                  <button
+                    type="button"
+                    className="motion-preview-toggle boardly-motion-control"
+                    onClick={() => setRotate((current) => !current)}
+                  >
+                    {rotate ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+                    {rotate ? 'Pause previews' : 'Play previews'}
+                  </button>
                 )}
               </div>
             </div>
