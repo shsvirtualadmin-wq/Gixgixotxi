@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import { URL } from 'node:url';
 import { build } from 'esbuild';
 
 test('notifications, unread counts, and delayed refreshes stay with their account', async () => {
@@ -19,14 +22,14 @@ test('notifications, unread counts, and delayed refreshes stay with their accoun
         pending.set(id, queue);
       });
     }
-    return Response.json({});
+    return globalThis.Response.json({});
   };
 
-  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const tick = () => setImmediate();
   const publish = (uid, title) => {
     const resolve = pending.get(uid)?.shift();
     assert.ok(resolve, `expected queued refresh for ${uid}`);
-    resolve(Response.json({ notifications: [{ id: `${uid}-notice`, title, type: 'system', createdAtMs: Date.now() }] }));
+    resolve(globalThis.Response.json({ notifications: [{ id: `${uid}-notice`, title, type: 'system', createdAtMs: Date.now() }] }));
   };
   const resultsA = [];
   const resultsB = [];
