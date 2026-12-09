@@ -24448,7 +24448,7 @@ html.smooth-mode .bfx-layer,
 
 /* Canonical shirt lockup: red outline, contrast from the surrounding surface. */
 :root { --boardly-logo-outline: #d71921; }
-:root[data-theme="dark"], :root.dark { --boardly-logo-outline: #ff6269; }
+:root[data-theme="dark"], :root.dark, [data-admin-theme="dark"] { --boardly-logo-outline: #ff6269; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not(.light) { --boardly-logo-outline: #ff6269; }
 }
@@ -24463,6 +24463,10 @@ html.smooth-mode .bfx-layer,
   white-space: nowrap;
   flex: none;
   transition: opacity 0.15s;
+}
+
+@media (max-width: 360px) {
+  .bah-inner, .bah-brand-group { gap: 6px; }
 }
 
 .bah-brand:active {

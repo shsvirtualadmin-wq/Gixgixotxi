@@ -211,7 +211,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
       <div className="bah-inner">
         <div className="bah-brand-group">
           <Link to="/dashboard" className="bah-brand" aria-label="Boardly Dashboard">
-            <Logo compact height={26} aria-hidden="true" />
+            <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
           </Link>
 
           <PlanBadge />
