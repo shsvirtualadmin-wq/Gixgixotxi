@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { auth } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
+import { parseNotificationPreferences, type NotificationPreferences } from '@/lib/notificationPreferences';
 
 export type SecurityRowLabel = '2FA: Both' | 'Authenticator' | 'Email code' | 'Off';
 
@@ -372,39 +373,21 @@ export function writeCachedPlanLabelForUid(uid: string, label: string): void {
   }
 }
 
-export interface CachedNotificationPrefs {
-  emailKobanReceipts: boolean;
-  emailArenaStarts: boolean;
-}
-
-export function readCachedNotificationPrefsForUid(uid: string): CachedNotificationPrefs | null {
-  if (!uid || typeof window === 'undefined' || !window.localStorage) return null;
+export function readCachedNotificationPrefsForUid(uid: string): NotificationPreferences | null {
+  if (!uid || typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(`${NOTIF_LS_PREFIX}${uid}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      typeof parsed.emailKobanReceipts === 'boolean' &&
-      typeof parsed.emailArenaStarts === 'boolean'
-    ) {
-      return {
-        emailKobanReceipts: parsed.emailKobanReceipts,
-        emailArenaStarts: parsed.emailArenaStarts,
-      };
-    }
+    return raw ? parseNotificationPreferences(JSON.parse(raw)) : null;
   } catch {
-    // Ignore
+    return null;
   }
-  return null;
 }
 
 export function writeCachedNotificationPrefsForUid(
   uid: string,
-  prefs: CachedNotificationPrefs
+  prefs: NotificationPreferences
 ): void {
-  if (!uid || typeof window === 'undefined' || !window.localStorage) return;
+  if (!uid || typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(`${NOTIF_LS_PREFIX}${uid}`, JSON.stringify(prefs));
   } catch {

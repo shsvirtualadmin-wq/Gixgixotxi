@@ -110,7 +110,7 @@ import {
   clearOptimisticUserSnapshot,
   clearAllUserPlanCaches,
   readOptimisticWalletSnapshot,
-  writeOptimisticWalletSnapshot,
+  carryOptimisticWalletSnapshot,
   invalidateSwrCache,
 } from '@/lib/swrCache';
 import { sanitizeCustomMediaUrl } from '@/lib/userMedia';
@@ -475,7 +475,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const restored: UserProfile = {
       uid: opt.uid,
       email: opt.email || '',
-      ...(cachedDisplay ? { displayName: cachedDisplay, display_name: cachedDisplay, name: cachedDisplay } : {}),
+      displayName: cachedDisplay ?? null,
+      ...(cachedDisplay ? { display_name: cachedDisplay, name: cachedDisplay } : {}),
       username: opt.username || undefined,
       shortId: opt.shortId,
       // SECURITY: Never read elevated roles (superAdmin, admin, captain) from localStorage optimistic snapshots.
@@ -1094,7 +1095,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...(profileRef.current && profileRef.current.uid === firebaseUser.uid ? profileRef.current : {}),
         uid: firebaseUser.uid,
         email: emailLower,
-        ...(fallbackName ? { displayName: fallbackName, display_name: fallbackName, name: fallbackName } : {}),
+        displayName: fallbackName || null,
+        ...(fallbackName ? { display_name: fallbackName, name: fallbackName } : {}),
         ...(existingCached?.username ? { username: existingCached.username } : {}),
         ...(existingCached?.customRole ? { customRole: existingCached.customRole } : {}),
         photoURL: null,
@@ -1142,7 +1144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             };
             const baseUserDoc: UserProfile = {
               uid: firebaseUser.uid,
-              ...(seedDisplay ? { name: seedDisplay, displayName: seedDisplay } : {}),
+              displayName: seedDisplay ?? null,
+              ...(seedDisplay ? { name: seedDisplay } : {}),
               email: emailLower,
               photoURL: null,
               avatar: starterAvatarKey,
@@ -1298,7 +1301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               merged.frame ||
               null,
             streak: Number(merged.streak || 0),
-            targetUniversity: merged.targetUniversity,
+            targetUniversity: merged.targetUniversity ?? undefined,
           });
           return merged;
         });
@@ -1768,7 +1771,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           plan: 'free',
           isGuest: true,
           streak: Number(g.streak || 0),
-          targetUniversity: guestProfile.targetUniversity,
+          targetUniversity: guestProfile.targetUniversity ?? undefined,
         });
         setOtpVerificationState({
           status: 'verified',
@@ -2314,7 +2317,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 updated.frame ||
                 null,
               streak: Number(updated.streak || 0),
-              targetUniversity: updated.targetUniversity,
+              targetUniversity: updated.targetUniversity ?? undefined,
             });
             upsertSavedAccount({
               uid: firebaseUser.uid,
@@ -2835,11 +2838,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ...(guestWalletSnap?.equipped || {}),
         };
         if (guestWalletSnap) {
-          writeOptimisticWalletSnapshot(newFirebaseUser.uid, {
-            balance: guestWalletSnap.balance,
-            equipped: carriedEquipped,
-            owned: guestWalletSnap.owned,
-          });
+          carryOptimisticWalletSnapshot(newFirebaseUser.uid, guestWalletSnap, carriedEquipped);
         }
 
         const upgradedProfileDoc: UserProfile = {
@@ -3116,11 +3115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...(guestGoogleWalletSnap?.equipped || {}),
       };
       if (guestGoogleWalletSnap) {
-        writeOptimisticWalletSnapshot(googleUser.uid, {
-          balance: guestGoogleWalletSnap.balance,
-          equipped: carriedGoogleEquipped,
-          owned: guestGoogleWalletSnap.owned,
-        });
+        carryOptimisticWalletSnapshot(googleUser.uid, guestGoogleWalletSnap, carriedGoogleEquipped);
       }
 
       const preservedGoogleDisplayName =

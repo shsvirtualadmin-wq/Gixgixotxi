@@ -9761,7 +9761,7 @@ export async function handleAuthApiRequest(
     const clientIp = extractClientIp(request);
     const consentIpHash = await hashIdentifier(secret, 'consent_ip', clientIp);
     const userAgent = String(request.headers.get('User-Agent') || '').slice(0, 256);
-    const recordId = `lcr_${nowMs}_${generateRandomHex(8)}`;
+    const recordId = `lcr_${nowMs}_${generateFallbackLinkToken().slice(0, 16)}`;
 
     await db
       .prepare(

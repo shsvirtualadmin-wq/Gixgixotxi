@@ -70,10 +70,11 @@ import {
   type SavedAccountEntry,
 } from '@/utils/savedAccounts';
 import { BOARDLY_PLANS, formatPlanLabel } from '@/lib/planTier';
+import { parseNotificationPreferences, type NotificationPreferences } from '@/lib/notificationPreferences';
+import { useAiChatHistoryPreference } from '@/hooks/useAiChatHistoryPreference';
 import { useAiCredits } from '@/hooks/useAiCredits';
 import {
   deleteAllAiChatsFromFirestore,
-  getSaveChatHistoryPref,
   setSaveChatHistoryPref,
 } from '@/services/aiMentorsService';
 import { SettingsPage } from './SettingsPage';
@@ -491,23 +492,24 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   const adFreeEnabled = isPaid && isAdFreeEligible ? effectiveAdFreeEnabled : false;
 
   // Boardly AI Mentors privacy controls
-  const [saveAiChatHistory, setSaveAiChatHistory] = useState<boolean>(() =>
-    getSaveChatHistoryPref()
-  );
+  const accountUid = user?.uid ?? null;
+  const saveAiChatHistory = useAiChatHistoryPreference(accountUid);
   const [deleteAiChatsConfirmOpen, setDeleteAiChatsConfirmOpen] = useState(false);
   const [deletingAiChats, setDeletingAiChats] = useState(false);
   const [aiDataFeedback, setAiDataFeedback] = useState<string | null>(null);
 
   // Notification preferences (persisted per user)
-  const [notifPrefs, setNotifPrefs] = useState(() => {
-    const cached = user?.uid ? readCachedNotificationPrefsForUid(user.uid) : null;
-    return {
-      testReminders: cached?.testReminders ?? true,
-      commonsActivity: cached?.commonsReplies ?? true,
-      streaksRewards: cached?.streakAlerts ?? true,
-      announcements: cached?.announcements ?? true,
-    };
-  });
+  const [notifState, setNotifState] = useState<{
+    uid: string | null;
+    prefs: NotificationPreferences;
+  } | null>(null);
+  const notifPrefs = useMemo(
+    () => notifState?.uid === accountUid
+      ? notifState.prefs
+      : (accountUid && readCachedNotificationPrefsForUid(accountUid)) ||
+        parseNotificationPreferences(null),
+    [accountUid, notifState]
+  );
 
   // Display name & study role editing state
   const currentDisplayName = getDisplayName(profile, '');
@@ -641,18 +643,14 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   };
 
   const handleUpdateNotifPref = useCallback(
-    (key: keyof typeof notifPrefs, value: boolean) => {
-      setNotifPrefs((prev) => {
-        const next = { ...prev, [key]: value };
-        if (user?.uid) {
-          writeCachedNotificationPrefsForUid(user.uid, {
-            testReminders: next.testReminders,
-            commonsReplies: next.commonsActivity,
-            streakAlerts: next.streaksRewards,
-            announcements: next.announcements,
-          });
+    (key: keyof NotificationPreferences, value: boolean) => {
+      const next = { ...notifPrefs, [key]: value };
+      setNotifState({ uid: accountUid, prefs: next });
+      if (accountUid) {
+        writeCachedNotificationPrefsForUid(accountUid, next);
+        if (!isGuest) {
           void setDoc(
-            doc(db, 'users', user.uid),
+            doc(db, 'users', accountUid),
             {
               notificationPreferences: next,
               updatedAt: serverTimestamp(),
@@ -660,10 +658,9 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
             { merge: true }
           ).catch(() => {});
         }
-        return next;
-      });
+      }
     },
-    [user?.uid]
+    [accountUid, isGuest, notifPrefs]
   );
 
   const handleConfirmSignOut = async () => {
@@ -868,10 +865,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
             icon={<MessageCircle />}
             label={t('ai.history')}
             checked={saveAiChatHistory}
-            onChange={(val) => {
-              setSaveAiChatHistory(val);
-              setSaveChatHistoryPref(val);
-            }}
+            onChange={(val) => setSaveChatHistoryPref(accountUid, val)}
           />
         </SettingsGroup>
 

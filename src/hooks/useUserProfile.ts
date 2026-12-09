@@ -50,6 +50,32 @@ function setLocalCachedProfile(uid: string, profile: UserProfile): void {
   }
 }
 
+interface UserProfileUpdates {
+  display_name?: string;
+  displayName?: string;
+  nickname?: string;
+  name?: string;
+  username?: string;
+  bio?: string;
+  status?: string;
+  accent?: string;
+  photoURL?: string | null;
+  avatarUrl?: string | null;
+  customAvatarUrl?: string | null;
+  bannerUrl?: string | null;
+  customBannerUrl?: string | null;
+  academicTrack?: string;
+  subjects?: string[];
+  profileCompleted?: boolean;
+  onboardingCompleted?: boolean;
+  avatarKey?: string | null;
+  avatarVariant?: string | null;
+  avatar?: string | null;
+  equippedAvatar?: string | null;
+  frame?: string | null;
+  equippedFrame?: string | null;
+}
+
 export interface UserProfileHookResult {
   user: ReturnType<typeof useAuth>['user'];
   profile: UserProfile | null;
@@ -69,30 +95,7 @@ export interface UserProfileHookResult {
   daysLeft: number | null;
   streak: number;
   profileCompleted: boolean;
-  updateProfileData: (updates: {
-    displayName?: string;
-    nickname?: string;
-    name?: string;
-    username?: string;
-    bio?: string;
-    status?: string;
-    accent?: string;
-    photoURL?: string | null;
-    avatarUrl?: string | null;
-    customAvatarUrl?: string | null;
-    bannerUrl?: string | null;
-    customBannerUrl?: string | null;
-    academicTrack?: string;
-    subjects?: string[];
-    profileCompleted?: boolean;
-    onboardingCompleted?: boolean;
-    avatarKey?: string | null;
-    avatarVariant?: string | null;
-    avatar?: string | null;
-    equippedAvatar?: string | null;
-    frame?: string | null;
-    equippedFrame?: string | null;
-  }) => Promise<void>;
+  updateProfileData: (updates: UserProfileUpdates) => Promise<void>;
   retryFetch: () => void;
 }
 
@@ -649,25 +652,7 @@ export function useUserProfile(): UserProfileHookResult {
   }, [profile?.subjects]);
 
   const updateProfileData = useCallback(
-    async (updates: {
-      displayName?: string;
-      nickname?: string;
-      name?: string;
-      username?: string;
-      bio?: string;
-      status?: string;
-      accent?: string;
-      photoURL?: string | null;
-      avatarKey?: string | null;
-      avatarVariant?: string | null;
-      avatar?: string | null;
-      equippedAvatar?: string | null;
-      frame?: string | null;
-      equippedFrame?: string | null;
-      subjects?: string[];
-      profileCompleted?: boolean;
-      onboardingCompleted?: boolean;
-    }) => {
+    async (updates: UserProfileUpdates) => {
       if (!user?.uid) throw new Error('Cannot update profile: Unauthenticated user');
       const path = `users/${user.uid}`;
       const nowIso = new Date().toISOString();
@@ -682,7 +667,7 @@ export function useUserProfile(): UserProfileHookResult {
         updatedAt: serverTimestamp(),
       };
 
-      const nextNameRaw = (updates as any).display_name ?? updates.displayName;
+      const nextNameRaw = updates.display_name ?? updates.displayName;
       if (nextNameRaw !== undefined) {
         const cleanName = String(nextNameRaw).trim();
         localPayload.displayName = cleanName;

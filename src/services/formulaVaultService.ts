@@ -488,45 +488,16 @@ export async function consumeFormulaPdfQuota(payload: {
   const res = await fetch('/api/formulas/pdf-quota/consume', {
     method: 'POST',
     headers,
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ scope: payload.scope, title: payload.title, formula_count: payload.formula_count }),
   });
   const data = await res.json().catch(() => ({}));
-  const serverTier = normalizePlanTier(data?.planTier);
-  const effectiveTier: PlanTier =
-    clientTier &&
-    BOARDLY_PLANS[clientTier].limits.pdfDownloadsPerHour >
-      BOARDLY_PLANS[serverTier].limits.pdfDownloadsPerHour
-      ? clientTier
-      : serverTier;
-  const effectiveLimit = BOARDLY_PLANS[effectiveTier].limits.pdfDownloadsPerHour;
+  const effectiveTier = typeof data?.planTier === 'string' ? normalizePlanTier(data.planTier) : clientTier || 'free';
+  const effectiveLimit = Number.isInteger(data?.limit) && data.limit >= 0
+    ? data.limit
+    : BOARDLY_PLANS[effectiveTier].limits.pdfDownloadsPerHour;
 
   if (!res.ok || !data?.success) {
-    // If legacy server rejected using older lower limits (e.g. Pro=1 or Plus=2) while user's
-    // BOARDLY_PLANS limit (Pro=2, Plus=5, Max=10) still allows this download, honor BOARDLY_PLANS.
     const localTs = getLocalPdfDownloadTimestamps(uid, nowMs);
-    if (
-      res.status === 429 &&
-      clientTier &&
-      effectiveLimit > 0 &&
-      localTs.length < effectiveLimit
-    ) {
-      const updatedTs = recordLocalPdfDownloadTimestamp(uid, nowMs);
-      const left = Math.max(0, effectiveLimit - updatedTs.length);
-      const nextInMin =
-        left === 0 && updatedTs.length > 0
-          ? Math.max(1, Math.ceil((updatedTs[0] + PDF_WINDOW_MS - nowMs) / 60_000))
-          : 0;
-      return {
-        planTier: effectiveTier,
-        limit: effectiveLimit,
-        used: updatedTs.length,
-        left,
-        nextInMin,
-        timestamps: updatedTs,
-        windowMs: PDF_WINDOW_MS,
-      };
-    }
-
     const err: any = new Error(data?.error || 'Unable to authorize PDF download.');
     err.code =
       data?.code || (res.status === 429 ? 'QUOTA_EXCEEDED' : res.status === 403 ? 'PLAN_REQUIRED' : 'ERROR');

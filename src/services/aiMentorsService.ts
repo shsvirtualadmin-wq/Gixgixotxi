@@ -629,7 +629,7 @@ export async function sendAiMentorMessage(params: {
       let buffer = '';
       let fullText = '';
       let ttftMs: number | null = null;
-      let donePayload: Record<string, any> | null = null;
+      const streamResult: { done: Record<string, unknown> | null } = { done: null };
       let metaModel: string | undefined;
       let metaDepth: number = params.depth;
 
@@ -691,7 +691,7 @@ export async function sendAiMentorMessage(params: {
             params.onDelta?.(delta, fullText);
           }
         } else if (eventName === 'done') {
-          donePayload = parsed;
+          streamResult.done = parsed;
         } else if (eventName === 'error') {
           const stage = (typeof parsed.stage === 'string' ? parsed.stage : 'upstream_error') as AiErrorStage;
           const detail =
@@ -750,6 +750,7 @@ export async function sendAiMentorMessage(params: {
         }
       }
 
+      const donePayload = streamResult.done;
       const finalText = (
         typeof donePayload?.text === 'string' && donePayload.text.trim()
           ? donePayload.text

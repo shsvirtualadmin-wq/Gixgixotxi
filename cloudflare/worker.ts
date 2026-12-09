@@ -1,3 +1,4 @@
+import type { D1Database, D1PreparedStatement, ExecutionContext, R2Bucket, R2ObjectBody } from '@cloudflare/workers-types';
 /**
  * ============================================================================
  * BOARDLY COMMONS — CLOUDFLARE WORKER (D1 + R2 + EDGE CACHE + FIREBASE JWT)
@@ -75,6 +76,13 @@ import { resolveProBadgesBatch } from '../functions/api/pro-badge';
 import { handleFormulaVaultWorkerRequest } from './formulaVaultWorkerHandler';
 import jsWorker from './worker.js';
 
+function r2ResponseBody(object: R2ObjectBody): ReadableStream<Uint8Array> {
+  if (!(object.body instanceof ReadableStream)) {
+    throw new TypeError('R2 did not return a readable stream');
+  }
+  return object.body;
+}
+
 export interface Env {
   DB?: D1Database;
   R2_BUCKET?: R2Bucket;
@@ -148,9 +156,10 @@ export async function getGooglePublicJwks(): Promise<any[]> {
   if (cachedJwks && cachedJwks.expiresAt > now) {
     return cachedJwks.keys;
   }
-  const resp = await fetch(BOARDLY_CLOUDFLARE_CONFIG.googleJwksUrl, {
-    cf: { cacheTtl: 3600, cacheEverything: true } as any,
-  });
+  const init: RequestInit & { cf: { cacheTtl: number; cacheEverything: boolean } } = {
+    cf: { cacheTtl: 3600, cacheEverything: true },
+  };
+  const resp = await fetch(BOARDLY_CLOUDFLARE_CONFIG.googleJwksUrl, init);
   if (!resp.ok) {
     throw new Error(`Failed to fetch Google JWK keys: ${resp.status}`);
   }
@@ -3011,9 +3020,9 @@ const worker = {
 
     // 1. Dynamic Sitemap XML from D1
     if (url.pathname === '/sitemap.xml' && req.method === 'GET' && env.DB) {
-      const cache = caches.default;
+      const cache = typeof caches !== "undefined" && "default" in caches ? caches.default as Cache : undefined;
       const cacheKey = new Request(url.toString(), req);
-      const cached = await cache.match(cacheKey);
+      const cached = await cache?.match(cacheKey);
       if (cached) return cached;
 
       const { results } = await env.DB.prepare(
@@ -3058,7 +3067,7 @@ ${urls
           ...cors,
         },
       });
-      ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+      if (cache) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
       return resp;
     }
 
@@ -5463,7 +5472,7 @@ ${urls
         const obj = await env.R2_BUCKET.get(rawKey).catch(() => null);
         if (obj) {
           const contentType = obj.httpMetadata?.contentType || inferMimeTypeFromKey(rawKey);
-          return new Response(obj.body, {
+          return new Response(r2ResponseBody(obj), {
             status: 200,
             headers: {
               ...cors,
@@ -7461,7 +7470,7 @@ ${urls
         email: string;
         avatar: string | null;
         shortId: string;
-        plan: 'free' | 'pro';
+        plan: PlanTier;
         role: string;
         status: 'active' | 'suspended' | 'inactive' | 'orphan' | 'missing-name';
         kobans: number;
@@ -7845,7 +7854,7 @@ ${urls
             uid: verified.uid,
             email: verified.email || '',
             name: verified.name || 'Student',
-            picture: verified.picture || null,
+            picture: verified.picture || undefined,
             emailVerified: verified.emailVerified !== false,
             role: verified.role,
             captain: verified.captain === true,
@@ -7869,7 +7878,7 @@ ${urls
             uid: verified.uid,
             email: verified.email || '',
             name: verified.name || 'Student',
-            picture: verified.picture || null,
+            picture: verified.picture || undefined,
             emailVerified: verified.emailVerified !== false,
             role: verified.role,
             captain: verified.captain === true,
@@ -7913,7 +7922,7 @@ ${urls
             uid: verified.uid,
             email: verified.email || '',
             name: verified.name || 'Student',
-            picture: verified.picture || null,
+            picture: verified.picture || undefined,
             emailVerified: verified.emailVerified !== false,
             role: verified.role,
             captain: verified.captain === true,
@@ -8649,7 +8658,7 @@ ${urls
     // 3. API Routes under /api/posts (delegate non-/api/posts API routes to jsWorker so no route 404s with "Not Found")
     if (!url.pathname.startsWith('/api/posts')) {
       if (jsWorker && (jsWorker as any) !== worker && typeof jsWorker.fetch === 'function') {
-        const jsResp = await jsWorker.fetch(req as any, env as any);
+        const jsResp = await jsWorker.fetch(req, env, ctx);
         if (jsResp.status !== 404) {
           return jsResp;
         }
@@ -8697,7 +8706,7 @@ ${urls
             const fileName = rawKey.split('/').pop() || 'resource';
             const contentType =
               obj.httpMetadata?.contentType || inferMimeTypeFromKey(rawKey);
-            return new Response(obj.body, {
+            return new Response(r2ResponseBody(obj), {
               status: 200,
               headers: {
                 ...cors,
@@ -8753,7 +8762,7 @@ ${urls
           if (obj) {
             const contentType =
               obj.httpMetadata?.contentType || inferMimeTypeFromKey(rawKey);
-            return new Response(obj.body, {
+            return new Response(r2ResponseBody(obj), {
               status: 200,
               headers: {
                 ...cors,
@@ -8979,7 +8988,8 @@ ${urls
         return jsonResponse({ success: true, deletedKeys: keys }, 200, cors);
       }
 
-      if (!env.DB) {
+      const postsDb = env.DB;
+      if (!postsDb) {
         return jsonResponse(
           {
             success: false,
@@ -9168,7 +9178,7 @@ ${urls
           };
         };
 
-        if (!env.DB) {
+        if (!postsDb) {
           return jsonResponse(
             {
               success: false,
@@ -9189,17 +9199,17 @@ ${urls
 
         const queryPostsSafely = async () => {
           try {
-            return await env.DB.prepare(primarySql).bind(...primaryBinds).all();
+            return await postsDb.prepare(primarySql).bind(...primaryBinds).all();
           } catch (queryErr: any) {
             const msg = String(queryErr?.message || '');
             if (msg.toLowerCase().includes('no such column')) {
               console.warn('[CloudflareWorker] Adapting posts query via PRAGMA table_info due to schema drift:', msg);
-              const liveCols = await getD1TableColumns(env.DB, 'posts');
+              const liveCols = await getD1TableColumns(postsDb, 'posts');
               const adapted = buildPostQueryParts(liveCols.size > 0 ? liveCols : undefined);
               effectiveWhereSql = adapted.whereSql;
               effectiveFilterBinds = adapted.filterBinds;
               const fallbackSql = `SELECT * FROM posts ${adapted.whereSql} ORDER BY ${adapted.orderBy} LIMIT ? OFFSET ?`;
-              return await env.DB.prepare(fallbackSql)
+              return await postsDb.prepare(fallbackSql)
                 .bind(...adapted.filterBinds, pageSize + 1, offset)
                 .all();
             }
@@ -9209,7 +9219,7 @@ ${urls
 
         const { results } = await queryPostsSafely();
         const countRow = authorUid
-          ? await env.DB.prepare(`SELECT COUNT(*) AS cnt FROM posts ${effectiveWhereSql}`)
+          ? await postsDb.prepare(`SELECT COUNT(*) AS cnt FROM posts ${effectiveWhereSql}`)
               .bind(...effectiveFilterBinds)
               .first<{ cnt: number }>()
               .catch(() => null)
@@ -9227,7 +9237,7 @@ ${urls
           !followingUidsRaw &&
           Array.isArray((seedDataset as any)?.posts)
         ) {
-          const anyPostRow = await env.DB.prepare('SELECT 1 AS has_any FROM posts LIMIT 1')
+          const anyPostRow = await postsDb.prepare('SELECT 1 AS has_any FROM posts LIMIT 1')
             .first<{ has_any: number }>()
             .catch(() => null);
           if (!anyPostRow) {
@@ -9267,12 +9277,12 @@ ${urls
         const pageRows = rows.slice(0, pageSize);
         const [liveAuthorsMap, viewerStatusMap] = await Promise.all([
           resolveWorkerLiveAuthorsBatch(
-            env.DB,
+            postsDb,
             pageRows.map((r: any) => (r.is_anonymous ? null : r.author_uid))
           ),
           verifiedViewer?.uid
             ? resolveViewerPostStatusBatch(
-                env.DB,
+                postsDb,
                 verifiedViewer.uid,
                 pageRows.map((r: any) => String(r.id || ''))
               )
@@ -9305,7 +9315,7 @@ ${urls
         const postsResp = jsonResponse(
           {
             success: true,
-            backendMode: env.DB ? 'cloudflare-d1-r2' : 'preview-demo',
+            backendMode: postsDb ? 'cloudflare-d1-r2' : 'preview-demo',
             posts,
             total: resolvedTotal,
             hasMore,
@@ -9426,7 +9436,7 @@ ${urls
         const tags = Array.isArray(body.tags) ? body.tags : [];
 
         try {
-          await env.DB.prepare(
+          await postsDb.prepare(
             `INSERT INTO posts (
               id, slug, type, title, description, subject, chapter, target,
               class_level, board, format, tags_json, files_json, is_anonymous,
@@ -9488,7 +9498,7 @@ ${urls
         // Automatically create follower notifications in D1 when a non-anonymous post is published
         if (!isAnon && user.uid) {
           try {
-            const { results: followerRows } = await env.DB.prepare(
+            const { results: followerRows } = await postsDb.prepare(
               'SELECT DISTINCT follower_uid FROM follows WHERE following_uid = ? AND follower_uid != ?'
             )
               .bind(user.uid, user.uid)
@@ -9508,7 +9518,7 @@ ${urls
               const snippet = description.slice(0, 140) || `New ${postTypeVal} in ${String(body.subject || 'Commons')}`;
 
               const notifStmts = followerUids.map((followerUid) =>
-                env.DB!.prepare(
+                postsDb.prepare(
                   `INSERT OR IGNORE INTO notifications (
                     id, user_id, type, title, message, link, read, is_pinned,
                     author_id, author_name, author_avatar, author_frame, post_id, post_type, created_at
@@ -9528,7 +9538,7 @@ ${urls
                   now
                 )
               );
-              await env.DB.batch(notifStmts);
+              await postsDb.batch(notifStmts);
             }
           } catch (notifErr) {
             console.warn('[CloudflareWorker] Follower notification insert notice:', notifErr);
@@ -9542,7 +9552,7 @@ ${urls
           nowMs: now,
         });
 
-        const createdRow = await env.DB.prepare(`SELECT ${POST_SELECT_COLS} FROM posts WHERE id = ? LIMIT 1`)
+        const createdRow = await postsDb.prepare(`SELECT ${POST_SELECT_COLS} FROM posts WHERE id = ? LIMIT 1`)
           .bind(id)
           .first<Record<string, any>>();
 
@@ -9583,10 +9593,10 @@ ${urls
         }
         try {
           const [{ results: rows }, { results: reportRows }] = await Promise.all([
-            env.DB.prepare(
+            postsDb.prepare(
               `SELECT ${POST_SELECT_COLS} FROM posts WHERE COALESCE(report_count, 0) >= 1 OR COALESCE(is_hidden, 0) = 1 ORDER BY created_at DESC LIMIT 100`
             ).all(),
-            env.DB.prepare(
+            postsDb.prepare(
               `SELECT id, post_id, reporter_uid, reason, details, status, created_at FROM post_reports WHERE COALESCE(NULLIF(TRIM(status), ''), 'pending') = 'pending' ORDER BY created_at DESC LIMIT 100`
             ).all(),
           ]);
@@ -9624,20 +9634,20 @@ ${urls
 
       // GET /api/posts/:slugOrId
       if (!action && req.method === 'GET') {
-        const row = await env.DB.prepare(
+        const row = await postsDb.prepare(
           `SELECT ${POST_SELECT_COLS} FROM posts WHERE (id = ? OR slug = ?) LIMIT 1`
         )
           .bind(postId, slugOrId)
           .first<Record<string, any>>()
           .catch(async (err: any) => {
             if (String(err?.message || '').toLowerCase().includes('no such column')) {
-              const liveCols = await getD1TableColumns(env.DB, 'posts');
+              const liveCols = await getD1TableColumns(postsDb, 'posts');
               if (liveCols.has('slug')) {
-                return env.DB.prepare('SELECT * FROM posts WHERE (id = ? OR slug = ?) LIMIT 1')
+                return postsDb.prepare('SELECT * FROM posts WHERE (id = ? OR slug = ?) LIMIT 1')
                   .bind(postId, slugOrId)
                   .first<Record<string, any>>();
               }
-              return env.DB.prepare('SELECT * FROM posts WHERE id = ? LIMIT 1')
+              return postsDb.prepare('SELECT * FROM posts WHERE id = ? LIMIT 1')
                 .bind(postId)
                 .first<Record<string, any>>();
             }
@@ -9648,7 +9658,7 @@ ${urls
           return jsonResponse({ error: 'Post not found.' }, 404, cors);
         }
         const liveAuthorsMap = await resolveWorkerLiveAuthorsBatch(
-          env.DB,
+          postsDb,
           row.is_anonymous ? [] : [row.author_uid]
         );
         return jsonResponse(
@@ -9675,7 +9685,7 @@ ${urls
             }
           );
         }
-        const postRow = await env.DB.prepare(
+        const postRow = await postsDb.prepare(
           'SELECT id FROM posts WHERE id = ? OR slug = ? LIMIT 1'
         )
           .bind(postId, slugOrId)
@@ -9683,10 +9693,10 @@ ${urls
         const canonicalId = postRow?.id || postId;
 
         const [likeRow, saveRow] = await Promise.all([
-          env.DB.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_uid = ?')
+          postsDb.prepare('SELECT 1 FROM post_likes WHERE post_id = ? AND user_uid = ?')
             .bind(canonicalId, targetUid)
             .first(),
-          env.DB.prepare('SELECT 1 FROM post_saves WHERE post_id = ? AND user_uid = ?')
+          postsDb.prepare('SELECT 1 FROM post_saves WHERE post_id = ? AND user_uid = ?')
             .bind(canonicalId, targetUid)
             .first(),
         ]);
@@ -9709,7 +9719,7 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env);
         if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
 
-        const existing = await env.DB.prepare(
+        const existing = await postsDb.prepare(
           `SELECT ${POST_SELECT_COLS} FROM posts WHERE id = ? OR slug = ? LIMIT 1`
         )
           .bind(postId, slugOrId)
@@ -9731,7 +9741,7 @@ ${urls
         const nextAnon =
           body.isAnonymous !== undefined ? (body.isAnonymous ? 1 : 0) : existing.is_anonymous;
 
-        await env.DB.prepare(
+        await postsDb.prepare(
           `UPDATE posts
            SET title = ?, description = ?, is_hidden = ?, is_pinned = ?, is_anonymous = ?,
                author_uid = ?, updated_at = ?
@@ -9749,7 +9759,7 @@ ${urls
           )
           .run();
 
-        const updated = await env.DB.prepare(`SELECT ${POST_SELECT_COLS} FROM posts WHERE id = ? LIMIT 1`)
+        const updated = await postsDb.prepare(`SELECT ${POST_SELECT_COLS} FROM posts WHERE id = ? LIMIT 1`)
           .bind(existing.id)
           .first<Record<string, any>>();
 
@@ -9765,7 +9775,7 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env);
         if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
 
-        const existing = await env.DB.prepare(
+        const existing = await postsDb.prepare(
           'SELECT id, real_author_uid, author_uid, files_json FROM posts WHERE id = ? OR slug = ? LIMIT 1'
         )
           .bind(postId, slugOrId)
@@ -9795,7 +9805,7 @@ ${urls
           } catch {}
         }
 
-        await env.DB.prepare('DELETE FROM posts WHERE id = ?').bind(existing.id).run();
+        await postsDb.prepare('DELETE FROM posts WHERE id = ?').bind(existing.id).run();
         return jsonResponse({ success: true, deletedId: existing.id }, 200, cors);
       }
 
@@ -9804,7 +9814,7 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env);
         if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
 
-        const targetPost = await env.DB.prepare(
+        const targetPost = await postsDb.prepare(
           'SELECT id, upvotes FROM posts WHERE id = ? OR slug = ? LIMIT 1'
         )
           .bind(postId, slugOrId)
@@ -9815,7 +9825,7 @@ ${urls
         }
         const canonicalId = targetPost.id;
 
-        const existingLike = await env.DB.prepare(
+        const existingLike = await postsDb.prepare(
           'SELECT 1 FROM post_likes WHERE post_id = ? AND user_uid = ?'
         )
           .bind(canonicalId, user.uid)
@@ -9823,29 +9833,29 @@ ${urls
 
         let voted = false;
         if (existingLike) {
-          await env.DB.batch([
-            env.DB.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_uid = ?').bind(
+          await postsDb.batch([
+            postsDb.prepare('DELETE FROM post_likes WHERE post_id = ? AND user_uid = ?').bind(
               canonicalId,
               user.uid
             ),
-            env.DB.prepare(
+            postsDb.prepare(
               'UPDATE posts SET upvotes = MAX((SELECT COUNT(*) FROM post_likes WHERE post_id = ?), MAX(0, upvotes - 1)) WHERE id = ?'
             ).bind(canonicalId, canonicalId),
           ]);
           voted = false;
         } else {
-          await env.DB.batch([
-            env.DB.prepare(
+          await postsDb.batch([
+            postsDb.prepare(
               'INSERT OR IGNORE INTO post_likes (post_id, user_uid, created_at) VALUES (?, ?, ?)'
             ).bind(canonicalId, user.uid, Date.now()),
-            env.DB.prepare(
+            postsDb.prepare(
               'UPDATE posts SET upvotes = MAX((SELECT COUNT(*) FROM post_likes WHERE post_id = ?), upvotes + 1) WHERE id = ?'
             ).bind(canonicalId, canonicalId),
           ]);
           voted = true;
         }
 
-        const postRow = await env.DB.prepare('SELECT upvotes FROM posts WHERE id = ?')
+        const postRow = await postsDb.prepare('SELECT upvotes FROM posts WHERE id = ?')
           .bind(canonicalId)
           .first<{ upvotes: number }>();
         const newCount = Number(postRow?.upvotes || 0);
@@ -9873,7 +9883,7 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env);
         if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
 
-        const existingSave = await env.DB.prepare(
+        const existingSave = await postsDb.prepare(
           'SELECT 1 FROM post_saves WHERE post_id = ? AND user_uid = ?'
         )
           .bind(postId, user.uid)
@@ -9881,20 +9891,20 @@ ${urls
 
         let saved = false;
         if (existingSave) {
-          await env.DB.prepare('DELETE FROM post_saves WHERE post_id = ? AND user_uid = ?')
+          await postsDb.prepare('DELETE FROM post_saves WHERE post_id = ? AND user_uid = ?')
             .bind(postId, user.uid)
             .run();
-          await env.DB.prepare('UPDATE posts SET save_count = MAX(0, save_count - 1) WHERE id = ?')
+          await postsDb.prepare('UPDATE posts SET save_count = MAX(0, save_count - 1) WHERE id = ?')
             .bind(postId)
             .run();
           saved = false;
         } else {
-          await env.DB.prepare(
+          await postsDb.prepare(
             'INSERT INTO post_saves (post_id, user_uid, created_at) VALUES (?, ?, ?)'
           )
             .bind(postId, user.uid, Date.now())
             .run();
-          await env.DB.prepare('UPDATE posts SET save_count = save_count + 1 WHERE id = ?')
+          await postsDb.prepare('UPDATE posts SET save_count = save_count + 1 WHERE id = ?')
             .bind(postId)
             .run();
           saved = true;
@@ -9909,7 +9919,7 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env);
         if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
 
-        await env.DB.prepare(
+        await postsDb.prepare(
           `CREATE TABLE IF NOT EXISTS post_shares (
             post_id TEXT NOT NULL,
             user_uid TEXT NOT NULL,
@@ -9918,7 +9928,7 @@ ${urls
           )`
         ).run();
 
-        const existingShare = await env.DB.prepare(
+        const existingShare = await postsDb.prepare(
           'SELECT 1 FROM post_shares WHERE post_id = ? AND user_uid = ?'
         )
           .bind(postId, user.uid)
@@ -9926,12 +9936,12 @@ ${urls
 
         let incremented = false;
         if (!existingShare) {
-          await env.DB.prepare(
+          await postsDb.prepare(
             'INSERT OR IGNORE INTO post_shares (post_id, user_uid, created_at) VALUES (?, ?, ?)'
           )
             .bind(postId, user.uid, Date.now())
             .run();
-          await env.DB.prepare(
+          await postsDb.prepare(
             'UPDATE posts SET shares_count = COALESCE(shares_count, 0) + 1 WHERE id = ?'
           )
             .bind(postId)
@@ -9939,7 +9949,7 @@ ${urls
           incremented = true;
         }
 
-        const updatedRow = await env.DB.prepare('SELECT shares_count FROM posts WHERE id = ?')
+        const updatedRow = await postsDb.prepare('SELECT shares_count FROM posts WHERE id = ?')
           .bind(postId)
           .first<{ shares_count?: number }>();
         const shareCount = Math.max(0, Number(updatedRow?.shares_count ?? 0));
@@ -9955,7 +9965,7 @@ ${urls
       if (action === 'comments' && req.method === 'GET') {
         const queryCommentsSafely = async () => {
           try {
-            return await env.DB.prepare(
+            return await postsDb.prepare(
               `SELECT id, post_id, text, is_anonymous, author_uid, real_author_uid,
                       author_name, author_avatar, author_frame, author_equipped_avatar,
                       author_photo_url, author_role, author_custom_role, created_at
@@ -9968,10 +9978,10 @@ ${urls
               .all();
           } catch (cmtErr: any) {
             if (String(cmtErr?.message || '').toLowerCase().includes('no such column')) {
-              const cmtCols = await getD1TableColumns(env.DB, 'post_comments');
+              const cmtCols = await getD1TableColumns(postsDb, 'post_comments');
               const orderCol = cmtCols.has('created_at') ? 'created_at ASC' : 'rowid ASC';
               const deletedFilter = cmtCols.has('is_deleted') ? ' AND COALESCE(is_deleted, 0) = 0' : '';
-              return await env.DB.prepare(
+              return await postsDb.prepare(
                 `SELECT * FROM post_comments WHERE post_id = ?${deletedFilter} ORDER BY ${orderCol} LIMIT 200`
               )
                 .bind(postId)
@@ -9984,7 +9994,7 @@ ${urls
 
         const rawComments = results || [];
         const liveAuthorsMap = await resolveWorkerLiveAuthorsBatch(
-          env.DB,
+          postsDb,
           rawComments.map((c: any) =>
             c.is_anonymous ? null : c.author_uid || c.user_id || c.uid || null
           )
@@ -10040,7 +10050,7 @@ ${urls
           ? null
           : sanitizeStoreAvatarId(body.authorEquippedAvatar, body.authorAvatar);
 
-        await env.DB.prepare(
+        await postsDb.prepare(
           `INSERT INTO post_comments (
             id, post_id, text, is_anonymous, author_uid, real_author_uid,
             author_name, author_avatar, author_frame, author_equipped_avatar,
@@ -10065,7 +10075,7 @@ ${urls
           )
           .run();
 
-        await env.DB.prepare('UPDATE posts SET comment_count = comment_count + 1 WHERE id = ?')
+        await postsDb.prepare('UPDATE posts SET comment_count = comment_count + 1 WHERE id = ?')
           .bind(postId)
           .run();
 
@@ -10098,7 +10108,7 @@ ${urls
         const user = await verifyFirebaseIdToken(req, env);
         if (!user) return jsonResponse({ error: 'Please sign in again' }, 401, cors);
 
-        const cmt = await env.DB.prepare(
+        const cmt = await postsDb.prepare(
           'SELECT id, real_author_uid FROM post_comments WHERE id = ? AND post_id = ?'
         )
           .bind(subId, postId)
@@ -10109,8 +10119,8 @@ ${urls
           return jsonResponse({ error: 'Forbidden' }, 403, cors);
         }
 
-        await env.DB.prepare('DELETE FROM post_comments WHERE id = ?').bind(subId).run();
-        await env.DB.prepare(
+        await postsDb.prepare('DELETE FROM post_comments WHERE id = ?').bind(subId).run();
+        await postsDb.prepare(
           'UPDATE posts SET comment_count = MAX(0, comment_count - 1) WHERE id = ?'
         )
           .bind(postId)
@@ -10129,13 +10139,13 @@ ${urls
         const details = String(body.details || '');
         const id = `rep_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;
 
-        await env.DB.prepare(
+        await postsDb.prepare(
           'INSERT INTO post_reports (id, post_id, reporter_uid, reason, details, status, created_at) VALUES (?, ?, ?, ?, ?, "pending", ?)'
         )
           .bind(id, postId, user.uid, reason, details, Date.now())
           .run();
 
-        await env.DB.prepare(
+        await postsDb.prepare(
           'UPDATE posts SET report_count = report_count + 1, is_hidden = CASE WHEN report_count + 1 >= 3 THEN 1 ELSE is_hidden END WHERE id = ?'
         )
           .bind(postId)

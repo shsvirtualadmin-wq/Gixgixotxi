@@ -108,6 +108,16 @@ import {
   type BoardlyEmailOutput,
 } from '../lib/emails';
 
+/** Adapt the local question routes' named inputs to the shared math validator. */
+export function normalizeLocalQuestionMath(input: {
+  questionText: string;
+  options: string[];
+  explanation: string;
+}) {
+  const result = validateAndNormalizeQuestionMath(input.questionText, input.options, input.explanation);
+  return { ...result, needsReview: !result.valid };
+}
+
 const inMemoryActiveAttemptStarts = new Map<string, number>();
 
 const R2_PUBLIC_BASE_URL = (
@@ -359,7 +369,7 @@ interface D1StoreData {
   userWelcomeStatus?: D1UserWelcomeRow[];
   userReadAnnouncements?: D1UserReadAnnouncementRow[];
   follows?: D1FollowRow[];
-  notifications?: D1NotificationRow[];
+  notifications: D1NotificationRow[];
   questions?: D1QuestionRow[];
   questionsImportLog?: D1QuestionsImportLogRow[];
   universities?: D1UniversityRow[];
@@ -1010,7 +1020,7 @@ export interface LiveAuthorResolved {
  */
 export function resolveLiveAuthorsBatchSync(
   uids: (string | null | undefined)[],
-  store?: D1PostsStore
+  store?: D1StoreData
 ): Map<string, LiveAuthorResolved> {
   const result = new Map<string, LiveAuthorResolved>();
   const uniqueUids = Array.from(
@@ -1083,6 +1093,7 @@ export function resolveLiveAuthorsBatchSync(
       gRow?.display_name ||
       liveUsername ||
       null;
+    const guestAvatar = gRow && 'avatar' in gRow ? gRow.avatar : null;
     const liveAvatarUrl =
       resolveSafeAvatarUrl((uRow as any)?.customAvatarUrl) ||
       resolveSafeAvatarUrl((uRow as any)?.custom_avatar_url) ||
@@ -1091,9 +1102,9 @@ export function resolveLiveAuthorsBatchSync(
       resolveSafeAvatarUrl((uRow as any)?.photoURL) ||
       resolveSafeAvatarUrl((uRow as any)?.photo_url) ||
       resolveSafeAvatarUrl(uRow?.avatar) ||
-      resolveSafeAvatarUrl(gRow?.avatar) ||
+      resolveSafeAvatarUrl(guestAvatar) ||
       null;
-    const liveAvatar = sanitizeStoreAvatarId(uRow?.avatar, gRow?.avatar, liveAvatarUrl) || liveAvatarUrl;
+    const liveAvatar = sanitizeStoreAvatarId(uRow?.avatar, guestAvatar, liveAvatarUrl) || liveAvatarUrl;
     const liveFrame = normalizeFrameId(uRow?.frame);
     const liveRole = SUPERADMIN_UIDS.has(uid)
       ? 'superadmin'
@@ -1412,7 +1423,7 @@ export async function verifyFirebaseJwtZeroFirestore(
       if (authHeader) headersObj.set('Authorization', authHeader);
       if (guestSessionHeader) headersObj.set('X-Guest-Session', guestSessionHeader);
       if (cookieHeader) headersObj.set('Cookie', cookieHeader);
-      const webReq = new Request('http://localhost/api/check', { headers: headersObj });
+      const webReq = new globalThis.Request('http://localhost/api/check', { headers: headersObj });
       const guestUser = await authenticateD1GuestSession(webReq, getSharedLocalD1Database());
       if (guestUser) {
         if (guestUser.isPostingBanned) {
@@ -2651,7 +2662,7 @@ ${postSitemaps}
         return res.status(400).json({ success: false, error: 'Author UID could not be determined.' });
       }
 
-      const existingRole = store.userRoles.find((r) => r.uid === resolvedUid);
+      const existingRole = store.userRoles.find((r: D1UserRoleRow) => r.uid === resolvedUid);
       if (existingRole) {
         existingRole.is_posting_banned = 1;
         existingRole.updated_at = Date.now();
@@ -4660,7 +4671,7 @@ ${postSitemaps}
   const normalizeFollowEmail = (val: unknown): string =>
     typeof val === 'string' ? val.trim().toLowerCase() : '';
 
-  const buildLocalEmailAliasIndex = (store: D1Store) => {
+  const buildLocalEmailAliasIndex = (store: D1StoreData) => {
     const tables = getSharedLocalD1Database().tables;
     const uidToEmail = new Map<string, string>();
     const emailToUids = new Map<string, string[]>();
@@ -4717,7 +4728,7 @@ ${postSitemaps}
   };
 
   const buildLocalFollowListPayload = (
-    store: D1Store,
+    store: D1StoreData,
     mode: 'followers' | 'following',
     targetUid: string,
     rawLimit: unknown,
@@ -5657,7 +5668,7 @@ ${postSitemaps}
   // ===========================================================================
   // /api/questions — Cloudflare D1 Question Bank Endpoints
   // ===========================================================================
-  const isStrictQuestionBankAdmin = (user: VerifiedFirebaseUser | null): boolean => {
+  const isStrictQuestionBankAdmin = (user: VerifiedWorkerUser | null): boolean => {
     return Boolean(
       user && (SUPERADMIN_UIDS.has(user.uid) || user.role === 'superadmin' || user.role === 'admin')
     );
@@ -6055,7 +6066,7 @@ ${postSitemaps}
         const rawExplanation = String(rawQ.explanation ?? '').trim();
         const correctAnswer = Number(rawQ.correct_answer ?? rawQ.correctAnswer ?? 0);
 
-        const mathResult = validateAndNormalizeQuestionMath({
+        const mathResult = normalizeLocalQuestionMath({
           questionText: rawQuestionText,
           options: rawOptions,
           explanation: rawExplanation,
@@ -6246,7 +6257,7 @@ ${postSitemaps}
     const rawExplanation = String(body.explanation ?? '').trim();
     const correctAnswer = Number(body.correct_answer ?? body.correctAnswer ?? 0);
 
-    const mathResult = validateAndNormalizeQuestionMath({
+    const mathResult = normalizeLocalQuestionMath({
       questionText: rawQuestionText,
       options: rawOptions,
       explanation: rawExplanation,
@@ -6379,7 +6390,7 @@ ${postSitemaps}
         ? Number(body.correct_answer ?? body.correctAnswer ?? 0)
         : Number(existing.correct_answer ?? 0);
 
-    const mathResult = validateAndNormalizeQuestionMath({
+    const mathResult = normalizeLocalQuestionMath({
       questionText: rawQuestionText,
       options: rawOptions,
       explanation: rawExplanation,
@@ -6447,7 +6458,7 @@ ${postSitemaps}
   // ===========================================================================
   // /api/universities & /api/mcqs — D1 University-Based Admin Question Bank
   // ===========================================================================
-  const isAdminOrSuperadmin = (user: VerifiedFirebaseUser | null, _store: D1StoreData): boolean => {
+  const isAdminOrSuperadmin = (user: VerifiedWorkerUser | null, _store: D1StoreData): boolean => {
     if (!user) return false;
     return (
       (user as any).superAdmin === true ||
@@ -10695,7 +10706,7 @@ ${postSitemaps}
         body.commitLock !== true
       ) {
         const { handleEconomyApiRequest } = await import('../../functions/api/economy/[[path]]');
-        const webReq = new Request(`http://localhost:3000/api/pro/submit-payment`, {
+        const webReq = new globalThis.Request(`http://localhost:3000/api/pro/submit-payment`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -10794,7 +10805,7 @@ ${postSitemaps}
         ? targetPath
         : `http://localhost:3000${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
       const method = String(req.method || 'POST').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -10965,7 +10976,7 @@ ${postSitemaps}
         ? targetUrl
         : `http://localhost:3000${targetUrl.startsWith('/') ? '' : '/'}${targetUrl}`;
       const method = String(req.method || 'GET').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -11735,7 +11746,7 @@ ${postSitemaps}
         ? targetPath
         : `${proto}://${host}${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
       const method = String(req.method || 'GET').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -11856,7 +11867,7 @@ ${postSitemaps}
         ? targetPath
         : `http://localhost:3000${targetPath.startsWith('/') ? '' : '/'}${targetPath}`;
       const method = String(req.method || 'GET').toUpperCase();
-      const webReq = new Request(fullUrl, {
+      const webReq = new globalThis.Request(fullUrl, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -13230,7 +13241,7 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
         if (typeof v === 'string') headersObj.set(k, v);
         else if (Array.isArray(v)) headersObj.set(k, v.join(', '));
       }
-      const webReq = new Request(parsedUrl.toString(), {
+      const webReq = new globalThis.Request(parsedUrl.toString(), {
         method,
         headers: headersObj,
       });
@@ -13302,7 +13313,7 @@ export function createCloudflarePostsAndAuthMiddleware(options?: {
         rawBodyText = JSON.stringify(req.body);
       }
 
-      const webReq = new Request(parsedUrl.toString(), {
+      const webReq = new globalThis.Request(parsedUrl.toString(), {
         method,
         headers: headersObj,
         body: method !== 'GET' && method !== 'HEAD' ? rawBodyText : undefined,

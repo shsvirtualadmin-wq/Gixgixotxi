@@ -5,6 +5,8 @@ import type { Express, Request, Response } from 'express';
 import pdfLib from 'pdf-lib';
 const { PDFDocument, StandardFonts, rgb, degrees } = pdfLib;
 import katex from 'katex';
+import { FORMULA_PDF_WINDOW_MS, formulaPdfQuotaStatus } from '../lib/formulaPdfQuota';
+import { normalizePlanTier, type PlanTier } from '../lib/planTier';
 import {
   buildInitialFormulaVaultSeed,
   D1FormulaCategoryRow,
@@ -37,8 +39,9 @@ export interface FormulaVaultStoreData {
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'd1_formula_vault.json');
 const R2_DIR = path.resolve(DATA_DIR, 'r2-bucket');
-const PDF_SIGNING_SECRET =
-  process.env.FORMULA_PDF_SIGNING_SECRET || 'boardly-formula-vault-r2-signed-url-secret-2026';
+function getFormulaPdfSigningSecret(): string {
+  return process.env.FORMULA_PDF_SIGNING_SECRET?.trim() || '';
+}
 
 let cachedFormulaStore: FormulaVaultStoreData | null = null;
 
@@ -901,8 +904,10 @@ export function createSignedPdfDownloadToken(
   uid: string,
   expiresAtMs: number
 ): string {
+  const key = getFormulaPdfSigningSecret();
+  if (!key) throw new Error('Formula PDF signing is not configured.');
   const payload = `${chapterId}:${uid}:${expiresAtMs}`;
-  return crypto.createHmac('sha256', PDF_SIGNING_SECRET).update(payload).digest('hex');
+  return crypto.createHmac('sha256', key).update(payload).digest('hex');
 }
 
 export function verifySignedPdfDownloadToken(
@@ -913,8 +918,8 @@ export function verifySignedPdfDownloadToken(
 ): boolean {
   if (!chapterId || !uid || !signature || !Number.isFinite(expiresAtMs)) return false;
   if (Date.now() > expiresAtMs) return false;
-  const expected = createSignedPdfDownloadToken(chapterId, uid, expiresAtMs);
   try {
+    const expected = createSignedPdfDownloadToken(chapterId, uid, expiresAtMs);
     return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
   } catch {
     return false;
@@ -1229,151 +1234,80 @@ export function registerFormulaVaultRoutes(
   });
 
   // ---------------------------------------------------------------------------
-  // 3c. GET /api/formulas/pdf-quota & POST /api/formulas/pdf-quota/consume
-  //     Rolling-hour PDF limits: Free = 0, Pro = 1/hr, Plus/Admin = 2/hr
+  // 3c. Formula PDF quota uses the same plan policy as the Worker.
   // ---------------------------------------------------------------------------
-  const LOCAL_PDF_WINDOW_MS = 60 * 60 * 1000;
-  const LOCAL_PDF_LIMITS: Record<'free' | 'pro' | 'plus', number> = {
-    free: 0,
-    pro: 1,
-    plus: 2,
+  const resolveLocalPlanTier = (user: any, req: Request): PlanTier => {
+    if (!user || user.isGuest) return 'free';
+    if (isAdminOrSuperadmin(user)) return 'max';
+    const plan = normalizePlanTier(String(user.planTier || user.tier || user.plan || user.role || ''));
+    if (plan !== 'free') return plan;
+    return isProOrAdminUser(user, req) ? 'pro' : 'free';
   };
 
-  const resolveLocalPlanTier = (user: any, req: Request): 'free' | 'pro' | 'plus' => {
-    if (!user || user.isGuest) return 'free';
-    if (isAdminOrSuperadmin(user)) return 'plus';
-    const rawRole = String(user.planTier || user.tier || user.plan || user.role || '')
-      .trim()
-      .toLowerCase();
-    if (rawRole === 'plus') return 'plus';
-    if (isProOrAdminUser(user, req)) return 'pro';
-    return 'free';
-  };
+  const localPdfTimestamps = (store: FormulaVaultStoreData, uid: string, nowMs: number) =>
+    (Array.isArray(store.pdf_downloads) ? store.pdf_downloads : [])
+      .filter((row) => row.user_id === uid && Number(row.created_at_ms) > nowMs - FORMULA_PDF_WINDOW_MS)
+      .map((row) => Number(row.created_at_ms))
+      .sort((a, b) => a - b);
 
   app.get('/api/formulas/pdf-quota', async (req: Request, res: Response) => {
     const user = await verifyUser(req);
+    const nowMs = Date.now();
+    res.setHeader('Cache-Control', 'private, no-store');
     if (!user || user.isGuest) {
-      return res.status(200).json({
-        success: true,
-        planTier: 'free',
-        limit: 0,
-        used: 0,
-        left: 0,
-        nextInMin: 0,
-        timestamps: [],
-        windowMs: LOCAL_PDF_WINDOW_MS,
-      });
+      return res.status(200).json({ success: true, ...formulaPdfQuotaStatus('free', [], nowMs) });
     }
     const planTier = resolveLocalPlanTier(user, req);
-    const limit = LOCAL_PDF_LIMITS[planTier] ?? 0;
-    const nowMs = Date.now();
-    const cutoff = nowMs - LOCAL_PDF_WINDOW_MS;
-    const store = loadFormulaVaultStore();
-    const list = Array.isArray(store.pdf_downloads) ? store.pdf_downloads : [];
-    const timestamps = list
-      .filter((d) => d.user_id === user.uid && Number(d.created_at_ms) > cutoff)
-      .map((d) => Number(d.created_at_ms))
-      .sort((a, b) => a - b);
-    const used = timestamps.length;
-    const left = Math.max(0, limit - used);
-    const nextInMin =
-      limit > 0 && left === 0 && timestamps.length > 0
-        ? Math.max(1, Math.ceil((timestamps[0] + LOCAL_PDF_WINDOW_MS - nowMs) / 60_000))
-        : 0;
-    res.setHeader('Cache-Control', 'private, no-store');
-    return res.status(200).json({
-      success: true,
-      planTier,
-      limit,
-      used,
-      left,
-      nextInMin,
-      timestamps,
-      windowMs: LOCAL_PDF_WINDOW_MS,
-    });
+    const quota = formulaPdfQuotaStatus(planTier, localPdfTimestamps(loadFormulaVaultStore(), user.uid, nowMs), nowMs);
+    return res.status(200).json({ success: true, ...quota });
   });
 
   app.post('/api/formulas/pdf-quota/consume', async (req: Request, res: Response) => {
     const user = await verifyUser(req);
+    const nowMs = Date.now();
+    res.setHeader('Cache-Control', 'private, no-store');
     if (!user || user.isGuest) {
       return res.status(401).json({
-        success: false,
-        code: 'AUTH_REQUIRED',
+        success: false, code: 'AUTH_REQUIRED',
         error: 'Sign in with a Pro, Plus, or Max plan to download formula PDFs.',
-        planTier: 'free',
-        limit: 0,
-        used: 0,
-        left: 0,
-        nextInMin: 0,
-        timestamps: [],
+        ...formulaPdfQuotaStatus('free', [], nowMs),
       });
     }
     const planTier = resolveLocalPlanTier(user, req);
-    const limit = LOCAL_PDF_LIMITS[planTier] ?? 0;
-    if (limit <= 0) {
+    const emptyQuota = formulaPdfQuotaStatus(planTier, [], nowMs);
+    if (emptyQuota.limit === 0) {
       return res.status(403).json({
-        success: false,
-        code: 'PLAN_REQUIRED',
+        success: false, code: 'PLAN_REQUIRED',
         error: 'PDF downloads are available on Pro, Plus, and Max plans.',
-        planTier,
-        limit: 0,
-        used: 0,
-        left: 0,
-        nextInMin: 0,
-        timestamps: [],
+        ...emptyQuota,
       });
     }
-    const nowMs = Date.now();
-    const cutoff = nowMs - LOCAL_PDF_WINDOW_MS;
+
     const store = loadFormulaVaultStore();
     if (!Array.isArray(store.pdf_downloads)) store.pdf_downloads = [];
-    store.pdf_downloads = store.pdf_downloads.filter((d) => Number(d.created_at_ms) > nowMs - 24 * 60 * 60 * 1000);
-    const timestamps = store.pdf_downloads
-      .filter((d) => d.user_id === user.uid && Number(d.created_at_ms) > cutoff)
-      .map((d) => Number(d.created_at_ms))
-      .sort((a, b) => a - b);
-
-    if (timestamps.length >= limit) {
-      const nextInMin = Math.max(1, Math.ceil((timestamps[0] + LOCAL_PDF_WINDOW_MS - nowMs) / 60_000));
+    store.pdf_downloads = store.pdf_downloads.filter((row) => Number(row.created_at_ms) > nowMs - 24 * FORMULA_PDF_WINDOW_MS);
+    const timestamps = localPdfTimestamps(store, user.uid, nowMs);
+    const quota = formulaPdfQuotaStatus(planTier, timestamps, nowMs);
+    if (quota.left === 0) {
       return res.status(429).json({
-        success: false,
-        code: 'QUOTA_EXCEEDED',
-        error: `Hourly limit reached. Next download in ${nextInMin} min.`,
-        planTier,
-        limit,
-        used: timestamps.length,
-        left: 0,
-        nextInMin,
-        timestamps,
+        success: false, code: 'QUOTA_EXCEEDED',
+        error: `Hourly limit reached. Next download in ${quota.nextInMin} min.`,
+        ...quota,
       });
     }
 
+    const rawCount = Number(req.body?.formula_count ?? req.body?.formulaCount ?? 0);
     store.pdf_downloads.push({
-      id: `fpdf_${nowMs}_${crypto.randomUUID().slice(0, 6)}`,
+      id: `fpdf_${nowMs}_${crypto.randomUUID()}`,
       user_id: user.uid,
       scope: String(req.body?.scope || 'topic').slice(0, 40),
       title: String(req.body?.title || '').slice(0, 180),
-      formula_count: Math.max(0, Number(req.body?.formula_count || 0)),
+      formula_count: Number.isFinite(rawCount) ? Math.max(0, Math.trunc(rawCount)) : 0,
       created_at_ms: nowMs,
     });
     saveFormulaVaultStore(store);
-
-    const updatedTimestamps = [...timestamps, nowMs];
-    const used = updatedTimestamps.length;
-    const left = Math.max(0, limit - used);
-    const nextInMin =
-      left === 0 && updatedTimestamps.length > 0
-        ? Math.max(1, Math.ceil((updatedTimestamps[0] + LOCAL_PDF_WINDOW_MS - nowMs) / 60_000))
-        : 0;
     return res.status(200).json({
-      success: true,
-      planTier,
-      limit,
-      used,
-      left,
-      nextInMin,
-      timestamps: updatedTimestamps,
-      windowMs: LOCAL_PDF_WINDOW_MS,
+      success: true, ...formulaPdfQuotaStatus(planTier, [...timestamps, nowMs], nowMs),
     });
   });
 
@@ -1499,6 +1433,14 @@ export function registerFormulaVaultRoutes(
     const chapter = store.chapters.find((c) => c.id === chapterId || c.slug === chapterId);
     if (!chapter) {
       return res.status(404).json({ success: false, error: 'Chapter not found.' });
+    }
+
+    if (!getFormulaPdfSigningSecret()) {
+      return res.status(503).json({
+        success: false,
+        error: 'Chapter PDF signing is temporarily unavailable.',
+        code: 'PDF_SIGNING_UNAVAILABLE',
+      });
     }
 
     try {
