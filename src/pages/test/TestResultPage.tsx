@@ -82,7 +82,7 @@ export function TestResultPage() {
   };
 
   useEffect(() => {
-    if (!attemptId) return;
+    if (!attemptId || !user?.uid) return;
     let mounted = true;
     setLoading(true);
     setError(null);
@@ -94,6 +94,11 @@ export function TestResultPage() {
     getAttempt(attemptId)
       .then((data) => {
         if (!mounted) return;
+        if (data.uid !== user.uid && data.userId !== user.uid) throw new Error('Attempt not found');
+        if (data.status === 'abandoned') {
+          navigate('/dashboard/results', { replace: true });
+          return;
+        }
         setAttempt(data);
         setLoading(false);
       })
@@ -110,7 +115,7 @@ export function TestResultPage() {
     return () => {
       mounted = false;
     };
-  }, [attemptId, retryCount]);
+  }, [attemptId, navigate, retryCount, user?.uid]);
 
   if (loading) {
     return (

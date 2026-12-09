@@ -1,3 +1,4 @@
+import { isScoredPracticeAttempt } from '@/utils/practiceAttemptLifecycle';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { collection, query, where, orderBy, getDocs, limit, startAfter, type DocumentSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -89,7 +90,7 @@ export function ResultsListPage() {
         const guestPracticeAttempts = Array.isArray(guestAttemptsRes?.attempts)
           ? (guestAttemptsRes.attempts as AttemptDoc[]).filter(
               (a) =>
-                (a.status === 'completed' || a.score !== undefined) &&
+                (a.status === 'abandoned' || isScoredPracticeAttempt(a)) &&
                 !(a as any).testId
             )
           : [];
@@ -109,7 +110,7 @@ export function ResultsListPage() {
       const [snap, glList] = await Promise.all([getDocs(q), grandLinePromise]);
       setGrandLineAttempts(glList);
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttemptDoc));
-      setAttempts(docs.filter((a) => a.status === 'completed' || a.score !== undefined));
+      setAttempts(docs.filter((a) => a.status === 'abandoned' || isScoredPracticeAttempt(a)));
       setLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
       setHasMore(snap.docs.length === 20);
     } catch (err: unknown) {
@@ -127,7 +128,7 @@ export function ResultsListPage() {
           const tB = getTimestampSeconds(b.createdAt);
           return tB - tA;
         });
-        setAttempts(docs.filter((a) => a.status === 'completed' || a.score !== undefined));
+        setAttempts(docs.filter((a) => a.status === 'abandoned' || isScoredPracticeAttempt(a)));
         setLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
         setHasMore(snap.docs.length === 20);
       } catch (fallbackErr: unknown) {
@@ -156,7 +157,7 @@ export function ResultsListPage() {
       );
       const snap = await getDocs(q);
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttemptDoc));
-      const filtered = docs.filter((a) => a.status === 'completed' || a.score !== undefined);
+      const filtered = docs.filter((a) => a.status === 'abandoned' || isScoredPracticeAttempt(a));
       setAttempts((prev) => {
         const existingIds = new Set(prev.map((a) => a.id));
         const nextItems = filtered.filter((a) => !existingIds.has(a.id));
@@ -191,13 +192,14 @@ export function ResultsListPage() {
     return () => observer.disconnect();
   }, [hasMore, loadingMore, loading, handleLoadMore]);
 
-  const totalTests = attempts.length + grandLineAttempts.length;
+  const scoredAttempts = attempts.filter(isScoredPracticeAttempt);
+  const totalTests = scoredAttempts.length + grandLineAttempts.length;
   const sumPercentages =
-    attempts.reduce((sum, a) => sum + (a.percentage ?? 0), 0) +
+    scoredAttempts.reduce((sum, a) => sum + (a.percentage ?? 0), 0) +
     grandLineAttempts.reduce((sum, a) => sum + (a.percentage ?? 0), 0);
   const avgAccuracy = totalTests > 0 ? Math.round(sumPercentages / totalTests) : 0;
   const totalQuestionsSolved =
-    attempts.reduce((sum, a) => sum + (a.correctAnswers ?? 0), 0) +
+    scoredAttempts.reduce((sum, a) => sum + (a.correctAnswers ?? 0), 0) +
     grandLineAttempts.reduce((sum, a) => sum + (a.score ?? 0), 0);
 
   return (
@@ -276,7 +278,7 @@ export function ResultsListPage() {
         <LineLoader context="results" variant="section" />
       ) : error && grandLineAttempts.length === 0 ? (
         <ErrorState title={t('common.somethingWrong')} error={error} onRetry={loadAttempts} />
-      ) : totalTests === 0 ? (
+      ) : attempts.length + grandLineAttempts.length === 0 ? (
         <EmptyState
           icon={<BookOpen size={40} className="text-[#D71921]" />}
           title={t('test.noResultsYet')}
@@ -434,10 +436,19 @@ export function ResultsListPage() {
                 </h2>
               )}
               {attempts.map((att) => {
-                const parsedDate = toTimestampDate(att.createdAt);
+                const parsedDate = toTimestampDate(att.abandonedAt ?? att.createdAt);
                 const dateStr = parsedDate
                   ? formatDate(parsedDate, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
                   : t('common.today');
+
+                if (att.status === 'abandoned') {
+                  return (
+                    <GlassCard key={att.id} style={{ padding: '18px 24px' }}>
+                      <h3 className="font-semibold text-[var(--text)]">{att.title || att.subject || t('nav.practice')}</h3>
+                      <p className="text-sm text-[var(--text-muted)]">{t('test.attemptIncomplete')} · {dateStr}</p>
+                    </GlassCard>
+                  );
+                }
 
                 const pct = att.percentage ?? 0;
                 const score = att.score ?? 0;

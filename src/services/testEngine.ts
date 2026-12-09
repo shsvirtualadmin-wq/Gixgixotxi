@@ -1,6 +1,8 @@
+import { decideAttemptExit } from '@/utils/practiceAttemptLifecycle';
 import {
   doc,
   getDoc,
+  runTransaction,
   updateDoc,
   collection,
   serverTimestamp,
@@ -261,6 +263,7 @@ export async function getAttempt(attemptId: string): Promise<AttemptDoc> {
   return {
     id: resolvedId,
     ...data,
+    status: data.status === 'in-progress' ? 'in_progress' : data.status,
     endsAt: normalizedEndsAt,
     questions: normalizedQuestions,
   } as AttemptDoc;
@@ -750,15 +753,58 @@ export async function startAttempt(
   }
 
   const docRef = doc(db, 'attempts', attemptId);
-  await updateDoc(docRef, {
-    status: 'in_progress',
-    questions,
-    totalQuestions: questions.length,
-    startedAt: serverTimestamp(),
-    endsAt,
+  await runTransaction(db, async (transaction) => {
+    const current = (await transaction.get(docRef)).data();
+    if (!current || current.status === 'abandoned' || current.status === 'completed') {
+      throw new Error('This attempt is no longer available.');
+    }
+    transaction.update(docRef, {
+      status: 'in_progress',
+      questions,
+      totalQuestions: questions.length,
+      startedAt: serverTimestamp(),
+      endsAt,
+    });
   });
 
   return { endsAt };
+}
+
+/**
+ * Close an already-started attempt without changing daily usage, score, or rewards.
+ * There is no new attempt or answer payload on either storage path.
+ */
+export async function abandonPracticeAttempt(attemptId: string, uid: string): Promise<void> {
+  if (uid.startsWith('guest_')) {
+    // The server authenticates the guest and checks the expected account even on cookie-only sessions.
+    const guestToken = getStoredGuestSessionToken();
+    if (auth.currentUser) throw new Error('Guest session unavailable');
+    const response = await fetch('/api/auth/guest/attempts', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...(guestToken ? { 'X-Guest-Session': guestToken } : {}) },
+      body: JSON.stringify({ action: 'abandon', attemptId, expectedUid: uid }),
+    });
+    const outcome = await response.json().catch(() => null);
+    if (!response.ok || outcome?.status !== 'abandoned') {
+      throw new Error('Attempt exit could not be confirmed');
+    }
+    return;
+  }
+
+  if (!uid || auth.currentUser?.uid !== uid) throw new Error('User session changed');
+  const ref = doc(db, 'attempts', attemptId);
+  await runTransaction(db, async (transaction) => {
+    const attempt = (await transaction.get(ref)).data();
+    if (!attempt || (attempt.userId !== uid && attempt.uid !== uid) || auth.currentUser?.uid !== uid) {
+      throw new Error('Attempt not found');
+    }
+    const decision = decideAttemptExit(attempt.status);
+    if (decision === 'reject') throw new Error('Attempt is not in progress');
+    if (decision === 'close') {
+      transaction.update(ref, { status: 'abandoned', abandonedAt: serverTimestamp() });
+    }
+  });
 }
 
 /**
@@ -1152,20 +1198,26 @@ export async function submitAttempt(
 
   // Save completed attempt document for registered users in Firestore
   const docRef = doc(db, 'attempts', attemptId);
-  await updateDoc(docRef, {
-    status: 'completed',
-    questions: enrichedQuestions,
-    userAnswers,
-    score,
-    maxMarks,
-    earnedMarks,
-    totalQuestions,
-    correctAnswers: correctCount,
-    wrongAnswers: wrongCount,
-    unanswered: unansweredCount,
-    percentage,
-    timeTakenSeconds,
-    submittedAt: serverTimestamp(),
+  await runTransaction(db, async (transaction) => {
+    const current = (await transaction.get(docRef)).data();
+    if (!current || (current.uid !== uid && current.userId !== uid) || decideAttemptExit(current.status) !== 'close') {
+      throw new Error('This attempt is no longer in progress.');
+    }
+    transaction.update(docRef, {
+      status: 'completed',
+      questions: enrichedQuestions,
+      userAnswers,
+      score,
+      maxMarks,
+      earnedMarks,
+      totalQuestions,
+      correctAnswers: correctCount,
+      wrongAnswers: wrongCount,
+      unanswered: unansweredCount,
+      percentage,
+      timeTakenSeconds,
+      submittedAt: serverTimestamp(),
+    });
   });
 
   // 2. Update users/{uid}/chapterStats subcollection strictly by chapter SLUG
@@ -1370,6 +1422,7 @@ export async function reportQuestion(params: {
  */
 export async function regradeAttempt(attemptId: string): Promise<AttemptDoc> {
   const attempt = await getAttempt(attemptId);
+  if (attempt.status === 'abandoned') throw new Error('An unsubmitted attempt cannot be graded.');
   const questions = attempt.questions || [];
   const userAnswers = attempt.userAnswers || {};
 

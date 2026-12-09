@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   getAttempt,
+  abandonPracticeAttempt,
   fetchQuestionsForAttempt,
   startAttempt,
   saveAttemptProgress,
@@ -36,6 +37,7 @@ import {
 } from '@/services/universityMcqService';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import { useBodyScrollLock } from '@/utils/scrollLock';
+import { showApiToast } from '@/lib/api';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 export function TestRunnerPage() {
@@ -58,6 +60,9 @@ export function TestRunnerPage() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const finalizingRef = useRef(false);
 
   const isRunningActive = !error;
   useBodyScrollLock(isRunningActive, 'test-runner-page');
@@ -106,6 +111,10 @@ export function TestRunnerPage() {
   const startTimeRef = useRef<number>(Date.now());
 
   // 0. Leave-Test Interceptor (strict warning only for users subject to daily limits)
+  useEffect(() => {
+    finalizingRef.current = false;
+  }, [attemptId]);
+
   useEffect(() => {
     if (!isSubjectToDailyLimit || submitting || loading || !attempt || attempt.status === 'completed') {
       return;
@@ -174,9 +183,17 @@ export function TestRunnerPage() {
         }
         if (!isMounted) return;
 
+        if (currentAttempt.userId !== user?.uid && currentAttempt.uid !== user?.uid) {
+          throw new Error('Attempt not found');
+        }
+
         // If already completed, jump straight to results
         if (currentAttempt.status === 'completed') {
           navigate(`/test/${attemptId}/result`, { replace: true });
+          return;
+        }
+        if (currentAttempt.status === 'abandoned') {
+          navigate('/dashboard/results', { replace: true });
           return;
         }
 
@@ -265,7 +282,8 @@ export function TestRunnerPage() {
 
   // 2. Submission Handler
   const handleFinalSubmit = useCallback(async () => {
-    if (!attempt || !attemptId || !user || submitting) return;
+    if (!attempt || !attemptId || !user || finalizingRef.current) return;
+    finalizingRef.current = true;
     setSubmitting(true);
     try {
       const timeTakenSeconds = Math.max(
@@ -291,15 +309,33 @@ export function TestRunnerPage() {
       });
       setSubmitting(false);
       setConfirmModalOpen(false);
+      finalizingRef.current = false;
     }
-  }, [attempt, attemptId, user, isGuest, profile, updateLocalProfile, submitting, userAnswers, navigate]);
+  }, [attempt, attemptId, user, isGuest, profile, updateLocalProfile, userAnswers, navigate]);
+
+  const handleConfirmedExit = useCallback(async () => {
+    if (!attemptId || !user || attempt?.status !== 'in_progress' || finalizingRef.current) return;
+    finalizingRef.current = true;
+    setLeaving(true);
+    setLeaveError(null);
+    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
+    try {
+      await abandonPracticeAttempt(attemptId, user.uid);
+      showApiToast(t('test.attemptLeftUnsubmitted'), 'success');
+      navigate('/dashboard/practice', { replace: true });
+    } catch {
+      setLeaveError(t('test.attemptExitSaveFailed'));
+      setLeaving(false);
+      finalizingRef.current = false;
+    }
+  }, [attempt?.status, attemptId, navigate, t, user]);
 
   // 3. Timer Countdown & Auto-Submit
   useEffect(() => {
     if (!attempt?.timed || secondsRemaining === null) return;
 
     if (secondsRemaining <= 0) {
-      if (!autoSubmittedRef.current && !submitting) {
+      if (!autoSubmittedRef.current && !finalizingRef.current && !leaveWarningOpen) {
         autoSubmittedRef.current = true;
         handleFinalSubmit();
       }
@@ -311,7 +347,7 @@ export function TestRunnerPage() {
         if (prev === null) return null;
         if (prev <= 1) {
           clearInterval(interval);
-          if (!autoSubmittedRef.current && !submitting) {
+          if (!autoSubmittedRef.current && !finalizingRef.current && !leaveWarningOpen) {
             autoSubmittedRef.current = true;
             handleFinalSubmit();
           }
@@ -322,7 +358,7 @@ export function TestRunnerPage() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [attempt?.timed, secondsRemaining, handleFinalSubmit, submitting]);
+  }, [attempt?.timed, secondsRemaining, handleFinalSubmit, leaveWarningOpen]);
 
   // 4. Answer Progress Autosave
   const handleSelectAnswer = useCallback(
@@ -645,12 +681,10 @@ export function TestRunnerPage() {
 
             <button
               type="button"
+              disabled={submitting || leaving}
               onClick={() => {
-                if (isSubjectToDailyLimit) {
-                  setLeaveWarningOpen(true);
-                } else {
-                  navigate('/dashboard/practice', { replace: true });
-                }
+                setLeaveError(null);
+                setLeaveWarningOpen(true);
               }}
               title={t('test.exitTest')}
               aria-label={t('test.exitTest')}
@@ -850,12 +884,14 @@ export function TestRunnerPage() {
             </div>
 
             <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed text-start">
-              {t('test.exitConfirmDesc')}
+              {t('test.attemptExitCounts')}
             </p>
 
+            {leaveError && <p role="alert" className="text-sm text-[var(--text)]">{leaveError}</p>}
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
+                disabled={leaving}
                 onClick={() => setLeaveWarningOpen(false)}
                 className="btn-outline px-4 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
               >
@@ -863,13 +899,11 @@ export function TestRunnerPage() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setLeaveWarningOpen(false);
-                  navigate('/dashboard/practice', { replace: true });
-                }}
+                disabled={leaving || submitting}
+                onClick={() => void handleConfirmedExit()}
                 className="btn-red px-5 py-2.5 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                {t('test.leaveNow')}
+                {leaving ? t('common.loading') : t('test.leaveNow')}
               </button>
             </div>
           </div>

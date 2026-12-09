@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CommonsFileAttachment, CommonsPost } from '@/types/commons';
-import { COMMONS_POST_TYPES } from '@/types/commons';
+import { commonsPostBadge } from '@/lib/commonsDisplay';
 import {
   checkUserSaved,
   checkUserVoted,
@@ -85,13 +85,13 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
   const initialSnap = getPostLikeSnapshot(post.id, post.upvotes || 0, currentUserId);
   const [likesCount, setLikesCount] = useState<number>(initialSnap.count);
   const [hasVoted, setHasVoted] = useState<boolean>(
-    initialSnap.hasKnownVote ? initialSnap.voted : Boolean((post as Record<string, unknown>).votedByMe)
+    initialSnap.hasKnownVote ? initialSnap.voted : post.votedByMe === true
   );
   const [reactionIdx, setReactionIdx] = useState<number>(() =>
     getSavedPostReactionIndex(post.id)
   );
   const [isSaved, setIsSaved] = useState<boolean>(
-    Boolean((post as Record<string, unknown>).savedByMe)
+    post.savedByMe === true
   );
   const initialShareSnap = getPostShareSnapshot(
     post.id,
@@ -202,18 +202,7 @@ export const CommonsPostCardV2: React.FC<CommonsPostCardV2Props> = ({
     (post.authorRole === 'bot' ||
       String(post.authorCustomRole || '').toLowerCase() === 'bot');
 
-  const typeLabel =
-    post.type === 'doubt'
-      ? 'Doubt'
-      : post.type === 'past_paper'
-      ? 'Past Paper'
-      : post.type === 'formula_sheet'
-      ? 'Formulas'
-      : post.type === 'study_tip'
-      ? 'Study Tip'
-      : theme.name === 'News'
-      ? 'News'
-      : COMMONS_POST_TYPES[post.type]?.badgeLabel || 'Notes';
+  const typeLabel = commonsPostBadge(post.type, theme.name === 'News');
 
   const timeLabel = formatRelativeTimePkt(post, nowMs);
   const classOrTarget =

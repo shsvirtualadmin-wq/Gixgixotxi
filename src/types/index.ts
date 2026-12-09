@@ -376,6 +376,7 @@ export interface AttemptDoc {
   createdAt?: Timestamp | { seconds: number };
   startedAt?: Timestamp | { seconds: number };
   submittedAt?: Timestamp | { seconds: number };
+  abandonedAt?: Timestamp | { seconds: number } | string;
   questions?: AttemptQuestion[];
   userAnswers?: Record<string, number>;
   flagged?: number[];

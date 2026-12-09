@@ -1,3 +1,5 @@
+import { getPKTDateKey } from '@/hooks/usePKTDate';
+import { prependUniqueAttempt } from '@/utils/practiceAttemptLifecycle';
 import {
   D1UniversityRow,
   D1McqRow,
@@ -2466,7 +2468,7 @@ export interface D1AttemptTopicBreakdown {
   correct: number;
 }
 
-export interface D1UniversityAttemptRecord {
+interface D1UniversityAttemptBase {
   id: string;
   universityId: string;
   universityName: string;
@@ -2474,17 +2476,27 @@ export interface D1UniversityAttemptRecord {
   subject: string;
   topic: string;
   totalQuestions: number;
+  createdAt: string;
+  durationSeconds: number;
+}
+
+export interface D1CompletedUniversityAttempt extends D1UniversityAttemptBase {
+  status?: 'completed'; // Older locally saved scores have no explicit status.
   answeredCount: number;
   correctCount: number;
   wrongCount: number;
   score: number;
   maxScore: number;
   accuracy: number;
-  durationSeconds: number;
   markingLabel: string;
-  createdAt: string;
   topicBreakdown: D1AttemptTopicBreakdown[];
 }
+
+export interface D1AbandonedUniversityAttempt extends D1UniversityAttemptBase {
+  status: 'abandoned';
+}
+
+export type D1UniversityAttemptRecord = D1CompletedUniversityAttempt | D1AbandonedUniversityAttempt;
 
 export interface D1WeakChapterItem {
   id: string;
@@ -2515,11 +2527,22 @@ export function loadD1UniversityAttempts(uid?: string): D1UniversityAttemptRecor
   }
 }
 
+export function saveD1AbandonedUniversityAttempt(
+  uid: string,
+  attempt: D1AbandonedUniversityAttempt,
+): void {
+  const existing = loadD1UniversityAttempts(uid);
+  const next = prependUniqueAttempt(existing, attempt);
+  if (next === existing) return;
+  window.localStorage.setItem(getD1AttemptsStorageKey(uid), JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent('boardly-d1-attempts-updated'));
+}
+
 export function saveD1UniversityAttempt(
   uid: string | undefined,
-  attempt: Omit<D1UniversityAttemptRecord, 'id' | 'createdAt'>
-): D1UniversityAttemptRecord {
-  const record: D1UniversityAttemptRecord = {
+  attempt: Omit<D1CompletedUniversityAttempt, 'id' | 'createdAt'>
+): D1CompletedUniversityAttempt {
+  const record: D1CompletedUniversityAttempt = {
     ...attempt,
     id: `d1_att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     createdAt: new Date().toISOString(),
@@ -2599,6 +2622,7 @@ export function computeD1CockpitStats(
 ): {
   questionsSolved: number;
   todayTestsCount: number;
+  todayCompletedTestsCount: number;
   weakChapters: D1WeakChapterItem[];
   recentAttempts: D1UniversityAttemptRecord[];
 } {
@@ -2612,7 +2636,8 @@ export function computeD1CockpitStats(
 
   let questionsSolved = 0;
   let todayTestsCount = 0;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  let todayCompletedTestsCount = 0;
+  const todayStr = getPKTDateKey();
 
   const chapterMap = new Map<
     string,
@@ -2628,10 +2653,11 @@ export function computeD1CockpitStats(
   >();
 
   for (const att of attempts) {
+    const isToday = typeof att.createdAt === 'string' && getPKTDateKey(Date.parse(att.createdAt)) === todayStr;
+    if (isToday) todayTestsCount += 1;
+    if (att.status === 'abandoned') continue;
+    if (isToday) todayCompletedTestsCount += 1;
     questionsSolved += Number(att.answeredCount || 0);
-    if (typeof att.createdAt === 'string' && att.createdAt.slice(0, 10) === todayStr) {
-      todayTestsCount += 1;
-    }
 
     const breakdown = Array.isArray(att.topicBreakdown) ? att.topicBreakdown : [];
     for (const item of breakdown) {
@@ -2681,6 +2707,7 @@ export function computeD1CockpitStats(
   return {
     questionsSolved,
     todayTestsCount,
+    todayCompletedTestsCount,
     weakChapters,
     recentAttempts: attempts.slice(0, 5),
   };

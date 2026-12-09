@@ -25,6 +25,7 @@ import type {
 } from '@/types/commons';
 import { resolveCreatedAtMs } from '@/utils/dateFormat';
 import { serializeAuthorFieldsForContent } from '@/lib/userAvatarSerializer';
+import { commonsCommentText, commonsViewerFlag } from '@/lib/commonsDisplay';
 
 export type CommonsBackendMode = 'cloudflare-d1-r2' | 'preview-demo';
 
@@ -254,6 +255,7 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
       commentCount: 0,
       saveCount: 0,
       reportCount: 0,
+      shareCount: 0,
       isHidden: false,
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -322,6 +324,8 @@ export function normalizeCloudflarePost(raw: any): CommonsPost {
     reportCount: Number(raw.reportCount ?? raw.report_count ?? 0),
     isHidden: Boolean(raw.isHidden ?? raw.is_hidden),
     isPinned: Boolean(raw.isPinned ?? raw.is_pinned),
+    votedByMe: commonsViewerFlag(raw.votedByMe ?? raw.voted_by_me),
+    savedByMe: commonsViewerFlag(raw.savedByMe ?? raw.saved_by_me),
     shareCount: Math.max(0, Number(raw.shareCount ?? raw.sharesCount ?? raw.shares_count ?? 0)),
     sharesCount: Math.max(0, Number(raw.shareCount ?? raw.sharesCount ?? raw.shares_count ?? 0)),
     createdAt: createdRaw,
@@ -378,7 +382,7 @@ function syncPostIntoLikeStore(post: CommonsPost, currentUid?: string | null): v
   syncPostIntoShareStore(post);
   const existing = likeSnapshotStore.get(post.id);
   const count = Math.max(0, Number(post.upvotes || 0));
-  const serverVoted = (post as Record<string, any>).votedByMe;
+  const serverVoted = post.votedByMe;
   if (!existing) {
     const votedByUser = new Map<string, boolean>();
     if (currentUid && typeof serverVoted === 'boolean') {
@@ -800,7 +804,7 @@ function normalizeComment(raw: any, fallbackPostId: string): CommonsComment {
     authorUsername: authorFields.authorUsername ?? undefined,
     anonymousAlias: raw?.anonymousAlias ?? raw?.anonymous_alias ?? undefined,
     isAnonymous,
-    text: String(raw?.text ?? raw?.body ?? raw?.content ?? ''),
+    text: commonsCommentText(raw?.text, raw?.body, raw?.content),
     createdAt: raw?.createdAt ?? raw?.created_at ?? new Date().toISOString(),
     likesCount: Number(raw?.likesCount ?? raw?.likes_count ?? 0),
   };
