@@ -14,6 +14,7 @@
  * - Generic error messages ("Invalid or expired code"). Never logs or returns the code in any API response.
  */
 
+import { decideAttemptExit } from '../../../src/utils/practiceAttemptLifecycle';
 import { getGuestAttemptCounts } from '../../../src/utils/guestAttemptCounts';
 import {
   ABANDONED_GUEST_GRACE_PERIOD_MS,
@@ -2623,10 +2624,11 @@ export async function handleAuthApiRequest(
       });
     }
 
-    // POST /api/auth/guest/attempts — Create, save progress, or submit a guest test attempt in D1
+    // POST /api/auth/guest/attempts — Create, save progress, submit or close a guest test attempt
     let body: {
-      action?: 'start' | 'progress' | 'submit';
+      action?: 'start' | 'progress' | 'submit' | 'abandon';
       attemptId?: string;
+      expectedUid?: string;
       attempt?: Record<string, any>;
       questionsSolvedDelta?: number;
       statsDelta?: {
@@ -2655,6 +2657,34 @@ export async function handleAuthApiRequest(
     );
 
     const existingObj = existingIdx >= 0 ? parsedAttempts[existingIdx] : {};
+    if (body.action === 'abandon') {
+      if (body.expectedUid !== guestUser.uid) {
+        return jsonResponse({ ok: false, error: 'Guest session changed.' }, 403);
+      }
+      if (!body.attemptId || existingIdx < 0) {
+        return jsonResponse({ ok: false, error: 'Guest test attempt not found.' }, 404);
+      }
+      const decision = decideAttemptExit(existingObj?.status);
+      if (decision === 'unchanged') return jsonResponse({ ok: true, status: 'abandoned' });
+      if (decision === 'reject') {
+        return jsonResponse({ ok: false, error: 'This attempt is not in progress.' }, 409);
+      }
+      parsedAttempts[existingIdx] = {
+        ...existingObj, status: 'abandoned', abandonedAt: new Date(nowMs).toISOString(),
+      };
+      const saved = await db.prepare(
+        `UPDATE guest_accounts SET attempts_json = ?1 WHERE uid = ?2
+         AND COALESCE(attempts_json, '[]') = ?3`
+      ).bind(JSON.stringify(parsedAttempts), guestUser.uid, String(currentRow.attempts_json ?? '[]')).run();
+      if (!saved.meta?.changes) {
+        return jsonResponse({ ok: false, error: 'Attempt changed; try leaving again.' }, 409);
+      }
+      return jsonResponse({ ok: true, status: 'abandoned' });
+    }
+    if (existingObj?.status === 'abandoned' || incomingAttempt.status === 'abandoned') {
+      return jsonResponse({ ok: false, error: 'This attempt is not in progress.' }, 409);
+    }
+
     const mergedAttempt: Record<string, any> = {
       ...existingObj,
       ...topLevelFields,
@@ -2731,12 +2761,12 @@ export async function handleAuthApiRequest(
     const nextStatsJson = JSON.stringify(parsedStats);
     const nextAttemptsJson = JSON.stringify(parsedAttempts.slice(0, 100));
 
-    await db
+    const saved = await db
       .prepare(
         `UPDATE guest_accounts
          SET tests_completed = ?1, total_questions_solved = ?2, streak = ?3,
              target_university = ?4, stats_json = ?5, attempts_json = ?6, last_active_at = ?7
-         WHERE uid = ?8`
+         WHERE uid = ?8 AND COALESCE(attempts_json, '[]') = ?9`
       )
       .bind(
         nextTests,
@@ -2746,9 +2776,14 @@ export async function handleAuthApiRequest(
         nextStatsJson,
         nextAttemptsJson,
         nowMs,
-        guestUser.uid
+        guestUser.uid,
+        String(currentRow.attempts_json ?? '[]')
       )
       .run();
+
+    if (!saved.meta?.changes) {
+      return jsonResponse({ ok: false, error: 'Attempt changed; try again.' }, 409);
+    }
 
     const refreshHeaders: Record<string, string> = {};
     if (guestUser.sessionToken) {

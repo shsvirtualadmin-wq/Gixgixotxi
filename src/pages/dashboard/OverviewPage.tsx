@@ -35,6 +35,7 @@ import {
   getUniversityTestSpec,
   computeD1CockpitStats,
   saveD1UniversityAttempt,
+  saveD1AbandonedUniversityAttempt,
   type D1WeakChapterItem,
 } from '@/services/universityMcqService';
 import {
@@ -361,9 +362,9 @@ export function OverviewPage() {
       const todayDoc = streakSnap.days[streakSnap.todayKey];
       return Boolean(todayDoc && todayDoc.doneCount >= 1);
     }
-    if (d1Stats.todayTestsCount > 0 || localStreakInfo.didToday) return true;
+    if (d1Stats.todayCompletedTestsCount > 0 || localStreakInfo.didToday) return true;
     return false;
-  }, [hasCanonicalStreak, d1Stats.todayTestsCount, localStreakInfo.didToday, streakSnap]);
+  }, [hasCanonicalStreak, d1Stats.todayCompletedTestsCount, localStreakInfo.didToday, streakSnap]);
 
   const weeklySegments = useMemo(() => {
     const completedCount = Math.min(7, safeStreak);
@@ -420,6 +421,7 @@ export function OverviewPage() {
   const topicsVersion = useRef(0);
   const sessionClock = useRef({ startedAt: 0, deadline: 0 });
   const submittingRef = useRef(false);
+  const activeSession = useRef<{ id: string; uid: string } | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -572,18 +574,45 @@ export function OverviewPage() {
   }, [isTestPopupOpen, testStage, confirmExitOpen, confirmSubmitOpen, mobilePaletteOpen, handleRequestCloseRunner]);
 
   const handleConfirmAbandonTest = useCallback(() => {
-    if (submittingRef.current) return;
+    if (submittingRef.current || testStage !== 'running' || !activeUni) return;
+    const session = activeSession.current;
+    // Detach the already-counted session before navigating or a queued timer can submit it.
+    activeSession.current = null;
+    sessionClock.current = { startedAt: sessionClock.current.startedAt, deadline: 0 };
+    if (session && session.uid === user?.uid) {
+      const startedAt = sessionClock.current.startedAt;
+      try {
+        saveD1AbandonedUniversityAttempt(session.uid, {
+          id: session.id,
+          status: 'abandoned',
+          universityId: activeUni.id,
+          universityName: activeUni.name,
+          universitySlug: activeUni.slug,
+          subject: selectedSubject !== 'all' ? selectedSubject : 'All Subjects',
+          topic: selectedTopic !== 'all' ? selectedTopic : 'All Topics',
+          totalQuestions: testMcqs.length,
+          durationSeconds: Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
+          createdAt: new Date(startedAt).toISOString(),
+        });
+        showToast(t('test.attemptLeftUnsubmitted'));
+      } catch {
+        showToast(t('test.attemptExitLocalSaveFailed'));
+      }
+    }
     setConfirmExitOpen(false);
     setConfirmSubmitOpen(false);
     setMobilePaletteOpen(false);
+    setAnswers({});
+    setTestMcqs([]);
     setActiveUni(null);
     setTestStage('overview');
-  }, []);
+  }, [activeUni, selectedSubject, selectedTopic, showToast, t, testMcqs.length, testStage, user?.uid]);
 
   const openUniversityBubble = useCallback(
     async (uni: D1UniversityRow, prefillSubject?: string, prefillTopic?: string) => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
       setActiveUni(uni);
+      activeSession.current = null;
       setSelectedSubject(prefillSubject || 'all');
       setSelectedTopic(prefillTopic || 'all');
       setTestStage('overview');
@@ -698,6 +727,7 @@ export function OverviewPage() {
             setServerTestsStarted(limitRes.testsStarted);
           }
           if (version !== requestVersion.current) return;
+          activeSession.current = { id: limitRes.attemptId, uid: user.uid };
         }
         setSessionNotice(useBlueprint && (drawPlan.length === 0 || list.length < criteria.totalQuestions)
           ? `Shortened practice: the bank supplied ${list.length} of ${criteria.totalQuestions} pattern questions.`
@@ -741,7 +771,7 @@ export function OverviewPage() {
   );
 
   const submitUniversityD1Test = useCallback(async () => {
-    if (!activeUni || testMcqs.length === 0 || submittingRef.current) return;
+    if (!activeUni || testMcqs.length === 0 || submittingRef.current || sessionClock.current.deadline === 0) return;
     submittingRef.current = true;
     setSubmitError(null);
     const { elapsed } = readRunnerClock(sessionClock.current.startedAt, sessionClock.current.deadline, Date.now());
@@ -816,7 +846,7 @@ export function OverviewPage() {
       const { startedAt, deadline } = sessionClock.current;
       const { remaining } = readRunnerClock(startedAt, deadline, Date.now());
       setRemainingSeconds(remaining);
-      if (remaining === 0 && !autoSubmitted) {
+      if (remaining === 0 && !autoSubmitted && !confirmExitOpen) {
         autoSubmitted = true;
         if (!submittingRef.current) void submitLatestRef.current();
       }
@@ -827,7 +857,7 @@ export function OverviewPage() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', updateClock);
     };
-  }, [testStage]);
+  }, [testStage, confirmExitOpen]);
 
   const handleDrillWeakChapter = useCallback(
     async (item: D1WeakChapterItem) => {
@@ -983,23 +1013,12 @@ export function OverviewPage() {
 
   const recentSummary = useMemo(() => {
     const all = d1Stats.recentAttempts;
-    const count = all.length;
-    if (count === 0) {
-      return { tests: 0, accuracy: '—', top: '—' };
-    }
-    const avgAccuracy = Math.round(
-      all.reduce((sum, item) => sum + Number(item.accuracy || 0), 0) / count
-    );
-    const best = [...all].sort((a, b) => Number(b.accuracy || 0) - Number(a.accuracy || 0))[0];
-    const topLabel =
-      best && Number(best.accuracy || 0) > 0
-        ? `${Math.round(Number(best.accuracy || 0))}%`
-        : '—';
-    return {
-      tests: count,
-      accuracy: `${avgAccuracy}%`,
-      top: topLabel,
-    };
+    const scored = all.filter((item) => item.status !== 'abandoned');
+    const avgAccuracy = scored.length
+      ? `${Math.round(scored.reduce((sum, item) => sum + item.accuracy, 0) / scored.length)}%`
+      : '—';
+    const best = scored.length ? `${Math.round(Math.max(...scored.map((item) => item.accuracy)))}%` : '—';
+    return { tests: all.length, accuracy: avgAccuracy, top: best };
   }, [d1Stats.recentAttempts]);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -1280,7 +1299,7 @@ export function OverviewPage() {
           ) : (
             <div>
               {visibleRecentAttempts.map((att) => {
-                const pct = Math.max(0, Math.min(100, Math.round(Number(att.accuracy || 0))));
+                const pct = att.status === 'abandoned' ? '—' : `${Math.max(0, Math.min(100, Math.round(att.accuracy)))}%`;
                 return (
                   <button
                     key={att.id}
@@ -1296,7 +1315,7 @@ export function OverviewPage() {
                     }
                     aria-label={`Retry ${att.universityName} ${att.subject}`}
                   >
-                    <span className="db-ring">{pct}%</span>
+                    <span className="db-ring">{pct}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <span className="db-rt">RETRY</span>
                       <b style={{ marginTop: 4 }}>
@@ -1305,7 +1324,9 @@ export function OverviewPage() {
                       </b>
                       <div className="db-cps">
                         <span>
-                          {att.correctCount}/{att.totalQuestions} Correct
+                          {att.status === 'abandoned'
+                            ? t('test.attemptIncomplete')
+                            : `${att.correctCount}/${att.totalQuestions} Correct`}
                         </span>
                         <span>{formatAttemptDuration(att.durationSeconds)}</span>
                         <span>{formatShortAttemptDate(att.createdAt)}</span>
@@ -2011,7 +2032,7 @@ export function OverviewPage() {
                   {t('test.exitConfirmTitle')}
                 </h4>
                 <p className="text-xs sm:text-sm text-[var(--text-muted)]">
-                  {t('test.exitConfirmDesc')}
+                  {t('test.attemptExitCounts')}
                 </p>
                 <div className="flex items-center justify-end gap-2.5 pt-2">
                   <button
