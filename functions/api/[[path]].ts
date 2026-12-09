@@ -22,6 +22,7 @@ import {
 import { handleStickersRequest } from './stickers';
 import { handleCaptainGrantsRequest } from './captain-grants';
 import { handleAdminStudentPlan } from '../_utils/adminStudentPlanGrant';
+import { handlePracticeEmailSettings } from './practice-emails';
 import { handleProfileLevel } from './profile-level';
 import { handleAuthApiRequest } from './auth/[[path]]';
 import { onRequest as handlePublicAdsRequest } from './ads/[[path]]';
@@ -74,6 +75,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   if (/^\/api\/admin\/users\/[^/]+\/plan$/.test(path)) {
     return handleAdminStudentPlan(request, env);
+  }
+
+  if (path === '/api/practice-emails') {
+    return handlePracticeEmailSettings(request, env);
   }
 
   if (path === '/api/profile-level') {
