@@ -406,7 +406,7 @@
               .keys()
               .then(function (keys) {
                 for (var j = 0; j < keys.length; j++) {
-                  caches.delete(keys[j]).catch(function () {});
+                  if (keys[j].startsWith('boardly-shell-')) caches.delete(keys[j]).catch(function () {});
                 }
               })
               .catch(function () {});

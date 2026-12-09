@@ -225,7 +225,10 @@ const AdminAccessRequestsPage = lazyWithRetry(() =>
 const AdminAdsPage = lazyWithRetry(() =>
   import('./pages/admin/AdminAdsPage').then((m) => ({ default: m.AdminAdsPage }))
 );
-const IntelligenceTeaserPage = lazyWithRetry(() => import('./pages/dashboard/IntelligenceTeaserPage'));
+const AdminIntelligencePage = lazyWithRetry(() =>
+  import('./pages/admin/AdminIntelligencePage').then((m) => ({ default: m.AdminIntelligencePage }))
+);
+const IntelligenceEntryPage = lazyWithRetry(() => import('./pages/dashboard/IntelligenceEntryPage'));
 const AiMentorsPage = lazyWithRetry(() =>
   import('./pages/dashboard/AiMentorsPage').then((m) => ({ default: m.AiMentorsPage }))
 );
@@ -385,7 +388,7 @@ function AppInner() {
             <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
           </Route>
 
-          <Route path="/intelligence" element={<IntelligenceTeaserPage />} />
+          <Route path="/intelligence" element={<IntelligenceEntryPage />} />
 
           {/* Admin & Super-Admin Portal */}
           <Route
@@ -406,6 +409,7 @@ function AppInner() {
             <Route path="payments" element={<AdminPaymentsPage />} />
             <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="intelligence" element={<AdminIntelligencePage />} />
             <Route path="examiners" element={<AdminCaptainsPage />} />
             <Route path="captains" element={<AdminCaptainsPage />} />
 
@@ -444,6 +448,7 @@ function AppInner() {
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="access-requests" element={<AdminAccessRequestsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="intelligence" element={<AdminIntelligencePage />} />
             <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
             <Route path="health" element={<AdminHealthPage />} />
             <Route path="*" element={<AdminUsersPage />} />
