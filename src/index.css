@@ -7563,6 +7563,7 @@ body:has(.aqb-sheet-backdrop) [data-admin-bottom-nav="true"] {
 :root {
   /* Five targets, with room for the pill's trim and narrow phone gutters. */
   --sdn-tab-size: clamp(44px, calc((100vw - 60px) / 5), 54px);
+  --sdn-tab-width: calc(var(--sdn-tab-size) - 2px);
   --sdn-dock-padding: 6px;
   --sdn-dock-border: 1px;
   --sdn-dock-h: calc(var(--sdn-tab-size) + 2 * (var(--sdn-dock-padding) + var(--sdn-dock-border)));
@@ -7674,7 +7675,7 @@ body.modal-open .sdn-dock-wrap {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   padding: var(--sdn-dock-padding);
   border-radius: 999px;
   box-sizing: border-box;
@@ -7745,7 +7746,7 @@ body.modal-open .sdn-dock {
 /* Touch-sized tab buttons and hamburger button */
 .sdn-dock button.sdn-t,
 .sdn-dock button.sdn-hb {
-  width: var(--sdn-tab-size);
+  width: var(--sdn-tab-width);
   height: var(--sdn-tab-size);
   border-radius: 50%;
   display: grid;
@@ -7820,7 +7821,7 @@ body.modal-open .sdn-dock {
   position: absolute;
   top: var(--sdn-dock-padding);
   left: var(--sdn-dock-padding);
-  width: var(--sdn-tab-size);
+  width: var(--sdn-tab-width);
   height: var(--sdn-tab-size);
   border-radius: 50%;
   z-index: 0;
