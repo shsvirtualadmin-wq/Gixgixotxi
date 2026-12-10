@@ -30,7 +30,7 @@ import {
 } from '@/components/commons/PostingWizardModal';
 import { createCommonsPost, fetchCommonsPosts } from '@/services/commonsService';
 import { uploadCommonsAttachment } from '@/services/commonsUploadService';
-import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind } from '@/utils/studyMaterialAttachments';
+import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind, hasStudyMaterialContent } from '@/utils/studyMaterialAttachments';
 import { buildEntitySlug, maskPublicUserText } from '@/utils/privacy';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { resolveCreatedAtMs, formatRelativeTimePkt } from '@/utils/dateFormat';
@@ -694,9 +694,14 @@ export const MaterialLibraryPage: React.FC = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {filteredMaterials.map((item, idx) => {
-              const { label: typeLabel, Icon: TypeIcon } = getTypeBadgeAndIcon(item.type);
+              const type = getTypeBadgeAndIcon(item.type);
+              const publicDescription = maskPublicUserText(item.description);
+              const previewText = stripMarkdown(publicDescription);
+              const hasContent = hasStudyMaterialContent(stripMarkdown(item.title) || item.title, previewText || publicDescription, item.files?.length || 0);
+              const typeLabel = hasContent ? type.label : 'Incomplete resource';
+              const TypeIcon = hasContent ? type.Icon : FileText;
               const firstFile = item.files?.[0];
-              const fileTypeLabel = firstFile ? getStudyMaterialFileKind(firstFile) : 'Text note';
+              const fileTypeLabel = firstFile ? getStudyMaterialFileKind(firstFile) : hasContent ? 'Text note' : 'No notes or files';
               const sizeStr = formatFileSize(firstFile?.size);
 
               return (
@@ -731,9 +736,9 @@ export const MaterialLibraryPage: React.FC = () => {
                       </div>
                     </div>
 
-                    {stripMarkdown(maskPublicUserText(item.description)) && (
+                    {hasContent && previewText && (
                       <p className="text-[13px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                        {stripMarkdown(maskPublicUserText(item.description))}
+                        {previewText}
                       </p>
                     )}
                   </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useR
 import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, useParams, Link } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
+import { containFormulaDialogFocus } from '@/utils/formulaDialogFocus';
 import {
   ArrowLeft,
   Search,
@@ -284,7 +285,7 @@ interface FormulaCardItemProps {
   pendingSave: PendingFormulaBookmark | null;
   onCopyLatex: (record: NormalizedFormulaRecord) => void;
   onToggleSave: (record: NormalizedFormulaRecord, isSaved: boolean) => void;
-  onEnlarge: (record: NormalizedFormulaRecord) => void;
+  onEnlarge: (record: NormalizedFormulaRecord, trigger: HTMLElement) => void;
 }
 
 const FormulaCardItem = React.memo(function FormulaCardItem({
@@ -316,7 +317,7 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
           </h3>
           <button
             type="button"
-            onClick={() => onEnlarge(record)}
+            onClick={(event) => onEnlarge(record, event.currentTarget)}
             aria-label={`Enlarge ${record.title}`}
             className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[var(--fl-mut)] hover:text-[var(--fl-ink)] hover:bg-[var(--fl-bg)] transition-colors"
             title="Expand formula"
@@ -333,11 +334,11 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
       <div
         role="button"
         tabIndex={0}
-        onClick={() => onEnlarge(record)}
+        onClick={(event) => onEnlarge(record, event.currentTarget)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onEnlarge(record);
+            onEnlarge(record, e.currentTarget);
           }
         }}
         aria-label={`View ${record.title} larger`}
@@ -488,6 +489,10 @@ const AccountFormulaVault: React.FC = () => {
   // Toast state
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const enlargedDialogRef = useRef<HTMLDivElement>(null);
+  const enlargedCloseRef = useRef<HTMLButtonElement>(null);
+  const enlargedTriggerRef = useRef<HTMLElement | null>(null);
+  const formulaSearchRef = useRef<HTMLInputElement>(null);
   const enlargePoolRequestSeqRef = useRef(0);
   const chapterPoolCacheRef = useRef<Map<string, D1FormulaItemRow[]>>(new Map());
 
@@ -851,7 +856,8 @@ const AccountFormulaVault: React.FC = () => {
   }, [routeFormulaId, loading, normalizedFormulas, handleOpenEnlarged]);
 
   const handleEnlargeCard = useCallback(
-    (record: NormalizedFormulaRecord) => {
+    (record: NormalizedFormulaRecord, trigger: HTMLElement) => {
+      enlargedTriggerRef.current = trigger;
       const pool = displayedFormulas
         .filter((r) => !isSearching || (r.category_id === record.category_id && r.chapter_id === record.chapter_id))
         .map((r) => r.raw);
@@ -901,16 +907,37 @@ const AccountFormulaVault: React.FC = () => {
     [enlargedFormula, chapterMap, categoryMap]
   );
 
+  const enlargedOpen = Boolean(enlargedFormula);
+  useLayoutEffect(() => {
+    if (!enlargedOpen) return;
+    const dialog = enlargedDialogRef.current;
+    if (!dialog) return;
+    const trigger = enlargedTriggerRef.current;
+    const fallback = formulaSearchRef.current;
+    const releaseFocus = containFormulaDialogFocus(dialog, enlargedCloseRef.current ?? dialog);
+    return () => {
+      releaseFocus();
+      // Wait for the portal and scroll lock to leave the page before restoring focus.
+      queueMicrotask(() => {
+        if (dialog.isConnected || enlargedTriggerRef.current !== trigger) return;
+        enlargedTriggerRef.current = null;
+        const returnTarget = trigger?.isConnected ? trigger : fallback;
+        if (returnTarget?.isConnected) returnTarget.focus({ preventScroll: true });
+      });
+    };
+  }, [enlargedOpen]);
+
   useEffect(() => {
     if (!enlargedFormula && !sheetOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
         if (sheetOpen) setSheetOpen(false);
         else handleCloseEnlarged();
-      } else if (enlargedFormula && e.key === 'ArrowLeft') {
-        handlePrevNextFormula(-1);
-      } else if (enlargedFormula && e.key === 'ArrowRight') {
-        handlePrevNextFormula(1);
+      } else if (enlargedFormula && !sheetOpen && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+        handlePrevNextFormula(e.key === 'ArrowLeft' ? -1 : 1);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -1183,6 +1210,7 @@ const AccountFormulaVault: React.FC = () => {
         <label className="fl-srch">
           <Search className="w-[19px] h-[19px] text-[var(--fl-mut)] shrink-0" />
           <input
+            ref={formulaSearchRef}
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -1747,8 +1775,10 @@ const AccountFormulaVault: React.FC = () => {
 
               return (
                 <div
+                  ref={enlargedDialogRef}
                   role="dialog"
                   aria-modal="true"
+                  tabIndex={-1}
                   aria-label={formulaDisplayTitle(formula.title, chapterTitle, topic, subtopic, formula.formula_no)}
                   className="fl-card w-full max-w-[680px] max-h-[90vh] overflow-y-auto !p-5 sm:!p-6"
                   style={
@@ -1769,6 +1799,7 @@ const AccountFormulaVault: React.FC = () => {
                       </h2>
                     </div>
                     <button
+                      ref={enlargedCloseRef}
                       type="button"
                       onClick={handleCloseEnlarged}
                       aria-label="Close formula view"

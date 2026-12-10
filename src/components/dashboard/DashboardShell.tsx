@@ -108,7 +108,7 @@ export function DashboardShell() {
     location.pathname.startsWith('/dashboard/captain/') ||
     location.pathname === '/dashboard/ambassador' ||
     location.pathname.startsWith('/dashboard/ambassador/');
-  const hideBottomNavSpace = isSettingsRoute || isAiRoute;
+  const hideBottomNavSpace = isSettingsRoute || (isAiRoute && !isGuest);
   const isAdsDebugMode = searchParams.get('adsdebug') === '1';
   const canShowDesktopSidebar =
     !isSettingsRoute &&

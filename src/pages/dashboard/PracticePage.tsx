@@ -1212,14 +1212,15 @@ export function PracticePage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-[var(--text)] uppercase tracking-wider mb-2">
+                    <div id="boardly-drill-count-label" className="block text-xs font-bold text-[var(--text)] uppercase tracking-wider mb-2">
                       {t('dashboard.questionCount')}:
-                    </label>
-                    <div className="grid grid-cols-4 gap-2">
+                    </div>
+                    <div role="group" aria-labelledby="boardly-drill-count-label" className="grid grid-cols-4 gap-2">
                       {[10, 20, 30, 40].map((num) => (
                         <button
                           key={num}
                           type="button"
+                          aria-pressed={drillCount === num}
                           onClick={() => setDrillCount(num)}
                           className={`py-3 rounded-xl border text-center transition-all cursor-pointer ltr-nums ${
                             drillCount === num
@@ -1235,14 +1236,15 @@ export function PracticePage() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-[var(--text)] uppercase tracking-wider mb-2">
+                    <div id="boardly-drill-difficulty-label" className="block text-xs font-bold text-[var(--text)] uppercase tracking-wider mb-2">
                       {t('dashboard.difficulty')}:
-                    </label>
-                    <div className="grid grid-cols-4 gap-2">
+                    </div>
+                    <div role="group" aria-labelledby="boardly-drill-difficulty-label" className="grid grid-cols-4 gap-2">
                       {(['easy', 'medium', 'hard', 'mixed'] as const).map((diff) => (
                         <button
                           key={diff}
                           type="button"
+                          aria-pressed={drillDifficulty === diff}
                           onClick={() => setDrillDifficulty(diff)}
                           className={`py-3 rounded-xl border text-center text-xs transition-all cursor-pointer ${
                             drillDifficulty === diff

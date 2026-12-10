@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import type { CommonsFileAttachment, CommonsPost, CommonsUserPreview } from '@/types/commons';
@@ -12,6 +12,7 @@ import {
   nameHue,
 } from './commonsTheme';
 import { CommonsIcon } from './CommonsIcons';
+import { tabCrossesPanel, visibleTabStops } from './commonsKeyboard';
 import { CommonsMathText } from './CommonsMathText';
 import { CommonsPostCardV2 } from './CommonsPostCardV2';
 import { UserBadges } from '@/components/ui/UserBadges';
@@ -117,6 +118,9 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const initialQueryRef = useRef(initialQuery);
+  initialQueryRef.current = initialQuery;
 
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 390
@@ -178,18 +182,54 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
     };
   }, [isOpen, isDesktop, anchorRef]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen, onClose]);
+    const focused = document.activeElement;
+    lastTriggerRef.current = focused instanceof HTMLElement ? focused : null;
+    // Focusing the input when a tag already opened its results would reset the view.
+    const firstFocus = initialQueryRef.current?.trim() ? panelRef.current : inputRef.current;
+    firstFocus?.focus({ preventScroll: true });
+  }, [isOpen]);
+
+  function closeSearch(restoreFocus = true) {
+    onClose();
+    if (!restoreFocus) return;
+    const previousFocus = lastTriggerRef.current;
+    const target = previousFocus && previousFocus !== document.body && previousFocus.isConnected
+      ? previousFocus
+      : anchorRef?.current;
+    target?.focus({ preventScroll: true });
+  }
+
+  function onPanelKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (!event.currentTarget.contains(event.target as Node)) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeSearch();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const panel = event.currentTarget;
+    const stops = visibleTabStops(panel);
+    const focused = document.activeElement;
+    if (!tabCrossesPanel(event.shiftKey, stops.findIndex((stop) => stop === focused), stops.length)) return;
+
+    event.preventDefault();
+    if (!isDesktop) {
+      const next = event.shiftKey ? stops[stops.length - 1] : stops[0];
+      (next ?? panel).focus({ preventScroll: true });
+      return;
+    }
+    // Desktop search is a non-modal popup. Resume keyboard navigation at the
+    // logical position of its toggle, rather than at the end of the portal.
+    const trigger = anchorRef?.current;
+    const pageStops = visibleTabStops(document).filter((stop) => !panel.contains(stop));
+    const index = trigger ? pageStops.indexOf(trigger) : -1;
+    const next = !event.shiftKey && index >= 0 ? pageStops[index + 1] ?? trigger : trigger;
+    closeSearch(false);
+    next?.focus();
+  }
 
   const [recentSearches, setRecentSearches] = useState<string[]>(() => loadRecentSearches());
   const [inputValue, setInputValue] = useState('');
@@ -270,10 +310,6 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
       setSubmittedQuery('');
       setRemotePosts([]);
       setPeopleResults([]);
-      const timer = window.setTimeout(() => {
-        inputRef.current?.focus();
-      }, 280);
-      return () => window.clearTimeout(timer);
     }
   }, [isOpen, initialQuery, runSearch]);
 
@@ -522,7 +558,7 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
       setViewMode('idle');
       window.setTimeout(() => inputRef.current?.focus(), 40);
     } else {
-      onClose();
+      closeSearch();
     }
   };
 
@@ -659,7 +695,7 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
       <div
         className="cm-portal cm-ss-backdrop"
         aria-hidden="true"
-        onClick={onClose}
+        onClick={() => closeSearch()}
       />
       <div
         ref={panelRef}
@@ -667,6 +703,14 @@ export const CommonsSearchSheet: React.FC<CommonsSearchSheetProps> = ({
         role="dialog"
         aria-modal={isDesktop ? undefined : true}
         aria-label="Search Boardly"
+        tabIndex={-1}
+        onKeyDown={onPanelKeyDown}
+        onBlur={(event) => {
+          if (isDesktop && event.relatedTarget instanceof Node &&
+              !event.currentTarget.contains(event.relatedTarget)) {
+            closeSearch(false);
+          }
+        }}
         style={panelStyle}
       >
       <div className="cm-sbar">

@@ -24,7 +24,7 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { GonePage } from '@/pages/GonePage';
 import { fetchCommonsPostById, fetchCommonsPosts } from '@/services/commonsService';
 import { downloadCommonsAttachment } from '@/services/commonsUploadService';
-import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind } from '@/utils/studyMaterialAttachments';
+import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind, hasStudyMaterialContent } from '@/utils/studyMaterialAttachments';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -191,6 +191,10 @@ export const MaterialDetailPage: React.FC = () => {
     const url = getStudyMaterialDownloadUrl(file);
     return url ? [{ ...file, url, downloadUrl: url }] : [];
   });
+  const notesText = maskPublicUserText(material.description);
+  const hasContent = hasStudyMaterialContent(stripMarkdown(material.title) || material.title, stripMarkdown(notesText) || notesText, files.length);
+  const resourceLabel = hasContent ? typeMeta.badgeLabel : 'Incomplete resource';
+  const noNotesMessage = 'This resource does not have notes or attachments yet.';
   const imageFiles = files.filter((file) => getStudyMaterialFileKind(file) === 'IMG');
   const docFiles = files.filter((file) => getStudyMaterialFileKind(file) !== 'IMG');
 
@@ -200,8 +204,8 @@ export const MaterialDetailPage: React.FC = () => {
     '@context': 'https://schema.org',
     '@type': 'LearningResource',
     name: material.title,
-    description: maskPublicUserText(material.description),
-    learningResourceType: typeMeta.badgeLabel,
+    description: hasContent ? notesText : noNotesMessage,
+    learningResourceType: resourceLabel,
     educationalLevel: material.target || 'Class 11 & 12 / University Entrance',
     author: {
       '@type': 'Person',
@@ -216,10 +220,10 @@ export const MaterialDetailPage: React.FC = () => {
       className="min-h-screen w-full max-w-full min-w-0 box-border overflow-x-hidden bg-[var(--bg)] text-[var(--text)] pt-28 pb-[calc(96px+env(safe-area-inset-bottom,0px))] px-4 sm:px-6"
     >
       <PageMeta
-        title={`${material.title} — ${practiceTarget.subjectSlug ? practiceTarget.label : material.subject || 'Study Material'} PDF & Notes`}
+        title={`${material.title} — ${practiceTarget.subjectSlug ? practiceTarget.label : material.subject || 'Study Material'}${hasContent ? ' Study Material' : ''}`}
         description={
-          maskPublicUserText(material.description).slice(0, 155) ||
-          `Preview and download ${material.title} (${typeMeta.badgeLabel}) for ${practiceTarget.label || 'exam'} preparation on Boardly.`
+          hasContent ? notesText.slice(0, 155) ||
+          `View ${material.title} (${resourceLabel}) for ${practiceTarget.label || 'exam'} preparation on Boardly.` : noNotesMessage
         }
         canonicalPath={canonicalPath}
         noindex={true}
@@ -247,7 +251,7 @@ export const MaterialDetailPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4 min-w-0">
             <div className="section-chip-red">
               <FileText size={13} />
-              <span>{typeMeta.badgeLabel}</span>
+              <span>{resourceLabel}</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -294,7 +298,7 @@ export const MaterialDetailPage: React.FC = () => {
                 Resource Type
               </span>
               <span className="text-xs sm:text-sm font-bold text-[var(--text)] truncate block">
-                {typeMeta.badgeLabel}
+                {resourceLabel}
               </span>
             </div>
             <div className="glass-card p-3.5 min-w-0">
@@ -310,20 +314,21 @@ export const MaterialDetailPage: React.FC = () => {
                 Attachments
               </span>
               <span className="text-xs sm:text-sm font-bold text-[var(--text)] truncate block">
-                {files.length > 0 ? `${files.length} File(s)` : 'Text Note'}
+                {files.length > 0 ? `${files.length} File(s)` : 'No attachments'}
               </span>
             </div>
           </div>
 
           {/* Public Description / Preview */}
-          {material.description && (
+          {!hasContent && <p className="mb-6 text-sm text-[var(--text-muted)]">{noNotesMessage}</p>}
+          {hasContent && notesText && (
             <div className="glass-card p-4 sm:p-5 mb-6 min-w-0 max-w-full overflow-x-hidden">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                 <Eye size={14} className="text-[#D71921]" />
                 <span>Public Overview &amp; Notes Preview</span>
               </div>
               <div className="boardly-post-content text-sm text-[var(--text-secondary)] whitespace-pre-wrap leading-relaxed min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
-                <MathText text={maskPublicUserText(material.description)} block />
+                <MathText text={notesText} block />
               </div>
             </div>
           )}

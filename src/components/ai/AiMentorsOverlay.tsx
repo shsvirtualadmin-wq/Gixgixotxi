@@ -1924,43 +1924,44 @@ export const AiMentorsOverlay: React.FC<AiMentorsOverlayProps> = (props) => {
   const { user, isGuest, authStatus } = useAuth();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
 
-  if (typeof document === 'undefined') return null;
   if (authStatus === 'loading') {
-    return createPortal(
-      <div className="bai-root flex items-center justify-center" role="status">Loading AI Mentor…</div>,
-      document.body
+    return (
+      <p className="mx-auto my-8 px-4 text-center text-sm text-[var(--text-muted)]" role="status">
+        Loading AI Mentor…
+      </p>
     );
   }
   if (!user || isGuest) {
-    return createPortal(
+    // This is page content, not a modal. Keep guest navigation interactive.
+    return (
       <>
-        {!upgradeOpen && <div className="bai-root flex items-center justify-center px-6">
-          <section className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--card)] p-6 text-center">
-            <h1 className="text-2xl font-bold">AI Mentor requires an account</h1>
-            <p className="mt-2 text-sm text-[var(--mut)]">Use a registered Boardly account before starting a chat.</p>
+        <div className="mx-auto flex w-full max-w-lg justify-center px-4 py-8 sm:py-14">
+          <section aria-labelledby="ai-account-gate-heading" className="w-full rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 text-center text-[var(--text)]">
+            <h1 id="ai-account-gate-heading" className="text-2xl font-bold">AI Mentor requires an account</h1>
+            <p className="mt-2 text-sm text-[var(--text-muted)]">Use a registered Boardly account before starting a chat.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
-              <button type="button" onClick={props.onClose} className="min-h-11 rounded-lg border border-[var(--line)] !px-4">Back</button>
+              <button type="button" onClick={props.onClose} className="min-h-11 rounded-lg border border-[var(--border)] px-4 font-semibold cursor-pointer">Back</button>
               {isGuest ? (
                 <button
                   type="button"
                   onClick={() => setUpgradeOpen(true)}
-                  className="min-h-11 rounded-lg !bg-[var(--k)] !px-4 !text-[var(--kt)]"
+                  className="min-h-11 rounded-lg bg-[var(--accent)] px-4 font-semibold text-[var(--accent-contrast)] cursor-pointer"
                 >
                   Create account
                 </button>
               ) : (
-                <a href="/login" className="inline-flex min-h-11 items-center rounded-lg bg-[var(--k)] px-4 text-[var(--kt)]">Sign in</a>
+                <a href="/login" className="inline-flex min-h-11 items-center rounded-lg bg-[var(--accent)] px-4 font-semibold text-[var(--accent-contrast)]">Sign in</a>
               )}
             </div>
           </section>
-        </div>}
+        </div>
         {isGuest && upgradeOpen && (
           <GuestUpgradeModal isOpen onClose={() => setUpgradeOpen(false)} onUpgraded={() => setUpgradeOpen(false)} />
         )}
-      </>,
-      document.body
+      </>
     );
   }
+  if (typeof document === 'undefined') return null;
   return <RegisteredAiMentorsOverlay {...props} />;
 };
 
