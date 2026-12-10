@@ -3026,29 +3026,27 @@ const worker = {
       if (cached) return cached;
 
       const { results } = await env.DB.prepare(
-        'SELECT id, slug, title, files_json, updated_at FROM posts WHERE COALESCE(is_hidden, 0) = 0 ORDER BY created_at DESC LIMIT 1000'
+        'SELECT id, slug, title FROM posts WHERE COALESCE(is_hidden, 0) = 0 ORDER BY created_at DESC LIMIT 1000'
       ).all();
 
-      const urls = [
+      const urls = new Set([
         'https://boardly.cfd/',
         'https://boardly.cfd/commons',
         'https://boardly.cfd/material',
         'https://boardly.cfd/mcqs',
         'https://boardly.cfd/grand-line',
         'https://boardly.cfd/pricing',
-      ];
+      ]);
 
       for (const r of results || []) {
         const slug = (r.slug as string) || buildSlug(String(r.id), String(r.title));
-        urls.push(`https://boardly.cfd/commons/post/${slug}`);
-        if (String(r.files_json || '[]') !== '[]') {
-          urls.push(`https://boardly.cfd/material/${slug}`);
-        }
+        // Material detail pages are noindex copies; submit just the canonical post.
+        urls.add(`https://boardly.cfd/commons/post/${encodeURIComponent(slug)}`);
       }
 
       const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls
+${[...urls]
   .map(
     (u) => `  <url>
     <loc>${u}</loc>

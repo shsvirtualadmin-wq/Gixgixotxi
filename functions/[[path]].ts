@@ -1,4 +1,5 @@
 import worker, { Env } from '../cloudflare/worker';
+import { retiredPublicRouteResponse } from './_utils/retiredPublicRoutes';
 import { onRequest as onApiRequest } from './api/[[path]]';
 import {
   d1BindingMissingResponse,
@@ -34,6 +35,9 @@ export async function onRequest(context: {
     }
     return worker.fetch(context.request, context.env || ({} as Env), context as any);
   }
+
+  const retiredPage = retiredPublicRouteResponse(context.request);
+  if (retiredPage) return retiredPage;
 
   // Server-side rich link previews for social crawlers ONLY.
   // Normal users bypass this completely and receive the untouched SPA via context.next().
