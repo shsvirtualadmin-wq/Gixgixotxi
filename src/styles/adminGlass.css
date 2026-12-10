@@ -1341,13 +1341,43 @@
 
 [data-admin-shell="true"] .aqb-dropdown-menu,
 [data-admin-portal="true"] .aqb-dropdown-menu,
-[data-admin-glass-portal="1"] .aqb-dropdown-menu,
-[data-admin-shell="true"] .aqb-sheet,
-[data-admin-portal="true"] .aqb-sheet,
-[data-admin-glass-portal="1"] .aqb-sheet {
+[data-admin-glass-portal="1"] .aqb-dropdown-menu {
   background: var(--sa-cd);
   border: 1px solid var(--sa-ln);
   color: var(--sa-ink);
+}
+
+/* Question and formula upload sheets use the Admin theme, not the public
+   page's glass/theme overrides. Keep the scrolling surface opaque. */
+html :is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])[data-admin-theme] .aqb-sheet-backdrop > .aqb-sheet {
+  background: var(--sa-cd) !important;
+  color: var(--sa-ink) !important;
+  border-color: var(--sa-ln) !important;
+  box-shadow: var(--sa-el) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html :is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"])[data-admin-theme] .aqb-sheet :is(.aqb-sheet-header, .aqb-sheet-footer) {
+  background: var(--sa-cd) !important;
+  border-color: var(--sa-ln) !important;
+}
+
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"]) .aqb-sheet .aqb-glass-card {
+  background: var(--sa-sf);
+  color: var(--sa-ink);
+  border-color: var(--border-strong);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"]) .aqb-sheet :is(.aqb-glass-card--selected, label.aqb-glass-card:focus-within, label.aqb-glass-card:hover) {
+  border-color: var(--sa-a1);
+}
+
+:is([data-admin-shell="true"], [data-admin-portal="true"], [data-admin-glass-portal="1"]) .aqb-sheet label.aqb-glass-card {
+  overflow-wrap: anywhere;
 }
 
 [data-admin-shell="true"] .aqb-sheet-backdrop,
