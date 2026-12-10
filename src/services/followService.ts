@@ -1,3 +1,4 @@
+import { loadProfileFollowCounts } from '@/utils/profileFollowCounts';
 import {
   collection,
   doc,
@@ -289,8 +290,10 @@ export function getCachedFollowCount(
   userId?: string | null,
   direction: 'followers' | 'following' = 'followers'
 ): number | null {
-  const cached = getCachedCanonicalFollowList(userId, direction, DEFAULT_CANONICAL_FOLLOW_LIMIT);
-  return cached ? cached.total : null;
+  if (!userId) return null;
+  const entry = canonicalFollowListCache.get(`${userId}:${direction}:${DEFAULT_CANONICAL_FOLLOW_LIMIT}`);
+  // A recent confirmed count can render while the canonical list revalidates.
+  return entry && Date.now() - entry.ts < 5 * 60_000 ? entry.result.total : null;
 }
 
 export function invalidateFollowCache(uid?: string): void {
@@ -1179,35 +1182,29 @@ export async function getUsersByIds(
 }
 
 /**
- * Fetches accurate follower and following counts strictly from the same canonical query as
- * `getCanonicalFollowList`, with zero stale count cache so counters and modal lists always match.
+ * Uses the canonical lists, but publishes each count as soon as its direction resolves.
  */
 export async function getFollowCounts(
   userId: string,
   _seedUserData?: Record<string, any> | null,
   _seedPublicData?: Record<string, any> | null,
-  options?: { forceRefresh?: boolean; signal?: AbortSignal; timeoutMs?: number }
+  options?: {
+    forceRefresh?: boolean;
+    signal?: AbortSignal;
+    timeoutMs?: number;
+    onCount?: (direction: 'followers' | 'following', count: number) => void;
+  }
 ): Promise<{ followersCount: number; followingCount: number }> {
   if (!userId) return { followersCount: 0, followingCount: 0 };
 
   const current = captureFollowingCache(userId);
-  const [followersRes, followingRes] = await Promise.all([
-    getCanonicalFollowList(userId, 'followers', DEFAULT_CANONICAL_FOLLOW_LIMIT, {
-      forceRefresh: options?.forceRefresh,
-      signal: options?.signal,
-      timeoutMs: options?.timeoutMs,
-    }),
-    getCanonicalFollowList(userId, 'following', DEFAULT_CANONICAL_FOLLOW_LIMIT, {
-      forceRefresh: options?.forceRefresh,
-      signal: options?.signal,
-      timeoutMs: options?.timeoutMs,
-    }),
-  ]);
-
-  if (current()) updateNotificationStoreFollowingIds(userId, new Set(followingRes.ids));
-
-  return {
-    followersCount: followersRes.total,
-    followingCount: followingRes.total,
-  };
+  return loadProfileFollowCounts(async (direction) => {
+    const result = await getCanonicalFollowList(userId, direction, DEFAULT_CANONICAL_FOLLOW_LIMIT, options);
+    if (current() && !options?.signal?.aborted && direction === 'following') {
+      updateNotificationStoreFollowingIds(userId, new Set(result.ids));
+    }
+    return result.total;
+  }, (direction, count) => {
+    if (current() && !options?.signal?.aborted) options?.onCount?.(direction, count);
+  });
 }

@@ -2,8 +2,8 @@ import { Lock } from 'lucide-react';
 import { profileLevels, type ProfileLevelSummary } from '@/lib/profileLevels';
 import './profileLevelBadge.css';
 
-export function ProfileLevelShield({ level, animated = false, size = 38, decorative = false }: {
-  level: number; animated?: boolean; size?: number; decorative?: boolean;
+export function ProfileLevelShield({ level, animated = false, size = 38, decorative = false, lazy = false }: {
+  level: number; animated?: boolean; size?: number; decorative?: boolean; lazy?: boolean;
 }) {
   const badge = profileLevels[level - 1] || profileLevels[0];
   return (
@@ -14,6 +14,7 @@ export function ProfileLevelShield({ level, animated = false, size = 38, decorat
       width={size}
       height={Math.round(size * 112 / 120)}
       decoding="async"
+      loading={lazy ? 'lazy' : 'eager'}
       alt={decorative ? '' : `Level ${badge.level}: ${badge.name}`}
       title={decorative ? undefined : `Level ${badge.level}: ${badge.name}`}
     />
@@ -31,18 +32,20 @@ function LevelMeter({ label, value, goal }: { label: string; value: number; goal
   );
 }
 
-export function ProfileLevelCollection({ progress }: { progress: ProfileLevelSummary }) {
-  const badge = profileLevels[progress.level - 1] || profileLevels[0];
+export function ProfileLevelCollection({ progress }: { progress: ProfileLevelSummary | null }) {
+  const badge = profileLevels[(progress?.level ?? 1) - 1] || profileLevels[0];
   const next = profileLevels.find((candidate) => candidate.level === badge.level + 1);
-  const solved = progress.solved ?? 0;
-  const posts = progress.posts ?? 0;
+  const solved = progress?.solved ?? 0;
+  const posts = progress?.posts ?? 0;
   return (
     <section className="rounded-[24px] bg-[var(--card)] border border-[var(--border)] px-4 py-5 sm:px-6">
       <h3 className="font-bold text-[var(--text)]">Level badges</h3>
       <p className="mt-1 text-xs text-[var(--text-muted)]" role="status">
-        Level {badge.level}: {badge.name}. {next ? `Next: ${next.name}. Badges unlock automatically.` : 'All level badges unlocked.'}
+        {progress
+          ? `Level ${badge.level}: ${badge.name}. ${next ? `Next: ${next.name}. Badges unlock automatically.` : 'All level badges unlocked.'}`
+          : 'Badge progress not available yet. Badges unlock automatically.'}
       </p>
-      {next && (
+      {progress && next && (
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <LevelMeter label="Unique MCQs solved" value={solved} goal={next.mcqs} />
           <LevelMeter label="Public Commons posts" value={posts} goal={next.posts} />
@@ -50,12 +53,12 @@ export function ProfileLevelCollection({ progress }: { progress: ProfileLevelSum
       )}
       <ul className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {profileLevels.map((milestone) => {
-          const earned = milestone.level <= badge.level;
+          const earned = !!progress && milestone.level <= badge.level;
           return (
             <li className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--bg)] p-2 text-center" key={milestone.level}>
               <div className="relative mx-auto grid w-12 place-items-center">
-                <span className={earned ? '' : 'profile-level-locked'}><ProfileLevelShield decorative level={milestone.level} size={48} /></span>
-                {!earned && <Lock className="absolute -bottom-0.5 end-0 rounded-full bg-[var(--card)] p-0.5 text-[var(--text-muted)]" size={15} aria-hidden="true" />}
+                <span className={earned ? '' : 'profile-level-locked'}><ProfileLevelShield decorative level={milestone.level} size={48} lazy /></span>
+                {progress && !earned && <Lock className="absolute -bottom-0.5 end-0 rounded-full bg-[var(--card)] p-0.5 text-[var(--text-muted)]" size={15} aria-hidden="true" />}
               </div>
               <p className="mt-1 text-[11px] font-bold leading-tight text-[var(--text)]">{milestone.name}</p>
               <p className="mt-1 text-[10px] leading-tight text-[var(--text-muted)]">

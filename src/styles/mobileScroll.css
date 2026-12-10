@@ -22,6 +22,8 @@
   }
 
   html body .dashboard-topbar-wrap :is(.dashboard-glass-bar, .dashboard-topbar-pill, .dashboard-topbar-icon-btn, .dashboard-topbar-koban-pill),
+  html body .boardly-profile-topbar :is(.dashboard-topbar-pill, .dashboard-topbar-icon-btn),
+  html.ui-glass[data-theme] body .boardly-profile-topbar :is(.dashboard-topbar-pill, .dashboard-topbar-icon-btn),
   html body .dashboard-topbar-wrap.dashboard-glass-bar {
     background: var(--card) !important;
     -webkit-backdrop-filter: none !important;

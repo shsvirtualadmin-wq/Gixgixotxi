@@ -5,6 +5,14 @@ import {
 
 export const profileLevelUpdated = 'boardly-profile-level-updated';
 
+// Never persist private progress to disk. A warm revisit of the same signed-in
+// profile can render it immediately while the server refreshes it.
+let ownProgress: { uid: string; info: ProfileLevelSummary; fetchedAt: number } | null = null;
+export function getCachedOwnProfileLevel(uid: string): ProfileLevelSummary | null {
+  if (auth.currentUser?.uid !== uid || ownProgress?.uid !== uid) return null;
+  return Date.now() - ownProgress.fetchedAt < 5 * 60_000 ? ownProgress.info : null;
+}
+
 export async function fetchProfileLevel(uid: string, own: boolean, signal: AbortSignal): Promise<ProfileLevelSummary> {
   const token = own && auth.currentUser?.uid === uid ? await auth.currentUser.getIdToken() : null;
   if (own && !token) throw new Error('Sign in to see level progress');
@@ -17,7 +25,9 @@ export async function fetchProfileLevel(uid: string, own: boolean, signal: Abort
   if (!data.ok || !Number.isInteger(data.level) || data.level < 1 || data.level > 8 ||
       (own && (!Number.isSafeInteger(data.solved) || data.solved < 0 ||
         !Number.isSafeInteger(data.posts) || data.posts < 0))) throw new Error('Invalid level');
-  return { level: data.level, ...(own ? { solved: data.solved, posts: data.posts } : {}) };
+  const info = { level: data.level, ...(own ? { solved: data.solved, posts: data.posts } : {}) };
+  if (own && !signal.aborted && auth.currentUser?.uid === uid) ownProgress = { uid, info, fetchedAt: Date.now() };
+  return info;
 }
 
 export async function recordProfileLevelAnswers(

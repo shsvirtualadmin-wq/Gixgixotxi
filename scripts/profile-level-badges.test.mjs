@@ -28,8 +28,10 @@ function fixture() {
   const insert = sqlite.prepare("INSERT INTO mcqs VALUES (?, 'live', ?, 'A', 'B', 'C', 'D', 'B')");
   for (let i = 1; i <= 20; i++) insert.run('q'+i,'Example '+i);
   sqlite.exec("INSERT INTO mcqs VALUES ('unlisted', 'hidden', 'Other', 'A','B','C','D','B')");
+  let storageChecks = 0;
   const db = {
     prepare(sql) {
+      if (sql.startsWith('CREATE TABLE IF NOT EXISTS profile_level_solves')) storageChecks++;
       const statement = sqlite.prepare(sql);
       const bound = (vals) => ({
         run: async () => { const writes = statement.run(...vals); return { success: true, meta:{ changes:Number(writes.changes) } }; },
@@ -47,7 +49,7 @@ function fixture() {
     header === 'Bearer guest' ? { uid:'guest_123' } :
     header === 'Bearer anonymous' ? { uid:'anon123', signInProvider:'anonymous' } : null;
   const run = (r) => handleProfileLevel(r, { DB: db }, verify);
-  return { sqlite, run, db };
+  return { sqlite, run, db, storageChecks: () => storageChecks };
 }
 
 function post(data, token='registered', origin=base, host=base) {
@@ -120,4 +122,14 @@ test('award email uses a stable key and is only sent once per attained level', a
   assert.match(delivered[0].subject,/Learner/);
   assert.match(delivered[1].subject,/Contributor/);
   assert.match(delivered[1].key,/^profile-level-4-[a-f0-9]{64}$/);
+});
+
+test('first badge read initializes storage; warm public and signed-in reads skip the extra database call', async () => {
+  const {run, storageChecks} = fixture();
+  const own = () => new Request(url, { headers: { Authorization: 'Bearer registered' } });
+  assert.deepEqual(await (await run(own())).json(), {ok:true, level:1, solved:0, posts:1});
+  assert.equal(storageChecks(), 1);
+  assert.deepEqual(await (await run(own())).json(), {ok:true, level:1, solved:0, posts:1});
+  assert.deepEqual(await (await run(new Request(url + '?uid=student_a'))).json(), {ok:true, level:1});
+  assert.equal(storageChecks(), 1);
 });

@@ -198,7 +198,7 @@ export async function handleProfileLevel(
     const awardOnly = isObject(raw) && Object.keys(raw).length === 1 && raw.checkAward === true;
     const batch = isPost && !awardOnly ? parseProfileLevelBatch(raw) : null;
     if (isPost && !batch && !awardOnly) return failure(400, 'Invalid answers');
-    if (!(await db.prepare(init).run()).success) throw new Error('Badge storage unavailable');
+    if (isPost && !(await db.prepare(init).run()).success) throw new Error('Badge storage unavailable');
     if (batch) {
       const graded = await grade(db, batch.bank, batch.answers);
       const writes = [];
@@ -209,7 +209,16 @@ export async function handleProfileLevel(
       }
       if (writes.length) await db.batch(writes);
     }
-    const row = await db.prepare(current).bind(scope, uid).first<{ solved: number; posts: number }>();
+    const read = () => db.prepare(current).bind(scope, uid).first<{ solved: number; posts: number }>();
+    const row = await (async () => {
+      try { return await read(); }
+      catch (error) {
+        // New environments still bootstrap lazily; normal reads need just one D1 request.
+        if (isPost || !/no such table:\s*profile_level_solves\b/i.test(String(error))) throw error;
+        if (!(await db.prepare(init).run()).success) throw new Error('Badge storage unavailable');
+        return read();
+      }
+    })();
     if (!row) throw new Error('Badge progress unavailable');
     const level = profileLevelForCounts(row.solved, row.posts).level;
     if (isPost && scope === 'production' && token?.email && (token.emailVerified || token.hasGoogleProvider) &&
