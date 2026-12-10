@@ -81,6 +81,8 @@ export interface StreakSnapshot {
   todayKey: string;
   tz: string;
   loading: boolean;
+  summaryReady: boolean;
+  historyStatus: 'loading' | 'ready' | 'unavailable';
   offline: boolean;
   error: string | null;
   lastEvent: StreakTrackEvent | null;
@@ -957,6 +959,8 @@ function ensureStore(uid: string): ActiveUserStore {
       todayKey,
       tz,
       loading: true,
+      summaryReady: false,
+      historyStatus: 'loading',
       offline: isBrowserOffline(),
       error: null,
       lastEvent: null,
@@ -1039,7 +1043,7 @@ function startStoreSync(store: ActiveUserStore): void {
     const statePath = `users/${uid}/streak/state`;
 
     // 1. Fetch last 35 streakDays docs (single limit(35) query)
-    const daysPromise = fetchLast35Days(uid)
+    void fetchLast35Days(uid)
       .then((days) => {
         if (cancelled) return;
         store.confirmedDays = days;
@@ -1058,29 +1062,33 @@ function startStoreSync(store: ActiveUserStore): void {
         store.snapshot = {
           ...store.snapshot,
           days: mergedDays,
+          historyStatus: 'ready',
+          loading: !store.snapshot.summaryReady && !store.snapshot.error,
           ...(pending.length > 0 ? { state: stateOverlay } : {}),
         };
         emitStore(store);
       })
       .catch((err) => {
         if (cancelled) return;
-        if (!isBrowserOffline()) {
-          store.snapshot = {
-            ...store.snapshot,
-            loading: false,
-            error: formatFriendlyStreakError(err, daysPath),
-          };
-          emitStore(store);
-        }
+        if (!isBrowserOffline()) formatFriendlyStreakError(err, daysPath);
+        store.snapshot = {
+          ...store.snapshot,
+          // Keep previously loaded history if a background refresh fails.
+          historyStatus: store.snapshot.historyStatus === 'ready' ? 'ready' : 'unavailable',
+          loading: !store.snapshot.summaryReady && !store.snapshot.error,
+        };
+        emitStore(store);
       });
 
     // 2. Attach single onSnapshot listener to users/{uid}/streak/state
     const stateRef = doc(db, 'users', uid, 'streak', 'state');
+    let stateRevision = 0;
     innerUnsub = onSnapshot(
       stateRef,
       { includeMetadataChanges: true },
       (docSnap) => {
         if (cancelled) return;
+        const revision = ++stateRevision;
         const fromCache = docSnap.metadata.fromCache;
         const hasPendingWrites = docSnap.metadata.hasPendingWrites;
         const raw = docSnap.exists() ? docSnap.data() : null;
@@ -1155,19 +1163,19 @@ function startStoreSync(store: ActiveUserStore): void {
 
           store.confirmedState = reconciled;
 
-          void daysPromise.finally(() => {
-            if (cancelled) return;
-            store.snapshot = {
-              ...store.snapshot,
-              state: reconciled,
-              todayKey,
-              tz,
-              loading: false,
-              offline: isBrowserOffline(),
-              error: null,
-            };
-            emitStore(store);
-          });
+          // The streak total and badges come from the state document, not the
+          // history query. Publish them even on a slow calendar read.
+          store.snapshot = {
+            ...store.snapshot,
+            state: reconciled,
+            todayKey,
+            tz,
+            summaryReady: true,
+            loading: store.snapshot.historyStatus === 'loading',
+            offline: isBrowserOffline(),
+            error: null,
+          };
+          emitStore(store);
 
           if (didReset && docSnap.exists() && !hasPendingWrites) {
             void persistReconciledResetIfNeeded(store, reconciled, todayKey);
@@ -1180,14 +1188,14 @@ function startStoreSync(store: ActiveUserStore): void {
           // One-time read-only hydration from legacy users/{uid} streak fields when streak/state doc does not exist yet
           void getDoc(doc(db, 'users', uid))
             .then((userSnap) => {
-              if (cancelled) return;
+              if (cancelled || revision !== stateRevision) return;
               const legacy = userSnap.exists()
                 ? hydrateLegacyStreakState(userSnap.data() as Record<string, unknown>, tz)
                 : null;
               applyResolvedState(legacy || createEmptyState(tz));
             })
             .catch(() => {
-              if (cancelled) return;
+              if (cancelled || revision !== stateRevision) return;
               applyResolvedState(createEmptyState(tz));
             });
         }
@@ -1289,7 +1297,8 @@ export function retryUserStreakLoad(uid: string): void {
   stopStoreSync(store);
   store.snapshot = {
     ...store.snapshot,
-    loading: true,
+    loading: !store.snapshot.summaryReady || store.snapshot.historyStatus !== 'ready',
+    historyStatus: store.snapshot.historyStatus === 'ready' ? 'ready' : 'loading',
     error: null,
   };
   emitStore(store);

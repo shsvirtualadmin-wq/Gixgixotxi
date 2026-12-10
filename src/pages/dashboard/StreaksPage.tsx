@@ -25,7 +25,9 @@ const TASK_ICONS = { doubt: MessageSquare, mcq: ListChecks, note: PenLine };
 const TASK_LINKS = { doubt: '/commons', mcq: '/dashboard/practice', note: '/commons' };
 const TASK_ACTIONS = { doubt: 'Browse doubts', mcq: 'Practice MCQs', note: 'Go to Commons' };
 const STREAK_ROUTE = '/dashboard/streaks';
-const displayDate = (d: Date) => d.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+const dateFormatter = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
+const weekdayFormatter = new Intl.DateTimeFormat('en', { weekday: 'short' });
+const displayDate = (d: Date) => dateFormatter.format(d);
 const activitiesLabel = (count: number) => `${count} of 3 activities complete`;
 
 function PixelFlame() {
@@ -40,15 +42,15 @@ function PixelFlame() {
   );
 }
 
-function StreakLoadingSkeleton() {
+function StreakLoadingSkeleton({ historyOnly = false }: { historyOnly?: boolean }) {
   return (
-    <div className="stx-layout" aria-busy="true" aria-label="Loading streak">
-      {['hero', 'tasks', 'calendar', 'badges'].map((part) => (
+    <>
+      {(historyOnly ? ['tasks', 'calendar'] : ['hero', 'tasks', 'calendar', 'badges']).map((part) => (
         <section key={part} className={`stx-panel stx-${part} stx-skeleton`} aria-hidden="true">
           <span /><span /><span />
         </section>
       ))}
-    </div>
+    </>
   );
 }
 
@@ -121,13 +123,16 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
   const lostStreak = current === 0 ? snap.state.lostStreak : 0;
   const timeLeft = useResetClock(snap.todayKey, snap.tz);
   const timezone = (snap.tz.split('/').at(-1) ?? snap.tz).replaceAll('_', ' ');
-  const message = doneCount === 3 ? 'Perfect day. You finished all three activities.'
+  const historyReady = snap.historyStatus === 'ready';
+  const message = !historyReady ? 'One activity a day counts toward your streak.'
+    : doneCount === 3 ? 'Perfect day. You finished all three activities.'
     : doneCount > 0 ? 'Your day is counted. Anything else is a bonus.'
     : current > 0 ? `Finish one activity to keep your ${current}-day streak going.`
     : lostStreak > 0 ? `Your ${lostStreak}-day streak ended. Start a new one today.`
     : 'Finish one activity to start your streak today.';
 
   const calendar = useMemo(() => {
+    if (!historyReady) return [];
     const date = dayKeyToNoonLocalDate(snap.todayKey);
     const previous = 28 + (date.getDay() + 6) % 7;
     return Array.from({ length: 35 }, (_, index) => {
@@ -139,11 +144,11 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
         count: Math.max(0, Math.min(3, snap.days[key]?.doneCount || 0)),
       };
     });
-  }, [snap.todayKey, snap.days]);
-  const week = useMemo(() => Array.from({ length: 7 }, (_, i) => {
+  }, [historyReady, snap.todayKey, snap.days]);
+  const week = useMemo(() => !historyReady ? [] : Array.from({ length: 7 }, (_, i) => {
     const key = addDaysToKey(snap.todayKey, i - 6);
     return { key, date: dayKeyToNoonLocalDate(key), count: snap.days[key]?.doneCount || 0 };
-  }), [snap.todayKey, snap.days]);
+  }), [historyReady, snap.todayKey, snap.days]);
   const unlocked = new Set(STREAK_MILESTONES.filter((m) => current >= m.days || snap.state.unlocked.includes(m.days)).map((m) => m.days));
   const next = STREAK_MILESTONES.find((m) => !unlocked.has(m.days));
 
@@ -159,11 +164,11 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
             <div><dt><Trophy size={15} aria-hidden="true" /> Personal best</dt><dd>{best} {best === 1 ? 'day' : 'days'}</dd></div>
             <div><dt><Clock3 size={15} aria-hidden="true" /> Daily reset · {timezone}</dt><dd>{timeLeft}</dd></div>
           </dl>
-          <ul className="stx-week" aria-label="Last seven days">
+          {historyReady && <ul className="stx-week" aria-label="Last seven days">
             {week.map(({ key, date, count }) => (
               <li key={key} aria-current={key === snap.todayKey ? 'date' : undefined}>
                 <time dateTime={key}>
-                  <span aria-hidden="true">{date.toLocaleDateString('en', { weekday: 'short' })}</span>
+                  <span aria-hidden="true">{weekdayFormatter.format(date)}</span>
                   <span className={`stx-week-dot${count > 0 ? ' is-complete' : ''}`} aria-hidden="true">
                     {count > 0 ? <Check size={15} /> : date.getDate()}
                   </span>
@@ -171,54 +176,57 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
                 </time>
               </li>
             ))}
+          </ul>}
+        </div>
+      </section>
+
+      {snap.historyStatus === 'loading' && <StreakLoadingSkeleton historyOnly />}
+      {historyReady && <>
+        <section className="stx-panel stx-tasks" aria-labelledby="stx-today">
+          <div className="stx-section-top"><p className="stx-kicker">Daily activity</p><span className="stx-chip">{doneCount} / 3 done</span></div>
+          <h2 id="stx-today">Today’s activities</h2>
+          <p className="stx-note">Any one counts. Boardly checks them off automatically.</p>
+          <ul className="stx-task-list">
+            {STREAK_TASKS.map((task) => {
+              const Icon = TASK_ICONS[task.key];
+              const value = Math.max(0, Math.min(task.goal, today[task.key]));
+              const complete = value === task.goal;
+              return (
+                <li key={task.key} className={`stx-task-row${complete ? ' is-complete' : ''}`}>
+                  <span className="stx-icon"><Icon size={18} aria-hidden="true" /></span>
+                  <div className="stx-task-main">
+                    <strong>{task.title}</strong>
+                    <small>{complete ? 'Completed' : task.subtitle}</small>
+                    {task.goal > 1 && <progress aria-label="MCQs solved today" value={value} max={task.goal} />}
+                  </div>
+                  {complete ? <span className="stx-task-state"><Check size={17} aria-hidden="true" /><span className="sr-only">Complete</span></span>
+                    : <Link className="stx-task-link" to={TASK_LINKS[task.key]} aria-label={TASK_ACTIONS[task.key]} title={TASK_ACTIONS[task.key]}><ArrowUpRight size={18} aria-hidden="true" /></Link>}
+                </li>
+              );
+            })}
           </ul>
-        </div>
-      </section>
+        </section>
 
-      <section className="stx-panel stx-tasks" aria-labelledby="stx-today">
-        <div className="stx-section-top"><p className="stx-kicker">Daily activity</p><span className="stx-chip">{doneCount} / 3 done</span></div>
-        <h2 id="stx-today">Today’s activities</h2>
-        <p className="stx-note">Any one counts. Boardly checks them off automatically.</p>
-        <ul className="stx-task-list">
-          {STREAK_TASKS.map((task) => {
-            const Icon = TASK_ICONS[task.key];
-            const value = Math.max(0, Math.min(task.goal, today[task.key]));
-            const complete = value === task.goal;
-            return (
-              <li key={task.key} className={`stx-task-row${complete ? ' is-complete' : ''}`}>
-                <span className="stx-icon"><Icon size={18} aria-hidden="true" /></span>
-                <div className="stx-task-main">
-                  <strong>{task.title}</strong>
-                  <small>{complete ? 'Completed' : task.subtitle}</small>
-                  {task.goal > 1 && <progress aria-label="MCQs solved today" value={value} max={task.goal} />}
-                </div>
-                {complete ? <span className="stx-task-state"><Check size={17} aria-hidden="true" /><span className="sr-only">Complete</span></span>
-                  : <Link className="stx-task-link" to={TASK_LINKS[task.key]} aria-label={TASK_ACTIONS[task.key]} title={TASK_ACTIONS[task.key]}><ArrowUpRight size={18} aria-hidden="true" /></Link>}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section className="stx-panel stx-calendar" aria-labelledby="stx-calendar">
-        <div className="stx-section-top"><p className="stx-kicker"><CalendarDays size={15} aria-hidden="true" /> Activity calendar</p><span className="stx-chip">{displayDate(calendar[0].date)} to {displayDate(dayKeyToNoonLocalDate(snap.todayKey))}</span></div>
-        <h2 id="stx-calendar">Last five weeks</h2>
-        <div className="stx-calendar-head" aria-hidden="true">{WEEK.map((day) => <span key={day}>{day}</span>)}</div>
-        <ul className="stx-calendar-grid" aria-label="Daily activity by date">
-          {calendar.map(({ key, date, future, count }) => future
-            ? <li key={key} className="stx-date is-future" aria-hidden="true" />
-            : <li key={key} className="stx-date" data-activity-level={count} aria-current={key === snap.todayKey ? 'date' : undefined}>
-              <time dateTime={key} title={`${displayDate(date)}: ${activitiesLabel(count)}`}>
-                <span aria-hidden="true">{date.getDate()}</span>
-                <small aria-hidden="true">{count > 0 ? Array.from({ length: count }, () => '•').join('') : '·'}</small>
-                <span className="sr-only">{displayDate(date)}: {activitiesLabel(count)}{key === snap.todayKey ? ' (today)' : ''}</span>
-              </time>
-            </li>)}
-        </ul>
-        <div className="stx-legend" aria-label="Calendar intensity: zero to three completed activities">
-          <span>No activity</span><i /><i /><i /><i /><span>All 3</span>
-        </div>
-      </section>
+        <section className="stx-panel stx-calendar" aria-labelledby="stx-calendar">
+          <div className="stx-section-top"><p className="stx-kicker"><CalendarDays size={15} aria-hidden="true" /> Activity calendar</p><span className="stx-chip">{displayDate(calendar[0]!.date)} to {displayDate(dayKeyToNoonLocalDate(snap.todayKey))}</span></div>
+          <h2 id="stx-calendar">Last five weeks</h2>
+          <div className="stx-calendar-head" aria-hidden="true">{WEEK.map((day) => <span key={day}>{day}</span>)}</div>
+          <ul className="stx-calendar-grid" aria-label="Daily activity by date">
+            {calendar.map(({ key, date, future, count }) => future
+              ? <li key={key} className="stx-date is-future" aria-hidden="true" />
+              : <li key={key} className="stx-date" data-activity-level={count} aria-current={key === snap.todayKey ? 'date' : undefined}>
+                <time dateTime={key} title={`${displayDate(date)}: ${activitiesLabel(count)}`}>
+                  <span aria-hidden="true">{date.getDate()}</span>
+                  <small aria-hidden="true">{count > 0 ? Array.from({ length: count }, () => '•').join('') : '·'}</small>
+                  <span className="sr-only">{displayDate(date)}: {activitiesLabel(count)}{key === snap.todayKey ? ' (today)' : ''}</span>
+                </time>
+              </li>)}
+          </ul>
+          <div className="stx-legend" aria-label="Calendar intensity: zero to three completed activities">
+            <span>No activity</span><i /><i /><i /><i /><span>All 3</span>
+          </div>
+        </section>
+      </>}
 
       <section className="stx-panel stx-badges" aria-labelledby="stx-badges">
         <div className="stx-section-top"><p className="stx-kicker"><Trophy size={15} aria-hidden="true" /> Milestones</p><span className="stx-chip">{unlocked.size} / {STREAK_MILESTONES.length} unlocked</span></div>
@@ -293,8 +301,18 @@ export function StreaksPage() {
         </header>
         {snap?.offline && <div className="stx-status" role="status"><WifiOff size={17} aria-hidden="true" /> Activity will sync when you’re back online.</div>}
         {snap?.error && <div className="stx-status" role="alert"><span>{snap.error}</span><button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button></div>}
-        {waitingForAuth || (authenticated && (!snap || snap.loading)) ? <StreakLoadingSkeleton />
-          : snap && authenticated ? <StreakOverview snap={snap} countedNow={countedDay?.uid === uid && countedDay?.day === snap.todayKey} />
+        {snap?.summaryReady && snap.historyStatus !== 'ready' && (
+          <div className="stx-status" role={snap.historyStatus === 'unavailable' ? 'alert' : 'status'}>
+            {snap.historyStatus === 'loading' ? 'Loading recent activity…' : <>
+              <span>Couldn’t load recent activity.</span>
+              <button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button>
+            </>}
+          </div>
+        )}
+        {(!snap?.summaryReady && waitingForAuth) || (authenticated && (!snap || (!snap.summaryReady && snap.loading))) ?
+          <div className="stx-layout" aria-busy="true" aria-label="Loading streak"><StreakLoadingSkeleton /></div>
+          : snap?.summaryReady && authenticated ? <StreakOverview snap={snap} countedNow={countedDay?.uid === uid && countedDay?.day === snap.todayKey} />
+          : authenticated ? <StreakRules />
           : <AccountPrompt openLogin={() => openSignInModal('start your streak', STREAK_ROUTE)} />}
         <AdSlot slotId="features_mid" instanceKey="streaks-mobile" wrapperClassName="mt-4 lg:hidden" />
       </main>
