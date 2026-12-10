@@ -57,6 +57,7 @@ export interface ChunkImportProgress {
 
 export interface ResumableImportState {
   universityId: string;
+  batchId?: string;
   defaultSubject: string;
   defaultTopic: string;
   rows: ParsedImportMcqRow[];
@@ -2161,11 +2162,14 @@ export async function runChunkedMcqImport(options: {
   signal?: AbortSignal;
 }): Promise<{
   completed: boolean;
+  error?: string;
   state: ResumableImportState;
 }> {
   const chunkSize = options.chunkSize || 100;
+  const batchId = options.state.batchId ?? crypto.randomUUID();
   const state: ResumableImportState = {
     ...options.state,
+    batchId,
     rows: Array.isArray(options.state.rows) ? options.state.rows : [],
     errors: Array.isArray(options.state.errors) ? [...options.state.errors] : [],
   };
@@ -2185,6 +2189,8 @@ export async function runChunkedMcqImport(options: {
     try {
       const response = await apiRequest<{
         ok?: boolean;
+        success?: boolean;
+        universityId?: string;
         imported?: number;
         importedCount?: number;
         failed?: number;
@@ -2201,13 +2207,26 @@ export async function runChunkedMcqImport(options: {
           topic: state.defaultTopic,
           chunk_offset: chunkStart,
           chunkOffset: chunkStart,
-          rows: chunkRows,
+          // Reusing a chunk after a lost response must not insert another copy.
+          rows: chunkRows.map((row, i) => ({
+            ...row,
+            id: `mcq_import_${batchId}_${chunkStart + i}`,
+          })),
         }),
         signal: options.signal,
       });
 
-      const importedInChunk = Number(response.imported ?? response.importedCount ?? 0);
-      const failedInChunk = Number(response.failed ?? response.skippedCount ?? 0);
+      const importedInChunk = response.imported ?? response.importedCount;
+      const failedInChunk = response.failed ?? response.skippedCount;
+      if (
+        (response.ok !== true && response.success !== true) ||
+        response.universityId !== state.universityId ||
+        typeof importedInChunk !== 'number' || !Number.isSafeInteger(importedInChunk) || importedInChunk < 0 ||
+        typeof failedInChunk !== 'number' || !Number.isSafeInteger(failedInChunk) || failedInChunk < 0 ||
+        importedInChunk + failedInChunk !== chunkRows.length
+      ) {
+        return { completed: false, state, error: 'The server did not confirm this batch. Resume to retry it safely.' };
+      }
       state.importedCount += importedInChunk;
       state.failedCount += failedInChunk;
 
@@ -2222,32 +2241,9 @@ export async function runChunkedMcqImport(options: {
           message: String(e?.message ?? e?.reason ?? 'Validation error'),
         });
       }
-    } catch (err: any) {
-      if (options.signal?.aborted) {
-        return { completed: false, state };
-      }
-      // Mirror fallback so imports succeed even if Worker route hasn't propagated yet
-      const mirror = loadLocalD1Mirror();
-      const nowIso = new Date().toISOString();
-      for (const r of chunkRows) {
-        mirror.mcqs.push({
-          id: `mcq_${state.universityId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          university_id: state.universityId,
-          subject: r.subject || state.defaultSubject || 'General',
-          topic: r.topic || state.defaultTopic || 'General',
-          question: r.question,
-          option_a: r.option_a,
-          option_b: r.option_b,
-          option_c: r.option_c,
-          option_d: r.option_d,
-          correct_answer: r.correct_answer,
-          explanation: r.explanation || '',
-          difficulty: r.difficulty || 'medium',
-          created_at: nowIso,
-        });
-      }
-      saveLocalD1Mirror(mirror);
-      state.importedCount += chunkRows.length;
+    } catch {
+      if (options.signal?.aborted) return { completed: false, state };
+      return { completed: false, state, error: 'Could not confirm this batch on the server. Resume to retry it safely.' };
     }
 
     state.nextRowOffset = chunkStart + chunkRows.length;
