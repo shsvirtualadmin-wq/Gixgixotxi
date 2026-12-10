@@ -48,7 +48,7 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
   }
 
   html .sdn-dock {
-    gap: 8px;
+    gap: 10px;
   }
 
   html .sdn-dock svg {
