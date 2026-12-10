@@ -67,6 +67,7 @@ import {
 } from '@/services/multiSourceQuestionBank';
 
 import { useLanguage } from '@/contexts/LanguageContext';
+import { PracticePickerLayer } from './PracticePickerLayer';
 import './practicePageLayout.css';
 
 const PKTMidnightCountdown = memo(function PKTMidnightCountdown() {
@@ -1020,15 +1021,15 @@ export function PracticePage() {
 
         {/* ── TARGET TRACK PICKER BOTTOM-SHEET / POPUP MODAL ── */}
         {trackPickerOpen && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md animate-in fade-in">
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-xl max-h-[85vh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)]"
-            >
+          <PracticePickerLayer
+            labelId="practice-track-picker-title"
+            close={() => setTrackPickerOpen(false)}
+            panelClass="relative w-full max-w-xl max-h-[85dvh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)] overscroll-contain"
+          >
               {/* Header */}
               <div className="flex items-center justify-between pb-3 border-b border-[var(--glass-border)]">
                 <div className="text-start">
-                  <h3 className="text-lg font-bold text-[var(--text)] font-dot">
+                  <h3 id="practice-track-picker-title" className="text-lg font-bold text-[var(--text)] font-dot">
                     {t('settings.targetUniversity')}
                   </h3>
                   <p className="text-xs text-[var(--muted)] mt-0.5">
@@ -1127,17 +1128,16 @@ export function PracticePage() {
                   {t('common.close')}
                 </button>
               </div>
-            </div>
-          </div>
+          </PracticePickerLayer>
         )}
 
         {/* ── STEP-BY-STEP TARGETED CHAPTER DRILL POPUP MODAL ── */}
         {drillModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 overlay-blur bg-[var(--overlay-scrim)] backdrop-blur-md animate-in fade-in">
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-xl max-h-[90vh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)]"
-            >
+          <PracticePickerLayer
+            labelId="practice-drill-picker-title"
+            close={() => setDrillModalOpen(false)}
+            panelClass="relative w-full max-w-xl max-h-[90dvh] glass-panel rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 flex flex-col gap-4 overflow-y-auto animate-in slide-in-from-bottom-6 sm:zoom-in-95 duration-200 text-[var(--text)] overscroll-contain"
+          >
               {/* Modal Top Header with Steps Indicator */}
               <div className="flex items-center justify-between pb-3 border-b border-[var(--glass-border)]">
                 <div className="text-start">
@@ -1148,7 +1148,7 @@ export function PracticePage() {
                     <span className="text-[10px] text-[var(--muted)]">·</span>
                     <span className="text-[10px] text-[var(--muted)]">{t('dashboard.chapterDrill')}</span>
                   </div>
-                  <h3 className="text-lg font-bold text-[var(--text)] font-dot">
+                  <h3 id="practice-drill-picker-title" className="text-lg font-bold text-[var(--text)] font-dot">
                     {drillStep === 1 ? t('dashboard.subjects') : `${formatSubjectName(drillSubject)} · ${t('dashboard.setupTest')}`}
                   </h3>
                 </div>
@@ -1300,8 +1300,7 @@ export function PracticePage() {
                   </div>
                 </div>
               )}
-            </div>
-          </div>
+          </PracticePickerLayer>
         )}
 
         {/* ── FULL-SCREEN UNIVERSITY PRACTICE RUNNER (100dvh, solid surface, no blur) ── */}
