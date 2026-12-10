@@ -8,7 +8,9 @@ export type FormulaSearchEntry = {
 };
 
 const searchable = (value: string) => value.normalize('NFKD').toLowerCase()
-  .replace(/\p{M}/gu, '').replace(/['’‘]/g, '').replace(/[‐‑–—-]/g, ' ');
+  .replace(/\p{M}/gu, '')
+  .replace(/(?<=\p{L})['’‘](?=\p{L})/gu, '')
+  .replace(/[‐‑–—]/g, ' ').replace(/−/g, '-');
 
 export const formulaSearchTokens = (query: string) =>
   searchable(query).trim().split(/\s+/).filter(Boolean);

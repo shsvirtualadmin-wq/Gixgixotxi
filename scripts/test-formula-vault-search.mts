@@ -16,6 +16,7 @@ test('search matches across subjects and ranks names over notes', () => {
   assert.deepEqual(matchingFormulas(index, formulaSearchTokens('Integration')).map(r => r.id), ['parts', 'related']);
   assert.deepEqual(matchingFormulas(index, formulaSearchTokens("Euler's")).map(r => r.id), ['basic']);
   assert.deepEqual(matchingFormulas(index, formulaSearchTokens('x + 2')).map(r => r.id), ['related', 'basic', 'parts']);
+  assert.equal(matchingFormulas(index, formulaSearchTokens('x − 2')).length, 0);
 });
 
 test('explicit section and saved filters cannot leak other formulas', () => {
