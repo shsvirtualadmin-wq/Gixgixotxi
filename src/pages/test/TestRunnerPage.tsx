@@ -42,11 +42,7 @@ import { showApiToast } from '@/lib/api';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { clearExamDraft, examQuestionSignature, examSecondsLeft, examTimestampMs, normalizeExamProgress, readExamDraft, writeExamDraft, type ExamProgress } from '@/utils/examStudyFlow';
 
-const LOADING_MESSAGES = {
-  session: 'Opening your test…',
-  questions: 'Loading your questions…',
-  starting: 'Getting your test ready…',
-} as const;
+import { TestRunnerLoadingState } from './TestRunnerLoadingState';
 
 export function TestRunnerPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
@@ -63,7 +59,7 @@ export function TestRunnerPage() {
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
-  const [loadingStage, setLoadingStage] = useState<keyof typeof LOADING_MESSAGES>('session');
+  const [loadingStage, setLoadingStage] = useState<'session' | 'questions' | 'starting'>('session');
   const [loadingSlow, setLoadingSlow] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<{ code?: string; message: string; path?: string } | null>(null);
@@ -582,25 +578,7 @@ export function TestRunnerPage() {
   ]);
 
   if (loading) {
-    return (
-      <div className="nt-quiz-shell">
-        <main className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto p-4">
-          <section
-            role="status"
-            aria-atomic="true"
-            className="w-full max-w-sm rounded-2xl border border-[var(--nt-border)] bg-[var(--nt-surface)] p-6 text-center"
-          >
-            <Clock aria-hidden="true" className="mx-auto mb-3 h-6 w-6 text-[var(--nt-muted)]" />
-            <h1 className="text-lg font-semibold">{LOADING_MESSAGES[loadingStage]}</h1>
-            <p className="mt-1 text-sm text-[var(--nt-muted)]">
-              {loadingSlow
-                ? 'This is taking longer than usual. Keep this tab open while Boardly finishes.'
-                : 'Your questions will appear here when the test is ready.'}
-            </p>
-          </section>
-        </main>
-      </div>
-    );
+    return <TestRunnerLoadingState stage={loadingStage} slow={loadingSlow} />;
   }
 
   if (error || !attempt || questions.length === 0) {

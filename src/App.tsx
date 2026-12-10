@@ -1,3 +1,4 @@
+import { TestRunnerLoadingState } from './pages/test/TestRunnerLoadingState';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -367,7 +368,7 @@ function AppInner() {
           <Route path="/test" element={<Navigate to="/dashboard/practice" replace />} />
           <Route element={<StandaloneRouteMotion />}>
             <Route path="/test/:attemptId/result" element={<TestResultPage />} />
-            <Route path="/test/:attemptId" element={<TestRunnerPage />} />
+            <Route path="/test/:attemptId" element={<Suspense fallback={<TestRunnerLoadingState />}><TestRunnerPage /></Suspense>} />
             <Route path="/results/:attemptId" element={<TestResultPage />} />
             <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
             <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
