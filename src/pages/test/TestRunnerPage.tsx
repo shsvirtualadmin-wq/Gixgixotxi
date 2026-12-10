@@ -42,6 +42,8 @@ import { showApiToast } from '@/lib/api';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { clearExamDraft, examQuestionSignature, examSecondsLeft, examTimestampMs, normalizeExamProgress, readExamDraft, writeExamDraft, type ExamProgress } from '@/utils/examStudyFlow';
 
+import { TestRunnerLoadingState } from './TestRunnerLoadingState';
+
 export function TestRunnerPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const { user, isGuest, profile, updateLocalProfile } = useAuth();
@@ -57,6 +59,8 @@ export function TestRunnerPage() {
   const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [loadingStage, setLoadingStage] = useState<'session' | 'questions' | 'starting'>('session');
+  const [loadingSlow, setLoadingSlow] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<{ code?: string; message: string; path?: string } | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -91,7 +95,11 @@ export function TestRunnerPage() {
   const [leaveWarningOpen, setLeaveWarningOpen] = useState(false);
   const [d1Unis, setD1Unis] = useState<D1UniversityRow[]>(() => getInitialCachedUniversities() || []);
 
+  const needsUniversityBranding = !loading && Boolean(attempt?.university && attempt.university !== 'Any');
+
   useEffect(() => {
+    // Logos and pattern summaries are optional; don't compete with question downloads.
+    if (!needsUniversityBranding) return;
     let mounted = true;
     fetchUniversities()
       .then((rows) => {
@@ -101,7 +109,7 @@ export function TestRunnerPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [needsUniversityBranding]);
 
   const effectivePlan = useEffectivePlan();
   const isPro = Boolean(effectivePlan.isPro || effectivePlan.isUnlimited || effectivePlan.isSuperAdmin);
@@ -160,10 +168,13 @@ export function TestRunnerPage() {
     if (!attemptId || !user) return;
     const uid = user.uid;
     let isMounted = true;
+    setLoadingSlow(false);
+    const slowTimer = window.setTimeout(() => setLoadingSlow(true), 5000);
 
     async function init() {
       try {
         setLoading(true);
+        setLoadingStage('session');
         setError(null);
         setAttempt(null);
         setQuestions([]);
@@ -181,7 +192,9 @@ export function TestRunnerPage() {
           currentAttempt = await getAttempt(attemptId!);
         } catch (getErr) {
           const stateAttempt = (location.state as { attempt?: Partial<AttemptDoc> })?.attempt;
-          if (stateAttempt) {
+          // After an error the server read must succeed before retrying. In
+          // particular, the previous start may have succeeded despite a lost reply.
+          if (stateAttempt && retryCount === 0) {
             currentAttempt = { id: attemptId!, ...stateAttempt } as AttemptDoc;
           } else {
             throw getErr;
@@ -209,7 +222,9 @@ export function TestRunnerPage() {
 
         // If status is preparing or no questions attached, fetch and start
         if (currentAttempt.status === 'preparing' || testQuestions.length === 0) {
+          setLoadingStage('questions');
           testQuestions = await fetchQuestionsForAttempt(currentAttempt);
+          if (!isMounted) return;
           if (testQuestions.length === 0) {
             setAttempt(currentAttempt);
             setQuestions([]);
@@ -220,6 +235,7 @@ export function TestRunnerPage() {
             setLoading(false);
             return;
           }
+          setLoadingStage('starting');
           const { endsAt } = await startAttempt(
             attemptId!,
             testQuestions,
@@ -280,6 +296,8 @@ export function TestRunnerPage() {
           path: `attempts/${attemptId}`,
         });
         setLoading(false);
+      } finally {
+        window.clearTimeout(slowTimer);
       }
     }
 
@@ -287,6 +305,7 @@ export function TestRunnerPage() {
 
     return () => {
       isMounted = false;
+      window.clearTimeout(slowTimer);
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
   }, [attemptId, user, isGuest, navigate, location.state, retryCount]);
@@ -559,49 +578,7 @@ export function TestRunnerPage() {
   ]);
 
   if (loading) {
-    return (
-      <div
-        className="nt-quiz-shell select-none"
-        aria-busy="true"
-        aria-label="Loading test questions"
-      >
-        <div className="nt-quiz-main">
-          <header className="nt-topbar">
-            <div className="h-10 w-20 rounded-full skeleton-shimmer" />
-            <div className="nt-topbar-right">
-              <div className="h-10 w-28 rounded-full skeleton-shimmer" />
-              <div className="h-10 w-10 rounded-full skeleton-shimmer" />
-              <div className="h-10 w-10 rounded-full skeleton-shimmer" />
-            </div>
-          </header>
-          <div className="nt-progress">
-            <div className="nt-progress-row">
-              <div className="h-7 w-28 rounded-lg skeleton-shimmer" />
-              <div className="h-4 w-24 rounded-md skeleton-shimmer" />
-            </div>
-            <div className="h-3 w-full rounded-full skeleton-shimmer" />
-          </div>
-          <div className="nt-qcard space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="h-7 w-40 rounded-full skeleton-shimmer" />
-              <div className="h-7 w-20 rounded-full skeleton-shimmer" />
-            </div>
-            <div className="space-y-2 pt-1">
-              <div className="h-4 w-full rounded-md skeleton-shimmer" />
-              <div className="h-4 w-4/5 rounded-md skeleton-shimmer" />
-            </div>
-          </div>
-          <div className="nt-options-grid">
-            {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="nt-option-card">
-                <div className="w-8 h-8 rounded-full skeleton-shimmer shrink-0" />
-                <div className="h-4 flex-1 rounded-md skeleton-shimmer" />
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <TestRunnerLoadingState stage={loadingStage} slow={loadingSlow} />;
   }
 
   if (error || !attempt || questions.length === 0) {
