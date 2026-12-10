@@ -40,7 +40,6 @@ import { getDisplayName } from '@/utils/displayName';
 import { getPageScrollY, scrollPageToTop, subscribePageScroll } from '@/utils/scrollContainer';
 import {
   FILTER_SUBJECT_NAMES,
-  type MentorSuggestionIdea,
   prefersReducedMotion,
   resolveSubjectTheme,
   shortUniversityLabel,
@@ -56,6 +55,8 @@ import {
 } from '@/components/commons/v2/CommonsStoriesRow';
 import { CommonsPostCardV2 } from '@/components/commons/v2/CommonsPostCardV2';
 import { CommonsSuggestionCard } from '@/components/commons/v2/CommonsSuggestionCard';
+import type { MentorSuggestionIdea } from '@/components/commons/v2/commonsDailyMentorIdeas';
+import { useCommonsMentorIdeas } from '@/components/commons/v2/useCommonsMentorIdeas';
 import { CommonsPostViewModal } from '@/components/commons/v2/CommonsPostViewModal';
 import { CommonsSearchSheet } from '@/components/commons/v2/CommonsSearchSheet';
 import { menuItemIndex } from '@/components/commons/v2/commonsKeyboard';
@@ -166,6 +167,7 @@ function matchesClassOrUniversity(post: CommonsPost, filterValue: string): boole
 }
 
 export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: boolean }) {
+  const mentorIdeas = useCommonsMentorIdeas();
   const { user, profile } = useUserProfile();
   const { equipped: walletEquipped } = useWallet();
   const { isAdmin, isGuest } = useAuth();
@@ -1815,13 +1817,13 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
                   {idx === 1 && (
                     <CommonsSuggestionCard
-                      variantIndex={0}
+                      ideas={mentorIdeas[0]}
                       onTryIdea={handleTrySuggestion}
                     />
                   )}
                   {idx === 5 && (
                     <CommonsSuggestionCard
-                      variantIndex={1}
+                      ideas={mentorIdeas[1]}
                       onTryIdea={handleTrySuggestion}
                     />
                   )}
