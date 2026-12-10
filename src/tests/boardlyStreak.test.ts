@@ -345,17 +345,14 @@ async function runTests() {
     const res = await trackStreak('mcq', 'q-safe-test');
     assert.equal(res.tracked, false);
 
-    // Every single callsite wraps trackStreak inside try/catch or non-throwing void call
-    const filesToCheck = [
-      'src/services/commonsService.ts',
-      'src/services/testEngine.ts',
-      'src/services/ambassadorTestService.ts',
-      'src/services/universityMcqService.ts',
-    ];
-    for (const rel of filesToCheck) {
-      const src = readSource(rel);
-      assert.match(src, /trackStreak\(/, `${rel} wires trackStreak`);
-      assert.match(src, /try\s*\{[\s\S]{0,600}trackStreak\(/, `${rel} wraps trackStreak in try/catch`);
+    // Commons records individual actions; test submission records a batch.
+    const commonsSource = readSource('src/services/commonsService.ts');
+    assert.match(commonsSource, /void trackStreak\('note'[^\n]*\)\.catch\(/);
+    assert.match(commonsSource, /void trackStreak\('doubt'[^\n]*\)\.catch\(/);
+    for (const rel of ['testEngine', 'ambassadorTestService', 'universityMcqService']) {
+      const src = readSource(`src/services/${rel}.ts`);
+      assert.match(src, /void trackStreakBatch\('mcq'[^\n]*\)\.catch\(/,
+        `${rel} records completed MCQs without blocking submission if streak tracking fails`);
     }
   }
   console.log('PASS [9]: Streak failures are fully isolated and never break posting, commenting, or MCQs');
