@@ -8,6 +8,7 @@ import {
 import type { AttemptQuestion } from '@/types/index';
 import { convertAsciiMathToLatex } from '@/lib/math';
 import { latexToReadablePdfMath } from './pdfMath';
+import { drawUniversityPaperCover, drawUniversityPaperCoverPageNumber } from './universityPaperCover';
 import mathFontUrl from '@/assets/pdf-math-sans.ttf?url';
 import { BOARDLY_LOGO_DOTS, drawVectorDottedLogoOnPdf } from './logoDottedSvg';
 
@@ -982,32 +983,11 @@ export async function exportTestToPdf(
     return bodyTop;
   };
 
-  // Boardly cover: a restrained rule and type-led title instead of a full-bleed banner.
-  rule(18, true);
-  drawVectorDottedLogoOnPdf(doc, 6, 16, 56, [25, 25, 31]);
-  label('BOARDLY  /  PRACTICE SERIES', margin, 53, 10);
-  font(29);
-  const titleLines = doc.splitTextToSize(title, width) as string[];
-  for (const [i, line] of titleLines.slice(0, 4).entries()) doc.text(line, margin, 70 + 13 * i);
-  const metaY = 83 + 13 * (Math.min(4, titleLines.length) - 1);
-  font(12);
-  doc.text((doc.splitTextToSize(university, width) as string[])[0] || '', margin, metaY);
-  rule(metaY + 8);
-  label('QUESTIONS', margin, metaY + 21);
-  label('TIME LIMIT', 82, metaY + 21);
-  font(15);
-  doc.text(String(questions.length), margin, metaY + 29);
-  doc.text(duration, 82, metaY + 29);
-  rule(metaY + 37);
-  label('MARKING RULES', margin, metaY + 50);
-  font(11);
-  doc.text((doc.splitTextToSize(resolvedMarkingScheme, width) as string[]).slice(0, 5),
-    margin, metaY + 58, { lineHeightFactor: 1.34 });
-  label('CANDIDATE', margin, metaY + 89);
-  font(11);
-  doc.text((doc.splitTextToSize(studentName, width) as string[])[0] || 'Candidate', margin, metaY + 97);
-  font(9);
-  doc.text('For practice only. Not an official examination paper.', margin, 267);
+  await drawUniversityPaperCover(doc, {
+    title, university, duration, candidate: studentName, marking: resolvedMarkingScheme,
+    questionCount: questions.length, mathFont: PDF_MATH_FONT, signal,
+  });
+  checkCancelled();
 
   let y = addContentPage('Questions');
   const optionGap = 8;
@@ -1088,12 +1068,14 @@ export async function exportTestToPdf(
     checkCancelled();
     doc.setPage(page);
     const kind = pageKinds[page - 1];
-    if (kind !== 'Cover') {
-      label('BOARDLY  /  PRACTICE', margin, 15, 8);
-      font(9);
-      doc.text(kind, right, 15, { align: 'right' });
-      rule(18, true);
+    if (kind === 'Cover') {
+      drawUniversityPaperCoverPageNumber(doc, total);
+      continue;
     }
+    label('BOARDLY  /  PRACTICE', margin, 15, 8);
+    font(9);
+    doc.text(kind, right, 15, { align: 'right' });
+    rule(18, true);
     rule(283);
     font(8);
     doc.text('boardly.cfd', margin, 288);
