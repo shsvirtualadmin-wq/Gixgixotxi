@@ -61,25 +61,33 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
   }
 }
 
-/* Move the icon, not its hit area. Leave existing swipe feedback in control during drags. */
-@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
-  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
-    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t, .sdn-hb) svg {
-    transition: transform var(--boardly-motion-panel, 180ms) var(--boardly-motion-ease, ease-out);
+/* One CSS motion layer, independent of route renders and the glass indicator. */
+.sdn-dock .sdn-icon {
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+@media (max-width: 1023.98px) and (prefers-reduced-motion: no-preference) {
+  html:not(.smooth-mode, [data-smooth-mode="true"])
+    .sdn-dock:not([data-icon-motion="off"], .drag) .sdn-icon {
+    transition: transform 150ms cubic-bezier(0.2, 1.45, 0.4, 1);
   }
 
-  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
-    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t.on, .sdn-hb[aria-current="page"]) svg {
+  html:not(.smooth-mode, [data-smooth-mode="true"])
+    .sdn-dock:not([data-icon-motion="off"], .drag) :is(.sdn-t.on, .sdn-hb[aria-current="page"]) .sdn-icon {
     transform: translateY(-1px) scale(1.08);
   }
 
-  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
-    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t, .sdn-hb):active {
+  html:not(.smooth-mode, [data-smooth-mode="true"])
+    .sdn-dock:not([data-icon-motion="off"], .drag) :is(.sdn-t, .sdn-hb):active {
     transform: none;
   }
 
-  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
-    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t, .sdn-hb):active svg {
-    transform: scale(0.9);
+  html:not(.smooth-mode, [data-smooth-mode="true"])
+    .sdn-dock:not([data-icon-motion="off"], .drag) :is(.sdn-t[data-nav-pressed], .sdn-hb:active, .sdn-t:active) .sdn-icon {
+    transform: scale(0.88);
+    transition-duration: 70ms;
+    transition-timing-function: ease-out;
   }
 }

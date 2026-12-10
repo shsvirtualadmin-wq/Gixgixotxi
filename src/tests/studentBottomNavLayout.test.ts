@@ -50,8 +50,8 @@ assert.match(phoneDockCss, /@media \(max-width: 767\.98px\)[\s\S]*--sdn-tab-size
   'phone dock must be compact with 46px square tap targets');
 assert.match(phoneDockCss, /html \.sdn-dock\s*\{\s*gap:\s*10px/);
 assert.match(phoneDockCss, /html \.sdn-dock \.sdn-sep\s*\{\s*margin-inline:\s*5\.5px/);
-assert.match(phoneDockCss, /@media \(max-width: 767\.98px\) and \(prefers-reduced-motion: no-preference\)/);
-assert.match(phoneDockCss, /\.sdn-dock:not\(\.low-fx, \.drag\)[^{}]*:active svg\s*\{\s*transform:\s*scale\(0\.9\)/);
+assert.match(phoneDockCss, /@media \(max-width: 1023\.98px\) and \(prefers-reduced-motion: no-preference\)/);
+assert.match(phoneDockCss, /\.sdn-dock:not\(\[data-icon-motion="off"\], \.drag\)[^{}]*data-nav-pressed[^{}]*\.sdn-icon\s*\{\s*transform:\s*scale\(0\.88\)/);
 assert.match(phoneDockCss, /transform:\s*translateY\(-1px\) scale\(1\.08\)/);
 
 assert.match(
@@ -180,3 +180,7 @@ const unsub = subscribePageScroll(() => {});
 assert.doesNotThrow(() => unsub());
 
 console.log('studentBottomNavLayout tests passed!');
+
+const iconNavSource = readSource('src/components/dashboard/DashboardBottomNav.tsx');
+assert.doesNotMatch(iconNavSource, /icon\.animate\(/, 'Tap feedback must not compete with a second animation');
+assert.match(iconNavSource, /onLostPointerCapture=\{handleDockPointerCancel\}/, 'Interrupted gestures must clear tap feedback');

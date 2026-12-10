@@ -397,7 +397,6 @@ function DashboardBottomNavComponent() {
 
   // Timers & animation refs
   const instantPlacementFrame = useRef<number | null>(null);
-  const selectionAnimation = useRef<Animation | null>(null);
   const tipTimerRef = useRef<number | null>(null);
   const skipClickTimeRef = useRef<number>(0);
 
@@ -506,6 +505,8 @@ function DashboardBottomNavComponent() {
 
   const cancelAllDragState = useCallback(() => {
     stopDragLoop();
+    const pressedTab = pointerDragRef.current?.startId;
+    if (pressedTab) tabBtnRefs.current[pressedTab]?.removeAttribute('data-nav-pressed');
     pointerDragRef.current = null;
     touchSwipeRef.current = null;
     lastHoverTipIdRef.current = null;
@@ -560,7 +561,6 @@ function DashboardBottomNavComponent() {
   useEffect(() => {
     return () => {
       stopDragLoop();
-      selectionAnimation.current?.cancel();
       if (instantPlacementFrame.current !== null) window.cancelAnimationFrame(instantPlacementFrame.current);
       if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current);
     };
@@ -573,17 +573,7 @@ function DashboardBottomNavComponent() {
       if (!item) return;
 
       const btn = tabBtnRefs.current[tabId];
-      if (btn) {
-        selectionAnimation.current?.cancel();
-        const icon = btn.querySelector('svg');
-        if (!prefersReducedMotion(dockRef.current) && typeof icon?.animate === 'function') {
-          selectionAnimation.current = icon.animate(
-            [{ transform: 'none' }, { transform: 'translateY(-2px) scale(1.07)', offset: 0.45 }, { transform: 'none' }],
-            { duration: 160, easing: 'cubic-bezier(0.2, 0.75, 0.25, 1)' }
-          );
-        }
-        showTooltip(btn, item.label);
-      }
+      if (btn) showTooltip(btn, item.label);
 
       // Ensure nav stays revealed after tab switch
       document.documentElement.removeAttribute('data-chrome-hidden');
@@ -696,7 +686,7 @@ function DashboardBottomNavComponent() {
   // Pointer handlers on the floating pill (strictly ignore the untouchable hamburger!)
   const handleDockPointerDown = (e: React.PointerEvent<HTMLElement>) => {
     e.stopPropagation();
-    if (e.button > 0) return;
+    if (!e.isPrimary || e.button > 0 || pointerDragRef.current) return;
     const target = e.target as HTMLElement | null;
     if (target?.closest('.sdn-hb')) return; // NEVER drag from hamburger
     const tabBtn = target?.closest<HTMLButtonElement>('button.sdn-t');
@@ -705,10 +695,7 @@ function DashboardBottomNavComponent() {
     const tabId = tabBtn.dataset.t as InteractiveTabId | undefined;
     if (!tabId || !INTERACTIVE_TAB_IDS.includes(tabId)) return;
 
-    const item = interactiveTabsRef.current.find((entry) => entry.id === tabId);
-    if (item) {
-      prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
-    }
+    tabBtn.setAttribute('data-nav-pressed', 'true');
 
     let captured = false;
     try {
@@ -734,6 +721,7 @@ function DashboardBottomNavComponent() {
 
     if (!dr.moved && Math.abs(e.clientX - dr.startX) > 6) {
       dr.moved = true;
+      tabBtnRefs.current[dr.startId]?.removeAttribute('data-nav-pressed');
       dockRef.current?.classList.add('drag');
     }
 
@@ -747,6 +735,7 @@ function DashboardBottomNavComponent() {
     const dr = pointerDragRef.current;
     if (!dr || dr.pointerId !== e.pointerId) return;
 
+    tabBtnRefs.current[dr.startId]?.removeAttribute('data-nav-pressed');
     pointerDragRef.current = null;
     skipClickTimeRef.current = Date.now();
     stopDragLoop();
@@ -772,6 +761,7 @@ function DashboardBottomNavComponent() {
     const dr = pointerDragRef.current;
     if (!dr || dr.pointerId !== e.pointerId) return;
 
+    tabBtnRefs.current[dr.startId]?.removeAttribute('data-nav-pressed');
     pointerDragRef.current = null;
     stopDragLoop();
     dockRef.current?.classList.remove('drag');
@@ -977,6 +967,7 @@ function DashboardBottomNavComponent() {
           ref={setDockRef}
           data-bottom-nav-container="true"
           aria-label="Student Dashboard Navigation"
+          data-icon-motion={isSmoothMode ? 'off' : undefined}
           aria-hidden={shouldHideBottomNav}
           hidden={shouldHideBottomNav}
           style={shouldHideBottomNav ? { display: 'none' } : undefined}
@@ -987,6 +978,7 @@ function DashboardBottomNavComponent() {
           onPointerMove={handleDockPointerMove}
           onPointerUp={handleDockPointerUp}
           onPointerCancel={handleDockPointerCancel}
+          onLostPointerCapture={handleDockPointerCancel}
           className={`sdn-dock ${lowEndDevice || isSmoothMode ? 'low-fx' : ''} ${
             activeInteractiveTabId === null ? 'ind-hidden' : ''
           } ${
@@ -1033,7 +1025,7 @@ function DashboardBottomNavComponent() {
                 }}
                 className={`sdn-t sdn-tab-btn pointer-events-auto ${isSelected ? 'on is-active' : ''}`}
               >
-                {item.icon}
+                <span className="sdn-icon" aria-hidden="true">{item.icon}</span>
                 <span className="sr-only">{item.label}</span>
               </button>
             );
@@ -1062,7 +1054,7 @@ function DashboardBottomNavComponent() {
             onClick={handleHamburgerSettingsClick}
             className="sdn-hb sdn-tab-btn pointer-events-auto"
           >
-            <Menu size={22} strokeWidth={2} />
+            <span className="sdn-icon" aria-hidden="true"><Menu size={22} strokeWidth={2} /></span>
             <span className="sr-only">{t('nav.menu')}</span>
           </button>
 
