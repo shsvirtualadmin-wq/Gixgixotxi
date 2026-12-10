@@ -464,8 +464,13 @@ function DashboardBottomNavComponent() {
     (tabId: InteractiveTabId | null, animate: boolean) => {
       const nav = dockRef.current;
       const btn = getTabButton(tabId ?? 'home');
-      if (!nav || !btn) return;
-      const targetX = btn.offsetLeft - (indicatorRef.current?.offsetLeft ?? 0);
+      const indicator = indicatorRef.current;
+      if (!nav || !btn || !indicator) return;
+      const targetX = `${btn.offsetLeft - indicator.offsetLeft}px`;
+
+      // React and ResizeObserver can repeat the optimistic destination.
+      // Don't switch off a glide that's already heading there.
+      if (indicator.style.getPropertyValue('--x') === targetX) return;
 
       if (instantPlacementFrame.current !== null) {
         window.cancelAnimationFrame(instantPlacementFrame.current);
@@ -482,7 +487,7 @@ function DashboardBottomNavComponent() {
       } else {
         nav.classList.remove('is-instant');
       }
-      nav.style.setProperty('--x', `${targetX}px`);
+      indicator.style.setProperty('--x', targetX);
     },
     [getTabButton]
   );
@@ -493,7 +498,7 @@ function DashboardBottomNavComponent() {
     if (frame.raf) return;
     frame.raf = window.requestAnimationFrame(() => {
       frame.raf = 0;
-      dockRef.current?.style.setProperty('--x', `${frame.target}px`);
+      indicatorRef.current?.style.setProperty('--x', `${frame.target}px`);
     });
   }, []);
 
@@ -543,7 +548,7 @@ function DashboardBottomNavComponent() {
   useEffect(() => {
     const handleResize = () => {
       if (dockRef.current?.classList.contains('drag') || shouldHideRef.current) return;
-      placeIndicator(activeInteractiveTabIdRef.current, false);
+      placeIndicator(prevPlacedTabRef.current, false);
     };
     window.addEventListener('resize', handleResize, { passive: true });
     let ro: ResizeObserver | null = null;
@@ -674,13 +679,12 @@ function DashboardBottomNavComponent() {
         const btn = tabBtnRefs.current[nearestId];
         if (item && btn) {
           showTooltip(btn, item.label);
-          prefetchTabRouteAndData(item.navStoreId ?? 'ai', user?.uid);
         }
       }
 
       return nearestId;
     },
-    [findNearestInteractiveTab, showTooltip, queueDragPosition, user?.uid]
+    [findNearestInteractiveTab, showTooltip, queueDragPosition]
   );
 
   // Pointer handlers on the floating pill (strictly ignore the untouchable hamburger!)

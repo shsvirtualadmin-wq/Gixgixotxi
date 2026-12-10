@@ -184,3 +184,8 @@ console.log('studentBottomNavLayout tests passed!');
 const iconNavSource = readSource('src/components/dashboard/DashboardBottomNav.tsx');
 assert.doesNotMatch(iconNavSource, /icon\.animate\(/, 'Tap feedback must not compete with a second animation');
 assert.match(iconNavSource, /onLostPointerCapture=\{handleDockPointerCancel\}/, 'Interrupted gestures must clear tap feedback');
+
+assert.match(iconNavSource, /if \(indicator\.style\.getPropertyValue\('--x'\) === targetX\) return;/,
+  'Duplicate destination updates must not interrupt an active glide');
+assert.match(iconNavSource, /indicatorRef\.current\?\.style\.setProperty\('--x',/,
+  'Dragging writes only the indicator position, not an inherited dock property');
