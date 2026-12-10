@@ -1,0 +1,141 @@
+// Run with: node scripts/test-question-paper-pdf.mjs [directory-for-renders]
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { extractText } from 'unpdf';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const require = createRequire(import.meta.url);
+const { outputFiles } = await build({
+  absWorkingDir: root,
+  entryPoints: ['src/utils/testPdfExporter.ts'],
+  platform: 'node',
+  format: 'cjs',
+  bundle: true,
+  packages: 'external',
+  write: false,
+  plugins: [{
+    name: 'paper-fixture',
+    setup(builder) {
+      builder.onResolve({ filter: /^@\/assets\/pdf-math-sans\.ttf\?url$/ }, () =>
+        ({ path: 'font', namespace: 'fixture' }));
+      builder.onResolve({ filter: /^@\/(constants\/taxonomy|services\/ambassadorTestService)$/ }, () =>
+        ({ path: 'unrelated-services', namespace: 'fixture' }));
+      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, async ({ path }) => {
+        if (path !== 'font') return {
+          contents: 'export const formatSubjectName = s => s; export function getMyTestAttemptForTest(){ throw Error("unexpected service call"); }',
+        };
+        const font = await readFile(join(root, 'src/assets/pdf-math-sans.ttf'));
+        return { contents: `export default "data:font/ttf;base64,${font.toString('base64')}";` };
+      });
+    },
+  }],
+});
+const bundled = { exports: {} };
+new Function('module', 'exports', 'require', outputFiles[0].text)(bundled, bundled.exports, require);
+const { exportDrillResultToPdf, exportTestToPdf } = bundled.exports;
+const title = 'IBA Preview';
+const opts = {
+  title,
+  university: 'IBA Karachi',
+  durationMinutes: 34,
+  markingScheme: '100 Questions (2 Hours) | +1 correct, 0 blank',
+  studentName: 'Synthetic Student',
+  questions: Array.from({ length: 19 }, (_, i) => ({
+    id: String(i), subject: 'mathematics', chapter: 'integration', difficulty: 'hard',
+    q: i === 7 ? ('A long reading passage. '.repeat(700) + ' VERY END OF PASSAGE')
+      : `Question stem ${i + 1}: ` + String.raw`evaluate $\pi/4$ and $\sqrt{\frac{x^{2}}{2}}$.`,
+    options: ['Option A', 'Option B', 'Option C', 'Option D'],
+    correct: i === 1 ? undefined : 2,
+    explain: 'UNPUBLISHED ANSWER EXPLANATION',
+  })),
+};
+
+await test('practice PDF exports selectable questions but no answers; opt-in answer section starts on a separate page', async () => {
+  const cwd = process.cwd();
+  const keep = process.argv[2];
+  const dir = keep ? resolve(cwd, keep) : await mkdtemp(join(tmpdir(), 'boardly-paper-'));
+  await mkdir(dir, { recursive: true });
+  process.chdir(dir);
+  try {
+    const progress = [];
+    await exportTestToPdf({ ...opts, onProgress: p => progress.push(p) });
+    const paper = await extractText(new Uint8Array(await readFile('IBA_Preview_Boardly.pdf')));
+    assert.ok(paper.totalPages > 4, 'giant question must use continuation pages');
+    const flat = paper.text.join(' ');
+    assert.match(paper.text[0], /19\b/);
+    assert.match(paper.text[0], /34 min/);
+    assert.doesNotMatch(paper.text[0], /100 Questions|2 Hours/);
+    assert.match(flat, /VERY END OF PASSAGE/);
+    assert.match(flat, /Question stem 19/);
+    assert.match(flat, /π\/4/);
+    assert.match(flat, /√\(x²\/2\)/);
+    assert.doesNotMatch(flat, /Answer key|UNPUBLISHED ANSWER EXPLANATION/);
+    paper.text.forEach((page, i) => assert.match(page, new RegExp(`Page ${i + 1} of ${paper.totalPages}`)));
+    assert.equal(progress.at(-1).totalPages, paper.totalPages);
+
+    await exportTestToPdf({ ...opts, title: 'Authorized review', durationMinutes: undefined, includeAnswerKey: true });
+    const key = await extractText(new Uint8Array(await readFile('Authorized_review_Boardly.pdf')));
+    assert.match(key.text[0], /Not specified/);
+    const firstKey = key.text.findIndex(page => page.includes('Answer key'));
+    assert.ok(firstKey > 0);
+    assert.doesNotMatch(key.text[firstKey], /Question stem 19/);
+    assert.match(key.text[firstKey], /Q1\s*\/\s*C/);
+    assert.match(key.text[firstKey], /Q2\s*\/\s*N\/A/);
+    assert.match(key.text[firstKey], /UNPUBLISHED ANSWER EXPLANATION/);
+
+    const reportOptions = {
+      testTitle: 'Weighted Mock',
+      studentName: 'Synthetic Student',
+      adminName: 'Synthetic Examiner',
+      subject: 'Mathematics',
+      date: '2026-01-01T12:00:00Z',
+      score: 5,
+      maxScore: 8,
+      percentage: 62.5,
+      timeTakenSeconds: 114,
+      totalQuestions: 4,
+      gradedQuestions: opts.questions.slice(0, 4).map((q, i) => ({
+        position: i,
+        question: q.q,
+        options: q.options,
+        correctIndex: q.correct,
+        selectedIndex: i < 2 ? 2 : null,
+        isCorrect: i === 0,
+        explanation: q.explain,
+      })),
+    };
+    await exportDrillResultToPdf(reportOptions);
+    const report = await extractText(new Uint8Array(await readFile('Boardly_Weighted_Mock_Report.pdf')));
+    assert.match(report.text[0], /FULL MOCK REPORT/);
+    assert.match(report.text[0], /5 \/ 8 \(62.5%\)/);
+    assert.match(report.text[0], /Synthetic Student/);
+    assert.match(report.text[0], /1m 54s/);
+    assert.match(report.text.slice(1).join(' '), /N\/A/);
+    assert.match(report.text.slice(1).join(' '), /Your Answer/);
+    assert.doesNotMatch(report.text.join(' '), /Synthetic Examiner|Boardly · boardly.cfd/);
+    await exportDrillResultToPdf({ ...reportOptions, isAdminAnswerKey: true });
+    const verified = await extractText(new Uint8Array(await readFile('Boardly_Weighted_Mock_AnswerKey.pdf')));
+    assert.match(verified.text[0], /ANSWER KEY/);
+    assert.match(verified.text[0], /Synthetic Examiner/);
+    assert.doesNotMatch(verified.text.join(' '), /Your Answer|Synthetic Student|62.5%/);
+    for (const output of [report, verified]) {
+      output.text.forEach((page, i) => assert.match(page, new RegExp(`Page ${i + 1} of ${output.totalPages}`)));
+    }
+
+    const stop = new AbortController();
+    await assert.rejects(exportTestToPdf({
+      ...opts, title: 'Cancelled', signal: stop.signal,
+      onProgress: ({ message }) => { if (message.startsWith('Formatting question')) stop.abort(); },
+    }), /PDF export cancelled/);
+    await assert.rejects(readFile('Cancelled_Boardly.pdf'), { code: 'ENOENT' });
+  } finally {
+    process.chdir(cwd);
+    if (!keep) await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -9,7 +9,7 @@ import type { AttemptQuestion } from '@/types/index';
 import { convertAsciiMathToLatex } from '@/lib/math';
 import { latexToReadablePdfMath } from './pdfMath';
 import mathFontUrl from '@/assets/pdf-math-sans.ttf?url';
-import { drawVectorDottedLogoOnPdf } from './logoDottedSvg';
+import { BOARDLY_LOGO_DOTS, drawVectorDottedLogoOnPdf } from './logoDottedSvg';
 
 export interface PdfExportProgress {
   current: number;
@@ -21,6 +21,7 @@ export interface ExportPdfOptions {
   title: string;
   university?: string;
   markingScheme?: string;
+  durationMinutes?: number;
   studentName?: string;
   studentEmail?: string;
   questions: AttemptQuestion[];
@@ -106,49 +107,23 @@ function drawPaginatedText(
   return y + 2;
 }
 
-/**
- * Stamps the background watermarks onto the currently active page BEFORE foreground cards are drawn:
- * 1. Faint repeating diagonal text watermark ("Boardly · boardly.cfd")
- * 2. Large centered BLACK dotted Boardly logo (both the boxed 'B' icon and the 'oardly' wordmark)
- *    drawn as pure vector circles at ~8% black opacity (RGB [233, 233, 233] on white paper)
- *    so it stays 100% sharp at any zoom level and repeats on EVERY page behind the content.
- */
-function stampPageBackgroundWatermarks(doc: JsPDFInstance, pageWidth = 210): void {
-  // 1. Faint Diagonal Watermark Text: Boardly · boardly.cfd
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(242, 245, 249);
-  const wmRows = [50, 100, 150, 200, 250];
-  const wmCols = [25, 75, 125, 175];
-  for (let r = 0; r < wmRows.length; r++) {
-    const offset = (r % 2) * 25;
-    for (const c of wmCols) {
-      doc.text('Boardly · boardly.cfd', c + offset, wmRows[r], { angle: -28 });
-    }
+/** Paints a single, faint Boardly mark behind a printable content page. */
+function stampPageBackgroundWatermarks(doc: JsPDFInstance): void {
+  const width = 98;
+  const scale = width / 319;
+  const height = 322 * scale;
+  const left = (doc.internal.pageSize.getWidth() - width) / 2;
+  const top = (doc.internal.pageSize.getHeight() - height) / 2;
+  doc.setDrawColor(246, 239, 241);
+  doc.setLineWidth(1.25);
+  doc.roundedRect(left, top, width, height, 76 * scale, 76 * scale, 'S');
+  doc.setFillColor(244, 244, 246);
+  for (const [x, y] of BOARDLY_LOGO_DOTS) {
+    if (x < 547) doc.circle(left + (x - 228) * scale, top + (y - 286) * scale, 13 * scale, 'F');
   }
-
-  // 2. Centered Black Dotted Boardly Logo (Icon + "Boardly" wordmark) at ~8% opacity
-  const wmW = 148;
-  const wmH = wmW * (824 / 1768);
-  const wmX = (pageWidth - wmW) / 2;
-  const wmY = (297 - wmH) / 2;
-  drawVectorDottedLogoOnPdf(doc, wmX, wmY, wmW, [233, 233, 233]);
 }
 
-/**
- * Pure Vector Grand Line Verified Drill Report Exporter:
- * - 100% direct jsPDF vector drawing: zero html2canvas, zero DOM staging, zero clipped text.
- * - All badges (UNANSWERED, CORRECT, WRONG, FULL MOCK) and option boxes use exact baseline
- *   math (`boxY + boxH/2 + capHeight/2` or generous top/bottom padding) so no text ever touches
- *   or gets sliced by a border.
- * - Only ONE "FULL MOCK" pill (the red one) in the Page 1 dark header banner.
- * - Full dotted Boardly logo (icon + "Boardly" wordmark) drawn in black dots at ~8% opacity
- *   centered behind the content on EVERY page, while the logo inside the Page 1 dark header
- *   banner is drawn in solid white dots.
- * - Question cards and option boxes let the background dotted logo show through cleanly.
- * - Student name has ample single-line width on Page 1.
- * - Tightly packs 83 questions into ~8 to 10 pages with only ONE slim running header on Page 2+.
- */
+/** Renders vector reports and answer keys without changing how attempts are resolved. */
 export async function exportDrillResultToPdf(options: ExportDrillResultPdfOptions): Promise<void> {
   const {
     testId,
@@ -251,7 +226,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
 
     const isFullMock =
       /mock|mdcat|nums|etea|ecat/i.test(testTitle) || totalQuestions >= 60;
-    const modePillText = isAdminAnswerKey ? 'OFFICIAL KEY' : isFullMock ? 'FULL MOCK' : 'CHAPTER DRILL';
+    const series = isAdminAnswerKey ? 'ANSWER KEY' : isFullMock ? 'FULL MOCK REPORT' : 'CHAPTER DRILL REPORT';
 
     // Initialize A4 PDF document (lazy-loaded jsPDF)
     const { jsPDF } = await import('jspdf');
@@ -275,71 +250,60 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       creator: 'Boardly (boardly.cfd)',
     });
 
-    const pageWidth = 210;
     const contentWidth = 186;
-    const maxUsableY = 281.5;
+    const maxUsableY = 278;
+    const bodyTop = 26;
 
-    // Stamp background watermarks on Page 1 BEFORE drawing foreground
-    stampPageBackgroundWatermarks(doc, pageWidth);
-
-    // ==========================================
-    // Page 1 Header Banner (Dark + Dot-Grid Texture + White Dotted Logo + Single Red Pill)
-    // ==========================================
-    let currentY = 10;
-    const bannerH = 18.5;
-
-    doc.setFillColor(15, 23, 42); // #0f172a
-    doc.roundedRect(12, currentY, contentWidth, bannerH, 2, 2, 'F');
-
-    // Faint dot-grid texture inside the dark banner
-    doc.setFillColor(38, 49, 71);
-    for (let gx = 15; gx < 195; gx += 4.5) {
-      for (let gy = currentY + 2.2; gy < currentY + bannerH - 1.5; gy += 4.5) {
-        doc.circle(gx, gy, 0.22, 'F');
-      }
+    // The cover deliberately stays ink-light. The detailed grade and answer tables follow it.
+    doc.setDrawColor(196, 25, 44);
+    doc.setLineWidth(0.45);
+    doc.line(15, 18, 195, 18);
+    drawVectorDottedLogoOnPdf(doc, 6, 16, 56, [25, 25, 31]);
+    const coverLabel = (line: string, x: number, y: number) => {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(165, 19, 37);
+      doc.text(line, x, y);
+    };
+    const coverText = (line: string, x: number, y: number, size = 12, width = 175) => {
+      doc.setFont(PDF_MATH_FONT, 'normal');
+      doc.setFontSize(size);
+      doc.setTextColor(25, 25, 31);
+      doc.text((doc.splitTextToSize(line, width) as string[])[0] || '', x, y);
+    };
+    const coverRule = (y: number) => {
+      doc.setDrawColor(221, 221, 229);
+      doc.setLineWidth(0.18);
+      doc.line(15, y, 195, y);
+    };
+    coverLabel(`BOARDLY  /  ${series}`, 15, 53);
+    doc.setFont(PDF_MATH_FONT, 'normal');
+    doc.setFontSize(27);
+    doc.setTextColor(25, 25, 31);
+    const coverTitle = (doc.splitTextToSize(testTitle, 180) as string[]).slice(0, 4);
+    coverTitle.forEach((line, index) => doc.text(line, 15, 70 + 12 * index));
+    const coverY = 86 + 12 * (Math.max(1, coverTitle.length) - 1);
+    coverText(formatSubjectName(subject || 'General'), 15, coverY);
+    coverRule(coverY + 8);
+    coverLabel('QUESTIONS', 15, coverY + 21);
+    coverText(String(totalQuestions), 15, coverY + 29, 15);
+    coverLabel(isAdminAnswerKey ? 'DATE' : 'SCORE', 80, coverY + 21);
+    const marks = typeof maxScore === 'number' && Number.isFinite(maxScore) && maxScore > 0
+      ? ` / ${maxScore}`
+      : '';
+    coverText(isAdminAnswerKey ? formattedDate : `${score}${marks} (${percentage}%)`, 80, coverY + 29, 15);
+    coverRule(coverY + 37);
+    coverLabel(isAdminAnswerKey ? 'AUTHORIZED ADMINISTRATOR' : 'STUDENT', 15, coverY + 50);
+    coverText(isAdminAnswerKey ? (adminName || studentName || 'Administrator') : studentName, 15, coverY + 58);
+    if (!isAdminAnswerKey) {
+      coverLabel('TIME TAKEN  /  DATE', 15, coverY + 78);
+      coverText(`${formattedTime}  /  ${formattedDate}`, 15, coverY + 86);
     }
 
-    // Draw white dotted Boardly logo (Icon + "Boardly" wordmark) in pure vectors
-    drawVectorDottedLogoOnPdf(doc, 14.5, currentY + 2.6, 26, [255, 255, 255]);
+    doc.addPage();
+    stampPageBackgroundWatermarks(doc);
+    let currentY = bodyTop;
 
-    // Header vertical divider line
-    doc.setDrawColor(255, 255, 255);
-    doc.setLineWidth(0.2);
-    doc.line(43, currentY + 3, 43, currentY + bannerH - 3);
-
-    // Banner Title & Subtitle
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.2);
-    doc.setTextColor(203, 213, 225);
-    doc.text(
-      isAdminAnswerKey ? 'ADMIN ANSWER KEY · BOARDLY ARENA' : 'BOARDLY ARENA VERIFIED DRILL REPORT',
-      46,
-      currentY + 6.4
-    );
-
-    doc.setFontSize(10.5);
-    doc.setTextColor(255, 255, 255);
-    const titleSnippet = doc.splitTextToSize(testTitle, 110);
-    doc.text(titleSnippet[0] || testTitle, 46, currentY + 13.8);
-
-    // Single RED Mode Pill on the right (no duplicate grey pill, vertically centered baseline)
-    const pillW = 31;
-    const pillH = 6.2;
-    const pillX = 163;
-    const pillY = currentY + (bannerH - pillH) / 2;
-    doc.setFillColor(215, 25, 33); // #D71921
-    doc.roundedRect(pillX, pillY, pillW, pillH, 1.6, 1.6, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6.2);
-    doc.setTextColor(255, 255, 255);
-    // Exact vertical centering: pillY + pillH/2 + 0.78mm
-    doc.text(modePillText, pillX + pillW / 2, pillY + pillH / 2 + 0.78, { align: 'center' });
-
-    currentY += bannerH + 2.2;
-
-    // ==========================================
-    // Page 1 Summary Strip (Admin Answer Key vs Student Report)
-    // ==========================================
     const summaryH = isAdminAnswerKey ? 10.5 : 13.5;
     doc.setDrawColor(203, 213, 225);
     doc.setLineWidth(0.25);
@@ -591,7 +555,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
         ];
         currentY = drawPaginatedText(doc, rows.join('\n'), currentY, maxUsableY, () => {
           doc.addPage();
-          stampPageBackgroundWatermarks(doc, pageWidth);
+          stampPageBackgroundWatermarks(doc);
           return 14;
         }, signal);
         continue;
@@ -600,7 +564,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       // Only start a new page if this question card would cross maxUsableY
       if (currentY + cardHeight > maxUsableY) {
         doc.addPage();
-        stampPageBackgroundWatermarks(doc, pageWidth);
+        stampPageBackgroundWatermarks(doc);
         currentY = 14.0; // Starts right below the single slim running header on Page 2+
       }
 
@@ -762,8 +726,8 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     // ==========================================
     if (currentY + 12.5 > maxUsableY) {
       doc.addPage();
-      stampPageBackgroundWatermarks(doc, pageWidth);
-      currentY = 14.5;
+      stampPageBackgroundWatermarks(doc);
+      currentY = bodyTop;
     }
 
     doc.setDrawColor(203, 213, 225);
@@ -796,59 +760,32 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       currentY + 10.0
     );
 
-    // ==========================================
-    // Stamp Single Slim Running Header (Pages 2+) & Running Footer on ALL Pages
-    // ==========================================
     const totalPages = doc.getNumberOfPages();
-    const footerUserLabel = isAdminAnswerKey
-      ? `Admin: ${adminName || 'Administrator'}`
-      : `Student: ${studentName}`;
-
-    for (let p = 0; p < totalPages; p++) {
-      doc.setPage(p + 1);
-
-      // ONE Slim Running Header on Pages 2+
-      if (p > 0) {
+    for (let page = 1; page <= totalPages; page++) {
+      if (signal?.aborted) throw new Error('PDF export cancelled.');
+      doc.setPage(page);
+      if (page > 1) {
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.8);
-        doc.setTextColor(71, 85, 105);
-        const headerTitle = isAdminAnswerKey
-          ? `Boardly Arena (Answer Key) · ${testTitle}`
-          : `Boardly Arena · ${testTitle}`;
-        doc.text(headerTitle, 12, 9.5);
-
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text(`${formatSubjectName(subject || 'General')} · Page ${p + 1} of ${totalPages}`, 198, 9.5, {
-          align: 'right',
-        });
-
-        doc.setDrawColor(226, 232, 240);
-        doc.setLineWidth(0.22);
-        doc.line(12, 11.5, 198, 11.5);
+        doc.setFontSize(8);
+        doc.setTextColor(165, 19, 37);
+        doc.text('BOARDLY  /  ARENA', 15, 15);
+        doc.setFont(PDF_MATH_FONT, 'normal');
+        doc.setFontSize(9);
+        doc.setTextColor(25, 25, 31);
+        doc.text(isAdminAnswerKey ? 'Answer key' : 'Test report', 195, 15, { align: 'right' });
+        doc.setDrawColor(196, 25, 44);
+        doc.setLineWidth(0.45);
+        doc.line(15, 18, 195, 18);
       }
 
-      // EXACTLY ONE clean Running Footer line on EVERY page (no duplicated lines)
-      doc.setDrawColor(226, 232, 240);
-      doc.setLineWidth(0.25);
-      doc.line(12, 285, 198, 285);
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.6);
-      doc.setTextColor(100, 116, 139);
-      doc.text(
-        `Boardly Arena · ${testTitle} · Page ${p + 1} of ${totalPages} · ${footerUserLabel} · ${formattedDate}`,
-        12,
-        288.8
-      );
-
-      doc.setFontSize(5.7);
-      doc.setTextColor(148, 163, 184);
-      doc.text(
-        `© ${new Date().getFullYear()} Boardly by SHS Virtual Academy · boardly.cfd · All rights reserved. For personal study use only. Reproduction or distribution without permission is prohibited.`,
-        12,
-        292.3
-      );
+      doc.setDrawColor(221, 221, 229);
+      doc.setLineWidth(0.18);
+      doc.line(15, 283, 195, 283);
+      doc.setFont(PDF_MATH_FONT, 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(25, 25, 31);
+      doc.text('boardly.cfd', 15, 288);
+      doc.text(`Page ${page} of ${totalPages}`, 195, 288, { align: 'right' });
     }
 
     onProgress?.({
@@ -861,6 +798,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
     const filename = isAdminAnswerKey
       ? `Boardly_${safeTitle}_AnswerKey.pdf`
       : `Boardly_${safeTitle}_Report.pdf`;
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
     doc.save(filename);
   } finally {
     clearTimeout(timeoutId);
@@ -965,342 +903,204 @@ export async function downloadDrillResultPdfByTestId(
   });
 }
 
-/**
- * Exports a practice paper. An answer key is opt-in and uses only supplied answers.
- */
+/** Exports a practice paper. An answer key is opt-in and uses only supplied answers. */
 export async function exportTestToPdf(
-  options: ExportPdfOptions,
-  legacyProgressCallback?: (text: string) => void
-): Promise<void> {
-  const {
+  {
     title,
     university = 'General Entrance Drill',
     markingScheme,
+    durationMinutes,
     studentName = 'Candidate',
     questions,
     includeAnswerKey = false,
     signal,
     onProgress,
-  } = options;
+  }: ExportPdfOptions,
+  legacyProgressCallback?: (text: string) => void
+): Promise<void> {
+  if (!questions?.length) throw new Error('No questions available in this test to export.');
 
-  if (!questions || questions.length === 0) {
-    throw new Error('No questions available in this test to export.');
-  }
+  const checkCancelled = () => {
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
+  };
+  checkCancelled();
+  const report = (message: string, current = 1, totalPages = current) => {
+    legacyProgressCallback?.(message);
+    onProgress?.({ current, totalPages, message });
+  };
+  report('Formatting test paper layout…');
 
-  legacyProgressCallback?.('Formatting test paper layout...');
-  onProgress?.({ current: 1, totalPages: 1, message: 'Formatting test paper layout...' });
-
-  // Some callers still pass a full official exam template. A shorter practice
-  // paper must not claim that template's question count, marks, or duration.
-  const resolvedMarkingScheme = (markingScheme || '').replace(
-    /^\s*\d+\s+Questions?[^|]*\|\s*/i, ''
-  ).trim() || 'Not specified';
-  const resolvedQuestions = questions;
-  const OPT_LABELS = ['A', 'B', 'C', 'D'];
-  const formattedDate = new Date().toLocaleDateString('en-GB');
+  const resolvedMarkingScheme = (markingScheme || '')
+    .replace(/^\s*\d+\s+Questions?[^|]*\|\s*/i, '')
+    .trim() || 'Not specified';
+  const duration = typeof durationMinutes === 'number' &&
+    Number.isFinite(durationMinutes) && durationMinutes > 0
+    ? `${durationMinutes} min`
+    : 'Not specified';
 
   const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-    compress: true,
-  });
-
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   await registerPdfMathFont(doc);
+  checkCancelled();
   doc.setDocumentProperties({
-    title: `Boardly Entry Test Paper - ${title}`,
-    subject: `Official Test Paper for ${studentName}`,
+    title: `Boardly Practice Paper - ${title}`,
+    subject: 'Boardly practice test',
     author: 'Boardly by SHS Virtual Academy',
     keywords: 'Boardly, Practice Test, Entry Test, MCQs',
     creator: 'Boardly (boardly.cfd)',
   });
 
-  const pageWidth = 210;
-  const contentWidth = 186;
-  const maxUsableY = 281.5;
-  let currentY = 10;
-
-  stampPageBackgroundWatermarks(doc, pageWidth);
-
-  // Header Banner
-  const bannerH = 18.5;
-  doc.setFillColor(15, 23, 42);
-  doc.roundedRect(12, currentY, contentWidth, bannerH, 2, 2, 'F');
-
-  doc.setFillColor(38, 49, 71);
-  for (let gx = 15; gx < 195; gx += 4.5) {
-    for (let gy = currentY + 2.2; gy < currentY + bannerH - 1.5; gy += 4.5) {
-      doc.circle(gx, gy, 0.22, 'F');
-    }
-  }
-
-  drawVectorDottedLogoOnPdf(doc, 14.5, currentY + 2.6, 26, [255, 255, 255]);
-
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(0.2);
-  doc.line(43, currentY + 3, 43, currentY + bannerH - 3);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.2);
-  doc.setTextColor(203, 213, 225);
-  doc.text('OFFICIAL ENTRANCE TEST PAPER', 46, currentY + 6.4);
-
-  doc.setFontSize(10.5);
-  doc.setTextColor(255, 255, 255);
-  const titleSnippet = doc.splitTextToSize(title, 110);
-  doc.text(titleSnippet[0] || title, 46, currentY + 13.8);
-
-  const pillW = 31;
-  const pillH = 6.2;
-  const pillX = 163;
-  const pillY = currentY + (bannerH - pillH) / 2;
-  doc.setFillColor(215, 25, 33);
-  doc.roundedRect(pillX, pillY, pillW, pillH, 1.6, 1.6, 'F');
-  doc.setFontSize(6);
-  doc.setTextColor(255, 255, 255);
-  doc.text(university.substring(0, 16).toUpperCase(), pillX + pillW / 2, pillY + pillH / 2 + 0.78, {
-    align: 'center',
-  });
-
-  currentY += bannerH + 2.2;
-
-  // Candidate Metadata Strip
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.25);
-  doc.setFont(PDF_MATH_FONT, 'normal');
-  doc.setFontSize(6.5);
-  const rulesLines = doc.splitTextToSize(resolvedMarkingScheme, 55);
-  const metaHeight = Math.max(9.5, 6.5 + rulesLines.length * 2.65);
-  doc.roundedRect(12, currentY, contentWidth, metaHeight, 1.5, 1.5, 'S');
-
-  const metaBaseline = currentY + 5.5;
-  doc.setFontSize(6.5);
-  doc.setFont('helvetica', 'bold');
-  doc.setTextColor(100, 116, 139);
-  doc.text('Candidate:', 15, metaBaseline);
-  doc.setTextColor(15, 23, 42);
-  const singleCandidate = doc.splitTextToSize(String(studentName || 'Candidate'), 55)[0] || studentName;
-  doc.text(singleCandidate, 28, metaBaseline);
-
-  doc.setTextColor(100, 116, 139);
-  doc.text('MCQs:', 86, metaBaseline);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`${resolvedQuestions.length} Questions`, 95, metaBaseline);
-
-  doc.setTextColor(100, 116, 139);
-  doc.text('Rules:', 130, metaBaseline);
-  doc.setTextColor(15, 23, 42);
-  doc.setFont(PDF_MATH_FONT, 'normal');
-  doc.text(rulesLines, 138, metaBaseline, { lineHeightFactor: 1.15 });
-
-  currentY += metaHeight + 2.5;
-
-  // Questions
-  for (let i = 0; i < resolvedQuestions.length; i++) {
-    if (signal?.aborted) throw new Error('PDF export cancelled.');
-
-    if (i % 5 === 0) {
-      await new Promise((r) => setTimeout(r, 20));
-    }
-
-    const q = resolvedQuestions[i];
-    const stemRaw = q.stem || q.q || 'Question content';
-    const cleanStem = cleanMathForPdf(stemRaw);
-
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 15;
+  const right = pageWidth - margin;
+  const bodyTop = 26;
+  const bodyEnd = 278;
+  const width = right - margin;
+  const answerLabel = (i: number) => 'ABCD'[i] ?? String(i + 1);
+  const font = (size: number) => {
     doc.setFont(PDF_MATH_FONT, 'normal');
-    doc.setFontSize(7.0);
-    const stemLineH = 2.85;
-    const stemLines = doc.splitTextToSize(cleanStem, 178);
-    const stemH = Math.max(3.2, stemLines.length * stemLineH);
+    doc.setFontSize(size);
+    doc.setTextColor(25, 25, 31);
+  };
+  const label = (str: string, x: number, y: number, size = 9) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(size);
+    doc.setTextColor(165, 19, 37);
+    doc.text(str, x, y);
+  };
+  const rule = (y: number, red = false) => {
+    if (red) doc.setDrawColor(196, 25, 44);
+    else doc.setDrawColor(221, 221, 229);
+    doc.setLineWidth(red ? 0.45 : 0.18);
+    doc.line(margin, y, right, y);
+  };
+  const pageKinds: Array<'Cover' | 'Questions' | 'Answer key'> = ['Cover'];
+  const addContentPage = (kind: 'Questions' | 'Answer key') => {
+    doc.addPage();
+    pageKinds.push(kind);
+    stampPageBackgroundWatermarks(doc);
+    return bodyTop;
+  };
 
+  // Boardly cover: a restrained rule and type-led title instead of a full-bleed banner.
+  rule(18, true);
+  drawVectorDottedLogoOnPdf(doc, 6, 16, 56, [25, 25, 31]);
+  label('BOARDLY  /  PRACTICE SERIES', margin, 53, 10);
+  font(29);
+  const titleLines = doc.splitTextToSize(title, width) as string[];
+  for (const [i, line] of titleLines.slice(0, 4).entries()) doc.text(line, margin, 70 + 13 * i);
+  const metaY = 83 + 13 * (Math.min(4, titleLines.length) - 1);
+  font(12);
+  doc.text((doc.splitTextToSize(university, width) as string[])[0] || '', margin, metaY);
+  rule(metaY + 8);
+  label('QUESTIONS', margin, metaY + 21);
+  label('TIME LIMIT', 82, metaY + 21);
+  font(15);
+  doc.text(String(questions.length), margin, metaY + 29);
+  doc.text(duration, 82, metaY + 29);
+  rule(metaY + 37);
+  label('MARKING RULES', margin, metaY + 50);
+  font(11);
+  doc.text((doc.splitTextToSize(resolvedMarkingScheme, width) as string[]).slice(0, 5),
+    margin, metaY + 58, { lineHeightFactor: 1.34 });
+  label('CANDIDATE', margin, metaY + 89);
+  font(11);
+  doc.text((doc.splitTextToSize(studentName, width) as string[])[0] || 'Candidate', margin, metaY + 97);
+  font(9);
+  doc.text('For practice only. Not an official examination paper.', margin, 267);
+
+  let y = addContentPage('Questions');
+  const optionGap = 8;
+  const optionWidth = (width - 14 - optionGap) / 2;
+  const step = 4.3;
+  const newQuestionPage = () => addContentPage('Questions');
+  for (const [i, q] of questions.entries()) {
+    checkCancelled();
+    if (i % 10 === 0) {
+      report(`Formatting question ${i + 1} of ${questions.length}…`, doc.getNumberOfPages());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      checkCancelled();
+    }
+    const stem = cleanMathForPdf(q.stem || q.q || 'Question content');
     const opts = Array.isArray(q.options) ? q.options : [];
-    const cleanOpts = opts.slice(0, 4).map((o) => cleanMathForPdf(String(o || '')));
-
-    doc.setFontSize(6.2);
-    const optLineH = 2.65;
-    const opt0Lines = doc.splitTextToSize(cleanOpts[0] || '', 77);
-    const opt1Lines = doc.splitTextToSize(cleanOpts[1] || '', 77);
-    const opt2Lines = doc.splitTextToSize(cleanOpts[2] || '', 77);
-    const opt3Lines = doc.splitTextToSize(cleanOpts[3] || '', 77);
-
-    const row1Max = Math.max(1, opt0Lines.length, opt1Lines.length);
-    const row2Max = Math.max(1, opt2Lines.length, opt3Lines.length);
-    const row1H = row1Max * optLineH + 2.2;
-    const row2H = row2Max * optLineH + 2.2;
-    const optionsTotalH = row1H + row2H + 1.2;
-
-    const cardHeight = 4.8 + stemH + optionsTotalH + 2.2;
-
-    if (cardHeight > maxUsableY - 14.5 || opts.length > 4) {
-      const rows = [
-        `Q${i + 1}. ${cleanStem}`,
-        ...opts.map((option, index) => `(${OPT_LABELS[index] ?? index + 1}) ${cleanMathForPdf(option)}`),
-      ];
-      currentY = drawPaginatedText(doc, rows.join('\n'), currentY, maxUsableY, () => {
-        doc.addPage();
-        stampPageBackgroundWatermarks(doc, pageWidth);
-        return 14.5;
-      }, signal);
+    font(10.5);
+    const stemLines = (doc.splitTextToSize(stem, width - 14) as string[]).filter(Boolean);
+    font(10);
+    const optLines = opts.map((o, j) =>
+      doc.splitTextToSize(`${answerLabel(j)}.  ${cleanMathForPdf(o)}`, optionWidth) as string[]);
+    const rows = Array.from({ length: Math.ceil(optLines.length / 2) }, (_, j) =>
+      [optLines[j * 2], optLines[j * 2 + 1]]);
+    const blockHeights = rows.map(([a, b]) => Math.max(a?.length || 0, b?.length || 0, 1) * step + 1.7);
+    const needed = Math.max(1, stemLines.length) * step + blockHeights.reduce((a, b) => a + b, 0) + 14;
+    if (needed > bodyEnd - bodyTop) {
+      y = drawPaginatedText(doc, [
+        `Q${i + 1}. ${stem}`,
+        ...opts.map((o, j) => `${answerLabel(j)}. ${cleanMathForPdf(o)}`),
+      ].join('\n'), y, bodyEnd, newQuestionPage, signal);
       continue;
     }
-
-    if (currentY + cardHeight > maxUsableY) {
-      doc.addPage();
-      stampPageBackgroundWatermarks(doc, pageWidth);
-      currentY = 14.5;
-    }
-
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.25);
-    doc.roundedRect(12, currentY, contentWidth, cardHeight, 1.5, 1.5, 'S');
-
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.4);
-    doc.setTextColor(15, 23, 42);
-    doc.text(`Q${i + 1}.`, 15, currentY + 4.0);
-
-    doc.setFont(PDF_MATH_FONT, 'normal');
-    doc.setFontSize(7.0);
-    doc.setTextColor(15, 23, 42);
-    doc.text(stemLines, 15, currentY + 7.2, { lineHeightFactor: 1.15 });
-
-    const optY = currentY + 5.2 + stemH + 0.6;
-    const col1X = 15;
-    const col2X = 106;
-    const optColW = 89;
-
-    const drawPaperOpt = (optIdx: number, x: number, y: number, h: number, lines: string[]) => {
-      const letter = OPT_LABELS[optIdx] || String(optIdx + 1);
-      doc.setDrawColor(203, 213, 225);
-      doc.setTextColor(30, 41, 59);
-      doc.setLineWidth(0.2);
-      doc.roundedRect(x, y, optColW, h, 1.1, 1.1, 'S');
-
-      const nLines = Math.max(1, lines.length);
-      const blockH = (nLines - 1) * optLineH;
-      const firstBaseline = y + (h - blockH) / 2 + 0.72;
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.2);
-      doc.text(`(${letter})`, x + 2.2, firstBaseline);
-
-      doc.setFont(PDF_MATH_FONT, 'normal');
-      doc.text(lines, x + 8.2, firstBaseline, { lineHeightFactor: 1.18 });
-    };
-
-    drawPaperOpt(0, col1X, optY, row1H, opt0Lines);
-    drawPaperOpt(1, col2X, optY, row1H, opt1Lines);
-    drawPaperOpt(2, col1X, optY + row1H + 1.2, row2H, opt2Lines);
-    drawPaperOpt(3, col2X, optY + row1H + 1.2, row2H, opt3Lines);
-
-    currentY += cardHeight + 1.8;
+    if (y + needed > bodyEnd) y = newQuestionPage();
+    label(`Q${i + 1}`, margin, y + step, 9);
+    font(10.5);
+    stemLines.forEach((line, j) => doc.text(line, margin + 14, y + step + j * step));
+    let optY = y + Math.max(1, stemLines.length) * step + 6;
+    font(10);
+    rows.forEach(([a, b], row) => {
+      a?.forEach((line, j) => doc.text(line, margin + 14, optY + j * step));
+      b?.forEach((line, j) => doc.text(line, margin + 14 + optionWidth + optionGap, optY + j * step));
+      optY += blockHeights[row];
+    });
+    y += needed;
+    rule(y - 4);
   }
 
   if (includeAnswerKey) {
-    // Answer Key Section
-    if (currentY + 18 > maxUsableY) {
-      doc.addPage();
-      stampPageBackgroundWatermarks(doc, pageWidth);
-      currentY = 14.5;
-    }
-
-    doc.setFillColor(215, 25, 33);
-    doc.roundedRect(12, currentY, contentWidth, 6.8, 1.5, 1.5, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
-    doc.setTextColor(255, 255, 255);
-    doc.text('OFFICIAL ANSWER KEY & EXPLANATIONS', 16, currentY + 4.3);
-    doc.text(`${resolvedQuestions.length} Questions`, 192, currentY + 4.3, { align: 'right' });
-    currentY += 8.5;
-
-    for (let i = 0; i < resolvedQuestions.length; i++) {
-      const q = resolvedQuestions[i];
-      const correctIdx = validAnswerIndex(q.correct, q.options);
-      const correctLetter = correctIdx < 0 ? 'N/A' : OPT_LABELS[correctIdx] || String(correctIdx + 1);
-      const explanationRaw = q.explain || q.explanation || 'No explanation available.';
-      const cleanExp = cleanMathForPdf(explanationRaw);
-
-      doc.setFont(PDF_MATH_FONT, 'normal');
-      doc.setFontSize(6.0);
-      const expLines = doc.splitTextToSize(cleanExp, 172);
-      const keyCardH = 5.2 + expLines.length * 2.6 + 2.0;
-
-      if (signal?.aborted) throw new Error('PDF export cancelled.');
-      if (keyCardH > maxUsableY - 14.5) {
-        currentY = drawPaginatedText(doc, `Q${i + 1}. [ ${correctLetter} ]\n${cleanExp}`,
-          currentY, maxUsableY, () => {
-            doc.addPage();
-            stampPageBackgroundWatermarks(doc, pageWidth);
-            return 14.5;
-          }, signal);
+    const newKeyPage = () => addContentPage('Answer key');
+    y = newKeyPage();
+    for (const [i, q] of questions.entries()) {
+      checkCancelled();
+      if (i % 10 === 0) {
+        report(`Formatting answer ${i + 1} of ${questions.length}…`, doc.getNumberOfPages());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        checkCancelled();
+      }
+      const idx = validAnswerIndex(q.correct, q.options);
+      const key = idx < 0 ? 'N/A' : answerLabel(idx);
+      const explanation = cleanMathForPdf(q.explain || q.explanation || 'No explanation available.');
+      font(10);
+      const lines = doc.splitTextToSize(explanation, width - 14) as string[];
+      const needed = 12 + lines.length * step;
+      if (needed > bodyEnd - bodyTop) {
+        y = drawPaginatedText(doc, `Q${i + 1} · ${key}\n${explanation}`, y, bodyEnd, newKeyPage, signal);
         continue;
       }
-
-      if (currentY + keyCardH > maxUsableY) {
-        doc.addPage();
-        stampPageBackgroundWatermarks(doc, pageWidth);
-        currentY = 14.5;
-      }
-
-      doc.setDrawColor(203, 213, 225);
-      doc.roundedRect(12, currentY, contentWidth, keyCardH, 1.1, 1.1, 'S');
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.8);
-      doc.setTextColor(15, 23, 42);
-      doc.text(`Q${i + 1}.`, 15, currentY + 3.8);
-
-      const kBadgeX = 23;
-      const kBadgeY = currentY + 1.0;
-      const kBadgeW = 13;
-      const kBadgeH = 4.0;
-      doc.setFillColor(215, 25, 33);
-      doc.roundedRect(kBadgeX, kBadgeY, kBadgeW, kBadgeH, 0.9, 0.9, 'F');
-      doc.setFontSize(5.8);
-      doc.setTextColor(255, 255, 255);
-      doc.text(`[ ${correctLetter} ]`, kBadgeX + kBadgeW / 2, kBadgeY + kBadgeH / 2 + 0.72, {
-        align: 'center',
-      });
-
-      doc.setFont(PDF_MATH_FONT, 'normal');
-      doc.setFontSize(6.0);
-      doc.setTextColor(51, 65, 85);
-      doc.text(expLines, 15, currentY + 7.2, { lineHeightFactor: 1.15 });
-
-      currentY += keyCardH + 1.6;
+      if (y + needed > bodyEnd) y = newKeyPage();
+      label(`Q${i + 1}  /  ${key}`, margin, y + step, 9);
+      font(10);
+      lines.forEach((line, j) => doc.text(line, margin, y + 10 + j * step));
+      y += needed;
+      rule(y - 1);
     }
-
   }
 
-  // Stamp Running Headers and Footers on all pages
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 0; p < totalPages; p++) {
-    doc.setPage(p + 1);
-
-    if (p > 0) {
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.8);
-      doc.setTextColor(71, 85, 105);
-      doc.text(`Boardly Entry Test Engine · ${title}`, 12, 9.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(100, 116, 139);
-      doc.text(`${university} · Page ${p + 1} of ${totalPages}`, 198, 9.5, { align: 'right' });
-      doc.setDrawColor(226, 232, 240);
-      doc.line(12, 11.5, 198, 11.5);
+  const total = doc.getNumberOfPages();
+  for (let page = 1; page <= total; page++) {
+    checkCancelled();
+    doc.setPage(page);
+    const kind = pageKinds[page - 1];
+    if (kind !== 'Cover') {
+      label('BOARDLY  /  PRACTICE', margin, 15, 8);
+      font(9);
+      doc.text(kind, right, 15, { align: 'right' });
+      rule(18, true);
     }
-
-    doc.setDrawColor(226, 232, 240);
-    doc.line(12, 285, 198, 285);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.6);
-    doc.setTextColor(100, 116, 139);
-    doc.text(`Boardly Entry Test Engine · ${title} · Page ${p + 1} of ${totalPages} · Candidate: ${studentName}`, 12, 288.8);
-    doc.setFontSize(5.7);
-    doc.setTextColor(148, 163, 184);
-    doc.text(`© ${new Date().getFullYear()} Boardly by SHS Virtual Academy · boardly.cfd · All rights reserved.`, 12, 292.3);
+    rule(283);
+    font(8);
+    doc.text('boardly.cfd', margin, 288);
+    doc.text(`Page ${page} of ${total}`, right, 288, { align: 'right' });
   }
-
+  report('Saving the practice paper…', total, total);
+  checkCancelled();
   const filename = `${title.replace(/[^a-zA-Z0-9_-]/g, '_')}_Boardly.pdf`;
   doc.save(filename);
 }
