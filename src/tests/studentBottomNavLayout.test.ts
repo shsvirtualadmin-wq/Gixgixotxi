@@ -45,6 +45,10 @@ assert.match(
 );
 assert.match(indexCss, /--sdn-tab-size:\s*clamp\(44px,\s*calc\(\(100vw - 60px\) \/ 5\),\s*54px\)/);
 assert.match(indexCss, /--sdn-tab-width:\s*calc\(var\(--sdn-tab-size\) - 2px\)/);
+const phoneDockCss = readSource('src/styles/mobileScroll.css');
+assert.match(phoneDockCss, /@media \(max-width: 767\.98px\)[\s\S]*--sdn-tab-size:\s*46px[\s\S]*--sdn-tab-width:\s*var\(--sdn-tab-size\)[\s\S]*--sdn-dock-padding:\s*3px/,
+  'phone dock must be compact with 46px square tap targets');
+
 assert.match(
   indexCss,
   /--sdn-dock-h:[^;]*var\(--sdn-tab-size\)[^;]*var\(--sdn-dock-padding\)[^;]*var\(--sdn-dock-border\)/,

@@ -38,3 +38,21 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* Compact floating dock on phones only; the shared clearance follows --sdn-dock-h. */
+@media (max-width: 767.98px) {
+  html:root {
+    --sdn-tab-size: 46px;
+    --sdn-tab-width: var(--sdn-tab-size);
+    --sdn-dock-padding: 3px;
+  }
+
+  html .sdn-dock svg {
+    width: 23px;
+    height: 23px;
+  }
+
+  html .sdn-dock .sdn-sep {
+    margin-inline: 2px;
+  }
+}
