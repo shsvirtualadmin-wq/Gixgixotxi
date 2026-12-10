@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind } from '../utils/studyMaterialAttachments.ts';
+import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind, hasStudyMaterialContent } from '../utils/studyMaterialAttachments.ts';
 
 test('metadata alone is not a file, and stored keys resolve to the first-party route', () => {
   assert.equal(getStudyMaterialDownloadUrl({ name: 'notes.pdf', mimeType: 'application/pdf' }), null);
@@ -15,4 +15,13 @@ test('external URLs require HTTPS, and only actual PDFs are labeled PDF', () => 
   assert.equal(getStudyMaterialFileKind({ name: 'notes.pdf' }), 'PDF');
   assert.equal(getStudyMaterialFileKind({ name: 'picture.jpg' }), 'IMG');
   assert.equal(getStudyMaterialFileKind({ name: 'notes.txt', type: 'text/plain' }), 'File');
+});
+
+test('title-only resources without attachments are clearly distinguished from usable notes', () => {
+  const title = 'Why does mass cancel in a pendulum?';
+  assert.equal(hasStudyMaterialContent(title, title, 0), false);
+  assert.equal(hasStudyMaterialContent(title, '  WHY does mass cancel in a pendulum?\n ', 0), false);
+  assert.equal(hasStudyMaterialContent(title, '', 0), false);
+  assert.equal(hasStudyMaterialContent(title, title, 1), true);
+  assert.equal(hasStudyMaterialContent(title, 'The mass cancels between both sides of the equation.', 0), true);
 });

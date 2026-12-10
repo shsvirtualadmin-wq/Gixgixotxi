@@ -139,7 +139,7 @@ function shouldIgnoreHorizontalGestureTarget(target: EventTarget | null): boolea
 }
 
 function DashboardBottomNavComponent() {
-  const { user, profileLoading, authStatus, isCaptain, isAdmin, isSuperAdmin } = useAuth();
+  const { user, profileLoading, authStatus, isGuest, isCaptain, isAdmin, isSuperAdmin } = useAuth();
   const { requireAuth } = useAuthGate();
   const { t, isRtl, resolvedLanguage } = useLanguage();
   const { isOpen: isProfileModalOpen } = useProfileModal();
@@ -337,7 +337,7 @@ function DashboardBottomNavComponent() {
 
   const shouldHideBottomNav =
     isSettingsScreen ||
-    isAiScreen ||
+    (isAiScreen && !isGuest) ||
     isProfileModalOpen ||
     isExternalModalOpen ||
     isMenuOpen ||

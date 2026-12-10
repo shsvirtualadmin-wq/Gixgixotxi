@@ -44,3 +44,11 @@ export function getStudyMaterialFileKind(file: AttachmentInput): 'PDF' | 'IMG' |
   if (type.startsWith('image/') || /\.(?:png|jpe?g|webp|gif|svg)(?:[?&#\s]|$)/i.test(filename)) return 'IMG';
   return 'File';
 }
+
+
+/** Attachment-less title-only listings aren't usable notes, whatever their saved type. */
+export function hasStudyMaterialContent(title: string, notes: string, attachmentCount: number): boolean {
+  const normalize = (t: string) => t.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  const content = normalize(notes);
+  return attachmentCount > 0 || (Boolean(content) && content !== normalize(title));
+}

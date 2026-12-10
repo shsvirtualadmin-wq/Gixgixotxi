@@ -78,7 +78,12 @@ export function Footer() {
               </li>
               <li>
                 <Link to="/mcqs/chemistry" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
-                  Chemistry &amp; Biology
+                  Chemistry
+                </Link>
+              </li>
+              <li>
+                <Link to="/mcqs/biology" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
+                  Biology
                 </Link>
               </li>
               <li>

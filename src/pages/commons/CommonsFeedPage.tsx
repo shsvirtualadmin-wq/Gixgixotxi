@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -57,6 +58,7 @@ import { CommonsPostCardV2 } from '@/components/commons/v2/CommonsPostCardV2';
 import { CommonsSuggestionCard } from '@/components/commons/v2/CommonsSuggestionCard';
 import { CommonsPostViewModal } from '@/components/commons/v2/CommonsPostViewModal';
 import { CommonsSearchSheet } from '@/components/commons/v2/CommonsSearchSheet';
+import { menuItemIndex } from '@/components/commons/v2/commonsKeyboard';
 import {
   CommonsComposerSheet,
   type ComposerInitialState,
@@ -365,6 +367,49 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   // More menu dropdown
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const moreMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuId = useId();
+  const menuOpenEdgeRef = useRef<'first' | 'last'>('first');
+
+  function moreMenuItems() {
+    return Array.from(moreMenuRef.current?.querySelectorAll<HTMLAnchorElement>('[role="menuitem"]') ?? []);
+  }
+
+  useLayoutEffect(() => {
+    if (!moreMenuOpen) return;
+    const items = moreMenuItems();
+    items[menuOpenEdgeRef.current === 'last' ? items.length - 1 : 0]?.focus();
+  }, [moreMenuOpen]);
+
+  function onMoreMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape' && moreMenuOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      moreMenuButtonRef.current?.focus();
+      setMoreMenuOpen(false);
+      return;
+    }
+    if (!moreMenuOpen) {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      menuOpenEdgeRef.current = event.key === 'ArrowUp' ? 'last' : 'first';
+      setMoreMenuOpen(true);
+      return;
+    }
+    if (event.key === 'Tab') {
+      // Start natural Tab order from the trigger, not the temporarily focused menu item.
+      moreMenuButtonRef.current?.focus();
+      setMoreMenuOpen(false);
+      return;
+    }
+    const links = moreMenuItems();
+    const next = menuItemIndex(event.key, links.findIndex((link) => link === document.activeElement), links.length);
+    if (next !== null) {
+      event.preventDefault();
+      links[next]?.focus();
+    }
+  }
 
   useEffect(() => {
     if (!moreMenuOpen) return;
@@ -1189,10 +1234,12 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       if (searchOpen) {
         e.preventDefault();
         setSearchOpen(false);
+        searchBarRef.current?.focus({ preventScroll: true });
         return;
       }
       if (moreMenuOpen) {
         e.preventDefault();
+        moreMenuButtonRef.current?.focus({ preventScroll: true });
         setMoreMenuOpen(false);
       }
     };
@@ -1258,21 +1305,37 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
           </div>
 
           {/* More (…) dropdown */}
-          <div ref={moreMenuRef} className="cm-more-wrap">
+          <div
+            ref={moreMenuRef}
+            className="cm-more-wrap"
+            onKeyDown={onMoreMenuKeyDown}
+            onBlur={(event) => {
+              if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+                setMoreMenuOpen(false);
+              }
+            }}
+          >
             <button
               type="button"
+              ref={moreMenuButtonRef}
               className="cm-rb cm-more-btn"
               aria-label="More options"
+              aria-haspopup="menu"
+              aria-controls={moreMenuId}
               aria-expanded={moreMenuOpen}
-              onClick={() => setMoreMenuOpen((v) => !v)}
+              onClick={() => {
+                menuOpenEdgeRef.current = 'first';
+                setMoreMenuOpen((v) => !v);
+              }}
             >
               <CommonsIcon name="more" size={20} />
             </button>
 
-            <div className={`cm-mn ${moreMenuOpen ? 'on' : ''}`} role="menu">
+            <div id={moreMenuId} className={`cm-mn ${moreMenuOpen ? 'on' : ''}`} role="menu" aria-label="More options" aria-hidden={!moreMenuOpen}>
               <Link
                 to="/material"
                 role="menuitem"
+                tabIndex={-1}
                 onClick={() => setMoreMenuOpen(false)}
               >
                 <CommonsIcon name="book" size={20} />
@@ -1283,6 +1346,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 <Link
                   to="/admin/commons"
                   role="menuitem"
+                  tabIndex={-1}
                   onClick={() => setMoreMenuOpen(false)}
                 >
                   <CommonsIcon name="shield" size={20} />
@@ -1293,6 +1357,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
               <Link
                 to="/guidelines"
                 role="menuitem"
+                tabIndex={-1}
                 onClick={() => setMoreMenuOpen(false)}
               >
                 <CommonsIcon name="guidelines" size={20} />
