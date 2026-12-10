@@ -1,25 +1,20 @@
 import React from 'react';
-import { AI_MENTOR_IDEAS, type MentorSuggestionIdea } from './commonsTheme';
+import type { MentorSuggestionIdea } from './commonsDailyMentorIdeas';
 
 interface CommonsSuggestionCardProps {
-  variantIndex: 0 | 1;
+  ideas: readonly MentorSuggestionIdea[];
   onTryIdea: (idea: MentorSuggestionIdea) => void;
 }
 
 export const CommonsSuggestionCard: React.FC<CommonsSuggestionCardProps> = ({
-  variantIndex,
+  ideas,
   onTryIdea,
 }) => {
-  const ideas =
-    variantIndex === 0
-      ? AI_MENTOR_IDEAS.slice(0, 3)
-      : AI_MENTOR_IDEAS.slice(3, 6);
-
   return (
     <section className="cm-c cm-sug" aria-label="AI Mentor post ideas">
       <div className="cm-sgh">
         <b>✨ AI Mentor ideas</b>
-        <small>Only you can see this unless you share it</small>
+        <small>Fresh daily · Only you can see this unless you share it</small>
       </div>
       <div className="cm-sgr">
         {ideas.map((idea) => (

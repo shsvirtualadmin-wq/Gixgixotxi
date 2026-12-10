@@ -429,65 +429,6 @@ export const UNIVERSITY_AND_CLASS_GROUPS: Record<string, string[]> = {
   ],
 };
 
-export interface MentorSuggestionIdea {
-  emoji: string;
-  title: string;
-  subtitle: string;
-  subject: string;
-  starterText: string;
-  isStory?: boolean;
-}
-
-export const AI_MENTOR_IDEAS: MentorSuggestionIdea[] = [
-  {
-    emoji: '🧠',
-    title: 'Turn a formula into a story',
-    subtitle: 'Share a quick exam formula card with classmates',
-    subject: 'Mathematics',
-    starterText: '$x_1+x_2=-\\dfrac{b}{a}$ and $x_1x_2=\\dfrac{c}{a}$',
-    isStory: true,
-  },
-  {
-    emoji: '👶',
-    title: 'Explain it like I’m 12',
-    subtitle: 'Share a simple explanation of today’s topic',
-    subject: 'Physics',
-    starterText: 'Why does mass cancel in a pendulum? Simple answer: ',
-    isStory: true,
-  },
-  {
-    emoji: '🧪',
-    title: 'Quiz your classmates',
-    subtitle: 'One question, four options, answers in comments',
-    subject: 'Chemistry',
-    starterText: 'What is the pH of 0.01 M HCl? $\\mathrm{pH}=-\\log[\\mathrm{H^+}]$',
-    isStory: true,
-  },
-  {
-    emoji: '📝',
-    title: 'Summarize your notes in 5 lines',
-    subtitle: 'Short notes get saved the most',
-    subject: 'English',
-    starterText: 'Main idea, key points, conclusion: ',
-    isStory: true,
-  },
-  {
-    emoji: '🌱',
-    title: 'Share a diagram you drew',
-    subtitle: 'Photos of your notes get more help',
-    subject: 'Biology',
-    starterText: 'Photosynthesis in one picture: ',
-    isStory: true,
-  },
-  {
-    emoji: '💻',
-    title: 'Post a 1-minute algorithm',
-    subtitle: 'Explain it with its time complexity',
-    subject: 'Computer Science',
-    starterText: 'Binary search runs in $O(\\log_2 n)$ because ',
-    isStory: true,
-  },
-];
 
 export const FORMULA_SNIPPETS: Array<[string, string]> = [
   ['a/b', '\\frac{a}{b}'],
