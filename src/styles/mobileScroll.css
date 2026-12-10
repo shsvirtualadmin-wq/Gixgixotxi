@@ -42,13 +42,22 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
 /* Compact floating dock on phones only; the shared clearance follows --sdn-dock-h. */
 @media (max-width: 767.98px) {
   html:root {
-    --sdn-tab-size: 46px;
+    --sdn-tab-size: 54px;
     --sdn-tab-width: 44px;
     --sdn-dock-padding: 3px;
+    --sdn-dock-inline-padding: 1px;
   }
 
   html .sdn-dock {
-    gap: 1px;
+    gap: 0;
+    padding-inline: var(--sdn-dock-inline-padding);
+  }
+
+  /* Keep the indicator circular and centered inside the taller buttons. */
+  html .sdn-dock .sdn-ind {
+    left: var(--sdn-dock-inline-padding);
+    top: calc(var(--sdn-dock-padding) + (var(--sdn-tab-size) - var(--sdn-tab-width)) / 2);
+    height: var(--sdn-tab-width);
   }
 
   html .sdn-dock svg {
@@ -57,6 +66,6 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
   }
 
   html .sdn-dock .sdn-sep {
-    margin-inline: 1px;
+    margin-inline: 0;
   }
 }
