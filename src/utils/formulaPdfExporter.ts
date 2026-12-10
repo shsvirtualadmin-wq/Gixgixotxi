@@ -9,7 +9,7 @@ import {
 } from './formulaVaultDisplay';
 
 export interface ExportFormulaSheetPdfOptions {
-  /** Sheet heading shown in Doto display font on page 1 (falls back to chapter title or subjectName). */
+  /** Sheet heading shown on the cover (falls back to chapter title or subjectName). */
   title?: string;
   /** Optional chapter context for legacy callers. */
   chapter?: D1FormulaChapterRow;
@@ -28,6 +28,7 @@ export interface ExportFormulaSheetPdfOptions {
 
 export { latexToReadablePdfMath } from "./pdfMath";
 import { latexToReadablePdfMath } from "./pdfMath";
+import { BOARDLY_LOGO_DOTS } from './logoDottedSvg';
 
 function isNormalizedRecord(
   item: NormalizedFormulaRecord | D1FormulaItemRow
@@ -65,17 +66,23 @@ function drawRoundedRectPath(
   }
 }
 
-/**
- * Restyled Boardly Formulas PDF Exporter:
- * Matches the Nothing-style dot-matrix Boardly Formulas reference sheet:
- * - High-DPI A4 Canvas-to-PDF rendering (keeps every Unicode math glyph crisp)
- * - White print canvas with subtle dotted paper accent, #d71921 dot + BOARDLY header, Doto 900 title
- * - Right-aligned formula count and date + dotted rule
- * - Uppercase topic/subtopic group labels in topic accent colour
- * - Rounded cards with coloured left accent pill, bold title, tinted graph-grid formula box
- * - Optional notes and #tags
- * - Never splits a formula card across pages; footer shows "Boardly · boardly.cfd/formulas" and "Page X of Y"
- */
+/** Draw the shirt's boxed dotted B once, using Boardly's published geometry. */
+function drawBoardlyMark(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, faint = false): void {
+  const scale = width / 319;
+  ctx.lineWidth = 7 * scale;
+  ctx.strokeStyle = faint ? '#f6eff1' : '#c4192c';
+  drawRoundedRectPath(ctx, x, y, width, 322 * scale, 76 * scale);
+  ctx.stroke();
+  ctx.fillStyle = faint ? '#f4f4f6' : '#19191f';
+  for (const [cx, cy] of BOARDLY_LOGO_DOTS) {
+    if (cx >= 547) break;
+    ctx.beginPath();
+    ctx.arc(x + (cx - 228) * scale, y + (cy - 286) * scale, 13 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Print a Boardly cover followed by a paginated set of formula reference cards. */
 export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOptions): Promise<void> {
   const {
     chapter,
@@ -121,13 +128,12 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
       'Formulas'
   ).trim();
 
-  // Ensure Doto + Space Grotesk web fonts are loaded before drawing to canvas
+  // Ensure the display font is ready before measuring text.
   if (typeof document !== 'undefined' && document.fonts?.load) {
     try {
       await Promise.all([
         document.fonts.load('700 32px "Space Grotesk"'),
         document.fonts.load('500 40px "Space Grotesk"'),
-        document.fonts.load('900 68px Doto'),
       ]);
     } catch {
       // Fallback fonts remain usable
@@ -145,36 +151,48 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
   const contentW = W - 2 * Mg;
   const SG = '"Space Grotesk", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
   const MATH = '"Boardly PDF Math", "STIX Two Math", "Cambria Math", system-ui, sans-serif';
-  const DOTO = 'Doto, "Courier New", monospace';
+
 
   const pages: HTMLCanvasElement[] = [];
   let canvas!: HTMLCanvasElement;
   let g!: CanvasRenderingContext2D;
   let y = Mg;
 
-  const newPage = () => {
+  const RED = '#c4192c';
+  const INK = '#19191f';
+  const MUTED = '#535560';
+  const pageEnd = H - Mg - 54;
+  const rule = (at: number, color: string, thickness: number) => {
+    g.fillStyle = color;
+    g.fillRect(Mg, at, contentW, thickness);
+  };
+
+  const newPage = (cover = false) => {
     canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Unable to initialize canvas for PDF rendering.');
-    }
+    if (!ctx) throw new Error('Unable to initialize canvas for PDF rendering.');
     g = ctx;
-    // Crisp white paper background
     g.fillStyle = '#ffffff';
     g.fillRect(0, 0, W, H);
-
-    // Subtle Nothing-style dot grid in page margins/background
-    g.fillStyle = 'rgba(17, 17, 17, 0.055)';
-    for (let dx = 48; dx < W; dx += 40) {
-      for (let dy = 48; dy < H; dy += 40) {
-        g.fillRect(dx, dy, 2, 2);
-      }
-    }
-
     pages.push(canvas);
     y = Mg;
+    if (cover) {
+      rule(Mg, RED, 4);
+    } else {
+      const size = W * (98 / 210);
+      drawBoardlyMark(g, (W - size) / 2, (H - size) / 2, size, true);
+      g.font = `700 22px ${SG}`;
+      g.fillStyle = INK;
+      g.fillText('BOARDLY', Mg, Mg + 9);
+      g.textAlign = 'right';
+      g.fillStyle = MUTED;
+      g.fillText('FORMULA VAULT', W - Mg, Mg + 9);
+      g.textAlign = 'left';
+      rule(Mg + 31, RED, 4);
+      y = Mg + 70;
+    }
   };
 
   const wrapText = (text: string, font: string, maxWidth: number): string[] => {
@@ -204,60 +222,39 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     return out;
   };
 
-  newPage();
-
-  // ── Page 1 Header (matches reference) ──────────────────────────────────────
-  g.fillStyle = '#d71921';
-  g.beginPath();
-  g.arc(Mg + 9, y + 9, 9, 0, Math.PI * 2);
-  g.fill();
-
-  g.fillStyle = '#5f5f5a';
-  g.font = `700 24px ${SG}`;
-  g.fillText('BOARDLY', Mg + 30, y + 17);
-
-  y += 78;
-
-  g.fillStyle = '#111111';
-  g.font = `900 66px ${DOTO}`;
-  const titleLines = wrapText(sheetTitle, g.font, contentW - 350);
-  titleLines.slice(0, 2).forEach((line) => {
-    g.fillText(line, Mg, y);
-    y += 76;
-  });
-
-  // Right-aligned formula count & date
-  const formattedDate = new Date().toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-  g.font = `500 26px ${SG}`;
-  g.fillStyle = '#5f5f5a';
-  g.textAlign = 'right';
-  g.fillText(
-    `${normalizedList.length} formula${normalizedList.length === 1 ? '' : 's'}`,
-    W - Mg,
-    Mg + 96
-  );
-  g.fillText(formattedDate, W - Mg, Mg + 136);
-  g.textAlign = 'left';
-
-  // Dotted divider rule
-  y = Math.max(y, Mg + 168);
-  g.strokeStyle = '#c9c9c3';
-  g.lineWidth = 3;
-  g.setLineDash([3, 9]);
-  g.beginPath();
-  g.moveTo(Mg, y);
-  g.lineTo(W - Mg, y);
-  g.stroke();
-  g.setLineDash([]);
-  y += 48;
-
   const uniqueSubjects = new Set(normalizedList.map((r) => r.subject));
   const multiSubject = uniqueSubjects.size > 1;
+  const scope = multiSubject ? `${uniqueSubjects.size} subjects` :
+    chapter?.title || subjectName || normalizedList[0].subject;
+  newPage(true);
+  drawBoardlyMark(g, Mg, Mg + 53, 112);
+  g.fillStyle = RED;
+  g.font = `700 30px ${SG}`;
+  g.fillText('BOARDLY  /  FORMULA VAULT', Mg, Mg + 234);
+  g.fillStyle = INK;
+  const titleFont = `700 82px ${SG}`;
+  const titleLines = wrapText(sheetTitle || 'Formulas', titleFont, contentW);
+  let coverY = Mg + 374;
+  for (const line of titleLines.slice(0, 5)) {
+    g.fillText(line, Mg, coverY);
+    coverY += 98;
+  }
+  rule(coverY - 37, '#dddde5', 2);
+  g.fillStyle = RED;
+  g.font = `700 25px ${SG}`;
+  g.fillText('FORMULAS', Mg, coverY + 31);
+  g.fillText('SCOPE', Mg + contentW * .31, coverY + 31);
+  g.font = `500 44px ${SG}`;
+  g.fillStyle = INK;
+  g.fillText(String(normalizedList.length), Mg, coverY + 92);
+  wrapText(scope, g.font, contentW * .67).slice(0, 4).forEach((line, idx) =>
+    g.fillText(line, Mg + contentW * .31, coverY + 92 + idx * 53));
+  rule(coverY + 295, '#dddde5', 2);
+  g.fillStyle = MUTED;
+  g.font = `400 24px ${SG}`;
+  g.fillText('Reference sheet for personal study.', Mg, H - Mg - 120);
 
+  newPage();
   let lastGroupKey = '';
 
   for (let idx = 0; idx < normalizedList.length; idx++) {
@@ -295,8 +292,31 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     const tagsH = tagLines.length > 0 ? tagLines.length * 30 + 12 : 0;
     const cardH = 32 + titleH + 18 + formulaBoxH + noteH + tagsH + 26;
 
+    if (cardH > pageEnd - (Mg + 70) - 62) {
+      if (y > Mg + 70) newPage();
+      const blocks: Array<{ lines: string[]; font: string; color: string; lineH: number }> = [
+        { lines: titleWrapped, font: `700 31px ${SG}`, color: INK, lineH: 38 },
+        { lines: formulaLines, font: mathFont, color: INK, lineH: mathLineH },
+        { lines: noteLines, font: `400 25px ${SG}`, color: MUTED, lineH: 34 },
+        { lines: tagLines, font: `500 22px ${SG}`, color: MUTED, lineH: 30 },
+      ];
+      for (const block of blocks) {
+        for (const line of block.lines) {
+          if (signal?.aborted) throw new Error('PDF export cancelled.');
+          if (y + block.lineH > pageEnd) newPage();
+          g.font = block.font;
+          g.fillStyle = block.color;
+          g.fillText(line, Mg + 12, y + block.lineH * .8);
+          y += block.lineH;
+        }
+        if (block.lines.length) y += 18;
+      }
+      lastGroupKey = '';
+      continue;
+    }
+
     const groupHeaderH = groupKey !== lastGroupKey ? 62 : 0;
-    if (y + cardH + groupHeaderH > H - Mg - 54) {
+    if (y + cardH + groupHeaderH > pageEnd) {
       newPage();
       // Always re-draw section label at top of a fresh page for orientation
       lastGroupKey = '';
@@ -310,17 +330,15 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
 
       g.fillStyle = col;
       g.font = `700 25px ${SG}`;
-      g.fillText(labelParts.join(' · ').toUpperCase(), Mg, y + 22);
+      g.fillText(labelParts.join(' · ').toUpperCase(), Mg, y + 22, contentW);
       y += 56;
       lastGroupKey = groupKey;
     }
 
     // Outer rounded white card
-    g.fillStyle = '#ffffff';
     g.strokeStyle = '#e1e1dd';
     g.lineWidth = 2;
-    drawRoundedRectPath(g, Mg, y, contentW, cardH, 28);
-    g.fill();
+    drawRoundedRectPath(g, Mg, y, contentW, cardH, 16);
     g.stroke();
 
     // Coloured left accent pill
@@ -348,21 +366,6 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     g.fill();
     g.clip();
 
-    // Faint graph grid lines inside the formula box
-    g.strokeStyle = `${col}1c`;
-    g.lineWidth = 1;
-    for (let gx = fxX + 28; gx < fxX + fxW; gx += 28) {
-      g.beginPath();
-      g.moveTo(gx, fxY);
-      g.lineTo(gx, fxY + formulaBoxH);
-      g.stroke();
-    }
-    for (let gy = fxY + 28; gy < fxY + formulaBoxH; gy += 28) {
-      g.beginPath();
-      g.moveTo(fxX, gy);
-      g.lineTo(fxX + fxW, gy);
-      g.stroke();
-    }
     g.restore();
 
     // Accent border on formula box
@@ -416,7 +419,7 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
     ctx.stroke();
 
     ctx.fillStyle = '#5f5f5a';
-    ctx.font = `400 22px ${SG}`;
+    ctx.font = `500 25px ${SG}`;
     ctx.textAlign = 'left';
     ctx.fillText('Boardly · boardly.cfd/formulas', Mg, H - 56);
     ctx.textAlign = 'right';
@@ -446,6 +449,7 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
   });
 
   pages.forEach((pageCanvas, idx) => {
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
     if (idx > 0) doc.addPage();
     doc.addImage(pageCanvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 595.28, 841.89);
   });
@@ -458,6 +462,7 @@ export async function exportFormulaSheetToPdf(options: ExportFormulaSheetPdfOpti
   try {
     if (signal?.aborted) throw new Error('PDF export cancelled.');
     await beforeDownload?.();
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
     const link = document.createElement('a');
     link.href = url;
     link.download = `Boardly-${safeSlug}.pdf`;

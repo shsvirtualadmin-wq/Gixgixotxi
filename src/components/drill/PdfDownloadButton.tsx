@@ -25,6 +25,7 @@ export interface PdfDownloadButtonProps {
   variant?: 'primary' | 'secondary' | 'outline' | 'compact';
   disabled?: boolean;
   iconOnly?: boolean;
+  iconLabel?: string;
   title?: string;
 }
 
@@ -35,6 +36,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
   variant = 'primary',
   disabled = false,
   iconOnly = false,
+  iconLabel,
   title,
 }) => {
   const navigate = useNavigate();
@@ -235,6 +237,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
               }`}
             />
           )}
+          {iconLabel && <span aria-hidden="true">{iconLabel}</span>}
           {isExporting && <ButtonLineLoader />}
         </button>
         {limitModal}

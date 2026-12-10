@@ -2,8 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type { Express, Request, Response } from 'express';
-import pdfLib from 'pdf-lib';
-const { PDFDocument, StandardFonts, rgb, degrees } = pdfLib;
+import pdfLib, { type PDFFont, type PDFPage } from 'pdf-lib';
+import { BOARDLY_LOGO_DOTS } from '../utils/logoDottedSvg';
+const { PDFDocument, StandardFonts, rgb } = pdfLib;
 import katex from 'katex';
 import { FORMULA_PDF_WINDOW_MS, formulaPdfQuotaStatus } from '../lib/formulaPdfQuota';
 import { normalizePlanTier, type PlanTier } from '../lib/planTier';
@@ -627,28 +628,131 @@ function toAsciiPdfSafe(input: string): string {
     .trim();
 }
 
-function wrapTextLines(text: string, maxCharsPerLine: number): string[] {
-  const words = toAsciiPdfSafe(text).split(' ').filter(Boolean);
-  if (words.length === 0) return [];
+function wrapChapterPdfText(text: string, font: PDFFont, size: number, width: number): string[] {
   const lines: string[] = [];
-  let current = words[0];
-  for (let i = 1; i < words.length; i++) {
-    const w = words[i];
-    if ((current + ' ' + w).length <= maxCharsPerLine) {
-      current += ' ' + w;
-    } else {
-      lines.push(current);
-      current = w;
+  let line = '';
+  for (let word of toAsciiPdfSafe(text).split(' ').filter(Boolean)) {
+    if (line && font.widthOfTextAtSize(`${line} ${word}`, size) > width) {
+      lines.push(line);
+      line = '';
     }
+    while (font.widthOfTextAtSize(word, size) > width && word.length > 1) {
+      let cut = Math.min(word.length - 1, Math.max(1, Math.floor(width / size)));
+      while (cut > 1 && font.widthOfTextAtSize(word.slice(0, cut), size) > width) cut -= 1;
+      while (cut < word.length - 1 && font.widthOfTextAtSize(word.slice(0, cut + 1), size) <= width) cut += 1;
+      lines.push(word.slice(0, cut));
+      word = word.slice(cut);
+    }
+    line = line ? `${line} ${word}` : word;
   }
-  if (current) lines.push(current);
+  if (line) lines.push(line);
   return lines;
 }
 
-/**
- * Generates a clean, multi-page Chapter Formula Sheet PDF with the Boardly logo watermark
- * and stores it in R2 (`data/r2-bucket/formulas/pdfs/...`), saving only the R2 key in D1.
- */
+/** Build new local chapter downloads with the same print layout as the Formula Vault exporter. */
+export async function renderChapterFormulaPdf(
+  chapter: D1FormulaChapterRow,
+  category: D1FormulaCategoryRow | undefined,
+  formulas: D1FormulaRow[]
+): Promise<Uint8Array> {
+  const pdfDoc = await PDFDocument.create();
+  pdfDoc.setTitle(`Boardly Formula Vault - ${chapter.title}`);
+  pdfDoc.setAuthor('Boardly');
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const regular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const mono = await pdfDoc.embedFont(StandardFonts.Courier);
+  const width = 595.28, height = 841.89, margin = 42;
+  const inner = width - margin * 2;
+  const red = rgb(.77, .098, .173), ink = rgb(.098, .098, .122);
+  const muted = rgb(.325, .333, .376), neutral = rgb(.866, .866, .898);
+  const rule = (page: PDFPage, y: number, accent = false) => page.drawLine({
+    start: { x: margin, y }, end: { x: width - margin, y },
+    thickness: accent ? 1.3 : .55, color: accent ? red : neutral,
+  });
+  const text = (page: PDFPage, value: string, x: number, y: number, size: number, font = regular, color = ink) =>
+    page.drawText(toAsciiPdfSafe(value), { x, y, size, font, color });
+  const logo = (page: PDFPage, x: number, top: number, w: number, faint = false) => {
+    const scale = w / 319;
+    page.drawSvgPath('M76 0H243Q319 0 319 76V246Q319 322 243 322H76Q0 322 0 246V76Q0 0 76 0Z', {
+      x, y: top, scale, borderWidth: 6,
+      borderColor: faint ? rgb(.965, .937, .945) : red,
+    });
+    for (const [cx, cy] of BOARDLY_LOGO_DOTS) {
+      if (cx >= 547) break;
+      page.drawCircle({
+        x: x + (cx - 228) * scale, y: top - (cy - 286) * scale,
+        size: 13 * scale, color: faint ? rgb(.957, .957, .965) : ink,
+      });
+    }
+  };
+
+  const cover = pdfDoc.addPage([width, height]);
+  rule(cover, height - margin, true);
+  logo(cover, margin, height - margin - 20, 42);
+  text(cover, 'BOARDLY  /  FORMULA VAULT', margin, 704, 10, bold, red);
+  const title = wrapChapterPdfText(chapter.title || 'Formula sheet', bold, 30, inner).slice(0, 5);
+  let coverY = 654;
+  for (const line of title) {
+    text(cover, line, margin, coverY, 30, bold);
+    coverY -= 38;
+  }
+  rule(cover, coverY + 8);
+  text(cover, 'FORMULAS', margin, coverY - 23, 9, bold, red);
+  text(cover, 'SCOPE', 201, coverY - 23, 9, bold, red);
+  text(cover, String(formulas.length), margin, coverY - 45, 16, bold);
+  const scope = `${category?.name ? `${category.name} / ` : ''}Chapter ${chapter.chapter_no}`;
+  wrapChapterPdfText(scope, regular, 15, width - margin - 201).slice(0, 4)
+    .forEach((line, i) => text(cover, line, 201, coverY - 45 - i * 19, 15));
+  text(cover, 'Reference sheet for personal study.', margin, 88, 9, regular, muted);
+
+  let page!: PDFPage;
+  let y = 0;
+  const contentStart = 751;
+  const bottom = 55;
+  const addContentPage = () => {
+    page = pdfDoc.addPage([width, height]);
+    const markW = width * (98 / 210);
+    logo(page, (width - markW) / 2, (height + markW) / 2, markW, true);
+    text(page, 'BOARDLY', margin, 802, 8, bold);
+    text(page, 'FORMULA VAULT', width - margin - 65, 802, 8, bold, muted);
+    rule(page, 788, true);
+    y = contentStart;
+  };
+  addContentPage();
+  if (!formulas.length) text(page, 'No formulas in this chapter yet.', margin, y, 10, regular, muted);
+  for (const f of formulas) {
+    const titleLines = wrapChapterPdfText(f.title || `Formula ${f.formula_no}`, bold, 11, inner - 38);
+    const expression = f.plain_text || latexToPlainText(f.formula_latex) || f.formula_latex;
+    const exprLines = wrapChapterPdfText(expression, mono, 11, inner - 38);
+    const noteLines = wrapChapterPdfText(f.note || '', regular, 9, inner - 38);
+    const cardHeight = titleLines.length * 15 + exprLines.length * 15 + noteLines.length * 13 + 22;
+    if (cardHeight <= contentStart - bottom && y - cardHeight < bottom) addContentPage();
+    const renderLine = (line: string, x: number, size: number, font: PDFFont, advance: number, color = ink) => {
+      if (y - advance < bottom) addContentPage();
+      text(page, line, x, y, size, font, color);
+      y -= advance;
+    };
+    if (y < bottom + 30) addContentPage();
+    text(page, String(f.formula_no), margin, y, 10, bold, red);
+    for (const line of titleLines) renderLine(line, margin + 38, 11, bold, 15);
+    y -= 5;
+    for (const line of exprLines) renderLine(line, margin + 38, 11, mono, 15);
+    for (const line of noteLines) renderLine(line, margin + 38, 9, regular, 13, muted);
+    if (y > bottom + 6) rule(page, y - 4);
+    y -= 21;
+  }
+
+  const pages = pdfDoc.getPages();
+  pages.forEach((current, index) => {
+    rule(current, 36);
+    text(current, 'boardly.cfd/formulas', margin, 21, 9, regular, muted);
+    const folio = `Page ${index + 1} of ${pages.length}`;
+    text(current, folio, width - margin - bold.widthOfTextAtSize(folio, 9), 21, 9, bold, muted);
+  });
+  return pdfDoc.save();
+}
+
+/** Generate and persist a missing local chapter PDF without changing existing assets. */
 export async function generateAndStoreChapterPdf(
   store: FormulaVaultStoreData,
   chapter: D1FormulaChapterRow
@@ -668,225 +772,7 @@ export async function generateAndStoreChapterPdf(
         Number(a.sort_order || 0) - Number(b.sort_order || 0) ||
         Number(a.formula_no || 0) - Number(b.formula_no || 0)
     );
-
-  const pdfDoc = await PDFDocument.create();
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const fontMono = await pdfDoc.embedFont(StandardFonts.CourierBold);
-
-  const pageWidth = 595.28; // A4 width
-  const pageHeight = 841.89; // A4 height
-  const margin = 42;
-
-  const drawWatermarkAndChrome = (page: any, pageNum: number) => {
-    // Diagonal BOARDLY watermark in center
-    page.drawText('BOARDLY', {
-      x: 135,
-      y: 320,
-      size: 76,
-      font: fontBold,
-      color: rgb(0.93, 0.9, 0.91),
-      rotate: degrees(34),
-      opacity: 0.25,
-    });
-    page.drawText('FORMULA VAULT', {
-      x: 175,
-      y: 265,
-      size: 32,
-      font: fontBold,
-      color: rgb(0.93, 0.9, 0.91),
-      rotate: degrees(34),
-      opacity: 0.25,
-    });
-
-    // Top Red Accent Bar
-    page.drawRectangle({
-      x: 0,
-      y: pageHeight - 10,
-      width: pageWidth,
-      height: 10,
-      color: rgb(0.843, 0.098, 0.129), // #D71921
-    });
-
-    // Top Brand Header
-    page.drawText('BOARDLY  |  FORMULA VAULT', {
-      x: margin,
-      y: pageHeight - 32,
-      size: 9.5,
-      font: fontBold,
-      color: rgb(0.843, 0.098, 0.129),
-    });
-
-    const catRight = toAsciiPdfSafe(
-      `${category?.name || 'Formula Sheet'}  |  Chapter ${chapter.chapter_no}`
-    );
-    page.drawText(catRight, {
-      x: pageWidth - margin - Math.min(240, catRight.length * 5.2),
-      y: pageHeight - 32,
-      size: 9,
-      font: fontRegular,
-      color: rgb(0.42, 0.44, 0.48),
-    });
-
-    // Footer
-    page.drawLine({
-      start: { x: margin, y: 36 },
-      end: { x: pageWidth - margin, y: 36 },
-      thickness: 0.6,
-      color: rgb(0.86, 0.87, 0.89),
-    });
-    page.drawText('Boardly Formula Vault - Original Reference Sheet (boardly.cfd)', {
-      x: margin,
-      y: 22,
-      size: 8,
-      font: fontRegular,
-      color: rgb(0.45, 0.47, 0.51),
-    });
-    page.drawText(`Page ${pageNum}`, {
-      x: pageWidth - margin - 40,
-      y: 22,
-      size: 8,
-      font: fontBold,
-      color: rgb(0.35, 0.37, 0.4),
-    });
-  };
-
-  let pageNum = 1;
-  let page = pdfDoc.addPage([pageWidth, pageHeight]);
-  drawWatermarkAndChrome(page, pageNum);
-
-  let cursorY = pageHeight - 62;
-
-  // Chapter Banner Box on Page 1
-  page.drawRectangle({
-    x: margin,
-    y: cursorY - 56,
-    width: pageWidth - margin * 2,
-    height: 62,
-    color: rgb(0.98, 0.97, 0.98),
-    borderColor: rgb(0.843, 0.098, 0.129),
-    borderWidth: 1,
-  });
-
-  page.drawText(
-    toAsciiPdfSafe(`Chapter ${String(chapter.chapter_no).padStart(2, '0')}: ${chapter.title}`),
-    {
-      x: margin + 14,
-      y: cursorY - 18,
-      size: 16,
-      font: fontBold,
-      color: rgb(0.08, 0.09, 0.12),
-    }
-  );
-
-  const subtopicsLine = toAsciiPdfSafe(chapter.subtopics || category?.description || '').slice(
-    0,
-    92
-  );
-  if (subtopicsLine) {
-    page.drawText(subtopicsLine, {
-      x: margin + 14,
-      y: cursorY - 35,
-      size: 9.5,
-      font: fontRegular,
-      color: rgb(0.35, 0.38, 0.42),
-    });
-  }
-
-  page.drawText(`${formulas.length} Numbered Formulas`, {
-    x: margin + 14,
-    y: cursorY - 49,
-    size: 8.5,
-    font: fontBold,
-    color: rgb(0.843, 0.098, 0.129),
-  });
-
-  cursorY -= 76;
-
-  for (const f of formulas) {
-    const plainExpr = toAsciiPdfSafe(f.plain_text || latexToPlainText(f.formula_latex));
-    const latexRaw = toAsciiPdfSafe(f.formula_latex);
-    const noteLines = wrapTextLines(f.note || '', 84);
-    const exprLines = wrapTextLines(plainExpr || latexRaw, 68);
-    const boxHeight = Math.max(
-      54,
-      26 + exprLines.length * 13 + (noteLines.length > 0 ? noteLines.length * 11 + 6 : 0)
-    );
-
-    if (cursorY - boxHeight < 52) {
-      pageNum += 1;
-      page = pdfDoc.addPage([pageWidth, pageHeight]);
-      drawWatermarkAndChrome(page, pageNum);
-      cursorY = pageHeight - 54;
-    }
-
-    // Formula card border
-    page.drawRectangle({
-      x: margin,
-      y: cursorY - boxHeight,
-      width: pageWidth - margin * 2,
-      height: boxHeight,
-      color: rgb(1, 1, 1),
-      borderColor: rgb(0.88, 0.89, 0.91),
-      borderWidth: 0.75,
-    });
-
-    // Number badge
-    page.drawRectangle({
-      x: margin + 10,
-      y: cursorY - 24,
-      width: 28,
-      height: 16,
-      color: rgb(0.843, 0.098, 0.129),
-    });
-    page.drawText(`#${f.formula_no}`, {
-      x: margin + 14,
-      y: cursorY - 19,
-      size: 8.5,
-      font: fontBold,
-      color: rgb(1, 1, 1),
-    });
-
-    // Formula title
-    const titleStr = toAsciiPdfSafe(f.title || `Formula ${f.formula_no}`);
-    page.drawText(titleStr, {
-      x: margin + 45,
-      y: cursorY - 19,
-      size: 10,
-      font: fontBold,
-      color: rgb(0.1, 0.11, 0.14),
-    });
-
-    let innerY = cursorY - 34;
-    for (const line of exprLines) {
-      page.drawText(line, {
-        x: margin + 14,
-        y: innerY,
-        size: 10,
-        font: fontMono,
-        color: rgb(0.08, 0.08, 0.1),
-      });
-      innerY -= 13;
-    }
-
-    if (noteLines.length > 0) {
-      innerY -= 2;
-      for (const nLine of noteLines) {
-        page.drawText(nLine, {
-          x: margin + 14,
-          y: innerY,
-          size: 8.5,
-          font: fontRegular,
-          color: rgb(0.38, 0.4, 0.45),
-        });
-        innerY -= 11;
-      }
-    }
-
-    cursorY -= boxHeight + 8;
-  }
-
-  const pdfBytes = await pdfDoc.save();
+  const pdfBytes = await renderChapterFormulaPdf(chapter, category, formulas);
   const r2Key = `formulas/pdfs/chapter_${chapter.id}_${Date.now()}.pdf`;
   const fullDestPath = path.resolve(R2_DIR, r2Key);
   fs.mkdirSync(path.dirname(fullDestPath), { recursive: true });

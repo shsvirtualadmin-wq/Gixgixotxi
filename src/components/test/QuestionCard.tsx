@@ -32,7 +32,6 @@ interface QuestionCardProps {
   onSubmit?: () => void;
   isSubmitting?: boolean;
   userAnswersMap?: Record<string, number>;
-  onSelectIndex?: (idx: number) => void;
   isPracticeInstantReveal?: boolean;
   isReviewMode?: boolean;
   isFastNuces?: boolean;
@@ -53,7 +52,6 @@ export const QuestionCard = memo(function QuestionCard({
   onSelectAnswer,
   onToggleFlag,
   userAnswersMap = {},
-  onSelectIndex,
   isPracticeInstantReveal = false,
   isReviewMode = false,
   university,
@@ -177,38 +175,7 @@ export const QuestionCard = memo(function QuestionCard({
           </span>
         </div>
 
-        <div
-          className="nt-dots-grid"
-          style={
-            {
-              '--nt-dot-cols': Math.max(1, Math.ceil(total / 2)),
-            } as React.CSSProperties
-          }
-          role="tablist"
-          aria-label={t('test.paletteTitle')}
-        >
-          {Array.from({ length: total }).map((_, dotIdx) => {
-            const isCurrent = dotIdx === index;
-            const isDotAnswered = userAnswersMap[String(dotIdx)] !== undefined;
-            return (
-              <button
-                key={dotIdx}
-                type="button"
-                role="tab"
-                aria-selected={isCurrent}
-                aria-label={`${t('test.questionOf', { current: dotIdx + 1, total })}${isDotAnswered ? ` (${t('test.answered')})` : ''}`}
-                onClick={() => onSelectIndex?.(dotIdx)}
-                className={`nt-dot ${
-                  isCurrent
-                    ? 'nt-dot--current'
-                    : isDotAnswered
-                    ? 'nt-dot--answered'
-                    : ''
-                }`}
-              />
-            );
-          })}
-        </div>
+        <progress className="nt-completion" value={answeredCount} max={total} aria-label={t('test.answered')} />
       </section>
 
       {/* 3. QUESTION CARD: rounded 28px card holding subject tag pill, Flag pill button, then question text */}

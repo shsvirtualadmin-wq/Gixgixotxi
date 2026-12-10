@@ -1,0 +1,138 @@
+/* Boardly exam workspace. Scope the design to the two practice runners. */
+.nt-quiz-shell.nt-workspace {
+  background-image: none;
+  --workspace-watermark: .095;
+}
+:is(.dark, [data-theme="dark"]) .nt-quiz-shell.nt-workspace,
+.nt-quiz-shell.nt-workspace:is(.dark, [data-theme="dark"]) {
+  --workspace-watermark: .15;
+}
+.nt-workspace .nt-topbar {
+  gap: 6px;
+  border-bottom: 1px solid var(--nt-border);
+  padding-bottom: 8px;
+}
+.nt-workspace .nt-topbar-right { gap: 5px; }
+.nt-workspace .nt-chip { border-radius: 10px; min-height: 44px; }
+.nt-workspace .nt-chip--exam {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline: 8px;
+  color: var(--nt-text);
+}
+.nt-workspace .nt-chip--exam > span { overflow: hidden; text-overflow: ellipsis; }
+.nt-workspace .nt-chip--timer { gap: 5px; padding-inline: 8px; letter-spacing: 0; }
+.nt-workspace .nt-chip--icon { width: 44px; min-width: 44px; }
+.nt-workspace .nt-chip--pdf {
+  width: auto;
+  min-width: 55px;
+  padding-inline: 6px;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 750;
+}
+.nt-workspace .nt-progress-row { align-items: center; }
+.nt-workspace .nt-progress-qnum { font-size: clamp(1.15rem, 2.8vw, 1.55rem); }
+.nt-workspace .nt-completion {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--nt-surface-raised);
+  color: var(--nt-accent);
+}
+.nt-workspace .nt-completion::-webkit-progress-bar { background: var(--nt-surface-raised); }
+.nt-workspace .nt-completion::-webkit-progress-value { background: var(--nt-accent); border-radius: 99px; }
+.nt-workspace .nt-completion::-moz-progress-bar { background: var(--nt-accent); border-radius: 99px; }
+.nt-workspace .nt-qcard {
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  border-radius: 16px;
+  min-height: 104px;
+}
+.nt-workspace .nt-qcard::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 10px;
+  transform: translateY(-50%);
+  width: clamp(74px, 24vw, 108px);
+  aspect-ratio: 1;
+  mask: url('/favicon.svg') center / contain no-repeat;
+  background: var(--nt-text);
+  opacity: var(--workspace-watermark);
+  z-index: -1;
+  pointer-events: none;
+}
+.nt-workspace .nt-qcard-stem { overflow-wrap: anywhere; }
+.nt-workspace .nt-options-grid {
+  flex: 0 0 auto;
+  grid-auto-flow: row;
+  grid-auto-rows: minmax(48px, auto);
+  grid-template-rows: none;
+  gap: 7px;
+}
+.nt-workspace .nt-option-card {
+  min-height: 48px;
+  border-radius: 11px;
+  padding: 8px 11px;
+}
+.nt-workspace .nt-option-badge { border-radius: 7px; }
+.nt-workspace .nt-option-text { max-height: none; overflow-wrap: anywhere; }
+.nt-workspace .nt-option-card:active:not(:disabled) {
+  transform: scale(.99);
+  transition-duration: .11s;
+}
+.nt-workspace .nt-bottom-dock {
+  background: var(--nt-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.nt-workspace .nt-btn-prev,
+.nt-workspace .nt-btn-next,
+.nt-workspace .nt-btn-submit {
+  min-height: 44px;
+  border-radius: 10px;
+}
+.nt-workspace .nt-btn-next,
+.nt-workspace .nt-btn-submit { padding-inline: clamp(9px, 3vw, 20px); }
+.nt-workspace .nt-btn-next { background: #bb1829; border-color: #bb1829; color: #fff; }
+.nt-workspace .nt-btn-submit { background: var(--nt-surface-raised); border-color: var(--nt-border); color: var(--nt-text); }
+.nt-workspace .nt-dock-right { gap: 6px; }
+.nt-workspace :is(.nt-chip, .nt-btn-prev, .nt-btn-next, .nt-btn-submit, .nt-option-card):focus-visible {
+  outline: 2px solid var(--nt-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 1023px) {
+  .nt-workspace .nt-quiz-body-grid {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .nt-workspace .nt-quiz-question-col {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 3px;
+  }
+}
+@media (max-width: 350px) {
+  .nt-workspace .nt-chip--exam > :not(span) { display: none; }
+  .nt-workspace .nt-topbar-right { gap: 3px; }
+  .nt-workspace .nt-chip--timer { padding-inline: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nt-workspace :is(.nt-chip, .nt-option-card, .nt-btn-prev, .nt-btn-next, .nt-btn-submit) {
+    transition: none;
+  }
+  .nt-workspace :is(.nt-chip, .nt-option-card, .nt-btn-prev, .nt-btn-next, .nt-btn-submit):active {
+    transform: none;
+  }
+}

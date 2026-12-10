@@ -1,3 +1,4 @@
+import '@/styles/testWorkspace.css';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -511,6 +512,8 @@ export function TestRunnerPage() {
           markingScheme: getUniversityRulesSummary(attempt?.university),
           studentName: user.displayName || 'Candidate',
           studentEmail: user.email || '',
+          durationMinutes: attempt?.timed && attempt.durationSeconds > 0 ? attempt.durationSeconds / 60 : undefined,
+          includeAnswerKey: false,
           questions,
         },
         (progressText) => setPdfSuccessMessage(progressText)
@@ -635,7 +638,7 @@ export function TestRunnerPage() {
       : undefined;
 
   return (
-    <div className="nt-quiz-shell select-none">
+    <div className="nt-quiz-shell nt-workspace select-none">
       {/* 1–4. CENTERED MAIN COLUMN (max-w 760px, fits 100dvh with no scrolling) */}
       <main className="nt-quiz-main">
         {/* 1. TOP BAR: round "SAT" chip (red text), timer chip, PDF icon button, close icon button */}
@@ -679,11 +682,12 @@ export function TestRunnerPage() {
             <button
               type="button"
               onClick={handleDownloadPdf}
-              title="PDF"
-              aria-label="PDF"
-              className="nt-chip nt-chip--icon"
+              title="Download Test PDF"
+              aria-label="Download Test PDF"
+              className="nt-chip nt-chip--icon nt-chip--pdf"
             >
-              <Download size={16} />
+              <Download size={16} aria-hidden="true" />
+              <span aria-hidden="true">PDF</span>
             </button>
 
             <button
@@ -715,7 +719,6 @@ export function TestRunnerPage() {
               onClearAnswer={handleClearAnswer}
               onToggleFlag={handleToggleFlag}
               userAnswersMap={userAnswers}
-              onSelectIndex={jumpToQuestion}
               university={attempt.university || undefined}
               isPro={isPro || isAdmin}
               onDownloadPdf={handleDownloadPdf}
@@ -761,22 +764,22 @@ export function TestRunnerPage() {
           <div className="nt-dock-right">
             <button
               type="button"
+              disabled={submitting}
+              onClick={() => setConfirmModalOpen(true)}
+              className="nt-btn-submit"
+            >
+              <span>{submitting ? t('common.submitting') : t('test.finishTest')}</span>
+              {submitting && <ButtonLineLoader />}
+            </button>
+
+            <button
+              type="button"
               disabled={currentIndex >= questions.length - 1}
               onClick={() => jumpToQuestion(currentIndex + 1)}
               className="nt-btn-next"
             >
               <span>{t('test.next')}</span>
               <ChevronRight size={16} className="rtl-mirror" />
-            </button>
-
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => setConfirmModalOpen(true)}
-              className="nt-btn-submit"
-            >
-              <span>{submitting ? t('common.submitting') : t('test.submitTest')}</span>
-              {submitting && <ButtonLineLoader />}
             </button>
           </div>
         </div>

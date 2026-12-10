@@ -864,7 +864,7 @@ function sanitizePdfData(data) {
 // Step 4: BUILD THE PDF (A4, Embedded TrueType Font, Plain & Clean, 3-6 Pages)
 // ============================================================================
 
-function renderPdfBuffer(topic, data, preset) {
+export function renderPdfBuffer(topic, data, preset = LAYOUT_PRESETS[0]) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
@@ -889,6 +889,47 @@ function renderPdfBuffer(topic, data, preset) {
 
     doc.registerFont('Regular', FONT_REGULAR_PATH);
     doc.registerFont('Bold', FONT_BOLD_PATH);
+
+    const logoSvg = fs.readFileSync(path.join(PROJECT_ROOT, 'public', 'favicon.svg'), 'utf8');
+    const logoDots = [...logoSvg.matchAll(/<circle cx="([0-9]+)" cy="([0-9]+)" r="([0-9]+)"\/>/g)];
+    if (!logoDots.length) throw new Error('Boardly print mark could not be read.');
+
+    const drawMark = (x, y, width, muted) => {
+      const unit = width / 319;
+      doc.save();
+      doc.lineWidth(Math.max(0.8, width / 110))
+        .roundedRect(x, y, width, 322 * unit, 76 * unit)
+        .stroke(muted ? '#f6eff1' : '#c4192c');
+      doc.fillColor(muted ? '#f4f4f6' : '#19191f');
+      for (const [, cx, cy, radius] of logoDots) {
+        doc.circle(x + (Number(cx) - 228) * unit, y + (Number(cy) - 286) * unit, Number(radius) * unit).fill();
+      }
+      doc.restore();
+    };
+    const drawTopRule = () => {
+      doc.save().lineWidth(1.2)
+        .moveTo(preset.marginX, 32)
+        .lineTo(doc.page.width - preset.marginX, 32).stroke('#c4192c').restore();
+    };
+    const drawInteriorBackground = () => {
+      drawTopRule();
+      const width = 268;
+      drawMark((doc.page.width - width) / 2, (doc.page.height - width) / 2, width, true);
+    };
+
+    drawTopRule();
+    drawMark(preset.marginX, 63, 44, false);
+    doc.font('Bold').fontSize(10).fillColor('#a51325')
+      .text('BOARDLY  /  STUDY MATERIALS', preset.marginX, 126);
+    doc.moveDown(1.6);
+    doc.font('Bold').fontSize(30).fillColor('#19191f').text(topic.title, { lineGap: 4 });
+    doc.moveDown(0.8);
+    doc.font('Regular').fontSize(12).fillColor('#555565')
+      .text(`${topic.subject}  |  ${topic.classLevel}  |  ${topic.board} Board`);
+    doc.moveDown(0.6);
+    doc.text('Revision notes, worked examples, and practice questions.');
+    doc.on('pageAdded', drawInteriorBackground);
+    doc.addPage();
 
     const contentBottomLimit = () => doc.page.height - preset.marginBottom - 28;
 
@@ -1035,13 +1076,16 @@ function renderPdfBuffer(topic, data, preset) {
       writeLabeledLine(`Answer ${idx + 1}`, pq.answer, 0);
     });
 
-    // Stamp Page Numbers & Required Footer on every page
+    // Footer lives below the content margin; never let PDFKit paginate it.
+    doc.removeListener('pageAdded', drawInteriorBackground);
     const range = doc.bufferedPageRange();
     const totalPages = range.count;
     for (let i = 0; i < totalPages; i++) {
       doc.switchToPage(range.start + i);
       const footerY = doc.page.height - preset.marginBottom + 6;
       const pageWidth = doc.page.width - preset.marginX * 2;
+      const pageMarginBottom = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
 
       doc
         .font('Regular')
@@ -1057,6 +1101,7 @@ function renderPdfBuffer(topic, data, preset) {
             lineBreak: false,
           }
         );
+      doc.page.margins.bottom = pageMarginBottom;
     }
 
     doc.end();
@@ -2482,7 +2527,9 @@ async function main() {
   process.exit(process.exitCode || 0);
 }
 
-main().catch((err) => {
-  console.error('\n[FATAL ERROR]', err.message || err);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  main().catch((err) => {
+    console.error('\n[FATAL ERROR]', err.message || err);
+    process.exit(1);
+  });
+}

@@ -1,3 +1,4 @@
+import '@/styles/testWorkspace.css';
 import { MockRegistrationNudge } from '@/components/grand-line/MockRegistration';
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
@@ -999,11 +1000,14 @@ export function OverviewPage() {
       const spec = getUniversityTestSpec(activeUni);
       const { exportTestToPdf } = await import('@/utils/testPdfExporter');
       const mappedQuestions: AttemptQuestion[] = testMcqs.map((q) => mapD1McqToAttemptQuestion(q));
+      const { deadline, startedAt } = sessionClock.current;
+      const durationMinutes = deadline > startedAt && startedAt > 0 ? (deadline - startedAt) / 60_000 : undefined;
       await exportTestToPdf({
         title: `${activeUni.name} Practice Test`,
         university: activeUni.name,
         markingScheme: findUniversityCriteria(activeUni)?.negativeMarking ?? spec.markingLabel,
         includeAnswerKey: false,
+        durationMinutes,
         studentName: cleanFullName,
         studentEmail: user?.email || undefined,
         questions: mappedQuestions,
@@ -1400,7 +1404,7 @@ export function OverviewPage() {
         document.body &&
         createPortal(
           <div
-            className="fixed inset-0 z-[9999] nt-quiz-shell select-none"
+            className="fixed inset-0 z-[9999] nt-quiz-shell nt-workspace select-none"
             style={{ position: 'fixed', inset: 0, height: '100dvh', maxHeight: '100dvh', zIndex: 9999 }}
             data-fullscreen-modal="true"
             ref={dialogRef}
@@ -1444,6 +1448,8 @@ export function OverviewPage() {
                       <PdfDownloadButton
                         onDownload={handleDownloadQuestionPaperPdf}
                         iconOnly
+                        iconLabel="PDF"
+                        className="nt-chip--pdf"
                         title="Download Test PDF"
                       />
                     )}
@@ -1528,32 +1534,7 @@ export function OverviewPage() {
                         </div>
                       </div>
 
-                      <div
-                        className="nt-dots-grid"
-                        style={
-                          {
-                            '--nt-dot-cols': Math.max(1, Math.ceil(testMcqs.length / 2)),
-                          } as React.CSSProperties
-                        }
-                        aria-hidden="true"
-                      >
-                        {testMcqs.map((q, dotIdx) => {
-                          const isCurrent = dotIdx === currentIndex;
-                          const isDotAnswered = Boolean(answers[q.id]);
-                          return (
-                            <span
-                              key={q.id}
-                              className={`nt-dot !cursor-default ${
-                                isCurrent
-                                  ? 'nt-dot--current'
-                                  : isDotAnswered
-                                  ? 'nt-dot--answered'
-                                  : ''
-                              }`}
-                            />
-                          );
-                        })}
-                      </div>
+                      <progress className="nt-completion" value={answeredCount} max={testMcqs.length} aria-label={t('test.answered')} />
                     </section>
 
                     {/* 3. QUESTION CARD: rounded 28px card with subject tag pill, Flag pill button, and question text */}
@@ -1699,6 +1680,16 @@ export function OverviewPage() {
                     <div className="nt-dock-right">
                       <button
                         type="button"
+                        disabled={submittingTest}
+                        onClick={() => setConfirmSubmitOpen(true)}
+                        className="nt-btn-submit"
+                      >
+                        <span>{submittingTest ? t('common.submitting') : t('test.finishTest')}</span>
+                        {submittingTest && <ButtonLineLoader />}
+                      </button>
+
+                      <button
+                        type="button"
                         disabled={currentIndex >= testMcqs.length - 1}
                         onClick={() =>
                           setCurrentIndex((i) => Math.min(testMcqs.length - 1, i + 1))
@@ -1707,16 +1698,6 @@ export function OverviewPage() {
                       >
                         <span>{t('test.next')}</span>
                         <ChevronRight size={16} />
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={submittingTest}
-                        onClick={() => setConfirmSubmitOpen(true)}
-                        className="nt-btn-submit"
-                      >
-                        <span>{submittingTest ? t('common.submitting') : t('test.finishTest')}</span>
-                        {submittingTest && <ButtonLineLoader />}
                       </button>
                     </div>
                   </div>
