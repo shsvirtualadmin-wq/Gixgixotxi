@@ -50,6 +50,7 @@ import {
   type NormalizedFormulaRecord,
   type FormulaPdfPlanTier,
 } from '../../utils/formulaVaultDisplay';
+import { createFormulaSearchIndex, formulaDisplayTitle, formulaSearchTokens, groupFormulaChapters, matchingFormulas } from '../../utils/formulaVaultSearch';
 import { useEffectivePlan } from '../../hooks/useEffectivePlan';
 import { useBodyScrollLock, safetyCleanupScrollLocks } from '../../utils/scrollLock';
 import { AdSlot } from '@/components/AdSlot';
@@ -433,6 +434,7 @@ const AccountFormulaVault: React.FC = () => {
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
   const [selectedSubtopic, setSelectedSubtopic] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchInCurrentSection, setSearchInCurrentSection] = useState(false);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [visibleCount, setVisibleCount] = useState(VISIBLE_CHUNK_SIZE);
 
@@ -665,21 +667,36 @@ const AccountFormulaVault: React.FC = () => {
     return base;
   }, [formulasInSubject, selectedTopic, selectedSubtopic]);
 
-  // Search & Saved filter (hashtags/tags are ONLY search labels, never grouping)
+  const tokens = useMemo(() => formulaSearchTokens(searchQuery), [searchQuery]);
+  const isSearching = tokens.length > 0;
+  const globalSearch = isSearching && !searchInCurrentSection;
+  const searchIndex = useMemo(() => createFormulaSearchIndex(normalizedFormulas), [normalizedFormulas]);
+  const scopedIds = useMemo(() => new Set(scopedFormulas.map(({ id }) => id)), [scopedFormulas]);
   const displayedFormulas = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
-    return scopedFormulas.filter((r) => {
-      if (showSavedOnly && !bookmarkedIds.has(r.id)) return false;
-      if (tokens.length === 0) return true;
-      const hay = `${r.title} ${r.formula_latex} ${r.plain_text} ${r.note} ${r.tags.join(' ')} ${r.topic} ${r.chapter} ${r.subtopic}`.toLowerCase();
-      return tokens.every((tok) => hay.includes(tok));
+    if (!isSearching) return showSavedOnly ? scopedFormulas.filter(({ id }) => bookmarkedIds.has(id)) : scopedFormulas;
+    return matchingFormulas(searchIndex, tokens, {
+      scope: globalSearch ? undefined : scopedIds,
+      saved: showSavedOnly ? bookmarkedIds : undefined,
     });
-  }, [scopedFormulas, searchQuery, showSavedOnly, bookmarkedIds]);
+  }, [isSearching, scopedFormulas, tokens, searchIndex, globalSearch, scopedIds, showSavedOnly, bookmarkedIds]);
+  const chapterGroups = useMemo(
+    () => isSearching ? groupFormulaChapters(displayedFormulas) : [],
+    [displayedFormulas, isSearching]
+  );
+  // Keep strong-match chapter order while progressively rendering the heavier KaTeX cards.
+  const visibleGroups = useMemo(() => {
+    let remaining = visibleCount;
+    return chapterGroups.flatMap((group) => {
+      const start = visibleCount - remaining;
+      const records = group.records.slice(0, remaining);
+      remaining -= records.length;
+      return records.length ? [{ ...group, records, start, total: group.records.length }] : [];
+    });
+  }, [chapterGroups, visibleCount]);
 
   useEffect(() => {
     setVisibleCount(VISIBLE_CHUNK_SIZE);
-  }, [selectedSubject, selectedTopic, selectedSubtopic, searchQuery, showSavedOnly]);
+  }, [selectedSubject, selectedTopic, selectedSubtopic, searchQuery, searchInCurrentSection, showSavedOnly]);
 
   const visibleFormulas = useMemo(
     () => displayedFormulas.slice(0, visibleCount),
@@ -823,7 +840,9 @@ const AccountFormulaVault: React.FC = () => {
 
   const handleEnlargeCard = useCallback(
     (record: NormalizedFormulaRecord) => {
-      const pool = displayedFormulas.map((r) => r.raw);
+      const pool = displayedFormulas
+        .filter((r) => !isSearching || (r.category_id === record.category_id && r.chapter_id === record.chapter_id))
+        .map((r) => r.raw);
       handleOpenEnlarged(
         record.raw,
         pool,
@@ -837,7 +856,7 @@ const AccountFormulaVault: React.FC = () => {
         { hydrateChapterPool: pool.length <= 1 }
       );
     },
-    [displayedFormulas, handleOpenEnlarged]
+    [displayedFormulas, handleOpenEnlarged, isSearching]
   );
 
   const handlePrevNextFormula = useCallback(
@@ -1153,7 +1172,7 @@ const AccountFormulaVault: React.FC = () => {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search formulas, notes or tags"
+            placeholder="Search formulas, topics or subjects"
             aria-label="Search formulas"
             className="formula-search-input"
           />
@@ -1169,8 +1188,19 @@ const AccountFormulaVault: React.FC = () => {
           )}
         </label>
 
+        {isSearching && (
+          <div className="fl-chips" role="group" aria-label="Search scope" data-formula-search-scope>
+            <button type="button" className="fl-chip" aria-pressed={!searchInCurrentSection} onClick={() => setSearchInCurrentSection(false)}>
+              All subjects
+            </button>
+            <button type="button" className="fl-chip" aria-pressed={searchInCurrentSection} onClick={() => setSearchInCurrentSection(true)}>
+              Current section
+            </button>
+          </div>
+        )}
+
         {/* Subject Chips */}
-        {subjects.length > 1 && (
+        {!globalSearch && subjects.length > 1 && (
           <div className="fl-chips" role="group" aria-label="Subjects">
             {subjects.map((subj) => (
               <button
@@ -1191,7 +1221,7 @@ const AccountFormulaVault: React.FC = () => {
         )}
 
         {/* Topic Chips */}
-        {topicsInSubject.length > 0 && (
+        {!globalSearch && topicsInSubject.length > 0 && (
           <div className="fl-chips" role="group" aria-label="Topics">
             <button
               type="button"
@@ -1222,7 +1252,7 @@ const AccountFormulaVault: React.FC = () => {
         )}
 
         {/* Subtopic Chips (shown only when a topic is chosen and has 2+ subtopics) */}
-        {selectedTopic && subtopicsInTopic.length >= 2 && (
+        {!globalSearch && selectedTopic && subtopicsInTopic.length >= 2 && (
           <div className="fl-chips" role="group" aria-label="Subtopics">
             <button
               type="button"
@@ -1277,22 +1307,24 @@ const AccountFormulaVault: React.FC = () => {
               <div className="md:flex md:items-center md:justify-between md:gap-6">
                 <div className="min-w-0">
                   <div className="fl-muted">
-                    {selectedTopic
+                    {globalSearch ? 'All subjects' : isSearching ? `In ${activeScopeName}` : selectedTopic
                       ? `${selectedSubject}${activeChapterName ? ` · ${activeChapterName}` : ''}`
                       : 'Subject'}
                   </div>
                   <h2 className="fl-doto text-[26px] sm:text-[28px] text-[var(--fl-ink)] break-words m-0 mt-0.5">
-                    {activeScopeName}
+                    {isSearching ? 'Search results' : activeScopeName}
                   </h2>
-                  <div className="fl-muted mt-1">
-                    {scopedFormulas.length} formula{scopedFormulas.length === 1 ? '' : 's'}
-                    {selectedTopic
+                  <div className="fl-muted mt-1" role={isSearching ? 'status' : undefined}>
+                    {(isSearching ? displayedFormulas.length : scopedFormulas.length)} formula{(isSearching ? displayedFormulas.length : scopedFormulas.length) === 1 ? '' : 's'}
+                    {isSearching
+                      ? ` across ${chapterGroups.length} chapter${chapterGroups.length === 1 ? '' : 's'}`
+                      : selectedTopic
                       ? ` · ${subtopicsInTopic.length} subtopic${subtopicsInTopic.length === 1 ? '' : 's'}`
                       : ''}
                   </div>
                 </div>
 
-                <div className="mt-3 md:mt-0 md:min-w-[300px] md:max-w-[360px] flex flex-col gap-1.5">
+                {!globalSearch && <div className="mt-3 md:mt-0 md:min-w-[300px] md:max-w-[360px] flex flex-col gap-1.5">
                   <button
                     type="button"
                     className="fl-red"
@@ -1325,17 +1357,17 @@ const AccountFormulaVault: React.FC = () => {
                     </span>
                   </button>
                   <div className="fl-muted text-center">{quotaText}</div>
-                </div>
+                </div>}
               </div>
 
               <div className="flex items-center justify-between gap-2 pt-1 border-t border-dotted border-[var(--fl-ln)]">
-                <button
+                {!globalSearch && <button
                   type="button"
                   className="fl-lnk"
                   onClick={openDownloadSheet}
                 >
                   More download options
-                </button>
+                </button>}
                 <button
                   type="button"
                   className="fl-lnk"
@@ -1356,7 +1388,41 @@ const AccountFormulaVault: React.FC = () => {
             {/* Formula Cards Grid (1-col mobile, 2-col desktop) */}
             {visibleFormulas.length > 0 ? (
               <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {isSearching ? (
+                  <div className="space-y-4" data-formula-chapter-results>
+                    {visibleGroups.map((group, groupIndex) => (
+                      <section key={group.key} aria-labelledby={`formula-results-chapter-${groupIndex}`}>
+                        <div className="fl-card flex items-center justify-between gap-3 p-4 mb-2">
+                          <div className="min-w-0">
+                            <p className="fl-muted text-xs">{group.subject}</p>
+                            <h3 id={`formula-results-chapter-${groupIndex}`} className="text-base font-bold break-words">{group.chapter}</h3>
+                          </div>
+                          <span className="fl-muted shrink-0 text-xs">{group.total} match{group.total === 1 ? '' : 'es'}</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          {group.records.map((record, index) => (
+                            <React.Fragment key={record.id}>
+                              <FormulaCardItem
+                                record={record}
+                                isSaved={bookmarkedIds.has(record.id)}
+                                onCopyLatex={handleCopyCardLatex}
+                                onToggleSave={handleToggleSave}
+                                onEnlarge={handleEnlargeCard}
+                              />
+                              {(group.start + index + 1) % formulaFeedEveryN === 0 && (
+                                <AdSlot
+                                  slotId="formula_feed"
+                                  instanceKey={`formula-search-${group.start + index}`}
+                                  wrapperClassName="md:col-span-2 my-1"
+                                />
+                              )}
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+                  </div>
+                ) : <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {visibleFormulas.map((record, idx) => (
                     <React.Fragment key={record.id}>
                       <FormulaCardItem
@@ -1375,7 +1441,7 @@ const AccountFormulaVault: React.FC = () => {
                       )}
                     </React.Fragment>
                   ))}
-                </div>
+                </div>}
 
                 {visibleFormulas.length < formulaFeedEveryN && (
                   <AdSlot
@@ -1403,7 +1469,7 @@ const AccountFormulaVault: React.FC = () => {
                   {normalizedFormulas.length > 0
                     ? showSavedOnly
                       ? 'No saved formulas match this view.'
-                      : 'No formulas match. Try another topic or clear the search.'
+                      : 'No formulas match. Try another term or clear the search.'
                     : 'No formulas available yet.'}
                 </div>
                 {(searchQuery || showSavedOnly || selectedTopic) && (
@@ -1663,7 +1729,7 @@ const AccountFormulaVault: React.FC = () => {
                 <div
                   role="dialog"
                   aria-modal="true"
-                  aria-label={formula.title || 'Enlarged formula'}
+                  aria-label={formulaDisplayTitle(formula.title, chapterTitle, topic, subtopic, formula.formula_no)}
                   className="fl-card w-full max-w-[680px] max-h-[90vh] overflow-y-auto !p-5 sm:!p-6"
                   style={
                     {
@@ -1679,7 +1745,7 @@ const AccountFormulaVault: React.FC = () => {
                         {subtopic && subtopic !== 'General' ? ` · ${subtopic}` : ''}
                       </div>
                       <h2 className="fl-doto text-[22px] sm:text-[26px] text-[var(--fl-ink)] m-0 mt-1 break-words">
-                        {formula.title || `Formula #${formula.formula_no}`}
+                        {formulaDisplayTitle(formula.title, chapterTitle, topic, subtopic, formula.formula_no)}
                       </h2>
                     </div>
                     <button

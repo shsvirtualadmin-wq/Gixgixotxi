@@ -1,6 +1,7 @@
 import { BOARDLY_PLANS, type PlanTier } from '../lib/planTier';
 import { FORMULA_PDF_WINDOW_MS, formulaPdfQuotaStatus } from '../lib/formulaPdfQuota';
 import type { D1FormulaItemRow } from '../constants/formulaVaultSeed';
+import { formulaDisplayTitle } from './formulaVaultSearch';
 
 /**
  * Removes a redundant leading chapter number prefix from a chapter title
@@ -287,7 +288,7 @@ export function normalizeFormulaRecord(
   const subtopic = String(item.subtopic || '').trim() || 'General';
   const formulaNo = Number(item.formula_no || 0) || 1;
   const sortOrder = Number(item.sort_order || 0) || formulaNo;
-  const title = String(item.title || '').trim() || `Formula #${formulaNo}`;
+  const title = formulaDisplayTitle(item.title, chapter, topic, subtopic, formulaNo);
   const tags = parseFormulaTags(item.tags);
 
   return {
