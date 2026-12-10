@@ -60,3 +60,26 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
     margin-inline: 5.5px;
   }
 }
+
+/* Move the icon, not its hit area. Leave existing swipe feedback in control during drags. */
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
+    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t, .sdn-hb) svg {
+    transition: transform var(--boardly-motion-panel, 180ms) var(--boardly-motion-ease, ease-out);
+  }
+
+  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
+    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t.on, .sdn-hb[aria-current="page"]) svg {
+    transform: translateY(-1px) scale(1.08);
+  }
+
+  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
+    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t, .sdn-hb):active {
+    transform: none;
+  }
+
+  html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])
+    .sdn-dock:not(.low-fx, .drag) :is(.sdn-t, .sdn-hb):active svg {
+    transform: scale(0.9);
+  }
+}
