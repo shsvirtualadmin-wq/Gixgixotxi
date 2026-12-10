@@ -1,3 +1,4 @@
+import { findPracticeUniversityBank, selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -230,18 +231,7 @@ export function PracticePage() {
 
   const activeD1Uni = useMemo(() => {
     const safeList = Array.isArray(d1Universities) ? d1Universities : DEFAULT_D1_UNIVERSITIES;
-    const param = (urlUniversity || selectedUniversity || '').trim().toLowerCase();
-    return (
-      safeList.find(
-        (u) =>
-          u.id.toLowerCase() === param ||
-          u.slug.toLowerCase() === param ||
-          u.name.toLowerCase() === param
-      ) ||
-      safeList.find((u) => u.mcq_count > 0) ||
-      safeList[0] ||
-      null
-    );
+    return selectPracticeUniversityBank(safeList, urlUniversity, selectedUniversity);
   }, [d1Universities, urlUniversity, selectedUniversity]);
 
   const otherD1Universities = d1Universities.filter((bank) => bank.id !== activeD1Uni?.id);
@@ -381,12 +371,8 @@ export function PracticePage() {
         if (uniResp.ok) {
           const uniData = await uniResp.json();
           const list = Array.isArray(uniData?.universities) ? uniData.universities : [];
-          const matchedUni = list.find(
-            (u: any) =>
-              u.slug?.toLowerCase() === selectedUniversity.toLowerCase() ||
-              u.name?.toLowerCase() === selectedUniversity.toLowerCase() ||
-              u.name?.toLowerCase() === criteria.name.toLowerCase()
-          );
+          const matchedUni = findPracticeUniversityBank<D1UniversityRow>(list, selectedUniversity) ??
+            findPracticeUniversityBank<D1UniversityRow>(list, criteria.name);
           if (matchedUni && Number(matchedUni.mcq_count || 0) <= 0) {
             if (launchTimeoutRef.current) clearTimeout(launchTimeoutRef.current);
             setLaunchError(
@@ -638,6 +624,7 @@ export function PracticePage() {
                 onChange={(e) => openBank(e.target.value)}
                 className="practice-bank-select"
               >
+                {!activeD1Uni && <option value="" disabled>{t('settings.targetUniversity')}</option>}
                 {(d1Universities || []).map((u) => (
                   <option key={u.id} value={u.slug}>
                     {u.name} ({u.mcq_count > 0 ? `${t('dashboard.mcqsCount', { count: formatNumber(u.mcq_count) })} · ${t('common.live')}` : t('common.comingSoon')})
@@ -645,6 +632,9 @@ export function PracticePage() {
                 ))}
               </select>
           </div>
+          {!activeD1Uni && urlUniversity && (
+            <p className="practice-muted" role="status">This question bank isn’t available. Choose another university to practice.</p>
+          )}
           <div className="practice-bank-grid" id="practice-bank-cards">
             {activeD1Uni && (
               <Card className="practice-panel practice-bank-card" data-practice-selected-bank>
