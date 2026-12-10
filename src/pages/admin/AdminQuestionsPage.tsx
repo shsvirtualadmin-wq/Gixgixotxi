@@ -1361,7 +1361,7 @@ export const AdminQuestionsPage: React.FC = () => {
           };
 
     try {
-      const { completed, state } = await runChunkedMcqImport({
+      const { completed, state, error } = await runChunkedMcqImport({
         state: initialState,
         chunkSize: 100,
         signal: controller.signal,
@@ -1374,16 +1374,16 @@ export const AdminQuestionsPage: React.FC = () => {
       setResumableState(state);
       if (completed) {
         showBanner(
-          'success',
+          state.failedCount ? 'info' : 'success',
           `Imported ${state.importedCount.toLocaleString()} MCQs into ${
             bulkModalUniversity?.name || lockedUniversityId
-          }`
+          }${state.failedCount ? ` • ${state.failedCount.toLocaleString()} skipped` : ''}`
         );
         await Promise.all([loadInitialData(true), loadUniversityMcqs(true, true)]);
       } else {
         showBanner(
-          'info',
-          `Import paused at ${state.nextRowOffset}/${state.rows.length}. Tap Resume to continue.`
+          error ? 'error' : 'info',
+          error || `Import paused at ${state.nextRowOffset}/${state.rows.length}. Tap Resume to continue.`
         );
       }
     } catch (err: any) {
@@ -3701,7 +3701,6 @@ export const AdminQuestionsPage: React.FC = () => {
                     {importingChunked ? (
                       <ButtonLineLoader label="Importing chunks…" />
                     ) : resumableState &&
-                      resumableState.nextRowOffset > 0 &&
                       resumableState.nextRowOffset < parsedRows.length ? (
                       <>
                         <Play className="w-4 h-4 shrink-0" />
