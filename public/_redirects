@@ -9,6 +9,8 @@
 /api/* /api/:splat 200
 
 # Permanent 301 redirects for legacy & duplicate aliases
+/mdcat /mcqs/mdcat 301
+/store/get-kobans /kobans 301
 /about-kobans /kobans 301
 /study-material /material 301
 /study-material/* /material/:splat 301
