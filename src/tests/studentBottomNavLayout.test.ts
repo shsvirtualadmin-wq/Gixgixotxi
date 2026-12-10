@@ -48,8 +48,11 @@ assert.match(indexCss, /--sdn-tab-width:\s*calc\(var\(--sdn-tab-size\) - 2px\)/)
 const phoneDockCss = readSource('src/styles/mobileScroll.css');
 assert.match(phoneDockCss, /@media \(max-width: 767\.98px\)[\s\S]*--sdn-tab-size:\s*46px[\s\S]*--sdn-tab-width:\s*var\(--sdn-tab-size\)[\s\S]*--sdn-dock-padding:\s*3px/,
   'phone dock must be compact with 46px square tap targets');
-assert.match(phoneDockCss, /html \.sdn-dock\s*\{\s*gap:\s*3px/);
-assert.match(phoneDockCss, /html \.sdn-dock \.sdn-sep\s*\{\s*margin-inline:\s*1px/);
+assert.match(phoneDockCss, /html \.sdn-dock\s*\{\s*gap:\s*10px/);
+assert.match(phoneDockCss, /html \.sdn-dock \.sdn-sep\s*\{\s*margin-inline:\s*5\.5px/);
+assert.match(phoneDockCss, /@media \(max-width: 767\.98px\) and \(prefers-reduced-motion: no-preference\)/);
+assert.match(phoneDockCss, /\.sdn-dock:not\(\.low-fx, \.drag\)[^{}]*:active svg\s*\{\s*transform:\s*scale\(0\.9\)/);
+assert.match(phoneDockCss, /transform:\s*translateY\(-1px\) scale\(1\.08\)/);
 
 assert.match(
   indexCss,
