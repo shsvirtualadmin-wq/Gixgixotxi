@@ -72,7 +72,6 @@ import {
 } from '@/components/test/configureTestHelpers';
 import {
   UniversityLogoBox,
-  preloadUniversityLogosInBatches,
   rememberUniversityLogoUrls,
 } from '@/components/ui/UniversityLogoBox';
 import {
@@ -1068,20 +1067,9 @@ export function OverviewPage() {
     [universities]
   );
 
-  const universityLogoSignature = useMemo(
-    () => liveUniversities.map((u) => `${u.id}:${u.logo_url || ''}`).join('|'),
-    [liveUniversities]
-  );
-
   useEffect(() => {
-    if (liveUniversities.length === 0) return;
     rememberUniversityLogoUrls(liveUniversities);
-    const urls = liveUniversities
-      .map((u) => u.logo_url)
-      .filter((url): url is string => Boolean(url));
-    return preloadUniversityLogosInBatches(urls, { batchSize: 3 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [universityLogoSignature]);
+  }, [liveUniversities]);
 
   const visibleWeakChapters = useMemo(
     () => d1Stats.weakChapters.slice(0, 5),

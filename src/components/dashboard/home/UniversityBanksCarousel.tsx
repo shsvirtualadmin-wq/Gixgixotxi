@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { GraduationCap } from 'lucide-react';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import {
   UNIVERSITY_LOGO_RETRY_DELAYS_MS,
@@ -57,78 +58,70 @@ const dominantColorCache = new Map<string, string>();
 
 function sampleDominantColorFromLogo(
   src: string,
+  img: HTMLImageElement,
   onColor: (hex: string) => void
-): () => void {
+): void {
   const cached = dominantColorCache.get(src);
   if (cached) {
     onColor(cached);
-    return () => {};
+    return;
   }
 
-  let cancelled = false;
-  const img = new Image();
-  img.crossOrigin = 'anonymous';
-  img.onload = () => {
-    if (cancelled) return;
-    try {
-      const size = 40;
-      const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, size, size);
-      const data = ctx.getImageData(0, 0, size, size).data;
+  // Sample the rendered image; don't start a second request for each card.
+  try {
+    const size = 40;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
 
-      const buckets: Record<string, { w: number; r: number; g: number; b: number }> = {};
-      for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i + 1];
-        const b = data[i + 2];
-        const a = data[i + 3];
-        if (a < 200) continue;
-        const mx = Math.max(r, g, b);
-        const mn = Math.min(r, g, b);
-        if (mn > 225 || mx < 30) continue;
-        const sat = mx > 0 ? (mx - mn) / mx : 0;
-        const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
-        const bucket = buckets[key] || (buckets[key] = { w: 0, r: 0, g: 0, b: 0 });
-        const weight = 0.15 + sat * 3;
-        bucket.w += weight;
-        bucket.r += r * weight;
-        bucket.g += g * weight;
-        bucket.b += b * weight;
-      }
-
-      let best: { w: number; r: number; g: number; b: number } | null = null;
-      let bestWeight = 0;
-      for (const k of Object.keys(buckets)) {
-        if (buckets[k].w > bestWeight) {
-          bestWeight = buckets[k].w;
-          best = buckets[k];
-        }
-      }
-      if (!best || best.w <= 0) return;
-      const toHex = (v: number) =>
-        `0${Math.min(255, Math.max(0, Math.round(v / best!.w))).toString(16)}`.slice(-2);
-      const hex = `#${toHex(best.r)}${toHex(best.g)}${toHex(best.b)}`;
-      dominantColorCache.set(src, hex);
-      if (!cancelled) onColor(hex);
-    } catch {
-      // Cross-origin tainted canvas — keep fallback brand color silently
+    const buckets: Record<string, { w: number; r: number; g: number; b: number }> = {};
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const a = data[i + 3];
+      if (a < 200) continue;
+      const mx = Math.max(r, g, b);
+      const mn = Math.min(r, g, b);
+      if (mn > 225 || mx < 30) continue;
+      const sat = mx > 0 ? (mx - mn) / mx : 0;
+      const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
+      const bucket = buckets[key] || (buckets[key] = { w: 0, r: 0, g: 0, b: 0 });
+      const weight = 0.15 + sat * 3;
+      bucket.w += weight;
+      bucket.r += r * weight;
+      bucket.g += g * weight;
+      bucket.b += b * weight;
     }
-  };
-  img.src = src;
 
-  return () => {
-    cancelled = true;
-  };
+    let best: { w: number; r: number; g: number; b: number } | null = null;
+    let bestWeight = 0;
+    for (const k of Object.keys(buckets)) {
+      if (buckets[k].w > bestWeight) {
+        bestWeight = buckets[k].w;
+        best = buckets[k];
+      }
+    }
+    if (!best || best.w <= 0) return;
+    const toHex = (v: number) =>
+      `0${Math.min(255, Math.max(0, Math.round(v / best!.w))).toString(16)}`.slice(-2);
+    const hex = `#${toHex(best.r)}${toHex(best.g)}${toHex(best.b)}`;
+    dominantColorCache.set(src, hex);
+    onColor(hex);
+  } catch {
+    // Cross-origin tainted canvas — keep fallback brand color silently
+  }
 }
 
 interface UniversityBankCardProps {
   uni: D1UniversityRow;
   index: number;
   isActive: boolean;
+  eagerLogo: boolean;
   onStartTest: (uni: D1UniversityRow) => void;
 }
 
@@ -136,6 +129,7 @@ const UniversityBankCard = memo(function UniversityBankCard({
   uni,
   index,
   isActive,
+  eagerLogo,
   onStartTest,
 }: UniversityBankCardProps) {
   const cleanLogoUrl = normalizeUniversityLogoUrl(uni.logo_url);
@@ -147,15 +141,6 @@ const UniversityBankCard = memo(function UniversityBankCard({
   const [logoLoaded, setLogoLoaded] = useState(() => Boolean(cleanLogoUrl && isUniversityLogoDecoded(cleanLogoUrl)));
   const [logoFailed, setLogoFailed] = useState(false);
   const retryTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    setRetryAttempt(0);
-    setLogoLoaded(Boolean(cleanLogoUrl && isUniversityLogoDecoded(cleanLogoUrl)));
-    setLogoFailed(false);
-    setBrandColor((cleanLogoUrl && dominantColorCache.get(cleanLogoUrl)) || fallbackColor);
-    if (!cleanLogoUrl) return;
-    return sampleDominantColorFromLogo(cleanLogoUrl, setBrandColor);
-  }, [cleanLogoUrl, fallbackColor]);
 
   useEffect(() => {
     return () => {
@@ -196,28 +181,29 @@ const UniversityBankCard = memo(function UniversityBankCard({
       style={{ '--db-c': brandColor, '--db-i': index } as React.CSSProperties}
     >
       <span className="db-lv">LIVE</span>
-      <span className="db-lg" style={{ position: 'relative' }}>
-        {!logoLoaded && (
+      <span className="db-lg">
+        {(!cleanLogoUrl || logoFailed) && (
           <b className="db-d" aria-hidden="true">
             {getTwoLetterInitials(uni.name)}
           </b>
+        )}
+        {shouldAttemptImg && !logoLoaded && (
+          <GraduationCap aria-hidden="true" size={40} style={{ color: 'var(--db-c)', opacity: 0.35 }} />
         )}
         {shouldAttemptImg && (
           <img
             src={activeSrc}
             alt=""
             aria-hidden={!logoLoaded}
-            loading={index < 2 ? 'eager' : 'lazy'}
+            loading={eagerLogo ? 'eager' : 'lazy'}
+            fetchPriority={index < 2 ? 'auto' : 'low'}
             decoding="async"
-            style={
-              logoLoaded
-                ? undefined
-                : { position: 'absolute', opacity: 0, pointerEvents: 'none', width: 1, height: 1 }
-            }
+            style={{ position: 'absolute', inset: 0, opacity: logoLoaded ? 1 : 0 }}
             onLoad={(e) => {
               if (e.currentTarget.naturalWidth > 0) {
                 markUniversityLogoCached(cleanLogoUrl);
                 setLogoLoaded(true);
+                sampleDominantColorFromLogo(cleanLogoUrl, e.currentTarget, setBrandColor);
               } else {
                 handleLogoError();
               }
@@ -371,10 +357,11 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
           >
             {universities.map((uni, idx) => (
               <UniversityBankCard
-                key={uni.id}
+                key={`${uni.id}:${uni.logo_url || ''}`}
                 uni={uni}
                 index={idx}
                 isActive={idx === activeIndex}
+                eagerLogo={idx >= activeIndex - 1 && idx <= activeIndex + 3}
                 onStartTest={onStartTest}
               />
             ))}
