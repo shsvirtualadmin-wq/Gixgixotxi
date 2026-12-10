@@ -36,6 +36,11 @@ import {
   submitFormulaReport,
   type FormulaItemEnriched,
 } from '../../services/formulaVaultService';
+import {
+  formulaBookmarkButtonState,
+  runFormulaBookmarkUpdate,
+  type PendingFormulaBookmark,
+} from '../../utils/formulaBookmarkFeedback';
 import { MathText, ensureKatexLoaded } from '../../components/ui/MathText';
 import {
   stripLeadingChapterNumber,
@@ -276,20 +281,23 @@ type DownloadScope = 'topic' | 'chapter' | 'subject' | 'all';
 interface FormulaCardItemProps {
   record: NormalizedFormulaRecord;
   isSaved: boolean;
+  pendingSave: PendingFormulaBookmark | null;
   onCopyLatex: (record: NormalizedFormulaRecord) => void;
-  onToggleSave: (record: NormalizedFormulaRecord) => void;
+  onToggleSave: (record: NormalizedFormulaRecord, isSaved: boolean) => void;
   onEnlarge: (record: NormalizedFormulaRecord) => void;
 }
 
 const FormulaCardItem = React.memo(function FormulaCardItem({
   record,
   isSaved,
+  pendingSave,
   onCopyLatex,
   onToggleSave,
   onEnlarge,
 }: FormulaCardItemProps) {
   const accent = getFormulaTopicAccent(record.topic);
   const gridTint = hexToRgba(accent, 0.13);
+  const saveButton = formulaBookmarkButtonState(record.id, record.title, isSaved, pendingSave);
 
   return (
     <section
@@ -370,11 +378,13 @@ const FormulaCardItem = React.memo(function FormulaCardItem({
           type="button"
           className="fl-sq"
           aria-pressed={isSaved}
-          aria-label={`${isSaved ? 'Unsave' : 'Save'} ${record.title}`}
-          onClick={() => onToggleSave(record)}
+          aria-label={saveButton.label}
+          aria-busy={saveButton.busy}
+          aria-disabled={saveButton.disabled}
+          onClick={() => onToggleSave(record, isSaved)}
         >
           <Bookmark className="w-3.5 h-3.5" fill={isSaved ? 'currentColor' : 'none'} />
-          <span>{isSaved ? 'Saved' : 'Save'}</span>
+          <span>{saveButton.text}</span>
         </button>
       </div>
     </section>
@@ -428,6 +438,8 @@ const AccountFormulaVault: React.FC = () => {
   const [chapters, setChapters] = useState<D1FormulaChapterRow[]>([]);
   const [rawFormulas, setRawFormulas] = useState<FormulaItemEnriched[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(new Set());
+  const [pendingSave, setPendingSave] = useState<PendingFormulaBookmark | null>(null);
+  const pendingSaveRef = useRef<PendingFormulaBookmark | null>(null);
 
   // Filter state (hierarchy: subject > topic > subtopic)
   const [selectedSubject, setSelectedSubject] = useState<string>('');
@@ -946,18 +958,20 @@ const AccountFormulaVault: React.FC = () => {
   );
 
   const handleToggleSave = useCallback(
-    async (record: NormalizedFormulaRecord) => {
+    async (record: NormalizedFormulaRecord, wasSaved: boolean) => {
       if (!isSignedIn) {
         showToast('Sign in to save formulas.');
         return;
       }
-      try {
-        const res = await toggleFormulaBookmark(record.id);
-        setBookmarkedIds(new Set(res.bookmarkedIds));
-        showToast(res.bookmarked ? 'Saved' : 'Removed from saved');
-      } catch (err: any) {
-        showToast(err?.message || 'Unable to update saved formulas');
-      }
+      await runFormulaBookmarkUpdate(pendingSaveRef, { id: record.id, wasSaved }, toggleFormulaBookmark, {
+        pending: setPendingSave,
+        success: (result) => {
+          setBookmarkedIds(new Set(result.bookmarkedIds));
+          showToast(result.bookmarked ? 'Saved' : 'Removed from saved');
+        },
+        failure: (error) => showToast(error instanceof Error
+          ? error.message : 'Unable to update saved formulas'),
+      });
     },
     [isSignedIn, showToast]
   );
@@ -1405,6 +1419,7 @@ const AccountFormulaVault: React.FC = () => {
                               <FormulaCardItem
                                 record={record}
                                 isSaved={bookmarkedIds.has(record.id)}
+                                pendingSave={pendingSave}
                                 onCopyLatex={handleCopyCardLatex}
                                 onToggleSave={handleToggleSave}
                                 onEnlarge={handleEnlargeCard}
@@ -1428,6 +1443,7 @@ const AccountFormulaVault: React.FC = () => {
                       <FormulaCardItem
                         record={record}
                         isSaved={bookmarkedIds.has(record.id)}
+                        pendingSave={pendingSave}
                         onCopyLatex={handleCopyCardLatex}
                         onToggleSave={handleToggleSave}
                         onEnlarge={handleEnlargeCard}
@@ -1723,6 +1739,10 @@ const AccountFormulaVault: React.FC = () => {
               const gridTint = hexToRgba(accent, 0.13);
               const idx = pool.findIndex((f) => f.id === formula.id);
               const isSaved = bookmarkedIds.has(formula.id);
+              const saveButton = formulaBookmarkButtonState(
+                formula.id, formulaDisplayTitle(formula.title, chapterTitle, topic, subtopic, formula.formula_no),
+                isSaved, pendingSave
+              );
               const plainText = formula.plain_text || formula.formula_plain || formula.formula_latex;
 
               return (
@@ -1830,17 +1850,20 @@ const AccountFormulaVault: React.FC = () => {
                       type="button"
                       className="fl-sq"
                       aria-pressed={isSaved}
+                      aria-label={saveButton.label}
+                      aria-busy={saveButton.busy}
+                      aria-disabled={saveButton.disabled}
                       onClick={() => {
                         const rec = normalizeFormulaRecord(formula, {
                           subjectName: categoryName,
                           chapterTitle,
                           chapterNo: enlargedFormula.chapterNo,
                         });
-                        void handleToggleSave(rec);
+                        void handleToggleSave(rec, isSaved);
                       }}
                     >
                       <Bookmark className="w-3.5 h-3.5" fill={isSaved ? 'currentColor' : 'none'} />
-                      <span>{isSaved ? 'Saved' : 'Save'}</span>
+                      <span>{saveButton.text}</span>
                     </button>
                   </div>
 
@@ -1918,6 +1941,9 @@ const AccountFormulaVault: React.FC = () => {
           document.body
         )}
 
+      <span role="status" aria-live="polite" className="sr-only">
+        {pendingSave ? (pendingSave.wasSaved ? 'Removing formula from saved.' : 'Saving formula.') : ''}
+      </span>
       {/* Floating Toast */}
       {toast && (
         <div
