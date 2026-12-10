@@ -139,3 +139,57 @@ await test('practice PDF exports selectable questions but no answers; opt-in ans
     if (!keep) await rm(dir, { recursive: true, force: true });
   }
 });
+
+await test('all 22 banks resolve their own crests; unavailable crests do not break downloads', async () => {
+  const banks = [
+    ['fast-nuces', 'FAST-NUCES'], ['nust-net', 'NUST (NET)'], ['giki', 'GIKI'],
+    ['comsats', 'COMSATS'], ['lums-lcat', 'LUMS (LCAT)'], ['iba-karachi', 'IBA Karachi'],
+    ['uet-ecat', 'UET (ECAT)'], ['pieas', 'PIEAS'], ['air-university', 'Air University'],
+    ['bahria-university', 'Bahria University'], ['ned-university', 'NED University'],
+    ['tcat', 'TCAT'], ['mdcat', 'MDCAT'], ['nums', 'NUMS'], ['etea', 'ETEA'],
+    ['nts-nat', 'NTS NAT'], ['usat-hec', 'USAT (HEC)'], ['aku', 'AKU'],
+    ['acca', 'ACCA'], ['ca', 'CA'], ['ielts', 'IELTS'], ['sat', 'SAT'],
+  ];
+  const cwd = process.cwd();
+  const keep = process.argv[2];
+  const dir = keep ? resolve(cwd, keep) : await mkdtemp(join(tmpdir(), 'boardly-crests-'));
+  await mkdir(dir, { recursive: true });
+  const realFetch = globalThis.fetch;
+  const requests = [];
+  let missing = false;
+  globalThis.fetch = async (resource, options) => {
+    if (!resource.startsWith('/pdf-bank-logos/')) return realFetch(resource, options);
+    requests.push(resource);
+    if (missing) return new Response('', { status: 404 });
+    return new Response(await readFile(join(root, 'public', resource)), {
+      headers: { 'Content-Type': 'image/png' },
+    });
+  };
+  process.chdir(dir);
+  try {
+    for (const [slug, university] of banks) {
+      const title = `Cover_${slug}`;
+      await exportTestToPdf({ ...opts, title, university, questions: opts.questions.slice(0, 2) });
+      assert.equal(requests.at(-1), `/pdf-bank-logos/${slug}.png`);
+      const pdf = await readFile(`${title}_Boardly.pdf`);
+      assert.match(pdf.toString('latin1'), /\/Subtype \/Image\b/);
+      const paper = await extractText(new Uint8Array(pdf));
+      assert.ok(paper.text[0].includes(university), slug);
+      assert.match(paper.text[0], /2\s+MCQs/);
+      assert.match(paper.text[0], /Not an official examination paper/);
+      assert.match(paper.text[1], /Question stem 2/);
+      assert.doesNotMatch(paper.text.join(' '), /UNPUBLISHED ANSWER EXPLANATION/);
+    }
+    missing = true;
+    await exportTestToPdf({ ...opts, title: 'Offline', university: 'uni_nust_net', questions: opts.questions.slice(0, 2) });
+    assert.equal(requests.at(-1), '/pdf-bank-logos/nust-net.png');
+    const offline = await readFile('Offline_Boardly.pdf');
+    assert.doesNotMatch(offline.toString('latin1'), /\/Subtype \/Image\b/);
+    const paper = await extractText(new Uint8Array(offline));
+    assert.match(paper.text[0], /NUST \(NET\)/);
+  } finally {
+    process.chdir(cwd);
+    globalThis.fetch = realFetch;
+    if (!keep) await rm(dir, { recursive: true, force: true });
+  }
+});
