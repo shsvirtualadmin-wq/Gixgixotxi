@@ -466,7 +466,8 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
   };
   let d1ApiError: Error | null = null;
   try {
-    const qs = new URLSearchParams();
+    // Sample across the whole matching bank, not just the newest upload.
+    const qs = new URLSearchParams({ sampling: 'fresh' });
     if (attempt.university && !isAllLikeFilter(attempt.university)) {
       qs.set('university', attempt.university);
     }
@@ -478,7 +479,7 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
     }
     qs.set('limit', String(Math.max(needed * 2, 50)));
 
-    const d1Resp = await fetch(`/api/mcqs?${qs.toString()}`);
+    const d1Resp = await fetch(`/api/mcqs?${qs.toString()}`, { cache: 'no-store' });
     if (!d1Resp.ok) {
       const errBody = await d1Resp.json().catch(() => ({}));
       d1ApiError = new Error(
@@ -490,12 +491,12 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
 
       // If university filter was too narrow or Sprint mode, fallback to any available D1 MCQs for that subject/overall
       if (d1Rows.length === 0 && qs.has('university')) {
-        const fallbackQs = new URLSearchParams();
+        const fallbackQs = new URLSearchParams({ sampling: 'fresh' });
         if (attempt.subject && !isAllLikeFilter(attempt.subject)) {
           fallbackQs.set('subject', attempt.subject);
         }
         fallbackQs.set('limit', String(Math.max(needed * 2, 50)));
-        const fbResp = await fetch(`/api/mcqs?${fallbackQs.toString()}`);
+        const fbResp = await fetch(`/api/mcqs?${fallbackQs.toString()}`, { cache: 'no-store' });
         if (fbResp.ok) {
           const fbData = await fbResp.json();
           d1Rows = Array.isArray(fbData?.mcqs) ? fbData.mcqs : [];
