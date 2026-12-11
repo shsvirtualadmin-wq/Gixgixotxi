@@ -1,45 +1,38 @@
-import {
-  FirestoreRestAdapter, authenticateD1GuestSession, parseServiceAccountFromEnv, resolveCurrentUser,
-  resolveTargetFirestoreDatabaseId, resolveTargetFirestoreProjectId, type RewardsEnv,
-} from '../_utils/firestoreRestAdmin';
-import { getEffectiveUserPlan, getPlanTierFromPlanId, planRank, type PlanTier } from '../../src/lib/planTier';
+import { authenticateD1GuestSession, resolveCurrentUser, type RewardsEnv } from '../_utils/firestoreRestAdmin';
+import { planRank, type PlanTier } from '../../src/lib/planTier';
 import { trialEmailEnabled } from '../_utils/trialEmailCampaign';
 import { beginBoardlyPlanTrial, isActiveBoardlyTrial, isTrialTier, readBoardlyPlanTrial, type TrialRow } from '../_utils/planTrialStore';
+import { resolveRegisteredTrialEligibility, type TrialEligibility } from '../_utils/planTrialEligibility';
 
-type BaseResolver = (uid: string, now: number) => Promise<PlanTier>;
+type BaseResolver = (uid: string, now: number) => Promise<TrialEligibility | PlanTier>;
 
-async function trustedRegisteredPlan(env: RewardsEnv, uid: string, now: number): Promise<PlanTier> {
-  if (!env.DB) throw new Error('D1 unavailable');
-  const account = parseServiceAccountFromEnv(env);
-  if (!account) throw new Error('Plan source unavailable');
-  const fs = new FirestoreRestAdapter(account, resolveTargetFirestoreProjectId(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || account.project_id),
-    resolveTargetFirestoreDatabaseId(env.FIREBASE_DATABASE_ID || env.VITE_FIREBASE_DATABASE_ID || env.VITE_FIREBASE_FIRESTORE_DATABASE_ID));
-  const profile = await fs.getDoc(`users/${uid}`);
-  let plan = getEffectiveUserPlan({ ...profile, uid, role: 'student', isSuperAdmin: false, isSuperAdminClaim: false }, null, now);
-  const tables = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('pro_purchase_locks','user_subscriptions')").all<{name:string}>();
-  if (tables.results.some(t => t.name === 'pro_purchase_locks')) {
-    const lock = await env.DB.prepare("SELECT plan_id FROM pro_purchase_locks WHERE uid = ?1 AND state = 'active' AND expires_at > ?2 LIMIT 1")
-      .bind(uid, now).first<{plan_id:string}>();
-    const paid = lock && getPlanTierFromPlanId(lock.plan_id);
-    if (paid && planRank(paid) > planRank(plan)) plan = paid;
-  }
-  if (tables.results.some(t => t.name === 'user_subscriptions')) {
-    const rows = await env.DB.prepare('SELECT * FROM user_subscriptions WHERE uid = ?1').bind(uid).all<Record<string, unknown>>();
-    for (const row of rows.results) {
-      const paid = getEffectiveUserPlan({ uid, plan: row.plan_tier ?? row.plan, planExpiresAt: row.expires_at ?? row.plan_expires_at } as Parameters<typeof getEffectiveUserPlan>[0], null, now);
-      if (String(row.status ?? 'active') === 'active' && planRank(paid) > planRank(plan)) plan = paid;
-    }
-  }
-  return plan;
+function normalEmail(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const address = value.trim().toLowerCase();
+  if (address.length > 254) return null;
+  const [local, domain, extra] = address.split('@');
+  if (extra !== undefined || !local || local.length > 64 || local.includes('..') ||
+      local.startsWith('.') || local.endsWith('.') || !/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+$/.test(local) ||
+      !domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) return null;
+  return address;
+}
+
+function isValidTrialPhone(value: unknown) {
+  if (typeof value !== 'string' || value.length > 36 || !/^[+0-9 ().-]+$/.test(value)) return false;
+  let phone = value.trim().replace(/[ ().-]/g, '');
+  if (/^03\d{9}$/.test(phone)) phone = '+92' + phone.slice(1);
+  if (phone.startsWith('00')) phone = '+' + phone.slice(2);
+  if (phone.startsWith('+92')) return /^\+923\d{9}$/.test(phone);
+  return /^\+[1-9]\d{7,14}$/.test(phone);
 }
 
 function reply(value: object, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
-function trialState(row: TrialRow | null, base: PlanTier, now: number) {
+function trialState(row: TrialRow | null, base: PlanTier, now: number, previouslyPaid = false) {
   const active = isActiveBoardlyTrial(row, now);
   const effectiveTier = active && row && planRank(row.tier) > planRank(base) ? row.tier : base;
-  const reason = row ? 'already-used' : base !== 'free' ? 'existing-plan' : 'eligible';
+  const reason = row ? 'already-used' : base !== 'free' ? 'existing-plan' : previouslyPaid ? 'previously-paid' : 'eligible';
   return { eligible: reason === 'eligible', reason, trial: row ? { tier: row.tier, startedAt: row.started_at, expiresAt: row.expires_at, active } : null, effectiveTier, serverNowMs: now };
 }
 
@@ -47,6 +40,7 @@ export async function handlePlanTrial(
   request: Request, env: RewardsEnv, opts: {
     tokenVerifierOverride?: Parameters<typeof resolveCurrentUser>[0]['tokenVerifierOverride'];
     baseResolverOverride?: BaseResolver;
+    registeredFetchOverride?: typeof fetch;
     now?: number;
   } = {},
 ): Promise<Response> {
@@ -75,21 +69,34 @@ export async function handlePlanTrial(
       const { trial, serverNowMs } = trialState(existing, 'free', now);
       return reply({ trial, serverNowMs });
     }
-    const base = user.isGuest ? 'free' : user.isAdminOrAbove ? 'max' : await (opts.baseResolverOverride ?? ((uid, ts) => trustedRegisteredPlan(env, uid, ts)))(user.uid, now);
-    if (request.method === 'GET') return reply({ ...trialState(existing, base, now), emailRemindersAvailable: trialEmailEnabled(env) });
+    const eligibility = user.isGuest ? {tier:'free',previouslyPaid:false} as const
+      : user.isAdminOrAbove ? {tier:'max',previouslyPaid:false} as const
+      : await (opts.baseResolverOverride?.(user.uid, now) ??
+        resolveRegisteredTrialEligibility(env, user.uid, now, auth ?? '', opts.registeredFetchOverride));
+    const base = typeof eligibility === 'string' ? eligibility : eligibility.tier;
+    const previouslyPaid = typeof eligibility === 'string' ? false : eligibility.previouslyPaid;
+    const entitlementExpiresAtMs = typeof eligibility === 'string' || !('expiresAt' in eligibility) ? null : eligibility.expiresAt ?? null;
+    const state = () => trialState(existing, base, now, previouslyPaid);
+    if (request.method === 'GET') return reply({ ...state(), entitlementExpiresAtMs, emailRemindersAvailable: trialEmailEnabled(env) });
     if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) return reply({ error: 'Use a JSON request.' }, 400);
     const payload = await request.json().catch(() => null);
-    if (!payload || typeof payload !== 'object' || Object.keys(payload).some(key => key !== 'tier' && key !== 'emailReminders') ||
+    if (!payload || typeof payload !== 'object' || Object.keys(payload).some(key => !['tier','emailReminders','email','phone'].includes(key)) ||
       ('emailReminders' in payload && typeof (payload as { emailReminders?: unknown }).emailReminders !== 'boolean') || !isTrialTier((payload as { tier?: unknown }).tier)) {
       return reply({ error: 'Choose a valid trial plan.' }, 400);
     }
     const tier = (payload as { tier: 'pro' | 'plus' | 'max' }).tier;
-    // A same-tier retry after a dropped response is safe and does not restart the clock.
-    if (existing && isActiveBoardlyTrial(existing, now) && existing.tier === tier) return reply(trialState(existing, base, now));
-    if (existing || base !== 'free') return reply({ ...trialState(existing, base, now), error: existing
-      ? 'This account has already used a trial.' : 'This account already has a plan.' }, 409);
-    const enrolledEmail = !user.isGuest && user.emailVerified && (payload as { emailReminders?: boolean }).emailReminders === true
-      ? user.email.toLowerCase().trim() : '';
+    const normalizedEmail = normalEmail(payload.email);
+    if (!normalizedEmail) return reply({ error: 'Enter a valid email address.', field: 'email' }, 400);
+    if (!isValidTrialPhone(payload.phone)) return reply({ error: 'Enter a valid mobile number with a country code, or a Pakistani mobile number starting with 03.', field: 'phone' }, 400);
+    // Required contact inputs verify format only; do not retain them or use a submitted address
+    // for mail without a matching, verified existing Boardly identity and separate opt-in.
+    if (existing && isActiveBoardlyTrial(existing, now) && existing.tier === tier) return reply(state());
+    if (existing || base !== 'free' || previouslyPaid) return reply({ ...state(), error: existing
+      ? 'This account has already used a trial.' : base !== 'free' ? 'This account already has a plan.'
+        : 'Free trials are only available to accounts that have never purchased a plan.' }, 409);
+    const enrolledEmail = !user.isGuest && user.emailVerified && trialEmailEnabled(env) &&
+      payload.emailReminders === true && normalizedEmail === user.email.toLowerCase().trim()
+      ? normalizedEmail : '';
     const emailHash = enrolledEmail ? Array.from(
       new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(enrolledEmail))),
       byte => byte.toString(16).padStart(2, '0'),

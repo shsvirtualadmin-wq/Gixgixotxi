@@ -1,4 +1,5 @@
-import { transferBoardlyPlanTrial } from '../../_utils/planTrialStore';
+import { readBoardlyPlanTrial, transferBoardlyPlanTrial } from '../../_utils/planTrialStore';
+import { resolveRegisteredTrialEligibility } from '../../_utils/planTrialEligibility';
 /**
  * Boardly — Server-Side 6-Digit Email Verification & Login 2FA Worker API (`/api/auth/*`)
  *
@@ -3151,6 +3152,18 @@ export async function handleAuthApiRequest(
     const usernameLower = String(guestRow.username_lower);
     const usernameDisplay = String(guestRow.username);
 
+    const verifiedTrialTransfer = guestUser?.uid === targetGuestUid && verifiedFirebase?.uid === newUid;
+    let transferTrialEntitlement = true;
+    if (verifiedTrialTransfer && authHeader && await readBoardlyPlanTrial(db, targetGuestUid)) {
+      try {
+        const eligibility = await resolveRegisteredTrialEligibility({ ...env, DB: db }, newUid, nowMs, authHeader);
+        transferTrialEntitlement = eligibility.tier === 'free' && !eligibility.previouslyPaid;
+      } catch {
+        // No account conversion or loss of trial while we cannot check the destination.
+        return jsonResponse({ ok: false, error: 'We could not verify your trial for this account. Please retry.', code: 'TRIAL_TRANSFER_UNAVAILABLE' }, 503);
+      }
+    }
+
     // Upgrade in place:
     // 1. Update `user_usernames` so `username_lower` now points to `newUid` with `account_type = 'registered'` and `email`
     await db
@@ -3167,8 +3180,8 @@ export async function handleAuthApiRequest(
        SET account_type = ?1, is_guest = 0, email = ?2, upgraded_to_uid = ?3, upgraded_at = ?4, last_active_at = ?5
        WHERE uid = ?6`,
     ).bind('registered', email, newUid, nowMs, nowMs, targetGuestUid);
-    if (guestUser?.uid === targetGuestUid && verifiedFirebase?.uid === newUid) {
-      await transferBoardlyPlanTrial(db, targetGuestUid, newUid, [guestUpgrade]);
+    if (verifiedTrialTransfer) {
+      await transferBoardlyPlanTrial(db, targetGuestUid, newUid, [guestUpgrade], transferTrialEntitlement);
     } else {
       await guestUpgrade.run();
     }
