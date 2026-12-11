@@ -417,14 +417,15 @@
   animation: none !important;
 }
 
+/* The theme bootstrap writes a generic inline canvas color. This page owns it while mounted. */
 /* Keep the Inbox canvas continuous across the bottom dock's reserved space. */
 html:has(.ntf-root.bd-inbox),
 main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
-  background-color: #f7f5f8;
+  background-color: #f7f5f8 !important;
 }
 html[data-theme='dark']:has(.ntf-root.bd-inbox),
 html.dark:has(.ntf-root.bd-inbox),
 :root[data-theme='dark'] main.dashboard-main-scroll:has(.ntf-root.bd-inbox),
 :root.dark main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
-  background-color: #111014;
+  background-color: #111014 !important;
 }
