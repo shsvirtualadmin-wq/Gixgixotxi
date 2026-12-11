@@ -5,7 +5,15 @@ import { sendVerifiedProductEmail } from '../_utils/verifiedProductEmail';
 import { beginBoardlyPlanTrial, isActiveBoardlyTrial, isTrialTier, readBoardlyPlanTrial, type TrialRow } from '../_utils/planTrialStore';
 import { resolveRegisteredTrialEligibility, TrialEligibilityError, type TrialEligibility } from '../_utils/planTrialEligibility';
 
-type PlanTrialEnv = RewardsEnv & { BOARDLY_TRIAL_CONFIRMATION_EMAILS?: string };
+import { recordTrialContactReview, hasTrialContactReview } from '../_utils/trialContactReviewStore';
+import { getTrialContactKey, mintTrialContactKeys, normalizeTrialPhone, type TrialContactKeys } from '../_utils/trialContactKeys';
+
+type PlanTrialEnv = RewardsEnv & {
+  BOARDLY_TRIAL_CONFIRMATION_EMAILS?: string;
+  BOARDLY_TRIAL_VERIFIED_CONTACTS?: string;
+  BOARDLY_TRIAL_CONTACT_KEY?: string;
+  BOARDLY_TRIAL_CONTACT_REVIEW?: string;
+};
 
 type BaseResolver = (uid: string, now: number) => Promise<TrialEligibility | PlanTier>;
 
@@ -18,15 +26,6 @@ function normalEmail(value: unknown) {
       local.startsWith('.') || local.endsWith('.') || !/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+$/.test(local) ||
       !domain || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) return null;
   return address;
-}
-
-function isValidTrialPhone(value: unknown) {
-  if (typeof value !== 'string' || value.length > 36 || !/^[+0-9 ().-]+$/.test(value)) return false;
-  let phone = value.trim().replace(/[ ().-]/g, '');
-  if (/^03\d{9}$/.test(phone)) phone = '+92' + phone.slice(1);
-  if (phone.startsWith('00')) phone = '+' + phone.slice(2);
-  if (phone.startsWith('+92')) return /^\+923\d{9}$/.test(phone);
-  return /^\+[1-9]\d{7,14}$/.test(phone);
 }
 
 function reply(value: object, status = 200) {
@@ -64,10 +63,13 @@ export async function handlePlanTrial(
   try {
     const secretEnv = env as RewardsEnv & { EMAIL_VERIFICATION_SECRET?: string; INTERNAL_EMAIL_SECRET?: string };
     const secret = env.OTP_HMAC_SECRET || secretEnv.EMAIL_VERIFICATION_SECRET || secretEnv.INTERNAL_EMAIL_SECRET;
+    const reviewEnabled = env.BOARDLY_TRIAL_CONTACT_REVIEW === '1';
+    const strictContacts = env.BOARDLY_TRIAL_VERIFIED_CONTACTS === '1';
     const auth = request.headers.get('Authorization');
     const registeredBearer = auth?.startsWith('Bearer ') && !auth.startsWith('Bearer guest_');
     const user = registeredBearer
-      ? await resolveCurrentUser({ request, env, db, secret, tokenVerifierOverride: opts.tokenVerifierOverride, strictGuestSession: true })
+      ? await resolveCurrentUser({ request, env, db, secret, tokenVerifierOverride: opts.tokenVerifierOverride, strictGuestSession: true,
+        includeVerifiedTrialContacts: request.method === 'POST' && (strictContacts || reviewEnabled) })
       : await authenticateD1GuestSession(request, db, secret, { strict: true });
     if (!user || (registeredBearer && user.isGuest)) return reply({
       error: 'Refresh your Boardly session and try again.', code:'TRIAL_SESSION_UNVERIFIED',
@@ -95,13 +97,34 @@ export async function handlePlanTrial(
     const tier = (payload as { tier: 'pro' | 'plus' | 'max' }).tier;
     const normalizedEmail = normalEmail(payload.email);
     if (!normalizedEmail) return reply({ error: 'Enter a valid email address.', field: 'email' }, 400);
-    if (!isValidTrialPhone(payload.phone)) return reply({ error: 'Enter a valid mobile number with a country code, or a Pakistani mobile number starting with 03.', field: 'phone' }, 400);
-    // Required contact inputs verify format only; do not retain them or use a submitted address
-    // for mail without a matching, verified existing Boardly identity and separate opt-in.
+    const normalizedPhone = normalizeTrialPhone(payload.phone);
+    if (!normalizedPhone) return reply({ error: 'Enter a valid mobile number with a country code, or a Pakistani mobile number starting with 03.', field: 'phone' }, 400);
     if (existing && isActiveBoardlyTrial(existing, now) && existing.tier === tier) return reply(state());
     if (existing || base !== 'free' || previouslyPaid) return reply({ ...state(), error: existing
       ? 'This account has already used a trial.' : base !== 'free' ? 'This account already has a plan.'
         : 'Free trials are only available to accounts that have never purchased a plan.' }, 409);
+    let contactKeys: TrialContactKeys | undefined;
+    let observation: TrialContactKeys | undefined;
+    const verifyRequired = () => reply({
+      error: 'Sign in with a verified email and a verified mobile number to start this trial.',
+      code: 'TRIAL_CONTACT_VERIFICATION_REQUIRED',
+    }, 403);
+    if (strictContacts || reviewEnabled) {
+      const verifiedEmail = normalEmail(user.verifiedContactEmail);
+      const verifiedPhone = normalizeTrialPhone(user.verifiedPhone);
+      const verified = !user.isGuest && verifiedEmail === normalizedEmail && verifiedPhone === normalizedPhone;
+      if (strictContacts && (!verifiedEmail || !verifiedPhone || user.isGuest)) return verifyRequired();
+      if (strictContacts && !verified) return reply({
+        error: 'Use the verified email and mobile number on your Boardly account.',
+        code: 'TRIAL_CONTACT_MISMATCH',
+      }, 403);
+      // After one repeat signal, stop accepting new unverified combinations from
+      // that account. This also bounds the amount of review work one UID creates.
+      if (reviewEnabled && !verified && await hasTrialContactReview(db, user.uid)) return verifyRequired();
+      const keys = await mintTrialContactKeys(getTrialContactKey(env.BOARDLY_TRIAL_CONTACT_KEY), normalizedEmail, normalizedPhone);
+      if (verified) contactKeys = keys;
+      if (reviewEnabled) observation = keys;
+    }
     const enrolledEmail = !user.isGuest && user.emailVerified && trialEmailEnabled(env) &&
       payload.emailReminders === true && normalizedEmail === user.email.toLowerCase().trim()
       ? normalizedEmail : '';
@@ -109,8 +132,16 @@ export async function handlePlanTrial(
       new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(enrolledEmail))),
       byte => byte.toString(16).padStart(2, '0'),
     ).join('') : null;
-    const activation = await beginBoardlyPlanTrial(db, user.uid, tier, now, user.isGuest, emailHash);
+    const activation = await beginBoardlyPlanTrial(db, user.uid, tier, now, user.isGuest, emailHash, contactKeys, observation);
     const persisted = await readBoardlyPlanTrial(db, user.uid);
+    if (observation && activation.success && (activation.meta?.changes === 1 || !persisted)) {
+      const logged = await recordTrialContactReview(db, user.uid, observation, now);
+      if (!contactKeys && !persisted && logged) return verifyRequired();
+    }
+    if (contactKeys && activation.success && activation.meta?.changes === 0 && !persisted) return reply({
+      error: 'This trial can’t be activated with those verified contact details.',
+      code: 'TRIAL_CONTACT_ALREADY_USED',
+    }, 409);
     if (!activation.success || !persisted) return reply({ error: 'The trial could not be activated. Please retry.' }, 503);
     if (!isActiveBoardlyTrial(persisted, now) || persisted.tier !== tier) {
       return reply({ ...trialState(persisted, base, now), error: 'This account has already used a trial.' }, 409);

@@ -194,6 +194,14 @@ export function TrialStartSheet({ tier, onClose }: { tier: PaidPlanTier; onClose
         publishTrialChange();
       } catch (err) {
         const e = err as ApiError;
+        if (e.code === 'TRIAL_CONTACT_ALREADY_USED') {
+          feedback = 'These verified contact details aren’t eligible for another free trial. Your account is still active.';
+          return;
+        }
+        if (e.code === 'TRIAL_CONTACT_VERIFICATION_REQUIRED' || e.code === 'TRIAL_CONTACT_MISMATCH') {
+          feedback = 'A free trial requires the verified email and mobile number on your Boardly account.';
+          return;
+        }
         if (e.status === 409) {
           const existing = await api.get<TrialStatus>(TRIAL_ENDPOINT, statusOptions).catch(() => null);
           if (existing) {

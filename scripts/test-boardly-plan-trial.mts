@@ -254,3 +254,138 @@ test('no confirmation for guests, edited addresses, unverified users, or flag of
     assert.equal(sends, 0, mode);
   }
 });
+
+async function contactFixture() {
+  const env = await fixture();
+  const { readFileSync } = await import('node:fs');
+  env.sql.exec(readFileSync('cloudflare/migrations/0022_verified_trial_contacts.sql', 'utf8'));
+  return { ...env, BOARDLY_TRIAL_VERIFIED_CONTACTS: '1', BOARDLY_TRIAL_CONTACT_KEY: 'e'.repeat(64) };
+}
+
+function verifiedRequest(uid: string, email: string, phone: string, time = now, fields = {}) {
+  return {
+    request: req('plus', 'https://boardly.cfd', 'https://boardly.cfd', 'test-token', { email, phone, ...fields }),
+    options: { now: time, tokenVerifierOverride: async () => ({
+      uid, email, emailVerified: true, verifiedPhone: phone.startsWith('03') ? '+92' + phone.slice(1) : phone,
+    }), baseResolverOverride: async () => 'free' as const },
+  };
+}
+
+test('verified email aliases or duplicate phone block a second trial even after expiry', async () => {
+  const env = await contactFixture();
+  const first = verifiedRequest('first', 'john.doe+trial@gmail.com', '03123456789');
+  assert.equal((await handlePlanTrial(first.request, env, first.options)).status, 200);
+  for (const other of [
+    verifiedRequest('duplicateEmail', 'johndoe@googlemail.com', '03223456789', now + 20 * day),
+    verifiedRequest('duplicatePhone', 'other@example.test', '+923123456789', now + 20 * day),
+  ]) {
+    const r = await handlePlanTrial(other.request, env, other.options);
+    assert.equal(r.status, 409);
+    assert.equal((await r.json()).code, 'TRIAL_CONTACT_ALREADY_USED');
+    const check = await handlePlanTrial(req(undefined,'https://boardly.cfd','https://boardly.cfd','test-token'), env, other.options);
+    assert.equal(check.status, 200);
+  }
+  const rows = JSON.stringify(env.sql.prepare('SELECT * FROM boardly_plan_trials').all());
+  assert.ok(!/gmail\.com|03123456789|923123456789/.test(rows));
+  assert.equal(env.sql.prepare('SELECT COUNT(*) AS n FROM boardly_plan_trials').get()?.n, 1);
+});
+
+test('unverified input cannot reserve another person’s email or phone', async () => {
+  const env = await contactFixture();
+  const signed = verifiedRequest('one', 'one@example.test', '03123456789', now, { phone: '03223456789' });
+  const invalid = await handlePlanTrial(signed.request, env, signed.options);
+  assert.equal(invalid.status, 403);
+  assert.equal((await invalid.json()).code, 'TRIAL_CONTACT_MISMATCH');
+  const missing = verifiedRequest('two', 'two@example.test', '03223456789');
+  const noPhone = await handlePlanTrial(missing.request, env, { ...missing.options, tokenVerifierOverride: async () => ({
+    uid: 'two', email: 'two@example.test', emailVerified: true,
+  }) });
+  assert.equal((await noPhone.json()).code, 'TRIAL_CONTACT_VERIFICATION_REQUIRED');
+  const guest = await handlePlanTrial(req('max'), env, { now });
+  assert.equal((await guest.json()).code, 'TRIAL_CONTACT_VERIFICATION_REQUIRED');
+  assert.equal(env.sql.prepare('SELECT COUNT(*) AS n FROM boardly_plan_trials').get()?.n, 0);
+});
+
+test('simultaneous claims of one contact reserve it exactly once', async () => {
+  const env = await contactFixture();
+  const pair = ['alpha', 'beta'].map((uid, i) => verifiedRequest(uid, 'same@example.test', i ? '03223456789' : '03123456789'));
+  const results = await Promise.all(pair.map(x => handlePlanTrial(x.request, env, x.options)));
+  assert.deepEqual(results.map(x => x.status).sort(), [200, 409]);
+  const winner = await results.find(x => x.ok)!.json();
+  const winningIdx = results.findIndex(x => x.ok);
+  const retry = verifiedRequest(winningIdx ? 'beta' : 'alpha', 'same@example.test', winningIdx ? '03223456789' : '03123456789', now + day);
+  const retried = await (await handlePlanTrial(retry.request, env, retry.options)).json();
+  assert.equal(retried.trial.expiresAt, winner.trial.expiresAt);
+});
+
+test('missing dedicated key does not fall back to an unprotected trial', async () => {
+  const env = await contactFixture();
+  const attempt = verifiedRequest('one', 'one@example.test', '03123456789');
+  const result = await handlePlanTrial(attempt.request, { ...env, BOARDLY_TRIAL_CONTACT_KEY: undefined }, attempt.options);
+  assert.equal(result.status, 503);
+  assert.equal(await readBoardlyPlanTrial(env.DB, 'one'), null);
+});
+
+async function guestReviewFixture() {
+  const env = { ...await contactFixture(), BOARDLY_TRIAL_VERIFIED_CONTACTS:'0', BOARDLY_TRIAL_CONTACT_REVIEW:'1' };
+  const guestB = 'guest_secondreview.0123456789abcdefghijklmnopqrstuvwxyz';
+  env.sql.exec("INSERT INTO guest_accounts (uid,is_guest,status) VALUES ('guest_secondreview',1,'active')");
+  env.sql.prepare("INSERT INTO guest_sessions (session_id,token_hash,uid,expires_at,revoked) VALUES ('second',?,'guest_secondreview',?,0)")
+    .run(await computeGuestTokenSha256Hex(guestB,secret), now+day);
+  return { env, guestB };
+}
+
+test('one of two concurrent matching guests activates; the other creates one admin case without suspending either', async () => {
+  const {env,guestB} = await guestReviewFixture();
+  const activate = (token: string) => handlePlanTrial(req('plus','https://boardly.cfd','https://boardly.cfd',token),env,{now});
+  const results = await Promise.all([activate(token),activate(guestB)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,403]);
+  const restricted = results[0].ok ? guestB : token;
+  assert.equal((await (await activate(restricted)).json()).code,'TRIAL_CONTACT_VERIFICATION_REQUIRED');
+  assert.equal(env.sql.prepare('SELECT COUNT(*) AS n FROM boardly_plan_trials').get()?.n,1);
+  const rows = env.sql.prepare('SELECT * FROM boardly_trial_contact_reviews').all();
+  assert.equal(rows.length,1);
+  assert.equal(rows[0]?.matched_email,1);
+  assert.equal(rows[0]?.matched_phone,1);
+  assert.equal(env.sql.prepare("SELECT COUNT(*) AS n FROM guest_accounts WHERE status='active' AND COALESCE(is_suspended,0)=0").get()?.n,2);
+  assert.doesNotMatch(JSON.stringify(env.sql.prepare('SELECT * FROM boardly_plan_trials').all()),/example\.test|03123456789/);
+});
+
+test('verified owner can still start a trial after an unverified guest used their contact', async () => {
+  const {env} = await guestReviewFixture();
+  assert.equal((await handlePlanTrial(req('plus'),env,{now})).status,200);
+  const owner = verifiedRequest('verified-owner','testuser@example.test','03123456789');
+  assert.equal((await handlePlanTrial(owner.request,env,owner.options)).status,200);
+  const duplicate = verifiedRequest('verified-repeat','testuser@example.test','03223456789');
+  assert.equal((await handlePlanTrial(duplicate.request,env,duplicate.options)).status,409);
+  assert.equal(env.sql.prepare('SELECT COUNT(*) AS n FROM boardly_trial_contact_reviews WHERE status=\'open\'').get()?.n,3);
+});
+
+test('only Super Admin can list or resolve trial cases; decisions do not alter account access', async () => {
+  const {handleTrialContactReview} = await import('../functions/api/admin/trial-contact-review');
+  const {requireSuperAdmin} = await import('../functions/_utils/adminRoleGate');
+  const {env,guestB} = await guestReviewFixture();
+  await handlePlanTrial(req('plus'),env,{now});
+  await handlePlanTrial(req('plus','https://boardly.cfd','https://boardly.cfd',guestB),env,{now});
+  const gate = (uid: string, superAdmin = false): typeof requireSuperAdmin => args => requireSuperAdmin({
+    ...args, tokenVerifierOverride: async () => ({uid, superAdmin, emailVerified:true}),
+  });
+  const url = 'https://boardly.cfd/api/admin/trial-contact-review';
+  const request = (status?: string,origin='https://boardly.cfd') => new Request(url, status ? {
+    method:'POST', headers:{authorization:'Bearer test',origin,'content-type':'application/json'},
+    body:JSON.stringify({id:1,status}),
+  } : {headers:{ authorization:'Bearer test' }});
+  assert.equal((await handleTrialContactReview(request(),env,gate('student'))).status,403);
+  assert.equal((await handleTrialContactReview(request('reviewed'),env,gate('student'))).status,403);
+  assert.equal((await handleTrialContactReview(request('reviewed','https://other.test'),env,gate('owner',true))).status,403);
+  const listed = await handleTrialContactReview(request(),env,gate('owner',true));
+  assert.equal(listed.headers.get('cache-control'),'private, no-store');
+  const result = await listed.json();
+  assert.equal(result.cases[0].id,1);
+  assert.doesNotMatch(JSON.stringify(result),/example\.test|03123456789|[a-f0-9]{64}/);
+  assert.equal((await handleTrialContactReview(request('suspend'),env,gate('owner',true))).status,400);
+  assert.equal((await handleTrialContactReview(request('dismissed'),env,gate('owner',true),now)).status,200);
+  assert.equal((await handleTrialContactReview(request('reviewed'),env,gate('owner',true),now)).status,409);
+  assert.equal(env.sql.prepare('SELECT reviewer_uid FROM boardly_trial_contact_reviews').get()?.reviewer_uid,'owner');
+  assert.equal(env.sql.prepare("SELECT COUNT(*) AS n FROM guest_accounts WHERE status='active' AND COALESCE(is_suspended,0)=0").get()?.n,2);
+});
