@@ -1,3 +1,5 @@
+import { BOARDLY_PLANS } from '../../src/lib/planTier';
+
 export const TRIAL_NOTICE_PREFIX = 'boardly_trial_';
 export const TRIAL_DAY_MS = 86_400_000;
 export const TRIAL_EMAIL_RETRY_WINDOW_MS = 23 * 3_600_000;
@@ -19,14 +21,13 @@ export type TrialNotice = {
   dueAt: number;
 };
 
-const planLabels = { max: 'Max', pro: 'Pro', plus: 'Plus' };
 const expiryFormat = new Intl.DateTimeFormat('en-PK', {
   timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short',
 });
 
 export function getDueTrialNotices(trial: TrialNoticeSource, now: number): TrialNotice[] {
   const { uid, tier, started_at: start, expires_at: end } = trial;
-  const plan = planLabels[tier];
+  const plan = BOARDLY_PLANS[tier]?.shortName;
   if (!plan || !uid || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
       end <= start || end - start > 14 * TRIAL_DAY_MS || now < start) return [];
   const expiry = expiryFormat.format(end) + ' PKT';

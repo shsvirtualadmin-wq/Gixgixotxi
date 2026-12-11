@@ -59,6 +59,11 @@ test('trial notices follow elapsed days and exact expiry, with no stale trial em
   assert.equal(latestTrialEmail(guest, start + 8 * D), null);
 });
 
+test('notices use the displayed plan names rather than historical IDs', () => {
+  assert.match(getDueTrialNotices({ ...guest, tier: 'pro' }, start + D)[0].subject, /Boardly Plus trial/);
+  assert.match(getDueTrialNotices({ ...guest, tier: 'plus' }, start + D)[0].subject, /Boardly Pro trial/);
+});
+
 test('private guest/registered inbox writes are idempotent and expired notices are distinct', async () => {
   const f = setup();
   await f.add(guest.uid, false);
