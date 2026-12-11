@@ -1,3 +1,5 @@
+export const AKU_CREST_URL = '/pdf-bank-logos/aku.png';
+
 export interface D1UniversitySeed {
   id: string;
   name: string;
@@ -263,7 +265,7 @@ export const PRE_SEEDED_UNIVERSITIES: D1UniversitySeed[] = [
     slug: 'aku',
     shortName: 'AKU',
     category: 'Medical',
-    logo_url: '',
+    logo_url: AKU_CREST_URL,
     sort_order: 18,
   },
   {

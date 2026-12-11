@@ -93,6 +93,7 @@ export function TestRunnerPage() {
   const [pdfUpgradeModalOpen, setPdfUpgradeModalOpen] = useState(false);
   const [pdfLimitMessage, setPdfLimitMessage] = useState<string | null>(null);
   const [pdfSuccessMessage, setPdfSuccessMessage] = useState<string | null>(null);
+  const pdfInFlight = useRef(false);
   const [leaveWarningOpen, setLeaveWarningOpen] = useState(false);
   const [d1Unis, setD1Unis] = useState<D1UniversityRow[]>(() => getInitialCachedUniversities() || []);
 
@@ -443,55 +444,12 @@ export function TestRunnerPage() {
   }, [jumpToQuestion, questions, userAnswers]);
 
   const handleDownloadPdf = useCallback(async () => {
-    if (!user) return;
+    if (!user || pdfInFlight.current) return;
 
     // 1. Pro check: Only Pro users (or Admin) can download
     if (!isPro && !isAdmin) {
       setPdfUpgradeModalOpen(true);
       return;
-    }
-
-    // 2. Server-side hourly rate limit: 1 download per hour per user (Admin exempt)
-    if (!isAdmin) {
-      try {
-        const res = await fetch('/api/tests/pdf-download-check', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uid: user.uid,
-            email: user.email,
-            role: (user as { role?: string }).role || 'student',
-          }),
-        });
-
-        if (res.status === 429) {
-          const data = (await res.json()) as { message?: string; remainingMinutes?: number };
-          setPdfLimitMessage(
-            data.message ||
-              `Download limit: Plus members can download 1 PDF per hour. Please wait before downloading another test PDF.`
-          );
-          return;
-        }
-      } catch {
-        // Fallback to client localStorage check if server API is unavailable
-        const storageKey = `boardly_pdf_dl_${user.uid}`;
-        const lastStr = localStorage.getItem(storageKey);
-        if (lastStr) {
-          const lastTime = Number(lastStr);
-          const elapsed = Date.now() - lastTime;
-          const oneHour = 60 * 60 * 1000;
-          if (elapsed < oneHour) {
-            const remainingMinutes = Math.ceil((oneHour - elapsed) / (60 * 1000));
-            setPdfLimitMessage(
-              `Download limit: Plus members can download 1 PDF per hour. Please wait ${remainingMinutes} minute${
-                remainingMinutes === 1 ? '' : 's'
-              } before downloading another test PDF.`
-            );
-            return;
-          }
-        }
-        localStorage.setItem(storageKey, String(Date.now()));
-      }
     }
 
     const testTitle = [
@@ -501,6 +459,7 @@ export function TestRunnerPage() {
       .filter(Boolean)
       .join(' ') || 'Boardly Practice Test';
 
+    pdfInFlight.current = true;
     setPdfSuccessMessage('Generating test PDF with KaTeX math rendering...');
 
     try {
@@ -523,7 +482,15 @@ export function TestRunnerPage() {
       setTimeout(() => setPdfSuccessMessage(null), 3500);
     } catch (exportErr) {
       console.error('[TestRunnerPage] PDF export failed:', exportErr);
-      setPdfLimitMessage('Could not generate PDF. Please try again.');
+      const quotaError = exportErr instanceof Error && exportErr.name === 'GeneratedPdfQuotaError';
+      if (quotaError && (exportErr as { code?: string }).code === 'PLAN_REQUIRED') {
+        setPdfUpgradeModalOpen(true);
+      } else {
+        setPdfLimitMessage(quotaError ? exportErr.message : 'Could not generate PDF. Please try again.');
+      }
+      setPdfSuccessMessage(null);
+    } finally {
+      pdfInFlight.current = false;
     }
   }, [user, isPro, isAdmin, attempt, questions]);
 

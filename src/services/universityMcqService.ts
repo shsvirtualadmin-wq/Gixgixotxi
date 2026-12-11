@@ -5,6 +5,7 @@ import {
   D1McqRow,
   D1McqReportRow,
   D1BankHealthIntegrityReport,
+  AKU_CREST_URL,
   DEFAULT_D1_UNIVERSITIES,
   normalizeCorrectLetter,
 } from '../constants/d1Universities';
@@ -138,11 +139,17 @@ function loadLocalD1Mirror(): LocalD1Mirror {
 
 function normalizeUniversityRow(u: D1UniversityRow): D1UniversityRow {
   const anyU = u as any;
+  // The existing AKU bank can have no configured logo in D1 or in older
+  // dashboard snapshots. Use its bundled crest until a logo is configured.
+  const isAku = u.id === 'uni_aku' ||
+    /^(aku|aga-khan|aga-khan-university)$/i.test(u.slug?.trim() || '');
+  const configuredLogo = isAku
+    ? [u.logo_url, anyU.logoUrl, anyU.icon_url, anyU.image_key]
+        .find((url) => typeof url === 'string' && url.trim())
+    : u.logo_url || anyU.logoUrl || anyU.icon_url || anyU.image_key;
   const rawLogo =
-    u.logo_url ||
-    anyU.logoUrl ||
-    anyU.icon_url ||
-    anyU.image_key ||
+    configuredLogo ||
+    (isAku ? AKU_CREST_URL : '') ||
     getRememberedUniversityLogoUrl(u.id, u.slug) ||
     '';
   const updatedAt = anyU.updated_at || anyU.logo_updated_at || '';
