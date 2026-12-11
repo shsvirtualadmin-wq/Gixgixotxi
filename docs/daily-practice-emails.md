@@ -11,3 +11,9 @@ Run a separate private Cloudflare Worker using `npx wrangler deploy --config clo
 The sender checks a current verified Firebase account against the address that opted in. No raw email is kept in the preferences table. The database and provider idempotency protect against duplicate scheduler calls. A larger subscriber base needs a reviewed capacity increase to reach everyone daily.
 
 Email: “Your daily Boardly practice”. Take a short MCQ session today. Pick one topic, answer a few questions, and review what you missed. Links: Start practice, Unsubscribe.
+
+## Sign-in consent prompt
+
+The verified student dashboard offers a skippable one-time prompt. Saying no, turning email off in Profile, or unsubscribing suppresses the prompt for that account, but Profile still permits a later explicit opt-in when enrollment is open. Guests, unverified accounts, previews, and current subscribers are not enrolled by the prompt. Sign-in alone never subscribes anyone.
+
+Production `PRACTICE_EMAIL_ENROLLMENT=1` opens enrollment separately from delivery. The prompt explains that delivery may not yet be available. Keep `DAILY_PRACTICE_EMAILS` and the Worker sending mode unchanged to prevent this release from sending reminders. The existing subscription table still stores a hash, not an email address; prompt declines store only the account ID.

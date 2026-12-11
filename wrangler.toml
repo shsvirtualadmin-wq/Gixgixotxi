@@ -39,6 +39,8 @@ binding = "R2_BUCKET"
 bucket_name = "boardly-commons-r2"
 
 [env.production.vars]
+# Accept explicit opt-ins only; this does not turn on sending.
+PRACTICE_EMAIL_ENROLLMENT = "1"
 FIREBASE_PROJECT_ID = "gen-lang-client-0365509316"
 FIREBASE_DATABASE_ID = "ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712"
 ALLOWED_ORIGIN = "https://boardly.cfd"
