@@ -28,3 +28,21 @@ test('guest rendering is gated and real activity stays scoped to the current acc
   assert.match(page, /openSignInModal\('start your streak', STREAK_ROUTE\)/);
   assert.match(page, /<time dateTime=\{key\} title=/);
 });
+
+test('reference artwork is bounded, pausable and separate from streak data', () => {
+  assert.match(page, /Resume flame animation/);
+  assert.match(page, /Replay flame animation/);
+  assert.match(css, /stx-flame-breathe 2\.5s ease-in-out 4/);
+  assert.match(css, /animation-play-state:paused/);
+  assert.doesNotMatch(page, /demo-only|Reset demo|localStorage|trackStreak\(/);
+});
+
+test('education-themed labels only decorate the established milestone thresholds', () => {
+  for (const [days, label] of [[3,'First Steps'],[7,'Momentum'],[14,'Focused Learner'],[30,'Academic Achiever'],[60,'Knowledge Seeker'],[100,'Centurion Scholar'],[365,'Boardly Legend']]) {
+    assert.ok(page.includes(`${days}: '${label}'`));
+  }
+  assert.match(page, /snap\.state\.unlocked\.includes\(m\.days\)/);
+  assert.match(page, /key=\{m\.days\}/);
+  assert.match(page, /selectedDate = calendar\.find\(/);
+  assert.match(page, /setSelectedDay\(\(previous\)/);
+});
