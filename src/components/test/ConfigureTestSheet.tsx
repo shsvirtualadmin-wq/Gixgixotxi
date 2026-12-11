@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import type { D1UniversityRow } from '@/constants/d1Universities';
+import { buildPaperDraws, getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
+import { UniversityPaperPicker } from './UniversityPaperPicker';
 import { findUniversityCriteria } from '@/constants/universityCriteria';
 import { getUniversityTestSpec } from '@/services/universityMcqService';
 import {
@@ -12,14 +14,12 @@ import {
   MAX_CUSTOM_MINUTES,
   MIN_CUSTOM_MINUTES,
   buildMarkingDisplay,
-  buildSectionDraws,
   buildSectionsViewModel,
   buildTimePresets,
   computeLiveTestStats,
   formatCleanNumber,
   getSectionMarking,
   resolveUniversityFullName,
-  usesSectionQuotas,
   validateCustomMinutes,
   type UniTopicTreeSubject,
 } from './configureTestHelpers';
@@ -34,7 +34,8 @@ export interface ConfigureTestSheetProps {
   selectedTopic: string;
   onSelectSubject: (subject: string) => void;
   onSelectTopic: (topic: string) => void;
-  onStartTest: (durationMinutes: number) => void;
+  initialPaperId?: string;
+  onStartTest: (durationMinutes: number, paperId: string) => void;
   onClose: () => void;
   loadingMcqs: boolean;
   testError: string | null;
@@ -44,12 +45,13 @@ export interface ConfigureTestSheetProps {
 
 export function ConfigureTestSheet({
   university,
-  topicsTree,
+  topicsTree: bankTopics,
   loadingTopics,
   selectedSubject,
   selectedTopic,
   onSelectSubject,
   onSelectTopic,
+  initialPaperId = '',
   onStartTest,
   onClose,
   loadingMcqs,
@@ -59,11 +61,32 @@ export function ConfigureTestSheet({
 }: ConfigureTestSheetProps) {
   const spec = useMemo(() => getUniversityTestSpec(university), [university]);
   const criteria = useMemo(() => findUniversityCriteria(university), [university]);
-  const defaultDuration = criteria?.durationMinutes ?? spec.durationMinutes;
+  const [paperId, setPaperId] = useState(initialPaperId);
+  const papers = getUniversityPapers(university);
+  const paper = resolveUniversityPaper(university, paperId);
+  const topicsTree = useMemo(() => paper ? restrictPaperTopics(paper, bankTopics) : papers.length ? [] : bankTopics,
+    [paper, papers.length, bankTopics]);
+  const defaultDuration = paper?.minutes ?? criteria?.durationMinutes ?? spec.durationMinutes;
   const timePresets = useMemo(() => buildTimePresets(defaultDuration), [defaultDuration]);
-  const marking = useMemo(() => buildMarkingDisplay(spec, criteria), [spec, criteria]);
+  const marking = useMemo(() => {
+    if (!paper || !paper.sections.every(({ marks }) => marks !== undefined)) return buildMarkingDisplay(spec, criteria);
+    const marks = new Set(paper.sections.map(({ marks, penalty }) => `+${marks} / ${penalty ? -penalty : 0}`));
+    const pillText = marks.size === 1 ? [...marks][0] : 'By section';
+    return { pillText, sentence: marks.size === 1 ? `${pillText} correct / wrong · Blank: 0` : 'Marking varies by subject. Blank: 0.' };
+  }, [spec, criteria, paper]);
   const durationGroupName = useId();
-  const sectionsModel = useMemo(() => buildSectionsViewModel(criteria), [criteria]);
+  const sectionsModel = useMemo(() => {
+    if (!paper || !paper.sections.some(({ count }) => count)) return buildSectionsViewModel(null);
+    return buildSectionsViewModel(criteria ? {
+      ...criteria, isVerified: false,
+      sections: paper.sections.filter(({ count }) => count).map((section) => {
+        const scoring = getSectionMarking(criteria, spec, section.label, paper);
+        return { name: section.label, subject: section.label, count: section.count ?? 0,
+          correctMarks: scoring.positive, negativePenalty: -scoring.penalty, hasPenalty: scoring.penalty > 0,
+          badgeLabel: `+${scoring.positive} / ${scoring.penalty ? -scoring.penalty : 0}` };
+      }),
+    } : null);
+  }, [paper, criteria, spec]);
   const fullName = useMemo(
     () => resolveUniversityFullName(university, criteria),
     [university, criteria]
@@ -104,16 +127,13 @@ export function ConfigureTestSheet({
         ? spec.positiveMarks
         : getSectionMarking(criteria, spec, selectedSubject).positive,
     });
-    if (selectedSubject === 'all' && selectedTopic === 'all' && usesSectionQuotas(criteria)) {
-      const draws = buildSectionDraws(criteria, topicsTree);
-      if (draws.length > 0) return {
-        ...base,
-        sessionQuestions: draws.reduce((sum, draw) => sum + draw.limit, 0),
-        sessionMarks: draws.reduce((sum, draw) => sum + draw.limit * draw.positiveMarks, 0),
-      };
-    }
-    return base;
-  }, [university.mcq_count, topicsTree, selectedSubject, selectedTopic, spec, criteria]);
+    const draws = papers.length && !paper ? [] : buildPaperDraws(paper, topicsTree, { subject: selectedSubject, topic: selectedTopic });
+    return {
+      ...base,
+      sessionQuestions: draws.reduce((sum, draw) => sum + draw.limit, 0),
+      sessionMarks: draws.reduce((sum, draw) => sum + draw.limit * getSectionMarking(criteria, spec, draw.subject, paper).positive, 0),
+    };
+  }, [university.mcq_count, topicsTree, selectedSubject, selectedTopic, spec, criteria, paper, papers.length]);
 
   const activeSubjectEntry = useMemo(
     () =>
@@ -143,7 +163,7 @@ export function ConfigureTestSheet({
 
   const handleStartClick = () => {
     if (!canStart || selectedMinutes === null) return;
-    onStartTest(selectedMinutes);
+    onStartTest(selectedMinutes, paper?.id ?? paperId);
   };
 
   const formattedMarks = Number.isInteger(stats.sessionMarks)
@@ -214,6 +234,10 @@ export function ConfigureTestSheet({
 
           {/* Scrollable sheet body */}
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-5 sm:px-7 pt-2 sm:pt-6 pb-5">
+            <div className="mb-4">
+              <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
+                onChange={(id) => { setPaperId(id); onSelectSubject('all'); onSelectTopic('all'); }} />
+            </div>
             {/* 2. Header row */}
             <div className="flex items-center gap-3.5">
               <div

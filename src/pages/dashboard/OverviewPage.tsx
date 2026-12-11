@@ -1,3 +1,5 @@
+import { getUniversityPapers, namedPaperFilter, resolveUniversityPaper, type UniversityPaper } from '@/constants/universityTracks';
+import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import '@/styles/testWorkspace.css';
 import { MockRegistrationNudge } from '@/components/grand-line/MockRegistration';
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
@@ -32,7 +34,6 @@ import {
   fetchUniversities,
   getInitialCachedUniversities,
   fetchUniversityTopics,
-  fetchMcqs,
   verifyMcqAnswers,
   submitMcqReport,
   getUniversityTestSpec,
@@ -68,8 +69,7 @@ import {
 } from '@/components/test/universityRunnerResume';
 import { findUniversityCriteria } from '@/constants/universityCriteria';
 import {
-  buildSectionDraws, CHOICE_LETTERS, gradeUniversityQuestions, parseChoice, readRunnerClock,
-  UNIVERSITY_TEST_SESSION_LIMIT, usesSectionQuotas,
+  CHOICE_LETTERS, gradeUniversityQuestions, parseChoice, readRunnerClock,
 } from '@/components/test/configureTestHelpers';
 import {
   UniversityLogoBox,
@@ -410,6 +410,8 @@ export function OverviewPage() {
   }, [planTier, plansConfig]);
 
   // ── Active University Full-Screen Test Runner State ──
+  const [initialPaperId, setInitialPaperId] = useState('');
+  const [sessionPaper, setSessionPaper] = useState<UniversityPaper | null>(null);
   const [activeUni, setActiveUni] = useState<D1UniversityRow | null>(null);
   const [uniTopicsTree, setUniTopicsTree] = useState<
     Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
@@ -467,6 +469,7 @@ export function OverviewPage() {
     activeSession.current = { id: saved.attemptId, uid };
     sessionClock.current = { startedAt: saved.startedAt, deadline: saved.deadline };
     setActiveUni(bank);
+    setSessionPaper(saved.paperId ? resolveUniversityPaper(bank, saved.paperId) : null);
     setTestMcqs(saved.questions);
     setSelectedSubject(saved.subject);
     setSelectedTopic(saved.topic);
@@ -485,11 +488,11 @@ export function OverviewPage() {
     if (!storage || !activeUni || testStage !== 'running' || !session ||
         session.uid !== user?.uid || !testMcqs.length || !deadline) return;
     writeUniversityResume(storage, {
-      uid: session.uid, attemptId: session.id, universityId: activeUni.id,
+      uid: session.uid, attemptId: session.id, universityId: activeUni.id, paperId: sessionPaper?.id,
       subject: selectedSubject, topic: selectedTopic, startedAt, deadline, questions: testMcqs,
       answers, flags: flaggedMap, index: currentIndex, notice: sessionNotice,
     });
-  }, [activeUni, testStage, user?.uid, testMcqs, selectedSubject, selectedTopic, answers, flaggedMap, currentIndex, sessionNotice]);
+  }, [activeUni, testStage, user?.uid, testMcqs, selectedSubject, selectedTopic, answers, flaggedMap, currentIndex, sessionNotice, sessionPaper]);
 
 
   // Close non-running test setup popup if user navigates away while OverviewPage stays in KeepAlive
@@ -680,9 +683,11 @@ export function OverviewPage() {
   }, [activeUni, selectedSubject, selectedTopic, showToast, t, testMcqs.length, testStage, user?.uid]);
 
   const openUniversityBubble = useCallback(
-    async (uni: D1UniversityRow, prefillSubject?: string, prefillTopic?: string) => {
+    async (uni: D1UniversityRow, prefillSubject?: string, prefillTopic?: string, paperId = '') => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
       setActiveUni(uni);
+      setInitialPaperId(resolveUniversityPaper(uni, paperId)?.id === paperId ? paperId : '');
+      setSessionPaper(null);
       activeSession.current = null;
       setSelectedSubject(prefillSubject || 'all');
       setSelectedTopic(prefillTopic || 'all');
@@ -713,12 +718,24 @@ export function OverviewPage() {
     []
   );
 
+  const deepLinkOpened = useRef('');
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const bankId = params.get('mockBank');
+    if (!isOverviewRouteActive || activeUni || activeSession.current || !bankId || deepLinkOpened.current === location.key) return;
+    const uni = universities.find(({ id, slug }) => bankId === id || bankId === slug);
+    if (!uni || Number(uni.mcq_count || 0) <= 0) return;
+    deepLinkOpened.current = location.key;
+    void openUniversityBubble(uni, 'all', 'all', params.get('paper') ?? '');
+  }, [activeUni, isOverviewRouteActive, location.key, location.search, openUniversityBubble, universities]);
+
   const startUniversityD1Test = useCallback(
     async (
       uni: D1UniversityRow,
       subjectFilter: string,
       topicFilter: string,
-      customDurationMinutes?: number
+      customDurationMinutes?: number,
+      paperId?: string
     ) => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
       if (!effectivePlan.isSuperAdmin && effectiveTodayTests >= dailyTestLimit) {
@@ -730,13 +747,18 @@ export function OverviewPage() {
 
       const spec = getUniversityTestSpec(uni);
       const criteria = findUniversityCriteria(uni);
+      const paper = resolveUniversityPaper(uni, paperId);
+      if (!paper && (getUniversityPapers(uni).length || !namedPaperFilter(subjectFilter))) {
+        setTestError('Choose an entry-test stream or an available subject first.');
+        return;
+      }
       const version = ++requestVersion.current;
       const effectiveDurationMinutes =
         typeof customDurationMinutes === 'number' &&
         Number.isFinite(customDurationMinutes) &&
         customDurationMinutes >= 1
           ? Math.round(customDurationMinutes)
-          : criteria?.durationMinutes ?? spec.durationMinutes;
+          : paper?.minutes ?? criteria?.durationMinutes ?? spec.durationMinutes;
       setLoadingMcqs(true);
       setTestError(null);
       setSubmitError(null);
@@ -744,35 +766,8 @@ export function OverviewPage() {
       setElapsedSeconds(0);
       setTestStage('loading');
       try {
-        const cleanSubject = String(subjectFilter || '').trim();
-        const cleanTopic = String(topicFilter || '').trim();
-        const isAllSub = !cleanSubject || ['all', 'all subjects'].includes(cleanSubject.toLowerCase());
-        const isAllTop = !cleanTopic || ['all', 'all topics'].includes(cleanTopic.toLowerCase());
-        const useBlueprint = isAllSub && isAllTop && usesSectionQuotas(criteria);
-        // Exact labels come from the bank inventory (e.g. "Math" vs "Mathematics").
-        const drawPlan = useBlueprint
-          ? buildSectionDraws(criteria, (await fetchUniversityTopics(uni.id)).subjects)
-          : [];
+        const list = await drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter });
         if (version !== requestVersion.current) return;
-        const responses = await Promise.all(
-          (drawPlan.length > 0
-            ? drawPlan
-            : [{
-                subject: isAllSub ? undefined : cleanSubject,
-                limit: UNIVERSITY_TEST_SESSION_LIMIT,
-              }]
-          ).map(({ subject, limit }) => fetchMcqs({
-            university_id: uni.id,
-            subject,
-            topic: isAllTop ? undefined : cleanTopic,
-            limit,
-            sampling: 'fresh',
-          })),
-        );
-        if (version !== requestVersion.current) return;
-        const list = Array.from(new Map(
-          responses.flatMap((result) => result?.mcqs ?? []).map((question) => [question.id, question]),
-        ).values());
         if (list.length === 0) {
           setTestError('No questions found for the selected filter in this university.');
           setTestStage('overview');
@@ -800,8 +795,10 @@ export function OverviewPage() {
           if (version !== requestVersion.current) return;
           activeSession.current = { id: limitRes.attemptId, uid: user.uid };
         }
-        setSessionNotice(useBlueprint && (drawPlan.length === 0 || list.length < criteria.totalQuestions)
-          ? `Shortened practice: the bank supplied ${list.length} of ${criteria.totalQuestions} pattern questions.`
+        const expected = paper?.sections.reduce((sum, item) => sum + (item.count ?? 0), 0) ?? 0;
+        setSessionPaper(paper);
+        setSessionNotice(!namedPaperFilter(subjectFilter) && expected > list.length
+          ? `Shortened practice: the ${paper?.label ?? 'selected'} bank supplied ${list.length} of ${expected} pattern questions. No other subjects were added.`
           : null);
         setTestMcqs(list.map(universityQuestionForRunner));
         setCurrentIndex(0);
@@ -866,7 +863,7 @@ export function OverviewPage() {
       const {
         answeredCount, correctCount, wrongCount, score, maxScore, accuracy, gradableCount,
         ungradedCount, topicBreakdown, verifiedMap: nextVerifiedMap,
-      } = gradeUniversityQuestions(testMcqs, answers, verified, criteria, spec);
+      } = gradeUniversityQuestions(testMcqs, answers, verified, criteria, spec, sessionPaper);
 
       if (gradableCount > 0) saveD1UniversityAttempt(user?.uid, {
         universityId: activeUni.id,
@@ -911,7 +908,7 @@ export function OverviewPage() {
       submittingRef.current = false;
       setSubmittingTest(false);
     }
-  }, [activeUni, answers, selectedSubject, selectedTopic, testMcqs, user?.uid]);
+  }, [activeUni, answers, selectedSubject, selectedTopic, sessionPaper, testMcqs, user?.uid]);
 
   const submitLatestRef = useRef(submitUniversityD1Test);
   useEffect(() => {
@@ -1005,7 +1002,9 @@ export function OverviewPage() {
       await exportTestToPdf({
         title: `${activeUni.name} Practice Test`,
         university: activeUni.name,
-        markingScheme: findUniversityCriteria(activeUni)?.negativeMarking ?? spec.markingLabel,
+        markingScheme: sessionPaper?.sections.every(({ marks }) => marks !== undefined)
+          ? [...new Set(sessionPaper.sections.map(({ marks, penalty }) => `+${marks} / ${penalty ? -penalty : 0}`))].join(' · ')
+          : findUniversityCriteria(activeUni)?.negativeMarking ?? spec.markingLabel,
         includeAnswerKey: false,
         durationMinutes,
         studentName: cleanFullName,
@@ -1015,7 +1014,7 @@ export function OverviewPage() {
         onProgress,
       });
     },
-    [activeUni, cleanFullName, testMcqs, user?.email]
+    [activeUni, cleanFullName, sessionPaper, testMcqs, user?.email]
   );
 
   // Lazy-loaded PDF download handler for Answers + Score (on the results screen)
@@ -1707,6 +1706,8 @@ export function OverviewPage() {
           ) : testStage === 'overview' ? (
             /* STAGE A: REDESIGNED CONFIGURE TEST SHEET / DESKTOP MODAL */
             <ConfigureTestSheet
+              key={`${activeUni.id}:${initialPaperId}`}
+              initialPaperId={initialPaperId}
               university={activeUni}
               topicsTree={uniTopicsTree}
               loadingTopics={loadingTopics}
@@ -1714,12 +1715,13 @@ export function OverviewPage() {
               selectedTopic={selectedTopic}
               onSelectSubject={setSelectedSubject}
               onSelectTopic={setSelectedTopic}
-              onStartTest={(durationMinutes) =>
+              onStartTest={(durationMinutes, paperId) =>
                 void startUniversityD1Test(
                   activeUni,
                   selectedSubject,
                   selectedTopic,
-                  durationMinutes
+                  durationMinutes,
+                  paperId
                 )
               }
               onClose={handleRequestCloseRunner}

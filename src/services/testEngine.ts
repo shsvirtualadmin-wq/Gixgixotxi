@@ -1,3 +1,7 @@
+import { resolveUniversityPaper } from '@/constants/universityTracks';
+import { fetchUniversities } from '@/services/universityMcqService';
+import { drawUniversityPaper } from '@/services/universityPaperDraw';
+import { findPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { recordProfileLevelAnswers } from '@/services/profileLevelService';
 import { decideAttemptExit } from '@/utils/practiceAttemptLifecycle';
 import {
@@ -440,15 +444,48 @@ export async function selectUnseenQuestionsForSubject(
   return { selectedCompoundIds: chosenIds, notice };
 }
 
-/**
- * Fetches questions for an attempt:
- * - Full Mock: respects university criteria split (Advanced Math 50, Basic Math 20, Physics 30, English 20) with NO duplicates inside one test
- * - 10-Minute Sprint & Drills: picks random IDs from question_index across all active banks, excluding seen questions
- * - Minimal Firestore reads: fetches ONLY the selected document IDs
- */
+async function mapD1AttemptRows(rows: Record<string, unknown>[], attempt: Partial<AttemptDoc>): Promise<AttemptQuestion[]> {
+  const { repairSplitOrGarbledMcqOptions, normalizeLatexThousandsCommas } = await import('@/lib/math');
+  return rows.map((row) => {
+    const rawOptions: [string, string, string, string] = repairSplitOrGarbledMcqOptions(
+      [
+        String(row.option_a || 'Option A'),
+        String(row.option_b || 'Option B'),
+        String(row.option_c || 'Option C'),
+        String(row.option_d || 'Option D'),
+      ],
+      typeof row.explanation === 'string' ? row.explanation : undefined
+    );
+    const { shuffledOptions, optionMapping } = shuffleOptions(rawOptions);
+    const cleanStem = normalizeLatexThousandsCommas(String(row.question || ''));
+    return {
+      id: String(row.id),
+      q: cleanStem,
+      stem: cleanStem,
+      options: shuffledOptions,
+      optionMapping,
+      subject: String(row.subject || attempt.subject || 'general'),
+      chapter: String(row.topic || attempt.chapter || 'general'),
+      difficulty: (row.difficulty || 'medium') as 'easy' | 'medium' | 'hard',
+    };
+  });
+}
+
+/** Full mocks use the exact paper; general sprints and drills keep their own subject pools. */
 export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Promise<AttemptQuestion[]> {
   const studentId = attempt.userId || 'guest';
   const needed = Math.max(1, attempt.totalQuestions || 10);
+
+  // Older unstarted Full Mock attempts go through the same bank-and-paper rule.
+  // Already-started attempts keep the question IDs the student originally saw.
+  if (attempt.mode === 'complete' || attempt.mode === 'full') {
+    const bank = attempt.university ? findPracticeUniversityBank(await fetchUniversities(), attempt.university) : null;
+    const paper = resolveUniversityPaper(bank);
+    if (!bank || !paper) throw new Error('Open University test banks in Practice, choose your stream, then start a new test.');
+    const rows = await drawUniversityPaper(bank.id, paper);
+    if (!rows.length) throw new Error('This entry-test paper does not have questions in the selected bank yet.');
+    return mapD1AttemptRows(rows.map((row) => ({ ...row })), attempt);
+  }
 
   // ─── 0. CLOUDFLARE D1 UNIVERSITY MCQ BANK (LAZY FETCH) ──────────────────────
   const isAllLikeFilter = (val?: string | null): boolean => {
@@ -504,31 +541,7 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
       }
 
       if (d1Rows.length > 0) {
-        const { repairSplitOrGarbledMcqOptions, normalizeLatexThousandsCommas } = await import('@/lib/math');
-        const picked = shuffleArray(d1Rows).slice(0, needed);
-        return picked.map((row: any) => {
-          const rawOptions: [string, string, string, string] = repairSplitOrGarbledMcqOptions(
-            [
-              String(row.option_a || 'Option A'),
-              String(row.option_b || 'Option B'),
-              String(row.option_c || 'Option C'),
-              String(row.option_d || 'Option D'),
-            ],
-            typeof row.explanation === 'string' ? row.explanation : undefined
-          );
-          const { shuffledOptions, optionMapping } = shuffleOptions(rawOptions);
-          const cleanStem = normalizeLatexThousandsCommas(String(row.question || ''));
-          return {
-            id: String(row.id),
-            q: cleanStem,
-            stem: cleanStem,
-            options: shuffledOptions,
-            optionMapping,
-            subject: String(row.subject || attempt.subject || 'general'),
-            chapter: String(row.topic || attempt.chapter || 'general'),
-            difficulty: (row.difficulty || 'medium') as 'easy' | 'medium' | 'hard',
-          };
-        });
+        return mapD1AttemptRows(shuffleArray(d1Rows).slice(0, needed), attempt);
       }
     }
   } catch (d1FetchErr: any) {
@@ -540,91 +553,6 @@ export async function fetchQuestionsForAttempt(attempt: Partial<AttemptDoc>): Pr
   }
   if (d1ApiError && !import.meta.env.DEV) {
     throw d1ApiError;
-  }
-
-  // ─── 1. COMPLETE TEST & FULL BLUEPRINT MOCK ─────────────────────────────────
-  if (attempt.mode === 'complete' || attempt.mode === 'full') {
-    const criteria = getUniversityCriteria(attempt.university);
-    const globalExcludedIds = new Set<string>();
-    const sectionSelectedQuestions: AttemptQuestion[] = [];
-    const weightedChapter = attempt.weightedChapter?.trim().toLowerCase();
-
-    for (const split of criteria.sections) {
-      const subSlug = findSubjectSlug(split.subject) || split.subject.toLowerCase();
-      const countNeeded = split.count;
-
-      // Check if this section is the target for weighted chapter (~50%)
-      const isTargetSectionForWeight =
-        Boolean(weightedChapter) &&
-        (subSlug === attempt.subject?.toLowerCase() ||
-          split.name.toLowerCase().includes(attempt.subject?.toLowerCase() || '') ||
-          split.subject.toLowerCase() === attempt.subject?.toLowerCase());
-
-      let weightedCompoundIds: string[] = [];
-
-      if (isTargetSectionForWeight && weightedChapter) {
-        const weightedTargetCount = Math.max(1, Math.round(countNeeded * 0.5));
-        try {
-          const chapterQuestions = await fetchMultiSourcePoolQuestions(subSlug, {
-            topic: weightedChapter,
-            limitPerSource: weightedTargetCount * 2,
-          });
-          const validChapterIds = chapterQuestions
-            .map((q) => q.id)
-            .filter((id) => !globalExcludedIds.has(id));
-
-          weightedCompoundIds = shuffleArray(validChapterIds).slice(0, weightedTargetCount);
-          weightedCompoundIds.forEach((id) => globalExcludedIds.add(id));
-        } catch (wErr) {
-          console.warn('[testEngine] Chapter weighting fetch notice:', wErr);
-        }
-      }
-
-      const remainingNeeded = countNeeded - weightedCompoundIds.length;
-
-      const { selectedCompoundIds, notice } = await selectUnseenQuestionsForSubject(
-        studentId,
-        subSlug,
-        remainingNeeded,
-        globalExcludedIds
-      );
-
-      selectedCompoundIds.forEach((id) => globalExcludedIds.add(id));
-
-      const allSectionIds = [...weightedCompoundIds, ...selectedCompoundIds];
-
-      if (notice && import.meta.env.DEV) {
-        console.info(`[Complete Test - ${split.name}] ${notice}`);
-      }
-
-      if (allSectionIds.length > 0) {
-        const fetchedQuestions = await fetchMultiSourceQuestionsByIds(allSectionIds, subSlug);
-
-        // Convert to AttemptQuestion with shuffled options and mapping
-        fetchedQuestions.forEach((q) => {
-          const rawOptions = Array.isArray(q.options) && q.options.length === 4
-            ? q.options
-            : (['A', 'B', 'C', 'D'] as [string, string, string, string]);
-          const { shuffledOptions, optionMapping } = shuffleOptions(rawOptions);
-          sectionSelectedQuestions.push({
-            id: q.id,
-            q: q.q || q.stem || '',
-            stem: q.q || q.stem || '',
-            options: shuffledOptions,
-            optionMapping,
-            subject: q.subject || subSlug,
-            chapter: q.chapter || split.name || 'general',
-            difficulty: q.difficulty || 'medium',
-          });
-        });
-      }
-    }
-
-    if (sectionSelectedQuestions.length === 0) {
-      throw new Error('Not enough questions available across banks to generate this test. Please try again soon.');
-    }
-
-    return sectionSelectedQuestions;
   }
 
   // ─── 2. 10-MINUTE SPRINT & DRILLS ───────────────────────────────────────────
