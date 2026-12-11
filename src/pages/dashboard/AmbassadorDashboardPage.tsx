@@ -1,4 +1,6 @@
 import { MockRegistrationEditor } from '@/components/grand-line/MockRegistration';
+import { ExaminerWorkspaceOverview } from '@/components/examiner/ExaminerWorkspaceOverview';
+import { getExaminerOverview } from '@/utils/examinerWorkspace';
 import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -124,6 +126,7 @@ export function AmbassadorDashboardPage() {
   const [myTests, setMyTests] = useState<AmbassadorCustomTest[]>([]);
   const [grantSummary, setGrantSummary] = useState<CaptainGrantSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [workspaceError, setWorkspaceError] = useState(false);
 
   // Results tab state
   const [selectedResultTestId, setSelectedResultTestId] = useState<string>('');
@@ -205,22 +208,21 @@ export function AmbassadorDashboardPage() {
   const loadCaptainWorkspace = useCallback(async () => {
     if (!user?.uid) return;
     setLoading(true);
+    setWorkspaceError(false);
     try {
       const [testsList, grants] = await Promise.all([
-        (isAdmin ? getAllGrandLineTestsForAdmin() : getTestsByCaptain(user.uid)).catch(() => []),
+        isAdmin ? getAllGrandLineTestsForAdmin() : getTestsByCaptain(user.uid),
         fetchCaptainGrantSummary(user.uid).catch(() => null),
       ]);
       setMyTests(testsList);
       setGrantSummary(grants);
-      if (testsList.length > 0 && !selectedResultTestId) {
-        setSelectedResultTestId(testsList[0].id);
-      }
-    } catch (err: any) {
-      showApiToast(err?.message || 'Failed to load the Examiner Dashboard.', 'error');
+      setSelectedResultTestId((current) => current || testsList[0]?.id || '');
+    } catch {
+      setWorkspaceError(true);
     } finally {
       setLoading(false);
     }
-  }, [user?.uid, isAdmin, selectedResultTestId]);
+  }, [user?.uid, isAdmin]);
 
   useEffect(() => {
     loadCaptainWorkspace();
@@ -305,24 +307,17 @@ export function AmbassadorDashboardPage() {
   const grantsMonthlyCap = grantSummary?.monthlyCap ?? CAPTAIN_MONTHLY_GRANT_CAP;
   const grantsRemainingThisMonth = grantSummary?.remainingThisMonth ?? CAPTAIN_MONTHLY_GRANT_CAP;
 
-  // Match student registration eligibility; highlight the nearest upcoming
-  // published mock the current examiner can actually manage.
-  const nextMock = myTests.reduce<AmbassadorCustomTest | null>((next, test) => {
-    const start = test.startAt;
-    if ((!isSuperAdmin && test.captainUid !== user?.uid) ||
-      test.status !== 'published' || test.visibility !== 'public' ||
-      (test.statusMode && test.statusMode !== 'auto') || test.questionCount <= 0 ||
-      !start || start <= nowMs || (test.endAt != null && test.endAt <= start) ||
-      computeGrandLineTestStatus(test, nowMs) !== 'scheduled') return next;
-    if (!next || start < Number(next.startAt) || (start === next.startAt && test.id < next.id)) {
-      return test;
-    }
-    return next;
-  }, null);
-  // Place the featured card first without duplicating or removing any controls.
+  const overview = getExaminerOverview(myTests, nowMs, user?.uid, Boolean(isSuperAdmin));
+  const { nextMock } = overview;
   const displayedTests = nextMock
     ? [nextMock, ...myTests.filter((test) => test.id !== nextMock.id)]
     : myTests;
+
+  const handleTestUpdated = (updated: AmbassadorCustomTest) => {
+    setMyTests((previous) =>
+      previous.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
+    );
+  };
 
   // Measure sliding tab indicator position
   const updateTabIndicator = useCallback(() => {
@@ -803,8 +798,27 @@ export function AmbassadorDashboardPage() {
               </span>
             </div>
           )}
+          {!loading && !workspaceError && (
+            <ExaminerWorkspaceOverview
+              {...overview}
+              nowMs={nowMs}
+              onCreate={openCreateModal}
+              onUpdated={handleTestUpdated}
+              onReview={(testId) => {
+                setSelectedResultTestId(testId);
+                setActiveTab('results');
+              }}
+            />
+          )}
           {loading ? (
             <LineLoader context="dashboard" variant="section" />
+          ) : workspaceError ? (
+            <div className="ncd-card space-y-3">
+              <p role="alert">Could not load your quizzes. Try refreshing the workspace.</p>
+              <button type="button" className="ncd-btn ncd-glass min-h-[44px] px-4 text-sm" onClick={loadCaptainWorkspace}>
+                Try again
+              </button>
+            </div>
           ) : myTests.length === 0 ? (
             <div className="ncd-card text-center py-10">
               <FileSpreadsheet
@@ -840,18 +854,12 @@ export function AmbassadorDashboardPage() {
                 const qCount = Number(t.questionCount) || 0;
                 const aCount = Number(t.attemptsCount) || 0;
                 const isOverflowOpen = openOverflowTestId === t.id;
-                const handleTestUpdated = (updated: AmbassadorCustomTest) => {
-                  setMyTests((prev) =>
-                    prev.map((item) => (item.id === updated.id ? { ...item, ...updated } : item))
-                  );
-                };
 
                 return (
                   <article
                     key={t.id}
                     data-captain-quiz-card="true"
-                    className={`ncd-test-row w-full min-w-0 h-full flex flex-col justify-between gap-3.5 ${isNextMock ? 'lg:col-span-2 2xl:col-span-3' : ''}`}
-                    data-examiner-next-mock={isNextMock ? true : undefined}
+                    className="ncd-test-row w-full min-w-0 h-full flex flex-col justify-between gap-3.5"
                   >
                     <div className="w-full min-w-0 flex-1 flex flex-col gap-2.5">
                       {/* Row 1: Badges in a single horizontal flex-wrap row */}
@@ -906,12 +914,7 @@ export function AmbassadorDashboardPage() {
                       </div>
                     </div>
 
-                    <MockRegistrationEditor
-                      testId={t.id}
-                      featured={isNextMock && t.startAt
-                        ? { title: t.title, nowMs, scheduledStartAt: t.startAt }
-                        : undefined}
-                    />
+                    {!isNextMock && <MockRegistrationEditor testId={t.id} />}
 
                     {/* Row 4: Action buttons (flex-wrap left-aligned on >=768px; primary + "..." overflow menu on <768px) */}
                     <div
