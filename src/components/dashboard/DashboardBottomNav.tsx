@@ -1,3 +1,4 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, {
   useState,
   useEffect,
@@ -14,7 +15,6 @@ import {
   Flame,
   Menu,
   Compass,
-  Sparkles,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -58,7 +58,7 @@ function getBottomNavIcon(id: InteractiveTabId): React.ReactNode {
     case 'home':
       return <LayoutDashboard size={22} strokeWidth={1.8} />;
     case 'ai':
-      return <Sparkles size={22} strokeWidth={1.8} />;
+      return <AiMentorIcon size={24} monochrome />;
     case 'streaks':
       return <Flame size={22} strokeWidth={1.8} />;
   }

@@ -1,6 +1,7 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, EyeOff, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, EyeOff, X } from 'lucide-react';
 import { AI_MENTORS } from '@/utils/aiMentorsLogic';
 import { MentorAvatar } from '@/components/ai/MentorAvatar';
 import { getMentorSamplePrompt, type PostSubjectTheme } from '@/utils/subjectDetector';
@@ -72,7 +73,7 @@ export const AiMentorFeedRow: React.FC<AiMentorFeedRowProps> = React.memo(
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#D71921]/15 border border-[#D71921]/35 text-[#D71921] shrink-0">
-                <Sparkles size={13} strokeWidth={2.2} />
+                <AiMentorIcon size={16} monochrome />
               </span>
               <h3
                 className="text-[15px] sm:text-base font-bold text-primary tracking-tight truncate"

@@ -1,10 +1,10 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useState, memo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Compass,
   LayoutDashboard,
-  Sparkles,
   Flame,
   Settings,
   BookOpen,
@@ -46,7 +46,7 @@ function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
     case 'home':
       return <LayoutDashboard size={19} strokeWidth={1.9} />;
     case 'ai':
-      return <Sparkles size={19} strokeWidth={1.9} />;
+      return <AiMentorIcon size={21} />;
     case 'streaks':
       return <Flame size={19} strokeWidth={1.9} />;
   }

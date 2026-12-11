@@ -1,6 +1,7 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { Cpu, MessageSquare, Calculator, Users, Flame } from 'lucide-react';
+import { MessageSquare, Calculator, Users, Flame } from 'lucide-react';
 
 const LazyMathText = lazy(() => import('../ui/MathText'));
 
@@ -215,7 +216,7 @@ export const FeaturesGrid = React.memo(function FeaturesGrid() {
             <div className="space-y-4 sm:space-y-5">
               {/* Floating Icon Tile */}
               <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-[16px] sm:rounded-[18px] icon-tile flex items-center justify-center text-[var(--text)] shrink-0 animate-float-3">
-                <Cpu size={20} />
+                <AiMentorIcon size={22} monochrome />
               </div>
 
               <div>

@@ -1,3 +1,4 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React from 'react';
 
 export type CommonsIconName =
@@ -41,6 +42,7 @@ export const CommonsIcon: React.FC<CommonsIconProps> = ({
   size = 20,
   className = '',
 }) => {
+  if (name === 'ai') return <AiMentorIcon size={size} className={'cm-i ' + className} monochrome />;
   return (
     <svg
       className={`cm-i ${className}`}
@@ -63,9 +65,6 @@ export const CommonsIcon: React.FC<CommonsIconProps> = ({
       {(name === 'chev' || name === 'dn') && <path d="M6 9l6 6 6-6" />}
       {name === 'anon' && (
         <path d="M3 3l18 18M10.6 6.2A9 9 0 0121 12a13 13 0 01-3 3.8M6.5 7.5A13 13 0 003 12s3.5 6 9 6c1.2 0 2.3-.3 3.3-.7M9.9 9.9a3 3 0 004.2 4.2" />
-      )}
-      {name === 'ai' && (
-        <path d="M11 3l1.9 5.6L18.5 10.5 12.9 12.4 11 18l-1.9-5.6L3.5 10.5 9.1 8.6zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
       )}
       {name === 'x' && <path d="M6 6l12 12M18 6L6 18" />}
       {name === 'check' && <path d="M5 12.5l4.5 4.5L19 7.5" />}
