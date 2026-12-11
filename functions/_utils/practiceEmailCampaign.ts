@@ -4,7 +4,7 @@ import {
 } from './firestoreRestAdmin';
 import { sendVerifiedProductEmail, type ProductEmailEnv } from './verifiedProductEmail';
 
-export type PracticeEmailEnv = RewardsEnv & ProductEmailEnv & { DAILY_PRACTICE_EMAILS?: string; DAILY_PRACTICE_CAP?: string };
+export type PracticeEmailEnv = RewardsEnv & ProductEmailEnv & { DAILY_PRACTICE_EMAILS?: string; PRACTICE_EMAIL_ENROLLMENT?: string; DAILY_PRACTICE_CAP?: string };
 export const boardlyOrigin = 'https://boardly.cfd';
 const day = 86400000;
 

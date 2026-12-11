@@ -3,6 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isUserAuthenticated } from '@/utils/homeUrl';
 import { VerificationBanner } from '@/components/auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '@/components/auth/LegalUpdateNoticeBanner';
+import { PracticeEmailConsent } from './PracticeEmailConsent';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { DashboardBottomNav } from './DashboardBottomNav';
 import { DashboardSidebar } from './DashboardSidebar';
@@ -248,6 +249,9 @@ export function DashboardShell() {
       } ${hideBottomNavSpace ? '' : 'dashboard-main-scroll'}`}
     >
       <DashboardErrorBoundary fallbackTitle="Cockpit Section Error">
+        {isOverviewRoute && isSessionVerified && !isGuest && user?.email && !user.isAnonymous && (
+          <PracticeEmailConsent key={user.uid} uid={user.uid} />
+        )}
         <SingleSuspenseOutlet />
       </DashboardErrorBoundary>
     </main>

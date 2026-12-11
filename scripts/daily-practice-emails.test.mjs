@@ -8,6 +8,11 @@ const origin='https://boardly.cfd', path=origin+'/api/practice-emails';
 function setup() {
  const engine=new DatabaseSync(':memory:');
  const db={
+  async batch(statements) {
+   engine.exec('BEGIN');
+   try { const results=[]; for (const statement of statements) results.push(await statement.run()); engine.exec('COMMIT'); return results; }
+   catch (error) { engine.exec('ROLLBACK'); throw error; }
+  },
   prepare(query) {
    const sql=engine.prepare(query);
    const statement=(args)=>({
@@ -101,4 +106,33 @@ test('scheduler dry run is signed, production-only, fresh, read-only, and cannot
   assert.equal(off.status,503);
   assert.equal((await off.json()).disabled,true);
   assert.equal(f.engine.prepare("SELECT count(*) AS total FROM sqlite_master WHERE type='table'").get().total,0);
+});
+
+const consentPrompt=(action)=>new Request(path+'?prompt=1'+(action?'&subscribe='+action:''),{
+ method:action?'PUT':'GET',headers:{Origin:origin,Authorization:'Bearer verified'},
+});
+test('sign-in consent is explicit and never enables the scheduler',async()=>{
+ const f=setup(); f.env.DAILY_PRACTICE_EMAILS='0'; f.env.PRACTICE_EMAIL_ENROLLMENT='1';
+ assert.deepEqual(await (await f.pref(consentPrompt())).json(),{ok:true,available:true,subscribed:false,showPrompt:true});
+ assert.equal(f.engine.prepare('SELECT count(*) AS n FROM practice_email_subscriptions').get().n,0);
+ assert.deepEqual(await (await f.pref(consentPrompt('skip'))).json(),{ok:true,available:true,subscribed:false,showPrompt:false});
+ assert.equal((await (await f.pref(consentPrompt())).json()).showPrompt,false);
+ assert.equal(f.engine.prepare('SELECT count(*) AS n FROM practice_email_subscriptions').get().n,0);
+ assert.equal((await (await f.pref(put(true))).json()).subscribed,true);
+ assert.equal((await (await f.pref(consentPrompt())).json()).showPrompt,false);
+ assert.deepEqual(await dispatchDailyPracticeEmails(f.env,Date.now(),{lookup,send:async()=>assert.fail('enrollment cannot enable delivery')}),{considered:0,queued:0});
+});
+test('in-app and one-click unsubscribe do not prompt again; dark features remain off',async()=>{
+ const f=setup(); await f.pref(consentPrompt('1'));
+ assert.equal((await f.pref(put(false))).status,200);
+ assert.equal((await (await f.pref(consentPrompt())).json()).showPrompt,false);
+ const g=setup(); await g.pref(consentPrompt('1'));
+ const {unsubscribe_token}=g.engine.prepare('SELECT unsubscribe_token FROM practice_email_subscriptions').get();
+ const request=new Request(path+'?unsubscribe='+unsubscribe_token,{method:'POST',body:new URLSearchParams({'List-Unsubscribe':'One-Click'})});
+ assert.equal((await g.pref(request)).status,200);
+ assert.equal((await (await g.pref(consentPrompt())).json()).showPrompt,false);
+ g.env.DAILY_PRACTICE_EMAILS='0';
+ const paused=await (await g.pref(consentPrompt())).json();
+ assert.equal(paused.showPrompt,false);
+ assert.equal(paused.available,false);
 });

@@ -13,6 +13,11 @@ function page(text:string, token?:string) {
     'Content-Security-Policy':"default-src 'none'; form-action 'self'; base-uri 'none'",'Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex'}});
 }
 
+async function ensureConsentChoices(db:NonNullable<PracticeEmailEnv['DB']>) {
+  const outcome=await db.prepare('CREATE TABLE IF NOT EXISTS practice_email_prompt_declines (uid TEXT PRIMARY KEY)').run();
+  if (!outcome.success) throw new Error('Practice consent storage unavailable');
+}
+
 export async function handlePracticeEmailSettings(request:Request, env:PracticeEmailEnv, verify=verifyFirebaseIdToken) {
   const url=new URL(request.url);
   const production=url.origin===boardlyOrigin;
@@ -37,12 +42,18 @@ export async function handlePracticeEmailSettings(request:Request, env:PracticeE
     if (new URLSearchParams(body).get('List-Unsubscribe')!=='One-Click') return json({ok:false},400);
     try {
       await ensurePracticeSubscriptions(env.DB);
-      await env.DB.prepare('DELETE FROM practice_email_subscriptions WHERE unsubscribe_token=?1').bind(token).run();
+      await ensureConsentChoices(env.DB);
+      const results=await env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO practice_email_prompt_declines (uid) SELECT uid FROM practice_email_subscriptions WHERE unsubscribe_token=?1').bind(token),
+        env.DB.prepare('DELETE FROM practice_email_subscriptions WHERE unsubscribe_token=?1').bind(token),
+      ]);
+      if (results.some(result=>!result.success)) throw new Error('Could not unsubscribe');
       return page('You’re unsubscribed. You won’t receive daily practice emails.');
     } catch {return json({ok:false},503);}
   }
   if (request.method!=='GET' && request.method!=='PUT') return json({ok:false},405);
-  const available=production && env.DAILY_PRACTICE_EMAILS==='1';
+  const prompt=url.searchParams.get('prompt')==='1';
+  const available=production && (env.DAILY_PRACTICE_EMAILS==='1' || env.PRACTICE_EMAIL_ENROLLMENT==='1');
   if (!production && request.method==='GET') return json({ok:true,available:false,subscribed:false});
   if (!production || !env.DB) return json({ok:false},503);
   if (request.method==='PUT' && request.headers.get('origin')!==url.origin) return json({ok:false},403);
@@ -53,12 +64,22 @@ export async function handlePracticeEmailSettings(request:Request, env:PracticeE
   try {
     const db=env.DB;
     await ensurePracticeSubscriptions(db);
+    if (prompt && available) await ensureConsentChoices(db);
     if (request.method==='PUT') {
       const preference=url.searchParams.get('subscribe');
+      if (preference==='skip' && prompt && available) {
+        const declined=await db.prepare('INSERT OR IGNORE INTO practice_email_prompt_declines (uid) VALUES (?1)').bind(actor.uid).run();
+        return declined.success ? json({ok:true,available,subscribed:false,showPrompt:false}) : json({ok:false},503);
+      }
       if (preference!=='0' && preference!=='1') return json({ok:false},400);
       if (preference==='1' && !available) return json({ok:false},503);
       if (preference==='0') {
-        await db.prepare('DELETE FROM practice_email_subscriptions WHERE uid=?1').bind(actor.uid).run();
+        await ensureConsentChoices(db);
+        const results=await db.batch([
+          db.prepare('INSERT OR IGNORE INTO practice_email_prompt_declines (uid) VALUES (?1)').bind(actor.uid),
+          db.prepare('DELETE FROM practice_email_subscriptions WHERE uid=?1').bind(actor.uid),
+        ]);
+        if (results.some(result=>!result.success)) throw new Error('Could not unsubscribe');
       } else {
         const email=await practiceEmailHash(actor.email);
         await db.prepare(`INSERT INTO practice_email_subscriptions(uid,address_hash,unsubscribe_token,opted_in_at)
@@ -70,7 +91,9 @@ export async function handlePracticeEmailSettings(request:Request, env:PracticeE
     }
     const row=await db.prepare('SELECT address_hash FROM practice_email_subscriptions WHERE uid=?1')
       .bind(actor.uid).first<{address_hash:string}>();
-    return json({ok:true,available,subscribed:row?.address_hash===await practiceEmailHash(actor.email)});
+    const subscribed=row?.address_hash===await practiceEmailHash(actor.email);
+    const showPrompt=prompt && available && !row && !await db.prepare('SELECT 1 FROM practice_email_prompt_declines WHERE uid=?1').bind(actor.uid).first();
+    return json({ok:true,available,subscribed,...(prompt ? {showPrompt} : {})});
   } catch { return json({ok:false},503); }
 }
 export const onRequest=(context:{request:Request;env?:PracticeEmailEnv})=>
