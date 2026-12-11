@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clearUniversityResume, readUniversityResume, writeUniversityResume, type UniversityResume,
-} from './universityRunnerResume';
-import { readRunnerClock } from './configureTestHelpers';
+} from './universityRunnerResume.ts';
+import { readRunnerClock } from './configureTestHelpers.ts';
 
 function fixture() {
   const m = new Map<string, string>();

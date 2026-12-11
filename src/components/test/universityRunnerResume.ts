@@ -9,6 +9,7 @@ export interface UniversityResume {
   uid: string;
   attemptId: string;
   universityId: string;
+  paperId?: string;
   subject: string;
   topic: string;
   startedAt: number;
@@ -65,6 +66,7 @@ export function readUniversityResume(storage: RunnerStorage, uid: string, now: n
       uid, attemptId: x.attemptId, universityId: x.universityId, subject: x.subject, topic: x.topic,
       startedAt: x.startedAt, deadline: x.deadline, questions, answers, flags,
       index: Number.isInteger(x.index) ? Math.max(0, Math.min(x.index, questions.length - 1)) : 0,
+      ...(typeof x.paperId === 'string' ? { paperId: x.paperId.slice(0, 80) } : {}),
       notice: typeof x.notice === 'string' ? x.notice.slice(0, 300) : null,
     };
   } catch {

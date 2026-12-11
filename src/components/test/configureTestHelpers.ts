@@ -1,3 +1,4 @@
+import { findPaperSection, type UniversityPaper } from '../../constants/universityTracks.ts';
 import type { D1UniversityRow } from '@/constants/d1Universities';
 import type { UniversityCriteria } from '@/constants/universityCriteria';
 import type { D1UniversityTestSpec } from '@/services/universityMcqService';
@@ -305,7 +306,10 @@ export function getSectionMarking(
   criteria: UniversityCriteria | null,
   spec: Pick<D1UniversityTestSpec, 'positiveMarks' | 'negativeMarks'>,
   subject: string,
+  paper?: UniversityPaper | null,
 ) {
+  const official = findPaperSection(paper ?? null, subject);
+  if (official?.marks !== undefined) return { positive: official.marks, penalty: official.penalty ?? 0 };
   const key = subjectKey(subject);
   const section = criteria?.sections.find(
     (item) => item.isMcq !== false && (subjectKey(item.subject) === key || subjectKey(item.name) === key),
@@ -358,6 +362,7 @@ export function gradeUniversityQuestions(
   verified: Readonly<Partial<Record<string, { correctAnswer: string; explanation: string }>>>,
   criteria: UniversityCriteria | null,
   spec: Pick<D1UniversityTestSpec, 'positiveMarks' | 'negativeMarks'>,
+  paper?: UniversityPaper | null,
 ) {
   let answeredCount = 0;
   let correctCount = 0;
@@ -378,7 +383,7 @@ export function gradeUniversityQuestions(
       continue;
     }
     verifiedMap[q.id] = { correctAnswer: correct, explanation: key.explanation };
-    const { positive, penalty } = getSectionMarking(criteria, spec, q.subject);
+    const { positive, penalty } = getSectionMarking(criteria, spec, q.subject, paper);
     maxScore += positive;
     if (!selected) continue;
     const isCorrect = selected === correct;

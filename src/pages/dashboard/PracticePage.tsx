@@ -1,4 +1,7 @@
-import { findPracticeUniversityBank, selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
+import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
+import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
+import { drawUniversityPaper } from '@/services/universityPaperDraw';
+import { UniversityPaperPicker } from '@/components/test/UniversityPaperPicker';
 import { useState, useEffect, useMemo, useRef, memo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useUserProfile } from '@/hooks/useUserProfile';
@@ -26,7 +29,6 @@ import {
 import {
   fetchUniversities,
   fetchUniversityTopics,
-  fetchMcqs,
   submitMcqReport,
 } from '@/services/universityMcqService';
 import {
@@ -59,7 +61,6 @@ import {
 } from '@/constants/taxonomy';
 import {
   TARGET_UNIVERSITY_CRITERIA,
-  getUniversityCriteria,
   getSectionCriteria,
 } from '@/constants/universityCriteria';
 import {
@@ -136,7 +137,7 @@ export function PracticePage() {
   };
 
   const [launching, setLaunching] = useState(false);
-  const [launchingType, setLaunchingType] = useState<'sprint' | 'full' | 'drill' | null>(null);
+  const [launchingType, setLaunchingType] = useState<'sprint' | 'drill' | null>(null);
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [todayAttempts, setTodayAttempts] = useState(0);
@@ -196,10 +197,6 @@ export function PracticePage() {
   }, [user]);
 
   // Selected University Criteria
-  const currentUniversityCriteria = useMemo(
-    () => getUniversityCriteria(selectedUniversity),
-    [selectedUniversity]
-  );
 
   const drillMarking = getSectionCriteria(
     selectedUniversity === 'Any' ? 'FAST-NUCES' : selectedUniversity, drillSubject
@@ -210,6 +207,7 @@ export function PracticePage() {
   const [d1SubjectsTree, setD1SubjectsTree] = useState<
     Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
   >([]);
+  const [selectedPaperByBank, setSelectedPaperByBank] = useState<Record<string, string>>({});
   const [d1SelectedSubject, setD1SelectedSubject] = useState<string>('all');
   const [allBanksOpen, setAllBanksOpen] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(false);
@@ -233,6 +231,18 @@ export function PracticePage() {
     const safeList = Array.isArray(d1Universities) ? d1Universities : DEFAULT_D1_UNIVERSITIES;
     return selectPracticeUniversityBank(safeList, urlUniversity, selectedUniversity);
   }, [d1Universities, urlUniversity, selectedUniversity]);
+
+  const selectedPaperId = activeD1Uni ? selectedPaperByBank[activeD1Uni.id] ?? '' : '';
+  const bankPapers = getUniversityPapers(activeD1Uni);
+  const selectedPaper = resolveUniversityPaper(activeD1Uni, selectedPaperId);
+  const scopedBankSubjects = selectedPaper ? restrictPaperTopics(selectedPaper, d1SubjectsTree)
+    : bankPapers.length ? [] : d1SubjectsTree;
+  const selectPaper = (id: string) => {
+    if (!activeD1Uni) return;
+    setSelectedPaperByBank((prev) => ({ ...prev, [activeD1Uni.id]: id }));
+    setD1SelectedSubject('all');
+    setLaunchError(null);
+  };
 
   const otherD1Universities = d1Universities.filter((bank) => bank.id !== activeD1Uni?.id);
   const visibleOtherBanks = allBanksOpen ? otherD1Universities : otherD1Universities.slice(0, 1);
@@ -271,6 +281,8 @@ export function PracticePage() {
     if (!activeD1Uni) return;
     let mounted = true;
     setD1LoadingTopics(true);
+    setD1SubjectsTree([]);
+    setD1SelectedSubject('all');
     fetchUniversityTopics(activeD1Uni.id)
       .then((res) => {
         if (mounted) {
@@ -290,19 +302,16 @@ export function PracticePage() {
   }, [activeD1Uni]);
 
   const startD1UniversityPractice = async (opts: { subject?: string; topic?: string; label: string }) => {
-    if (!activeD1Uni) return;
+    if (!activeD1Uni || d1LoadingTopics || (bankPapers.length && !selectedPaper)) return;
     setD1LoadingPractice(true);
     setLaunchError(null);
     try {
-      const res = await fetchMcqs({
-        university_id: activeD1Uni.id,
-        subject: opts.subject && opts.subject !== 'all' ? opts.subject : undefined,
-        topic: opts.topic && opts.topic !== 'all' ? opts.topic : undefined,
-        limit: 50,
-        sampling: 'fresh',
-        include_answers: true,
+      const list = await drawUniversityPaper(activeD1Uni.id, selectedPaper, {
+        subject: opts.subject,
+        topic: opts.topic,
+        cap: 50,
+        includeAnswers: true,
       });
-      const list = Array.isArray(res?.mcqs) ? res.mcqs : [];
       if (list.length === 0) {
         setLaunchError(t('dashboard.noMcqsForFilter'));
         return;
@@ -321,7 +330,7 @@ export function PracticePage() {
 
   // Launch test handler
   const launchTest = async (
-    type: 'sprint' | 'full' | 'drill',
+    type: 'sprint' | 'drill',
     customConfig?: {
       subject?: string;
       chapters?: string[];
@@ -358,38 +367,7 @@ export function PracticePage() {
     let targetChapterSlug = 'general';
     const targetUni = type === 'sprint' ? 'Standard Sprint' : (selectedUniversity === 'Any' ? 'FAST-NUCES' : selectedUniversity);
 
-    if (type === 'full') {
-      const criteria = currentUniversityCriteria;
-      count = criteria.totalQuestions;
-      duration = criteria.durationMinutes * 60;
-      title = `${criteria.name} Full Mock Test`;
-      subjectSlugToUse = 'all';
-
-      // Pre-flight check against Cloudflare D1 university MCQ bank
-      try {
-        const uniResp = await fetch('/api/universities');
-        if (uniResp.ok) {
-          const uniData = await uniResp.json();
-          const list = Array.isArray(uniData?.universities) ? uniData.universities : [];
-          const matchedUni = findPracticeUniversityBank<D1UniversityRow>(list, selectedUniversity) ??
-            findPracticeUniversityBank<D1UniversityRow>(list, criteria.name);
-          if (matchedUni && Number(matchedUni.mcq_count || 0) <= 0) {
-            if (launchTimeoutRef.current) clearTimeout(launchTimeoutRef.current);
-            setLaunchError(
-              `${matchedUni.name} is Coming Soon (0 MCQs in bank yet). Choose a LIVE university or check back soon.`
-            );
-            setLaunching(false);
-            setLaunchingType(null);
-            setLaunchStatus(null);
-            return;
-          }
-        }
-      } catch (err: unknown) {
-        if (import.meta.env.DEV) {
-          console.warn('[PracticePage] Full mock pre-flight note:', err);
-        }
-      }
-    } else if (type === 'drill') {
+    if (type === 'drill') {
       subjectSlugToUse = customConfig?.subject || drillSubject;
       targetChapterSlug = 'general';
       count = customConfig?.count || drillCount || 20;
@@ -654,10 +632,12 @@ export function PracticePage() {
                       <strong className="ltr-nums">{t('dashboard.mcqsCount', { count: formatNumber(activeD1Uni.mcq_count) })}</strong>
                       <span>{t('dashboard.browseBySubject')}</span>
                     </div>
+                    <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
+                      inventory={d1SubjectsTree} checking={d1LoadingTopics} />
                     <div className="practice-bank-controls" data-practice-bank-actions>
                       <button
                         type="button"
-                        disabled={d1LoadingPractice}
+                        disabled={d1LoadingPractice || d1LoadingTopics || !selectedPaper}
                         aria-busy={d1LoadingPractice}
                         onClick={() => startD1UniversityPractice({ label: t('dashboard.diffMixed') })}
                         className="practice-bank-action"
@@ -683,7 +663,9 @@ export function PracticePage() {
                 <div id="practice-bank-topics" className="practice-bank-topics" hidden={!topicsOpen || activeD1Uni.mcq_count <= 0}>
           {topicsOpen && (d1LoadingTopics ? (
             <LineLoader context="universities" variant="section" />
-          ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || (d1SubjectsTree || []).length === 0 ? (
+          ) : bankPapers.length > 0 && !selectedPaper ? (
+            <p className="practice-muted" role="status">Choose a stream to see its subjects.</p>
+          ) : !activeD1Uni || activeD1Uni.mcq_count === 0 || scopedBankSubjects.length === 0 ? (
             <div className="p-4 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
               <div className="min-w-0 flex-1 text-start">
                 <span className="font-bold text-[var(--text)]">
@@ -713,7 +695,7 @@ export function PracticePage() {
                 >
                   {t('dashboard.allSubjects')} (<span className="ltr-nums">{formatNumber(activeD1Uni.mcq_count)}</span>)
                 </button>
-                {(d1SubjectsTree || []).map((s) => (
+                {scopedBankSubjects.map((s) => (
                   <button
                     key={s.subject}
                     type="button"
@@ -732,7 +714,7 @@ export function PracticePage() {
 
               {/* Compact subject cards. Choosing a subject reveals its topics without launching a test. */}
               <div className="practice-subject-grid">
-                {(d1SubjectsTree || [])
+                {scopedBankSubjects
                   .filter((s) => d1SelectedSubject === 'all' || s.subject === d1SelectedSubject)
                   .map((s) => (
                     <div key={s.subject} className="practice-subject-card">
@@ -863,22 +845,16 @@ export function PracticePage() {
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <UniversityLogoBox
-                      name={currentUniversityCriteria.name}
-                      logoUrl={
-                        (d1Universities || []).find(
-                          (u) =>
-                            u.name.toLowerCase() === currentUniversityCriteria.name.toLowerCase() ||
-                            u.slug.toLowerCase() === currentUniversityCriteria.id.toLowerCase()
-                        )?.logo_url
-                      }
+                      name={activeD1Uni?.name ?? 'University'}
+                      logoUrl={activeD1Uni?.logo_url}
                       size="sm"
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[var(--text)] truncate">
-                        {currentUniversityCriteria.name}
+                        {activeD1Uni?.name ?? 'Choose a university'}
                       </p>
                       <p className="text-[10px] text-[var(--muted)] truncate">
-                        {currentUniversityCriteria.badge}
+                        {selectedPaper?.label ?? 'Select an entry-test stream'}
                       </p>
                     </div>
                   </div>
@@ -886,59 +862,22 @@ export function PracticePage() {
                 </button>
               </div>
 
-              {/* University Criteria on Card */}
-              <div className="space-y-2 pt-1 border-t border-[var(--border)]">
-                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  <div className="p-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--border)]">
-                    <span className="text-[var(--muted)] block text-[10px]">{t('dashboard.questionCount')}:</span>
-                    <strong className="text-[var(--text)] font-semibold font-mono ltr-nums">
-                      {t('dashboard.mcqsCount', { count: formatNumber(currentUniversityCriteria.totalQuestions) })}
-                    </strong>
-                  </div>
-                  <div className="p-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--border)]">
-                    <span className="text-[var(--muted)] block text-[10px]">{t('dashboard.timeLimit')}:</span>
-                    <strong className="text-[var(--text)] font-semibold font-mono ltr-nums">
-                      {formatNumber(currentUniversityCriteria.durationMinutes)} min
-                    </strong>
-                  </div>
-                </div>
-
-                {!currentUniversityCriteria.isVerified && (
-                  <p className="text-[11px] text-[var(--text-muted)]">{t('test.configuredMockDisclaimer')}</p>
-                )}
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5 text-[11px]">
-                  <dl className="space-y-1.5">
-                  {currentUniversityCriteria.sections.map((section) => (
-                    <div key={`${section.subject}-${section.name}`} className="flex items-start justify-between gap-2">
-                      <dt className="text-[var(--text)]">{section.name} · {formatNumber(section.count)}</dt>
-                      <dd className="whitespace-nowrap tabular-nums text-[var(--text-muted)]">
-                        {section.isMcq === false ? t('test.notInThisMock') : `+${formatNumber(section.correctMarks)} / ${formatNumber(section.negativePenalty)}`}
-                      </dd>
-                    </div>
-                  ))}
-                  </dl>
-                  <p className="mt-1.5 border-t border-[var(--border)] pt-1.5 text-[var(--text-muted)]">{t('test.markingLegend')}</p>
-                </div>
-              </div>
+              {activeD1Uni && <UniversityPaperPicker bank={activeD1Uni} value={selectedPaperId} onChange={selectPaper}
+                inventory={d1SubjectsTree} checking={d1LoadingTopics} />}
             </div>
 
             <button
-              onClick={() => launchTest('full')}
-              disabled={launching}
+              type="button"
+              onClick={() => {
+                if (!activeD1Uni || !selectedPaper) return;
+                navigate(`/dashboard?${new URLSearchParams({ mockBank: activeD1Uni.id, paper: selectedPaper.id })}`);
+              }}
+              disabled={launching || !selectedPaper || d1LoadingTopics || !scopedBankSubjects.length}
               className="relative overflow-hidden btn-outline w-full mt-4 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 motion-safe:transition-transform motion-safe:active:scale-95"
               style={{ height: '48px' }}
             >
-              {launchingType === 'full' ? (
-                <>
-                  <span>{t('dashboard.preparingTest')}</span>
-                  <ButtonLineLoader />
-                </>
-              ) : (
-                <>
-                  <span>{t('dashboard.startTest')}</span>
-                  <ArrowRight size={16} className="rtl-mirror" />
-                </>
-              )}
+              <span>{t('dashboard.setupTest')}</span>
+              <ArrowRight size={16} className="rtl-mirror" />
             </button>
           </Card>
 
