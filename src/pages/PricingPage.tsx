@@ -346,6 +346,8 @@ export function PricingPage() {
               const included = planRank(activeTier) > planRank(tier);
               const showTrial = !isCurrent && !included && (activeTier === 'free' || !activeTier) && trial.offerTrial;
               const showRetry = !isCurrent && !included && activeTier === 'free' && trial.failed;
+              const showPending = !isCurrent && !included && (!activeTier || activeTier === 'free') && trial.checking;
+              const hasTrialAction = showTrial || showRetry || showPending;
               const pillText = isCurrent
                 ? spec.tag
                   ? `Current plan · ${spec.tag}`
@@ -396,8 +398,7 @@ export function PricingPage() {
                     </div>
 
                     <div className="mb-5 space-y-1.5">
-                      {showTrial && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: buttonGradient }} />}
-                      {showRetry && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: buttonGradient }} checkOnly />}
+                      {hasTrialAction && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: buttonGradient }} checkOnly={showRetry} checking={showPending} />}
                       {isCurrent ? (
                         <Link to={hashTarget} className="flex min-h-[48px] items-center justify-center rounded-[14px] border border-[var(--border)] px-3 text-sm font-semibold">
                           Current plan · Manage
@@ -412,12 +413,12 @@ export function PricingPage() {
                             : user
                               ? navigate(hashTarget)
                               : requireAuth(`buy ${spec.name}`, () => navigate(hashTarget), hashTarget)}
-                          className={showTrial || showRetry
+                          className={hasTrialAction
                             ? 'min-h-[44px] w-full rounded-[14px] text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]'
                             : 'min-h-[48px] w-full rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95'}
-                          style={showTrial || showRetry ? undefined : { background: buttonGradient }}
+                          style={hasTrialAction ? undefined : { background: buttonGradient }}
                         >
-                          {showTrial || showRetry ? `Buy ${spec.shortName} instead` : activeTier && activeTier !== 'free' ? `Upgrade to ${spec.shortName}` : spec.ctaLabel}
+                          {hasTrialAction ? `Buy ${spec.shortName} instead` : activeTier && activeTier !== 'free' ? `Upgrade to ${spec.shortName}` : spec.ctaLabel}
                         </button>
                       ) : (
                         <p className="text-xs text-[var(--muted)]">{trial.checking ? 'Checking your plan…' : 'Manage plans in Plans & billing.'}</p>

@@ -3,6 +3,7 @@ import {
   doc,
   documentId,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -1065,7 +1066,7 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
           legacy: Record<string, unknown> | null;
           days: Record<string, Record<string, unknown>> | null;
         }>('/api/streak-snapshot', { requireAuth: true, timeoutMs: 8000 });
-        if (cancelled || auth.currentUser?.uid !== uid) return;
+        if (cancelled || auth.currentUser?.uid !== uid || (store.snapshot.summaryReady && !store.snapshot.readOnly)) return;
         if (!fallback || !('state' in fallback) || !('legacy' in fallback) || !('days' in fallback)) {
           throw new Error('Streak snapshot unavailable');
         }
@@ -1089,7 +1090,7 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
         };
         emitStore(store);
       } catch (err) {
-        if (!cancelled && auth.currentUser?.uid === uid) showUnavailable(err);
+        if (!cancelled && auth.currentUser?.uid === uid && !store.snapshot.summaryReady) showUnavailable(err);
       }
     };
     const authReady = await waitForStreakAuthReady(uid);
@@ -1265,7 +1266,7 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
           // A cache miss is not proof of zero saved activity. Only hydrate
           // after the server confirms the dedicated state document is absent.
           // One-time read-only hydration from legacy users/{uid} streak fields when streak/state doc does not exist yet
-          void getDoc(doc(db, 'users', uid))
+          void getDocFromServer(doc(db, 'users', uid))
             .then((userSnap) => {
               if (cancelled || revision !== stateRevision) return;
               const legacy = userSnap.exists()
@@ -1275,13 +1276,8 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
             })
             .catch((err) => {
               if (cancelled || revision !== stateRevision) return;
-              store.snapshot = {
-                ...store.snapshot,
-                loading: false,
-                offline: isBrowserOffline(),
-                error: isBrowserOffline() ? null : formatFriendlyStreakError(err, `users/${uid}`),
-              };
-              emitStore(store);
+              if (!isBrowserOffline() && auth.currentUser?.uid === uid) void readSavedSnapshot();
+              else showUnavailable(err);
             });
         } else if (isBrowserOffline() && !store.snapshot.summaryReady) {
           store.snapshot = { ...store.snapshot, offline: true, loading: false };
@@ -1303,7 +1299,7 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
           });
           return;
         }
-        if (!offline && err.code === 'permission-denied' && auth.currentUser?.uid === uid) {
+        if (!offline && auth.currentUser?.uid === uid) {
           void readSavedSnapshot();
         } else {
           showUnavailable(err);

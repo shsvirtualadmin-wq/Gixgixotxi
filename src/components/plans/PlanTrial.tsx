@@ -313,20 +313,21 @@ export function TrialStartSheet({ tier, onClose }: { tier: PaidPlanTier; onClose
 }
 
 export function PlanTrialCardAction({
-  tier, onSelect, style, checkOnly = false,
+  tier, onSelect, style, checkOnly = false, checking = false,
 }: {
   tier: PaidPlanTier;
   onSelect: (tier: PaidPlanTier) => void;
   style?: CSSProperties;
   checkOnly?: boolean;
+  checking?: boolean;
 }) {
   const plan = BOARDLY_PLANS[tier];
   const days = TRIAL_DAYS[tier];
   return (
-    <button type="button" onClick={() => onSelect(tier)}
-      className="flex min-h-[48px] w-full items-center justify-center rounded-[14px] px-3 text-[15px] font-bold text-white transition-opacity hover:opacity-95"
+    <button type="button" disabled={checking} aria-busy={checking} onClick={() => onSelect(tier)}
+      className="flex min-h-[48px] w-full items-center justify-center rounded-[14px] px-3 text-[15px] font-bold text-white transition-opacity hover:opacity-95 disabled:opacity-70"
       style={style}>
-      {checkOnly ? 'Check trial eligibility' : `Try ${plan.shortName} free for ${days} days`}
+      {checking ? 'Checking trial eligibility…' : checkOnly ? 'Check trial eligibility' : `Try ${plan.shortName} free for ${days} days`}
     </button>
   );
 }
