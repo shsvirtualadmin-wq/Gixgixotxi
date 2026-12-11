@@ -38,7 +38,7 @@ export async function handleTrialContactReview(request: Request, env: Env, gate 
     const result = await db.prepare(`SELECT id,prior_uid,attempt_uid,matched_email,matched_phone,first_seen_at,status,resolved_at
       FROM boardly_trial_contact_reviews WHERE status=?1 AND id<?2 ORDER BY id DESC LIMIT 26`)
       .bind(filter,before).all<ReviewRow>();
-    if (!result.success) throw new Error('Review list unavailable');
+    if (!Array.isArray(result.results) || ('success' in result && result.success === false)) throw new Error('Review list unavailable');
     const cases = result.results.slice(0,25);
     return json({ok:true,enabled:true,cases,next:result.results.length > 25 ? cases.at(-1)?.id ?? null : null});
   } catch {
