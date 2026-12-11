@@ -301,7 +301,13 @@ export function StreaksPage() {
         </header>
         {snap?.offline && <div className="stx-status" role="status"><WifiOff size={17} aria-hidden="true" /> Activity will sync when you’re back online.</div>}
         {snap?.error && <div className="stx-status" role="alert"><span>{snap.error}</span><button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button></div>}
-        {snap?.summaryReady && snap.historyStatus !== 'ready' && (
+        {snap?.readOnly && !snap.error && (
+          <div className="stx-status" role="status">
+            <span>Showing saved streak details. New activity may not sync right now.</span>
+            <button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button>
+          </div>
+        )}
+        {snap?.summaryReady && snap.historyStatus !== 'ready' && !(snap.readOnly && snap.historyStatus === 'loading') && (
           <div className="stx-status" role={snap.historyStatus === 'unavailable' ? 'alert' : 'status'}>
             {snap.historyStatus === 'loading' ? 'Loading recent activity…' : <>
               <span>Couldn’t load recent activity.</span>

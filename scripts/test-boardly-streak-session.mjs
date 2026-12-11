@@ -11,13 +11,15 @@ const { outputFiles } = await build({
   plugins: [{
     name: 'synthetic-streak-accounts',
     setup(build) {
-      build.onResolve({ filter: /^(firebase\/firestore|@\/lib\/firebase)$/ }, args => ({
+      build.onResolve({ filter: /^(firebase\/firestore|@\/lib\/firebase|@\/lib\/api)$/ }, args => ({
         path: args.path,
         namespace: 'streak-mock',
       }));
       build.onLoad({ filter: /.*/, namespace: 'streak-mock' }, args => {
         if (args.path === '@/lib/firebase') return { contents:
           'export const auth = globalThis.streakMocks.auth, db = {};' };
+        if (args.path === '@/lib/api') return { contents:
+          'export const api = { get: (...args) => globalThis.streakMocks.api(...args) };' };
         return { contents: `
           export const doc = (_, ...path) => path;
           export const collection = doc;
@@ -47,7 +49,7 @@ const saved = {
   metadata: { fromCache: false, hasPendingWrites: false },
 };
 const cacheMiss = { ...saved, exists: () => false, metadata: { fromCache: true, hasPendingWrites: false } };
-const run = async (uid, exercise, refreshHook = () => {}) => {
+const run = async (uid, exercise, refreshHook = () => {}, fallback = async () => { throw permissionDenied; }) => {
   const captures = { refreshes: 0, listens: 0, snapshots: [], detachments: 0, reads: 0 };
   globalThis.streakMocks.auth.currentUser = {
     uid,
@@ -61,6 +63,11 @@ const run = async (uid, exercise, refreshHook = () => {}) => {
   globalThis.streakMocks.read = async () => {
     captures.reads++;
     return { exists: () => false };
+  };
+  globalThis.streakMocks.api = async (path, opts) => {
+    assert.equal(path, '/api/streak-snapshot');
+    assert.equal(opts.requireAuth, true);
+    return fallback();
   };
   globalThis.streakMocks.listen = (path, _, next, fail) => {
     assert.deepEqual(path, ['users', uid, 'streak', 'state']);
@@ -124,4 +131,27 @@ test('switching accounts during refresh cannot reopen the previous student liste
     assert.equal(capture.refreshes, 1);
     assert.equal(capture.listens, 1);
   }, () => { globalThis.streakMocks.auth.currentUser = { uid: 'other-student' }; });
+});
+
+
+test('persistent direct denial can display actual private snapshot in read-only mode', async () => {
+  await run('student-read-only', async capture => {
+    capture.fail(permissionDenied);
+    await pause();
+    capture.fail(permissionDenied);
+    await pause();
+    assert.equal(capture.snapshots.at(-1).summaryReady, true);
+    assert.equal(capture.snapshots.at(-1).readOnly, true);
+    assert.equal(capture.snapshots.at(-1).state.best, 4);
+    assert.equal(capture.snapshots.at(-1).error, null);
+  }, () => {}, async () => ({ state: saved.data(), legacy: null, days: {} }));
+});
+
+test('existing verified session can recover saved details if forced token refresh fails', async () => {
+  await run('student-refresh-error', async capture => {
+    capture.fail(permissionDenied);
+    await pause();
+    assert.equal(capture.snapshots.at(-1).state.best, 4);
+    assert.equal(capture.snapshots.at(-1).readOnly, true);
+  }, () => { throw new Error('Network unavailable'); }, async () => ({ state: saved.data(), legacy: null, days: {} }));
 });

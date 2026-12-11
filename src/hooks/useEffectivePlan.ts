@@ -399,14 +399,16 @@ export function useEffectivePlan(): EffectivePlanResult {
     isExaminer: authIsExaminer,
     tokenClaims,
   } = useAuth();
-  const { profile, loading: profileLoading, hasLiveSnapshot, error: profileError } = useUserProfile();
+  const { profile: observedProfile, loading: profileLoading, hasLiveSnapshot, error: profileError } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
 
-  const rawEmail = authUser?.email || auth.currentUser?.email || profile?.email;
-  const currentEmail = typeof rawEmail === 'string' ? rawEmail : undefined;
-  const rawUid = authUser?.uid || auth.currentUser?.uid || profile?.uid;
+  const rawUid = authUser?.uid;
   const currentUid = typeof rawUid === 'string' ? rawUid.trim() : '';
-  const currentRole = typeof profile?.role === 'string' ? profile.role : undefined;
+  // Profile data is not authorization for examiner access, and a render may
+  // occur before the previous user's shared profile subscription is swapped.
+  const profile = currentUid && observedProfile?.uid === currentUid ? observedProfile : null;
+  const rawEmail = authUser?.email || profile?.email;
+  const currentEmail = typeof rawEmail === 'string' ? rawEmail : undefined;
 
   const isAdminOrSuper = Boolean(authIsSuperAdmin || authIsAdmin);
   const prevLivePlanRef = useRef<{ uid: string; plan: PlanTier } | null>(null);
@@ -511,7 +513,7 @@ export function useEffectivePlan(): EffectivePlanResult {
 
   const baseline = resolveEffectivePlan({
     email: currentEmail,
-    role: currentRole,
+    role: authIsExaminer ? 'examiner' : 'student',
     uid: currentUid,
     isGuest: Boolean(isGuest || (currentUid && currentUid.startsWith('guest_'))),
     plan: profile?.plan,
@@ -537,7 +539,6 @@ export function useEffectivePlan(): EffectivePlanResult {
     isSuperAdminClaim: isAdminOrSuper,
     isExaminer: Boolean(authIsExaminer),
     isCaptain: Boolean(authIsExaminer),
-    captainStatus: rawProfile?.captainStatus ?? null,
   });
 
   const resolved = activeTrial && planRank(activeTrial.tier) > planRank(baseline.plan)
@@ -568,7 +569,7 @@ export function useEffectivePlan(): EffectivePlanResult {
 
   const isWaitingForLiveProfile =
     authStatus === 'loading' ||
-    (isSignedInRealUser && (!hasLiveSnapshot || profileLoading));
+    (isSignedInRealUser && (!hasLiveSnapshot || profileLoading || !profile));
 
   const cachedBadge = !isGuest ? readCachedUserBadge(currentUid) : null;
   const liveBadgeTier: PlanTier = isAdminOrSuper ? 'max' : resolved.subscriptionPlan;
@@ -669,7 +670,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     rawProfile,
   ]);
 
-  if (!activeTrial && profileError && isSignedInRealUser && !hasLiveSnapshot && !isAdminOrSuper) {
+  if (!activeTrial && profileError && isSignedInRealUser && (!hasLiveSnapshot || !profile) && !isAdminOrSuper) {
     return {
       ...withRefresh,
       isPro: false,

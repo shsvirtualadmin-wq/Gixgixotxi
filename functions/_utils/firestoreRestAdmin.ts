@@ -5244,3 +5244,51 @@ export function getSharedLocalD1Database(): InMemoryD1Database {
   }
   return sharedLocalD1;
 }
+
+/** Fixed read-only Firestore transport used only after the caller's user token was verified. */
+export function createStreakReader(
+  projectId: string, databaseId: string, headers: () => Promise<Record<string, string>>,
+) {
+  const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+  return {
+  /** Project only the requested streak fields; do not expose upstream errors or paths. */
+    async readStreakDocument(path: string, fields: readonly string[]): Promise<Record<string, unknown> | null> {
+    const url = new URL(`${baseDocsUrl}/${path}`);
+    for (const field of fields) url.searchParams.append('mask.fieldPaths', field);
+    const res = await fetch(url, { headers: await headers(), signal: AbortSignal.timeout(4500) });
+    if (res.status === 404) {
+      const body = await res.json().catch(() => null);
+      if (body?.error?.status === 'NOT_FOUND') return null;
+      throw new Error('STREAK_DOCUMENT_UNAVAILABLE');
+    }
+    if (!res.ok) throw new Error('STREAK_DOCUMENT_UNAVAILABLE');
+    const raw = await res.json();
+    if (!raw || typeof raw.name !== 'string') throw new Error('STREAK_DOCUMENT_INVALID');
+    const data = fromFirestoreDocument(raw) || {};
+    return Object.fromEntries(fields.filter(field => Object.hasOwn(data, field)).map(field => [field, data[field]]));
+    },
+
+    async readRecentStreakDays(encodedUid: string): Promise<Record<string, Record<string, unknown>>> {
+    const url = new URL(`${baseDocsUrl}/users/${encodedUid}/streakDays`);
+    url.searchParams.set('pageSize', '35');
+    url.searchParams.set('orderBy', '__name__ desc');
+    const fields = ['doubt', 'mcq', 'note', 'doneCount'];
+    for (const field of fields) url.searchParams.append('mask.fieldPaths', field);
+    const res = await fetch(url, { headers: await headers(), signal: AbortSignal.timeout(4500) });
+    if (!res.ok) throw new Error('STREAK_HISTORY_UNAVAILABLE');
+    const body = await res.json();
+    if (!body || (body.documents !== undefined && !Array.isArray(body.documents))) {
+      throw new Error('STREAK_HISTORY_INVALID');
+    }
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const raw of (body.documents || []).slice(0, 35)) {
+      const key = typeof raw?.name === 'string' ? raw.name.split('/').at(-1) : '';
+      if (!key || !/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+      const data = fromFirestoreDocument(raw) || {};
+      out[key] = Object.fromEntries(fields.filter(field => Object.hasOwn(data, field)).map(field => [field, data[field]]));
+    }
+    return out;
+    },
+
+  };
+}

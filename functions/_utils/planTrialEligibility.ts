@@ -1,6 +1,6 @@
 import { fromFirestoreDocument, parseServiceAccountFromEnv, getServiceAccountAccessToken,
   resolveTargetFirestoreDatabaseId, resolveTargetFirestoreProjectId, type RewardsEnv } from './firestoreRestAdmin';
-import { getEffectiveUserPlan, parsePlanExpiryMs, planRank, type PlanTier } from '../../src/lib/planTier';
+import { getSubscriptionPlan, parsePlanExpiryMs, planRank, type PlanTier } from '../../src/lib/planTier';
 
 export interface TrialEligibility { tier: PlanTier; previouslyPaid: boolean; expiresAt?: number | null }
 type RecordRow = Record<string, unknown>;
@@ -20,12 +20,22 @@ type Source = {
   activations: RecordRow[];
 };
 
-export function determineRegisteredTrialEligibility(source: Source, uid: string, now: number): TrialEligibility {
+export function determineRegisteredTrialEligibility(source: Source, uid: string, now: number, verifiedExaminer = false): TrialEligibility {
   const { profile, lock, subscriptions, requests, activations } = source;
-  let tier = getEffectiveUserPlan({ ...profile, uid }, null, now);
-  const roleGrant = ['admin','superadmin','super_admin','examiner','captain'].includes(text(profile?.role));
-  const ownTierExpiry = tier === 'max' ? profile?.maxUntil : tier === 'plus' ? profile?.plusUntil : profile?.proUntil;
-  let expiresAt = roleGrant || tier === 'free' ? null : Math.max(
+  // Only a verified Firebase claim can establish an Examiner role entitlement.
+  // Firestore role/status fields can be legacy copies and are not authorization.
+  const rawSource = text(profile?.premiumSource);
+  const hasRecordedEnd = [profile?.maxUntil, profile?.plusUntil, profile?.proUntil, profile?.planExpiresAt,
+    profile?.premiumExpiresAt].some(value => parsePlanExpiryMs(value) !== null);
+  const roleCopy = !hasRecordedEnd && (rawSource === 'captain_grant' || rawSource === 'examiner_grant');
+  const subscription = roleCopy ? 'free' : getSubscriptionPlan({
+    ...profile, uid, isGuest:false, role:'student',
+    isAdmin:false, isSuperAdmin:false, isSuperAdminClaim:false,
+    isExaminer:false, isCaptain:false, captainStatus:null,
+  }, now);
+  let tier: PlanTier = verifiedExaminer && subscription === 'free' ? 'pro' : subscription;
+  const ownTierExpiry = subscription === 'max' ? profile?.maxUntil : subscription === 'plus' ? profile?.plusUntil : profile?.proUntil;
+  let expiresAt = subscription === 'free' ? null : Math.max(
     parsePlanExpiryMs(ownTierExpiry) ?? 0,
     parsePlanExpiryMs(profile?.planExpiresAt) ?? 0,
     parsePlanExpiryMs(profile?.premiumExpiresAt) ?? 0,
@@ -85,6 +95,15 @@ async function getD1PlanEvidence(env: RewardsEnv, uid: string) {
   return { lock, subscriptions: subscriptions?.results ?? [] };
 }
 
+export type TrialEligibilityIssue = 'TRIAL_PROFILE_UNAVAILABLE' | 'TRIAL_PAYMENT_HISTORY_UNAVAILABLE' |
+  'TRIAL_ACTIVATION_HISTORY_UNAVAILABLE' | 'TRIAL_PLAN_STORE_UNAVAILABLE';
+
+export class TrialEligibilityError extends Error {
+  constructor(readonly code: TrialEligibilityIssue, readonly upstreamStatus?: number) {
+    super(code);
+  }
+}
+
 const eq = (fieldPath: string, stringValue: string) => ({fieldFilter:{field:{fieldPath},op:'EQUAL',value:{stringValue}}});
 
 async function readFirestoreEvidence(env: RewardsEnv, uid: string, auth: string, fetchFn: typeof fetch) {
@@ -92,50 +111,69 @@ async function readFirestoreEvidence(env: RewardsEnv, uid: string, auth: string,
   const project = resolveTargetFirestoreProjectId(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || account?.project_id);
   const dbId = resolveTargetFirestoreDatabaseId(env.FIREBASE_DATABASE_ID || env.VITE_FIREBASE_DATABASE_ID || env.VITE_FIREBASE_FIRESTORE_DATABASE_ID);
   const documents = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/${encodeURIComponent(dbId)}/documents`;
-  async function lookup(authorization: string) {
-    const headers = { Authorization: authorization, 'Content-Type':'application/json' };
-    const query = async (collectionId: string, uidField: string, fields: string[], approval = false) => {
-      const filter = eq(uidField, uid);
-      const resp = await fetchFn(`${documents}:runQuery`, {method: 'POST',headers, signal: AbortSignal.timeout(5000),
-        body: JSON.stringify({structuredQuery:{
-          from:[{collectionId}], select:{fields:fields.map(fieldPath => ({fieldPath}))},
-          where: approval ? {compositeFilter:{op:'AND',filters:[filter,eq('status','approved')]}} : filter,
+  let serviceAccess: Promise<string> | undefined;
+
+  async function scoped<T>(code: TrialEligibilityIssue, lookup: (bearer: string) => Promise<T>): Promise<T> {
+    try {
+      return await lookup(auth);
+    } catch (err) {
+      // Try the existing service account only for this source, avoiding duplicates
+      // of the other successful reads. No source is treated as empty on denial.
+      if (account && err instanceof TrialEligibilityError && (err.upstreamStatus === 401 || err.upstreamStatus === 403)) {
+        try {
+          serviceAccess ??= getServiceAccountAccessToken(account);
+          return await lookup('Bearer ' + await serviceAccess);
+        } catch (fallbackError) {
+          throw fallbackError instanceof TrialEligibilityError ? fallbackError : new TrialEligibilityError(code);
+        }
+      }
+      throw err instanceof TrialEligibilityError ? err : new TrialEligibilityError(code);
+    }
+  }
+
+  const query = (collectionId: string, uidField: string, fields: string[], code: TrialEligibilityIssue) =>
+    scoped(code, async authorization => {
+      const headers = {Authorization: authorization, 'Content-Type': 'application/json'};
+      const resp = await fetchFn(documents + ':runQuery', {method:'POST', headers, signal:AbortSignal.timeout(5000),
+        body:JSON.stringify({structuredQuery:{
+          from:[{collectionId}], select:{fields:[...new Set([...fields,uidField])].map(fieldPath => ({fieldPath}))},
+          // Owner equality is the same access shape as the existing signed-in billing
+          // queries, and requires only a single-field index. Filter approved locally.
+          where:eq(uidField,uid),
         }})});
-      if (!resp.ok) throw new Error(`Plan history ${resp.status}`);
+      if (!resp.ok) throw new TrialEligibilityError(code, resp.status);
       const rows: {document?: Parameters<typeof fromFirestoreDocument>[0]}[] = await resp.json();
+      if (!Array.isArray(rows)) throw new TrialEligibilityError(code);
       return rows.flatMap(row => {
-        const parsed = row.document && fromFirestoreDocument(row.document);
-        return parsed ? [parsed] : [];
+        if (!row.document) return [];
+        const parsed = fromFirestoreDocument(row.document);
+        if (!parsed || parsed[uidField] !== uid) throw new TrialEligibilityError(code);
+        return [parsed];
       });
-    };
-    const profileFetch = fetchFn(`${documents}/users/${encodeURIComponent(uid)}`, {headers, signal: AbortSignal.timeout(5000)})
-      .then(async resp => {
-        if (resp.status === 404 && (await resp.json().catch(() => null))?.error?.status === 'NOT_FOUND') return null;
-        if (!resp.ok) throw new Error(`Plan profile ${resp.status}`);
-        const value = fromFirestoreDocument(await resp.json());
-        if (!value) throw new Error('Plan profile returned invalid data');
-        return value;
-      });
-    const [profile, requests, legacyRequests, activations] = await Promise.all([
-      profileFetch,
-      query('paymentRequests','userId',['status','planTier','planId','plan'],true),
-      query('paymentRequests','uid',['status','planTier','planId','plan'],true),
-      query('planActivations','uid',['planTier','planId','plan','kobansSpent','amount_pkr']),
-    ]);
-    return { profile, requests: [...requests, ...legacyRequests], activations };
-  }
-  // The request token has already been verified. Firestore permits each of these
-  // owner-scoped reads, so no service account is necessary for ordinary trials.
-  try {
-    return await lookup(auth);
-  } catch (err) {
-    if (!account) throw err;
-    return lookup(`Bearer ${await getServiceAccountAccessToken(account)}`);
-  }
+    });
+
+  const profileFetch = scoped('TRIAL_PROFILE_UNAVAILABLE', async authorization => {
+    const resp = await fetchFn(documents + '/users/' + encodeURIComponent(uid), {headers:{Authorization:authorization},
+      signal:AbortSignal.timeout(5000)});
+    if (resp.status === 404 && (await resp.json().catch(() => null))?.error?.status === 'NOT_FOUND') return null;
+    if (!resp.ok) throw new TrialEligibilityError('TRIAL_PROFILE_UNAVAILABLE',resp.status);
+    const value = fromFirestoreDocument(await resp.json());
+    if (!value) throw new TrialEligibilityError('TRIAL_PROFILE_UNAVAILABLE');
+    return value;
+  });
+
+  const [profile, requests, legacyRequests, activations] = await Promise.all([
+    profileFetch,
+    query('paymentRequests','userId',['status','planTier','planId','plan'],'TRIAL_PAYMENT_HISTORY_UNAVAILABLE'),
+    query('paymentRequests','uid',['status','planTier','planId','plan'],'TRIAL_PAYMENT_HISTORY_UNAVAILABLE'),
+    query('planActivations','uid',['planTier','planId','plan','kobansSpent','amount_pkr'],'TRIAL_ACTIVATION_HISTORY_UNAVAILABLE'),
+  ]);
+  return { profile, requests: [...requests, ...legacyRequests], activations };
 }
 
 export async function resolveRegisteredTrialEligibility(env: RewardsEnv, uid: string, now: number, auth: string,
-  fetchFn: typeof fetch = fetch): Promise<TrialEligibility> {
-  const [firestore, d1] = await Promise.all([readFirestoreEvidence(env, uid, auth, fetchFn), getD1PlanEvidence(env, uid)]);
-  return determineRegisteredTrialEligibility({...firestore, ...d1}, uid, now);
+  fetchFn: typeof fetch = fetch, verifiedExaminer = false): Promise<TrialEligibility> {
+  const [firestore, d1] = await Promise.all([readFirestoreEvidence(env, uid, auth, fetchFn),
+    getD1PlanEvidence(env, uid).catch(() => { throw new TrialEligibilityError('TRIAL_PLAN_STORE_UNAVAILABLE'); })]);
+  return determineRegisteredTrialEligibility({...firestore, ...d1}, uid, now, verifiedExaminer);
 }

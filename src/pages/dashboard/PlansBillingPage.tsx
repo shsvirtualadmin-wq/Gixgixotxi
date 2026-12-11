@@ -332,6 +332,7 @@ export function PlansBillingPage() {
       navigate('/login?redirect=' + encodeURIComponent('/dashboard/plan'));
       return;
     }
+    if (!isPlanKnown) return;
     const check = evaluatePlanPurchaseEligibility(planStatus, planId, plansConfig);
     if (!check.allowed) return;
     setSelectedCheckoutPlan(planId);
@@ -356,8 +357,10 @@ export function PlansBillingPage() {
           ? plansConfig.pro.aiCreditsPerMonth
           : plansConfig.free.aiCreditsPerMonth;
 
-  const aiCreditsLimit = aiCredits.limit || currentMonthlyCredits;
-  const aiCreditsRemaining = Math.max(0, Math.min(aiCreditsLimit, aiCredits.remaining));
+  // Membership and quota must always use the same plan and pricing configuration.
+  const aiCreditsLimit = currentMonthlyCredits;
+  const hasMatchingCredits = aiCredits.plan === currentPersonalTier && aiCredits.monthlyLimit === aiCreditsLimit;
+  const aiCreditsRemaining = hasMatchingCredits ? Math.max(0, Math.min(aiCreditsLimit, aiCredits.remaining)) : null;
 
   const dailyTestsLimit = DAILY_TEST_LIMITS[currentPersonalTier];
   const dailyTestsLeft = Math.max(0, dailyTestsLimit - testsUsedToday);
@@ -631,7 +634,7 @@ export function PlansBillingPage() {
       )}
 
       {/* 1B. YOUR USAGE CARD (AI credits, tests, posts, messages, PDFs left) */}
-      <section className="mb-6" data-testid="plans-usage-card">
+      {isPlanKnown && <section className="mb-6" data-testid="plans-usage-card">
         <h2
           className="mb-2 ps-4 text-[14px] font-medium leading-snug"
           style={{ color: 'var(--text-muted)' }}
@@ -717,7 +720,7 @@ export function PlansBillingPage() {
               },
             ].map((item) => {
               const pct =
-                item.limit > 0
+                item.left !== null && item.limit > 0
                   ? Math.max(0, Math.min(100, Math.round((item.left / item.limit) * 100)))
                   : 0;
               return (
@@ -751,7 +754,7 @@ export function PlansBillingPage() {
                           color: item.left === 0 ? 'var(--danger)' : 'var(--text)',
                         }}
                       >
-                        {formatNumber(item.left)} / {formatNumber(item.limit)} left
+                        {item.left === null ? `— / ${formatNumber(item.limit)} left` : `${formatNumber(item.left)} / ${formatNumber(item.limit)} left`}
                       </span>
                     )}
                   </div>
@@ -786,7 +789,7 @@ export function PlansBillingPage() {
             })}
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* 2. KOBANS */}
       <SettingsGroup label="Kobans">
