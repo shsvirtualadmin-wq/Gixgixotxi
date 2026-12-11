@@ -1,3 +1,4 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getParentRoute } from '@/utils/navigationParentMap';
@@ -738,7 +739,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
       >
         <SettingsGroup label={t('ai.title')}>
           <SettingsRow
-            icon={<Sparkles />}
+            icon={<AiMentorIcon />}
             label={t('nav.aiMentors')}
             subtitle="Noor, Zain, Sehar, Hamza, Mahnoor & Aisha"
             onClick={() => navigateTo('/dashboard/ai')}
@@ -1685,7 +1686,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     matchesSearch(t('settings.boardlyAi'), 'boardly ai', 'ai mentors', 'chat') && (
       <SettingsRow
         key="boardly-ai"
-        icon={<Sparkles />}
+        icon={<AiMentorIcon />}
         label="AI Mentors"
         onClick={() => navigateTo('/dashboard/ai')}
       />

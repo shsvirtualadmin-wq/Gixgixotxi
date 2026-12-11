@@ -1,3 +1,4 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import { memo, useEffect, useRef, useState } from 'react';
 
 export type DashboardIconName =
@@ -19,6 +20,7 @@ export const DashboardIcon = memo(function DashboardIcon({
   size?: number;
   className?: string;
 }) {
+  if (name === 'ai') return <AiMentorIcon size={size} className={'db-i ' + className} />;
   return (
     <svg
       className={className ? `db-i ${className}` : 'db-i'}
@@ -43,9 +45,6 @@ export const DashboardIcon = memo(function DashboardIcon({
           <circle cx="12" cy="12" r="4" />
           <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
         </>
-      )}
-      {name === 'ai' && (
-        <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z" />
       )}
       {name === 'streak' && (
         <path d="M12 3c1 4 5 5.5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 .3 1.5 1 2 2 2-.5-3 0-5 1-8z" />

@@ -1,3 +1,4 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { PageMeta } from '@/components/ui/PageMeta';
@@ -6,7 +7,6 @@ import { AdSlot } from '@/components/AdSlot';
 import {
   Calculator,
   Target,
-  Cpu,
   Flame,
   Users,
   Trophy,
@@ -73,7 +73,7 @@ const REAL_FEATURES = [
   },
   {
     num: '07',
-    icon: <Cpu size={22} />,
+    icon: <AiMentorIcon size={24} />,
     title: 'Boardly AI Mentor',
     badge: 'Smart Guidance',
     desc: 'Dedicated conversational entrance exam mentors. Explains tricky physics, chemistry, math, and biology derivations, calculation shortcuts, and trap options with step-by-step guidance.',

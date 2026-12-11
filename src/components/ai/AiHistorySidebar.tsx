@@ -1,5 +1,6 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import React, { useMemo, useState } from 'react';
-import { Crown, PenSquare, Search, Sparkles, X } from 'lucide-react';
+import { Crown, PenSquare, Search, X } from 'lucide-react';
 import {
   AI_MENTORS,
   getMentorConfig,
@@ -103,7 +104,7 @@ export const AiHistorySidebar: React.FC<AiHistorySidebarProps> = ({
       {/* Top header + New Chat red pill button */}
       <div className="flex items-center justify-between gap-2 px-4 pt-4 pb-3 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+          <AiMentorIcon className="h-4 w-4 shrink-0" monochrome style={{ color: 'var(--accent)' }} />
           <span
             className="text-[16px] font-bold truncate"
             style={{ fontFamily: "'Doto', var(--font-dot), sans-serif", color: 'var(--text)' }}

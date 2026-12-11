@@ -88,7 +88,7 @@ export const PAYMENT_METHODS: Record<'jazzcash' | 'opay', PaymentMethodConfig> =
     label: 'Opay',
     number: '+923058969050',
     accountNumber: '+923058969050',
-    accountTitle: 'Sadia',
+    accountTitle: 'Haseena Bibi',
   },
 } as const;
 
