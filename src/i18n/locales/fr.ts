@@ -92,6 +92,7 @@ export const fr: TranslationDictionary = {
   'nav.dashboard': 'Accueil',
   'nav.messages': 'Messages',
   'nav.chat': 'Chat',
+  'nav.aggregate': 'Calcul du score d’admission',
   'nav.streak': 'Série',
   'nav.streaks': 'Séries',
   'nav.friends': 'Amis',

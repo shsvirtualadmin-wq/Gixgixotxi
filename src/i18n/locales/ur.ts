@@ -92,6 +92,7 @@ export const ur: TranslationDictionary = {
   'nav.dashboard': 'ڈیش بورڈ',
   'nav.messages': 'پیغامات',
   'nav.chat': 'چیٹ',
+  'nav.aggregate': 'میرٹ کیلکولیٹر',
   'nav.streak': 'اسٹریک',
   'nav.streaks': 'اسٹریکس',
   'nav.friends': 'دوست',

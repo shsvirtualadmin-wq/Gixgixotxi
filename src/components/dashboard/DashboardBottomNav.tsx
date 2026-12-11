@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Flame,
   Menu,
+  Calculator,
   Compass,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -59,6 +60,8 @@ function getBottomNavIcon(id: InteractiveTabId): React.ReactNode {
       return <LayoutDashboard size={22} strokeWidth={1.8} />;
     case 'ai':
       return <AiMentorIcon size={24} />;
+    case 'aggregate':
+      return <Calculator size={22} strokeWidth={1.8} />;
     case 'streaks':
       return <Flame size={22} strokeWidth={1.8} />;
   }
@@ -376,6 +379,7 @@ function DashboardBottomNavComponent() {
     home: null,
     ai: null,
     streaks: null,
+    aggregate: null,
   });
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
 

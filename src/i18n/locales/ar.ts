@@ -92,6 +92,7 @@ export const ar: TranslationDictionary = {
   'nav.dashboard': 'الرئيسية',
   'nav.messages': 'الرسائل',
   'nav.chat': 'الدردشة',
+  'nav.aggregate': 'حاسبة معدل القبول',
   'nav.streak': 'السلسلة',
   'nav.streaks': 'السلاسل',
   'nav.friends': 'الأصدقاء',

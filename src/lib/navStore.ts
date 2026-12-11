@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
-export type BottomNavTabId = 'commons' | 'home' | 'streaks' | 'menu';
+export type BottomNavTabId = 'commons' | 'home' | 'streaks' | 'aggregate' | 'menu';
 
 export const BOTTOM_NAV_TAB_INDEX: Record<BottomNavTabId, number> = {
   commons: 0,
   home: 1,
   streaks: 2,
-  menu: 3,
+  aggregate: 3,
+  menu: 4,
 };
 
 interface NavStoreState {
@@ -43,6 +44,7 @@ export function resolveTabIdFromPathname(
   ) {
     return 'menu';
   }
+  if (p.replace(/\/$/, '') === '/aggregate-calculator') return 'aggregate';
   if (p.startsWith('/dashboard/streak')) {
     return 'streaks';
   }

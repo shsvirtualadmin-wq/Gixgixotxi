@@ -3,6 +3,7 @@ import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useState, memo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
+  Calculator,
   Compass,
   LayoutDashboard,
   Flame,
@@ -47,6 +48,8 @@ function renderStudentNavIcon(id: StudentNavItemId): React.ReactNode {
       return <LayoutDashboard size={19} strokeWidth={1.9} />;
     case 'ai':
       return <AiMentorIcon size={21} />;
+    case 'aggregate':
+      return <Calculator size={19} strokeWidth={1.8} />;
     case 'streaks':
       return <Flame size={19} strokeWidth={1.9} />;
   }

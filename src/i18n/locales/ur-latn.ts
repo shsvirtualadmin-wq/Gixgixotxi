@@ -92,6 +92,7 @@ export const urLatn: TranslationDictionary = {
   'nav.dashboard': 'Dashboard',
   'nav.messages': 'Messages',
   'nav.chat': 'Chat',
+  'nav.aggregate': 'Merit calculator',
   'nav.streak': 'Streak',
   'nav.streaks': 'Streaks',
   'nav.friends': 'Dost',

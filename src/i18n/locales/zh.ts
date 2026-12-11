@@ -92,6 +92,7 @@ export const zh: TranslationDictionary = {
   'nav.dashboard': '主页',
   'nav.messages': '消息',
   'nav.chat': '聊天',
+  'nav.aggregate': '录取综合分计算器',
   'nav.streak': '打卡',
   'nav.streaks': '连续打卡',
   'nav.friends': '好友',

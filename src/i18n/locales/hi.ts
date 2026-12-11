@@ -92,6 +92,7 @@ export const hi: TranslationDictionary = {
   'nav.dashboard': 'डैशबोर्ड',
   'nav.messages': 'संदेश',
   'nav.chat': 'चैट',
+  'nav.aggregate': 'प्रवेश स्कोर कैलकुलेटर',
   'nav.streak': 'स्ट्रीक',
   'nav.streaks': 'स्ट्रीक्स',
   'nav.friends': 'दोस्त',

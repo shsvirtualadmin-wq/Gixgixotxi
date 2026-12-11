@@ -109,3 +109,9 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
     animation: none;
   }
 }
+
+/* Keep all five student destinations and the menu within a narrow phone. */
+@media (max-width: 374px) {
+  html .sdn-dock { gap: 2px; }
+  html .sdn-dock .sdn-sep { margin-inline: 1px; }
+}

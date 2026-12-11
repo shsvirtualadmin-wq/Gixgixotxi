@@ -97,6 +97,9 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/aggregate-calculator" className="hover:text-white hover:underline">Aggregate calculator</Link>
+              </li>
+              <li>
                 <Link to="/material" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
                   Study Material Library
                 </Link>

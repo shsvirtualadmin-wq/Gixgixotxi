@@ -61,6 +61,10 @@ export function prefetchTabRouteAndData(tabId: string, uid?: string | null): voi
         .catch(() => {});
       break;
     }
+    case 'aggregate': {
+      void import('@/pages/AggregateCalculatorPage').catch(() => {});
+      break;
+    }
     case 'ai': {
       void import('@/pages/dashboard/AiMentorsPage').catch(() => {});
       break;

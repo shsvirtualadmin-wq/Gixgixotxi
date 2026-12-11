@@ -92,6 +92,7 @@ export const en: TranslationDictionary = {
   'nav.dashboard': 'Dashboard',
   'nav.messages': 'Messages',
   'nav.chat': 'Chat',
+  'nav.aggregate': 'Aggregate calculator',
   'nav.streak': 'Streak',
   'nav.streaks': 'Streaks',
   'nav.friends': 'Friends',

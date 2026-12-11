@@ -193,6 +193,7 @@ const AdminQuestionsPage = lazyWithRetry(() =>
 const AdminFormulasPage = lazyWithRetry(() =>
   import('./pages/admin/AdminFormulasPage').then((m) => ({ default: m.AdminFormulasPage }))
 );
+const AggregateCalculatorPage = lazyWithRetry(() => import('./pages/AggregateCalculatorPage'));
 const FormulaVaultPage = lazyWithRetry(() =>
   import('./pages/formulas/FormulaVaultPage').then((m) => ({ default: m.FormulaVaultPage }))
 );
@@ -603,6 +604,7 @@ function AppInner() {
 
             {/* Public Boardly Commons */}
             <Route path="/commons" element={<CommonsFeedPage />} />
+            <Route path="/aggregate-calculator" element={<AggregateCalculatorPage />} />
             <Route path="/formulas" element={<FormulaVaultPage />} />
             <Route path="/formulas/:formulaId" element={<FormulaVaultPage />} />
             <Route path="/formula-vault" element={<FormulaVaultPage />} />

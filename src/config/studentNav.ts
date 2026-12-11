@@ -1,6 +1,6 @@
 import type { BottomNavTabId } from '@/lib/navStore';
 
-export type StudentNavItemId = 'commons' | 'home' | 'ai' | 'streaks';
+export type StudentNavItemId = 'commons' | 'home' | 'ai' | 'streaks' | 'aggregate';
 
 export interface StudentNavItemConfig {
   id: StudentNavItemId;
@@ -19,6 +19,7 @@ export const STUDENT_NAV_ORDER: readonly StudentNavItemId[] = [
   'home',
   'ai',
   'streaks',
+  'aggregate',
 ] as const;
 
 export interface BuildStudentNavParams {
@@ -89,6 +90,14 @@ export function buildStudentNavItems({
           matchPrefixes: ['/dashboard/streaks', '/dashboard/streak'],
           onClick: () => requireAuth(t('nav.streaks')),
         },
+    {
+      id: 'aggregate',
+      navStoreId: 'aggregate',
+      prefetchKey: 'aggregate',
+      to: '/aggregate-calculator',
+      label: t('nav.aggregate'),
+      matchPrefixes: ['/aggregate-calculator'],
+    },
   ];
 }
 
@@ -111,6 +120,7 @@ export function resolveActiveStudentNavId(
   if (
     activeTabId === 'commons' ||
     activeTabId === 'home' ||
+    activeTabId === 'aggregate' ||
     activeTabId === 'streaks'
   ) {
     return activeTabId;
