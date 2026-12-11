@@ -256,7 +256,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollFrame = useRef<number | null>(null);
-  const cardStep = useRef(0);
+  const snapPositions = useRef<number[]>([]);
   const lastActiveIndex = useRef(0);
 
   const setActiveBank = useCallback((index: number) => {
@@ -268,14 +268,23 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
   const updateActiveFromScroll = useCallback(() => {
     scrollFrame.current = null;
     const track = trackRef.current;
-    const step = cardStep.current;
-    if (!track || step <= 0 || universities.length === 0) return;
-    const nextIdx = Math.max(
-      0,
-      Math.min(universities.length - 1, Math.round(track.scrollLeft / step))
-    );
+    const positions = snapPositions.current;
+    if (!track || !positions.length) return;
+
+    // Compare with the actual reachable snap points, not unbounded card offsets.
+    // Preserve the selected dot when multiple cards share an edge position.
+    const left = track.scrollLeft;
+    let nextIdx = Math.min(lastActiveIndex.current, positions.length - 1);
+    let nearest = Math.abs(left - positions[nextIdx]);
+    for (let idx = 0; idx < positions.length; idx++) {
+      const distance = Math.abs(left - positions[idx]);
+      if (distance < nearest) {
+        nearest = distance;
+        nextIdx = idx;
+      }
+    }
     setActiveBank(nextIdx);
-  }, [setActiveBank, universities.length]);
+  }, [setActiveBank]);
 
   const hasCards = universities.length > 0;
   useEffect(() => {
@@ -283,8 +292,18 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
     const firstCard = track?.firstElementChild as HTMLElement | null | undefined;
     if (!track || !firstCard || !hasCards) return;
     const measureCards = () => {
-      const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0;
-      cardStep.current = firstCard.offsetWidth + gap;
+      const style = window.getComputedStyle(track);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const paddingLeft = Number.parseFloat(style.paddingLeft) || 0;
+      const cardWidth = firstCard.offsetWidth;
+      const viewportWidth = track.clientWidth;
+      const maxScroll = Math.max(0, track.scrollWidth - viewportWidth);
+      const step = cardWidth + gap;
+      // Cards use center snaps; the first and last are clamped by the scrollport.
+      const firstCenter = paddingLeft + (cardWidth - viewportWidth) / 2;
+      snapPositions.current = Array.from({ length: universities.length }, (_, idx) =>
+        Math.max(0, Math.min(maxScroll, firstCenter + idx * step))
+      );
       if (scrollFrame.current === null) updateActiveFromScroll();
     };
     measureCards();
@@ -295,7 +314,7 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
       observer.disconnect();
       if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
       scrollFrame.current = null;
-      cardStep.current = 0;
+      snapPositions.current = [];
     };
   }, [universities, updateActiveFromScroll, hasCards]);
 
@@ -312,10 +331,10 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
 
   const scrollToIndex = useCallback((idx: number) => {
     const track = trackRef.current;
-    const step = cardStep.current;
-    if (!track || step <= 0) return;
+    const left = snapPositions.current[idx];
+    if (!track || left === undefined) return;
     track.scrollTo({
-      left: idx * step,
+      left,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
     setActiveBank(idx);

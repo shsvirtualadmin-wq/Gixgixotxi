@@ -1,4 +1,5 @@
 import worker, { Env } from '../cloudflare/worker';
+import { authEntryShell } from './_utils/authEntryShell';
 import { retiredPublicRouteResponse } from './_utils/retiredPublicRoutes';
 import { onRequest as onApiRequest } from './api/[[path]]';
 import {
@@ -49,6 +50,9 @@ export async function onRequest(context: {
   ) {
     return handleCrawlerPreviewRequest(context);
   }
+
+  const authPage = await authEntryShell(context.request, context.env?.ASSETS);
+  if (authPage) return authPage;
 
   // Normal users: pass through to static assets, with clean HTTP 200 SPA fallback for non-asset routes
   const response = await context.next();
