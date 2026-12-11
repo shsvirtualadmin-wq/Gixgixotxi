@@ -124,6 +124,40 @@ function stampPageBackgroundWatermarks(doc: JsPDFInstance): void {
   }
 }
 
+/** Serialize first; a failed render must not use a server quota slot. */
+async function saveMeteredTestPdf(
+  doc: JsPDFInstance,
+  filename: string,
+  scope: 'question-paper' | 'results-report' | 'answer-key',
+  signal?: AbortSignal,
+): Promise<void> {
+  if (signal?.aborted) throw new Error('PDF export cancelled.');
+  // These utilities also generate offline test fixtures in Node.
+  if (typeof document === 'undefined') {
+    doc.save(filename);
+    return;
+  }
+  const blob = doc.output('blob');
+  if (!(blob.size > 0)) throw new Error('The generated PDF is empty.');
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  try {
+    const { consumeGeneratedPdfQuota } = await import('@/services/generatedPdfQuota');
+    if (signal?.aborted) throw new Error('PDF export cancelled.');
+    document.body.appendChild(anchor);
+    // The ledger commits just before the download. Once requested, complete the
+    // download even if the surrounding view closes while approval is in flight.
+    await consumeGeneratedPdfQuota(scope);
+    anchor.click();
+  } finally {
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+}
+
 /** Renders vector reports and answer keys without changing how attempts are resolved. */
 export async function exportDrillResultToPdf(options: ExportDrillResultPdfOptions): Promise<void> {
   const {
@@ -800,7 +834,7 @@ export async function exportDrillResultToPdf(options: ExportDrillResultPdfOption
       ? `Boardly_${safeTitle}_AnswerKey.pdf`
       : `Boardly_${safeTitle}_Report.pdf`;
     if (signal?.aborted) throw new Error('PDF export cancelled.');
-    doc.save(filename);
+    await saveMeteredTestPdf(doc, filename, isAdminAnswerKey ? 'answer-key' : 'results-report', signal);
   } finally {
     clearTimeout(timeoutId);
     if (typeof document !== 'undefined' && document.body) {
@@ -1084,5 +1118,5 @@ export async function exportTestToPdf(
   report('Saving the practice paper…', total, total);
   checkCancelled();
   const filename = `${title.replace(/[^a-zA-Z0-9_-]/g, '_')}_Boardly.pdf`;
-  doc.save(filename);
+  await saveMeteredTestPdf(doc, filename, 'question-paper', signal);
 }

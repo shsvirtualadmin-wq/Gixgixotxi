@@ -407,6 +407,7 @@ const AccountFormulaVault: React.FC = () => {
   const { formulaId: routeFormulaId } = useParams<{ formulaId?: string }>();
 
   const isSignedIn = Boolean(user && !isGuest);
+  const hasPdfIdentity = Boolean(user?.uid);
   const role = profile?.role;
   const isAdminUser =
     Boolean(isAdmin || isSuperAdmin) ||
@@ -416,13 +417,13 @@ const AccountFormulaVault: React.FC = () => {
     String(user?.email || '').trim().toLowerCase() === 'shsvirtualadmin@gmail.com';
 
   const resolvedPlanTier: FormulaPdfPlanTier = useMemo(() => {
-    if (!isSignedIn) return 'free';
+    if (!hasPdfIdentity) return 'free';
     if (isAdminUser || effectivePlan.isMax || effectivePlan.planTier === 'max') return 'max';
     if (effectivePlan.isPlus || effectivePlan.planTier === 'plus') return 'plus';
     if (effectivePlan.isPro || effectivePlan.planTier === 'pro') return 'pro';
     return 'free';
   }, [
-    isSignedIn,
+    hasPdfIdentity,
     isAdminUser,
     effectivePlan.isMax,
     effectivePlan.isPlus,
@@ -542,7 +543,7 @@ const AccountFormulaVault: React.FC = () => {
   // Only the latest quota read can update this account's allowance.
   useEffect(() => {
     if (authStatus === 'loading') return;
-    if (!isSignedIn) {
+    if (!hasPdfIdentity) {
       setQuotaTimestamps([]);
       setServerPlanTier('free');
       return;
@@ -556,16 +557,16 @@ const AccountFormulaVault: React.FC = () => {
       })
       .catch(() => {});
     return () => { current = false; };
-  }, [authStatus, isSignedIn, resolvedPlanTier]);
+  }, [authStatus, hasPdfIdentity, resolvedPlanTier, user?.uid]);
 
   const effectiveQuotaPlanTier: FormulaPdfPlanTier = useMemo(() => {
-    if (!isSignedIn) return 'free';
+    if (!hasPdfIdentity) return 'free';
     if (isAdminUser) return 'max';
     if (serverPlanTier === 'max' || resolvedPlanTier === 'max') return 'max';
     if (serverPlanTier === 'plus' || resolvedPlanTier === 'plus') return 'plus';
     if (serverPlanTier === 'pro' || resolvedPlanTier === 'pro') return 'pro';
     return 'free';
-  }, [isSignedIn, isAdminUser, serverPlanTier, resolvedPlanTier]);
+  }, [hasPdfIdentity, isAdminUser, serverPlanTier, resolvedPlanTier]);
 
   const quotaStatus = useMemo(() => {
     void quotaTick;
@@ -1016,7 +1017,7 @@ const AccountFormulaVault: React.FC = () => {
         showToast('Nothing to download here.');
         return false;
       }
-      if (!isSignedIn) {
+      if (!hasPdfIdentity) {
         showToast('Sign in with a Plus, Pro, or Max plan to download PDFs.');
         return false;
       }
@@ -1091,7 +1092,7 @@ const AccountFormulaVault: React.FC = () => {
         setDownloadingPdf(false);
       }
     },
-    [downloadingPdf, isSignedIn, effectiveQuotaPlanTier, quotaTimestamps, selectedSubject, showToast]
+    [downloadingPdf, hasPdfIdentity, effectiveQuotaPlanTier, quotaTimestamps, selectedSubject, showToast]
   );
 
   // Download options sheet helpers

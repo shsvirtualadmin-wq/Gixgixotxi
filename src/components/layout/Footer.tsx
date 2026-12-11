@@ -221,7 +221,7 @@ export function Footer() {
         {/* Copyright and contact info */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-white/90 pb-4">
           <div className="break-words">
-            &copy; {new Date().getFullYear()} Boardly Technologies. All rights reserved.
+            &copy; {new Date().getFullYear()} Boardly. All rights reserved.
           </div>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3 sm:gap-4 break-words">
             <div className="flex items-center gap-1.5 flex-wrap">

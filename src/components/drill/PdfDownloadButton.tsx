@@ -4,17 +4,9 @@ import { useNavigate } from 'react-router-dom';
 import { Download, Lock, X } from 'lucide-react';
 import type { PdfExportProgress } from '@/utils/testPdfExporter';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
-import { useAuth } from '@/contexts/AuthContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { BOARDLY_PLANS } from '@/lib/planTier';
 import { HOURLY_PDF_LIMITS } from '@/constants/limits';
-import {
-  getLocalPdfDownloadTimestamps,
-  recordLocalPdfDownloadTimestamp,
-} from '@/services/formulaVaultService';
-
-const PDF_WINDOW_MS = 60 * 60 * 1000;
-
 export interface PdfDownloadButtonProps {
   onDownload: (
     onProgress: (prog: PdfExportProgress) => void,
@@ -40,7 +32,6 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
   title,
 }) => {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const { plan, isSuperAdmin } = useEffectivePlan();
   const [isExporting, setIsExporting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -57,7 +48,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
   const hourlyLimit = HOURLY_PDF_LIMITS[effectiveTier];
   const isLockedFree = !isSuperAdmin && hourlyLimit <= 0;
 
-  const openLockedOrLimitDialog = (reason: 'free' | 'hourly', used = 0, nextInMin = 0) => {
+  const openLockedOrLimitDialog = (reason: 'free' | 'hourly', used = 0, nextInMin = 0, limit = hourlyLimit) => {
     if (reason === 'free') {
       setLimitDialog({
         headline: 'PDF downloads are locked on Free',
@@ -78,7 +69,7 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
 
     setLimitDialog({
       headline: 'Hourly PDF limit reached',
-      message: `You have used ${used}/${hourlyLimit} PDF downloads this hour on ${tierLabel}. ${nextInMin > 0 && effectiveTier !== 'max' ? `Next slot opens in ${nextInMin} min. ` : ''}${upgradeHint}`,
+      message: `You have used ${used}/${limit} PDF downloads this hour on ${tierLabel}. ${nextInMin > 0 && effectiveTier !== 'max' ? `Next slot opens in ${nextInMin} min. ` : ''}${upgradeHint}`,
       targetHash:
         effectiveTier === 'pro'
           ? '/dashboard/plan#boardly-plus-card'
@@ -96,19 +87,6 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
       return;
     }
 
-    if (!isSuperAdmin && hourlyLimit > 0) {
-      const nowMs = Date.now();
-      const timestamps = getLocalPdfDownloadTimestamps(user?.uid, nowMs);
-      if (timestamps.length >= hourlyLimit) {
-        const nextInMin = Math.max(
-          1,
-          Math.ceil((timestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000)
-        );
-        openLockedOrLimitDialog('hourly', timestamps.length, nextInMin);
-        return;
-      }
-    }
-
     inFlightRef.current = true;
     setIsExporting(true);
     setErrorMsg(null);
@@ -117,12 +95,20 @@ export const PdfDownloadButton: React.FC<PdfDownloadButtonProps> = ({
 
     try {
       await onDownload(() => {}, controller.signal);
-      if (!isSuperAdmin && user?.uid) {
-        recordLocalPdfDownloadTimestamp(user.uid, Date.now());
-      }
     } catch (err) {
-      console.error('[PdfDownloadButton] Error exporting PDF:', err);
-      setErrorMsg('Download failed');
+      if (err instanceof Error && err.name === 'GeneratedPdfQuotaError') {
+        const quota = err as Error & { code?: string; used?: number; nextInMin?: number; limit?: number };
+        if (quota.code === 'QUOTA_EXCEEDED') {
+          openLockedOrLimitDialog('hourly', quota.used, quota.nextInMin, quota.limit);
+        } else if (quota.code === 'PLAN_REQUIRED' || quota.code === 'AUTH_REQUIRED') {
+          openLockedOrLimitDialog('free');
+        } else {
+          setErrorMsg(quota.message);
+        }
+      } else {
+        console.error('[PdfDownloadButton] Error exporting PDF:', err);
+        setErrorMsg('Download failed');
+      }
     } finally {
       inFlightRef.current = false;
       setIsExporting(false);

@@ -19,6 +19,7 @@ test('the formula Worker honors the published ceilings and never records a rejec
   t.after(() => sqlite.close());
   sqlite.exec('CREATE TABLE categories(id); INSERT INTO categories VALUES (1); CREATE TABLE chapters(id); CREATE TABLE formulas(id)');
   let unavailable = false;
+  let writer = Promise.resolve();
   const db = {
     prepare(sql: string) {
       let args: SQLInputValue[] = [];
@@ -37,36 +38,46 @@ test('the formula Worker honors the published ceilings and never records a rejec
     },
     async batch(statements: Array<ReturnType<typeof db.prepare>>) {
       if (unavailable) throw new Error('fixture database unavailable');
-      sqlite.exec('BEGIN');
-      try {
-        const result = [];
-        for (const statement of statements) {
-          result.push(statement.isRead ? await statement.all() : await statement.run());
+      const batch = writer.then(async () => {
+        sqlite.exec('BEGIN IMMEDIATE');
+        try {
+          const result = [];
+          for (const statement of statements) {
+            result.push(statement.isRead ? await statement.all() : await statement.run());
+          }
+          sqlite.exec('COMMIT');
+          return result;
+        } catch (error) {
+          sqlite.exec('ROLLBACK');
+          throw error;
         }
-        sqlite.exec('COMMIT');
-        return result;
-      } catch (error) {
-        sqlite.exec('ROLLBACK');
-        throw error;
-      }
+      });
+      writer = batch.then(() => {}, () => {});
+      return batch;
     },
   };
 
-  const call = (tier: PlanTier, method: 'GET' | 'POST', guest = false) => {
+  const call = (
+    tier: PlanTier, method: 'GET' | 'POST',
+    options: { uid?: string | null; scope?: string; role?: string } = {},
+  ) => {
+    const { uid = 'fixture-' + tier, scope = 'topic', role = 'student' } = options;
     const url = new URL('https://boardly.test/api/formulas/pdf-quota' + (method === 'POST' ? '/consume' : ''));
     return handleFormulaVaultWorkerRequest({
       req: new Request(url, {
         method,
-        body: method === 'POST' ? JSON.stringify({ scope: 'topic', title: 'Fixture', formula_count: 4 }) : undefined,
+        body: method === 'POST' ? JSON.stringify({ scope, title: 'Fixture', formula_count: 4 }) : undefined,
       }),
       url, env: { DB: db }, cors: {},
-      verifyFirebaseIdToken: async () => ({ uid: guest ? 'guest_fixture' : 'fixture-' + tier, role: 'student' }),
+      verifyFirebaseIdToken: async () => uid ? ({ uid, role }) : null,
       resolveUserPlanTier: async () => tier,
       jsonResponse: (data, status = 200, headers) => Response.json(data, { status, headers }),
     });
   };
 
-  assert.equal((await call('free', 'POST', true)).status, 401);
+  assert.equal((await call('free', 'POST', { uid: null })).status, 401);
+  assert.equal((await call('free', 'POST', { uid: 'guest_free_fixture' })).status, 403);
+  assert.equal((await call('max', 'POST', { uid: 'guest_trial_fixture' })).status, 200);
   assert.equal((await call('free', 'POST')).status, 403);
   for (const tier of ['pro', 'plus', 'max'] as const) {
     const expected = BOARDLY_PLANS[tier].limits.pdfDownloadsPerHour;
@@ -84,6 +95,22 @@ test('the formula Worker honors the published ceilings and never records a rejec
     const records = sqlite.prepare('SELECT formula_count FROM formula_pdf_downloads WHERE user_id = ?').all('fixture-' + tier);
     assert.deepEqual(records.map((row) => row.formula_count), Array(expected).fill(4));
   }
+  for (const role of ['student', 'superadmin']) {
+    const uid = 'mixed-' + role;
+    const scopes = ['topic', 'question-paper', 'results-report', 'answer-key'];
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal((await call('max', 'POST', { uid, role, scope: scopes[i % 4] })).status, 200);
+    }
+    for (const scope of scopes) {
+      assert.equal((await call('max', 'POST', { uid, role, scope })).status, 429);
+    }
+    assert.equal((await call('max', 'GET', { uid, role })).status, 200);
+    assert.equal((await (await call('max', 'GET', { uid, role })).json()).used, 10);
+  }
+  const concurrent = await Promise.all(Array.from({ length: 22 }, (_, n) =>
+    call('max', 'POST', { uid: 'concurrent-max', scope: n % 2 ? 'question-paper' : 'topic' })));
+  assert.equal(concurrent.filter((response) => response.status === 200).length, 10);
+  assert.equal(concurrent.filter((response) => response.status === 429).length, 12);
   unavailable = true;
   const failed = await call('pro', 'POST');
   assert.equal(failed.status, 503);

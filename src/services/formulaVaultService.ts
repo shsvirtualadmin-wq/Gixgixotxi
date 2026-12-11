@@ -9,6 +9,7 @@ import {
   FORMULA_VAULT_ITEMS_SEED,
 } from '../constants/formulaVaultSeed';
 import { auth } from '../lib/firebase';
+import { getStoredGuestSessionToken } from '../lib/api';
 import { validateMath } from '../lib/math';
 import { BOARDLY_PLANS, normalizePlanTier, type PlanTier } from '../lib/planTier';
 
@@ -389,61 +390,36 @@ export async function fetchFormulaItems(options?: {
   return items;
 }
 
-export async function fetchFormulaPdfQuota(
-  clientPlanTier?: PlanTier
-): Promise<FormulaPdfQuotaApiResponse> {
-  const uid = auth.currentUser?.uid || null;
-  const nowMs = Date.now();
-  const localTimestamps = getLocalPdfDownloadTimestamps(uid, nowMs);
-  const headers = await getAuthHeaders();
-  const res = await fetch('/api/formulas/pdf-quota', { headers });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.success) {
-    const fallbackTier: PlanTier = clientPlanTier ? normalizePlanTier(clientPlanTier) : 'free';
-    const limit = BOARDLY_PLANS[fallbackTier].limits.pdfDownloadsPerHour;
-    const used = localTimestamps.length;
-    const left = Math.max(0, limit - used);
-    const nextInMin =
-      limit > 0 && left === 0 && localTimestamps.length > 0
-        ? Math.max(1, Math.ceil((localTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
-        : 0;
-    return {
-      planTier: fallbackTier,
-      limit,
-      used,
-      left,
-      nextInMin,
-      timestamps: localTimestamps,
-      windowMs: PDF_WINDOW_MS,
-    };
-  }
-  const serverTier = normalizePlanTier(data.planTier);
-  const resolvedTier: PlanTier =
-    clientPlanTier &&
-    BOARDLY_PLANS[normalizePlanTier(clientPlanTier)].limits.pdfDownloadsPerHour >
-      BOARDLY_PLANS[serverTier].limits.pdfDownloadsPerHour
-      ? normalizePlanTier(clientPlanTier)
-      : serverTier;
-  const serverTimestamps = Array.isArray(data.timestamps)
-    ? data.timestamps.map(Number).filter(Number.isFinite)
+function decodeServerPdfQuota(data: Record<string, unknown>): FormulaPdfQuotaApiResponse {
+  const planTier = normalizePlanTier(typeof data.planTier === 'string' ? data.planTier : undefined);
+  const limit = BOARDLY_PLANS[planTier].limits.pdfDownloadsPerHour;
+  const timestamps = Array.isArray(data.timestamps)
+    ? data.timestamps.map(Number).filter(Number.isFinite).sort((a, b) => a - b)
     : [];
-  const mergedTimestamps = mergeAndStorePdfDownloadTimestamps(uid, serverTimestamps, nowMs);
-  const limit = BOARDLY_PLANS[resolvedTier].limits.pdfDownloadsPerHour;
-  const used = mergedTimestamps.length;
-  const left = Math.max(0, limit - used);
-  const nextInMin =
-    limit > 0 && left === 0 && mergedTimestamps.length > 0
-      ? Math.max(1, Math.ceil((mergedTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
-      : 0;
   return {
-    planTier: resolvedTier,
-    limit,
-    used,
-    left,
-    nextInMin,
-    timestamps: mergedTimestamps,
-    windowMs: Number(data.windowMs || PDF_WINDOW_MS),
+    planTier, limit, timestamps,
+    used: timestamps.length,
+    left: Math.max(0, limit - timestamps.length),
+    nextInMin: Math.max(0, Number(data.nextInMin) || 0),
+    windowMs: PDF_WINDOW_MS,
   };
+}
+
+async function getPdfQuotaAuthHeaders(): Promise<Record<string, string>> {
+  const headers = await getAuthHeaders();
+  const guestSession = getStoredGuestSessionToken();
+  if (guestSession && !headers.Authorization) headers['X-Guest-Session'] = guestSession;
+  return headers;
+}
+
+export async function fetchFormulaPdfQuota(
+  _clientPlanTier?: PlanTier,
+): Promise<FormulaPdfQuotaApiResponse> {
+  const headers = await getPdfQuotaAuthHeaders();
+  const res = await fetch('/api/formulas/pdf-quota', { headers, cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data?.success !== true) throw new Error('Unable to check PDF download allowance.');
+  return decodeServerPdfQuota(data);
 }
 
 export async function consumeFormulaPdfQuota(payload: {
@@ -452,102 +428,22 @@ export async function consumeFormulaPdfQuota(payload: {
   formula_count: number;
   planTier?: PlanTier;
 }): Promise<FormulaPdfQuotaApiResponse> {
-  const uid = auth.currentUser?.uid || null;
-  const nowMs = Date.now();
-  const clientTier = payload.planTier ? normalizePlanTier(payload.planTier) : undefined;
-  if (clientTier) {
-    const clientLimit = BOARDLY_PLANS[clientTier].limits.pdfDownloadsPerHour;
-    const localTs = getLocalPdfDownloadTimestamps(uid, nowMs);
-    if (clientLimit <= 0) {
-      const err: any = new Error('PDF downloads require Plus, Pro, or Max.');
-      err.code = 'PLAN_REQUIRED';
-      err.quota = {
-        planTier: clientTier,
-        limit: 0,
-        used: localTs.length,
-        left: 0,
-        nextInMin: 0,
-        timestamps: localTs,
-        windowMs: PDF_WINDOW_MS,
-      };
-      throw err;
-    }
-    if (localTs.length >= clientLimit) {
-      const nextInMin = Math.max(1, Math.ceil((localTs[0] + PDF_WINDOW_MS - nowMs) / 60_000));
-      const err: any = new Error(
-        `Hourly PDF limit reached (${clientLimit}/hour). Next download in ${nextInMin} min.`
-      );
-      err.code = 'QUOTA_EXCEEDED';
-      err.nextInMin = nextInMin;
-      err.quota = {
-        planTier: clientTier,
-        limit: clientLimit,
-        used: localTs.length,
-        left: 0,
-        nextInMin,
-        timestamps: localTs,
-        windowMs: PDF_WINDOW_MS,
-      };
-      throw err;
-    }
-  }
-
-  const headers = await getAuthHeaders();
+  const headers = await getPdfQuotaAuthHeaders();
   const res = await fetch('/api/formulas/pdf-quota/consume', {
     method: 'POST',
     headers,
     body: JSON.stringify({ scope: payload.scope, title: payload.title, formula_count: payload.formula_count }),
   });
   const data = await res.json().catch(() => ({}));
-  const effectiveTier = typeof data?.planTier === 'string' ? normalizePlanTier(data.planTier) : clientTier || 'free';
-  const effectiveLimit = Number.isInteger(data?.limit) && data.limit >= 0
-    ? data.limit
-    : BOARDLY_PLANS[effectiveTier].limits.pdfDownloadsPerHour;
-
-  if (!res.ok || !data?.success) {
-    const localTs = getLocalPdfDownloadTimestamps(uid, nowMs);
-    const err: any = new Error(data?.error || 'Unable to authorize PDF download.');
-    err.code =
-      data?.code || (res.status === 429 ? 'QUOTA_EXCEEDED' : res.status === 403 ? 'PLAN_REQUIRED' : 'ERROR');
-    err.nextInMin = Number(data?.nextInMin || 0);
-    const ts = Array.isArray(data?.timestamps)
-      ? mergeAndStorePdfDownloadTimestamps(uid, data.timestamps, nowMs)
-      : localTs;
-    err.quota = {
-      planTier: effectiveTier,
-      limit: effectiveLimit,
-      used: ts.length,
-      left: Math.max(0, effectiveLimit - ts.length),
-      nextInMin: Number(data?.nextInMin || 0),
-      timestamps: ts,
-      windowMs: Number(data?.windowMs || PDF_WINDOW_MS),
-    };
-    throw err;
+  if (!res.ok || data?.success !== true) {
+    const quota = Array.isArray(data?.timestamps) ? decodeServerPdfQuota(data) : undefined;
+    throw Object.assign(new Error(data?.error || 'Unable to authorize PDF download.'), {
+      code: data?.code || 'QUOTA_UNAVAILABLE',
+      nextInMin: quota?.nextInMin,
+      quota,
+    });
   }
-
-  const serverTimestamps = Array.isArray(data.timestamps)
-    ? data.timestamps.map(Number).filter(Number.isFinite)
-    : [];
-  const mergedTimestamps = mergeAndStorePdfDownloadTimestamps(
-    uid,
-    serverTimestamps.length > 0 ? serverTimestamps : [nowMs],
-    nowMs
-  );
-  const used = mergedTimestamps.length;
-  const left = Math.max(0, effectiveLimit - used);
-  const nextInMin =
-    effectiveLimit > 0 && left === 0 && mergedTimestamps.length > 0
-      ? Math.max(1, Math.ceil((mergedTimestamps[0] + PDF_WINDOW_MS - nowMs) / 60_000))
-      : 0;
-  return {
-    planTier: effectiveTier,
-    limit: effectiveLimit,
-    used,
-    left,
-    nextInMin,
-    timestamps: mergedTimestamps,
-    windowMs: Number(data.windowMs || PDF_WINDOW_MS),
-  };
+  return decodeServerPdfQuota(data);
 }
 
 export async function searchFormulaVault(

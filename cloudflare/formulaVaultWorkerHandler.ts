@@ -1222,13 +1222,13 @@ export async function handleFormulaVaultWorkerRequest(params: {
     const headers = { ...cors, 'Cache-Control': 'private, no-store' };
     const nowMs = Date.now();
     const cutoff = nowMs - FORMULA_PDF_WINDOW_MS;
-    if (!user?.uid || String(user.uid).startsWith('guest_')) {
+    if (!user?.uid) {
       const quota = formulaPdfQuotaStatus('free', [], nowMs);
       return isPdfQuotaStatus
         ? jsonResponse({ success: true, ...quota }, 200, headers)
         : jsonResponse({
             success: false, code: 'AUTH_REQUIRED',
-            error: 'Sign in with a Pro, Plus, or Max plan to download formula PDFs.',
+            error: 'Sign in with a Pro, Plus, or Max plan to download PDFs.',
             ...quota,
           }, 401, headers);
     }
@@ -1273,7 +1273,7 @@ export async function handleFormulaVaultWorkerRequest(params: {
       ).bind(dlId, user.uid, scope, title, formulaCount, nowMs, user.uid, cutoff, emptyQuota.limit);
       const [result, read] = await env.DB.batch([insert, timestampStatement()]);
       if (result.success !== true || read.success !== true || ![0, 1].includes(result.meta?.changes)) {
-        throw new Error('Formula PDF download was not recorded');
+        throw new Error('PDF download was not recorded');
       }
 
       const quota = formulaPdfQuotaStatus(planTier, mapTimestamps(read), nowMs);

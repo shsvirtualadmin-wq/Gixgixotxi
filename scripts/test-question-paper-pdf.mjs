@@ -26,7 +26,12 @@ const { outputFiles } = await build({
         ({ path: 'font', namespace: 'fixture' }));
       builder.onResolve({ filter: /^@\/(constants\/taxonomy|services\/ambassadorTestService)$/ }, () =>
         ({ path: 'unrelated-services', namespace: 'fixture' }));
+      builder.onResolve({ filter: /^@\/services\/generatedPdfQuota$/ }, () =>
+        ({ path: 'quota', namespace: 'fixture' }));
       builder.onLoad({ filter: /.*/, namespace: 'fixture' }, async ({ path }) => {
+        if (path === 'quota') return {
+          contents: 'export const consumeGeneratedPdfQuota = scope => globalThis.__testPdfQuota(scope);',
+        };
         if (path !== 'font') return {
           contents: 'export const formatSubjectName = s => s; export function getMyTestAttemptForTest(){ throw Error("unexpected service call"); }',
         };
@@ -191,5 +196,51 @@ await test('all 22 banks resolve their own crests; unavailable crests do not bre
     process.chdir(cwd);
     globalThis.fetch = realFetch;
     if (!keep) await rm(dir, { recursive: true, force: true });
+  }
+});
+
+await test('browser export asks for quota only after rendering and never downloads a denied PDF', async () => {
+  const initialDocument = globalThis.document;
+  const initialCreate = URL.createObjectURL;
+  const initialSetTimeout = globalThis.setTimeout;
+  const order = [];
+  try {
+    globalThis.setTimeout = (cb, delay, ...args) => initialSetTimeout(cb, delay === 30_000 ? 1 : delay, ...args);
+    URL.createObjectURL = blob => {
+      assert.ok(blob.size > 1000);
+      assert.equal(blob.type, 'application/pdf');
+      order.push('serialized');
+      return 'blob:test-pdf';
+    };
+    globalThis.document = {
+      createElement: () => ({
+        style: {},
+        click: () => order.push('download'),
+        remove: () => order.push('removed'),
+      }),
+      body: { appendChild: () => order.push('mounted') },
+    };
+    globalThis.__testPdfQuota = scope => {
+      assert.equal(scope, 'question-paper');
+      order.push('quota denied');
+      return Promise.reject(new Error('Hourly limit reached'));
+    };
+    await assert.rejects(exportTestToPdf({ ...opts, questions: [] }), /No questions/);
+    assert.deepEqual(order, []);
+    await assert.rejects(exportTestToPdf({ ...opts, questions: opts.questions.slice(0, 2) }), /Hourly limit reached/);
+    assert.deepEqual(order, ['serialized', 'mounted', 'quota denied', 'removed']);
+    order.length = 0;
+    globalThis.__testPdfQuota = scope => {
+      assert.equal(scope, 'question-paper');
+      order.push('quota approved');
+    };
+    await exportTestToPdf({ ...opts, questions: opts.questions.slice(0, 2) });
+    assert.deepEqual(order, ['serialized', 'mounted', 'quota approved', 'download', 'removed']);
+  } finally {
+    delete globalThis.__testPdfQuota;
+    if (initialDocument === undefined) delete globalThis.document;
+    else globalThis.document = initialDocument;
+    URL.createObjectURL = initialCreate;
+    globalThis.setTimeout = initialSetTimeout;
   }
 });
