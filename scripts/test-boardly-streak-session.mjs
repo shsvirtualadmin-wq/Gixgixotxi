@@ -25,6 +25,7 @@ const { outputFiles } = await build({
           export const collection = doc;
           export const onSnapshot = (...args) => globalThis.streakMocks.listen(...args);
           export const getDoc = (...args) => globalThis.streakMocks.read(...args);
+          export const getDocFromServer = getDoc;
           export const query = q => q;
           export const limit = () => {};
           export const orderBy = () => {};
@@ -154,4 +155,23 @@ test('existing verified session can recover saved details if forced token refres
     assert.equal(capture.snapshots.at(-1).state.best, 4);
     assert.equal(capture.snapshots.at(-1).readOnly, true);
   }, () => { throw new Error('Network unavailable'); }, async () => ({ state: saved.data(), legacy: null, days: {} }));
+});
+
+test('failure to read the legacy profile uses the verified snapshot instead of stopping', async () => {
+  await run('student-legacy-failed', async capture => {
+    globalThis.streakMocks.read = async () => { throw { code:'unavailable' }; };
+    capture.next({ ...saved, exists: () => false });
+    await pause();
+    assert.equal(capture.snapshots.at(-1).state.best, 4);
+    assert.equal(capture.snapshots.at(-1).readOnly, true);
+  }, () => {}, async () => ({ state: saved.data(), legacy: null, days: {} }));
+});
+
+test('a non-permission streaming failure also uses the verified snapshot', async () => {
+  await run('student-stream-failed', async capture => {
+    capture.fail({code:'unavailable'});
+    await pause();
+    assert.equal(capture.snapshots.at(-1).state.best, 4);
+    assert.equal(capture.refreshes, 0);
+  }, () => {}, async () => ({ state: saved.data(), legacy: null, days: {} }));
 });

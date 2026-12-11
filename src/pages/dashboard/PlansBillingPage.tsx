@@ -374,6 +374,8 @@ export function PlansBillingPage() {
   const paidTiers: PaidPlanTier[] = ['pro', 'plus', 'max'];
   const showTrialOffer = currentPersonalTier === 'free' && trial.offerTrial;
   const showTrialRetry = currentPersonalTier === 'free' && trial.failed;
+  const showTrialPending = currentPersonalTier === 'free' && trial.checking;
+  const hasTrialAction = showTrialOffer || showTrialRetry || showTrialPending;
   const confirmedPaidExpiry = trial.status?.reason === 'existing-plan' &&
     trial.status.effectiveTier === currentPersonalTier && !trial.failed
     ? trial.status.entitlementExpiresAtMs : null;
@@ -1103,19 +1105,19 @@ export function PlansBillingPage() {
                     </p>
                   ) : (
                     <div className="mb-5 space-y-1.5">
-                      {(showTrialOffer || showTrialRetry) && (
-                        <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={visual.btnStyle} checkOnly={showTrialRetry} />
+                      {hasTrialAction && (
+                        <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={visual.btnStyle} checkOnly={showTrialRetry} checking={showTrialPending} />
                       )}
                       <button
                         type="button"
                         disabled={!isGuest && !eligibility.allowed}
                         onClick={() => openCheckout(planId)}
-                        className={showTrialOffer || showTrialRetry
+                        className={hasTrialAction
                           ? 'min-h-[44px] w-full rounded-[14px] text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50'
                           : 'min-h-[48px] w-full rounded-[14px] px-3 text-[15px] font-bold text-white transition-opacity hover:opacity-95 disabled:opacity-50'}
-                        style={showTrialOffer || showTrialRetry ? undefined : visual.btnStyle}
+                        style={hasTrialAction ? undefined : visual.btnStyle}
                       >
-                        {showTrialOffer || showTrialRetry
+                        {hasTrialAction
                           ? `Buy ${spec.shortName} instead`
                           : currentPersonalTier === 'free' ? spec.ctaLabel : `Upgrade to ${spec.shortName}`}
                       </button>
