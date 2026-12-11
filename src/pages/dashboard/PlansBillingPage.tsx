@@ -46,7 +46,7 @@ import {
   type ProPlanId,
 } from '@/config/plans';
 import { ProCheckoutSheet } from '@/components/plans/ProCheckoutSheet';
-import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
+import { PlanTrialOptions, TrialStartSheet } from '@/components/plans/PlanTrial';
 import { GetKobansModal } from '@/components/koban/GetKobansModal';
 import { fetchStudentProRequests } from '@/services/proSubscriptionService';
 import { SettingsPage } from '@/components/settings/SettingsPage';
@@ -121,6 +121,7 @@ export function PlansBillingPage() {
   const { user, authStatus, isGuest, profileError, retryProfile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [trialTier, setTrialTier] = useState<PaidPlanTier | null>(null);
   const { profile, error: userProfileError, retryFetch: retryUserProfileFetch } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
   const {
@@ -330,7 +331,8 @@ export function PlansBillingPage() {
           title={`${t('plans.title')} — Boardly`}
           description="Compare Boardly Free, Plus, Pro, and Max plans."
         />
-        <GuestProBlockedView variant="page" />
+        <PlanTrialOptions onSelect={setTrialTier} />
+        {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
       </SettingsPage>
     );
   }
@@ -380,6 +382,9 @@ export function PlansBillingPage() {
         title={`${t('plans.title')} — Boardly`}
         description="Four plans. Every limit is a real number. Free, Plus, Pro, and Max."
       />
+
+      <div className="mb-6"><PlanTrialOptions onSelect={setTrialTier} /></div>
+      {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
 
       {/* Inline Retry Error Banner */}
       {requestsError && (

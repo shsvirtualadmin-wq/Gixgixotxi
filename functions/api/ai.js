@@ -16,6 +16,7 @@
  */
 
 import aiConfig from '../../ai-config.json';
+import { withBoardlyTrialTier } from '../_utils/planTrialStore.ts';
 import {
   AISHA_MENTOR_ID,
   buildModelGenerationConfig,
@@ -951,13 +952,15 @@ async function resolveUserPlanFromFirestore(
   authUser,
   skipCache = false,
   userIdToken = null,
-  diagCtx = null
+  diagCtx = null,
+  entitlementDb = null,
 ) {
   const nowMs = Date.now();
   if (!skipCache) {
     const cached = userPlanCache.get(authUser.uid);
     if (cached && cached.expiresAt > nowMs) {
-      return cached.planInfo;
+      const plan = await withBoardlyTrialTier(entitlementDb, authUser.uid, cached.planInfo.plan, nowMs);
+      if (plan === cached.planInfo.plan) return cached.planInfo;
     }
   }
 
@@ -999,7 +1002,8 @@ async function resolveUserPlanFromFirestore(
     ),
   ]);
 
-  const effectivePlan = resolvePersonalPlanFromUserDoc(userDoc, nowMs);
+  const basePlan = resolvePersonalPlanFromUserDoc(userDoc, nowMs);
+  const effectivePlan = await withBoardlyTrialTier(entitlementDb, authUser.uid, basePlan, nowMs);
   const source = effectivePlan === 'free' ? 'none' : 'personal';
   const isPaid = effectivePlan !== 'free';
   const isMax = effectivePlan === 'max';
@@ -1027,7 +1031,9 @@ async function resolveUserPlanFromFirestore(
     monthlyLimit,
     planCredits,
   };
-  userPlanCache.set(authUser.uid, { planInfo, expiresAt: nowMs + 30_000 });
+  // Check D1 fresh for trial-derived entitlements: activation and expiry are not cached.
+  if (effectivePlan === basePlan) userPlanCache.set(authUser.uid, { planInfo, expiresAt: nowMs + 30_000 });
+  else userPlanCache.delete(authUser.uid);
   return planInfo;
 }
 
@@ -1679,7 +1685,8 @@ export async function handleAiMentorsRequest(request, env) {
         authUser,
         request.method === 'GET',
         userIdToken,
-        firestoreDiagCtx
+        firestoreDiagCtx,
+        env.DB,
       ),
       usageHit
         ? Promise.resolve({

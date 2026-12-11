@@ -1,3 +1,4 @@
+import { useLivePlanTrial, type LivePlanTrial } from './useLivePlanTrial';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { collection, getDocs, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
@@ -70,6 +71,7 @@ export interface EffectivePlanResult {
   badgePlanTier: PlanTier | null;
   badgeIsAdmin: boolean;
   badgeIsExaminer: boolean;
+  activeTrial?: LivePlanTrial | null;
 }
 
 export const SUPER_ADMIN_EMAILS: string[] = [];
@@ -479,6 +481,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     setExpiryTick((t) => t + 1);
   }, [currentUid, isGuest]);
 
+  const activeTrial = useLivePlanTrial(authStatus === 'authenticated' ? currentUid : null);
   const paymentEntry = currentUid ? paymentRequestsRegistry.get(currentUid) : undefined;
   const nowMs = Date.now() + (paymentEntry?.serverTimeOffsetMs || 0);
 
@@ -506,7 +509,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     return () => clearTimeout(timer);
   }, [nextExpiryMs, paymentEntry?.serverTimeOffsetMs]);
 
-  const resolved = resolveEffectivePlan({
+  const baseline = resolveEffectivePlan({
     email: currentEmail,
     role: currentRole,
     uid: currentUid,
@@ -537,8 +540,24 @@ export function useEffectivePlan(): EffectivePlanResult {
     captainStatus: rawProfile?.captainStatus ?? null,
   });
 
+  const resolved = activeTrial && planRank(activeTrial.tier) > planRank(baseline.plan)
+    ? makeResult(activeTrial.tier, activeTrial.tier, 'personal', false, {
+        ...baseline.planStatus,
+        planTier: activeTrial.tier,
+        isPaid: true,
+        state: 'active',
+        startMs: activeTrial.startedAt,
+        expiryMs: activeTrial.expiresAt,
+        planName: `${formatPlanLabel(activeTrial.tier)} trial`,
+        daysLeft: Math.max(1, Math.ceil((activeTrial.expiresAt - nowMs) / 86_400_000)),
+        expiryFormatted: new Intl.DateTimeFormat('en-PK', { timeZone: 'Asia/Karachi', dateStyle: 'medium' }).format(activeTrial.expiresAt),
+        expiryDateTimeFormatted: new Intl.DateTimeFormat('en-PK', { timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short' }).format(activeTrial.expiresAt),
+      })
+    : baseline;
+
   const withRefresh: EffectivePlanResult = {
     ...resolved,
+    activeTrial,
     paymentRequests: paymentEntry?.requests || [],
     refreshPlanStatus,
   };
@@ -601,7 +620,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     if (isSignedInRealUser && !isWaitingForElevatedClaims) {
       writeCachedUserBadge({
         uid: currentUid,
-        planTier: liveBadgeTier,
+        planTier: activeTrial ? baseline.subscriptionPlan : liveBadgeTier,
         isAdmin: isAdminOrSuper,
         isExaminer: liveBadgeIsExaminer,
       });
@@ -650,7 +669,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     rawProfile,
   ]);
 
-  if (profileError && isSignedInRealUser && !hasLiveSnapshot && !isAdminOrSuper) {
+  if (!activeTrial && profileError && isSignedInRealUser && !hasLiveSnapshot && !isAdminOrSuper) {
     return {
       ...withRefresh,
       isPro: false,
@@ -678,7 +697,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     };
   }
 
-  if (isWaitingForLiveProfile) {
+  if (isWaitingForLiveProfile && !activeTrial) {
     return {
       ...withRefresh,
       isPro: false,
@@ -732,7 +751,7 @@ export function useEffectivePlan(): EffectivePlanResult {
     return enrichedResult;
   }
 
-  if (profileError) {
+  if (profileError && !activeTrial) {
     return {
       ...enrichedResult,
       loading: false,

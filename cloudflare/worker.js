@@ -3254,7 +3254,11 @@ export default {
 
           const dateKey = computeWorkerPKTDateKey();
           const isSuper = Boolean(!isHealthcheck && user && user.isAdminOrAbove);
-          const isUnlimited = Boolean(body.isUnlimited) || isSuper;
+          const resolvedTrialLimit = !isHealthcheck && user && ctx?.resolveTrialDailyLimit
+            ? await ctx.resolveTrialDailyLimit(request, env, user)
+            : undefined;
+          const dailyLimit = resolvedTrialLimit ?? FREE_DAILY_STARTER_LIMIT;
+          const isUnlimited = isSuper || (resolvedTrialLimit === undefined && Boolean(body.isUnlimited));
           const attemptId =
             typeof body.customAttemptId === 'string' && body.customAttemptId.trim()
               ? body.customAttemptId.trim()
@@ -3275,11 +3279,11 @@ export default {
               dateKey,
               timezone: 'Asia/Karachi',
               testsStarted: currentTestsStarted,
-              limit: FREE_DAILY_STARTER_LIMIT,
+              limit: dailyLimit,
             });
           }
 
-          if (currentTestsStarted >= FREE_DAILY_STARTER_LIMIT) {
+          if (currentTestsStarted >= dailyLimit) {
             return jsonResponse(
               request,
               env,
@@ -3287,12 +3291,12 @@ export default {
                 ok: false,
                 blocked: true,
                 code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-                error: `Daily test limit reached (${currentTestsStarted}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Plus or Pro, or join a Study Crew to practice unlimited.`,
+                error: `Daily test limit reached (${currentTestsStarted}/${dailyLimit} tests). Try again after the daily reset.`,
                 uid: effectiveUid,
                 dateKey,
                 timezone: 'Asia/Karachi',
                 testsStarted: currentTestsStarted,
-                limit: FREE_DAILY_STARTER_LIMIT,
+                limit: dailyLimit,
               },
               429
             );
@@ -3315,7 +3319,7 @@ export default {
                    updated_at = ?4
                WHERE uid = ?1 AND pkt_date = ?2 AND tests_started < ?3`
             )
-            .bind(effectiveUid, dateKey, FREE_DAILY_STARTER_LIMIT, now)
+            .bind(effectiveUid, dateKey, dailyLimit, now)
             .run();
 
           const updatedRow = await db
@@ -3327,7 +3331,7 @@ export default {
             typeof updateRes?.meta?.changes === 'number' ? updateRes.meta.changes : -1;
 
           if (changedRows === 0) {
-            const usedCount = Math.max(nextTestsStarted, FREE_DAILY_STARTER_LIMIT);
+            const usedCount = Math.max(nextTestsStarted, dailyLimit);
             return jsonResponse(
               request,
               env,
@@ -3335,12 +3339,12 @@ export default {
                 ok: false,
                 blocked: true,
                 code: 'DAILY_TESTS_LIMIT_EXCEEDED',
-                error: `Daily test limit reached (${usedCount}/${FREE_DAILY_STARTER_LIMIT} tests). Upgrade to Boardly Plus or Pro, or join a Study Crew to practice unlimited.`,
+                error: `Daily test limit reached (${usedCount}/${dailyLimit} tests). Try again after the daily reset.`,
                 uid: effectiveUid,
                 dateKey,
                 timezone: 'Asia/Karachi',
                 testsStarted: usedCount,
-                limit: FREE_DAILY_STARTER_LIMIT,
+                limit: dailyLimit,
               },
               429
             );
@@ -3354,7 +3358,7 @@ export default {
             dateKey,
             timezone: 'Asia/Karachi',
             testsStarted: nextTestsStarted,
-            limit: FREE_DAILY_STARTER_LIMIT,
+            limit: dailyLimit,
           });
         }
 

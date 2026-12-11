@@ -1,3 +1,5 @@
+import { getDailyTestLimitForPlan } from '../src/constants/limits';
+import { readBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
 import type { D1Database, D1PreparedStatement, ExecutionContext, R2Bucket, R2ObjectBody } from '@cloudflare/workers-types';
 /**
  * ============================================================================
@@ -74,6 +76,8 @@ import {
 } from '../functions/api/plus-badge';
 import { resolveProBadgesBatch } from '../functions/api/pro-badge';
 import { handleFormulaVaultWorkerRequest } from './formulaVaultWorkerHandler';
+import { materializeTrialInboxNotices } from '../functions/_utils/trialInboxNotices';
+import { TRIAL_NOTICE_PREFIX } from '../functions/_utils/trialNoticeModel';
 import jsWorker from './worker.js';
 
 function r2ResponseBody(object: R2ObjectBody): ReadableStream<Uint8Array> {
@@ -1766,13 +1770,14 @@ async function fetchWorkerFirestoreDoc(
  * from Superadmin role, Firestore users/{uid}, D1 pro_purchase_locks, and Nakama Crew sharing.
  * Missing or expired plan safely defaults to 'free'.
  */
-async function resolveWorkerUserPlanTier(
+export async function resolveWorkerUserPlanTier(
   req: Request,
   env: Env,
   user: { uid: string; role?: string; email?: string }
 ): Promise<PlanTier> {
   if (user.role === 'superadmin') return 'plus';
-  if (!user.uid || user.uid.startsWith('guest_')) return 'free';
+  if (!user.uid) return 'free';
+  if (user.uid.startsWith('guest_')) return withBoardlyTrialTier(env.DB, user.uid, 'free');
 
   const authHeader = String(req.headers.get('Authorization') || '').trim();
   const nowMs = Date.now();
@@ -1818,7 +1823,7 @@ async function resolveWorkerUserPlanTier(
   }
 
   const personalPlan = getPlan(userLike, nowMs);
-  if (personalPlan === 'plus') return 'plus';
+  if (personalPlan === 'max' || personalPlan === 'plus') return withBoardlyTrialTier(env.DB, user.uid, personalPlan, nowMs);
 
   const crewId = userDoc?.crewId ? String(userDoc.crewId).trim() : '';
   if (crewId && authHeader) {
@@ -1826,11 +1831,24 @@ async function resolveWorkerUserPlanTier(
       () => null
     );
     if (crewDoc) {
-      return getEffectiveUserPlan(userLike, crewDoc, nowMs);
+      return withBoardlyTrialTier(env.DB, user.uid, getEffectiveUserPlan(userLike, crewDoc, nowMs), nowMs);
     }
   }
 
-  return personalPlan;
+  return withBoardlyTrialTier(env.DB, user.uid, personalPlan, nowMs);
+}
+
+// Legacy worker exposes daily usage through Pages; only a persisted trial changes
+// its existing plan flow. Expired trial users use the underlying paid/free tier.
+export async function resolveTrialDailyLimit(req: Request, env: Env, user: {
+  uid: string;
+  role?: string;
+  email?: string;
+}): Promise<number | undefined> {
+  if (!env.DB || !user.uid) return undefined;
+  const row = await readBoardlyPlanTrial(env.DB, user.uid).catch(() => null);
+  if (!row) return undefined;
+  return getDailyTestLimitForPlan(await resolveWorkerUserPlanTier(req, env, user));
 }
 
 async function getWorkerDailyPostsUsedToday(
@@ -4116,6 +4134,13 @@ ${[...urls]
           return jsonResponse({ success: false, error: 'Missing userId' }, 400, cors);
         }
 
+        const ownInbox = user?.uid === userId;
+        if (ownInbox) {
+          // Trial notices are generated only for the verified user. An absent
+          // trial table (before feature initialization) must not block the inbox.
+          await materializeTrialInboxNotices(env.DB, userId).catch(() => {});
+        }
+
         const followingKnown = String(url.searchParams.get('followingKnown') || '') === '1';
         const followingIdsParam = String(url.searchParams.get('followingIds') || '').trim();
         const clientFollowingSet = followingKnown
@@ -4132,11 +4157,11 @@ ${[...urls]
             env.DB.prepare(
               `SELECT id, user_id, type, title, message, link, read, is_pinned, author_id, author_name, author_avatar, author_frame, post_id, post_type, created_at, read_at
                FROM notifications
-               WHERE user_id = ?
+               WHERE user_id = ? AND (? = 1 OR id NOT GLOB ?)
                ORDER BY created_at DESC
                LIMIT 50`
             )
-              .bind(userId)
+              .bind(userId, ownInbox ? 1 : 0, TRIAL_NOTICE_PREFIX + '*')
               .all(),
             env.DB.prepare(
               'SELECT announcement_id FROM user_read_announcements WHERE user_uid = ?'
@@ -4261,6 +4286,8 @@ ${[...urls]
                 : `notif_${now}_${crypto.randomUUID().slice(0, 8)}`)
           ).trim();
 
+          if (id.startsWith(TRIAL_NOTICE_PREFIX)) continue;
+
           stmts.push(
             env.DB.prepare(
               `INSERT OR IGNORE INTO notifications (
@@ -4301,6 +4328,10 @@ ${[...urls]
 
         if (!userId || !notificationId) {
           return jsonResponse({ success: false, error: 'Missing userId or notificationId' }, 400, cors);
+        }
+
+        if (notificationId.startsWith(TRIAL_NOTICE_PREFIX) && user?.uid !== userId) {
+          return jsonResponse({ success: false, error: 'Authentication required' }, 401, cors);
         }
 
         const now = Date.now();
@@ -4349,8 +4380,8 @@ ${[...urls]
         const now = Date.now();
         const stmts: any[] = [
           env.DB.prepare(
-            'UPDATE notifications SET read = 1, read_at = ? WHERE user_id = ? AND read = 0'
-          ).bind(now, userId),
+            'UPDATE notifications SET read = 1, read_at = ? WHERE user_id = ? AND read = 0 AND (? = 1 OR id NOT GLOB ?)'
+          ).bind(now, userId, user?.uid === userId ? 1 : 0, TRIAL_NOTICE_PREFIX + '*'),
           env.DB.prepare(
             `INSERT INTO user_welcome_status (user_uid, welcomed, read, welcomed_at, read_at)
              VALUES (?, 1, 1, ?, ?)
@@ -8600,7 +8631,7 @@ ${[...urls]
     // 3. API Routes under /api/posts (delegate non-/api/posts API routes to jsWorker so no route 404s with "Not Found")
     if (!url.pathname.startsWith('/api/posts')) {
       if (jsWorker && (jsWorker as any) !== worker && typeof jsWorker.fetch === 'function') {
-        const jsResp = await jsWorker.fetch(req, env, ctx);
+        const jsResp = await jsWorker.fetch(req, env, { waitUntil: ctx?.waitUntil?.bind(ctx), resolveTrialDailyLimit } as ExecutionContext & { resolveTrialDailyLimit: typeof resolveTrialDailyLimit });
         if (jsResp.status !== 404) {
           return jsResp;
         }

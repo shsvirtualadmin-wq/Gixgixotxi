@@ -8,7 +8,6 @@ import {
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
 import { BoardlyAd } from '@/components/BoardlyAd';
 import type { PlanTier } from '@/lib/planTier';
 
@@ -63,10 +62,6 @@ export function DailyLimitBlockedSheet({
   // Only SuperAdmins bypass daily test limits completely
   if (!isOpen || effectivePlan.isSuperAdmin) return null;
 
-  if (isGuest) {
-    return <GuestProBlockedView variant="sheet" onClose={onClose} />;
-  }
-
   const nextUpgradeDesc =
     resolvedTier === 'free'
       ? `You have completed ${resolvedUsed}/${resolvedLimit || FREE_DAILY_TESTS} Free tests today. Upgrade to Plus (${DAILY_TEST_LIMITS.pro}/day), Pro (${DAILY_TEST_LIMITS.plus}/day), or Max (${DAILY_TEST_LIMITS.max}/day) for higher daily quotas.`
@@ -77,7 +72,7 @@ export function DailyLimitBlockedSheet({
           : `You have completed ${resolvedUsed}/${resolvedLimit} Max tests today. Your daily quota resets automatically at midnight PKT.`;
 
   const ctaLabel =
-    resolvedTier === 'free'
+    isGuest ? 'View plans and trials' : resolvedTier === 'free'
       ? t('plans.upgradeToPro')
       : resolvedTier === 'pro'
         ? 'Upgrade to Pro'

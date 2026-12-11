@@ -698,10 +698,11 @@ export async function purgeExpiredGuestAccounts(
 export async function authenticateD1GuestSession(
   request: Request,
   db: RewardsD1Database,
-  secret?: string
+  secret?: string,
+  options: { strict?: boolean } = {},
 ): Promise<AuthenticatedD1User | null> {
   const rawToken = extractGuestSessionTokenFromRequest(request);
-  if (!rawToken || rawToken.length < 16) return null;
+  if (!rawToken || rawToken.length < 16 || (options.strict && rawToken.endsWith('.cookie_session'))) return null;
 
   try {
     const defaultSecret = 'boardly-default-otp-hmac-secret-v1-do-not-expose';
@@ -907,6 +908,7 @@ export async function resolveCurrentUser(params: {
   env?: RewardsEnv;
   db?: RewardsD1Database;
   secret?: string;
+  strictGuestSession?: boolean;
   tokenVerifierOverride?: (authHeader: string | null | undefined) => Promise<VerifiedFirebaseToken | null>;
 }): Promise<AuthenticatedD1User | null> {
   const { request, env, secret, tokenVerifierOverride } = params;
@@ -1033,7 +1035,7 @@ export async function resolveCurrentUser(params: {
   }
 
   // 2. Otherwise (or if Bearer token was absent/guest), resolve from D1 guest session cookie / header
-  const guestUser = await authenticateD1GuestSession(request, db, secret);
+  const guestUser = await authenticateD1GuestSession(request, db, secret, { strict: params.strictGuestSession });
   if (guestUser) {
     return guestUser;
   }
