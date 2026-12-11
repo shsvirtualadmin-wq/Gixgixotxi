@@ -1,0 +1,9 @@
+/* Hide scrollbar chrome without changing native scroll, touch, or keyboard behavior. */
+:where(*) {
+  scrollbar-width: none;
+}
+
+/* Older Safari: hide the scrollbar even where another style sets its dimensions. */
+::-webkit-scrollbar {
+  display: none;
+}
