@@ -1,3 +1,4 @@
+import { AdminTrialContactReview } from '@/components/admin/AdminTrialContactReview';
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -944,7 +945,7 @@ export function AdminUsersPage() {
   );
   const canViewUsers = Boolean(authIsSuperAdmin || tokenClaims?.superAdmin === true || hasPermission('users.view'));
   const [requestUsersViewOpen, setRequestUsersViewOpen] = useState(false);
-  const [adminTab, setAdminTab] = useState<'users' | 'nameRequests'>('users');
+  const [adminTab, setAdminTab] = useState<'users' | 'nameRequests' | 'trialReview'>('users');
   const [pendingNameRequestsCount, setPendingNameRequestsCount] = useState<number>(0);
 
   const initialCache = canViewUsers ? getCachedAdminUsersState() : null;
@@ -2123,9 +2124,17 @@ export function AdminUsersPage() {
             </span>
           )}
         </button>
+        {(authIsSuperAdmin || tokenClaims?.superAdmin === true) && (
+          <button type="button" aria-pressed={adminTab === 'trialReview'} onClick={() => setAdminTab('trialReview')}
+            className={`press-scale flex items-center gap-2 min-h-[44px] px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 ${adminTab === 'trialReview' ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted)] hover:bg-[var(--surface-hover)]'}`}>
+            <Shield size={14} aria-hidden="true" /> Trial review
+          </button>
+        )}
       </div>
 
-      {adminTab === 'nameRequests' ? (
+      {adminTab === 'trialReview' && (authIsSuperAdmin || tokenClaims?.superAdmin === true) ? (
+        <AdminTrialContactReview key={user?.uid} onAccount={(uid) => { handleResetFilters(); setSearch(uid); setDebouncedSearch(uid); setAdminTab('users'); }} />
+      ) : adminTab === 'nameRequests' ? (
         <AdminNameRequestsSection
           adminEmail={user?.email || ''}
           onRequestCountChange={setPendingNameRequestsCount}

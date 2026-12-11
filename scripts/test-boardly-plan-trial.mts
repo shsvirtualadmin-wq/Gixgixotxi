@@ -325,3 +325,67 @@ test('missing dedicated key does not fall back to an unprotected trial', async (
   assert.equal(result.status, 503);
   assert.equal(await readBoardlyPlanTrial(env.DB, 'one'), null);
 });
+
+async function guestReviewFixture() {
+  const env = { ...await contactFixture(), BOARDLY_TRIAL_VERIFIED_CONTACTS:'0', BOARDLY_TRIAL_CONTACT_REVIEW:'1' };
+  const guestB = 'guest_secondreview.0123456789abcdefghijklmnopqrstuvwxyz';
+  env.sql.exec("INSERT INTO guest_accounts (uid,is_guest,status) VALUES ('guest_secondreview',1,'active')");
+  env.sql.prepare("INSERT INTO guest_sessions (session_id,token_hash,uid,expires_at,revoked) VALUES ('second',?,'guest_secondreview',?,0)")
+    .run(await computeGuestTokenSha256Hex(guestB,secret), now+day);
+  return { env, guestB };
+}
+
+test('one of two concurrent matching guests activates; the other creates one admin case without suspending either', async () => {
+  const {env,guestB} = await guestReviewFixture();
+  const activate = (token: string) => handlePlanTrial(req('plus','https://boardly.cfd','https://boardly.cfd',token),env,{now});
+  const results = await Promise.all([activate(token),activate(guestB)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,403]);
+  const restricted = results[0].ok ? guestB : token;
+  assert.equal((await (await activate(restricted)).json()).code,'TRIAL_CONTACT_VERIFICATION_REQUIRED');
+  assert.equal(env.sql.prepare('SELECT COUNT(*) AS n FROM boardly_plan_trials').get()?.n,1);
+  const rows = env.sql.prepare('SELECT * FROM boardly_trial_contact_reviews').all();
+  assert.equal(rows.length,1);
+  assert.equal(rows[0]?.matched_email,1);
+  assert.equal(rows[0]?.matched_phone,1);
+  assert.equal(env.sql.prepare("SELECT COUNT(*) AS n FROM guest_accounts WHERE status='active' AND COALESCE(is_suspended,0)=0").get()?.n,2);
+  assert.doesNotMatch(JSON.stringify(env.sql.prepare('SELECT * FROM boardly_plan_trials').all()),/example\.test|03123456789/);
+});
+
+test('verified owner can still start a trial after an unverified guest used their contact', async () => {
+  const {env} = await guestReviewFixture();
+  assert.equal((await handlePlanTrial(req('plus'),env,{now})).status,200);
+  const owner = verifiedRequest('verified-owner','testuser@example.test','03123456789');
+  assert.equal((await handlePlanTrial(owner.request,env,owner.options)).status,200);
+  const duplicate = verifiedRequest('verified-repeat','testuser@example.test','03223456789');
+  assert.equal((await handlePlanTrial(duplicate.request,env,duplicate.options)).status,409);
+  assert.equal(env.sql.prepare('SELECT COUNT(*) AS n FROM boardly_trial_contact_reviews WHERE status=\'open\'').get()?.n,3);
+});
+
+test('only Super Admin can list or resolve trial cases; decisions do not alter account access', async () => {
+  const {handleTrialContactReview} = await import('../functions/api/admin/trial-contact-review');
+  const {requireSuperAdmin} = await import('../functions/_utils/adminRoleGate');
+  const {env,guestB} = await guestReviewFixture();
+  await handlePlanTrial(req('plus'),env,{now});
+  await handlePlanTrial(req('plus','https://boardly.cfd','https://boardly.cfd',guestB),env,{now});
+  const gate = (uid: string, superAdmin = false): typeof requireSuperAdmin => args => requireSuperAdmin({
+    ...args, tokenVerifierOverride: async () => ({uid, superAdmin, emailVerified:true}),
+  });
+  const url = 'https://boardly.cfd/api/admin/trial-contact-review';
+  const request = (status?: string,origin='https://boardly.cfd') => new Request(url, status ? {
+    method:'POST', headers:{authorization:'Bearer test',origin,'content-type':'application/json'},
+    body:JSON.stringify({id:1,status}),
+  } : {headers:{ authorization:'Bearer test' }});
+  assert.equal((await handleTrialContactReview(request(),env,gate('student'))).status,403);
+  assert.equal((await handleTrialContactReview(request('reviewed'),env,gate('student'))).status,403);
+  assert.equal((await handleTrialContactReview(request('reviewed','https://other.test'),env,gate('owner',true))).status,403);
+  const listed = await handleTrialContactReview(request(),env,gate('owner',true));
+  assert.equal(listed.headers.get('cache-control'),'private, no-store');
+  const result = await listed.json();
+  assert.equal(result.cases[0].id,1);
+  assert.doesNotMatch(JSON.stringify(result),/example\.test|03123456789|[a-f0-9]{64}/);
+  assert.equal((await handleTrialContactReview(request('suspend'),env,gate('owner',true))).status,400);
+  assert.equal((await handleTrialContactReview(request('dismissed'),env,gate('owner',true),now)).status,200);
+  assert.equal((await handleTrialContactReview(request('reviewed'),env,gate('owner',true),now)).status,409);
+  assert.equal(env.sql.prepare('SELECT reviewer_uid FROM boardly_trial_contact_reviews').get()?.reviewer_uid,'owner');
+  assert.equal(env.sql.prepare("SELECT COUNT(*) AS n FROM guest_accounts WHERE status='active' AND COALESCE(is_suspended,0)=0").get()?.n,2);
+});

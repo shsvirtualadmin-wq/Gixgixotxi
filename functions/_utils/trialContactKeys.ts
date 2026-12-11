@@ -28,3 +28,8 @@ export async function mintTrialContactKeys(secret: string, verifiedEmail: string
   const [email, phone] = await Promise.all([digest('email', contactEmailKey(verifiedEmail)), digest('phone', verifiedPhone)]);
   return { email, phone };
 }
+
+export function getTrialContactKey(secret: string | undefined): string {
+  if (!secret || !/^[0-9a-f]{64}$/i.test(secret)) throw new Error('Trial contact protection not configured');
+  return secret;
+}

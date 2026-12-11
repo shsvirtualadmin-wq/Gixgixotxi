@@ -7,3 +7,17 @@ Before enabling:
 - Approve the privacy notice, retention and deletion treatment for contact fingerprints, and the review path for recycled or family phone numbers. Do not backfill guessed identities for older trials.
 - Apply migration 0022 to the Pages trial database and set a dedicated stable 32-byte secret encoded as 64 hex digits in Pages. Never place the secret in the repo; retain the existing key securely so it can match previous entries.
 - Only then enable `BOARDLY_TRIAL_VERIFIED_CONTACTS=1`. Disable that flag to stop enforcement without deleting trial consumption records.
+
+## Guest contact review mode (recommended)
+This is a separate, default-off setting: `BOARDLY_TRIAL_CONTACT_REVIEW=1`.
+Keep the stricter all-trials verification flag off if guest first trials should remain available.
+The first trial records keyed fingerprints only. If another account submits either contact, a case
+is available in **Super Admin → Users → Trial review**. The repeat requires both contacts to be verified;
+an unverified first entry cannot claim the verified owner's trial. Existing trial records without
+fingerprints are not backfilled. No account status changes at all in this feature. Super Admin
+case actions are review and dismiss; any warranted suspension or reinstatement is a separate action
+through the existing Users controls, with their existing permissions and confirmation.
+
+Review access alone does not activate logging until the feature flag is set. Complete the same
+privacy, dedicated-secret, database migration, and phone verification checks before enabling.
+Confirm gateway behavior with synthetic cases in staging. Only then deploy and enable in production.

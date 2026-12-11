@@ -1,3 +1,4 @@
+import { handleTrialContactReview } from './admin/trial-contact-review';
 import { handleMockExamEmailAdmin } from './admin/mock-exam-email';
 import { handleMockEmailPreferences } from './mock-exam-email-preferences';
 import { handleMockEmailRun } from './internal/mock-exam-email-run';
@@ -94,6 +95,7 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   if (path === '/api/mock-exam-email-preferences') return handleMockEmailPreferences(request, env);
   if (path === '/api/internal/mock-exam-email-run') return handleMockEmailRun(request, env);
+  if (path === '/api/admin/trial-contact-review') return handleTrialContactReview(request, env);
   if (path === '/api/admin/mock-exam-email') return handleMockExamEmailAdmin(request, env);
 
   if (path === '/api/practice-emails') {

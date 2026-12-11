@@ -49,9 +49,28 @@ export async function withBoardlyTrialTier(db: RewardsD1Database | undefined, ui
   return isActiveBoardlyTrial(row, now) && planRank(row.tier) > planRank(base) ? row.tier : base;
 }
 
-export async function beginBoardlyPlanTrial(db: RewardsD1Database, uid: string, tier: TrialTier, now: number, isGuest: boolean, emailAddressHash: string | null, contactKeys?: TrialContactKeys) {
+export async function beginBoardlyPlanTrial(db: RewardsD1Database, uid: string, tier: TrialTier, now: number, isGuest: boolean, emailAddressHash: string | null, contactKeys?: TrialContactKeys, observation?: TrialContactKeys) {
   await ensureBoardlyPlanTrialSchema(db);
   const expires = now + BOARDLY_TRIAL_DAYS[tier] * 86_400_000;
+  if (observation) {
+    if (contactKeys && isGuest) throw new Error('Verified contacts require a registered account');
+    // Atomic: a concurrent unverified match cannot create two trials. Verified
+    // ownership can supersede an observation, but never another verified claim.
+    return db.prepare(`INSERT INTO boardly_plan_trials
+      (uid,tier,started_at,expires_at,email_reminders,email_address_hash,
+       trial_verified_email_key,trial_verified_phone_key,trial_observed_email_key,trial_observed_phone_key)
+      SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10
+      WHERE (?11 = 0 OR EXISTS (
+        SELECT 1 FROM guest_accounts WHERE uid = ?1 AND is_guest = 1 AND upgraded_to_uid IS NULL
+          AND COALESCE(is_suspended, 0) = 0 AND COALESCE(abandoned_at, 0) = 0 AND COALESCE(status, 'active') = 'active'
+      )) AND (?7 IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM boardly_plan_trials
+        WHERE trial_observed_email_key = ?9 OR trial_observed_phone_key = ?10
+          OR trial_verified_email_key = ?9 OR trial_verified_phone_key = ?10
+      )) ON CONFLICT DO NOTHING`)
+      .bind(uid,tier,now,expires,emailAddressHash ? 1 : 0,emailAddressHash,
+        contactKeys?.email ?? null,contactKeys?.phone ?? null,observation.email,observation.phone,isGuest ? 1 : 0).run();
+  }
   if (contactKeys) {
     if (isGuest) throw new Error('Verified contacts require a registered account');
     return db.prepare(`INSERT INTO boardly_plan_trials
