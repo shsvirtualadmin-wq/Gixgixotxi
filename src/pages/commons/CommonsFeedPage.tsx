@@ -281,11 +281,15 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   useEffect(() => {
     const sharedPostId = searchParams.get('post');
     if (sharedPostId && sharedPostId.trim()) {
-      navigate(`${baseCommonsPath}/post/${encodeURIComponent(sharedPostId.trim())}`, {
-        replace: true,
-      });
+      const remaining = new URLSearchParams(searchParams);
+      remaining.delete('post');
+      navigate({
+        pathname: `/commons/post/${encodeURIComponent(sharedPostId.trim())}`,
+        search: remaining.toString(),
+        hash: location.hash,
+      }, { replace: true });
     }
-  }, [searchParams, baseCommonsPath, navigate]);
+  }, [searchParams, location.hash, navigate]);
 
   // Subject & Class/University filters (kept in URL search params so user stays in redesigned Commons)
   const normalizedRouteSubj = (routeSubject || '').toLowerCase();
@@ -1678,7 +1682,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                     <button
                       type="button"
                       className="cm-ch k"
-                      onClick={() => requireAuth('view your saved posts')}
+                      onClick={() => requireAuth('view your saved posts', undefined, '/saved')}
                     >
                       Sign in
                     </button>
@@ -1708,7 +1712,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                     <button
                       type="button"
                       className="cm-ch k"
-                      onClick={() => requireAuth('view posts from people you follow')}
+                      onClick={() => requireAuth('view posts from people you follow', undefined, '/commons/following')}
                     >
                       Sign in
                     </button>

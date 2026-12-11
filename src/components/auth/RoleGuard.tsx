@@ -1,3 +1,4 @@
+import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -57,7 +58,7 @@ export function RoleGuard({ requiredRole, children }: RoleGuardProps) {
     persistPostLoginRedirect(target);
     const dest =
       decision.action === 'redirect_verify_email'
-        ? '/verify-email'
+        ? `/verify-email?redirect=${encodeURIComponent(target)}`
         : buildLoginRedirectUrl(location.pathname, location.search, location.hash);
     return <Navigate to={dest} replace />;
   }
@@ -67,5 +68,5 @@ export function RoleGuard({ requiredRole, children }: RoleGuardProps) {
   }
 
   // Students without Examiner or Admin role never see Examiner tools
-  return <Navigate to="/dashboard" replace />;
+  return <DirectLinkAccessDenied area="Examiner Studio" />;
 }

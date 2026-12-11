@@ -154,7 +154,7 @@ function DashboardSidebarComponent() {
 
   const handleOpenSettings = useCallback(() => {
     if (!isAuthenticated) {
-      requireAuth(t('nav.settings'));
+      requireAuth(t('nav.settings'), undefined, '/settings');
       return;
     }
     setOptimisticNavTab('menu', false);
@@ -166,7 +166,7 @@ function DashboardSidebarComponent() {
     if (isAuthenticated || authStatus === 'loading') {
       navigate('/profile');
     } else {
-      navigate('/login');
+      navigate('/login?redirect=%2Fprofile');
     }
   }, [authStatus, isAuthenticated, navigate]);
 

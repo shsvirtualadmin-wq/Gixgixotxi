@@ -1,5 +1,5 @@
 import { TestRunnerLoadingState } from './pages/test/TestRunnerLoadingState';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
@@ -7,6 +7,7 @@ import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalC
 import { useReferralCapture } from './hooks/useReferral';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { StandaloneRouteMotion } from './components/layout/RouteMotion';
+import { DirectLink, PrivateAttemptEntry } from './components/layout/DirectLink';
 import { DashboardErrorBoundary } from './components/dashboard/DashboardErrorBoundary';
 import { DashboardShell } from './components/dashboard/DashboardShell';
 import {
@@ -366,23 +367,26 @@ function AppInner() {
           )}
 
           {/* Test Engine */}
-          <Route path="/test" element={<Navigate to="/dashboard/practice" replace />} />
+          <Route path="/test" element={<DirectLink to="/dashboard/practice" />} />
           <Route element={<StandaloneRouteMotion />}>
-            <Route path="/test/:attemptId/result" element={<TestResultPage />} />
-            <Route path="/test/:attemptId" element={<Suspense fallback={<TestRunnerLoadingState />}><TestRunnerPage /></Suspense>} />
-            <Route path="/results/:attemptId" element={<TestResultPage />} />
-            <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/test/:testId/redo" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/test/:testId/retake" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
-            <Route path="/grand-line/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
-            <Route path="/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
-            <Route path="/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
-            <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
-            <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+            <Route element={<PrivateAttemptEntry />}>
+              <Route path="/test/:attemptId/result" element={<TestResultPage />} />
+              <Route path="/test/:attemptId" element={<Suspense fallback={<TestRunnerLoadingState />}><TestRunnerPage /></Suspense>} />
+              <Route path="/results/:attemptId" element={<TestResultPage />} />
+              <Route path="/history/:attemptId" element={<TestResultPage />} />
+              <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/test/:testId/result" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/test/:testId/redo" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/test/:testId/retake" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
+              <Route path="/grand-line/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+              <Route path="/tests/:testId/run" element={<GrandLineTestRunnerPage />} />
+              <Route path="/tests/:testId/result" element={<GrandLineTestRunnerPage />} />
+              <Route path="/tests/:testId/redo" element={<GrandLineTestRunnerPage />} />
+              <Route path="/tests/:testId/retake" element={<GrandLineTestRunnerPage />} />
+            </Route>
           </Route>
 
           {/* Admin & Super-Admin Portal */}
@@ -402,7 +406,7 @@ function AppInner() {
             <Route path="reviews" element={<AdminCommonsPage />} />
             <Route path="applications" element={<AdminApplicationsPage />} />
             <Route path="payments" element={<AdminPaymentsPage />} />
-            <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
+            <Route path="coupons" element={<DirectLink to="/admin/payments" />} />
             <Route path="ads" element={<AdminAdsPage />} />
             <Route path="examiners" element={<AdminCaptainsPage />} />
             <Route path="captains" element={<AdminCaptainsPage />} />
@@ -442,9 +446,9 @@ function AppInner() {
             <Route path="audit-logs" element={<AdminAuditLogsPage />} />
             <Route path="access-requests" element={<AdminAccessRequestsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
-            <Route path="coupons" element={<Navigate to="/admin/payments" replace />} />
+            <Route path="coupons" element={<DirectLink to="/admin/payments" />} />
             <Route path="health" element={<AdminHealthPage />} />
-            <Route path="*" element={<AdminUsersPage />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Route>
 
           {/* Single Persistent DashboardShell Layout */}
@@ -458,7 +462,7 @@ function AppInner() {
               <Route path="formula-vault/:formulaId" element={<FormulaVaultPage />} />
               <Route path="practice" element={<PracticePage />} />
               <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="weak-chapters" element={<Navigate to="/dashboard/notifications" replace />} />
+              <Route path="weak-chapters" element={<DirectLink to="/dashboard/notifications" />} />
               <Route path="streak" element={<StreaksPage />} />
               <Route path="streaks" element={<StreaksPage />} />
               <Route path="history" element={<ResultsListPage />} />
@@ -468,12 +472,12 @@ function AppInner() {
               <Route path="leaderboard" element={<GrandLineLeaderboardPage />} />
               <Route path="examiners/leaderboard" element={<CaptainLeaderboardPage />} />
               <Route path="captains/leaderboard" element={<CaptainLeaderboardPage />} />
-              <Route path="rewards" element={<Navigate to="/rewards" replace />} />
+              <Route path="rewards" element={<DirectLink to="/rewards" />} />
               <Route path="past-papers" element={<PlaceholderPage title="Past Papers" />} />
               <Route path="arena" element={<ArenaDashboardPage />} />
               <Route path="ai" element={<AiMentorsPage />} />
-              <Route path="ai-tutor" element={<Navigate to="/dashboard/ai" replace />} />
-              <Route path="merit-meter" element={<PlaceholderPage title="Merit Meter" />} />
+              <Route path="ai-tutor" element={<DirectLink to="/dashboard/ai" />} />
+
               <Route path="study-circles" element={<PlaceholderPage title="Study Circles" />} />
               {/* Boardly Examiner Studio */}
               <Route
@@ -484,22 +488,22 @@ function AppInner() {
                   </RoleGuard>
                 }
               />
-              <Route path="captain" element={<Navigate to="/dashboard/examiner" replace />} />
-              <Route path="ambassador" element={<Navigate to="/dashboard/examiner" replace />} />
+              <Route path="captain" element={<DirectLink to="/dashboard/examiner" />} />
+              <Route path="ambassador" element={<DirectLink to="/dashboard/examiner" />} />
               <Route path="plan" element={<PlansBillingPage />} />
               <Route path="plans" element={<PlansBillingPage />} />
-              <Route path="profile" element={<Navigate to="/profile" replace />} />
-              <Route path="profile/layout" element={<Navigate to="/profile" replace />} />
-              <Route path="settings/profile-layout" element={<Navigate to="/profile" replace />} />
-              <Route path="settings/layout" element={<Navigate to="/profile" replace />} />
-              <Route path="settings/bookmarks" element={<Navigate to="/bookmarks" replace />} />
+              <Route path="profile" element={<DirectLink to="/profile" />} />
+              <Route path="profile/layout" element={<DirectLink to="/profile" />} />
+              <Route path="settings/profile-layout" element={<DirectLink to="/profile" />} />
+              <Route path="settings/layout" element={<DirectLink to="/profile" />} />
+              <Route path="settings/bookmarks" element={<DirectLink to="/bookmarks" />} />
               <Route path="settings/boardly-plus" element={<PlansBillingPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route path="settings/:subPage" element={<SettingsPage />} />
               <Route path="bookmarks" element={<BookmarksPage />} />
               <Route path="bookmarks/*" element={<BookmarksPage />} />
-              <Route path="menu" element={<Navigate to="/settings" replace />} />
-              <Route path="contact" element={<Navigate to="/contact" replace />} />
+              <Route path="menu" element={<DirectLink to="/settings" />} />
+              <Route path="contact" element={<DirectLink to="/contact" />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
 
@@ -507,49 +511,51 @@ function AppInner() {
             <Route path="/practice" element={<PracticePage />} />
             <Route path="/results" element={<ResultsListPage />} />
             <Route path="/commons/new" element={<CommonsFeedPage initialCompose={true} />} />
+            <Route path="/commons/saved" element={<DirectLink to="/saved" />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/saved" element={<CommonsFeedPage />} />
             <Route path="/bookmarks" element={<BookmarksPage />} />
             <Route path="/bookmarks/*" element={<BookmarksPage />} />
-            <Route path="/settings/bookmarks" element={<Navigate to="/bookmarks" replace />} />
-            <Route path="/settings/profile-layout" element={<Navigate to="/profile" replace />} />
-            <Route path="/settings/layout" element={<Navigate to="/profile" replace />} />
+            <Route path="/settings/bookmarks" element={<DirectLink to="/bookmarks" />} />
+            <Route path="/settings/profile-layout" element={<DirectLink to="/profile" />} />
+            <Route path="/settings/layout" element={<DirectLink to="/profile" />} />
             <Route path="/settings/boardly-plus" element={<PlansBillingPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/settings/:subPage" element={<SettingsPage />} />
-            <Route path="/profile/layout" element={<Navigate to="/profile" replace />} />
+            <Route path="/profile/layout" element={<DirectLink to="/profile" />} />
             <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/profile/edit" element={<ProfilePage />} />
+            <Route path="/profile/edit" element={<ProfilePage editInitially />} />
             <Route path="/wallet" element={<PlansBillingPage />} />
             <Route path="/checkout" element={<PlansBillingPage />} />
           </Route>
 
           {/* Legacy redirects */}
-          <Route path="/profile-layout" element={<Navigate to="/profile" replace />} />
-          <Route path="/menu" element={<Navigate to="/settings" replace />} />
-          <Route path="/plan" element={<Navigate to="/dashboard/plan" replace />} />
-          <Route path="/plans" element={<Navigate to="/dashboard/plan" replace />} />
-          <Route path="/commons/contact" element={<Navigate to="/contact" replace />} />
+          <Route path="/profile-layout" element={<DirectLink to="/profile" />} />
+          <Route path="/menu" element={<DirectLink to="/settings" />} />
+          <Route path="/plan" element={<DirectLink to="/dashboard/plan" />} />
+          <Route path="/plans" element={<DirectLink to="/dashboard/plan" />} />
+          <Route path="/commons/contact" element={<DirectLink to="/contact" />} />
 
-          {/* Retired messaging links redirect cleanly to home page */}
-          <Route path="/messages" element={<Navigate to="/" replace />} />
-          <Route path="/messages/*" element={<Navigate to="/" replace />} />
-          <Route path="/dashboard/messages" element={<Navigate to="/" replace />} />
-          <Route path="/dashboard/messages/*" element={<Navigate to="/" replace />} />
+          {/* Old share URLs resolve to the same content for signed-in and signed-out visitors. */}
+          <Route path="/post/:id" element={<DirectLink to="/commons/post" includeId />} />
+          <Route path="/posts/:id" element={<DirectLink to="/commons/post" includeId />} />
 
-          {/* Retired promo & coupon links redirect cleanly to home page */}
-          <Route path="/promo" element={<Navigate to="/" replace />} />
-          <Route path="/promo/*" element={<Navigate to="/" replace />} />
-          <Route path="/promos" element={<Navigate to="/" replace />} />
-          <Route path="/promos/*" element={<Navigate to="/" replace />} />
-          <Route path="/coupon" element={<Navigate to="/" replace />} />
-          <Route path="/coupon/*" element={<Navigate to="/" replace />} />
-          <Route path="/coupons" element={<Navigate to="/" replace />} />
-          <Route path="/coupons/*" element={<Navigate to="/" replace />} />
-          <Route path="/redeem" element={<Navigate to="/" replace />} />
-          <Route path="/redeem/*" element={<Navigate to="/" replace />} />
-          <Route path="/free-pro" element={<Navigate to="/" replace />} />
-          <Route path="/free-pro/*" element={<Navigate to="/" replace />} />
+          <Route path="/dashboard/commons/post/:id" element={<DirectLink to="/commons/post" includeId />} />
+          <Route path="/dashboard/commons/subject/:id" element={<DirectLink to="/commons/subject" includeId />} />
+          <Route path="/dashboard/commons/trending" element={<DirectLink to="/commons/trending" />} />
+          <Route path="/dashboard/commons/following" element={<DirectLink to="/commons/following" />} />
+          <Route path="/dashboard/commons/new" element={<DirectLink to="/commons/new" />} />
+          <Route path="/dashboard/commons/saved" element={<DirectLink to="/saved" />} />
+          <Route path="/dashboard/grand-line" element={<DirectLink to="/grand-line" />} />
+          <Route path="/dashboard/captains" element={<DirectLink to="/examiners" />} />
+          <Route path="/dashboard/aggregate-calculator" element={<DirectLink to="/aggregate-calculator" />} />
+          <Route path="/dashboard/merit-meter" element={<DirectLink to="/aggregate-calculator" />} />
+          <Route path="/merit-meter" element={<DirectLink to="/aggregate-calculator" />} />
+
+          {/* A removed feature never silently sends a visitor to the dashboard. */}
+          {['messages', 'dashboard/messages', 'promo', 'promos', 'coupon', 'coupons', 'redeem', 'free-pro'].map((path) => (
+            <Route key={path} path={`/${path}/*`} element={<GonePage title="This feature has been retired" message="This link no longer has a destination on Boardly." />} />
+          ))}
           {/* Auth routes */}
           <Route element={<StandaloneRouteMotion />}>
             <Route path="/login" element={<LoginPage />} />
@@ -561,12 +567,12 @@ function AppInner() {
           </Route>
 
           {/* Boardly Examiner Shortcuts */}
-          <Route path="/examiner" element={<Navigate to="/dashboard/examiner" replace />} />
-          <Route path="/examiner/dashboard" element={<Navigate to="/dashboard/examiner" replace />} />
-          <Route path="/captain" element={<Navigate to="/dashboard/examiner" replace />} />
-          <Route path="/captain/dashboard" element={<Navigate to="/dashboard/examiner" replace />} />
-          <Route path="/nakama-captain" element={<Navigate to="/examiners" replace />} />
-          <Route path="/ambassador" element={<Navigate to="/examiners" replace />} />
+          <Route path="/examiner" element={<DirectLink to="/dashboard/examiner" />} />
+          <Route path="/examiner/dashboard" element={<DirectLink to="/dashboard/examiner" />} />
+          <Route path="/captain" element={<DirectLink to="/dashboard/examiner" />} />
+          <Route path="/captain/dashboard" element={<DirectLink to="/dashboard/examiner" />} />
+          <Route path="/nakama-captain" element={<DirectLink to="/examiners" />} />
+          <Route path="/ambassador" element={<DirectLink to="/examiners" />} />
 
           {/* Public & Session-Aware Routes */}
           <Route element={<PublicLayout />}>
@@ -583,8 +589,8 @@ function AppInner() {
             {/* Boardly Examiner Application (separate minimalist page) */}
             <Route path="/examiner/apply" element={<CaptainApplyPage />} />
             <Route path="/examiners/apply" element={<CaptainApplyPage />} />
-            <Route path="/captain/apply" element={<Navigate to="/examiner/apply" replace />} />
-            <Route path="/captains/apply" element={<Navigate to="/examiner/apply" replace />} />
+            <Route path="/captain/apply" element={<DirectLink to="/examiner/apply" />} />
+            <Route path="/captains/apply" element={<DirectLink to="/examiner/apply" />} />
 
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/terms" element={<TermsPage />} />
@@ -612,7 +618,7 @@ function AppInner() {
             <Route path="/commons/trending" element={<CommonsFeedPage />} />
             <Route path="/commons/following" element={<CommonsFeedPage />} />
             <Route path="/commons/about" element={<CommonsAboutPage />} />
-            <Route path="/about-commons" element={<Navigate to="/commons/about" replace />} />
+            <Route path="/about-commons" element={<DirectLink to="/commons/about" />} />
             <Route path="/commons/post/:idSlug" element={<PublicPostDetailPage />} />
             <Route path="/commons/subject/:subject" element={<CommonsSubjectPage />} />
             <Route path="/commons/:idSlug" element={<PublicPostDetailPage />} />
@@ -632,7 +638,7 @@ function AppInner() {
             <Route path="/grand-line/leaderboard" element={<GrandLineLeaderboardPage />} />
             <Route path="/grand-line/test/:idSlug" element={<GrandLineTestInfoPage />} />
             <Route path="/grand-line/tests/:idSlug" element={<GrandLineTestInfoPage />} />
-            <Route path="/tests" element={<Navigate to="/grand-line" replace />} />
+            <Route path="/tests" element={<DirectLink to="/grand-line" />} />
             <Route path="/tests/:idSlug" element={<GrandLineTestInfoPage />} />
             <Route path="/arena" element={<ArenaPage />} />
 
@@ -640,16 +646,16 @@ function AppInner() {
             <Route path="/examiners" element={<NakamaCaptainsPage />} />
             <Route path="/examiners/leaderboard" element={<CaptainLeaderboardPage />} />
             <Route path="/examiners/:username" element={<CaptainPublicProfilePage />} />
-            <Route path="/captains" element={<Navigate to="/examiners" replace />} />
-            <Route path="/nakama-captains" element={<Navigate to="/examiners" replace />} />
-            <Route path="/captain/leaderboard" element={<Navigate to="/examiners/leaderboard" replace />} />
-            <Route path="/captains/leaderboard" element={<Navigate to="/examiners/leaderboard" replace />} />
+            <Route path="/captains" element={<DirectLink to="/examiners" />} />
+            <Route path="/nakama-captains" element={<DirectLink to="/examiners" />} />
+            <Route path="/captain/leaderboard" element={<DirectLink to="/examiners/leaderboard" />} />
+            <Route path="/captains/leaderboard" element={<DirectLink to="/examiners/leaderboard" />} />
             <Route path="/captains/:username" element={<CaptainPublicProfilePage />} />
 
             {/* Public Rewards & Kobans */}
             <Route path="/rewards" element={<RewardsPage />} />
             <Route path="/kobans" element={<KobansPage />} />
-            <Route path="/about-kobans" element={<Navigate to="/kobans" replace />} />
+            <Route path="/about-kobans" element={<DirectLink to="/kobans" />} />
 
             {/* Public User Profile & Search */}
             <Route path="/u/:username" element={<PublicUserProfilePage />} />

@@ -48,6 +48,25 @@ function runTests() {
     `/login?redirect=${encodeURIComponent('/superadmin?tab=users#top')}`
   );
   assert.equal(buildFullPath('/settings', '?sec=privacy', '#s'), '/settings?sec=privacy#s');
+  for (const [pathname, search, hash] of [
+    ['/test/sample-attempt/result', '?review=mistakes', '#question-1'],
+    ['/grand-line/test/sample-exam/result', '?view=result', '#review'],
+    ['/profile/edit', '', ''],
+    ['/settings/privacy', '?source=shared', '#controls'],
+  ]) {
+    const target = pathname + search + hash;
+    const login = new URL(buildLoginRedirectUrl(pathname, search, hash), 'https://boardly.cfd');
+    const redirectParam = login.searchParams.get('redirect');
+    assert.equal(redirectParam, target);
+    assert.deepEqual(resolvePostAuthDestination({ redirectParam, roleDefaultUrl: '/dashboard' }), {
+      destination: target,
+      shouldClearStoredRedirect: true,
+    });
+    const firstLogin = resolvePostAuthDestination({ redirectParam, roleDefaultUrl: '/dashboard', needsOnboarding: true });
+    assert.equal(new URL(firstLogin.destination, 'https://boardly.cfd').searchParams.get('redirect'), target);
+    assert.equal(firstLogin.shouldClearStoredRedirect, false);
+  }
+
 
   // 2. Direct entry / refresh on /admin and /superadmin MUST stay in loading while auth, claims, or OTP settle
   assert.deepEqual(

@@ -1,3 +1,4 @@
+import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
@@ -69,19 +70,19 @@ export function AdminGuard({ children, requireSuperAdmin = false }: AdminGuardPr
     persistPostLoginRedirect(fullTarget);
     const dest =
       decision.action === 'redirect_verify_email'
-        ? '/verify-email'
+        ? `/verify-email?redirect=${encodeURIComponent(fullTarget)}`
         : buildLoginRedirectUrl(location.pathname, location.search, location.hash);
     return <Navigate to={dest} replace />;
   }
 
   // Fail closed: normal users (neither admin nor superAdmin claim) are redirected immediately
   if (decision.action === 'redirect_dashboard') {
-    return <Navigate to="/dashboard" replace />;
+    return <DirectLinkAccessDenied area="the admin workspace" />;
   }
 
   // SuperAdmin-only gate: regular admins are redirected to /admin
   if (decision.action === 'redirect_admin') {
-    return <Navigate to="/admin" replace />;
+    return <DirectLinkAccessDenied area="this Super Admin page" />;
   }
 
   return <>{children}</>;

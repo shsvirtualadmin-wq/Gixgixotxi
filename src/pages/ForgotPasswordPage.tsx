@@ -1,3 +1,4 @@
+import { sanitizeRedirectTarget } from '@/utils/routeGuards';
 import { Logo } from '@/components/ui/Logo';
 import { useState, useEffect, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -62,6 +63,8 @@ export function ForgotPasswordPage() {
   const { t } = useLanguage();
   const [searchParams] = useSearchParams();
   const initialEmail = searchParams.get('email') || '';
+  const returnTarget = sanitizeRedirectTarget(searchParams.get('redirect') || searchParams.get('returnTo'));
+  const loginUrl = returnTarget ? '/login?redirect=' + encodeURIComponent(returnTarget) : '/login';
 
   const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
@@ -106,7 +109,7 @@ export function ForgotPasswordPage() {
         <div className="flex items-center justify-between">
           <Logo compact height={23} className="text-[var(--text)]" />
           <Link
-            to="/login"
+            to={loginUrl}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
           >
             <ArrowLeft size={14} className="rtl-mirror" />
@@ -140,7 +143,7 @@ export function ForgotPasswordPage() {
               </div>
             </div>
             <Link
-              to="/login"
+              to={loginUrl}
               className="w-full min-h-[48px] px-4 rounded-full border border-[var(--border)] bg-[var(--surface-2)] text-xs sm:text-sm font-semibold text-[var(--text)] inline-flex items-center justify-center"
             >
               {t('auth.backToSignIn')}
@@ -213,7 +216,7 @@ export function ForgotPasswordPage() {
 
             <p className="text-center text-xs text-[var(--text-muted)]">
               {t('auth.rememberedPassword')}{' '}
-              <Link to="/login" className="text-[#D71921] font-semibold hover:underline">
+              <Link to={loginUrl} className="text-[#D71921] font-semibold hover:underline">
                 {t('auth.signIn')}
               </Link>
             </p>

@@ -26,7 +26,7 @@ export interface BuildStudentNavParams {
   isAuthenticated: boolean;
   homeUrl: string;
   t: (key: string, params?: Record<string, string | number>) => string;
-  requireAuth: (actionLabel: string) => void;
+  requireAuth: (actionLabel: string, onAuthorized?: () => void, destination?: string) => void;
 }
 
 /**
@@ -71,7 +71,7 @@ export function buildStudentNavItems({
           prefetchKey: 'ai',
           label: t('nav.aiMentors'),
           matchPrefixes: ['/dashboard/ai'],
-          onClick: () => requireAuth('chat with Boardly AI Mentors'),
+          onClick: () => requireAuth('chat with Boardly AI Mentors', undefined, '/dashboard/ai'),
         },
     isAuthenticated
       ? {
@@ -88,7 +88,7 @@ export function buildStudentNavItems({
           prefetchKey: 'streaks',
           label: t('nav.streak'),
           matchPrefixes: ['/dashboard/streaks', '/dashboard/streak'],
-          onClick: () => requireAuth(t('nav.streaks')),
+          onClick: () => requireAuth(t('nav.streaks'), undefined, '/dashboard/streaks'),
         },
     {
       id: 'aggregate',

@@ -1223,7 +1223,7 @@ export function AuthCard({
             {emailAlreadyInUse && (
               <div className="pt-2 border-t border-[#D71921]/25 flex flex-wrap items-center gap-2.5">
                 <Link
-                  to={`/forgot-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+                  to={buildResetPasswordLink(email)}
                   className="py-1.5 px-3 rounded-xl bg-[#D71921] text-white font-semibold text-xs hover:opacity-90 transition-opacity"
                 >
                   {t('auth.forgotPasswordResetCta')}
@@ -1449,7 +1449,7 @@ export function AuthCard({
             </label>
             {mode === 'signin' && (
               <Link
-                to="/forgot-password"
+                to={buildResetPasswordLink()}
                 className="text-xs font-medium text-[var(--text-muted)] hover:text-[#D71921] transition-colors"
                 style={{ fontFamily: 'var(--font-heading)' }}
               >
@@ -1684,4 +1684,13 @@ export function AuthCard({
       </div>
     </div>
   );
+}
+
+function buildResetPasswordLink(email = ''): string {
+  const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  const target = sanitizeRedirectTarget(params.get('redirect') || params.get('returnTo'));
+  const next = new URLSearchParams();
+  if (email.trim()) next.set('email', email.trim());
+  if (target) next.set('redirect', target);
+  return '/forgot-password' + (next.size ? '?' + next : '');
 }

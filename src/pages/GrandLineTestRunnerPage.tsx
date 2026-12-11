@@ -458,7 +458,7 @@ export function GrandLineTestRunnerPage() {
         maxMarks: totalQ,
         percentage: attempt.percentage,
         subjectBreakdown: computeSubjectBreakdownFromQuestions(gradedList as any),
-        reviewPath: `/grand-line/test/${encodeURIComponent(test.id)}?mode=result`,
+        reviewPath: `/grand-line/test/${encodeURIComponent(test.id)}/result`,
       });
     } catch (err: any) {
       if (err?.status === 409 || err?.code === 'ALREADY_ATTEMPTED') {
