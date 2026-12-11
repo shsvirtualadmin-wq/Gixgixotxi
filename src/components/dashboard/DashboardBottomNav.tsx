@@ -58,7 +58,7 @@ function getBottomNavIcon(id: InteractiveTabId): React.ReactNode {
     case 'home':
       return <LayoutDashboard size={22} strokeWidth={1.8} />;
     case 'ai':
-      return <AiMentorIcon size={24} monochrome />;
+      return <AiMentorIcon size={24} />;
     case 'streaks':
       return <Flame size={22} strokeWidth={1.8} />;
   }

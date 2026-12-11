@@ -331,11 +331,7 @@ function loadPublicPosts() {
     const publicPosts = allPosts.filter((p) => {
       if (!p || !p.id || !p.title) return false;
       if (p.is_hidden || p.deleted || p.is_deleted) return false;
-      if (['removed', 'deleted', 'private', 'members_only', 'anonymous_restricted'].includes(p.status)) {
-        return false;
-      }
-      if (p.visibility && p.visibility !== 'public') return false;
-      return true;
+      return p.status === 'published' && p.visibility === 'public';
     });
     return { posts: publicPosts, comments: allComments };
   } catch (err) {

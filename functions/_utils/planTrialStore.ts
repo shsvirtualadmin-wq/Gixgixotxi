@@ -58,15 +58,15 @@ export async function beginBoardlyPlanTrial(db: RewardsD1Database, uid: string, 
     ) ON CONFLICT(uid) DO NOTHING`).bind(uid, tier, now, expires, isGuest ? 1 : 0, emailAddressHash ? 1 : 0, emailAddressHash).run();
 }
 
-export async function transferBoardlyPlanTrial(db: RewardsD1Database, guestUid: string, registeredUid: string, also: RewardsD1PreparedStatement[] = []) {
+export async function transferBoardlyPlanTrial(db: RewardsD1Database, guestUid: string, registeredUid: string, also: RewardsD1PreparedStatement[] = [], transferEntitlement = true) {
   if (!guestUid.startsWith('guest_') || !registeredUid || registeredUid.startsWith('guest_')) return;
   await ensureBoardlyPlanTrialSchema(db);
   // One transaction; retain both consumption records. An existing target trial never gets extended or overwritten.
   await db.batch([
     ...also,
-    db.prepare(`INSERT INTO boardly_plan_trials (uid, tier, started_at, expires_at, email_reminders, email_address_hash)
+    ...(transferEntitlement ? [db.prepare(`INSERT INTO boardly_plan_trials (uid, tier, started_at, expires_at, email_reminders, email_address_hash)
       SELECT ?2, tier, started_at, expires_at, email_reminders, email_address_hash FROM boardly_plan_trials WHERE uid = ?1 AND transferred_to_uid IS NULL
-      ON CONFLICT(uid) DO NOTHING`).bind(guestUid, registeredUid),
+      ON CONFLICT(uid) DO NOTHING`).bind(guestUid, registeredUid)] : []),
     db.prepare('UPDATE boardly_plan_trials SET transferred_to_uid = ?2 WHERE uid = ?1 AND transferred_to_uid IS NULL')
       .bind(guestUid, registeredUid),
   ]);

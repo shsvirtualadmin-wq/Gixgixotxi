@@ -42,7 +42,7 @@ export const CommonsIcon: React.FC<CommonsIconProps> = ({
   size = 20,
   className = '',
 }) => {
-  if (name === 'ai') return <AiMentorIcon size={size} className={'cm-i ' + className} monochrome />;
+  if (name === 'ai') return <AiMentorIcon size={size} className={'cm-i ' + className} />;
   return (
     <svg
       className={`cm-i ${className}`}

@@ -73,7 +73,7 @@ export const AiMentorFeedRow: React.FC<AiMentorFeedRowProps> = React.memo(
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#D71921]/15 border border-[#D71921]/35 text-[#D71921] shrink-0">
-                <AiMentorIcon size={16} monochrome />
+                <AiMentorIcon size={16} />
               </span>
               <h3
                 className="text-[15px] sm:text-base font-bold text-primary tracking-tight truncate"

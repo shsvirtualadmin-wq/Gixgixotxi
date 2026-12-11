@@ -1,3 +1,4 @@
+import { AiMentorIcon } from '@/components/ai/AiMentorIcon';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -11,7 +12,6 @@ import {
   Palette,
   PenSquare,
   RefreshCw,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { KobanIcon } from '@/components/koban/KobanIcon';
@@ -39,14 +39,14 @@ import {
 import {
   buildPlanComparisonRows,
   buildPlansCatalog,
-  calculatePlanExpiryPkt,
   evaluatePlanPurchaseEligibility,
   getAnnualSavingsBadgeLabel,
   getBasePlansDisplay,
+  formatProExpiryDate,
   type ProPlanId,
 } from '@/config/plans';
 import { ProCheckoutSheet } from '@/components/plans/ProCheckoutSheet';
-import { PlanTrialOptions, TrialStartSheet } from '@/components/plans/PlanTrial';
+import { PlanTrialCardAction, TrialStartSheet, useTrialStatus } from '@/components/plans/PlanTrial';
 import { GetKobansModal } from '@/components/koban/GetKobansModal';
 import { fetchStudentProRequests } from '@/services/proSubscriptionService';
 import { SettingsPage } from '@/components/settings/SettingsPage';
@@ -122,9 +122,11 @@ export function PlansBillingPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [trialTier, setTrialTier] = useState<PaidPlanTier | null>(null);
+  const trial = useTrialStatus();
   const { profile, error: userProfileError, retryFetch: retryUserProfileFetch } = useUserProfile();
   const { config: plansConfig } = usePlansConfig();
   const {
+    activeTrial,
     plan: currentPlan,
     planStatus,
     loading: planLoading,
@@ -260,9 +262,10 @@ export function PlansBillingPage() {
   }, [retryProfile, retryUserProfileFetch, refreshPlanStatus]);
 
   const isPendingVerification = planStatus.state === 'pending';
-  const isPersonalMax = planStatus.isPersonalMax || planStatus.isSuperAdmin;
-  const isPersonalPlusOnly = planStatus.isPersonalPlus && !isPersonalMax;
-  const isPersonalProOnly = planStatus.isPersonalPro && !planStatus.isPersonalPlus && !isPersonalMax;
+  const knownTier = trial.status?.reason === 'existing-plan' ? trial.status.effectiveTier : 'free';
+  const isPersonalMax = activeTrial?.tier === 'max' || knownTier === 'max' || planStatus.isPersonalMax || planStatus.isSuperAdmin;
+  const isPersonalPlusOnly = (activeTrial?.tier === 'plus' || knownTier === 'plus' || planStatus.isPersonalPlus) && !isPersonalMax;
+  const isPersonalProOnly = (activeTrial?.tier === 'pro' || knownTier === 'pro' || planStatus.isPersonalPro) && !isPersonalPlusOnly && !isPersonalMax;
 
   const pendingProRequest = useMemo(
     () =>
@@ -324,20 +327,11 @@ export function PlansBillingPage() {
     navigateToParentRoute(navigate, location.pathname);
   };
 
-  if (isGuest) {
-    return (
-      <SettingsPage title={t('plans.title')} onBack={handleBack}>
-        <PageMeta
-          title={`${t('plans.title')} — Boardly`}
-          description="Compare Boardly Free, Plus, Pro, and Max plans."
-        />
-        <PlanTrialOptions onSelect={setTrialTier} />
-        {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
-      </SettingsPage>
-    );
-  }
-
   const openCheckout = (planId: ProPlanId) => {
+    if (!user || isGuest) {
+      navigate('/login?redirect=' + encodeURIComponent('/dashboard/plan'));
+      return;
+    }
     const check = evaluatePlanPurchaseEligibility(planStatus, planId, plansConfig);
     if (!check.allowed) return;
     setSelectedCheckoutPlan(planId);
@@ -375,6 +369,17 @@ export function PlansBillingPage() {
   const hourlyPdfLeft = hourlyPdfLimit > 0 ? Math.max(0, hourlyPdfLimit - pdfsUsedThisHour) : 0;
 
   const paidTiers: PaidPlanTier[] = ['pro', 'plus', 'max'];
+  const showTrialOffer = currentPersonalTier === 'free' && trial.offerTrial;
+  const showTrialRetry = currentPersonalTier === 'free' && trial.failed;
+  const confirmedPaidExpiry = trial.status?.reason === 'existing-plan' &&
+    trial.status.effectiveTier === currentPersonalTier && !trial.failed
+    ? trial.status.entitlementExpiresAtMs : null;
+  const shownExpiry = activeTrial?.expiresAt ?? confirmedPaidExpiry ?? planStatus.expiryMs;
+  const paidExpiryLabel = shownExpiry
+    ? `${activeTrial ? 'Trial ends' : 'Active until'} ${formatProExpiryDate(shownExpiry)}`
+    : planStatus.planName?.includes('Examiner')
+      ? 'Active · Included with Boardly Examiner'
+      : 'Active · Expiry date unavailable';
 
   return (
     <SettingsPage title={t('plans.title')} onBack={handleBack}>
@@ -383,9 +388,9 @@ export function PlansBillingPage() {
         description="Four plans. Every limit is a real number. Free, Plus, Pro, and Max."
       />
 
-      <div className="mb-6"><PlanTrialOptions onSelect={setTrialTier} /></div>
       {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
 
+      {!isGuest && <>
       {/* Inline Retry Error Banner */}
       {requestsError && (
         <div
@@ -541,10 +546,7 @@ export function PlansBillingPage() {
                   {planStatus.isSuperAdmin
                     ? t('plans.superadminSubtitle')
                     : currentPersonalTier !== 'free'
-                      ? `${t('plans.activeUntilShort', {
-                          date: planStatus.expiryFormatted || t('plans.active'),
-                          extra: planStatus.timeLeftLabel ? ` · ${planStatus.timeLeftLabel}` : '',
-                        })} · ${formatNumber(currentMonthlyCredits)} AI credits/mo`
+                      ? `${paidExpiryLabel} · ${formatNumber(currentMonthlyCredits)} AI credits/mo`
                       : `${formatNumber(plansConfig.free.aiCreditsPerMonth)} AI credits/month · ${BOARDLY_PLANS.free.limits.testsPerDay} tests/day`}
                 </p>
               </div>
@@ -589,9 +591,7 @@ export function PlansBillingPage() {
                   <span>
                     {planStatus.isSuperAdmin
                       ? `${BOARDLY_PLANS.max.name} (Admin)`
-                      : t('plans.activeUntilOnly', {
-                          date: planStatus.expiryFormatted || t('plans.active'),
-                        })}
+                      : paidExpiryLabel}
                   </span>
                 </span>
                 <span className="text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
@@ -603,13 +603,9 @@ export function PlansBillingPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    openCheckout(
-                      isPersonalPlusOnly
-                        ? activePlanIdForTier('max')
-                        : isPersonalProOnly
-                          ? activePlanIdForTier('plus')
-                          : activePlanIdForTier('pro')
-                    )
+                    currentPersonalTier === 'free'
+                      ? document.getElementById('boardly-pro-card')?.scrollIntoView({ block: 'center' })
+                      : openCheckout(activePlanIdForTier(isPersonalPlusOnly ? 'max' : 'plus'))
                   }
                   className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95"
                   style={
@@ -625,7 +621,7 @@ export function PlansBillingPage() {
                       ? 'Upgrade to Max'
                       : isPersonalProOnly
                         ? 'Upgrade to Pro'
-                        : 'Get Plus'}
+                        : 'Compare plans'}
                   </span>
                 </button>
               </div>
@@ -679,7 +675,7 @@ export function PlansBillingPage() {
                 cadence: `This month · Resets ${aiCredits.resetCountdown}`,
                 left: aiCreditsRemaining,
                 limit: aiCreditsLimit,
-                icon: <Sparkles className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
+                icon: <AiMentorIcon className="h-4 w-4 shrink-0" style={{ color: TIER_VISUAL[currentPersonalTier].checkColor }} />,
                 locked: false,
               },
               {
@@ -827,6 +823,8 @@ export function PlansBillingPage() {
           onClick={() => navigate('/settings/koban-icon')}
         />
       </SettingsGroup>
+
+      </>}
 
       {/* 3. CHOOSE YOUR PLAN — hidden until plan is resolved so paid users never see Get Pro while loading */}
       {!isPendingVerification && isPlanKnown && (
@@ -995,13 +993,6 @@ export function PlansBillingPage() {
               const spec = BOARDLY_PLANS[tier];
               const visual = TIER_VISUAL[tier];
               const eligibility = evaluatePlanPurchaseEligibility(planStatus, planId, plansConfig);
-              const expiryPreview = calculatePlanExpiryPkt({
-                currentTier: currentPersonalTier,
-                targetTier: tier,
-                currentExpiryRaw: planStatus.expiryMs ?? rawExpiresAt,
-                purchasedDays: activeOption.duration_days,
-              });
-
               const isCurrentTier = currentPersonalTier === tier && !planStatus.isSuperAdmin;
               const isCurrentOrSuperAdminMax =
                 isCurrentTier || (planStatus.isSuperAdmin && tier === 'max');
@@ -1104,32 +1095,28 @@ export function PlansBillingPage() {
                       </span>
                     </div>
                   ) : isCurrentTier ? (
+                    <p className="mb-5 flex min-h-[48px] items-center justify-center rounded-[14px] border border-[var(--border)] px-3 text-sm font-semibold">
+                      {activeTrial?.tier === tier ? paidExpiryLabel : 'Current plan'}
+                    </p>
+                  ) : (
                     <div className="mb-5 space-y-1.5">
+                      {(showTrialOffer || showTrialRetry) && (
+                        <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={visual.btnStyle} checkOnly={showTrialRetry} />
+                      )}
                       <button
                         type="button"
-                        disabled={!eligibility.allowed}
+                        disabled={!isGuest && !eligibility.allowed}
                         onClick={() => openCheckout(planId)}
-                        className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[14px] px-4 text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50"
-                        style={visual.btnStyle}
+                        className={showTrialOffer || showTrialRetry
+                          ? 'min-h-[44px] w-full rounded-[14px] text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)] disabled:opacity-50'
+                          : 'min-h-[48px] w-full rounded-[14px] px-3 text-[15px] font-bold text-white transition-opacity hover:opacity-95 disabled:opacity-50'}
+                        style={showTrialOffer || showTrialRetry ? undefined : visual.btnStyle}
                       >
-                        <span>
-                          Extend {spec.shortName} · PKR {formatNumber(activeOption.price_pkr)}
-                        </span>
+                        {showTrialOffer || showTrialRetry
+                          ? `Buy ${spec.shortName} instead`
+                          : currentPersonalTier === 'free' ? spec.ctaLabel : `Upgrade to ${spec.shortName}`}
                       </button>
-                      <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                        Current plan · extends to {expiryPreview.newExpiryLabel}
-                      </p>
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!eligibility.allowed}
-                      onClick={() => openCheckout(planId)}
-                      className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] px-4 text-[16px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50"
-                      style={visual.btnStyle}
-                    >
-                      {spec.ctaLabel}
-                    </button>
                   )}
 
                   <ul className="space-y-1.5 text-start">
@@ -1265,6 +1252,7 @@ export function PlansBillingPage() {
         </p>
       </section>
 
+      {!isGuest && <>
       {/* Dedicated Pro / Plus / Max Checkout Sheet */}
       <ProCheckoutSheet
         open={checkoutOpen}
@@ -1298,6 +1286,7 @@ export function PlansBillingPage() {
         }}
         initialAmount={getKobansInitialAmount}
       />
+      </>}
     </SettingsPage>
   );
 }

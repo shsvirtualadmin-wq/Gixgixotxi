@@ -1,9 +1,11 @@
 import { GRAND_LINE_NAME, formatMockCircuitDescription, formatMockCircuitTitle } from '../../src/constants/branding';
+import { SYLLABUS_MAP } from '../../src/constants/syllabusMap';
+import { publicChapterPosition, publicChapterSlug } from '../../src/pages/mcqs/publicChapters';
 import type { Env } from '../../cloudflare/worker';
 import {
   DEFAULT_OG_IMAGE,
+  UNIVERSITY_META,
   formatSeoTitle,
-  isPublicHttpsImageUrl,
   resolveStaticOrPatternRouteMeta,
 } from '../../src/utils/routeSeoMeta';
 import { stripMarkdown } from '../../src/utils/stripMarkdown';
@@ -16,11 +18,10 @@ const DEFAULT_DESCRIPTION =
 const DEFAULT_PROJECT_ID = 'gen-lang-client-0365509316';
 const DEFAULT_DATABASE_ID = 'ai-studio-gixgixotxi-25287ca6-33a1-49f8-8867-70061120a712';
 const LOOKUP_TIMEOUT_MS = 2000;
-const MAX_OG_IMAGE_BYTES = 300 * 1024; // 300 KB
 const MAX_DESCRIPTION_CHARS = 150;
 
 export const SOCIAL_CRAWLER_UA_PATTERN =
-  /(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot)/i;
+  /(WhatsApp|facebookexternalhit|meta-externalagent|meta-externalfetcher|Facebot|Twitterbot|TelegramBot|LinkedInBot|Slackbot|Discordbot)/i;
 
 export interface CrawlerPreviewMeta {
   title: string;
@@ -29,7 +30,8 @@ export interface CrawlerPreviewMeta {
   ogUrl: string;
   ogType: 'website' | 'article' | 'profile';
   siteName: string;
-  isDefaultImage: boolean;
+  noindex?: boolean;
+  dynamic?: boolean;
 }
 
 export function isSocialCrawlerUserAgent(userAgent: string | null | undefined): boolean {
@@ -70,12 +72,19 @@ const PRIVATE_ROUTE_PREFIXES = [
   '/settings',
   '/account',
   '/profile/edit',
+  '/profile/layout',
+  '/profile-layout',
+  '/plan',
+  '/plans',
+  '/menu',
+  '/examiner/dashboard',
+  '/captain/dashboard',
+  '/commons/following',
   '/wallet',
   '/checkout',
   '/notifications',
   '/saved',
   '/bookmarks',
-  '/practice',
   '/test',
   '/results',
   '/admin',
@@ -91,7 +100,7 @@ const PRIVATE_ROUTE_PREFIXES = [
 
 export function isPrivatePreviewRoute(pathname: string): boolean {
   const clean = (pathname || '/').toLowerCase().replace(/\/+$/, '') || '/';
-  if (clean === '/profile') return true;
+  if (clean === '/profile' || clean === '/practice') return true;
   if (/^\/(?:grand-line\/tests?|tests)\/[^/]+\/(?:run|result|redo|retake)(?:\/|$)/i.test(clean)) {
     return true;
   }
@@ -100,7 +109,16 @@ export function isPrivatePreviewRoute(pathname: string): boolean {
   );
 }
 
-function escapeHtmlAttr(str: string): string {
+export const PUBLIC_POST_PREVIEW_FILTER = "is_hidden = 0 AND status = 'published' AND visibility = 'public'";
+
+function maskContactDetails(raw: string): string {
+  return raw
+    .replace(/(?:https?:\/\/)?(?:chat\.whatsapp\.com|wa\.me|api\.whatsapp\.com)\/[^\s)]+/gi, '[link hidden]')
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[email hidden]')
+    .replace(/(?:\+92|0092|0)[\s.-]?3\d{2}[\s.-]?\d{7}\b/g, '[phone hidden]');
+}
+
+export function escapeHtmlAttr(str: string): string {
   return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -121,15 +139,15 @@ export function truncateDescription(raw: string, maxChars = MAX_DESCRIPTION_CHAR
   return `${base.replace(/[\s\-–—|:;,./]+$/, '').trim()}…`;
 }
 
-export function buildGenericBoardlyPreview(canonicalUrl = `${CANONICAL_ORIGIN}/`): CrawlerPreviewMeta {
+export function buildGenericBoardlyPreview(): CrawlerPreviewMeta {
   return {
     title: DEFAULT_TITLE,
     description: truncateDescription(DEFAULT_DESCRIPTION, MAX_DESCRIPTION_CHARS),
     ogImage: DEFAULT_OG_IMAGE,
-    ogUrl: canonicalUrl,
+    ogUrl: `${CANONICAL_ORIGIN}/`,
     ogType: 'website',
     siteName: DEFAULT_SITE_NAME,
-    isDefaultImage: true,
+    noindex: true,
   };
 }
 
@@ -296,240 +314,71 @@ async function queryFirestorePublicProfileByUsername(
   return decodeFirestoreDoc(rows[0]?.document);
 }
 
-function normalizeCandidateImageUrl(rawUrl: unknown, origin: string): string | null {
-  const val = String(rawUrl || '').trim();
-  if (!val) return null;
-  if (/\.svg(\?|$)/i.test(val)) return null;
-  if (val.startsWith('data:') || val.startsWith('blob:')) return null;
-
-  if (val.startsWith('https://')) {
-    return isPublicHttpsImageUrl(val) ? val : null;
-  }
-
-  // Convert public relative image paths (excluding /api/ private endpoints) to absolute HTTPS URL
-  if (val.startsWith('/') && !val.startsWith('//') && !val.startsWith('/api/')) {
-    const abs = `${origin.startsWith('https://') ? origin : CANONICAL_ORIGIN}${val}`;
-    return isPublicHttpsImageUrl(abs) ? abs : null;
-  }
-  return null;
-}
-
-async function resolveSafeOgImage(
-  candidateUrls: Array<string | null | undefined>,
-  origin: string,
-  deadlineMs: number
-): Promise<{ url: string; isDefault: boolean }> {
-  for (const raw of candidateUrls) {
-    const normalized = normalizeCandidateImageUrl(raw, origin);
-    if (!normalized) continue;
-    // Verify image is reachable and under 300 KB if we still have time budget
-    if (deadlineMs - Date.now() > 200) {
-      const headResp = await fetchWithDeadline(normalized, { method: 'HEAD' }, deadlineMs);
-      if (!headResp || !headResp.ok) continue;
-      const ct = (headResp.headers.get('content-type') || '').toLowerCase();
-      if (ct && (!ct.startsWith('image/') || ct.includes('svg'))) continue;
-      const len = Number(headResp.headers.get('content-length') || '0');
-      if (len > MAX_OG_IMAGE_BYTES) continue;
-      return { url: normalized, isDefault: false };
-    }
-    return { url: normalized, isDefault: false };
-  }
-  return { url: DEFAULT_OG_IMAGE, isDefault: true };
-}
-
-function extractImageCandidatesFromFiles(files: any): string[] {
-  if (!Array.isArray(files)) return [];
-  const out: string[] = [];
-  for (const f of files) {
-    if (!f || typeof f !== 'object') continue;
-    const url = String(f.url || f.downloadUrl || '').trim();
-    if (!url) continue;
-    const mime = String(f.type || '').toLowerCase();
-    const nameOrUrl = String(f.name || url);
-    const isRaster =
-      (mime.startsWith('image/') && !mime.includes('svg')) ||
-      /\.(png|jpe?g|webp|gif)(\?|$)/i.test(nameOrUrl);
-    if (isRaster) {
-      out.push(url);
-    }
-  }
-  return out;
-}
-
 async function lookupPublicPost(
   slugPart: string,
-  env: Partial<Env> | undefined,
-  deadlineMs: number
-): Promise<{
-  id: string;
-  slug: string;
-  title: string;
-  description: string;
-  subject: string;
-  imageCandidates: string[];
-} | null> {
-  const postId = extractPostIdFromSlugParam(slugPart);
-  if (!postId && !slugPart) return null;
-
-  // 1. Primary source used by the app today: Cloudflare D1 `posts` table
-  if (env?.DB) {
-    try {
-      const row = await env.DB.prepare(
-        `SELECT id, slug, title, description, subject, files_json, is_hidden, status
-         FROM posts
-         WHERE (id = ? OR slug = ?) AND COALESCE(is_hidden, 0) = 0
-         LIMIT 1`
-      )
-        .bind(postId, slugPart)
-        .first<Record<string, any>>();
-
-      if (row && String(row.title || '').trim()) {
-        let files: any[] = [];
-        try {
-          files = typeof row.files_json === 'string' ? JSON.parse(row.files_json) : [];
-        } catch {
-          files = [];
-        }
-        return {
-          id: String(row.id || postId),
-          slug: String(row.slug || slugPart || postId),
-          title: String(row.title).trim(),
-          description: String(row.description || ''),
-          subject: String(row.subject || 'Boardly Commons'),
-          imageCandidates: extractImageCandidatesFromFiles(files),
-        };
-      }
-    } catch {
-      // Fall through to Firestore REST lookup
-    }
-  }
-
-  // 2. Fallback: Firestore REST `commonsPosts/{postId}` (only public/published posts)
-  const fsDoc = await fetchFirestoreDocument('commonsPosts', postId, env, deadlineMs);
-  if (fsDoc && String(fsDoc.title || '').trim()) {
-    const status = String(fsDoc.status || 'published').toLowerCase();
-    const isHidden = fsDoc.isHidden === true || fsDoc.is_hidden === true;
-    if (!isHidden && (status === 'published' || status === '')) {
-      const imageCandidates = [
-        ...extractImageCandidatesFromFiles(fsDoc.files),
-        typeof fsDoc.imageUrl === 'string' ? fsDoc.imageUrl : '',
-      ].filter(Boolean);
-      return {
-        id: postId,
-        slug: String(fsDoc.slug || slugPart || postId),
-        title: String(fsDoc.title).trim(),
-        description: String(fsDoc.description || fsDoc.body || fsDoc.content || ''),
-        subject: String(fsDoc.subject || 'Boardly Commons'),
-        imageCandidates,
-      };
-    }
-  }
-
-  return null;
+  env: Partial<Env> | undefined
+): Promise<{ slug: string; title: string; description: string; subject: string } | null> {
+  if (!env?.DB) return null;
+  // D1 is authoritative. Never fall back to a stale copy after a post is hidden.
+  const row = await env.DB.prepare(
+    `SELECT slug, title, description, subject
+       FROM posts
+      WHERE (id = ? OR slug = ? OR id = ?) AND ${PUBLIC_POST_PREVIEW_FILTER}
+      LIMIT 1`
+  )
+    .bind(extractPostIdFromSlugParam(slugPart), slugPart, slugPart)
+    .first<Record<string, unknown>>();
+  const slug = String(row?.slug || '');
+  if (!row?.title || !/^[a-zA-Z0-9_-]{1,200}$/.test(slug)) return null;
+  return { slug, title: String(row.title).trim(), description: String(row.description || ''), subject: String(row.subject || 'Boardly Commons') };
 }
 
 async function lookupPublicGrandLineTest(
-  testSlugOrId: string,
-  env: Partial<Env> | undefined,
-  deadlineMs: number
-): Promise<{ title: string; description: string } | null> {
-  const clean = decodeURIComponent(String(testSlugOrId || '').trim());
-  if (!clean) return null;
-  const idGuess = extractPostIdFromSlugParam(clean);
-
-  if (env?.DB) {
-    try {
-      const row = await env.DB.prepare(
-        `SELECT id, title, description, subject, question_count, status
-         FROM captain_tests
-         WHERE (id = ? OR id = ?) AND LOWER(COALESCE(status, '')) != 'draft'
-         LIMIT 1`
-      )
-        .bind(clean, idGuess)
-        .first<Record<string, any>>();
-      if (row && String(row.title || '').trim()) {
-        const displayTitle = formatMockCircuitTitle(String(row.title).trim(), String(row.id));
-        const qCount = Number(row.question_count || 0);
-        const subj = String(row.subject || '').trim();
-        const fallbackDesc =
-          `Take ${displayTitle}` +
-          (subj ? ` (${subj})` : '') +
-          (qCount > 0 ? ` — ${qCount} verified MCQs` : '') +
-          ` on ${GRAND_LINE_NAME}.`;
-        return {
-          title: displayTitle,
-          description: formatMockCircuitDescription(String(row.description || '').trim(), String(row.id)) || fallbackDesc,
-        };
-      }
-    } catch {
-      // Fall through to Firestore
-    }
-  }
-
-  const fsDoc = await fetchFirestoreDocument('grandLineTests', clean, env, deadlineMs);
-  if (fsDoc && String(fsDoc.title || '').trim() && String(fsDoc.status || '').toLowerCase() !== 'draft') {
-    const displayTitle = formatMockCircuitTitle(String(fsDoc.title).trim(), idGuess);
-    return {
-      title: displayTitle,
-      description:
-        formatMockCircuitDescription(String(fsDoc.description || '').trim(), idGuess) ||
-        `Take ${displayTitle} — a verified timed drill on ${GRAND_LINE_NAME}.`,
-    };
-  }
-
-  return null;
+  slug: string,
+  env: Partial<Env> | undefined
+): Promise<{ id: string; title: string; description: string } | null> {
+  if (!env?.DB) return null;
+  const idGuess = slug.match(/^(gl-[a-z0-9]+-\d+)(?:-|$)/i)?.[1] || extractPostIdFromSlugParam(slug);
+  const row = await env.DB.prepare(
+    `SELECT id, title, description, subject, question_count
+       FROM captain_tests
+      WHERE (id = ? OR id = ?) AND status = 'published' AND visibility = 'public'
+      LIMIT 1`
+  ).bind(slug, idGuess).first<Record<string, unknown>>();
+  const id = String(row?.id || '');
+  if (!row?.title || !/^[a-zA-Z0-9_-]+$/.test(id)) return null;
+  const title = formatMockCircuitTitle(String(row.title).trim(), id);
+  const count = Number(row.question_count || 0);
+  const subject = String(row.subject || '');
+  return {
+    id,
+    title,
+    description: formatMockCircuitDescription(String(row.description || '').trim(), id) ||
+      `Take ${title}${subject ? ` (${subject})` : ''}${count > 0 ? ` — ${count} MCQs` : ''} on ${GRAND_LINE_NAME}.`,
+  };
 }
 
 async function lookupPublicFormula(
-  subPath: string,
+  id: string,
   env: Partial<Env> | undefined
 ): Promise<{ title: string; description: string } | null> {
   if (!env?.DB) return null;
-  const parts = subPath.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
-  if (parts.length === 0) return null;
-  const target = parts[parts.length - 1];
-
-  try {
-    const formula = await env.DB.prepare(
-      `SELECT title, summary, description, subject, chapter
-       FROM formulas
-       WHERE (id = ? OR slug = ?) AND COALESCE(is_live, 1) = 1
-       LIMIT 1`
-    )
-      .bind(target, target)
-      .first<Record<string, any>>();
-    if (formula && String(formula.title || '').trim()) {
-      const desc =
-        String(formula.summary || formula.description || '').trim() ||
-        `${formula.title} formula, variables, and exam tips for ${formula.subject || 'FSc & entry tests'} on Boardly Formula Vault.`;
-      return {
-        title: `${String(formula.title).trim()} — Formula Vault`,
-        description: desc,
-      };
-    }
-  } catch {
-    // Try category/chapter table
-  }
-
-  try {
-    const cat = await env.DB.prepare(
-      `SELECT name, description FROM categories WHERE id = ? OR slug = ? LIMIT 1`
-    )
-      .bind(parts[0], parts[0])
-      .first<Record<string, any>>();
-    if (cat && String(cat.name || '').trim()) {
-      return {
-        title: `${String(cat.name).trim()} Formulas — Boardly Formula Vault`,
-        description:
-          String(cat.description || '').trim() ||
-          `Browse high-yield ${cat.name} formulas, equations, and quick revision sheets on Boardly.`,
-      };
-    }
-  } catch {
-    // Ignore D1 schema variance
-  }
-
-  return null;
+  // Formula IDs are route identifiers, not slugs. All parent entities must
+  // also be live and the category must allow guests.
+  const row = await env.DB.prepare(
+    `SELECT f.title, c.name AS subject
+       FROM formulas f
+       JOIN categories c ON c.id = f.category_id
+       JOIN chapters ch ON ch.id = f.chapter_id AND ch.category_id = c.id
+      WHERE f.id = ? AND f.status = 'live'
+        AND c.status = 'live' AND c.guest_access = 1 AND ch.status = 'live'
+      LIMIT 1`
+  ).bind(id).first<Record<string, unknown>>();
+  if (!row?.title) return null;
+  return {
+    title: `${row.title} — Formula Vault`,
+    description: `Review ${row.title} and related ${row.subject || 'entry test'} formulas on Boardly.`,
+  };
 }
 
 async function lookupPublicProfile(
@@ -561,7 +410,8 @@ async function lookupPublicProfile(
   const profileDoc =
     byId || (await queryFirestorePublicProfileByUsername(clean.toLowerCase(), env, deadlineMs));
 
-  if (profileDoc) {
+  if (profileDoc && !profileDoc.isHidden && !profileDoc.isPrivate && !profileDoc.deleted &&
+      !profileDoc.isDeleted && (!profileDoc.visibility || profileDoc.visibility === 'public')) {
     const displayName = String(
       profileDoc.displayName || profileDoc.display_name || profileDoc.username || ''
     ).trim();
@@ -575,125 +425,148 @@ async function lookupPublicProfile(
   return null;
 }
 
+// Only known, public UI routes may reflect URL-derived labels. Unknown paths
+// and unverified resource IDs get a branded noindex card, with no URL metadata.
+const STATIC_ALIASES = new Map<string, string>([
+  ['/formula-vault', '/formulas'], ['/study-material', '/material'],
+  ['/commons/guidelines', '/guidelines'], ['/about-commons', '/commons/about'],
+  ['/commons/contact', '/contact'], ['/about-kobans', '/kobans'],
+  ['/captains', '/examiners'], ['/nakama-captains', '/examiners'], ['/ambassador', '/examiners'],
+  ['/captain/leaderboard', '/examiners/leaderboard'], ['/captains/leaderboard', '/examiners/leaderboard'],
+  ['/examiner/apply', '/examiners/apply'], ['/captain/apply', '/examiners/apply'],
+  ['/captains/apply', '/examiners/apply'], ['/tests', '/grand-line'],
+  ['/mdcat', '/mcqs/mdcat'], ['/events/arena', '/arena'],
+  ['/leaderboard', '/grand-line/leaderboard'], ['/subjects', '/mcqs'],
+]);
+const PUBLIC_STATIC = new Set([
+  '/', '/about', '/features', '/how-it-works', '/pricing', '/faq', '/contact', '/privacy', '/terms',
+  '/guidelines', '/search', '/mcqs', '/subjects', '/commons', '/commons/about', '/commons/trending',
+  '/material', '/formulas', '/leaderboard', '/grand-line', '/grand-line/about', '/grand-line/leaderboard',
+  '/arena', '/examiners', '/examiners/leaderboard', '/examiners/apply', '/kobans', '/rewards',
+]);
+const SUBJECT_ALIASES = new Map([
+  ['phy', 'physics'], ['chem', 'chemistry'], ['bio', 'biology'],
+  ['math', 'mathematics'], ['maths', 'mathematics'], ['eng', 'english'],
+  ['computer', 'computer-science'], ['cs', 'computer-science'], ['ics', 'computer-science'],
+]);
+const MCQ_SUBJECTS = new Set(['physics', 'chemistry', 'biology', 'mathematics', 'computer-science', 'english']);
+function canonicalMcqPath(path: string): string | null {
+  const match = /^\/(?:subjects|practice|mcqs)\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?(?:\/([a-z0-9-]+))?$/i.exec(path);
+  if (!match) return null;
+  const [, first, second, third] = match.map((value) => value?.toLowerCase());
+  const isUniversity = Object.hasOwn(UNIVERSITY_META, first);
+  if (isUniversity && !second) return `/mcqs/${first}`;
+  if (!isUniversity && third) return null;
+  const rawSubject = isUniversity ? second : first;
+  if (rawSubject === 'general' || rawSubject === 'all') return isUniversity ? `/mcqs/${first}` : '/mcqs';
+  const subject = SUBJECT_ALIASES.get(rawSubject) || rawSubject;
+  if (!MCQ_SUBJECTS.has(subject)) return null;
+  const prefix = isUniversity ? `/mcqs/${first}/${subject}` : `/mcqs/${subject}`;
+  const chapter = isUniversity ? third : second;
+  if (!chapter || chapter === 'all' || chapter === 'general') return prefix;
+  const syllabus = SYLLABUS_MAP[subject];
+  if (!syllabus) return null;
+  const chapters = [...syllabus.chaptersClass11, ...syllabus.chaptersClass12].map(({ name }) => name);
+  const position = publicChapterPosition(chapters, chapter);
+  return position >= 0 ? `${prefix}/${publicChapterSlug(chapters[position])}` : null;
+}
+const PUBLIC_INFO: Record<string, [string, string]> = {
+  '/commons/about': ['About Boardly Commons', 'Discover Boardly’s student community for study notes, exam discussions, and help with tough questions.'],
+  '/formulas': ['Formula Vault — Physics, Chemistry & Math Formulas', 'Browse the Boardly Formula Vault for high-yield equations and quick revision by subject and chapter.'],
+  '/examiners': ['Boardly Examiners Program', 'Meet the Boardly Examiners and learn how they create and run Boardly Arena mock exams.'],
+  '/examiners/leaderboard': ['Boardly Examiners Leaderboard', 'Explore the latest Boardly Examiner rankings.'],
+  '/examiners/apply': ['Apply to Become a Boardly Examiner', 'See how to apply to create and lead Boardly Arena drills.'],
+};
+
+function cardImage(path: string): string {
+  if (/^\/(?:mcqs|subjects)(?:\/|$)/.test(path)) return `${CANONICAL_ORIGIN}/og/boardly-mcqs.jpg`;
+  if (/^\/material(?:\/|$)/.test(path)) return `${CANONICAL_ORIGIN}/og/boardly-material.jpg`;
+  if (/^\/commons(?:\/|$)/.test(path)) return `${CANONICAL_ORIGIN}/og/boardly-commons.jpg`;
+  if (/^\/formulas(?:\/|$)/.test(path)) return `${CANONICAL_ORIGIN}/og/boardly-formulas.jpg`;
+  if (/^\/(?:grand-line|leaderboard|arena)(?:\/|$)/.test(path)) return `${CANONICAL_ORIGIN}/og/boardly-arena.jpg`;
+  return DEFAULT_OG_IMAGE;
+}
+
+function publicPreview(
+  path: string, title: string, description: string,
+  ogType: CrawlerPreviewMeta['ogType'] = 'website', dynamic = false
+): CrawlerPreviewMeta {
+  return {
+    title: formatSeoTitle(dynamic ? maskContactDetails(title) : title, 65),
+    description: truncateDescription(dynamic ? maskContactDetails(description) : description),
+    ogUrl: `${CANONICAL_ORIGIN}${path}`,
+    ogImage: cardImage(path),
+    ogType,
+    siteName: DEFAULT_SITE_NAME,
+    dynamic,
+  };
+}
+
 async function resolvePreviewMetaInternal(
   url: URL,
   env: Partial<Env> | undefined,
   deadlineMs: number
 ): Promise<CrawlerPreviewMeta> {
-  const origin = url.origin.startsWith('https://') ? url.origin : CANONICAL_ORIGIN;
-  const cleanPath = (url.pathname || '/').replace(/\/+$/, '') || '/';
-  const canonicalUrl = cleanPath === '/' ? `${CANONICAL_ORIGIN}/` : `${CANONICAL_ORIGIN}${cleanPath}`;
-
-  // 1. Private pages -> generic Boardly branded preview ONLY, never any user data
-  if (isPrivatePreviewRoute(cleanPath)) {
-    return buildGenericBoardlyPreview(`${CANONICAL_ORIGIN}/`);
+  const fallback = buildGenericBoardlyPreview();
+  let path = (url.pathname || '/').replace(/\/+$/, '') || '/';
+  if (isPrivatePreviewRoute(path)) return fallback;
+  path = STATIC_ALIASES.get(path) || path
+    .replace(/^\/study-material(?=\/)/, '/material')
+    .replace(/^\/formula-vault(?=\/)/, '/formulas');
+  if (PUBLIC_STATIC.has(path)) {
+    if (PUBLIC_INFO[path]) return publicPreview(path, ...PUBLIC_INFO[path]);
+    const tab = path === '/commons' ? url.searchParams.get('tab') : null;
+    if (tab === 'saved' || tab === 'following') return fallback;
+    const canonicalPath = tab === 'trending' ? '/commons/trending' : path;
+    const routeMeta = resolveStaticOrPatternRouteMeta(canonicalPath);
+    return publicPreview(canonicalPath, routeMeta.title, routeMeta.description, routeMeta.ogType);
+  }
+  const mcqPath = canonicalMcqPath(path);
+  if (mcqPath) {
+    const meta = resolveStaticOrPatternRouteMeta(mcqPath);
+    return publicPreview(mcqPath, meta.title, meta.description, meta.ogType);
   }
 
-  // 2. Public Commons Post or Study Material: /commons/post/<id>-<slug> or /material/<id>-<slug>
-  if (
-    cleanPath.startsWith('/commons/post/') ||
-    (cleanPath.startsWith('/material/') && !cleanPath.startsWith('/material/subject/'))
-  ) {
-    const isMaterial = cleanPath.startsWith('/material/');
-    const slugPart = cleanPath.slice(isMaterial ? '/material/'.length : '/commons/post/'.length);
-    const post = await lookupPublicPost(slugPart, env, deadlineMs);
-    if (post) {
-      const img = await resolveSafeOgImage(post.imageCandidates, origin, deadlineMs);
-      const descFallback = `Read "${post.title}" (${post.subject}) study notes and discussion on Boardly Commons.`;
-      return {
-        title: formatSeoTitle(post.title, 65),
-        description: truncateDescription(post.description || descFallback, MAX_DESCRIPTION_CHARS),
-        ogImage: img.url,
-        ogUrl: isMaterial
-          ? `${CANONICAL_ORIGIN}/material/${post.slug}`
-          : `${CANONICAL_ORIGIN}/commons/post/${post.slug}`,
-        ogType: 'article',
-        siteName: DEFAULT_SITE_NAME,
-        isDefaultImage: img.isDefault,
-      };
-    }
+  const subjectRef = /^(\/(?:commons|material)\/subject)\/([a-z0-9-]+)$/i.exec(path);
+  if (subjectRef) {
+    const key = subjectRef[2].toLowerCase();
+    const slug = SUBJECT_ALIASES.get(key) || key;
+    if (!Object.hasOwn(SYLLABUS_MAP, slug)) return fallback;
+    const subjectPath = `${subjectRef[1]}/${slug}`;
+    const meta = resolveStaticOrPatternRouteMeta(subjectPath);
+    return publicPreview(subjectPath, meta.title, meta.description, meta.ogType);
   }
 
-  // 3. Public Grand Line Tests: /grand-line/test/<id>, /grand-line/tests/<id>, /tests/<id>
-  const testMatch = cleanPath.match(/^\/(?:grand-line\/tests?|tests)\/([^/]+)$/i);
-  if (testMatch?.[1]) {
-    const test = await lookupPublicGrandLineTest(testMatch[1], env, deadlineMs);
-    if (test) {
-      return {
-        title: formatSeoTitle(`${test.title} — ${GRAND_LINE_NAME}`, 65),
-        description: truncateDescription(test.description, MAX_DESCRIPTION_CHARS),
-        ogImage: DEFAULT_OG_IMAGE,
-        ogUrl: canonicalUrl,
-        ogType: 'website',
-        siteName: DEFAULT_SITE_NAME,
-        isDefaultImage: true,
-      };
-    }
+  const postRef = path.match(/^\/(commons\/(?:post\/)?|material\/)([a-zA-Z0-9_-]{1,200})$/);
+  if (postRef) {
+    const post = await lookupPublicPost(postRef[2], env);
+    if (!post) return fallback;
+    const prefix = postRef[1] === 'material/' ? 'material' : 'commons/post';
+    return publicPreview(`/${prefix}/${post.slug}`, post.title,
+      post.description || `Read ${post.title} and explore ${post.subject} resources on Boardly.`, 'article', true);
   }
 
-  // 4. Public Formula Vault: /formulas or /formulas/<...>
-  if (cleanPath === '/formulas') {
-    return {
-      title: 'Formula Vault — Physics, Chemistry & Math Formulas | Boardly',
-      description: truncateDescription(
-        'High-yield FSc, MDCAT, NUST NET, and ECAT formulas organized by subject and chapter with quick revision cards on Boardly.',
-        MAX_DESCRIPTION_CHARS
-      ),
-      ogImage: DEFAULT_OG_IMAGE,
-      ogUrl: canonicalUrl,
-      ogType: 'website',
-      siteName: DEFAULT_SITE_NAME,
-      isDefaultImage: true,
-    };
-  }
-  if (cleanPath.startsWith('/formulas/')) {
-    const subPath = cleanPath.slice('/formulas/'.length);
-    const formula = await lookupPublicFormula(subPath, env);
-    if (formula) {
-      return {
-        title: formatSeoTitle(formula.title, 65),
-        description: truncateDescription(formula.description, MAX_DESCRIPTION_CHARS),
-        ogImage: DEFAULT_OG_IMAGE,
-        ogUrl: canonicalUrl,
-        ogType: 'website',
-        siteName: DEFAULT_SITE_NAME,
-        isDefaultImage: true,
-      };
-    }
+  const testRef = path.match(/^\/(?:grand-line\/tests?|tests)\/([a-zA-Z0-9_-]{1,200})$/);
+  if (testRef) {
+    const test = await lookupPublicGrandLineTest(testRef[1], env);
+    return test
+      ? publicPreview(`/grand-line/test/${test.id}`, `${test.title} — ${GRAND_LINE_NAME}`, test.description, 'website', true)
+      : fallback;
   }
 
-  // 5. Public Profiles: /u/<username>, /profile/<uidOrUsername>, /examiners/<uidOrUsername>
-  const profileMatch = cleanPath.match(/^\/(?:u|profile|examiners)\/([^/]+)$/i);
-  if (
-    profileMatch?.[1] &&
-    profileMatch[1].toLowerCase() !== 'leaderboard' &&
-    profileMatch[1].toLowerCase() !== 'apply'
-  ) {
-    const prof = await lookupPublicProfile(profileMatch[1], env, deadlineMs);
-    if (prof) {
-      return {
-        title: formatSeoTitle(`${prof.displayName} — Student Profile`, 65),
-        description: truncateDescription(prof.bio, MAX_DESCRIPTION_CHARS),
-        ogImage: DEFAULT_OG_IMAGE,
-        ogUrl: canonicalUrl,
-        ogType: 'profile',
-        siteName: DEFAULT_SITE_NAME,
-        isDefaultImage: true,
-      };
-    }
+  const formulaRef = path.match(/^\/formulas\/([a-zA-Z0-9_-]{1,200})$/);
+  if (formulaRef) {
+    const formula = await lookupPublicFormula(formulaRef[1], env);
+    return formula ? publicPreview(path, formula.title, formula.description, 'website', true) : fallback;
   }
 
-  // 6. All other public static/pattern routes (MCQs, subjects, commons, grand-line, about, pricing, etc.)
-  const routeMeta = resolveStaticOrPatternRouteMeta(cleanPath, url.search);
-  return {
-    title: formatSeoTitle(routeMeta.title, 65),
-    description: truncateDescription(routeMeta.description, MAX_DESCRIPTION_CHARS),
-    ogImage: isPublicHttpsImageUrl(routeMeta.ogImage) ? routeMeta.ogImage : DEFAULT_OG_IMAGE,
-    ogUrl: routeMeta.canonicalUrl || canonicalUrl,
-    ogType: routeMeta.ogType || 'website',
-    siteName: DEFAULT_SITE_NAME,
-    isDefaultImage: routeMeta.ogImage === DEFAULT_OG_IMAGE,
-  };
+  const profileRef = path.match(/^\/(?:u|profile|users?|examiners|captains)\/(@?[a-zA-Z0-9_.-]{1,120})$/);
+  if (profileRef) {
+    const profile = await lookupPublicProfile(profileRef[1], env, deadlineMs);
+    return profile ? publicPreview(path, `${profile.displayName} — Student Profile`, profile.bio, 'profile', true) : fallback;
+  }
+
+  return fallback;
 }
 
 export async function resolveCrawlerPreviewMeta(
@@ -701,7 +574,7 @@ export async function resolveCrawlerPreviewMeta(
   env: Partial<Env> | undefined
 ): Promise<CrawlerPreviewMeta> {
   const deadlineMs = Date.now() + LOOKUP_TIMEOUT_MS;
-  const fallback = buildGenericBoardlyPreview(`${CANONICAL_ORIGIN}/`);
+  const fallback = buildGenericBoardlyPreview();
 
   let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<CrawlerPreviewMeta>((resolve) => {
@@ -723,149 +596,51 @@ export async function resolveCrawlerPreviewMeta(
   }
 }
 
-function buildInjectedMetaHtml(meta: CrawlerPreviewMeta): string {
+function buildCrawlerHtml(meta: CrawlerPreviewMeta): string {
   const title = escapeHtmlAttr(meta.title);
   const desc = escapeHtmlAttr(meta.description);
   const url = escapeHtmlAttr(meta.ogUrl);
   const img = escapeHtmlAttr(meta.ogImage);
-  const type = escapeHtmlAttr(meta.ogType);
-  const siteName = escapeHtmlAttr(meta.siteName || DEFAULT_SITE_NAME);
-
-  const dimensionTags = meta.isDefaultImage
-    ? `\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />`
-    : '';
-
-  return [
-    `    <title>${title}</title>`,
-    `    <meta name="description" content="${desc}" />`,
-    `    <link rel="canonical" href="${url}" />`,
-    `    <meta property="og:site_name" content="${siteName}" />`,
-    `    <meta property="og:type" content="${type}" />`,
-    `    <meta property="og:url" content="${url}" />`,
-    `    <meta property="og:title" content="${title}" />`,
-    `    <meta property="og:description" content="${desc}" />`,
-    `    <meta property="og:image" content="${img}" />${dimensionTags}`,
-    `    <meta name="twitter:card" content="summary_large_image" />`,
-    `    <meta name="twitter:title" content="${title}" />`,
-    `    <meta name="twitter:description" content="${desc}" />`,
-    `    <meta name="twitter:image" content="${img}" />`,
-  ].join('\n');
-}
-
-function buildEmergencyFallbackHtml(meta: CrawlerPreviewMeta): string {
   return `<!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-${buildInjectedMetaHtml(meta)}
-  </head>
-  <body></body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${title}</title>
+  <meta name="description" content="${desc}" />
+  ${meta.noindex ? '<meta name="robots" content="noindex, nofollow" />' : `<link rel="canonical" href="${url}" />
+  <meta property="og:url" content="${url}" />`}
+  <meta property="og:site_name" content="${escapeHtmlAttr(meta.siteName)}" />
+  <meta property="og:type" content="${escapeHtmlAttr(meta.ogType)}" />
+  <meta property="og:title" content="${title}" />
+  <meta property="og:description" content="${desc}" />
+  <meta property="og:image" content="${img}" />
+  <meta property="og:image:secure_url" content="${img}" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Boardly exam prep" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${title}" />
+  <meta name="twitter:description" content="${desc}" />
+  <meta name="twitter:image" content="${img}" />
+</head>
+<body><main><h1>${title}</h1><p>${desc}</p><a href="${url}">Open Boardly</a></main></body>
 </html>`;
-}
-
-export function rewriteResponseWithCrawlerMeta(
-  baseResponse: Response,
-  meta: CrawlerPreviewMeta
-): Response {
-  const headers = new Headers(baseResponse.headers);
-  headers.set('Content-Type', 'text/html; charset=utf-8');
-  headers.set('Cache-Control', 'public, max-age=300, s-maxage=600');
-  headers.set('Vary', 'User-Agent');
-  headers.delete('Content-Length');
-  headers.delete('Pragma');
-  headers.delete('Expires');
-
-  const okBase = new Response(baseResponse.body, {
-    status: 200,
-    statusText: 'OK',
-    headers,
-  });
-
-  const injectedTags = buildInjectedMetaHtml(meta);
-  const RewriterCtor = (globalThis as any).HTMLRewriter;
-  if (typeof RewriterCtor === 'function') {
-    return new RewriterCtor()
-      .on('head title', {
-        element(el: any) {
-          el.remove();
-        },
-      })
-      .on('head meta[name="description"]', {
-        element(el: any) {
-          el.remove();
-        },
-      })
-      .on('head link[rel="canonical"]', {
-        element(el: any) {
-          el.remove();
-        },
-      })
-      .on('head meta[property^="og:"]', {
-        element(el: any) {
-          el.remove();
-        },
-      })
-      .on('head meta[name^="twitter:"]', {
-        element(el: any) {
-          el.remove();
-        },
-      })
-      .on('head', {
-        element(el: any) {
-          el.append(`\n${injectedTags}\n`, { html: true });
-        },
-      })
-      .transform(okBase);
-  }
-
-  // Fallback for non-Workers environments (e.g. unit tests)
-  return okBase;
 }
 
 export async function handleCrawlerPreviewRequest(context: {
   request: Request;
-  env: Env & { ASSETS?: { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> } };
-  next: () => Promise<Response>;
+  env?: Partial<Env>;
 }): Promise<Response> {
-  const url = new URL(context.request.url);
-  const meta = await resolveCrawlerPreviewMeta(url, context.env);
-
-  try {
-    let indexResp: Response | null = null;
-
-    if (context.env?.ASSETS && typeof context.env.ASSETS.fetch === 'function') {
-      const indexUrl = new URL('/index.html', url.origin);
-      const assetRes = await context.env.ASSETS.fetch(
-        new Request(indexUrl.toString(), {
-          method: 'GET',
-          headers: { Accept: 'text/html' },
-        })
-      ).catch(() => null);
-      if (assetRes && assetRes.ok) {
-        indexResp = assetRes;
-      }
-    }
-
-    if (!indexResp) {
-      const nextRes = await context.next().catch(() => null);
-      if (nextRes && (nextRes.headers.get('content-type') || '').includes('text/html')) {
-        indexResp = nextRes;
-      }
-    }
-
-    if (indexResp) {
-      return rewriteResponseWithCrawlerMeta(indexResp, meta);
-    }
-  } catch {
-    // Fall through to safe 200 HTML preview
-  }
-
-  return new Response(buildEmergencyFallbackHtml(meta), {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'public, max-age=300, s-maxage=600',
-      Vary: 'User-Agent',
-    },
+  const meta = await resolveCrawlerPreviewMeta(new URL(context.request.url), context.env);
+  const headers = new Headers({
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': meta.noindex || meta.dynamic ? 'no-store' : 'public, max-age=300',
+    Vary: 'User-Agent',
   });
+  if (meta.noindex) headers.set('X-Robots-Tag', 'noindex, nofollow');
+  // Serve a self-contained, early-head card. SPA/prerender source and its
+  // cookies/canonical/JS never enter this response, including for private URLs.
+  return new Response(context.request.method === 'HEAD' ? null : buildCrawlerHtml(meta), { headers });
 }
