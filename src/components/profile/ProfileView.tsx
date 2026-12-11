@@ -61,6 +61,8 @@ import { BoardlySelect, type BoardlySelectGroup } from '@/components/ui/BoardlyS
 import { UserBadges } from '@/components/ui/UserBadges';
 import { PlanBadgeSkeleton } from '@/components/layout/PlanBadge';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
+import { useTrialStatus } from '@/components/plans/PlanTrial';
+import { resolveProfileMediaAccess } from '@/lib/profileMediaAccess';
 import { type PlanTier } from '@/lib/planTier';
 import { resolveUserBadges } from '@/lib/userBadges';
 import { useWallet } from '@/hooks/useWallet';
@@ -555,6 +557,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     isExaminer,
     isGuest,
     updateProfile: updateAuthContextProfile,
+    updateLocalProfile,
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -680,23 +683,25 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bannerInputRef = useRef<HTMLInputElement>(null);
 
-  const canEditCustomMedia = useMemo(() => {
-    if (!isOwnProfile || isGuest) return false;
-    return canUseCustomMedia(profile ?? ownProfile ?? null, {
-      planTier: liveEffectivePlan.subscriptionPlan,
-      isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
-      isGuest,
-    });
-  }, [
-    isOwnProfile,
+  const ownRegisteredProfile = isOwnProfile && !isGuest && authStatus === 'authenticated' &&
+    Boolean(currentUser?.uid && currentUser.uid === uid);
+  const mediaPlanCheck = useTrialStatus(isEditing && ownRegisteredProfile &&
+    liveEffectivePlan.subscriptionPlan === 'free');
+  const mediaAccess = resolveProfileMediaAccess({
+    ownRegisteredProfile, liveTier: liveEffectivePlan.subscriptionPlan,
+    liveLoaded: liveEffectivePlan.planLoaded, verified: mediaPlanCheck.status,
+    failed: mediaPlanCheck.failed,
+  });
+  const ownMediaPlan = mediaAccess.tier;
+  const canEditCustomMedia = ownRegisteredProfile && canUseCustomMedia(profile ?? ownProfile ?? null, {
+    planTier: ownMediaPlan,
+    isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
     isGuest,
-    profile,
-    ownProfile,
-    liveEffectivePlan.subscriptionPlan,
-    liveEffectivePlan.badgeIsAdmin,
-    isAdmin,
-    isSuperAdmin,
-  ]);
+  });
+  const showMediaUpgrade = !canEditCustomMedia && mediaAccess.state === 'locked';
+  const mediaCheckMessage = mediaAccess.state === 'unavailable'
+    ? 'Couldn’t verify your plan. Try again.'
+    : 'Checking your plan…';
 
   const callerStaffRank = useMemo(() => {
     const claimRank = isSuperAdmin
@@ -792,11 +797,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const myProBadgeRef = useRef({ visible: myProBadgeVisible, design: myProBadgeDesign });
   myProBadgeRef.current = { visible: myProBadgeVisible, design: myProBadgeDesign };
   const ownMediaEntitlementRef = useRef({
-    planTier: liveEffectivePlan.subscriptionPlan,
+    planTier: ownMediaPlan,
     isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
   });
   ownMediaEntitlementRef.current = {
-    planTier: liveEffectivePlan.subscriptionPlan,
+    planTier: ownMediaPlan,
     isAdmin: liveEffectivePlan.badgeIsAdmin || isAdmin || isSuperAdmin,
   };
 
@@ -2053,28 +2058,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         throw new Error('Could not process profile photo.');
       }
 
-      if (!safePhotoUrl.startsWith('data:')) {
-        try {
-          await updateFirebaseAuthProfile(currentUser, { photoURL: safePhotoUrl });
-        } catch {
-          // ignore
-        }
-      }
-
       const currentBannerUrl = sanitizeCustomMediaUrl(
         profile?.customBannerUrl ?? profile?.bannerUrl ?? profile?.equippedBanner
       );
-      await withTimeout(
-        updateAuthContextProfile({
-          photoURL: safePhotoUrl,
-          avatarUrl: safePhotoUrl,
-          customAvatarUrl: safePhotoUrl,
-          avatar: safePhotoUrl,
-          equippedAvatar: 'custom',
-        } as any),
-        PROFILE_REQUEST_TIMEOUT_MS,
-        'Save profile photo'
-      );
+      const photoUpdates = {
+        photoURL: safePhotoUrl, avatarUrl: safePhotoUrl, customAvatarUrl: safePhotoUrl,
+        avatar: safePhotoUrl, equippedAvatar: 'custom',
+      };
+      await withTimeout(updateDoc(doc(db, 'users', currentUser.uid), photoUpdates),
+        PROFILE_REQUEST_TIMEOUT_MS, 'Save profile photo');
+      updateLocalProfile(photoUpdates);
+      if (!safePhotoUrl.startsWith('data:')) {
+        void updateFirebaseAuthProfile(currentUser, { photoURL: safePhotoUrl }).catch(() => {});
+      }
 
       void syncPublicProfile(uid, {
         photoURL: safePhotoUrl,
@@ -2264,16 +2260,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         profile?.customAvatarUrl ?? profile?.avatarUrl ?? profile?.photoURL
       );
 
-      await withTimeout(
-        updateAuthContextProfile({
-          bannerUrl: safeBannerUrl,
-          customBannerUrl: safeBannerUrl,
-          equippedBanner: safeBannerUrl,
-          banner: safeBannerUrl,
-        } as any),
-        PROFILE_REQUEST_TIMEOUT_MS,
-        'Save profile banner'
-      );
+      const bannerUpdates = {
+        bannerUrl: safeBannerUrl, customBannerUrl: safeBannerUrl,
+        equippedBanner: safeBannerUrl, banner: safeBannerUrl,
+      };
+      await withTimeout(updateDoc(doc(db, 'users', currentUser.uid), bannerUpdates),
+        PROFILE_REQUEST_TIMEOUT_MS, 'Save profile banner');
+      updateLocalProfile(bannerUpdates);
 
       void syncPublicProfile(uid, {
         bannerUrl: safeBannerUrl,
@@ -2816,7 +2809,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             uid={profile.uid}
             user={profile}
             isSelf={isOwnProfile}
-            planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+            planTier={isOwnProfile ? ownMediaPlan : undefined}
             isAdmin={isOwnProfile ? isTargetAdmin : undefined}
             isGuest={isOwnProfile ? isGuest : undefined}
             className="h-32 sm:h-40 w-full"
@@ -2838,7 +2831,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       photoURL: profile.photoURL ?? profile.avatarUrl ?? null,
                     }}
                     isSelf={isOwnProfile}
-                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : targetPlan}
+                    planTier={isOwnProfile ? ownMediaPlan : targetPlan}
                     isAdmin={isOwnProfile ? isTargetAdmin : profile.isAdmin ?? isTargetAdmin}
                     isGuest={isOwnProfile ? isGuest : undefined}
                     priority={5}
@@ -3367,7 +3360,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       photoURL: profile.photoURL ?? profile.avatarUrl ?? null,
                     }}
                     isSelf={isOwnProfile}
-                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+                    planTier={isOwnProfile ? ownMediaPlan : undefined}
                     isAdmin={isOwnProfile ? isTargetAdmin : undefined}
                     isGuest={isOwnProfile ? isGuest : undefined}
                     priority={5}
@@ -3377,7 +3370,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <div className="text-[14px] font-semibold text-[var(--text)]">
                         {t('profile.profilePhoto')}
                       </div>
-                      {!canEditCustomMedia && (
+                      {showMediaUpgrade && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
                           <Lock className="w-3 h-3" />
                           Plus
@@ -3387,7 +3380,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
                       {canEditCustomMedia
                         ? t('profile.profilePhotoDesc')
-                        : 'Custom profile photos are available on Plus and Max plans.'}
+                        : showMediaUpgrade ? 'Custom profile photos are available on paid plans.' : mediaCheckMessage}
                     </p>
                     <div className="mt-2 flex items-center gap-2 flex-wrap">
                       {canEditCustomMedia ? (
@@ -3408,7 +3401,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             {uploadingPhoto ? t('profile.uploading') : t('profile.uploadPhoto')}
                           </button>
                           {getAvatar(profile, {
-                            planTier: liveEffectivePlan.subscriptionPlan,
+                            planTier: ownMediaPlan,
                             isAdmin: isTargetAdmin,
                             isGuest,
                           }).kind === 'custom' && (
@@ -3423,7 +3416,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </button>
                           )}
                         </>
-                      ) : (
+                      ) : showMediaUpgrade ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -3435,7 +3428,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>Upgrade to Plus</span>
                         </button>
-                      )}
+                      ) : mediaAccess.state === 'unavailable' ? (
+                        <button type="button" onClick={mediaPlanCheck.retry} className="min-h-[38px] px-3 text-sm">Check again</button>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -3446,7 +3441,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     uid={profile.uid}
                     user={profile}
                     isSelf={isOwnProfile}
-                    planTier={isOwnProfile ? liveEffectivePlan.subscriptionPlan : undefined}
+                    planTier={isOwnProfile ? ownMediaPlan : undefined}
                     isAdmin={isOwnProfile ? isTargetAdmin : undefined}
                     isGuest={isOwnProfile ? isGuest : undefined}
                     className="h-24 w-full rounded-xl"
@@ -3457,7 +3452,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                         <span className="text-[14px] font-semibold text-[var(--text)]">
                           Profile Banner
                         </span>
-                        {!canEditCustomMedia && (
+                        {showMediaUpgrade && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]">
                             <Lock className="w-3 h-3" />
                             Plus
@@ -3467,7 +3462,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       <p className="text-[12px] text-[var(--text-muted)] mt-0.5">
                         {canEditCustomMedia
                           ? 'Upload a wide image to personalize your profile header.'
-                          : 'Upgrade to Plus or Max to upload a custom profile banner.'}
+                          : showMediaUpgrade ? 'Custom profile banners are available on paid plans.' : mediaCheckMessage}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
@@ -3490,7 +3485,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             <span>{uploadingBanner ? t('profile.uploading') : 'Upload Banner'}</span>
                           </button>
                           {getBanner(profile, {
-                            planTier: liveEffectivePlan.subscriptionPlan,
+                            planTier: ownMediaPlan,
                             isAdmin: isTargetAdmin,
                             isGuest,
                           }).kind === 'custom' && (
@@ -3505,7 +3500,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                             </button>
                           )}
                         </>
-                      ) : (
+                      ) : showMediaUpgrade ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -3517,7 +3512,9 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>Upgrade to Plus</span>
                         </button>
-                      )}
+                      ) : mediaAccess.state === 'unavailable' ? (
+                        <button type="button" onClick={mediaPlanCheck.retry} className="min-h-[38px] px-3 text-sm">Check again</button>
+                      ) : null}
                     </div>
                   </div>
                 </div>

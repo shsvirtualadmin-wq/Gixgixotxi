@@ -88,8 +88,10 @@ export function useTrialStatus(enabled = true) {
         if (!current) return;
         setSnapshot({ uid, data });
         window.clearTimeout(expires);
-        const ms = data.trial?.active ? data.trial.expiresAt - (data.serverNowMs ?? Date.now()) : 0;
-        if (ms > 0) expires = window.setTimeout(update, ms + 250);
+        const serverNow = data.serverNowMs ?? Date.now();
+        const nextExpiry = Math.min(...[data.trial?.active ? data.trial.expiresAt : null, data.entitlementExpiresAtMs]
+          .filter((end): end is number => typeof end === 'number' && end > serverNow));
+        if (Number.isFinite(nextExpiry)) expires = window.setTimeout(update, Math.min(nextExpiry - serverNow + 250, 2_147_000_000));
       }).catch((error: ApiError) => {
         if (current) setFailure({uid, code: error?.code});
       });
