@@ -404,7 +404,7 @@ export function ConfigureTestSheet({
                 <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible -mx-5 px-5 sm:mx-0 sm:px-0 pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                   <button
                     type="button"
-                    aria-pressed={selectedSubject === 'all'}
+                    data-boardly-motion-choice aria-pressed={selectedSubject === 'all'}
                     onClick={() => {
                       onSelectSubject('all');
                       onSelectTopic('all');
@@ -424,7 +424,7 @@ export function ConfigureTestSheet({
                       <button
                         key={s.subject}
                         type="button"
-                        aria-pressed={isSelected}
+                        data-boardly-motion-choice aria-pressed={isSelected}
                         onClick={() => {
                           onSelectSubject(s.subject);
                           onSelectTopic('all');
@@ -453,7 +453,7 @@ export function ConfigureTestSheet({
                 <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible -mx-5 px-5 sm:mx-0 sm:px-0 pb-0.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                   <button
                     type="button"
-                    aria-pressed={selectedTopic === 'all'}
+                    data-boardly-motion-choice aria-pressed={selectedTopic === 'all'}
                     onClick={() => onSelectTopic('all')}
                     className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                       selectedTopic === 'all'
@@ -470,7 +470,7 @@ export function ConfigureTestSheet({
                       <button
                         key={topicItem.topic}
                         type="button"
-                        aria-pressed={isSelected}
+                        data-boardly-motion-choice aria-pressed={isSelected}
                         onClick={() => onSelectTopic(topicItem.topic)}
                         className={`min-h-[44px] px-3.5 py-2 rounded-full text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                           isSelected

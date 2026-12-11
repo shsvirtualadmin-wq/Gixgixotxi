@@ -125,6 +125,7 @@ export function ArenaDashboardPage() {
       {/* ── Segmented Control: "Leaderboard | Grand Line" ─────────────── */}
       <div className="w-full max-w-[320px] mx-auto h-11 p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-2 gap-1 items-center">
         <button
+          type="button" data-boardly-motion-choice aria-pressed={activeTab === 'leaderboard'}
           onClick={() => setActiveTab('leaderboard')}
           className={`h-full rounded-full text-xs sm:text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer ${
             activeTab === 'leaderboard'
@@ -136,6 +137,7 @@ export function ArenaDashboardPage() {
           Leaderboard
         </button>
         <button
+          type="button" data-boardly-motion-choice aria-pressed={activeTab === 'grandline'}
           onClick={() => setActiveTab('grandline')}
           className={`h-full rounded-full text-xs sm:text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer ${
             activeTab === 'grandline'

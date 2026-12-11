@@ -1,11 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
-const lastPlayedPath = new WeakMap<HTMLElement, string>();
+type RouteEntrance = { pathname: string; phase: 'a' | 'b'; targets: HTMLElement[] };
+const entrances = new WeakMap<HTMLElement, RouteEntrance>();
+
+function firstMotionTarget(region: HTMLElement, selector: string): HTMLElement | undefined {
+  return Array.from(region.querySelectorAll<HTMLElement>(selector)).find(
+    (element) => !element.closest('[hidden], [inert], [aria-hidden="true"], [role="dialog"], [data-boardly-motion-static]')
+  );
+}
 
 /**
- * Play a short entrance on the existing route region, after its Suspense
- * boundary has committed. Keep the route tree, navigation and scroll state intact.
+ * Animate at most a heading and one opted-in supporting element, after the
+ * route's Suspense boundary commits. Never move or fade the route container.
  */
 export function RouteMotionMarker() {
   const { pathname } = useLocation();
@@ -13,14 +20,24 @@ export function RouteMotionMarker() {
 
   useEffect(() => {
     const region = marker.current?.closest<HTMLElement>('[data-boardly-motion-route]');
-    if (!region || lastPlayedPath.get(region) === pathname) return;
+    if (!region) return;
+    const previous = entrances.get(region);
+    if (previous?.pathname === pathname) return;
+    previous?.targets.forEach((element) => delete element.dataset.boardlyRouteEnter);
 
-    lastPlayedPath.set(region, pathname);
+    const phase = previous?.phase === 'a' ? 'b' : 'a';
+    const targets: HTMLElement[] = [];
+    entrances.set(region, { pathname, phase, targets });
     if (document.hidden) return;
 
-    // Alternate CSS animation names to restart without measuring layout or
-    // introducing a timer. Search parameters and hash changes do not replay it.
-    region.dataset.boardlyRouteEnter = region.dataset.boardlyRouteEnter === 'a' ? 'b' : 'a';
+    const heading = firstMotionTarget(region, '[data-boardly-motion-title]') ??
+      firstMotionTarget(region, 'h1') ?? firstMotionTarget(region, 'h2');
+    const lead = firstMotionTarget(region, '[data-boardly-motion-lead]');
+    if (heading) targets.push(heading);
+    if (lead && lead !== heading && !lead.contains(heading ?? null) && !heading?.contains(lead)) {
+      targets.push(lead);
+    }
+    for (const target of targets) target.dataset.boardlyRouteEnter = phase;
   }, [pathname]);
 
   return <span hidden ref={marker} />;

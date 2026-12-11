@@ -1320,7 +1320,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
             <button
               type="button"
               ref={moreMenuButtonRef}
-              className="cm-rb cm-more-btn"
+              className="cm-rb cm-more-btn boardly-motion-control boardly-motion-press"
               aria-label="More options"
               aria-haspopup="menu"
               aria-controls={moreMenuId}
