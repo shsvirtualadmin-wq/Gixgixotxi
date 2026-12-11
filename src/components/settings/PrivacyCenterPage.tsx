@@ -1,29 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   Check,
-  FileText,
-  HelpCircle,
+  ArrowLeft,
+  ArrowUpRight,
+  ChevronRight,
+  FolderLock,
   Loader2,
   Lock,
-  Mail,
   MessageSquare,
-  Scale,
   Shield,
   ShieldCheck,
-  Sparkles,
+  SlidersHorizontal,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
 import { invalidatePublicProfileCache } from '@/services/publicProfileService';
 import type { DmPrivacySetting } from '@/types';
-import { SettingsPage } from './SettingsPage';
 import { SettingsGroup } from './SettingsGroup';
-import { SettingsRow } from './SettingsRow';
 import { LEGAL_LAST_UPDATED_LABEL, LEGAL_VERSION_DISPLAY } from '@/constants/legalConsent';
 import { useLanguage } from '@/contexts/LanguageContext';
+import './privacyCenter.css';
 
 export interface PrivacyCenterPageProps {
   onBack: () => void;
@@ -59,27 +59,32 @@ const DM_PRIVACY_OPTIONS: Array<{
 ];
 
 const PRIVACY_APPROACH_CARDS = [
-  {
-    icon: ShieldCheck,
-    title: 'Your real name stays private',
-    body: 'Boardly keeps your public display name, @username handle, and private real name separate. Only the display name you choose appears across leaderboards, Commons, and profiles.',
-  },
-  {
-    icon: Lock,
-    title: 'Encrypted security credentials',
-    body: 'Two-step verification secrets are encrypted at rest, and verification codes are stored strictly as one-way HMAC hashes.',
-  },
-  {
-    icon: UserCheck,
-    title: 'Control your active sessions',
-    body: 'See every device signed into your Boardly account, remove trusted devices individually, or sign out everywhere in one tap with immediate API enforcement.',
-  },
-  {
-    icon: Sparkles,
-    title: 'Built for Pakistani students',
-    body: 'We collect only the study progress, test attempts, and account details needed to run your mock tests, Commons posts, and rewards — never sold to third-party brokers.',
-  },
-];
+  { icon: FolderLock, title: 'Your public identity', body: 'Manage how your display name and username appear on Boardly.' },
+  { icon: ShieldCheck, title: 'Your account security', body: 'Use Security settings to review devices and active sessions.' },
+  { icon: SlidersHorizontal, title: 'Your message preferences', body: 'Choose who can message you and when chat requests are required.' },
+] as const;
+
+type PrivacyView = 'overview' | 'chat' | 'data';
+
+interface PrivacyAction {
+  label: string;
+  action: () => void;
+}
+
+function PrivacyRows({ actions }: { actions: PrivacyAction[] }) {
+  return (
+    <ul className="bpc-rows">
+      {actions.map(({ label, action }) => (
+        <li key={label}>
+          <button type="button" onClick={action}>
+            <span>{label}</span>
+            <ChevronRight size={17} strokeWidth={2} className="rtl-mirror" aria-hidden="true" />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function normalizeDmPrivacy(value: unknown): DmPrivacySetting {
   if (value === 'everyone' || value === 'requests' || value === 'mutual_only') {
@@ -96,6 +101,25 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
 }) => {
   const { t } = useLanguage();
   const { user, profile, isGuest } = useAuth();
+  const uid = user?.uid;
+  const [view, setView] = useState<PrivacyView>('overview');
+  const shell = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const didNavigate = useRef(false);
+  const headingId = useId();
+  const approachId = useId();
+  const learnId = useId();
+
+  useEffect(() => {
+    if (scrollContainer === 'self') shell.current?.scrollTo({ top: 0, behavior: 'instant' });
+    else window.scrollTo({ top: 0, behavior: 'instant' });
+    if (didNavigate.current) heading.current?.focus({ preventScroll: true });
+  }, [view, scrollContainer]);
+
+  const openView = (nextView: PrivacyView) => {
+    didNavigate.current = true;
+    setView(nextView);
+  };
   const [dmPrivacy, setDmPrivacy] = useState<DmPrivacySetting>(() =>
     normalizeDmPrivacy(profile?.dmPrivacy)
   );
@@ -104,12 +128,12 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
   const [dmFeedback, setDmFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    if (!user?.uid || isGuest) return;
+    if (view !== 'chat' || !uid || isGuest) return;
     let active = true;
     setDmLoading(true);
     Promise.all([
-      getDoc(doc(db, 'users', user.uid)).catch(() => null),
-      getDoc(doc(db, 'publicProfiles', user.uid)).catch(() => null),
+      getDoc(doc(db, 'users', uid)).catch(() => null),
+      getDoc(doc(db, 'publicProfiles', uid)).catch(() => null),
     ])
       .then(([userSnap, pubSnap]) => {
         if (!active) return;
@@ -123,7 +147,7 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
     return () => {
       active = false;
     };
-  }, [user?.uid, isGuest, profile?.dmPrivacy]);
+  }, [view, uid, isGuest, profile?.dmPrivacy]);
 
   const handleSelectDmPrivacy = async (nextValue: DmPrivacySetting) => {
     if (!user?.uid || isGuest || dmSaving || nextValue === dmPrivacy) return;
@@ -149,239 +173,218 @@ export const PrivacyCenterPage: React.FC<PrivacyCenterPageProps> = ({
         type: 'success',
         text: 'Direct message privacy saved.',
       });
-    } catch (err: any) {
+    } catch {
       setDmPrivacy(prevValue);
       setDmFeedback({
         type: 'error',
-        text: err?.message || 'Could not save direct message privacy. Please try again.',
+        text: 'Could not save direct message privacy. Please try again.',
       });
     } finally {
       setDmSaving(false);
     }
   };
 
+  const privacyRequest = () => onNavigate('/contact?topic=privacy');
+  const privacyPolicy = () => onNavigate('/privacy');
+  const securitySettings = () => onNavigate('/settings/security');
+  const resources: PrivacyAction[] = [
+    { label: t('settings.privacyPolicy'), action: privacyPolicy },
+    { label: 'Submit a privacy request', action: privacyRequest },
+    { label: 'Help Center', action: () => onNavigate('/faq') },
+    { label: t('settings.termsOfService'), action: () => onNavigate('/terms') },
+  ];
+  const explore: PrivacyAction[] = [
+    ...(onOpenAiPrivacy ? [{ label: 'AI Mentors preferences', action: onOpenAiPrivacy }] : []),
+    { label: 'Chat privacy', action: () => openView('chat') },
+    { label: 'Data use & access', action: () => openView('data') },
+  ];
+  const guides = [
+    { id: 'policy', title: 'How Boardly handles your data', category: 'Privacy', icon: FolderLock, action: privacyPolicy },
+    { id: 'security', title: 'Review your account security', category: 'Security', icon: ShieldCheck, action: securitySettings },
+    { id: 'chat', title: 'Decide who can message you', category: 'Chat privacy', icon: MessageSquare, action: () => openView('chat') },
+  ] as const;
+  const title = view === 'chat' ? 'Chat privacy' : view === 'data' ? 'Data use & access' : 'Privacy center';
+  const description = view === 'chat'
+    ? 'Choose how people can contact you on Boardly.'
+    : view === 'data'
+      ? 'Find Boardly’s privacy policy, request help with your data, or review your account security.'
+      : 'Understand how Boardly uses your data and manage your privacy in one place.';
+
   return (
-    <SettingsPage title={t('settings.privacy')} onBack={onBack} scrollContainer={scrollContainer}>
-      {/* Centered 72px round shield+lock hero */}
-      <div className="flex flex-col items-center px-2 pt-4 pb-7 text-center">
-        <div
-          className="relative flex h-[72px] w-[72px] items-center justify-center rounded-full"
-          style={{
-            backgroundColor: 'var(--card)',
-            border: '1px solid var(--border)',
-            boxShadow: 'var(--settings-card-shadow)',
-          }}
-          aria-hidden="true"
-        >
-          <Shield className="h-9 w-9" style={{ color: 'var(--accent)' }} strokeWidth={1.75} />
-          <Lock
-            className="absolute h-4 w-4"
-            style={{ color: 'var(--text)' }}
-            strokeWidth={2.25}
-          />
-        </div>
-
-        <h2
-          className="mt-4 text-[32px] font-semibold leading-tight tracking-tight"
-          style={{ color: 'var(--text)' }}
-        >
-          {t('settings.privacy')}
-        </h2>
-        <p
-          className="mt-2 max-w-[440px] text-[15px] leading-relaxed"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {t('settings.privacySub')}
-        </p>
-      </div>
-
-      {/* Direct Messages Privacy Control */}
-      {user?.uid && !isGuest && (
-        <SettingsGroup
-          label="Who can message you"
-          helperText="Choose whether anyone can message you directly, require a chat request from non-mutual followers, or restrict messages to mutual followers only."
-        >
-          <div className="divide-y" style={{ borderColor: 'var(--border)' }} role="radiogroup" aria-label="Who can message you">
-            {DM_PRIVACY_OPTIONS.map((option) => {
-              const IconComp = option.icon;
-              const isSelected = dmPrivacy === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  disabled={dmSaving || dmLoading}
-                  onClick={() => void handleSelectDmPrivacy(option.value)}
-                  data-testid={`dm-privacy-option-${option.value}`}
-                  className="w-full flex items-start gap-3.5 px-4 py-3.5 text-start transition-colors hover:bg-[var(--bg)]/60 disabled:opacity-60 cursor-pointer"
-                >
-                  <div
-                    className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
-                    style={{
-                      backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg)',
-                      borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
-                      color: isSelected ? '#FFFFFF' : 'var(--text-muted)',
-                    }}
-                    aria-hidden="true"
-                  >
-                    <IconComp className="h-4 w-4" strokeWidth={2} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="text-[15px] font-semibold leading-snug"
-                        style={{ color: 'var(--text)' }}
-                      >
-                        {option.label}
-                      </span>
-                      <span
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
-                        style={{
-                          borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
-                          backgroundColor: isSelected ? 'var(--accent)' : 'transparent',
-                          color: '#FFFFFF',
-                        }}
-                      >
-                        {dmSaving && isSelected ? (
-                          <Loader2 className="h-3 w-3 animate-spin" />
-                        ) : isSelected ? (
-                          <Check className="h-3 w-3" strokeWidth={3} />
-                        ) : null}
-                      </span>
-                    </div>
-                    <p
-                      className="mt-1 text-[13px] leading-relaxed"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {option.description}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          {dmFeedback && (
-            <div
-              role="status"
-              data-testid="dm-privacy-feedback"
-              className="px-4 py-2.5 text-[13px] font-medium border-t"
-              style={{
-                borderColor: 'var(--border)',
-                color: dmFeedback.type === 'error' ? '#D71921' : 'var(--text-muted)',
-              }}
-            >
-              {dmFeedback.text}
-            </div>
-          )}
-        </SettingsGroup>
+    <div
+      ref={shell}
+      className={`bpc${scrollContainer === 'self' ? ' bpc--self' : ''}`}
+      data-scroll-chrome-container={scrollContainer === 'self' ? 'true' : undefined}
+    >
+      {scrollContainer === 'window' && (
+        <PageMeta
+          title="Privacy Center | Boardly"
+          description="Review Boardly’s privacy policy, message preferences, account security, and data request options."
+          noindex
+        />
       )}
-
-      {/* Explore your options */}
-      <SettingsGroup label={t('settings.groupPrivacySecurity')}>
-        <SettingsRow
-          icon={<FileText />}
-          label={t('settings.privacyPolicy')}
-          onClick={() => onNavigate('/privacy')}
-        />
-        <SettingsRow
-          icon={<Scale />}
-          label={t('settings.termsOfService')}
-          onClick={() => onNavigate('/terms')}
-        />
-        <SettingsRow
-          icon={<Shield />}
-          label={t('settings.aboutBoardly')}
-          subtitle={LEGAL_LAST_UPDATED_LABEL}
-          value={LEGAL_VERSION_DISPLAY}
-          chevron="none"
-        />
-        {onOpenAiPrivacy && (
-          <SettingsRow
-            icon={<Sparkles />}
-            label={t('settings.boardlyAi')}
-            subtitle={t('settings.boardlyAiSub')}
-            onClick={onOpenAiPrivacy}
-          />
-        )}
-        <SettingsRow
-          icon={<Mail />}
-          label={t('settings.contactSupport')}
-          subtitle={t('settings.privacySub')}
-          onClick={() => onNavigate('/contact?topic=privacy')}
-        />
-      </SettingsGroup>
-
-      {/* Our approach to privacy — horizontal scroll-snap carousel clipped cleanly inside itself */}
-      <section className="mb-6">
-        <h2
-          className="mb-2 ps-4 text-start text-[14px] font-medium leading-snug"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {t('settings.privacy')}
-        </h2>
-
-        <div className="overflow-hidden rounded-[28px]">
-          <div
-            className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 pe-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            style={{ overscrollBehaviorX: 'contain' }}
+      <header className="bpc-header">
+        <div className="bpc-gutter">
+          <button
+            type="button"
+            className="bpc-back"
+            aria-label={t('nav.goBack')}
+            onClick={view === 'overview' ? onBack : () => openView('overview')}
           >
-            {PRIVACY_APPROACH_CARDS.map((card) => {
-              const IconComp = card.icon;
-              return (
-                <article
-                  key={card.title}
-                  className="w-[82%] max-w-[320px] shrink-0 snap-start rounded-[28px] p-5"
-                  style={{
-                    backgroundColor: 'var(--card)',
-                    border: '1px solid var(--border)',
-                    boxShadow: 'var(--settings-card-shadow)',
-                  }}
-                >
-                  <div
-                    className="mb-3 flex h-10 w-10 items-center justify-center rounded-full"
-                    style={{
-                      backgroundColor: 'var(--bg)',
-                      border: '1px solid var(--border)',
-                      color: 'var(--accent)',
-                    }}
-                    aria-hidden="true"
-                  >
-                    <IconComp className="h-5 w-5" strokeWidth={1.85} />
-                  </div>
-                  <h3
-                    className="text-[16px] font-semibold leading-snug"
-                    style={{ color: 'var(--text)' }}
-                  >
-                    {card.title}
-                  </h3>
-                  <p
-                    className="mt-1.5 text-[14px] leading-relaxed"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {card.body}
-                  </p>
-                </article>
-              );
-            })}
-          </div>
+            <ArrowLeft size={22} className="rtl-mirror" aria-hidden="true" />
+          </button>
         </div>
-      </section>
+      </header>
+      <main className="bpc-main" aria-labelledby={headingId}>
+        <div className="bpc-gutter bpc-hero">
+          <div className="bpc-badge" aria-hidden="true">
+            <Shield size={29} strokeWidth={1.9} />
+            <Lock size={15} strokeWidth={2.3} />
+          </div>
+          <h1 id={headingId} ref={heading} tabIndex={-1}>{title}</h1>
+          <p>{description}</p>
+        </div>
 
-      {/* Helpful resources */}
-      <SettingsGroup label={t('settings.groupSupport')}>
-        <SettingsRow
-          icon={<HelpCircle />}
-          label={t('settings.contactSupport')}
-          onClick={() => onNavigate('/faq')}
-        />
-        <SettingsRow
-          icon={<FileText />}
-          label={t('settings.aboutBoardly')}
-          subtitle={t('settings.aboutBoardlySub')}
-          onClick={() => onNavigate('/about')}
-        />
-      </SettingsGroup>
-    </SettingsPage>
+        {view === 'overview' && (
+          <>
+            <section className="bpc-gutter bpc-options" aria-label="Explore your options">
+              <h2 className="bpc-list-heading">Explore your options</h2>
+              <PrivacyRows actions={explore} />
+            </section>
+            <section className="bpc-section" aria-labelledby={approachId}>
+              <h2 id={approachId} className="bpc-gutter bpc-section-heading">Our approach to privacy</h2>
+              <div className="bpc-rail" tabIndex={0} role="region" aria-labelledby={approachId}>
+                {PRIVACY_APPROACH_CARDS.map(({ icon: Icon, title: cardTitle, body }) => (
+                  <article className="bpc-principle" key={cardTitle}>
+                    <Icon size={24} strokeWidth={1.8} aria-hidden="true" />
+                    <h3>{cardTitle}</h3>
+                    <p>{body}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+            <section className="bpc-section bpc-section--ruled" aria-labelledby={learnId}>
+              <h2 id={learnId} className="bpc-gutter bpc-section-heading">Learn and act</h2>
+              <div className="bpc-rail" tabIndex={0} role="region" aria-labelledby={learnId}>
+                {guides.map(({ id, title: guideTitle, category, icon: Icon, action }) => (
+                  <button className="bpc-guide" key={id} type="button" onClick={action}>
+                    <span className={`bpc-art bpc-art--${id}`} aria-hidden="true">
+                      <span><Icon size={36} strokeWidth={1.55} /></span>
+                    </span>
+                    <span className="bpc-guide-title">{guideTitle}<ArrowUpRight size={15} aria-hidden="true" /></span>
+                    <span className="bpc-guide-meta">{category} <span aria-hidden="true">·</span> Boardly guide</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            <section className="bpc-gutter bpc-section bpc-section--ruled" aria-label="Helpful resources">
+              <h2 className="bpc-list-heading">Helpful resources</h2>
+              <PrivacyRows actions={resources} />
+              <p className="bpc-legal">Boardly · SHS Virtual Academy<br />Privacy policy {LEGAL_VERSION_DISPLAY} <span aria-hidden="true">·</span> {LEGAL_LAST_UPDATED_LABEL}</p>
+            </section>
+          </>
+        )}
+
+        {view === 'chat' && (
+          <div className="bpc-gutter bpc-options">
+            {uid && !isGuest ? (
+              <SettingsGroup label="Who can message you">
+                <div className="divide-y" style={{ borderColor: 'var(--border)' }} role="radiogroup" aria-label="Who can message you">
+                  {DM_PRIVACY_OPTIONS.map((option) => {
+                    const IconComp = option.icon;
+                    const isSelected = dmPrivacy === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        disabled={dmSaving || dmLoading}
+                        onClick={() => void handleSelectDmPrivacy(option.value)}
+                        data-testid={`dm-privacy-option-${option.value}`}
+                        className="w-full flex items-start gap-3.5 px-4 py-3.5 text-start transition-colors hover:bg-[var(--bg)]/60 disabled:opacity-60 cursor-pointer"
+                      >
+                        <div
+                          className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
+                          style={{
+                            backgroundColor: isSelected ? 'var(--accent)' : 'var(--bg)',
+                            borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                            color: isSelected ? '#FFFFFF' : 'var(--text-muted)',
+                          }}
+                          aria-hidden="true"
+                        >
+                          <IconComp className="h-4 w-4" strokeWidth={2} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="text-[15px] font-semibold leading-snug"
+                              style={{ color: 'var(--text)' }}
+                            >
+                              {option.label}
+                            </span>
+                            <span
+                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border"
+                              style={{
+                                borderColor: isSelected ? 'var(--accent)' : 'var(--border)',
+                                backgroundColor: isSelected ? 'var(--accent)' : 'transparent',
+                                color: '#FFFFFF',
+                              }}
+                            >
+                              {dmSaving && isSelected ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : isSelected ? (
+                                <Check className="h-3 w-3" strokeWidth={3} />
+                              ) : null}
+                            </span>
+                          </div>
+                          <p
+                            className="mt-1 text-[13px] leading-relaxed"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {option.description}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {dmFeedback && (
+                  <div
+                    role="status"
+                    data-testid="dm-privacy-feedback"
+                    className="px-4 py-2.5 text-[13px] font-medium border-t"
+                    style={{
+                      borderColor: 'var(--border)',
+                      color: dmFeedback.type === 'error' ? '#D71921' : 'var(--text-muted)',
+                    }}
+                  >
+                    {dmFeedback.text}
+                  </div>
+                )}
+              </SettingsGroup>
+            ) : (
+              <div className="bpc-notice">
+                <h2>Want to change who can message you?</h2>
+                <p>Sign in with a Boardly account to manage your direct message preferences.</p>
+                <PrivacyRows actions={[{ label: 'Sign in to Boardly', action: () => onNavigate('/login?redirect=%2Fsettings%2Fprivacy') }]} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {view === 'data' && (
+          <section className="bpc-gutter bpc-options" aria-label="Manage your data">
+            <h2 className="bpc-list-heading">Manage your data</h2>
+            <PrivacyRows actions={[
+              { label: t('settings.privacyPolicy'), action: privacyPolicy },
+              { label: 'Submit a privacy request', action: privacyRequest },
+              { label: 'Account security', action: securitySettings },
+              { label: 'Help Center', action: () => onNavigate('/faq') },
+            ]} />
+          </section>
+        )}
+      </main>
+    </div>
   );
 };
