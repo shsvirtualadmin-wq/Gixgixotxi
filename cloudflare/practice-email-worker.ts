@@ -10,9 +10,10 @@ async function runTrialTick(secret: string, mode: 'dry-run' | 'inbox' | 'send') 
   const response = await fetch(`https://boardly.cfd${trialTriggerPath}`, {
     method: 'POST',
     headers: { 'X-Boardly-Scheduled-At': time, 'X-Boardly-Trial-Mode': mode, 'X-Boardly-Trial-Signature': signature },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(60_000),
   });
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) throw new Error('Scheduler endpoint redirected');
   if (!response.ok) throw new Error(`Trial scheduler returned HTTP ${response.status}`);
   console.info('Trial email run completed', await response.json());
 }
@@ -34,9 +35,10 @@ export default {
     const response = await fetch(`https://boardly.cfd${practiceTriggerPath}`, {
       method: 'POST',
       headers: { 'X-Boardly-Scheduled-At': time, 'X-Boardly-Practice-Mode': mode, 'X-Boardly-Practice-Signature': signature },
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(60_000),
     });
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) throw new Error('Scheduler endpoint redirected');
     if (!response.ok) throw new Error(`Practice scheduler returned HTTP ${response.status}`);
     console.info('Practice email run completed', await response.json());
   },
