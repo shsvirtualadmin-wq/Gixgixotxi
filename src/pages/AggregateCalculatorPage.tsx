@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Calculator, ExternalLink } from 'lucide-react';
-import { admissionTracks, weightedPoints, type AdmissionRoute } from '@/constants/admissionAggregates';
+import { admissionTracks, criterionPoints, type AdmissionRoute } from '@/constants/admissionAggregates';
 
 const control = 'mt-1 min-h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]';
 const panel = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7';
 
 function ScoreForm({ route }: { route: AdmissionRoute }) {
-  const [scores, setScores] = useState(() => route.criteria.map(() => ({ earned: '', total: '100' })));
-  const points = scores.map(({ earned, total }, i) => weightedPoints(earned, total, route.criteria[i][1]));
+  const [scores, setScores] = useState(() => route.criteria.map(() => ({ earned: '', total: '' })));
+  const points = scores.map(({ earned, total }, i) => criterionPoints(route.criteria[i], earned, total));
   const complete = points.every(p => p !== null);
   function update(index: number, field: 'earned' | 'total', value: string) {
     setScores(previous => previous.map((row, i) => i === index ? { ...row, [field]: value } : row));
@@ -15,22 +15,37 @@ function ScoreForm({ route }: { route: AdmissionRoute }) {
   return <div className="grid gap-4 md:grid-cols-[3fr_2fr] md:items-start">
     <section className={panel}>
       <h2 className="text-xl font-bold">Your scores</h2>
-      <p className="mt-1 text-sm text-[var(--text-muted)]">Enter a percentage out of 100, or use the marks and total on your result card.</p>
-      {route.criteria.map(([label, weight], i) => {
-        const fixed = label.includes('percentile');
-        const invalid = Boolean(scores[i].earned && scores[i].total && points[i] === null);
-        return <fieldset key={label} className="mt-5">
+      <p className="mt-1 text-sm text-[var(--text-muted)]">Enter your school marks and totals as printed. Entrance tests use the score scale shown.</p>
+      {route.criteria.map(([label, weight, scale], i) => {
+        const { earned, total } = scores[i];
+        const invalid = Boolean(earned && (scale || total) && points[i] === null);
+        const errorId = 'score-error-' + i;
+        const scaleId = 'score-scale-' + i;
+        const earnedLabel = scale?.kind === 'percentile' ? 'Reported percentile' :
+          scale?.kind === 'percentage' ? 'Result percentage' : scale?.kind === 'scaled' ? 'Official score' : 'Obtained marks';
+        return <fieldset key={label} className="mt-5 min-w-0">
           <legend className="font-semibold">{label} <span className="text-sm text-[var(--accent-text)]"> · {weight}%</span></legend>
-          <div className="mt-1 grid grid-cols-2 gap-3">
-            {(['earned', 'total'] as const).map(field => <label key={field} className="text-sm text-[var(--text-muted)]">
-              {field === 'earned' ? (fixed ? 'Reported percentile' : 'Obtained') : 'Out of'}
-              <input className={control} type="number" inputMode="decimal" step="any" min="0"
-                aria-invalid={invalid} aria-describedby={invalid ? 'score-error-' + i : undefined}
-                readOnly={fixed && field === 'total'} value={scores[i][field]}
-                onChange={e => update(i, field, e.target.value)} />
-            </label>)}
+          <div className="mt-1 grid grid-cols-2 items-end gap-3">
+            <label className="text-sm text-[var(--text-muted)]">
+              {earnedLabel}
+              <input className={control} type="number" inputMode="decimal" step="any" min={scale?.min ?? 0}
+                max={scale?.max} aria-invalid={invalid}
+                aria-describedby={[scale && scaleId, invalid && errorId].filter(Boolean).join(' ') || undefined}
+                value={earned} onChange={e => update(i, 'earned', e.target.value)} />
+            </label>
+            {scale ? <div id={scaleId} className="text-sm text-[var(--text-muted)]">
+              <a href={scale.source} target="_blank" rel="noreferrer" className="underline underline-offset-2">Fixed scale</a>
+              <div className="mt-1 flex min-h-11 items-center rounded-xl border border-[var(--border)] px-3 font-semibold tabular-nums text-[var(--text)]">
+                {scale.kind === 'percentage' ? '0–100%' : scale.kind === 'percentile' ? '0–100' : '/ ' + scale.max}
+              </div>
+            </div> : <label className="text-sm text-[var(--text-muted)]">
+              Total marks
+              <input className={control} type="number" inputMode="decimal" step="any"
+                aria-invalid={invalid} aria-describedby={invalid ? errorId : undefined}
+                value={total} onChange={e => update(i, 'total', e.target.value)} />
+            </label>}
           </div>
-          {invalid && <p id={'score-error-' + i} className="mt-2 text-sm text-[var(--accent-text)]">Use a positive total and a score between zero and that total.</p>}
+          {invalid && <p id={errorId} className="mt-2 text-sm text-[var(--accent-text)]">{scale ? 'Enter a score from ' + scale.min + ' to ' + scale.max + '.' : 'Use a positive total and a score between zero and that total.'}</p>}
         </fieldset>;
       })}
     </section>
