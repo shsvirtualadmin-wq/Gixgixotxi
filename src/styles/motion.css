@@ -1,7 +1,9 @@
 /* Shared timings for short, input-driven feedback. No perpetual animation. */
 :root {
   --boardly-motion-quick: 140ms;
-  --boardly-motion-route: 180ms;
+  --boardly-motion-route: 240ms;
+  --boardly-motion-route-offset: 6px;
+  --boardly-motion-lead-delay: 22ms;
   --boardly-motion-panel: 200ms;
   --boardly-motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
   --boardly-motion-panel-offset: 6px;
@@ -10,20 +12,32 @@
 @media (pointer: coarse) {
   :root {
     --boardly-motion-quick: 120ms;
-    --boardly-motion-route: 150ms;
+    --boardly-motion-route: 185ms;
+    --boardly-motion-route-offset: 4px;
+    --boardly-motion-lead-delay: 12ms;
     --boardly-motion-panel: 170ms;
     --boardly-motion-panel-offset: 4px;
   }
 }
 
 @keyframes boardly-route-in-a {
-  from { opacity: 0.92; }
-  to { opacity: 1; }
+  from { opacity: 0.78; translate: 0 var(--boardly-motion-route-offset); }
+  to { opacity: 1; translate: 0 0; }
 }
 
 @keyframes boardly-route-in-b {
-  from { opacity: 0.92; }
+  from { opacity: 0.78; translate: 0 var(--boardly-motion-route-offset); }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes boardly-question-in {
+  from { opacity: 0.9; }
   to { opacity: 1; }
+}
+
+@keyframes boardly-state-in {
+  from { opacity: 0.72; scale: 0.94; }
+  to { opacity: 1; scale: 1; }
 }
 
 @keyframes boardly-panel-in {
@@ -37,8 +51,8 @@
   }
 }
 
-/* Route shells now own the entrance. Retire the old wrapper + child stagger
-   inside those shells so content does not move and fade twice. */
+/* Retire the old container and list stagger inside route regions. Only
+   the marked title and lead enter, never a scrollable or sticky wrapper. */
 [data-boardly-motion-route] .page-enter,
 [data-boardly-motion-route] .page-enter > * {
   animation: none;
@@ -56,6 +70,19 @@
       animation: boardly-route-in-b var(--boardly-motion-route) var(--boardly-motion-ease);
     }
 
+    & [data-boardly-motion-lead][data-boardly-route-enter] {
+      animation-delay: var(--boardly-motion-lead-delay);
+    }
+
+    /* State-only cues. No geometry animation, hover scan, or list stagger. */
+    & [data-boardly-motion-choice]:is([aria-selected="true"], [aria-pressed="true"]) > svg:first-child {
+      animation: boardly-state-in var(--boardly-motion-quick) var(--boardly-motion-ease);
+    }
+
+    & [data-boardly-motion-choice]:active:not(:disabled, [aria-disabled="true"]) {
+      scale: 0.98;
+    }
+
     & .boardly-motion-panel,
     & [data-admin-portal="true"] :is(.ag-overlay-panel, .ag-popover-panel),
     & #boardly-api-toast-container > [data-toast-key] {
@@ -70,6 +97,7 @@
     }
 
     & .boardly-motion-control,
+    & [data-boardly-motion-choice],
     & .bds-nav-item,
     & [data-admin-shell="true"] .sa-bt,
     & [data-admin-portal="true"] .sa-bt {
@@ -222,7 +250,7 @@
     }
 
     & .motion-question-stem {
-      animation: boardly-route-in-a var(--boardly-motion-quick) var(--boardly-motion-ease);
+      animation: boardly-question-in var(--boardly-motion-quick) var(--boardly-motion-ease);
     }
 
     & .motion-answer-mark,
@@ -271,4 +299,11 @@
 .boardly-motion-control:focus-visible {
   outline: 2px solid var(--focus-ring, var(--accent));
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
+    .boardly-motion-switch-thumb {
+    transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease);
+  }
 }

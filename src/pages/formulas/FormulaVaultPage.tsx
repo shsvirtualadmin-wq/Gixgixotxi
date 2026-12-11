@@ -1232,10 +1232,10 @@ const AccountFormulaVault: React.FC = () => {
 
         {isSearching && (
           <div className="fl-chips" role="group" aria-label="Search scope" data-formula-search-scope>
-            <button type="button" className="fl-chip" aria-pressed={!searchInCurrentSection} onClick={() => setSearchInCurrentSection(false)}>
+            <button type="button" className="fl-chip" data-boardly-motion-choice aria-pressed={!searchInCurrentSection} onClick={() => setSearchInCurrentSection(false)}>
               All subjects
             </button>
-            <button type="button" className="fl-chip" aria-pressed={searchInCurrentSection} onClick={() => setSearchInCurrentSection(true)}>
+            <button type="button" className="fl-chip" data-boardly-motion-choice aria-pressed={searchInCurrentSection} onClick={() => setSearchInCurrentSection(true)}>
               Current section
             </button>
           </div>
@@ -1248,7 +1248,7 @@ const AccountFormulaVault: React.FC = () => {
               <button
                 key={subj}
                 type="button"
-                className="fl-chip"
+                className="fl-chip" data-boardly-motion-choice
                 aria-pressed={selectedSubject === subj}
                 onClick={() => {
                   setSelectedSubject(subj);
@@ -1267,7 +1267,7 @@ const AccountFormulaVault: React.FC = () => {
           <div className="fl-chips" role="group" aria-label="Topics">
             <button
               type="button"
-              className="fl-chip"
+              className="fl-chip" data-boardly-motion-choice
               aria-pressed={selectedTopic === null}
               onClick={() => {
                 setSelectedTopic(null);
@@ -1280,7 +1280,7 @@ const AccountFormulaVault: React.FC = () => {
               <button
                 key={topic}
                 type="button"
-                className="fl-chip"
+                className="fl-chip" data-boardly-motion-choice
                 aria-pressed={selectedTopic === topic}
                 onClick={() => {
                   setSelectedTopic(topic);
@@ -1298,7 +1298,7 @@ const AccountFormulaVault: React.FC = () => {
           <div className="fl-chips" role="group" aria-label="Subtopics">
             <button
               type="button"
-              className="fl-chip"
+              className="fl-chip" data-boardly-motion-choice
               aria-pressed={selectedSubtopic === null}
               onClick={() => setSelectedSubtopic(null)}
             >
@@ -1308,7 +1308,7 @@ const AccountFormulaVault: React.FC = () => {
               <button
                 key={sub}
                 type="button"
-                className="fl-chip"
+                className="fl-chip" data-boardly-motion-choice
                 aria-pressed={selectedSubtopic === sub}
                 onClick={() => setSelectedSubtopic(sub)}
               >
@@ -1499,7 +1499,7 @@ const AccountFormulaVault: React.FC = () => {
                   <div className="flex justify-center pt-2">
                     <button
                       type="button"
-                      className="fl-chip"
+                      className="fl-chip" data-boardly-motion-choice
                       onClick={() => setVisibleCount((c) => c + VISIBLE_CHUNK_SIZE)}
                     >
                       Show more ({displayedFormulas.length - visibleCount} remaining)
@@ -1624,7 +1624,7 @@ const AccountFormulaVault: React.FC = () => {
                         <button
                           key={sub}
                           type="button"
-                          className="fl-chip"
+                          className="fl-chip" data-boardly-motion-choice
                           aria-pressed={active}
                           onClick={() => {
                             setSheetSubtopics((prev) => {
@@ -1705,7 +1705,7 @@ const AccountFormulaVault: React.FC = () => {
             onClick={() => setPdfLimitDialog(null)}
           >
             <div
-              className="w-full max-w-[420px] rounded-2xl border border-[var(--border)] bg-[var(--card,var(--surface))] p-5 text-[var(--text)] shadow-2xl space-y-3"
+              className="boardly-motion-panel w-full max-w-[420px] rounded-2xl border border-[var(--border)] bg-[var(--card,var(--surface))] p-5 text-[var(--text)] shadow-2xl space-y-3"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3">
@@ -1780,7 +1780,7 @@ const AccountFormulaVault: React.FC = () => {
                   aria-modal="true"
                   tabIndex={-1}
                   aria-label={formulaDisplayTitle(formula.title, chapterTitle, topic, subtopic, formula.formula_no)}
-                  className="fl-card w-full max-w-[680px] max-h-[90vh] overflow-y-auto !p-5 sm:!p-6"
+                  className="fl-card boardly-motion-panel w-full max-w-[680px] max-h-[90vh] overflow-y-auto !p-5 sm:!p-6"
                   style={
                     {
                       '--ac': accent,

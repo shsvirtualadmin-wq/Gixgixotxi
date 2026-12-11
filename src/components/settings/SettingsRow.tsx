@@ -137,7 +137,7 @@ export const SettingsRow: React.FC<SettingsRowProps> = ({
   );
 
   const baseClass = `relative flex min-h-[56px] w-full items-center gap-2 px-5 transition-colors ${
-    disabled ? 'opacity-50 cursor-not-allowed' : interactive ? 'cursor-pointer hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)]' : ''
+    disabled ? 'opacity-50 cursor-not-allowed' : interactive ? 'boardly-motion-control boardly-motion-press cursor-pointer hover:bg-[var(--settings-row-hover)] active:bg-[var(--settings-row-active)]' : ''
   }`;
 
   return (

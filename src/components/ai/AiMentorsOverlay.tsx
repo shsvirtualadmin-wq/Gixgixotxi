@@ -1287,7 +1287,7 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
                 </b>
               </div>
               <h1 className="bai-d">Let’s noodle</h1>
-              <span className="bai-tag">
+              <span data-boardly-motion-lead className="bai-tag">
                 {activeMentor.name} · {activeMentor.role}
                 {customizePrefs.memoryEnabled && activeMemoryTexts.length > 0
                   ? ` · Memory (${activeMemoryTexts.length})`

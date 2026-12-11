@@ -185,7 +185,7 @@ export function PricingPage() {
           >
             Choose your plan
           </h1>
-          <p className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
+          <p data-boardly-motion-lead className="text-base sm:text-lg text-[var(--muted)] leading-relaxed">
             Four plans: Free, Plus, Pro, and Max. Every limit is a real number.
           </p>
 
@@ -202,6 +202,7 @@ export function PricingPage() {
             <button
               type="button"
               role="tab"
+              data-boardly-motion-choice
               aria-selected={billingCycle === 'monthly'}
               onClick={() => setBillingCycle('monthly')}
               className="min-h-[40px] rounded-full px-4 sm:px-5 text-[13px] sm:text-[14px] font-semibold boardly-motion-control boardly-motion-press cursor-pointer whitespace-nowrap"
@@ -216,6 +217,7 @@ export function PricingPage() {
             <button
               type="button"
               role="tab"
+              data-boardly-motion-choice
               aria-selected={billingCycle === 'annual'}
               onClick={() => setBillingCycle('annual')}
               className="min-h-[40px] rounded-full px-3 sm:px-5 text-[13px] sm:text-[14px] font-semibold boardly-motion-control boardly-motion-press cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap"

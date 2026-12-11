@@ -86,7 +86,7 @@ export const SettingsToggleRow: React.FC<SettingsToggleRowProps> = ({
           }}
         >
           <span
-            className="pointer-events-none block h-[22px] w-[22px] rounded-full shadow-sm transition-transform duration-200"
+            className="pointer-events-none block h-[22px] w-[22px] rounded-full shadow-sm boardly-motion-switch-thumb"
             style={{
               backgroundColor: checked ? '#ffffff' : 'var(--text-muted)',
               transform: isRtl

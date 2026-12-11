@@ -481,7 +481,7 @@ export function PracticePage() {
               >
                 {t('dashboard.startPractice')}
               </h1>
-              <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
+              <p data-boardly-motion-lead className="text-xs sm:text-sm text-[var(--muted)] mt-1">
                 Pick a quick session or practice for a university.
               </p>
             </div>
@@ -704,7 +704,7 @@ export function PracticePage() {
                 <button
                   type="button"
                   onClick={() => setD1SelectedSubject('all')}
-                  aria-pressed={d1SelectedSubject === 'all'}
+                  data-boardly-motion-choice aria-pressed={d1SelectedSubject === 'all'}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                     d1SelectedSubject === 'all'
                       ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
@@ -718,7 +718,7 @@ export function PracticePage() {
                     key={s.subject}
                     type="button"
                     onClick={() => setD1SelectedSubject(s.subject)}
-                    aria-pressed={d1SelectedSubject === s.subject}
+                    data-boardly-motion-choice aria-pressed={d1SelectedSubject === s.subject}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       d1SelectedSubject === s.subject
                         ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
@@ -1220,7 +1220,7 @@ export function PracticePage() {
                         <button
                           key={num}
                           type="button"
-                          aria-pressed={drillCount === num}
+                          data-boardly-motion-choice aria-pressed={drillCount === num}
                           onClick={() => setDrillCount(num)}
                           className={`py-3 rounded-xl border text-center transition-all cursor-pointer ltr-nums ${
                             drillCount === num
@@ -1244,7 +1244,7 @@ export function PracticePage() {
                         <button
                           key={diff}
                           type="button"
-                          aria-pressed={drillDifficulty === diff}
+                          data-boardly-motion-choice aria-pressed={drillDifficulty === diff}
                           onClick={() => setDrillDifficulty(diff)}
                           className={`py-3 rounded-xl border text-center text-xs transition-all cursor-pointer ${
                             drillDifficulty === diff

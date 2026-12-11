@@ -53,7 +53,7 @@ export const HeroSection = React.memo(function HeroSection() {
             </h1>
 
             {/* Subtext with clean even spacing */}
-            <p className="text-[15px] sm:text-base text-[var(--muted)] max-w-xl mb-4 leading-relaxed">
+            <p data-boardly-motion-lead className="text-[15px] sm:text-base text-[var(--muted)] max-w-xl mb-4 leading-relaxed">
               Pakistan&apos;s accessible MCQ practice and collaborative learning platform. Master key concepts with step-by-step KaTeX derivations, timed practice sprints, chapter analytics, and free community study sharing.
             </p>
 

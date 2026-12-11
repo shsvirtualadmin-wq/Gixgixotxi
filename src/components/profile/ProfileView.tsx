@@ -2854,7 +2854,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {/* Display Name + Canonical UserBadges (PlanSeal + ExaminerBadge ONLY) */}
             <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-[var(--text)] leading-tight break-words">
+                <h2 data-boardly-motion-title className="text-[22px] sm:text-[24px] font-bold tracking-tight text-[var(--text)] leading-tight break-words">
                   {displayName}
                 </h2>
                 {profileLevel && <ProfileLevelShield level={profileLevel.level} animated />}
