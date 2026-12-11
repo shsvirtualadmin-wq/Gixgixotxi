@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight, CalendarDays, Check, ChevronLeft, CircleHelp,
-  Clock3, Flame, ListChecks, MessageSquare, PenLine, RotateCcw, Trophy, WifiOff,
+  Clock3, Flame, ListChecks, MessageSquare, Pause, PenLine, Play, RotateCcw, Trophy, WifiOff,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -19,7 +19,18 @@ import {
 } from '@/services/boardlyStreakService';
 import './streakPageLayout.css';
 
-const FLAME_MATRIX = ['...#...', '..###..', '..###.#', '.######', '#######', '#######', '#######', '.#####.', '..###..'];
+const FLAME_MATRIX = [
+  '.............', '......r......', '......rr.....', '.....rrr.....',
+  '.....rrrr....', '..r..rrrr....', '..rr.rrrr.r..', '..rrrrrrrrr..',
+  '.rrrrrrrrrr..', '.rrrrprrrrrr.', '.rrrrppprrrr.', '.rrrppwppprr.',
+  '.rrppwwwpprr.', '..rppwwwppr..', '...rpwwprr...', '....rrrrr....',
+  '.............',
+];
+const MILESTONE_LABELS: Readonly<Partial<Record<number, string>>> = {
+  3: 'First Steps', 7: 'Momentum', 14: 'Focused Learner', 30: 'Academic Achiever',
+  60: 'Knowledge Seeker', 100: 'Centurion Scholar', 365: 'Boardly Legend',
+};
+const milestoneName = (milestone: StreakMilestone) => MILESTONE_LABELS[milestone.days] ?? milestone.name;
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const TASK_ICONS = { doubt: MessageSquare, mcq: ListChecks, note: PenLine };
 const TASK_LINKS = { doubt: '/commons', mcq: '/dashboard/practice', note: '/commons' };
@@ -30,15 +41,32 @@ const weekdayFormatter = new Intl.DateTimeFormat('en', { weekday: 'short' });
 const displayDate = (d: Date) => dateFormatter.format(d);
 const activitiesLabel = (count: number) => `${count} of 3 activities complete`;
 
-function PixelFlame() {
+// Decorative animation only: no timers and no links to streak activity writes.
+function PixelFlame({ animated = false }: { animated?: boolean }) {
+  const [paused, setPaused] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [playback, setPlayback] = useState(0);
   return (
-    <svg className="stx-flame" viewBox="0 0 7 9" aria-hidden="true" focusable="false">
-      {FLAME_MATRIX.flatMap((row, y) =>
-        Array.from(row, (pixel, x) => pixel === '#' ? (
-          <circle key={`${x}:${y}`} cx={x + 0.5} cy={y + 0.5} r={0.33} className={y >= 5 && x >= 2 && x <= 4 ? 'stx-flame-core' : undefined} />
-        ) : null)
+    <div className="stx-hero-art" data-animated={animated || undefined} data-paused={paused || undefined}>
+      <svg key={playback} className="stx-flame" viewBox="0 0 104 136" aria-hidden="true" focusable="false"
+        onAnimationEnd={(event) => { if (event.target === event.currentTarget) setFinished(true); }}>
+        {FLAME_MATRIX.flatMap((row, y) => Array.from(row, (pixel, x) => (
+          <circle key={`${x}:${y}`} cx={x * 8 + 4} cy={y * 8 + 4} r={pixel === '.' ? 1.7 : 2.8}
+            data-pixel={pixel} data-phase={(x + y * 3) % 4} />
+        )))}
+      </svg>
+      {animated && (
+        <button className="stx-motion" type="button" aria-label={finished ? 'Replay flame animation' : paused ? 'Resume flame animation' : 'Pause flame animation'}
+          onClick={() => {
+            if (!finished) { setPaused((value) => !value); return; }
+            setFinished(false);
+            setPaused(false);
+            setPlayback((value) => value + 1);
+          }}>
+          {paused || finished ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+        </button>
       )}
-    </svg>
+    </div>
   );
 }
 
@@ -73,7 +101,7 @@ function AccountPrompt({ openLogin }: { openLogin: () => void }) {
   return (
     <div className="stx-layout">
       <section className="stx-panel stx-hero stx-guest" aria-labelledby="stx-guest-title">
-        <div className="stx-hero-art"><PixelFlame /></div>
+        <PixelFlame />
         <div className="stx-hero-content">
           <p className="stx-kicker"><Flame size={14} aria-hidden="true" /> Your study rhythm</p>
           <h2 id="stx-guest-title">Log in to start your streak</h2>
@@ -116,6 +144,7 @@ function useResetClock(todayKey: string, timezone: string) {
 
 /** Renders a supplied snapshot without reading or changing account data. */
 export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnapshot; countedNow?: boolean }) {
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const today = snap.days[snap.todayKey] || createEmptyDayDoc();
   const doneCount = today.doneCount;
   const current = snap.state.current;
@@ -152,18 +181,26 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
   const unlocked = new Set(STREAK_MILESTONES.filter((m) => current >= m.days || snap.state.unlocked.includes(m.days)).map((m) => m.days));
   const next = STREAK_MILESTONES.find((m) => !unlocked.has(m.days));
 
+  const selectedDate = calendar.find((entry) => entry.key === selectedDay && !entry.future);
+  const activeDays = calendar.filter((entry) => !entry.future && entry.count > 0).length;
+  const securedToday = historyReady && doneCount > 0;
+
   return (
-    <div className="stx-layout">
+    <div className="stx-layout stx-overview" data-history-ready={historyReady}>
       <section className={`stx-panel stx-hero${countedNow ? ' stx-counted-now' : ''}`} aria-labelledby="stx-current">
-        <div className="stx-hero-art"><PixelFlame /></div>
-        <div className="stx-hero-content">
-          <p className="stx-kicker"><Flame size={14} aria-hidden="true" /> Current streak</p>
-          <h2 id="stx-current"><strong>{current}</strong> <span>{current === 1 ? 'day' : 'days'}</span></h2>
-          <p aria-live="polite">{message}</p>
-          <dl className="stx-metrics">
-            <div><dt><Trophy size={15} aria-hidden="true" /> Personal best</dt><dd>{best} {best === 1 ? 'day' : 'days'}</dd></div>
-            <div><dt><Clock3 size={15} aria-hidden="true" /> Daily reset · {timezone}</dt><dd>{timeLeft}</dd></div>
-          </dl>
+        <div className="stx-hero-lead">
+          <div className="stx-hero-content">
+            <p className="stx-kicker"><Flame size={14} aria-hidden="true" /> Current streak</p>
+            <h2 id="stx-current"><strong>{current}</strong> <span>{current === 1 ? 'day' : 'days'}</span></h2>
+            {historyReady && <span className="stx-day-state" data-secured={securedToday}>
+              {securedToday ? <Check size={15} aria-hidden="true" /> : <Clock3 size={15} aria-hidden="true" />}
+              {securedToday ? 'Counted today' : 'Not counted today'}
+            </span>}
+            <p className="stx-message" aria-live="polite">{message}</p>
+            {historyReady && !securedToday && <Link className="stx-primary" to={TASK_LINKS.mcq}>Practice MCQs</Link>}
+          </div>
+          <PixelFlame animated />
+        </div>
           {historyReady && <ul className="stx-week" aria-label="Last seven days">
             {week.map(({ key, date, count }) => (
               <li key={key} aria-current={key === snap.todayKey ? 'date' : undefined}>
@@ -177,8 +214,12 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
               </li>
             ))}
           </ul>}
-        </div>
       </section>
+
+      <dl className="stx-metrics" aria-label="Streak summary">
+        <div className="stx-panel"><dt><Trophy size={17} aria-hidden="true" /> Personal best</dt><dd>{best} {best === 1 ? 'day' : 'days'}</dd></div>
+        <div className="stx-panel"><dt><Clock3 size={17} aria-hidden="true" /> Daily reset · {timezone}</dt><dd>{timeLeft}</dd></div>
+      </dl>
 
       {snap.historyStatus === 'loading' && <StreakLoadingSkeleton historyOnly />}
       {historyReady && <>
@@ -209,36 +250,51 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
 
         <section className="stx-panel stx-calendar" aria-labelledby="stx-calendar">
           <div className="stx-section-top"><p className="stx-kicker"><CalendarDays size={15} aria-hidden="true" /> Activity calendar</p><span className="stx-chip">{displayDate(calendar[0]!.date)} to {displayDate(dayKeyToNoonLocalDate(snap.todayKey))}</span></div>
-          <h2 id="stx-calendar">Last five weeks</h2>
+          <h2 id="stx-calendar">Your consistency</h2>
+          <p className="stx-note">Last five weeks. Select a day to see its recorded activity.</p>
           <div className="stx-calendar-head" aria-hidden="true">{WEEK.map((day) => <span key={day}>{day}</span>)}</div>
           <ul className="stx-calendar-grid" aria-label="Daily activity by date">
             {calendar.map(({ key, date, future, count }) => future
               ? <li key={key} className="stx-date is-future" aria-hidden="true" />
               : <li key={key} className="stx-date" data-activity-level={count} aria-current={key === snap.todayKey ? 'date' : undefined}>
+                <button className="stx-date-button" type="button" aria-pressed={selectedDay === key}
+                  onClick={() => setSelectedDay((previous) => previous === key ? null : key)}>
                 <time dateTime={key} title={`${displayDate(date)}: ${activitiesLabel(count)}`}>
                   <span aria-hidden="true">{date.getDate()}</span>
                   <small aria-hidden="true">{count > 0 ? Array.from({ length: count }, () => '•').join('') : '·'}</small>
                   <span className="sr-only">{displayDate(date)}: {activitiesLabel(count)}{key === snap.todayKey ? ' (today)' : ''}</span>
                 </time>
+                </button>
               </li>)}
           </ul>
+          {selectedDate && <p className="stx-calendar-detail" role="status">
+            <strong>{displayDate(selectedDate.date)}:</strong> {activitiesLabel(selectedDate.count)}.
+          </p>}
           <div className="stx-legend" aria-label="Calendar intensity: zero to three completed activities">
             <span>No activity</span><i /><i /><i /><i /><span>All 3</span>
           </div>
+          <p className="stx-active-days"><span>Recorded active days</span><strong>{activeDays} / {calendar.filter((day) => !day.future).length}</strong></p>
         </section>
       </>}
 
       <section className="stx-panel stx-badges" aria-labelledby="stx-badges">
         <div className="stx-section-top"><p className="stx-kicker"><Trophy size={15} aria-hidden="true" /> Milestones</p><span className="stx-chip">{unlocked.size} / {STREAK_MILESTONES.length} unlocked</span></div>
-        <h2 id="stx-badges">Streak badges</h2>
-        <p className="stx-note">{next ? `${next.days - current} more ${next.days - current === 1 ? 'day' : 'days'} to ${next.name}.` : 'You’ve unlocked every streak badge.'}</p>
+        <h2 id="stx-badges">Study milestones</h2>
+        {next ? (
+          <div className="stx-next">
+            <p className="stx-kicker">Next milestone</p>
+            <strong>{milestoneName(next)}</strong>
+            <progress aria-label={`Current streak toward ${milestoneName(next)}`} value={current} max={next.days} />
+            <small>{current} / {next.days} days</small>
+          </div>
+        ) : <p className="stx-note">You’ve unlocked every streak badge.</p>}
         <ul className="stx-badge-grid">
           {STREAK_MILESTONES.map(m => {
             const earned = unlocked.has(m.days);
             const upcoming = m.days === next?.days;
             return <li key={m.days} className={`stx-badge${earned ? ' is-earned' : upcoming ? ' is-next' : ''}`}>
               <span className="stx-badge-mark">{earned ? <Check size={16} aria-hidden="true" /> : m.days}</span>
-              <div><strong>{m.name}</strong><small>{m.days === 365 ? '1 year' : `${m.days} days`} · {earned ? 'Earned' : upcoming ? 'Next' : 'Locked'}</small></div>
+              <div><strong>{milestoneName(m)}</strong><small>{m.days === 365 ? '1 year' : `${m.days} days`} · {earned ? 'Earned' : upcoming ? 'Next' : 'Locked'}</small></div>
             </li>;
           })}
         </ul>
@@ -323,7 +379,7 @@ export function StreaksPage() {
         <AdSlot slotId="features_mid" instanceKey="streaks-mobile" wrapperClassName="mt-4 lg:hidden" />
       </main>
       {authenticated && toast?.uid === uid && typeof document !== 'undefined' && createPortal(
-        <div className="stx-toast" role="status"><Trophy size={20} aria-hidden="true" /><span><strong>{toast?.badge.name}</strong><small>Streak badge unlocked</small></span></div>, document.body,
+        <div className="stx-toast" role="status"><Trophy size={20} aria-hidden="true" /><span><strong>{toast && milestoneName(toast.badge)}</strong><small>Streak badge unlocked</small></span></div>, document.body,
       )}
     </div>
   );
