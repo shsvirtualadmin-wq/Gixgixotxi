@@ -91,3 +91,21 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
     transition-timing-function: ease-out;
   }
 }
+
+/* Keep the university swipe transform, without retaining a layer and a
+   running pulse for every off-screen card. Desktop styling is unchanged. */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  .db-root .db-car .db-uc {
+    animation: none;
+    will-change: auto;
+    transition: transform 180ms ease-out;
+  }
+
+  .db-root .db-car .db-uc.db-dim {
+    filter: none;
+  }
+
+  .db-root .db-car .db-uc.db-dim .db-lv::before {
+    animation: none;
+  }
+}

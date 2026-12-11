@@ -203,7 +203,11 @@ const UniversityBankCard = memo(function UniversityBankCard({
               if (e.currentTarget.naturalWidth > 0) {
                 markUniversityLogoCached(cleanLogoUrl);
                 setLogoLoaded(true);
-                sampleDominantColorFromLogo(cleanLogoUrl, e.currentTarget, setBrandColor);
+                // Keep logo decoding and canvas pixel readback apart on touch devices.
+                // The preset bank color is already shown before the image loads.
+                if (!window.matchMedia('(max-width: 768px), (hover: none) and (pointer: coarse)').matches) {
+                  sampleDominantColorFromLogo(cleanLogoUrl, e.currentTarget, setBrandColor);
+                }
               } else {
                 handleLogoError();
               }
@@ -251,53 +255,71 @@ export const UniversityBanksCarousel = memo(function UniversityBanksCarousel({
 }: UniversityBanksCarouselProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const tickingRef = useRef(false);
+  const scrollFrame = useRef<number | null>(null);
+  const cardStep = useRef(0);
+  const lastActiveIndex = useRef(0);
+
+  const setActiveBank = useCallback((index: number) => {
+    if (lastActiveIndex.current === index) return;
+    lastActiveIndex.current = index;
+    setActiveIndex(index);
+  }, []);
 
   const updateActiveFromScroll = useCallback(() => {
-    tickingRef.current = false;
+    scrollFrame.current = null;
     const track = trackRef.current;
-    if (!track || universities.length === 0) return;
-    const firstCard = track.firstElementChild as HTMLElement | null;
-    if (!firstCard) return;
-    const cardWidth = firstCard.offsetWidth + 12;
-    if (cardWidth <= 0) return;
+    const step = cardStep.current;
+    if (!track || step <= 0 || universities.length === 0) return;
     const nextIdx = Math.max(
       0,
-      Math.min(universities.length - 1, Math.round(track.scrollLeft / cardWidth))
+      Math.min(universities.length - 1, Math.round(track.scrollLeft / step))
     );
-    setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
-  }, [universities.length]);
+    setActiveBank(nextIdx);
+  }, [setActiveBank, universities.length]);
 
+  const hasCards = universities.length > 0;
   useEffect(() => {
-    const onResize = () => updateActiveFromScroll();
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, [updateActiveFromScroll]);
+    const track = trackRef.current;
+    const firstCard = track?.firstElementChild as HTMLElement | null | undefined;
+    if (!track || !firstCard || !hasCards) return;
+    const measureCards = () => {
+      const gap = Number.parseFloat(window.getComputedStyle(track).columnGap) || 0;
+      cardStep.current = firstCard.offsetWidth + gap;
+      if (scrollFrame.current === null) updateActiveFromScroll();
+    };
+    measureCards();
+    const observer = new ResizeObserver(measureCards);
+    observer.observe(track);
+    observer.observe(firstCard);
+    return () => {
+      observer.disconnect();
+      if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = null;
+      cardStep.current = 0;
+    };
+  }, [universities, updateActiveFromScroll, hasCards]);
 
   useEffect(() => {
     if (activeIndex >= universities.length && universities.length > 0) {
-      setActiveIndex(0);
+      setActiveBank(0);
     }
-  }, [activeIndex, universities.length]);
+  }, [activeIndex, setActiveBank, universities.length]);
 
   const handleScroll = useCallback(() => {
-    if (tickingRef.current) return;
-    tickingRef.current = true;
-    requestAnimationFrame(updateActiveFromScroll);
+    if (scrollFrame.current !== null) return;
+    scrollFrame.current = window.requestAnimationFrame(updateActiveFromScroll);
   }, [updateActiveFromScroll]);
 
   const scrollToIndex = useCallback((idx: number) => {
     const track = trackRef.current;
-    if (!track) return;
-    const firstCard = track.firstElementChild as HTMLElement | null;
-    if (!firstCard) return;
-    const cardWidth = firstCard.offsetWidth + 12;
+    const step = cardStep.current;
+    if (!track || step <= 0) return;
     track.scrollTo({
-      left: idx * cardWidth,
-      behavior: 'smooth',
+      left: idx * step,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
-    setActiveIndex(idx);
-  }, []);
+    setActiveBank(idx);
+  }, [setActiveBank]);
 
   return (
     <section aria-label="University test banks">
