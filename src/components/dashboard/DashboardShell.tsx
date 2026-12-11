@@ -21,6 +21,7 @@ import {
   buildFullPath,
   buildLoginRedirectUrl,
   evaluateDashboardRouteAccess,
+  getPublicDashboardDestination,
   persistPostLoginRedirect,
 } from '@/utils/routeGuards';
 import { AdSlot } from '@/components/AdSlot';
@@ -128,35 +129,11 @@ export function DashboardShell() {
   // Warm only desktop route bundles; cancel queued work when leaving the shell.
   useEffect(() => scheduleIdleTabPrefetch(), []);
 
-  // Helper: map public-equivalent /dashboard/* paths to their public routes for logged-out visitors
-  const getPublicEquivalentForLoggedOut = (pathname: string): string | null => {
-    const lower = pathname.toLowerCase();
-    if (
-      lower === '/dashboard/commons' ||
-      lower.startsWith('/dashboard/commons/') ||
-      lower === '/dashboard/formulas' ||
-      lower.startsWith('/dashboard/formulas/') ||
-      lower === '/dashboard/formula-vault' ||
-      lower.startsWith('/dashboard/formula-vault/') ||
-      lower === '/dashboard/grand-line' ||
-      lower.startsWith('/dashboard/grand-line/') ||
-      lower === '/dashboard/leaderboard' ||
-      lower.startsWith('/dashboard/leaderboard/') ||
-      lower === '/dashboard/captains' ||
-      lower.startsWith('/dashboard/captains/') ||
-      lower === '/dashboard/rewards' ||
-      lower.startsWith('/dashboard/rewards/')
-    ) {
-      return pathname.replace(/^\/dashboard/i, '') || '/';
-    }
-    return null;
-  };
-
   const signingOutNow =
     isSigningOut ||
     (typeof window !== 'undefined' && Boolean((window as any).__boardlySigningOut));
 
-  const publicEquivalent = getPublicEquivalentForLoggedOut(location.pathname);
+  const publicEquivalent = getPublicDashboardDestination(location.pathname, location.search);
   const routeDecision = evaluateDashboardRouteAccess({
     authStatus,
     isAuthenticated,

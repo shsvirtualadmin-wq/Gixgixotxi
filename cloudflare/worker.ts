@@ -1,3 +1,4 @@
+import { escapeHtmlAttr, PUBLIC_POST_PREVIEW_FILTER } from '../functions/_utils/crawlerLinkPreview';
 import { getDailyTestLimitForPlan } from '../src/constants/limits';
 import { readBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
 import type { D1Database, D1PreparedStatement, ExecutionContext, R2Bucket, R2ObjectBody } from '@cloudflare/workers-types';
@@ -3039,12 +3040,12 @@ const worker = {
     // 1. Dynamic Sitemap XML from D1
     if (url.pathname === '/sitemap.xml' && req.method === 'GET' && env.DB) {
       const cache = typeof caches !== "undefined" && "default" in caches ? caches.default as Cache : undefined;
-      const cacheKey = new Request(url.toString(), req);
-      const cached = await cache?.match(cacheKey);
+      const sitemapCacheKey = new Request(new URL('/sitemap.xml?preview-public-v2', url).toString());
+      const cached = await cache?.match(sitemapCacheKey);
       if (cached) return cached;
 
       const { results } = await env.DB.prepare(
-        'SELECT id, slug, title FROM posts WHERE COALESCE(is_hidden, 0) = 0 ORDER BY created_at DESC LIMIT 1000'
+        `SELECT id, slug, title FROM posts WHERE ${PUBLIC_POST_PREVIEW_FILTER} ORDER BY created_at DESC LIMIT 1000`
       ).all();
 
       const urls = new Set([
@@ -3083,7 +3084,7 @@ ${[...urls]
           ...cors,
         },
       });
-      if (cache) ctx.waitUntil(cache.put(cacheKey, resp.clone()));
+      if (cache) ctx.waitUntil(cache.put(sitemapCacheKey, resp.clone()));
       return resp;
     }
 
@@ -3100,60 +3101,47 @@ ${[...urls]
         ) || url.searchParams.get('ssr') === '1';
 
       if (isBot) {
-        const ssrCache = (globalThis as any).caches?.default;
-        const ssrCacheKey = new Request(url.toString(), { method: 'GET' });
-        if (ssrCache) {
-          const cachedSsr = await ssrCache.match(ssrCacheKey).catch(() => null);
-          if (cachedSsr) return cachedSsr;
-        }
-        const slugPart = url.pathname
-          .replace(/^\/commons\/post\//, '')
-          .replace(/^\/material\//, '');
+        const slugPart = url.pathname.replace(/^\/(?:commons\/post|material)\//, '');
         const postId = extractIdFromSlugOrId(slugPart);
         const row = await env.DB.prepare(
-          `SELECT ${POST_SELECT_COLS} FROM posts WHERE (id = ? OR slug = ?) AND COALESCE(is_hidden, 0) = 0 LIMIT 1`
-        )
-          .bind(postId, slugPart)
-          .first<Record<string, any>>()
-          .catch(async (err: any) => {
-            if (String(err?.message || '').toLowerCase().includes('no such column')) {
-              return env.DB!.prepare('SELECT * FROM posts WHERE id = ? LIMIT 1')
-                .bind(postId)
-                .first<Record<string, any>>();
-            }
-            throw err;
-          });
+          `SELECT ${POST_SELECT_COLS} FROM posts
+            WHERE (id = ? OR slug = ? OR id = ?) AND ${PUBLIC_POST_PREVIEW_FILTER}
+            LIMIT 1`
+        ).bind(postId, slugPart, slugPart).first<Record<string, any>>().catch(() => null);
 
         if (row) {
           const post = rowToCommonsPost(row);
           const cleanDesc = String(post.description || '').slice(0, 160);
-          const canonical = `https://boardly.cfd/commons/post/${post.slug}`;
+          const image = 'https://boardly.cfd/og/boardly-commons.jpg';
+          const canonical = `https://boardly.cfd/commons/post/${encodeURIComponent(post.slug)}`;
           const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>${post.title} — ${post.subject} | Boardly Commons</title>
-  <meta name="description" content="${cleanDesc.replace(/"/g, '&quot;')}" />
+  <title>${escapeHtmlAttr(String(post.title))} — ${escapeHtmlAttr(String(post.subject))} | Boardly Commons</title>
+  <meta name="description" content="${escapeHtmlAttr(cleanDesc)}" />
   <link rel="canonical" href="${canonical}" />
   <meta property="og:type" content="article" />
-  <meta property="og:title" content="${post.title.replace(/"/g, '&quot;')}" />
-  <meta property="og:description" content="${cleanDesc.replace(/"/g, '&quot;')}" />
+  <meta property="og:title" content="${escapeHtmlAttr(post.title)}" />
+  <meta property="og:description" content="${escapeHtmlAttr(cleanDesc)}" />
   <meta property="og:url" content="${canonical}" />
+  <meta property="og:image" content="${image}" />
+  <meta name="twitter:image" content="${image}" />
   <meta name="twitter:card" content="summary_large_image" />
   <script type="application/ld+json">${JSON.stringify({
     '@context': 'https://schema.org',
     '@type': 'LearningResource',
     name: post.title,
     description: cleanDesc,
-    educationalLevel: `Class ${post.classLevel} (${post.board})`,
+    educationalLevel: `Class ${escapeHtmlAttr(String(post.classLevel))} (${escapeHtmlAttr(String(post.board))})`,
     url: canonical,
-  })}</script>
+  }).replace(/</g, '\\u003c')}</script>
 </head>
 <body>
   <article>
-    <h1>${post.title}</h1>
-    <p>Subject: ${post.subject} | Class ${post.classLevel} (${post.board})</p>
-    <div>${post.description}</div>
+    <h1>${escapeHtmlAttr(String(post.title))}</h1>
+    <p>Subject: ${escapeHtmlAttr(String(post.subject))} | Class ${escapeHtmlAttr(String(post.classLevel))} (${escapeHtmlAttr(String(post.board))})</p>
+    <div>${escapeHtmlAttr(String(post.description))}</div>
   </article>
 </body>
 </html>`;
@@ -3161,12 +3149,10 @@ ${[...urls]
             status: 200,
             headers: {
               'Content-Type': 'text/html; charset=utf-8',
-              'Cache-Control': 'public, max-age=300, s-maxage=600',
+              'Cache-Control': 'no-store',
+              Vary: 'User-Agent',
             },
           });
-          if (ssrCache && ctx && typeof ctx.waitUntil === 'function') {
-            ctx.waitUntil(ssrCache.put(ssrCacheKey, ssrResp.clone()).catch(() => {}));
-          }
           return ssrResp;
         }
       }

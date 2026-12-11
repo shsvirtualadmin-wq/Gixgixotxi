@@ -987,7 +987,7 @@ function formatFriendlyStreakError(err: unknown, path: string): string {
   const code = String((err as { code?: string })?.code || '').toLowerCase();
   console.error(`[BoardlyStreak] Firestore error at path "${path}":`, err);
   if (code === 'permission-denied') {
-    return 'Could not sync your streak right now. Tap Retry to refresh your session.';
+    return 'Boardly couldn’t sync your streak. Tap Retry to reconnect.';
   }
   if (code === 'unavailable' || code === 'deadline-exceeded') {
     return 'Connection timed out while loading your streak. Tap Retry to try again.';
@@ -1007,7 +1007,26 @@ async function waitForStreakAuthReady(uid: string): Promise<boolean> {
   return auth.currentUser?.uid === uid;
 }
 
-function startStoreSync(store: ActiveUserStore): void {
+async function refreshStreakSession(uid: string): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user || user.uid !== uid) return false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      user.getIdToken(true),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Streak session refresh timed out')), 5000);
+      }),
+    ]);
+    return auth.currentUser?.uid === uid;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
   if (store.unsubState) return;
   const uid = store.uid;
   let cancelled = false;
@@ -1025,20 +1044,21 @@ function startStoreSync(store: ActiveUserStore): void {
     const authReady = await waitForStreakAuthReady(uid);
     if (cancelled) return;
 
-    if (!authReady) {
-      console.error(
-        `[BoardlyStreak] Skipped Firestore read at "users/${uid}/streak/state" — Firebase Auth session not ready for uid "${uid}".`
-      );
+    if (!authReady || (refreshSession && !(await refreshStreakSession(uid)))) {
+      if (cancelled) return;
       store.snapshot = {
         ...store.snapshot,
         loading: false,
         offline: isBrowserOffline(),
-        error: 'Session is still connecting. Tap Retry to load your streak.',
+        error: refreshSession
+          ? 'Couldn’t reconnect your session. Tap Retry to try again.'
+          : 'Session is still connecting. Tap Retry to load your streak.',
       };
       emitStore(store);
       return;
     }
 
+    if (cancelled || auth.currentUser?.uid !== uid) return;
     const daysPath = `users/${uid}/streakDays`;
     const statePath = `users/${uid}/streak/state`;
 
@@ -1083,6 +1103,7 @@ function startStoreSync(store: ActiveUserStore): void {
     // 2. Attach single onSnapshot listener to users/{uid}/streak/state
     const stateRef = doc(db, 'users', uid, 'streak', 'state');
     let stateRevision = 0;
+    let refreshedAfterDenial = refreshSession;
     innerUnsub = onSnapshot(
       stateRef,
       { includeMetadataChanges: true },
@@ -1184,7 +1205,9 @@ function startStoreSync(store: ActiveUserStore): void {
 
         if (raw) {
           applyResolvedState(normalizeStateDoc(raw, tz));
-        } else {
+        } else if (!fromCache) {
+          // A cache miss is not proof of zero saved activity. Only hydrate
+          // after the server confirms the dedicated state document is absent.
           // One-time read-only hydration from legacy users/{uid} streak fields when streak/state doc does not exist yet
           void getDoc(doc(db, 'users', uid))
             .then((userSnap) => {
@@ -1194,15 +1217,36 @@ function startStoreSync(store: ActiveUserStore): void {
                 : null;
               applyResolvedState(legacy || createEmptyState(tz));
             })
-            .catch(() => {
+            .catch((err) => {
               if (cancelled || revision !== stateRevision) return;
-              applyResolvedState(createEmptyState(tz));
+              store.snapshot = {
+                ...store.snapshot,
+                loading: false,
+                offline: isBrowserOffline(),
+                error: isBrowserOffline() ? null : formatFriendlyStreakError(err, `users/${uid}`),
+              };
+              emitStore(store);
             });
+        } else if (isBrowserOffline() && !store.snapshot.summaryReady) {
+          store.snapshot = { ...store.snapshot, offline: true, loading: false };
+          emitStore(store);
         }
       },
       (err) => {
         if (cancelled) return;
         const offline = isBrowserOffline();
+        if (!offline && !refreshedAfterDenial && err.code === 'permission-denied'
+          && auth.currentUser?.uid === uid) {
+          refreshedAfterDenial = true;
+          // The listener is terminated by Firestore. Reattach once with a
+          // refreshed owner session; a persistent denial is shown to the user.
+          queueMicrotask(() => {
+            if (cancelled || !store.listeners.size) return;
+            stopStoreSync(store);
+            startStoreSync(store, true);
+          });
+          return;
+        }
         store.snapshot = {
           ...store.snapshot,
           loading: false,
@@ -1302,7 +1346,7 @@ export function retryUserStreakLoad(uid: string): void {
     error: null,
   };
   emitStore(store);
-  startStoreSync(store);
+  startStoreSync(store, !isBrowserOffline());
 }
 
 // ============================================================================

@@ -13,11 +13,22 @@ export function sanitizeRedirectTarget(raw?: string | null): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  if (!trimmed.startsWith('/')) return null;
-  if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return null;
-  if (/[\r\n\t]/.test(trimmed)) return null;
-
-  const pathOnly = trimmed.split(/[?#]/)[0].toLowerCase();
+  if (!trimmed.startsWith('/') || /[\u0000-\u001f\u007f]/.test(raw)) return null;
+  const rawPath = trimmed.split(/[?#]/)[0];
+  let pathOnly: string;
+  try {
+    const decodedPath = decodeURIComponent(rawPath);
+    // Keep a legitimately encoded query/hash unchanged; reject ambiguous path separators.
+    if (decodedPath.startsWith('//') || decodedPath.includes('\\') ||
+        /%(?:2f|5c)/i.test(rawPath) || /[\u0000-\u001f\u007f]/.test(decodedPath)) return null;
+    const normalized = new URL(rawPath, 'https://boardly.cfd');
+    const decoded = new URL(decodedPath, 'https://boardly.cfd');
+    if (normalized.origin !== 'https://boardly.cfd' || decoded.origin !== normalized.origin ||
+        normalized.pathname.startsWith('//') || decoded.pathname.startsWith('//')) return null;
+    pathOnly = decoded.pathname.toLowerCase();
+  } catch {
+    return null;
+  }
   if (
     AUTH_LOOP_PREFIXES.some(
       (prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`)
@@ -27,6 +38,34 @@ export function sanitizeRedirectTarget(raw?: string | null): string | null {
   }
 
   return trimmed;
+}
+
+const PUBLIC_DASHBOARD_DESTINATIONS: Record<string, string> = {
+  '/dashboard/commons': '/commons',
+  '/dashboard/commons/trending': '/commons/trending',
+  '/dashboard/commons/following': '/commons/following',
+  '/dashboard/formulas': '/formulas',
+  '/dashboard/formula-vault': '/formulas',
+  '/dashboard/grand-line': '/grand-line',
+  '/dashboard/leaderboard': '/grand-line/leaderboard',
+  '/dashboard/captains': '/examiners',
+  '/dashboard/captains/leaderboard': '/examiners/leaderboard',
+  '/dashboard/examiners/leaderboard': '/examiners/leaderboard',
+  '/dashboard/rewards': '/rewards',
+};
+
+/** A signed-out visitor sees the equivalent public reader, not a login prompt or private data. */
+export function getPublicDashboardDestination(pathname: string, search = ''): string | null {
+  if (!sanitizeRedirectTarget(pathname)) return null;
+  const normalized = pathname.replace(/\/$/, '');
+  if (normalized.toLowerCase() === '/dashboard/arena' &&
+      new URLSearchParams(search).get('tab') === 'mock-exams') return '/grand-line';
+  const direct = PUBLIC_DASHBOARD_DESTINATIONS[normalized.toLowerCase()];
+  if (direct) return direct;
+  const formula = normalized.match(/^\/dashboard\/(?:formula-vault|formulas)\/([^/]+)$/i);
+  if (formula) return `/formulas/${formula[1]}`;
+  const commons = normalized.match(/^\/dashboard\/commons\/((?:post|subject)\/[^/]+)$/i);
+  return commons ? `/commons/${commons[1]}` : null;
 }
 
 export function buildFullPath(pathname: string, search = '', hash = ''): string {

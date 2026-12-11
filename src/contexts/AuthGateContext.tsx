@@ -6,6 +6,7 @@ import { X, Mail, UserPlus, UserCheck, ArrowLeft, CheckCircle2, AlertCircle } fr
 import { useAuth } from './AuthContext';
 import { useLanguage } from './LanguageContext';
 import { ButtonLineLoader } from '@/components/ui/LineLoader';
+import { buildFullPath, persistPostLoginRedirect, sanitizeRedirectTarget } from '@/utils/routeGuards';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
 
 interface AuthGateContextValue {
@@ -79,7 +80,8 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const openSignInModal = useCallback(
     (label = DEFAULT_AUTH_ACTION, customRedirect?: string) => {
-      const targetUrl = customRedirect || `${location.pathname}${location.search}${location.hash}`;
+      const targetUrl = sanitizeRedirectTarget(customRedirect) ||
+        sanitizeRedirectTarget(buildFullPath(location.pathname, location.search, location.hash)) || '/dashboard';
       setActionLabel(normalizeAuthActionLabel(label));
       setRedirectPath(targetUrl);
       setStep('options');
@@ -89,11 +91,7 @@ export const AuthGateProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setIsClosing(false);
       setDragY(0);
       setIsDraggingSheet(false);
-      try {
-        sessionStorage.setItem('boardly_post_login_redirect', targetUrl);
-      } catch {
-        // ignore storage errors
-      }
+      persistPostLoginRedirect(targetUrl);
       setIsOpen(true);
     },
     [location.pathname, location.search, location.hash]

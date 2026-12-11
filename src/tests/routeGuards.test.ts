@@ -8,6 +8,7 @@ import {
   evaluateDashboardRouteAccess,
   evaluatePublicLayoutAccess,
   evaluateRoleGuardAccess,
+  getPublicDashboardDestination,
   resolvePostAuthDestination,
   sanitizeRedirectTarget,
 } from '../utils/routeGuards';
@@ -25,6 +26,23 @@ function runTests() {
   assert.equal(sanitizeRedirectTarget('https://evil.example'), null);
   assert.equal(sanitizeRedirectTarget('/login?redirect=/admin'), null);
   assert.equal(sanitizeRedirectTarget('/signup'), null);
+  for (const unsafe of ['/foo/../login', '/%6Cogin', '/%2Fexample.com', '/%5Cexample.com',
+    '/a/..//example.com', '/foo%00bar', '/%C0%AF', '/a\nb']) {
+    assert.equal(sanitizeRedirectTarget(unsafe), null, unsafe);
+  }
+  const publicComment = '/commons/post/post_1_example?ret=%2Fx#comment-c_1';
+  const restored = new URL(buildLoginRedirectUrl('/commons/post/post_1_example', '?ret=%2Fx', '#comment-c_1'),
+    'https://boardly.cfd');
+  assert.equal(restored.searchParams.get('redirect'), publicComment);
+  assert.equal(getPublicDashboardDestination('/dashboard/formula-vault/exact_id'), '/formulas/exact_id');
+  assert.equal(getPublicDashboardDestination('/dashboard/commons/post/post_1_example'), '/commons/post/post_1_example');
+  assert.equal(getPublicDashboardDestination('/dashboard/arena/', '?tab=mock-exams'), '/grand-line');
+  assert.equal(getPublicDashboardDestination('/dashboard/arena', '?tab=leaderboard'), null);
+  for (const p of ['/dashboard/results/attempt-id', '/dashboard/settings/privacy',
+    '/dashboard/commons/new', '/dashboard/examiner', '/dashboard/formulas/admin/hidden']) {
+    assert.equal(getPublicDashboardDestination(p), null);
+  }
+
   assert.equal(
     buildLoginRedirectUrl('/superadmin', '?tab=users', '#top'),
     `/login?redirect=${encodeURIComponent('/superadmin?tab=users#top')}`

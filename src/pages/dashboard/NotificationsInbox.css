@@ -416,3 +416,15 @@
 :is(html.smooth-mode, html[data-smooth-mode='true'], html.low-fx, html[data-low-fx='true']) .bd-inbox :is(.bd-inbox-card, .bd-inbox-spin svg) {
   animation: none !important;
 }
+
+/* Keep the Inbox canvas continuous across the bottom dock's reserved space. */
+html:has(.ntf-root.bd-inbox),
+main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
+  background-color: #f7f5f8;
+}
+html[data-theme='dark']:has(.ntf-root.bd-inbox),
+html.dark:has(.ntf-root.bd-inbox),
+:root[data-theme='dark'] main.dashboard-main-scroll:has(.ntf-root.bd-inbox),
+:root.dark main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
+  background-color: #111014;
+}

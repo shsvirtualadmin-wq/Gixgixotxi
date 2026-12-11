@@ -6,7 +6,7 @@ import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { Check, X, Shield } from 'lucide-react';
-import { PlanTrialOptions, TrialStartSheet, parseTrialSelection } from '@/components/plans/PlanTrial';
+import { PlanTrialCardAction, TrialStartSheet, parseTrialSelection, useTrialStatus } from '@/components/plans/PlanTrial';
 import { ProLockedStateCard } from '@/components/plans/ProLockedStateCard';
 import { PAYMENT_METHODS as OFFICIAL_PAYMENT_METHODS } from '@/constants/branding';
 import {
@@ -17,7 +17,7 @@ import {
   REFUND_POLICY_TEXT,
 } from '@/config/plans';
 import { usePlansConfig } from '@/hooks/usePlansConfig';
-import { BOARDLY_PLANS, type PaidPlanTier } from '@/lib/planTier';
+import { BOARDLY_PLANS, planRank, type PaidPlanTier } from '@/lib/planTier';
 
 const PAYMENT_METHODS = [
   {
@@ -67,7 +67,8 @@ const PAID_TIERS: Array<{
 export function PricingPage() {
   const { user, isGuest } = useAuth();
   const { requireAuth } = useAuthGate();
-  const { planStatus, refreshPlanStatus } = useEffectivePlan();
+  const { planStatus, activeTrial, planLoaded, refreshPlanStatus } = useEffectivePlan();
+  const trial = useTrialStatus();
   const { config: plansConfig } = usePlansConfig();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const catalog = useMemo(() => buildPlansCatalog(plansConfig), [plansConfig]);
@@ -154,15 +155,9 @@ export function PricingPage() {
     };
   }, [user?.uid, isGuest, refreshPlanStatus]);
 
-  const activeTier = user
-    ? planStatus.isPersonalMax || planStatus.isSuperAdmin
-      ? 'max'
-      : planStatus.isPersonalPlus
-        ? 'plus'
-        : planStatus.isPersonalPro
-          ? 'pro'
-          : 'free'
-    : null;
+  const knownTier = trial.status?.reason === 'existing-plan' ? trial.status.effectiveTier : 'free';
+  const resolvedTier = planRank(knownTier) > planRank(planStatus.planTier) ? knownTier : planStatus.planTier;
+  const activeTier = user ? planStatus.isSuperAdmin ? 'max' : activeTrial?.tier ?? resolvedTier : null;
 
   const isPurchaseLocked = Boolean(
     user && (planStatus.state === 'pending' || planStatus.isPersonalMax)
@@ -194,7 +189,7 @@ export function PricingPage() {
           </p>
 
           {/* Monthly / Yearly Toggle */}
-          {!isGuest && <div
+          <div
             role="tablist"
             aria-label="Billing cycle"
             className="mx-auto inline-grid max-w-full grid-cols-2 gap-1.5 rounded-full p-1.5"
@@ -242,16 +237,9 @@ export function PricingPage() {
                 {annualSavingsBadge}
               </span>
             </button>
-          </div>}
+          </div>
         </div>
 
-        <div className="mx-auto max-w-4xl">
-          <PlanTrialOptions onSelect={setTrialTier} />
-        </div>
-
-        {/* Guests can try a plan without entering paid checkout. */}
-        {!isGuest && (
-        <>
         {/* Locked state when Active Max or Pending vs 4-Plan Grid */}
         {isPurchaseLocked ? (
           <div className="max-w-4xl mx-auto">
@@ -355,6 +343,9 @@ export function PricingPage() {
               const activeOption = billingCycle === 'annual' ? annual : monthly;
               const hashTarget = `/dashboard/plan#boardly-${tier}-card`;
               const isCurrent = activeTier === tier;
+              const included = planRank(activeTier) > planRank(tier);
+              const showTrial = !isCurrent && !included && (activeTier === 'free' || !activeTier) && trial.offerTrial;
+              const showRetry = !isCurrent && !included && activeTier === 'free' && trial.failed;
               const pillText = isCurrent
                 ? spec.tag
                   ? `Current plan · ${spec.tag}`
@@ -404,30 +395,34 @@ export function PricingPage() {
                         : `PKR ${annual.price_pkr.toLocaleString()}/yr · ${annualSavingsBadge}`}
                     </div>
 
-                    {user ? (
-                      <Link
-                        to={hashTarget}
-                        className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95"
-                        style={{ background: buttonGradient }}
-                      >
-                        {isCurrent ? 'Current plan · Manage' : spec.ctaLabel}
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          requireAuth(
-                            `upgrade to ${spec.name} (PKR ${activeOption.price_pkr.toLocaleString()}${billingCycle === 'annual' ? '/yr' : '/mo'})`,
-                            () => navigate(hashTarget),
-                            hashTarget
-                          )
-                        }
-                        className="mb-5 flex min-h-[48px] w-full items-center justify-center rounded-[14px] text-[15px] font-bold text-white cursor-pointer transition-opacity hover:opacity-95"
-                        style={{ background: buttonGradient }}
-                      >
-                        {spec.ctaLabel}
-                      </button>
-                    )}
+                    <div className="mb-5 space-y-1.5">
+                      {showTrial && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: buttonGradient }} />}
+                      {showRetry && <PlanTrialCardAction tier={tier} onSelect={setTrialTier} style={{ background: buttonGradient }} checkOnly />}
+                      {isCurrent ? (
+                        <Link to={hashTarget} className="flex min-h-[48px] items-center justify-center rounded-[14px] border border-[var(--border)] px-3 text-sm font-semibold">
+                          Current plan · Manage
+                        </Link>
+                      ) : included ? (
+                        <p className="flex min-h-[48px] items-center justify-center rounded-[14px] border border-[var(--border)] px-3 text-sm">Included in your plan</p>
+                      ) : !user || isGuest || planLoaded ? (
+                        <button
+                          type="button"
+                          onClick={() => isGuest
+                            ? navigate('/login?redirect=' + encodeURIComponent(hashTarget))
+                            : user
+                              ? navigate(hashTarget)
+                              : requireAuth(`buy ${spec.name}`, () => navigate(hashTarget), hashTarget)}
+                          className={showTrial || showRetry
+                            ? 'min-h-[44px] w-full rounded-[14px] text-sm font-semibold text-[var(--text)] hover:bg-[var(--surface-hover)]'
+                            : 'min-h-[48px] w-full rounded-[14px] text-[15px] font-bold text-white transition-opacity hover:opacity-95'}
+                          style={showTrial || showRetry ? undefined : { background: buttonGradient }}
+                        >
+                          {showTrial || showRetry ? `Buy ${spec.shortName} instead` : activeTier && activeTier !== 'free' ? `Upgrade to ${spec.shortName}` : spec.ctaLabel}
+                        </button>
+                      ) : (
+                        <p className="text-xs text-[var(--muted)]">{trial.checking ? 'Checking your plan…' : 'Manage plans in Plans & billing.'}</p>
+                      )}
+                    </div>
 
                     <ul className="space-y-1.5 text-left">
                       {activeOption.features.map((feat) => (
@@ -637,8 +632,6 @@ export function PricingPage() {
             </a>
           </div>
         </div>
-        </>
-        )}
         {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
       </div>
     </>

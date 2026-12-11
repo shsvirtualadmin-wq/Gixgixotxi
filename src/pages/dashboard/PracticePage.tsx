@@ -133,6 +133,7 @@ export function PracticePage() {
     setSelectedUniversityState(nextUni);
     const nextParams = new URLSearchParams(searchParams);
     nextParams.set('university', nextUni);
+    if (nextUni !== urlUniversity) nextParams.delete('paper');
     setSearchParams(nextParams, { replace: true });
   };
 
@@ -207,7 +208,6 @@ export function PracticePage() {
   const [d1SubjectsTree, setD1SubjectsTree] = useState<
     Array<{ subject: string; total: number; topics: Array<{ topic: string; count: number }> }>
   >([]);
-  const [selectedPaperByBank, setSelectedPaperByBank] = useState<Record<string, string>>({});
   const [d1SelectedSubject, setD1SelectedSubject] = useState<string>('all');
   const [allBanksOpen, setAllBanksOpen] = useState(false);
   const [topicsOpen, setTopicsOpen] = useState(false);
@@ -232,14 +232,18 @@ export function PracticePage() {
     return selectPracticeUniversityBank(safeList, urlUniversity, selectedUniversity);
   }, [d1Universities, urlUniversity, selectedUniversity]);
 
-  const selectedPaperId = activeD1Uni ? selectedPaperByBank[activeD1Uni.id] ?? '' : '';
   const bankPapers = getUniversityPapers(activeD1Uni);
-  const selectedPaper = resolveUniversityPaper(activeD1Uni, selectedPaperId);
+  const requestedPaper = urlUniversity ? searchParams.get('paper') : null;
+  const selectedPaper = resolveUniversityPaper(activeD1Uni, requestedPaper);
+  const selectedPaperId = selectedPaper?.id ?? '';
   const scopedBankSubjects = selectedPaper ? restrictPaperTopics(selectedPaper, d1SubjectsTree)
     : bankPapers.length ? [] : d1SubjectsTree;
   const selectPaper = (id: string) => {
-    if (!activeD1Uni) return;
-    setSelectedPaperByBank((prev) => ({ ...prev, [activeD1Uni.id]: id }));
+    if (!activeD1Uni || !bankPapers.some((paper) => paper.id === id)) return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('university', activeD1Uni.slug || activeD1Uni.id);
+    nextParams.set('paper', id);
+    setSearchParams(nextParams, { replace: true });
     setD1SelectedSubject('all');
     setLaunchError(null);
   };

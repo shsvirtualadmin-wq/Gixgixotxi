@@ -35,12 +35,12 @@ async function fixture() {
     CREATE TABLE guest_sessions (session_id TEXT PRIMARY KEY, token_hash TEXT, uid TEXT, expires_at INTEGER, revoked INTEGER, last_active_at INTEGER);
     INSERT INTO guest_accounts (uid,is_guest,status) VALUES ('guest_trialfixture',1,'active');`);
   sql.prepare("INSERT INTO guest_sessions (session_id,token_hash,uid,expires_at,revoked) VALUES ('session',?,'guest_trialfixture',?,0)").run(await computeGuestTokenSha256Hex(token, secret), now + day);
-  return { DB, sql, OTP_HMAC_SECRET: secret };
+  return { DB, sql, OTP_HMAC_SECRET: secret, BOARDLY_TRIAL_EMAILS:'1', BOARDLY_TRIAL_EMAIL_DAILY_CAP:'1', RESEND_API_KEY:'test-only', PRACTICE_SCHEDULER_SECRET:'a'.repeat(64) };
 }
-function req(tier?: string, origin = 'https://boardly.cfd', url = 'https://boardly.cfd', auth = token) {
+function req(tier?: string, origin = 'https://boardly.cfd', url = 'https://boardly.cfd', auth = token, fields: Record<string,unknown> = {}) {
   return new Request(url + '/api/plan-trial', tier ? { method: 'POST', headers: {
     authorization: 'Bearer ' + auth, origin, 'content-type': 'application/json',
-  }, body: JSON.stringify({ tier, emailReminders: true }) } : { headers: { authorization: 'Bearer ' + auth } });
+  }, body: JSON.stringify({ tier, emailReminders: true, email:'testuser@example.test', phone:'03123456789', ...fields }) } : { headers: { authorization: 'Bearer ' + auth } });
 }
 for (const [tier, length] of [['max',7],['pro',14],['plus',14]] as const) {
   test(`${tier} activates immediately for a guest, then ends at exactly ${length} days`, async () => {
@@ -93,4 +93,83 @@ test('paid account stays paid; verified registered account can opt in without st
   assert.equal(email?.email_reminders, 1);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('testuser@example.test')));
   assert.equal(email?.email_address_hash, Buffer.from(hash).toString('hex'));
+});
+
+test('registered eligibility checks authenticated owner-only reads without service credentials, and honors expired purchase history', async () => {
+  const env = await fixture();
+  const auth = 'test-firebase-token';
+  const owner = 'regular-signed-in-student';
+  const tokenVerifierOverride = async () => ({uid:owner,email:'testuser@example.test',emailVerified:true});
+  const calls: string[] = [];
+  let approved = false;
+  const registeredFetchOverride: typeof fetch = async (input, init) => {
+    const url = String(input);
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer '+auth);
+    assert.ok(url.startsWith('https://firestore.googleapis.com/v1/projects/'));
+    if (url.endsWith('/users/' + owner)) {
+      calls.push('profile');
+      return Response.json({name:'users/'+owner, fields:{plan:{stringValue:'pro'}, proUntil:{integerValue:String(now-day)}}});
+    }
+    const q = JSON.parse(String(init?.body)).structuredQuery;
+    const collection = q.from[0].collectionId;
+    const ownerFilter = (q.where.compositeFilter?.filters?.[0] ?? q.where).fieldFilter;
+    assert.equal(ownerFilter.value.stringValue,owner);
+    calls.push(collection + '.' + ownerFilter.field.fieldPath);
+    return Response.json(approved && collection === 'paymentRequests' && ownerFilter.field.fieldPath === 'userId'
+      ? [{document:{fields:{status:{stringValue:'approved'}, plan:{stringValue:'pro_monthly'}}}}] : [{readTime:'2026-12-11T09:00:00Z'}]);
+  };
+  const options = {now,tokenVerifierOverride,registeredFetchOverride};
+  const eligible = await handlePlanTrial(req(undefined, 'https://boardly.cfd','https://boardly.cfd',auth),env,options);
+  assert.equal(eligible.status,200);
+  assert.equal((await eligible.json()).eligible,true);
+  assert.deepEqual(calls.sort(),['paymentRequests.uid','paymentRequests.userId','planActivations.uid','profile']);
+  approved = true;
+  const denied = await handlePlanTrial(req('max','https://boardly.cfd','https://boardly.cfd',auth),env,options);
+  assert.equal(denied.status,409);
+  assert.equal((await denied.json()).reason,'previously-paid');
+  assert.equal(await readBoardlyPlanTrial(env.DB,owner),null);
+});
+
+test('source lookup fails closed and active legacy D1 subscriptions do not need invented expiration', async () => {
+  const env = await fixture();
+  const auth = 'test-firebase-token';
+  const owner = 'regular-signed-in-student';
+  const tokenVerifierOverride = async () => ({uid:owner});
+  const options = {now,tokenVerifierOverride,registeredFetchOverride: (async () => Response.json({}, {status:403})) as typeof fetch};
+  const request = () => req('max','https://boardly.cfd','https://boardly.cfd',auth);
+  assert.equal((await handlePlanTrial(request(),env,options)).status,503);
+  assert.equal(await readBoardlyPlanTrial(env.DB,owner),null);
+  env.sql.exec(`CREATE TABLE user_subscriptions (user_id TEXT, plan_tier TEXT, status TEXT, expires_at INTEGER); INSERT INTO user_subscriptions VALUES ('regular-signed-in-student','max','active',NULL)`);
+  const fire: typeof fetch = async input => String(input).includes(':runQuery')
+    ? Response.json([]) : Response.json({error:{status:'NOT_FOUND'}},{status:404});
+  const res = await handlePlanTrial(request(),env,{...options,registeredFetchOverride:fire});
+  assert.equal(res.status,409);
+  assert.equal((await res.json()).reason,'existing-plan');
+});
+
+test('contact fields are mandatory, stored nowhere, and a different verified-address submission cannot opt in', async () => {
+  const env = await fixture();
+  const guest = (fields: Record<string,unknown>) => req('plus','https://boardly.cfd','https://boardly.cfd',token,fields);
+  for (const [fields, field] of [[{email:undefined},'email'],[{email:'someone@@example..test'},'email'],[{phone:undefined},'phone'],[{phone:'not a number'},'phone']] as const) {
+    const response = await handlePlanTrial(guest(fields),env,{now});
+    assert.equal(response.status,400);
+    assert.equal((await response.json()).field,field);
+  }
+  const result = await handlePlanTrial(guest({phone:'+92 (312) 345-6789'}),env,{now});
+  assert.equal(result.status,200);
+  const registered = req('plus','https://boardly.cfd','https://boardly.cfd','test-firebase-token',{email:'other@example.test',phone:'+1 202 555 0145'});
+  const reply = await handlePlanTrial(registered, env, {now,baseResolverOverride:async ()=>'free',
+    tokenVerifierOverride:async ()=>({uid:'standard-user',email:'self@example.test',emailVerified:true})});
+  assert.equal(reply.status,200);
+  const data = JSON.stringify(env.sql.prepare('SELECT * FROM boardly_plan_trials').all());
+  assert.ok(!/example\.test|03123456789|5550145/.test(data));
+  assert.equal(env.sql.prepare("SELECT email_reminders FROM boardly_plan_trials WHERE uid='standard-user'").get()?.email_reminders,0);
+});
+
+test('guest conversion can consume the guest trial without granting it to a paid account', async () => {
+  const env = await fixture();
+  assert.equal((await handlePlanTrial(req('max'),env,{now})).status,200);
+  await transferBoardlyPlanTrial(env.DB,'guest_trialfixture','existing-paid-recipient',[],false);
+  assert.equal((await readBoardlyPlanTrial(env.DB,'guest_trialfixture'))?.transferred_to_uid,'existing-paid-recipient');
+  assert.equal(await readBoardlyPlanTrial(env.DB,'existing-paid-recipient'),null);
 });

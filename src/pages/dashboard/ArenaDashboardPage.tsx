@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,7 +31,14 @@ interface LeaderboardItem {
 export function ArenaDashboardPage() {
   const { user, profile } = useAuth();
   const { openProfile } = useProfileModal();
-  const [activeTab, setActiveTab] = useState<'leaderboard' | 'grandline'>('leaderboard');
+  const location = useLocation();
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  const activeTab = tabParam === 'mock-exams' ? 'mock-exams' : 'leaderboard';
+  function tabLink(tab: typeof activeTab) {
+    const search = new URLSearchParams(location.search);
+    search.set('tab', tab);
+    return { pathname: location.pathname, search: search.toString(), hash: location.hash };
+  }
 
   const [leaderboard, setLeaderboard] = useState<LeaderboardItem[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
@@ -124,9 +131,9 @@ export function ArenaDashboardPage() {
     <div data-student-page="arena" className="w-full flex flex-col gap-6">
       {/* ── Segmented Control: "Leaderboard | Grand Line" ─────────────── */}
       <div className="w-full max-w-[320px] mx-auto h-11 p-1 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid grid-cols-2 gap-1 items-center">
-        <button
-          type="button" data-boardly-motion-choice aria-pressed={activeTab === 'leaderboard'}
-          onClick={() => setActiveTab('leaderboard')}
+        <Link
+          data-boardly-motion-choice aria-current={activeTab === 'leaderboard' ? 'page' : undefined}
+          to={tabLink('leaderboard')}
           className={`h-full rounded-full text-xs sm:text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer ${
             activeTab === 'leaderboard'
               ? 'bg-[var(--text)] text-[var(--bg)]'
@@ -135,19 +142,19 @@ export function ArenaDashboardPage() {
           style={{ fontFamily: 'var(--font-heading)' }}
         >
           Leaderboard
-        </button>
-        <button
-          type="button" data-boardly-motion-choice aria-pressed={activeTab === 'grandline'}
-          onClick={() => setActiveTab('grandline')}
+        </Link>
+        <Link
+          data-boardly-motion-choice aria-current={activeTab === 'mock-exams' ? 'page' : undefined}
+          to={tabLink('mock-exams')}
           className={`h-full rounded-full text-xs sm:text-[13px] font-semibold transition-colors flex items-center justify-center cursor-pointer ${
-            activeTab === 'grandline'
+            activeTab === 'mock-exams'
               ? 'bg-[var(--text)] text-[var(--bg)]'
               : 'text-[var(--text-muted)] hover:text-[var(--text)]'
           }`}
           style={{ fontFamily: 'var(--font-heading)' }}
         >
           Mock exams
-        </button>
+        </Link>
       </div>
 
       {/* ── TAB 1: LEADERBOARD ─────────────────────────────────────────────── */}
@@ -264,7 +271,7 @@ export function ArenaDashboardPage() {
       )}
 
       {/* ── TAB 2: GRAND LINE ───────────────────────────────────────────────────── */}
-      {activeTab === 'grandline' && (
+      {activeTab === 'mock-exams' && (
         <Card variant="red" className="p-6 sm:p-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-4 max-w-lg">

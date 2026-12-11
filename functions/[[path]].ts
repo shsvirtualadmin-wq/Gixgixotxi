@@ -1,4 +1,5 @@
 import worker, { Env } from '../cloudflare/worker';
+import { appEntryShell } from './_utils/appEntryShell';
 import { authEntryShell } from './_utils/authEntryShell';
 import { retiredPublicRouteResponse } from './_utils/retiredPublicRoutes';
 import { onRequest as onApiRequest } from './api/[[path]]';
@@ -53,6 +54,9 @@ export async function onRequest(context: {
 
   const authPage = await authEntryShell(context.request, context.env?.ASSETS);
   if (authPage) return authPage;
+
+  const appPage = await appEntryShell(context.request, context.env?.ASSETS);
+  if (appPage) return appPage;
 
   // Normal users: pass through to static assets, with clean HTTP 200 SPA fallback for non-asset routes
   const response = await context.next();

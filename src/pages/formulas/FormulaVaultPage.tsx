@@ -733,18 +733,30 @@ const AccountFormulaVault: React.FC = () => {
 
   const activeAccent = getFormulaTopicAccent(selectedTopic || selectedSubject || 'Formulas');
 
-  // Enlarged formula dialog open/close + deep-link support
+  // Update the exact formula URL without consuming history entries while paging.
+  const selfRoutedFormulaId = useRef<string | null>(null);
+  const formulaBasePath = location.pathname.startsWith('/dashboard') ? '/dashboard/formulas' : '/formulas';
+  const routeToFormula = useCallback((id: string) => {
+    if (routeFormulaId === id) return;
+    selfRoutedFormulaId.current = id;
+    navigate({
+      pathname: `${formulaBasePath}/${encodeURIComponent(id)}`,
+      search: location.search,
+      hash: location.hash,
+    }, { replace: true, preventScrollReset: true });
+  }, [routeFormulaId, formulaBasePath, location.search, location.hash, navigate]);
+
   const handleCloseEnlarged = useCallback(() => {
     setEnlargedFormula(null);
     setReportModalOpen(false);
     setCopiedType(null);
+    selfRoutedFormulaId.current = null;
     if (routeFormulaId) {
-      const basePath = location.pathname.startsWith('/dashboard')
-        ? '/dashboard/formulas'
-        : '/formulas';
-      navigate(basePath, { replace: true });
+      navigate({ pathname: formulaBasePath, search: location.search, hash: location.hash }, {
+        replace: true, preventScrollReset: true,
+      });
     }
-  }, [routeFormulaId, location.pathname, navigate]);
+  }, [routeFormulaId, formulaBasePath, location.search, location.hash, navigate]);
 
   const handleOpenEnlarged = useCallback(
     (
@@ -828,9 +840,14 @@ const AccountFormulaVault: React.FC = () => {
   useEffect(() => {
     if (!routeFormulaId) {
       setFormulaNotFound(false);
+      setEnlargedFormula(null);
       return;
     }
     if (loading) return;
+    if (selfRoutedFormulaId.current === routeFormulaId) {
+      selfRoutedFormulaId.current = null;
+      return; // The existing modal already has the correct search/reader context.
+    }
     const target = normalizedFormulas.find((r) => r.id === routeFormulaId);
     if (!target) {
       setFormulaNotFound(true);
@@ -874,8 +891,9 @@ const AccountFormulaVault: React.FC = () => {
         },
         { hydrateChapterPool: pool.length <= 1 }
       );
+      routeToFormula(record.id);
     },
-    [displayedFormulas, handleOpenEnlarged, isSearching]
+    [displayedFormulas, handleOpenEnlarged, isSearching, routeToFormula]
   );
 
   const handlePrevNextFormula = useCallback(
@@ -904,8 +922,9 @@ const AccountFormulaVault: React.FC = () => {
       });
       setCopiedType(null);
       setReportModalOpen(false);
+      routeToFormula(nextFormula.id);
     },
-    [enlargedFormula, chapterMap, categoryMap]
+    [enlargedFormula, chapterMap, categoryMap, routeToFormula]
   );
 
   const enlargedOpen = Boolean(enlargedFormula);
