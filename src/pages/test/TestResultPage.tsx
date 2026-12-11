@@ -66,8 +66,7 @@ export function TestResultPage() {
         if (!mounted) return;
         if (data.uid !== user.uid && data.userId !== user.uid) throw new Error('Attempt not found');
         if (data.status === 'abandoned') {
-          navigate('/dashboard/results', { replace: true });
-          return;
+          throw new Error('This attempt was left incomplete. No results were saved.');
         }
         if (data.status !== 'completed') {
           navigate(`/test/${attemptId}`, { replace: true });

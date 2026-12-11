@@ -276,6 +276,7 @@ export function computeLevelFromStats(stats: {
 export interface ProfileViewProps {
   targetUid?: string | null;
   isFullPage?: boolean;
+  editInitially?: boolean;
   isModal?: boolean;
   onClose?: () => void;
   data?: Record<string, any>;
@@ -538,6 +539,8 @@ function ProfileSkeleton() {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   targetUid,
   isModal = false,
+  isFullPage = false,
+  editInitially = false,
   onClose,
   data: propData,
   isOwnProfile: propIsOwnProfile,
@@ -783,11 +786,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   const isEditFormValid = displayNameCheck.valid && usernameCheck.valid && bioCheck.valid;
 
+  const finishEditRoute = useCallback(() => {
+    if (editInitially) navigate('/profile', { replace: true });
+  }, [editInitially, navigate]);
+
   const closeEditModal = useCallback(() => {
     if (saving) return;
     setIsEditing(false);
     setEditError('');
-  }, [saving]);
+    finishEditRoute();
+  }, [saving, finishEditRoute]);
 
   // Keep latest ownProfile & wallet refs without re-triggering network fetch loops
   const ownProfileRef = useRef(ownProfile);
@@ -885,6 +893,18 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       avatar: cleanAvatar,
     });
   }, []);
+
+  const openedEditRouteRef = useRef(false);
+  useEffect(() => {
+    if (!editInitially) {
+      if (openedEditRouteRef.current) setIsEditing(false);
+      openedEditRouteRef.current = false;
+    } else if (isOwnProfile && profile && profile.uid === uid && !previewMode && !openedEditRouteRef.current) {
+      openedEditRouteRef.current = true;
+      hydrateEditFields(profile);
+      setIsEditing(true);
+    }
+  }, [editInitially, isOwnProfile, profile, previewMode, uid, hydrateEditFields]);
 
   // Preview mode hydration
   useEffect(() => {
@@ -2438,6 +2458,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         setProfile(nextProfile);
         writeCachedProfile(uid, nextProfile);
         setIsEditing(false);
+        finishEditRoute();
         setSavedToast(true);
         window.setTimeout(() => setSavedToast(false), 2800);
         return;
@@ -2614,6 +2635,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       setProfile(nextProfile);
       writeCachedProfile(uid, nextProfile);
       setIsEditing(false);
+      finishEditRoute();
       setSavedToast(true);
       window.setTimeout(() => setSavedToast(false), 2800);
     } catch (err: any) {
@@ -2791,6 +2813,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const openEditAction = () => {
     if (propOnEditProfile) {
       propOnEditProfile();
+    } else if (isFullPage && !editInitially) {
+      navigate('/profile/edit');
     } else {
       hydrateEditFields(profile);
       setIsEditing(true);

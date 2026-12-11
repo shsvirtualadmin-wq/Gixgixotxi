@@ -216,8 +216,7 @@ export function TestRunnerPage() {
         }
         if (currentAttempt.status === 'abandoned') {
           clearExamDraft(uid, attemptId!);
-          navigate('/dashboard/results', { replace: true });
-          return;
+          throw new Error('This attempt was left incomplete. No results were saved.');
         }
 
         let testQuestions: AttemptQuestion[] = currentAttempt.questions ?? [];

@@ -1,3 +1,4 @@
+import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { Logo } from '@/components/ui/Logo';
 import { RouteMotionMarker } from '../layout/RouteMotion';
 import {
@@ -376,15 +377,15 @@ function AdminLayoutInner() {
     persistPostLoginRedirect(fullTarget);
     const dest =
       adminAccess.action === 'redirect_verify_email'
-        ? '/verify-email'
+        ? `/verify-email?redirect=${encodeURIComponent(fullTarget)}`
         : buildLoginRedirectUrl(location.pathname, location.search, location.hash);
     return <Navigate to={dest} replace />;
   }
   if (adminAccess.action === 'redirect_dashboard') {
-    return <Navigate to="/dashboard" replace />;
+    return <DirectLinkAccessDenied area="the admin workspace" />;
   }
   if (adminAccess.action === 'redirect_admin') {
-    return <Navigate to="/admin" replace />;
+    return <DirectLinkAccessDenied area="this Super Admin page" />;
   }
 
   return (

@@ -66,9 +66,9 @@ class ProfileErrorBoundary extends React.Component<
   }
 }
 
-export function ProfilePage() {
+export function ProfilePage({ editInitially = false }: { editInitially?: boolean }) {
   const [searchParams] = useSearchParams();
-  const targetUid = searchParams.get('uid');
+  const targetUid = editInitially ? null : searchParams.get('uid');
   const { t } = useLanguage();
 
   return (
@@ -78,7 +78,7 @@ export function ProfilePage() {
         description={t('profile.metaDesc')}
       />
       <ProfileErrorBoundary>
-        <ProfileView targetUid={targetUid} isFullPage={true} />
+        <ProfileView targetUid={targetUid} isFullPage={true} editInitially={editInitially} />
       </ProfileErrorBoundary>
     </>
   );

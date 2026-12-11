@@ -1,3 +1,5 @@
+import { SYLLABUS_MAP } from '@/constants/syllabusMap';
+import { publicChapterPosition, publicChapterSlug } from '@/pages/mcqs/publicChapters';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import {
@@ -199,6 +201,12 @@ export const MaterialDetailPage: React.FC = () => {
   const docFiles = files.filter((file) => getStudyMaterialFileKind(file) !== 'IMG');
 
   const practiceTarget = routes.practiceFromMaterial(material);
+  const syllabus = practiceTarget.subjectSlug ? SYLLABUS_MAP[practiceTarget.subjectSlug] : undefined;
+  const chapterNames = syllabus
+    ? [...syllabus.chaptersClass11, ...syllabus.chaptersClass12].map(chapter => chapter.name)
+    : [];
+  const exactChapter = material.chapter && chapterNames[publicChapterPosition(chapterNames, material.chapter)];
+  const practiceHref = exactChapter ? practiceTarget.href + '/' + publicChapterSlug(exactChapter) : practiceTarget.href;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -489,7 +497,7 @@ export const MaterialDetailPage: React.FC = () => {
             </div>
           </div>
           <Link
-            to={practiceTarget.href}
+            to={practiceHref}
             className="btn-primary px-5 py-2.5 text-xs font-semibold shrink-0"
           >
             Practice {practiceTarget.label} →

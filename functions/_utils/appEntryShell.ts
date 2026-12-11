@@ -8,7 +8,7 @@ const APP_ENTRY_SUBPATHS = [
   /^\/(?:admin|bookmarks|dashboard|settings|superadmin)\/.+/,
   /^\/profile\/(?:edit|layout)$/,
   /^\/test\/[^/]+(?:\/result)?$/,
-  /^\/results\/[^/]+$/,
+  /^\/(?:results|history)\/[^/]+$/,
   /^\/(?:grand-line\/)?tests?\/[^/]+\/(?:run|result|redo|retake)$/,
 ];
 

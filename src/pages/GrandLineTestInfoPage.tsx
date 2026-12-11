@@ -1,7 +1,7 @@
 import { MockRegistrationOnDetails } from '@/components/grand-line/MockRegistration';
 import React, { useEffect, useState } from 'react';
 import { sanitizeUserErrorMessage } from '@/utils/safeErrorMessage';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, Navigate, useLocation } from 'react-router-dom';
 import {
   Trophy,
   Clock,
@@ -56,6 +56,17 @@ function formatTimeTaken(seconds: number): string {
 }
 
 export const GrandLineTestInfoPage: React.FC = () => {
+  const { idSlug } = useParams<{ idSlug: string }>();
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  if (idSlug && (params.get('mode') === 'result' || params.get('view') === 'result')) {
+    const id = extractIdFromSlug(idSlug);
+    if (id) return <Navigate to={{ pathname: `/grand-line/test/${encodeURIComponent(id)}/result`, search, hash }} replace />;
+  }
+  return <GrandLineTestDetails />;
+};
+
+function GrandLineTestDetails() {
   const { idSlug, slug, testId: rawTestId } = useParams<{
     idSlug?: string;
     slug?: string;

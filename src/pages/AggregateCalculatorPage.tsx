@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { slugifySegment } from '@/utils/routes';
 import { Calculator, ExternalLink } from 'lucide-react';
 import { admissionTracks, criterionPoints, type AdmissionRoute } from '@/constants/admissionAggregates';
 
@@ -65,10 +67,32 @@ function ScoreForm({ route }: { route: AdmissionRoute }) {
 }
 
 export default function AggregateCalculatorPage() {
-  const [trackId, setTrackId] = useState('nust-net');
-  const [routeIndex, setRouteIndex] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const requestedTrack = params.get('track') ?? '';
+  const trackId = Object.hasOwn(admissionTracks, requestedTrack) ? requestedTrack : 'nust-net';
   const track = admissionTracks[trackId];
+  const routeIndex = Math.max(0, track.routes?.findIndex((entry) => slugifySegment(entry.label) === params.get('route')) ?? 0);
   const route = track.routes?.[routeIndex];
+
+  function setTrackId(id: string) {
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('track', id);
+      next.delete('route');
+      return next;
+    });
+  }
+
+  function setRouteIndex(index: number) {
+    const nextRoute = track.routes?.[index];
+    if (!nextRoute) return;
+    setParams(previous => {
+      const next = new URLSearchParams(previous);
+      next.set('track', trackId);
+      next.set('route', slugifySegment(nextRoute.label));
+      return next;
+    });
+  }
   const entries = Object.entries(admissionTracks).sort(([, a], [, b]) => a.name.localeCompare(b.name));
   return <article className="mx-auto w-full max-w-4xl space-y-4 px-4 py-6 text-[var(--text)] sm:px-6">
     <header className="mb-6 flex items-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
@@ -80,7 +104,7 @@ export default function AggregateCalculatorPage() {
     <section className={panel}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="font-semibold">University or admission track
-          <select className={control} value={trackId} onChange={e => { setTrackId(e.target.value); setRouteIndex(0); }}>
+          <select className={control} value={trackId} onChange={e => setTrackId(e.target.value)}>
             {([[false, 'Universities and admission tracks'], [true, 'Other Boardly exam banks']] as const).map(([examOnly, label]) =>
               <optgroup key={label} label={label}>
                 {entries.filter(([, item]) => Boolean(item.examOnly) === examOnly).map(([id, item]) =>
