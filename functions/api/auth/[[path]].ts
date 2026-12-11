@@ -3156,7 +3156,7 @@ export async function handleAuthApiRequest(
     let transferTrialEntitlement = true;
     if (verifiedTrialTransfer && authHeader && await readBoardlyPlanTrial(db, targetGuestUid)) {
       try {
-        const eligibility = await resolveRegisteredTrialEligibility({ ...env, DB: db }, newUid, nowMs, authHeader);
+        const eligibility = await resolveRegisteredTrialEligibility({ ...env, DB: db }, newUid, nowMs, authHeader, undefined, verifiedFirebase?.captain === true || verifiedFirebase?.admin === true || verifiedFirebase?.superAdmin === true);
         transferTrialEntitlement = eligibility.tier === 'free' && !eligibility.previouslyPaid;
       } catch {
         // No account conversion or loss of trial while we cannot check the destination.

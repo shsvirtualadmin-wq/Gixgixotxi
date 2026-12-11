@@ -2,7 +2,7 @@ import { authenticateD1GuestSession, resolveCurrentUser, type RewardsEnv } from 
 import { planRank, type PlanTier } from '../../src/lib/planTier';
 import { trialEmailEnabled } from '../_utils/trialEmailCampaign';
 import { beginBoardlyPlanTrial, isActiveBoardlyTrial, isTrialTier, readBoardlyPlanTrial, type TrialRow } from '../_utils/planTrialStore';
-import { resolveRegisteredTrialEligibility, type TrialEligibility } from '../_utils/planTrialEligibility';
+import { resolveRegisteredTrialEligibility, TrialEligibilityError, type TrialEligibility } from '../_utils/planTrialEligibility';
 
 type BaseResolver = (uid: string, now: number) => Promise<TrialEligibility | PlanTier>;
 
@@ -45,7 +45,7 @@ export async function handlePlanTrial(
   } = {},
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'POST') return reply({ error: 'Method not allowed.' }, 405);
-  if (!env.DB) return reply({ error: 'Trials are unavailable right now.' }, 503);
+  if (!env.DB) return reply({ error: 'Trials are unavailable right now.', code: 'TRIAL_PLAN_STORE_UNAVAILABLE' }, 503);
   const db = env.DB;
   const now = opts.now ?? Date.now();
   const url = new URL(request.url);
@@ -60,10 +60,13 @@ export async function handlePlanTrial(
     const secretEnv = env as RewardsEnv & { EMAIL_VERIFICATION_SECRET?: string; INTERNAL_EMAIL_SECRET?: string };
     const secret = env.OTP_HMAC_SECRET || secretEnv.EMAIL_VERIFICATION_SECRET || secretEnv.INTERNAL_EMAIL_SECRET;
     const auth = request.headers.get('Authorization');
-    const user = auth?.startsWith('Bearer ') && !auth.startsWith('Bearer guest_')
+    const registeredBearer = auth?.startsWith('Bearer ') && !auth.startsWith('Bearer guest_');
+    const user = registeredBearer
       ? await resolveCurrentUser({ request, env, db, secret, tokenVerifierOverride: opts.tokenVerifierOverride, strictGuestSession: true })
       : await authenticateD1GuestSession(request, db, secret, { strict: true });
-    if (!user) return reply({ error: 'A Boardly account or guest session is required.' }, 401);
+    if (!user || (registeredBearer && user.isGuest)) return reply({
+      error: 'Refresh your Boardly session and try again.', code:'TRIAL_SESSION_UNVERIFIED',
+    }, 401);
     const existing = await readBoardlyPlanTrial(db, user.uid);
     if (request.method === 'GET' && new URL(request.url).searchParams.get('entitlement') === '1') {
       const { trial, serverNowMs } = trialState(existing, 'free', now);
@@ -72,7 +75,7 @@ export async function handlePlanTrial(
     const eligibility = user.isGuest ? {tier:'free',previouslyPaid:false} as const
       : user.isAdminOrAbove ? {tier:'max',previouslyPaid:false} as const
       : await (opts.baseResolverOverride?.(user.uid, now) ??
-        resolveRegisteredTrialEligibility(env, user.uid, now, auth ?? '', opts.registeredFetchOverride));
+        resolveRegisteredTrialEligibility(env, user.uid, now, auth ?? '', opts.registeredFetchOverride, user.isCaptainOrAbove === true));
     const base = typeof eligibility === 'string' ? eligibility : eligibility.tier;
     const previouslyPaid = typeof eligibility === 'string' ? false : eligibility.previouslyPaid;
     const entitlementExpiresAtMs = typeof eligibility === 'string' || !('expiresAt' in eligibility) ? null : eligibility.expiresAt ?? null;
@@ -108,8 +111,10 @@ export async function handlePlanTrial(
       return reply({ ...trialState(persisted, base, now), error: 'This account has already used a trial.' }, 409);
     }
     return reply(trialState(persisted, base, now));
-  } catch {
-    return reply({ error: 'The trial could not be verified. Please retry.' }, 503);
+  } catch (error) {
+    const code = error instanceof TrialEligibilityError ? error.code : 'TRIAL_PLAN_STORE_UNAVAILABLE';
+    console.warn('[boardly-trial]', code, error instanceof TrialEligibilityError ? error.upstreamStatus : undefined);
+    return reply({ error: 'The trial could not be verified. Please retry.', code }, 503);
   }
 }
 

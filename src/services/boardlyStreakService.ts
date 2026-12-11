@@ -15,6 +15,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { api } from '@/lib/api';
 
 export type StreakTaskType = 'doubt' | 'mcq' | 'note';
 
@@ -82,6 +83,7 @@ export interface StreakSnapshot {
   tz: string;
   loading: boolean;
   summaryReady: boolean;
+  readOnly?: boolean;
   historyStatus: 'loading' | 'ready' | 'unavailable';
   offline: boolean;
   error: string | null;
@@ -913,10 +915,10 @@ function refreshDayRollover(store: ActiveUserStore): void {
     };
     emitStore(store);
 
-    if (didReset) {
+    if (didReset && !store.snapshot.readOnly) {
       void persistReconciledResetIfNeeded(store, reconciled, todayKey);
     }
-    if (dayChanged) {
+    if (dayChanged && !store.snapshot.readOnly) {
       void fetchLast35Days(store.uid)
         .then((days) => {
           store.confirmedDays = days;
@@ -1041,31 +1043,84 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
   };
 
   void (async () => {
+    const daysPath = `users/${uid}/streakDays`;
+    const statePath = `users/${uid}/streak/state`;
+    let fallbackStarted = false;
+    const showUnavailable = (err: unknown) => {
+      const offline = isBrowserOffline();
+      store.snapshot = {
+        ...store.snapshot,
+        loading: false,
+        offline,
+        error: offline ? null : formatFriendlyStreakError(err, statePath),
+      };
+      emitStore(store);
+    };
+    const readSavedSnapshot = async () => {
+      if (fallbackStarted) return;
+      fallbackStarted = true;
+      try {
+        const fallback = await api.get<{
+          state: Record<string, unknown> | null;
+          legacy: Record<string, unknown> | null;
+          days: Record<string, Record<string, unknown>> | null;
+        }>('/api/streak-snapshot', { requireAuth: true, timeoutMs: 8000 });
+        if (cancelled || auth.currentUser?.uid !== uid) return;
+        if (!fallback || !('state' in fallback) || !('legacy' in fallback) || !('days' in fallback)) {
+          throw new Error('Streak snapshot unavailable');
+        }
+        const { todayKey, tz } = getEffectiveTodayForStore(store);
+        const rawState = fallback.state !== null ? normalizeStateDoc(fallback.state, tz)
+          : hydrateLegacyStreakState(fallback.legacy, tz) || createEmptyState(tz);
+        const { state } = reconcileStreakState(rawState, todayKey);
+        const days = fallback.days === null ? store.confirmedDays : Object.fromEntries(
+          Object.entries(fallback.days).filter(([key]) => DAY_KEY_RE.test(key))
+            .map(([key, day]) => [key, normalizeDayDoc(day)]),
+        );
+        store.confirmedState = state;
+        store.confirmedDays = days;
+        store.hasInitialStateLoaded = true;
+        if (state.unlocked.length) markBadgeDaysToasted(uid, state.unlocked);
+        store.snapshot = {
+          ...store.snapshot,
+          todayKey, tz, state, days: { ...days }, summaryReady: true, readOnly: true,
+          historyStatus: fallback.days !== null || store.snapshot.historyStatus === 'ready' ? 'ready' : 'unavailable',
+          loading: false, offline: isBrowserOffline(), error: null,
+        };
+        emitStore(store);
+      } catch (err) {
+        if (!cancelled && auth.currentUser?.uid === uid) showUnavailable(err);
+      }
+    };
     const authReady = await waitForStreakAuthReady(uid);
     if (cancelled) return;
 
-    if (!authReady || (refreshSession && !(await refreshStreakSession(uid)))) {
+    if (authReady && refreshSession && !(await refreshStreakSession(uid))) {
+      if (!cancelled && !isBrowserOffline() && auth.currentUser?.uid === uid) {
+        // A failed token refresh need not invalidate an existing token. The API
+        // independently verifies it and returns nothing if it can't authenticate.
+        await readSavedSnapshot();
+      }
+      return;
+    }
+    if (!authReady) {
       if (cancelled) return;
       store.snapshot = {
         ...store.snapshot,
         loading: false,
         offline: isBrowserOffline(),
-        error: refreshSession
-          ? 'Couldn’t reconnect your session. Tap Retry to try again.'
-          : 'Session is still connecting. Tap Retry to load your streak.',
+        error: 'Session is still connecting. Tap Retry to load your streak.',
       };
       emitStore(store);
       return;
     }
 
     if (cancelled || auth.currentUser?.uid !== uid) return;
-    const daysPath = `users/${uid}/streakDays`;
-    const statePath = `users/${uid}/streak/state`;
 
     // 1. Fetch last 35 streakDays docs (single limit(35) query)
     void fetchLast35Days(uid)
       .then((days) => {
-        if (cancelled) return;
+        if (cancelled || fallbackStarted) return;
         store.confirmedDays = days;
         // Apply any queued offline actions optimistically on top of fetched days
         const mergedDays = { ...days };
@@ -1089,7 +1144,7 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
         emitStore(store);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || fallbackStarted) return;
         if (!isBrowserOffline()) formatFriendlyStreakError(err, daysPath);
         store.snapshot = {
           ...store.snapshot,
@@ -1192,6 +1247,7 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
             todayKey,
             tz,
             summaryReady: true,
+            readOnly: false,
             loading: store.snapshot.historyStatus === 'loading',
             offline: isBrowserOffline(),
             error: null,
@@ -1247,13 +1303,11 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
           });
           return;
         }
-        store.snapshot = {
-          ...store.snapshot,
-          loading: false,
-          offline,
-          error: offline ? null : formatFriendlyStreakError(err, statePath),
-        };
-        emitStore(store);
+        if (!offline && err.code === 'permission-denied' && auth.currentUser?.uid === uid) {
+          void readSavedSnapshot();
+        } else {
+          showUnavailable(err);
+        }
       }
     );
 

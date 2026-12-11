@@ -2,6 +2,7 @@ import { handleMockExamEmailAdmin } from './admin/mock-exam-email';
 import { handleMockEmailPreferences } from './mock-exam-email-preferences';
 import { handleMockEmailRun } from './internal/mock-exam-email-run';
 import { handlePlanTrial } from './plan-trial';
+import { handleStreakSnapshot } from './streak-snapshot';
 import tsWorker, { resolveTrialDailyLimit, type Env } from '../../cloudflare/worker';
 import jsWorker from '../../cloudflare/worker.js';
 import {
@@ -79,6 +80,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   if (/^\/api\/admin\/users\/[^/]+\/plan$/.test(path)) {
     return handleAdminStudentPlan(request, env);
+  }
+
+  if (path === '/api/streak-snapshot') {
+    return handleStreakSnapshot(request, env);
   }
 
   if (path === '/api/plan-trial') {

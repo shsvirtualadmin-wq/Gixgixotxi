@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { SettingsSheet } from '@/components/settings/SettingsSheet';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { useAuth } from '@/contexts/AuthContext';
-import { api, type ApiError } from '@/lib/api';
+import { api, getBearerToken, type ApiError } from '@/lib/api';
 import { BOARDLY_PLANS, type PaidPlanTier, type PlanTier } from '@/lib/planTier';
 import { formatPktDateTime } from '@/utils/grandLineSchedule';
 import { validateUsernameFormat } from '@/utils/usernameValidation';
@@ -51,26 +51,47 @@ export function parseTrialSelection(value: string | null): PaidPlanTier | null {
   return value === 'pro' || value === 'plus' || value === 'max' ? value : null;
 }
 
+const statusReads = new Map<string, Promise<TrialStatus>>();
+const supportCodes: Record<string, string> = {
+  TRIAL_SESSION_UNVERIFIED:'T01',
+  TRIAL_PROFILE_UNAVAILABLE:'T02',
+  TRIAL_PAYMENT_HISTORY_UNAVAILABLE:'T03',
+  TRIAL_ACTIVATION_HISTORY_UNAVAILABLE:'T04',
+  TRIAL_PLAN_STORE_UNAVAILABLE:'T05',
+};
+function getTrialStatus(uid: string, isGuest: boolean) {
+  const pending = statusReads.get(uid);
+  if (pending) return pending;
+  const read = api.get<TrialStatus>(TRIAL_ENDPOINT, statusOptions).catch(async (error: ApiError) => {
+    if (error.code !== 'TRIAL_SESSION_UNVERIFIED' || isGuest) throw error;
+    const token = await getBearerToken(true);
+    if (!token || token.startsWith('guest_')) throw error;
+    return api.get<TrialStatus>(TRIAL_ENDPOINT, { ...statusOptions, headers: {Authorization:'Bearer ' + token} });
+  }).finally(() => { statusReads.delete(uid); });
+  statusReads.set(uid, read);
+  return read;
+}
+
 export function useTrialStatus(enabled = true) {
-  const { user, authStatus } = useAuth();
+  const { user, authStatus, isGuest } = useAuth();
   const uid = user?.uid;
   const [snapshot, setSnapshot] = useState<{ uid: string; data: TrialStatus } | null>(null);
-  const [errorUid, setErrorUid] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ uid: string; code?: string } | null>(null);
   const [check, setCheck] = useState(0);
   useEffect(() => {
-    if (!enabled || !uid) return;
+    if (!enabled || !uid || authStatus !== 'authenticated') return;
     let current = true;
     let expires: number | undefined;
     const update = () => {
-      setErrorUid(null);
-      void api.get<TrialStatus>(TRIAL_ENDPOINT, statusOptions).then((data) => {
+      setFailure(null);
+      void getTrialStatus(uid, isGuest).then((data) => {
         if (!current) return;
         setSnapshot({ uid, data });
         window.clearTimeout(expires);
         const ms = data.trial?.active ? data.trial.expiresAt - (data.serverNowMs ?? Date.now()) : 0;
         if (ms > 0) expires = window.setTimeout(update, ms + 250);
-      }).catch(() => {
-        if (current) setErrorUid(uid);
+      }).catch((error: ApiError) => {
+        if (current) setFailure({uid, code: error?.code});
       });
     };
     update();
@@ -82,15 +103,17 @@ export function useTrialStatus(enabled = true) {
       window.removeEventListener('boardly:plan-trial-changed', update);
       window.removeEventListener('focus', update);
     };
-  }, [enabled, uid, check]);
+  }, [enabled, uid, check, authStatus, isGuest]);
   const status = snapshot?.uid === uid ? snapshot?.data ?? null : null;
-  const failed = Boolean(uid && errorUid === uid);
+  const failed = Boolean(uid && failure?.uid === uid);
+  const supportCode = failed && failure?.code ? supportCodes[failure.code] ?? null : null;
   return {
     status,
     failed,
+    supportCode,
     offerTrial: authStatus === 'unauthenticated' || Boolean(!failed && status?.eligible),
     checking: authStatus === 'loading' || Boolean(uid && !status && !failed),
-    retry: () => { setErrorUid(null); setCheck((count) => count + 1); },
+    retry: () => { setFailure(null); setCheck((count) => count + 1); },
   };
 }
 
@@ -101,7 +124,7 @@ function publishTrialChange() {
 
 export function TrialStartSheet({ tier, onClose }: { tier: PaidPlanTier; onClose: () => void }) {
   const { user, isGuest, authStatus, signInAsGuest } = useAuth();
-  const { status, failed, retry } = useTrialStatus(true);
+  const { status, failed, retry, supportCode } = useTrialStatus(true);
   const [name, setName] = useState('');
   const [contactEmail, setContactEmail] = useState(user?.emailVerified ? user.email ?? '' : '');
   const [phone, setPhone] = useState('');
@@ -271,7 +294,8 @@ export function TrialStartSheet({ tier, onClose }: { tier: PaidPlanTier; onClose
             {(error || failed) && (
               <p className="flex items-start gap-2 rounded-2xl border border-[var(--border)] p-3 text-sm" role="alert">
                 <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
-                {error || 'Couldn’t check whether your account can start a trial.'}
+                {error || (supportCode === 'T01' ? 'Your sign-in couldn’t be verified. Try signing in again.' : 'Couldn’t check whether your account can start a trial.')}
+                {failed && supportCode && <span className="text-xs text-[var(--text-muted)]">({supportCode})</span>}
               </p>
             )}
             {failed && !busy ? (

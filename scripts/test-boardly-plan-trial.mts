@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { determineRegisteredTrialEligibility } from '../functions/_utils/planTrialEligibility';
 import { handlePlanTrial } from '../functions/api/plan-trial';
 import { computeGuestTokenSha256Hex, type RewardsD1Database } from '../functions/_utils/firestoreRestAdmin';
 import { readBoardlyPlanTrial, transferBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
@@ -112,11 +113,12 @@ test('registered eligibility checks authenticated owner-only reads without servi
     }
     const q = JSON.parse(String(init?.body)).structuredQuery;
     const collection = q.from[0].collectionId;
-    const ownerFilter = (q.where.compositeFilter?.filters?.[0] ?? q.where).fieldFilter;
+    assert.equal(q.where.compositeFilter, undefined);
+    const ownerFilter = q.where.fieldFilter;
     assert.equal(ownerFilter.value.stringValue,owner);
     calls.push(collection + '.' + ownerFilter.field.fieldPath);
     return Response.json(approved && collection === 'paymentRequests' && ownerFilter.field.fieldPath === 'userId'
-      ? [{document:{fields:{status:{stringValue:'approved'}, plan:{stringValue:'pro_monthly'}}}}] : [{readTime:'2026-12-11T09:00:00Z'}]);
+      ? [{document:{fields:{userId:{stringValue:owner},status:{stringValue:'approved'}, plan:{stringValue:'pro_monthly'}}}}] : [{readTime:'2026-12-11T09:00:00Z'}]);
   };
   const options = {now,tokenVerifierOverride,registeredFetchOverride};
   const eligible = await handlePlanTrial(req(undefined, 'https://boardly.cfd','https://boardly.cfd',auth),env,options);
@@ -172,4 +174,44 @@ test('guest conversion can consume the guest trial without granting it to a paid
   await transferBoardlyPlanTrial(env.DB,'guest_trialfixture','existing-paid-recipient',[],false);
   assert.equal((await readBoardlyPlanTrial(env.DB,'guest_trialfixture'))?.transferred_to_uid,'existing-paid-recipient');
   assert.equal(await readBoardlyPlanTrial(env.DB,'existing-paid-recipient'),null);
+});
+
+test('history or subscription-store failures cannot be mistaken for eligible, and return non-PII codes', async () => {
+  const env = await fixture();
+  const owner = 'regular-signed-in-student';
+  const request = () => req('max','https://boardly.cfd','https://boardly.cfd','test-firebase-token');
+  const tokenVerifierOverride = async () => ({uid:owner});
+  const fake = (deny: string, status: number, rows: unknown[] = []): typeof fetch => async (input,init) => {
+    if (!String(input).includes(':runQuery')) return Response.json({fields:{plan:{stringValue:'free'}}});
+    const collection = JSON.parse(String(init?.body)).structuredQuery.from[0].collectionId;
+    return collection === deny ? Response.json(rows,{status}) : Response.json([]);
+  };
+  for (const [collection, code] of [['paymentRequests','TRIAL_PAYMENT_HISTORY_UNAVAILABLE'],['planActivations','TRIAL_ACTIVATION_HISTORY_UNAVAILABLE']]) {
+    const result = await handlePlanTrial(request(),env,{now,tokenVerifierOverride,registeredFetchOverride:fake(collection,403)});
+    assert.equal(result.status,503);
+    assert.equal((await result.json()).code,code);
+  }
+  const unknownOwner = [{document:{fields:{uid:{stringValue:'not-the-owner'},planTier:{stringValue:'pro'},amount_pkr:{integerValue:'100'}}}}];
+  const mismatched = await handlePlanTrial(request(),env,{now,tokenVerifierOverride,registeredFetchOverride:fake('planActivations',200,unknownOwner)});
+  assert.equal(mismatched.status,503);
+  assert.equal((await mismatched.json()).code,'TRIAL_ACTIVATION_HISTORY_UNAVAILABLE');
+  env.sql.exec('CREATE TABLE user_subscriptions (unsupported_identity TEXT)');
+  const unresolvedStore = await handlePlanTrial(request(),env,{now,tokenVerifierOverride,registeredFetchOverride:fake('',200)});
+  assert.equal(unresolvedStore.status,503);
+  assert.equal((await unresolvedStore.json()).code,'TRIAL_PLAN_STORE_UNAVAILABLE');
+  assert.equal(await readBoardlyPlanTrial(env.DB,owner),null);
+});
+
+test('stale Firestore examiner/admin fields do not create trial-blocking role entitlement', () => {
+  const sources = {profile:{role:'captain',isAdmin:true,isExaminer:true,captainStatus:'approved',isPremium:true,plan:'pro',premiumSource:'captain_grant'},
+    lock:null,subscriptions:[],requests:[],activations:[]};
+  const uid = 'verified-regular-account';
+  assert.equal(determineRegisteredTrialEligibility(sources,uid,now).tier,'free');
+  assert.equal(determineRegisteredTrialEligibility(sources,uid,now,true).tier,'pro');
+  const real = determineRegisteredTrialEligibility({...sources, profile:{...sources.profile,plan:'max',premiumSource:'kobans',maxUntil:now+day}},uid,now);
+  assert.equal(real.tier,'max');
+  assert.equal(real.expiresAt,now+day);
+  const withOldSource = determineRegisteredTrialEligibility({...sources, profile:{...sources.profile,plan:'max',maxUntil:now+day}},uid,now);
+  assert.equal(withOldSource.tier,'max');
+  assert.equal(withOldSource.expiresAt,now+day);
 });
