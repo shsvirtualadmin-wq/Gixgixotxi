@@ -2,7 +2,6 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getParentRoute } from '@/utils/navigationParentMap';
 import {
-  ArrowLeftRight,
   AtSign,
   Award,
   BarChart3,
@@ -62,13 +61,6 @@ import {
   readSwrCache,
   writeSwrCache,
 } from '@/utils/userStateSource';
-import {
-  buildAddAccountUrl,
-  getSavedAccounts,
-  upsertSavedAccount,
-  type LiveSavedAccountInfo,
-  type SavedAccountEntry,
-} from '@/utils/savedAccounts';
 import { BOARDLY_PLANS, formatPlanLabel } from '@/lib/planTier';
 import { parseNotificationPreferences, type NotificationPreferences } from '@/lib/notificationPreferences';
 import { useAiChatHistoryPreference } from '@/hooks/useAiChatHistoryPreference';
@@ -85,7 +77,6 @@ import {
   AboutBoardlySheet,
   SettingsChoiceSheet,
   SettingsConfirmSheet,
-  SwitchAccountSheet,
 } from './SettingsSheet';
 import { CustomizeCapIcon } from './CustomizeCapIcon';
 import {
@@ -333,10 +324,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     signOutUser,
     updateProfile,
     retryProfile,
-    registerCurrentAccountSwitchSession,
-    refreshSavedAccountsStatus,
-    switchToSavedAccount,
-    removeSavedAccountSession,
   } = useAuth();
   const { error: userProfileError, retryFetch: retryUserProfileFetch } = useUserProfile();
   const {
@@ -467,12 +454,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   // Sheets
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
-  const [savedAccounts, setSavedAccounts] = useState<SavedAccountEntry[]>(() => getSavedAccounts());
-  const [liveAccountsMap, setLiveAccountsMap] = useState<Record<string, LiveSavedAccountInfo>>({});
-  const [liveAccountsLoading, setLiveAccountsLoading] = useState(false);
-  const [switchAccountError, setSwitchAccountError] = useState<string | null>(null);
-  const [switchingAccountUid, setSwitchingAccountUid] = useState<string | null>(null);
   const [signOutConfirmOpen, setSignOutConfirmOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [appearanceSheetOpen, setAppearanceSheetOpen] = useState(false);
@@ -695,99 +676,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
     freeLabel: t('common.free'),
     guestLabel: t('common.guest'),
   });
-
-  const loadLiveSavedAccounts = useCallback(async () => {
-    const currentList = getSavedAccounts();
-    setSavedAccounts(currentList);
-    if (currentList.length === 0) {
-      setLiveAccountsMap({});
-      return;
-    }
-
-    setLiveAccountsLoading(true);
-    try {
-      const res = await refreshSavedAccountsStatus();
-      const updatedList = getSavedAccounts();
-      setSavedAccounts(updatedList);
-
-      if (!res.ok) {
-        const errorMap: Record<string, LiveSavedAccountInfo> = {};
-        for (const acc of updatedList) {
-          if (acc.uid === user?.uid) {
-            errorMap[acc.uid] = {
-              uid: acc.uid,
-              planTier,
-              status: 'active',
-            };
-          } else {
-            errorMap[acc.uid] = {
-              uid: acc.uid,
-              planTier: null,
-              status: 'error',
-              error: res.error || null,
-            };
-          }
-        }
-        setLiveAccountsMap(errorMap);
-        return;
-      }
-
-      const nextMap: Record<string, LiveSavedAccountInfo> = { ...res.accounts };
-      for (const acc of updatedList) {
-        if (!nextMap[acc.uid]) {
-          nextMap[acc.uid] =
-            acc.uid === user?.uid
-              ? { uid: acc.uid, planTier, status: 'active' }
-              : { uid: acc.uid, planTier: null, status: 'expired' };
-        }
-      }
-      setLiveAccountsMap(nextMap);
-    } finally {
-      setLiveAccountsLoading(false);
-    }
-  }, [refreshSavedAccountsStatus, user?.uid, planTier]);
-
-  useEffect(() => {
-    if (!user?.uid || isGuest) {
-      if (switchAccountOpen) {
-        setSavedAccounts(getSavedAccounts());
-      }
-      return;
-    }
-    const updated = upsertSavedAccount({
-      uid: user.uid,
-      email: user.email || profile?.email || '',
-      displayName: currentDisplayName || profile?.username || user.email || t('settings.account'),
-      username: profile?.username || null,
-      role: profile?.role || (isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : 'student'),
-      equippedAvatar: equippedLoadout.avatar || null,
-      equippedFrameId: equippedLoadout.frame || null,
-    });
-    setSavedAccounts(updated);
-  }, [
-    switchAccountOpen,
-    user?.uid,
-    user?.email,
-    isGuest,
-    profile?.email,
-    profile?.username,
-    profile?.role,
-    isSuperAdmin,
-    isAdmin,
-    currentDisplayName,
-    equippedLoadout.avatar,
-    equippedLoadout.frame,
-    t,
-  ]);
-
-  useEffect(() => {
-    if (!switchAccountOpen) {
-      setSwitchAccountError(null);
-      return;
-    }
-    setSwitchAccountError(null);
-    void loadLiveSavedAccounts();
-  }, [switchAccountOpen, loadLiveSavedAccounts]);
 
   const nextResetDateLabel = useMemo(() => {
     const tomorrow = new Date();
@@ -1670,14 +1558,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         onClick={() => setSection('account')}
       />
     ),
-    matchesSearch(t('settings.switchAccount'), 'switch account', 'add account') && (
-      <SettingsRow
-        key="switch"
-        icon={<ArrowLeftRight />}
-        label={t('settings.switchAccount')}
-        onClick={() => setSwitchAccountOpen(true)}
-      />
-    ),
     isPlanKnown &&
       !isPaid &&
       matchesSearch(t('plans.upgradeToPro'), 'upgrade to pro', 'pro', 'plus', 'subscription', 'plan') && (
@@ -2042,133 +1922,6 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         version={BOARDLY_APP_VERSION}
         onOpenHelp={() => navigateTo('/faq')}
         onOpenTerms={() => navigateTo('/terms')}
-      />
-
-      <SwitchAccountSheet
-        open={switchAccountOpen}
-        onClose={() => {
-          setSwitchAccountError(null);
-          setSwitchAccountOpen(false);
-        }}
-        uid={user?.uid}
-        email={user?.email || profile?.email || ''}
-        displayName={currentDisplayName}
-        isGuest={isGuest}
-        authLoading={authStatus === 'loading' && !user?.uid && !profile?.uid}
-        avatarUrl={equippedLoadout.photoURL}
-        equippedAvatar={equippedLoadout.avatar}
-        equippedFrameId={equippedLoadout.frame}
-        planLabel={planLabel}
-        savedAccounts={savedAccounts}
-        liveAccountsMap={liveAccountsMap}
-        liveLoading={liveAccountsLoading}
-        switchError={switchAccountError}
-        switchingUid={switchingAccountUid}
-        onRetryAccount={() => {
-          setSwitchAccountError(null);
-          void loadLiveSavedAccounts();
-        }}
-        onReauthAccount={(account) => {
-          setSwitchAccountError(null);
-          setSwitchAccountOpen(false);
-          const currentPath =
-            typeof window !== 'undefined' ? window.location.pathname : '/settings';
-          navigateTo(
-            buildAddAccountUrl({
-              email: account.email || undefined,
-              returnTo: currentPath,
-              reason: 'session_expired',
-            })
-          );
-        }}
-        onSelectSavedAccount={async (account) => {
-          if (switchingAccountUid) return;
-          setSwitchAccountError(null);
-          setSwitchingAccountUid(account.uid);
-          try {
-            if (user?.uid && !isGuest) {
-              const nextList = upsertSavedAccount({
-                uid: user.uid,
-                email: user.email || profile?.email || '',
-                displayName: currentDisplayName || profile?.username || '',
-                username: profile?.username || null,
-                role: profile?.role || (isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : 'student'),
-                photoURL: equippedLoadout.photoURL || null,
-                equippedAvatar: equippedLoadout.avatar || null,
-                equippedFrameId: equippedLoadout.frame || null,
-              });
-              setSavedAccounts(nextList);
-            }
-
-            const result = await switchToSavedAccount(account);
-            setSavedAccounts(getSavedAccounts());
-
-            if (result.ok) {
-              void loadLiveSavedAccounts();
-              setSwitchAccountOpen(false);
-              const dest = result.redirectTo || '/dashboard';
-              onAfterNavigate?.();
-              navigate(dest, { replace: true });
-              return;
-            }
-
-            if (result.expired || result.needsReauth || result.mismatch) {
-              setLiveAccountsMap((prev) => ({
-                ...prev,
-                [account.uid]: {
-                  uid: account.uid,
-                  planTier: null,
-                  sessionStatus: 'expired',
-                  status: 'expired',
-                },
-              }));
-              setSwitchAccountOpen(false);
-              const currentPath =
-                typeof window !== 'undefined' ? window.location.pathname : '/settings';
-              navigateTo(
-                buildAddAccountUrl({
-                  email: result.email || account.email || undefined,
-                  returnTo: currentPath,
-                  reason: 'session_expired',
-                })
-              );
-              return;
-            }
-
-            // Genuine server/network failure during switch -> keep sheet open and show clear inline error
-            setSwitchAccountError(result.error || t('settings.accountSwitchFailed'));
-          } finally {
-            setSwitchingAccountUid(null);
-          }
-        }}
-        onRemoveSavedAccount={async (removeUid) => {
-          const next = await removeSavedAccountSession(removeUid);
-          setSavedAccounts(next);
-          setLiveAccountsMap((prev) => {
-            const copy = { ...prev };
-            delete copy[removeUid];
-            return copy;
-          });
-        }}
-        onAddAccount={() => {
-          if (user?.uid && !isGuest) {
-            void registerCurrentAccountSwitchSession();
-            const nextList = upsertSavedAccount({
-              uid: user.uid,
-              email: user.email || profile?.email || '',
-              displayName: currentDisplayName || profile?.username || user.email || 'Account',
-              username: profile?.username || null,
-              role: profile?.role || (isSuperAdmin ? 'super_admin' : isAdmin ? 'admin' : 'student'),
-              equippedAvatar: equippedLoadout.avatar || null,
-              equippedFrameId: equippedLoadout.frame || null,
-            });
-            setSavedAccounts(nextList);
-          }
-          const currentPath =
-            typeof window !== 'undefined' ? window.location.pathname : '/settings';
-          navigateTo(buildAddAccountUrl({ returnTo: currentPath }));
-        }}
-        onSignOut={() => setSignOutConfirmOpen(true)}
       />
 
       <SettingsConfirmSheet
