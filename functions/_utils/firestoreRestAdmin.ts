@@ -51,6 +51,7 @@ export interface VerifiedFirebaseToken {
   name?: string;
   picture?: string;
   emailVerified?: boolean;
+  verifiedPhone?: string;
   role?: string;
   captain?: boolean;
   admin?: boolean;
@@ -85,6 +86,8 @@ export interface AuthenticatedD1User {
   isAdminOrAbove: boolean;
   isCaptainOrAbove?: boolean;
   emailVerified: boolean;
+  verifiedContactEmail?: string;
+  verifiedPhone?: string;
   sessionVerified: boolean;
   isGuest: boolean;
   signInProvider?: string;
@@ -204,7 +207,8 @@ async function getGooglePublicJwks(): Promise<Array<JsonWebKey & { kid?: string 
 export async function verifyFirebaseIdToken(
   authHeader: string | null | undefined,
   projectId: string = DEFAULT_FIREBASE_PROJECT_ID,
-  env?: Record<string, any> | null
+  env?: Record<string, any> | null,
+  includeVerifiedTrialContacts = false
 ): Promise<VerifiedFirebaseToken | null> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -228,6 +232,7 @@ export async function verifyFirebaseIdToken(
       name?: string;
       picture?: string;
       email_verified?: boolean;
+      phone_number?: string;
       role?: string;
       captain?: boolean;
       admin?: boolean;
@@ -317,6 +322,10 @@ export async function verifyFirebaseIdToken(
       name: payload.name,
       picture: payload.picture,
       emailVerified: emailVerifiedBool,
+      verifiedPhone: includeVerifiedTrialContacts && typeof payload.phone_number === 'string' &&
+        /^\+[1-9]\d{7,14}$/.test(payload.phone_number) &&
+        Array.isArray(payload.firebase?.identities?.phone) &&
+        payload.firebase.identities.phone.includes(payload.phone_number) ? payload.phone_number : undefined,
       role: isSuperAdmin
         ? 'superadmin'
         : isAdmin
@@ -909,6 +918,7 @@ export async function resolveCurrentUser(params: {
   db?: RewardsD1Database;
   secret?: string;
   strictGuestSession?: boolean;
+  includeVerifiedTrialContacts?: boolean;
   tokenVerifierOverride?: (authHeader: string | null | undefined) => Promise<VerifiedFirebaseToken | null>;
 }): Promise<AuthenticatedD1User | null> {
   const { request, env, secret, tokenVerifierOverride } = params;
@@ -920,7 +930,7 @@ export async function resolveCurrentUser(params: {
     const projectId =
       env?.FIREBASE_PROJECT_ID || env?.VITE_FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
     const verifyFn =
-      tokenVerifierOverride || ((hdr) => verifyFirebaseIdToken(hdr, projectId, env as any));
+      tokenVerifierOverride || ((hdr) => verifyFirebaseIdToken(hdr, projectId, env as any, params.includeVerifiedTrialContacts));
     const verified = await verifyFn(authHeader);
 
     if (verified && verified.uid) {
@@ -1012,6 +1022,10 @@ export async function resolveCurrentUser(params: {
         displayName: resolvedDisplayName,
         username: resolvedUsername,
         accountType: 'registered',
+        ...(params.includeVerifiedTrialContacts ? {
+          verifiedContactEmail: verified.emailVerified === true ? email : undefined,
+          verifiedPhone: verified.verifiedPhone,
+        } : {}),
         plan: isSuperAdmin ? 'plus' : isCaptainOrAbove ? 'pro' : 'free',
         picture: verified.picture || null,
         role,

@@ -1,6 +1,8 @@
 import { planRank, type PlanTier } from '../../src/lib/planTier';
 import type { RewardsD1Database, RewardsD1PreparedStatement } from './firestoreRestAdmin';
 
+import type { TrialContactKeys } from './trialContactKeys';
+
 export const BOARDLY_TRIAL_DAYS = { pro: 14, plus: 14, max: 7 } as const;
 export type TrialTier = keyof typeof BOARDLY_TRIAL_DAYS;
 export interface TrialRow { uid: string; tier: TrialTier; started_at: number; expires_at: number; transferred_to_uid: string | null }
@@ -47,9 +49,16 @@ export async function withBoardlyTrialTier(db: RewardsD1Database | undefined, ui
   return isActiveBoardlyTrial(row, now) && planRank(row.tier) > planRank(base) ? row.tier : base;
 }
 
-export async function beginBoardlyPlanTrial(db: RewardsD1Database, uid: string, tier: TrialTier, now: number, isGuest: boolean, emailAddressHash: string | null) {
+export async function beginBoardlyPlanTrial(db: RewardsD1Database, uid: string, tier: TrialTier, now: number, isGuest: boolean, emailAddressHash: string | null, contactKeys?: TrialContactKeys) {
   await ensureBoardlyPlanTrialSchema(db);
   const expires = now + BOARDLY_TRIAL_DAYS[tier] * 86_400_000;
+  if (contactKeys) {
+    if (isGuest) throw new Error('Verified contacts require a registered account');
+    return db.prepare(`INSERT INTO boardly_plan_trials
+      (uid, tier, started_at, expires_at, email_reminders, email_address_hash, trial_verified_email_key, trial_verified_phone_key)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT DO NOTHING`)
+      .bind(uid, tier, now, expires, emailAddressHash ? 1 : 0, emailAddressHash, contactKeys.email, contactKeys.phone).run();
+  }
   // Atomic no-renewal guard; guest lifecycle exclusion also prevents an activation after conversion/migration.
   return db.prepare(`INSERT INTO boardly_plan_trials (uid, tier, started_at, expires_at, email_reminders, email_address_hash)
     SELECT ?1, ?2, ?3, ?4, ?6, ?7 WHERE ?5 = 0 OR EXISTS (
