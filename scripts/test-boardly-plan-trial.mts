@@ -215,3 +215,42 @@ test('stale Firestore examiner/admin fields do not create trial-blocking role en
   assert.equal(withOldSource.tier,'max');
   assert.equal(withOldSource.expiresAt,now+day);
 });
+
+test('confirmation uses the verified sign-in address, once, without requiring scheduler permissions', async () => {
+  const env = { ...await fixture(), BOARDLY_TRIAL_CONFIRMATION_EMAILS: '1', BOARDLY_TRIAL_EMAILS: '0' };
+  const sends: Array<{ to: string; subject: string; text: string; key: string }> = [];
+  const queued: Promise<void>[] = [];
+  const request = () => req('plus', 'https://boardly.cfd', 'https://boardly.cfd', 'test-firebase-token', { emailReminders: false });
+  const options = {
+    now,
+    tokenVerifierOverride: async () => ({ uid: 'confirm-user', email: 'TestUser@example.test', emailVerified: true }),
+    baseResolverOverride: async () => 'free' as const,
+    waitUntil: (promise: Promise<void>) => { queued.push(promise); },
+    sendConfirmation: async (_env: unknown, message: typeof sends[number]) => { sends.push(message); return 'queued' as const; },
+  };
+  const responses = await Promise.all([handlePlanTrial(request(),env,options), handlePlanTrial(request(),env,options)]);
+  assert.deepEqual(responses.map(r => r.status), [200, 200]);
+  await Promise.all(queued);
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].to, 'testuser@example.test');
+  assert.equal(sends[0].subject, 'Your Boardly Plus trial is active');
+  assert.match(sends[0].text, /PKT.*won’t be charged/);
+  assert.match(sends[0].key, /^boardly-trial-start-[0-9a-f]{64}-\d+$/);
+  assert.equal(env.sql.prepare("SELECT email_address_hash FROM boardly_plan_trials WHERE uid='confirm-user'").get()?.email_address_hash, null);
+});
+
+test('no confirmation for guests, edited addresses, unverified users, or flag off', async () => {
+  for (const mode of ['guest','changed','unverified','off']) {
+    const env = { ...await fixture(), BOARDLY_TRIAL_CONFIRMATION_EMAILS: mode === 'off' ? '0' : '1' };
+    let sends = 0;
+    const request = req('plus','https://boardly.cfd','https://boardly.cfd', mode === 'guest' ? token : 'test-firebase-token',
+      mode === 'changed' ? { email: 'another@example.test' } : {});
+    const result = await handlePlanTrial(request, env, {
+      now, baseResolverOverride: async () => 'free',
+      tokenVerifierOverride: async () => ({ uid: 'confirm-user', email: 'testuser@example.test', emailVerified: mode !== 'unverified' }),
+      sendConfirmation: async () => { sends++; return 'failed'; },
+    });
+    assert.equal(result.status, 200);
+    assert.equal(sends, 0, mode);
+  }
+});

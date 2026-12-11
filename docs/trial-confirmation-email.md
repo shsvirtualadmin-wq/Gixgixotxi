@@ -1,0 +1,4 @@
+# Trial activation confirmation
+A one-time confirmation is tied to a newly persisted trial and goes only to the verified email on the current signed-in Boardly account when it matches the trial form. Guest activations and prior trials are not eligible. The confirmation does not affect activation if the email provider fails. No Firebase admin lookup, additional database retention, or scheduler change is required.
+
+The production Pages environment must have an existing Resend key and `BOARDLY_TRIAL_CONFIRMATION_EMAILS=1`. The flag defaults to off. Keep it off until a controlled delivery test is arranged; then verify the delivery in Resend. Switch the flag off and redeploy the Pages runtime to stop new confirmation emails. Scheduled daily and expiry emails are independent and are not enabled by this flag.
