@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Compass, RefreshCw, FileText } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { MockExamEmailPanel } from "./MockExamEmailPanel";
 import {
   getAllGrandLineTestsForAdmin,
   type AmbassadorCustomTest,
@@ -20,7 +21,7 @@ import {
 import { pluralize } from '@/utils/adminLabels';
 
 export const GrandLineTestsAdminSection: React.FC = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isSuperAdmin } = useAuth();
   const nowMs = useServerSyncedClock(1000);
   const [tests, setTests] = useState<AmbassadorCustomTest[]>([]);
   const [loading, setLoading] = useState(true);
@@ -145,6 +146,7 @@ export const GrandLineTestsAdminSection: React.FC = () => {
                   onUpdated={handleRowUpdated}
                 />
               </div>
+              {isSuperAdmin && <MockExamEmailPanel id={test.id} />}
             </article>
           ))}
         </div>

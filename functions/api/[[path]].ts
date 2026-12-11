@@ -1,3 +1,6 @@
+import { handleMockExamEmailAdmin } from './admin/mock-exam-email';
+import { handleMockEmailPreferences } from './mock-exam-email-preferences';
+import { handleMockEmailRun } from './internal/mock-exam-email-run';
 import { handlePlanTrial } from './plan-trial';
 import tsWorker, { resolveTrialDailyLimit, type Env } from '../../cloudflare/worker';
 import jsWorker from '../../cloudflare/worker.js';
@@ -81,6 +84,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
   if (path === '/api/plan-trial') {
     return handlePlanTrial(request, env, { tokenVerifierOverride: context.tokenVerifierOverride });
   }
+
+  if (path === '/api/mock-exam-email-preferences') return handleMockEmailPreferences(request, env);
+  if (path === '/api/internal/mock-exam-email-run') return handleMockEmailRun(request, env);
+  if (path === '/api/admin/mock-exam-email') return handleMockExamEmailAdmin(request, env);
 
   if (path === '/api/practice-emails') {
     return handlePracticeEmailSettings(request, env);
