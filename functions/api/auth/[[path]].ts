@@ -1,3 +1,4 @@
+import { transferBoardlyPlanTrial } from '../../_utils/planTrialStore';
 /**
  * Boardly — Server-Side 6-Digit Email Verification & Login 2FA Worker API (`/api/auth/*`)
  *
@@ -3023,7 +3024,7 @@ export async function handleAuthApiRequest(
     }
 
     // Authenticate the guest session (from cookie, header, or body.guestSessionToken)
-    let guestUser = await authenticateD1GuestSession(request, db, secret);
+    let guestUser = await authenticateD1GuestSession(request, db, secret, { strict: true });
     if (!guestUser && body.guestSessionToken) {
       const tokenHash = await computeGuestTokenSha256Hex(String(body.guestSessionToken), secret);
       const sessRow = await db
@@ -3159,15 +3160,18 @@ export async function handleAuthApiRequest(
       .bind(newUid, 'registered', email, nowMs, usernameLower)
       .run();
 
-    // 2. Update `guest_accounts` in place so record reflects upgrade & preserves stats
-    await db
-      .prepare(
-        `UPDATE guest_accounts
-         SET account_type = ?1, is_guest = 0, email = ?2, upgraded_to_uid = ?3, upgraded_at = ?4, last_active_at = ?5
-         WHERE uid = ?6`
-      )
-      .bind('registered', email, newUid, nowMs, nowMs, targetGuestUid)
-      .run();
+    // Update the guest account and transfer paid-trial consumption in one D1 batch
+    // whenever both identities were cryptographically authenticated.
+    const guestUpgrade = db.prepare(
+      `UPDATE guest_accounts
+       SET account_type = ?1, is_guest = 0, email = ?2, upgraded_to_uid = ?3, upgraded_at = ?4, last_active_at = ?5
+       WHERE uid = ?6`,
+    ).bind('registered', email, newUid, nowMs, nowMs, targetGuestUid);
+    if (guestUser?.uid === targetGuestUid && verifiedFirebase?.uid === newUid) {
+      await transferBoardlyPlanTrial(db, targetGuestUid, newUid, [guestUpgrade]);
+    } else {
+      await guestUpgrade.run();
+    }
 
     // 2b. Migrate guest Koban icon customization in `user_koban_style` to the new registered UID
     try {

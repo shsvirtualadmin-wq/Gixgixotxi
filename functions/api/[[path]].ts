@@ -1,4 +1,5 @@
-import tsWorker, { type Env } from '../../cloudflare/worker';
+import { handlePlanTrial } from './plan-trial';
+import tsWorker, { resolveTrialDailyLimit, type Env } from '../../cloudflare/worker';
 import jsWorker from '../../cloudflare/worker.js';
 import {
   enforceAdminOrSuperAdminGate,
@@ -75,6 +76,10 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
 
   if (/^\/api\/admin\/users\/[^/]+\/plan$/.test(path)) {
     return handleAdminStudentPlan(request, env);
+  }
+
+  if (path === '/api/plan-trial') {
+    return handlePlanTrial(request, env, { tokenVerifierOverride: context.tokenVerifierOverride });
   }
 
   if (path === '/api/practice-emails') {
@@ -360,7 +365,7 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
     }
   }
 
-  const jsResp = await jsWorker.fetch(request.clone(), env);
+  const jsResp = await jsWorker.fetch(request.clone(), env, { waitUntil: context.waitUntil?.bind(context), resolveTrialDailyLimit });
   if (jsResp.status !== 404) {
     return jsResp;
   }

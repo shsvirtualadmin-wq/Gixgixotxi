@@ -1,0 +1,96 @@
+// Run: esbuild scripts/test-boardly-plan-trial.mts --bundle --platform=node --format=esm --outfile=/tmp/boardly-plan-trial-tests.mjs
+// node --test /tmp/boardly-plan-trial-tests.mjs
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { handlePlanTrial } from '../functions/api/plan-trial';
+import { computeGuestTokenSha256Hex, type RewardsD1Database } from '../functions/_utils/firestoreRestAdmin';
+import { readBoardlyPlanTrial, transferBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
+
+const day = 86_400_000;
+const now = Date.now();
+const secret = 'test-only-boardly-trial-secret';
+const token = 'guest_trialfixture.0123456789abcdefghijklmnopqrstuvwxyz';
+async function fixture() {
+  const sql = new DatabaseSync(':memory:');
+  class Statement {
+    args: Record<string, unknown> = {};
+    constructor(readonly query: string) {}
+    bind(...args: unknown[]) {
+      this.args = Object.fromEntries(args.map((arg, i) => [String(i + 1), arg])); return this;
+    }
+    async first() { return sql.prepare(this.query).get(this.args as never) ?? null; }
+    async all() { return { success: true, results: sql.prepare(this.query).all(this.args as never) }; }
+    async run() { return { success: true, meta: sql.prepare(this.query).run(this.args as never) }; }
+  }
+  const DB = { prepare: (query: string) => new Statement(query), async batch(statements: Statement[]) {
+    sql.exec('BEGIN');
+    try {
+      const rows = await Promise.all(statements.map(s => s.run()));
+      sql.exec('COMMIT');
+      return rows;
+    } catch (e) { sql.exec('ROLLBACK'); throw e; }
+  } } as unknown as RewardsD1Database;
+  sql.exec(`CREATE TABLE guest_accounts (uid TEXT PRIMARY KEY, is_guest INTEGER, suspended INTEGER, is_suspended INTEGER, status TEXT, upgraded_to_uid TEXT, abandoned_at INTEGER, last_active_at INTEGER);
+    CREATE TABLE guest_sessions (session_id TEXT PRIMARY KEY, token_hash TEXT, uid TEXT, expires_at INTEGER, revoked INTEGER, last_active_at INTEGER);
+    INSERT INTO guest_accounts (uid,is_guest,status) VALUES ('guest_trialfixture',1,'active');`);
+  sql.prepare("INSERT INTO guest_sessions (session_id,token_hash,uid,expires_at,revoked) VALUES ('session',?,'guest_trialfixture',?,0)").run(await computeGuestTokenSha256Hex(token, secret), now + day);
+  return { DB, sql, OTP_HMAC_SECRET: secret };
+}
+function req(tier?: string, origin = 'https://boardly.cfd', url = 'https://boardly.cfd', auth = token) {
+  return new Request(url + '/api/plan-trial', tier ? { method: 'POST', headers: {
+    authorization: 'Bearer ' + auth, origin, 'content-type': 'application/json',
+  }, body: JSON.stringify({ tier, emailReminders: true }) } : { headers: { authorization: 'Bearer ' + auth } });
+}
+for (const [tier, length] of [['max',7],['pro',14],['plus',14]] as const) {
+  test(`${tier} activates immediately for a guest, then ends at exactly ${length} days`, async () => {
+    const env = await fixture();
+    const res = await handlePlanTrial(req(tier), env, { now });
+    const result = await res.json();
+    assert.equal(res.status, 200, JSON.stringify(result));
+    assert.equal(result.effectiveTier, tier);
+    assert.equal(result.trial.expiresAt - result.trial.startedAt, length * day);
+    assert.equal(env.sql.prepare('SELECT email_reminders FROM boardly_plan_trials').get()?.email_reminders, 0);
+    assert.equal(await withBoardlyTrialTier(env.DB, 'guest_trialfixture', 'free', now + length * day - 1), tier);
+    assert.equal(await withBoardlyTrialTier(env.DB, 'guest_trialfixture', 'free', now + length * day), 'free');
+    assert.equal(await withBoardlyTrialTier(env.DB, 'guest_trialfixture', 'max', now + length * day), 'max');
+    assert.equal((await handlePlanTrial(req(tier), env, { now: now + length * day })).status, 409);
+  });
+}
+test('concurrent requests choose one plan only; retries do not extend; transfer keeps original dates', async () => {
+  const env = await fixture();
+  const responses = await Promise.all([handlePlanTrial(req('max'), env, { now }), handlePlanTrial(req('plus'), env, { now })]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [200,409]);
+  const winner = await responses.find(r => r.ok)!.json();
+  const retry = await handlePlanTrial(req(winner.trial.tier), env, { now: now + day });
+  assert.equal((await retry.json()).trial.expiresAt, winner.trial.expiresAt);
+  await transferBoardlyPlanTrial(env.DB, 'guest_trialfixture', 'verified-uid');
+  const fresh = await readBoardlyPlanTrial(env.DB, 'verified-uid');
+  assert.equal(fresh?.expires_at, winner.trial.expiresAt);
+  assert.equal(fresh?.started_at, winner.trial.startedAt);
+  assert.equal(await withBoardlyTrialTier(env.DB, 'guest_trialfixture', 'free', now), 'free');
+  assert.equal(await withBoardlyTrialTier(env.DB, 'verified-uid', 'free', now), winner.trial.tier);
+});
+test('invalid tier, unauthenticated start, foreign origin and preview writes do not activate', async () => {
+  const env = await fixture();
+  const statuses = await Promise.all([req('free'),req('max','https://external.test'),req('max','https://preview.test','https://preview.test'),
+    req('max', 'https://boardly.cfd','https://boardly.cfd','guest_invalid')].map(async request =>
+      (await handlePlanTrial(request, env, { now })).status));
+  assert.deepEqual(statuses, [400,403,403,401]);
+  assert.equal(await readBoardlyPlanTrial(env.DB, 'guest_trialfixture'), null);
+});
+test('paid account stays paid; verified registered account can opt in without storing plaintext email', async () => {
+  const env = await fixture();
+  const tokenVerifierOverride = async () => ({ uid: 'registered-trial', email: 'TestUser@example.test', emailVerified: true });
+  const request = () => req('max', 'https://boardly.cfd', 'https://boardly.cfd', 'test-firebase-token');
+  const paid = await handlePlanTrial(request(), env, { now, tokenVerifierOverride, baseResolverOverride: async () => 'plus' });
+  assert.equal(paid.status, 409);
+  assert.equal((await paid.json()).effectiveTier, 'plus');
+  assert.equal(await readBoardlyPlanTrial(env.DB, 'registered-trial'), null);
+  const activated = await handlePlanTrial(request(), env, { now, tokenVerifierOverride, baseResolverOverride: async () => 'free' });
+  assert.equal(activated.status, 200);
+  const email = env.sql.prepare('SELECT email_reminders, email_address_hash FROM boardly_plan_trials').get();
+  assert.equal(email?.email_reminders, 1);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('testuser@example.test')));
+  assert.equal(email?.email_address_hash, Buffer.from(hash).toString('hex'));
+});

@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useEffectivePlan } from '@/hooks/useEffectivePlan';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { Check, X, Shield } from 'lucide-react';
-import { GuestProBlockedView } from '@/components/plans/GuestProBlockedView';
+import { PlanTrialOptions, TrialStartSheet, parseTrialSelection } from '@/components/plans/PlanTrial';
 import { ProLockedStateCard } from '@/components/plans/ProLockedStateCard';
 import { PAYMENT_METHODS as OFFICIAL_PAYMENT_METHODS } from '@/constants/branding';
 import {
@@ -131,6 +131,14 @@ export function PricingPage() {
     [catalog, pricingDescription]
   );
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const trialTier = parseTrialSelection(searchParams.get('trial'));
+  const setTrialTier = (tier: PaidPlanTier | null) => setSearchParams((previous) => {
+    const next = new URLSearchParams(previous);
+    if (tier) next.set('trial', tier);
+    else next.delete('trial');
+    return next;
+  }, { replace: true, preventScrollReset: true });
 
   useEffect(() => {
     if (!user?.uid || isGuest) return;
@@ -145,10 +153,6 @@ export function PricingPage() {
       window.removeEventListener('boardly:plan-refresh', onFocus);
     };
   }, [user?.uid, isGuest, refreshPlanStatus]);
-
-  if (isGuest) {
-    return <GuestProBlockedView variant="page" />;
-  }
 
   const activeTier = user
     ? planStatus.isPersonalMax || planStatus.isSuperAdmin
@@ -190,7 +194,7 @@ export function PricingPage() {
           </p>
 
           {/* Monthly / Yearly Toggle */}
-          <div
+          {!isGuest && <div
             role="tablist"
             aria-label="Billing cycle"
             className="mx-auto inline-grid max-w-full grid-cols-2 gap-1.5 rounded-full p-1.5"
@@ -238,9 +242,16 @@ export function PricingPage() {
                 {annualSavingsBadge}
               </span>
             </button>
-          </div>
+          </div>}
         </div>
 
+        <div className="mx-auto max-w-4xl">
+          <PlanTrialOptions onSelect={setTrialTier} />
+        </div>
+
+        {/* Guests can try a plan without entering paid checkout. */}
+        {!isGuest && (
+        <>
         {/* Locked state when Active Max or Pending vs 4-Plan Grid */}
         {isPurchaseLocked ? (
           <div className="max-w-4xl mx-auto">
@@ -626,6 +637,9 @@ export function PricingPage() {
             </a>
           </div>
         </div>
+        </>
+        )}
+        {trialTier && <TrialStartSheet key={trialTier} tier={trialTier} onClose={() => setTrialTier(null)} />}
       </div>
     </>
   );

@@ -19,6 +19,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { getStoredGuestSessionToken } from '@/lib/api';
 import {
   SUPER_ADMIN_EMAIL,
   SUPER_ADMIN_EMAIL_SUPPORT,
@@ -741,7 +742,8 @@ async function getOptionalBearerHeader(): Promise<Record<string, string>> {
   } catch {
     // Ignore token retrieval failure
   }
-  return {};
+  const guest = getStoredGuestSessionToken();
+  return guest ? { 'X-Guest-Session': guest } : {};
 }
 
 /**
