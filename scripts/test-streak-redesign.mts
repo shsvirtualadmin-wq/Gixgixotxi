@@ -6,9 +6,11 @@ const file = (name: string) => readFileSync(new URL(`../src/pages/dashboard/${na
 const page = file('StreaksPage.tsx');
 const css = file('streakPageLayout.css');
 
-test('shared compact Boardly logo is used instead of drawn text', () => {
-  assert.match(page, /import \{ Logo \} from '@\/components\/ui\/Logo'/);
-  assert.match(page, /<Logo size=\{24\} compact/);
+test('streak header shows the back button and title without duplicating dashboard branding', () => {
+  const header = page.match(/<header className="stx-header">([\s\S]*?)<\/header>/)?.[1] ?? '';
+  assert.match(header, /aria-label="Back"/);
+  assert.match(header, /<h1>Study streak<\/h1>/);
+  assert.doesNotMatch(header, /Logo|Boardly/i);
   assert.match(page, /const STREAK_ROUTE = '\/dashboard\/streaks'/);
 });
 

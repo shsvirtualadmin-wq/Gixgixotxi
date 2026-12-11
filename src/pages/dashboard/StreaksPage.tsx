@@ -9,7 +9,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { useSmartBack, isUserAuthenticated } from '@/utils/homeUrl';
 import { PageMeta } from '@/components/ui/PageMeta';
-import { Logo } from '@/components/ui/Logo';
 import { AdSlot } from '@/components/AdSlot';
 import {
   STREAK_MILESTONES, STREAK_TASKS,
@@ -341,10 +340,7 @@ export function StreaksPage() {
       <main className="stx-wrap">
         <header className="stx-header">
           <button className="stx-back" type="button" aria-label="Back" onClick={handleBack}><ChevronLeft size={22} aria-hidden="true" /></button>
-          <div className="stx-header-label">
-            <Link className="stx-brand" to="/dashboard" aria-label="Boardly dashboard"><Logo size={24} compact aria-hidden="true" /></Link>
-            <h1>Study streak</h1>
-          </div>
+          <h1>Study streak</h1>
         </header>
         {snap?.offline && <div className="stx-status" role="status"><WifiOff size={17} aria-hidden="true" /> Activity will sync when you’re back online.</div>}
         {snap?.error && <div className="stx-status" role="alert"><span>{snap.error}</span><button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button></div>}

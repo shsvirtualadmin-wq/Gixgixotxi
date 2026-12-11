@@ -12,7 +12,7 @@
 :is(.dark,[data-theme="dark"]) .stx-root { --stx-accent-text: #ff9aa3; --stx-calendar-3:#9c1725; }
 .stx-wrap { max-inline-size:1120px; margin-inline:auto; padding:14px clamp(12px,3vw,28px) var(--sdn-page-pb,120px); }
 .stx-header { display:flex; align-items:center; gap:14px; margin:0 0 16px; }
-.stx-header h1 { margin:3px 0 0; font: 800 clamp(28px,4vw,48px)/1.1 var(--font-dot,monospace); color:var(--text-primary); }
+.stx-header h1 { margin:0; font: 800 clamp(28px,4vw,48px)/1.1 var(--font-dot,monospace); color:var(--text-primary); }
 .stx-kicker { margin:0; display:inline-flex; align-items:center; gap:6px; font:750 .68rem/1.4 var(--font-body,sans-serif); letter-spacing:.14em; text-transform:uppercase; color:var(--text-muted); }
 .stx-back,.stx-task-link { display:inline-flex; min-inline-size:44px; min-block-size:44px; justify-content:center; align-items:center; gap:7px; background:var(--card); color:var(--text-primary); border:1px solid var(--border); border-radius:50%; cursor:pointer; text-decoration:none; flex-shrink:0; }
 .stx-root :is(a,button,summary):focus-visible { outline:2px solid var(--stx-signal); outline-offset:3px; }
@@ -102,8 +102,6 @@
   .stx-chip { padding-inline:6px; }
   .stx-task-row { gap:6px; }
 }
-.stx-header-label { display:grid; min-inline-size:0; gap:3px; }
-.stx-brand { display:inline-flex; inline-size:max-content; max-inline-size:100%; align-items:center; color:var(--text-primary); text-decoration:none; border-radius:5px; }
 .stx-hero,.stx-tasks { animation: stx-arrive .24s cubic-bezier(.22,.61,.36,1) both; }
 .stx-tasks { animation-delay: .04s; }
 .stx-counted-now .stx-week [aria-current] .stx-week-dot { animation: stx-day-counted .3s ease-out both; }
