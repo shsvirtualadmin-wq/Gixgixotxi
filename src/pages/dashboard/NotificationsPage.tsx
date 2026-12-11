@@ -915,12 +915,7 @@ function NotificationsInbox() {
       <div className="bd-inbox-wrap">
         <header className="bd-inbox-hero">
           <div className="bd-inbox-hero-copy">
-            <div className="bd-inbox-kicker">
-              <Bell size={14} aria-hidden="true" />
-              <span>{t('notifications.kicker')}</span>
-            </div>
             <h1>{t('notifications.title')}</h1>
-            <p data-boardly-motion-lead>{t('notifications.subtitle')}</p>
           </div>
           <div className="bd-inbox-unread" role="status" aria-live="polite">
             <span className="bd-inbox-unread-dot" aria-hidden="true" />
@@ -928,18 +923,6 @@ function NotificationsInbox() {
               {isLoading ? t('common.loading') : t('notifications.unreadCount', { count: formatNumber(unreadCount) })}
             </span>
           </div>
-        </header>
-
-        <section className="bd-inbox-tools" aria-label={t('notifications.filtersAria')}>
-          <div className="bd-inbox-toolbar">
-            <div className="bd-inbox-segment" role="group" aria-label={t('notifications.inboxReadFilter')}>
-              <button type="button" data-boardly-motion-choice aria-pressed={readMode === 'all'} onClick={() => updateReadMode('all')}>
-                <Inbox size={16} aria-hidden="true" />{t('notifications.inboxAll')}
-              </button>
-              <button type="button" data-boardly-motion-choice aria-pressed={readMode === 'unread'} onClick={() => updateReadMode('unread')}>
-                <Bell size={15} aria-hidden="true" />{t('notifications.unread')}
-              </button>
-            </div>
             <div className="bd-inbox-actions">
               <button
                 type="button"
@@ -961,8 +944,9 @@ function NotificationsInbox() {
                 <RefreshCw size={17} aria-hidden="true" />
               </button>
             </div>
-          </div>
+        </header>
 
+        <section className="bd-inbox-tools" aria-label={t('notifications.filtersAria')}>
           <div className="bd-inbox-search">
             <Search size={17} aria-hidden="true" />
             <input
@@ -979,6 +963,19 @@ function NotificationsInbox() {
               </button>
             )}
           </div>
+          <div className="bd-inbox-toolbar">
+            <div className="bd-inbox-segment" role="group" aria-label={t('notifications.inboxReadFilter')}>
+              <button type="button" data-boardly-motion-choice aria-pressed={readMode === 'all'} onClick={() => updateReadMode('all')}>
+                <Inbox size={16} aria-hidden="true" />{t('notifications.inboxAll')}
+              </button>
+              <button type="button" data-boardly-motion-choice aria-pressed={readMode === 'unread'} onClick={() => updateReadMode('unread')}>
+                <Bell size={15} aria-hidden="true" />{t('notifications.unread')}
+              </button>
+            </div>
+
+          </div>
+
+
 
           <div className="bd-inbox-categories" role="group" aria-label={t('notifications.filtersAria')}>
             {filterChips.map((tab) => (

@@ -2,11 +2,11 @@
 .ntf-root.bd-inbox {
   --inbox-ink: #211f24;
   --inbox-muted: #625c69;
-  --inbox-canvas: #f7f5f8;
+  --inbox-canvas: #f7f6f4;
   --inbox-panel: #fff;
   --inbox-subtle: #f3f0f4;
   --inbox-border: #e5dfe8;
-  --inbox-accent: #ae2036;
+  --inbox-accent: #be182c;
   --inbox-tint: #fff0f2;
   --inbox-focus: #b52241;
   --inbox-shadow: 0 10px 26px #3022390b;
@@ -38,82 +38,26 @@
   padding: clamp(14px, 3vw, 34px) clamp(12px, 3.5vw, 28px) 32px;
 }
 
-.bd-inbox-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  min-width: 0;
-  padding: clamp(20px, 4vw, 37px);
-  border-radius: 24px;
-  color: #fff;
-  background:
-    radial-gradient(ellipse at 98% 15%, #862645 0%, transparent 55%),
-    linear-gradient(120deg, #201922, #372132);
-  box-shadow: 0 18px 34px -26px #542943b0;
-}
-
-.bd-inbox-hero::before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background-image: radial-gradient(#fff2 1px, transparent 1.2px);
-  background-size: 15px 15px;
-  mask-image: linear-gradient(120deg, transparent 36%, #000 100%);
-}
-[dir='rtl'] .bd-inbox-hero::before { mask-image: linear-gradient(240deg, transparent 36%, #000 100%); }
-
-.bd-inbox-hero-copy { min-width: 0; flex: 1 1 240px; }
-.bd-inbox-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: #ffbccc;
-  font-size: .73rem;
-  font-weight: 750;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
+.bd-inbox-hero { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.bd-inbox-hero-copy { flex-basis:100%; min-width:0; }
+.bd-inbox-hero .bd-inbox-actions { margin-inline-start:auto; flex:0 1 auto; }
 .bd-inbox-hero h1 {
   margin: 6px 0 4px;
-  font-family: var(--font-heading, system-ui);
+  font-family: var(--font-dot, monospace);
   font-size: clamp(1.95rem, 4.8vw, 3.15rem);
   line-height: 1.04;
   letter-spacing: -.045em;
   font-weight: 780;
   overflow-wrap: anywhere;
 }
-.bd-inbox-hero p {
-  margin: 0;
-  color: #efdbe7;
-  font-size: .87rem;
-  line-height: 1.45;
-}
-.bd-inbox-unread {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid #fff4;
-  border-radius: 999px;
-  background: #fff1;
-  padding: 7px 12px;
-  color: #fff;
-  font-size: .83rem;
-  font-weight: 650;
-}
+.bd-inbox-unread { display:flex; gap:8px; align-items:center; color:var(--inbox-ink); font-weight:650; }
 .bd-inbox-unread-dot, .bd-inbox-read-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex: none;
 }
-.bd-inbox-unread-dot { background: #ffa5b3; box-shadow: 0 0 0 3px #ffa5b32c; }
+.bd-inbox-unread-dot { background: var(--inbox-accent); }
 .bd-inbox-read-dot { background: var(--inbox-accent); }
 
 .bd-inbox-tools {
@@ -121,11 +65,7 @@
   gap: 12px;
   min-width: 0;
   margin-block: 14px 21px;
-  padding: clamp(12px, 2.5vw, 18px);
-  border: 1px solid var(--inbox-border);
-  border-radius: 21px;
-  background: var(--inbox-panel);
-  box-shadow: var(--inbox-shadow);
+  padding: 0;
 }
 .bd-inbox-toolbar, .bd-inbox-actions, .bd-inbox-segment {
   display: flex;
@@ -158,9 +98,8 @@
 }
 .ntf-root.bd-inbox .bd-inbox-segment button { color: var(--inbox-muted); }
 .ntf-root.bd-inbox .bd-inbox-segment button[aria-pressed='true'] {
-  color: var(--inbox-accent);
-  background: var(--inbox-panel);
-  box-shadow: 0 1px 4px #24152622;
+  color: white;
+  background: #c81930;
 }
 .ntf-root.bd-inbox .bd-inbox-action {
   border: 1px solid var(--inbox-border);
@@ -402,7 +341,7 @@
 
 @media (max-width: 470px) {
   .bd-inbox-wrap { padding-inline: 12px; }
-  .bd-inbox-hero { border-radius: 19px; padding: 19px 16px; gap: 11px; }
+
   .bd-inbox-toolbar { align-items: stretch; }
   .bd-inbox-segment, .bd-inbox-actions { flex: 1 1 auto; }
   .bd-inbox-segment button { flex: 1 1 auto; }
@@ -421,7 +360,7 @@
 /* Keep the Inbox canvas continuous across the bottom dock's reserved space. */
 html:has(.ntf-root.bd-inbox),
 main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
-  background-color: #f7f5f8 !important;
+  background-color: #f7f6f4 !important;
 }
 html[data-theme='dark']:has(.ntf-root.bd-inbox),
 html.dark:has(.ntf-root.bd-inbox),
@@ -429,3 +368,14 @@ html.dark:has(.ntf-root.bd-inbox),
 :root.dark main.dashboard-main-scroll:has(.ntf-root.bd-inbox) {
   background-color: #111014 !important;
 }
+
+.bd-inbox-segment { flex:1; border:1px solid var(--inbox-border); background:var(--inbox-panel); }
+.bd-inbox-segment button { flex:1; }
+.bd-inbox-categories { flex-wrap:nowrap; overflow-x:auto; padding:3px; }
+.ntf-root.bd-inbox .bd-inbox-categories button { flex:none; border-radius:999px; }
+.bd-inbox-group-title { text-transform:none; letter-spacing:normal; font-size:1rem; color:var(--inbox-ink); }
+.bd-inbox-group-title::after { display:none; }
+.bd-inbox-group .bd-inbox-list { gap:0; border:1px solid var(--inbox-border); border-radius:16px; background:var(--inbox-panel); }
+.ntf-root.bd-inbox .bd-inbox-group .bd-inbox-card { border:0; border-radius:0; background:transparent; }
+.ntf-root.bd-inbox .bd-inbox-group .bd-inbox-card + .bd-inbox-card { border-block-start:1px solid var(--inbox-border); }
+.bd-inbox-read h3 { font-weight:550; }

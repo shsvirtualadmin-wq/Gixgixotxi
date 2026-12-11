@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
@@ -19,13 +19,7 @@ import {
 } from '@/services/boardlyStreakService';
 import './streakPageLayout.css';
 
-const FLAME_MATRIX = [
-  '.............', '......r......', '......rr.....', '.....rrr.....',
-  '.....rrrr....', '..r..rrrr....', '..rr.rrrr.r..', '..rrrrrrrrr..',
-  '.rrrrrrrrrr..', '.rrrrprrrrrr.', '.rrrrppprrrr.', '.rrrppwppprr.',
-  '.rrppwwwpprr.', '..rppwwwppr..', '...rpwwprr...', '....rrrrr....',
-  '.............',
-];
+
 const MILESTONE_LABELS: Readonly<Partial<Record<number, string>>> = {
   3: 'First Steps', 7: 'Momentum', 14: 'Focused Learner', 30: 'Academic Achiever',
   60: 'Knowledge Seeker', 100: 'Centurion Scholar', 365: 'Boardly Legend',
@@ -41,31 +35,27 @@ const weekdayFormatter = new Intl.DateTimeFormat('en', { weekday: 'short' });
 const displayDate = (d: Date) => dateFormatter.format(d);
 const activitiesLabel = (count: number) => `${count} of 3 activities complete`;
 
-// Decorative animation only: no timers and no links to streak activity writes.
-function PixelFlame({ animated = false }: { animated?: boolean }) {
+function PixelFlame() {
   const [paused, setPaused] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const [playback, setPlayback] = useState(0);
+  const pattern = useId();
   return (
-    <div className="stx-hero-art" data-animated={animated || undefined} data-paused={paused || undefined}>
-      <svg key={playback} className="stx-flame" viewBox="0 0 104 136" aria-hidden="true" focusable="false"
-        onAnimationEnd={(event) => { if (event.target === event.currentTarget) setFinished(true); }}>
-        {FLAME_MATRIX.flatMap((row, y) => Array.from(row, (pixel, x) => (
-          <circle key={`${x}:${y}`} cx={x * 8 + 4} cy={y * 8 + 4} r={pixel === '.' ? 1.7 : 2.8}
-            data-pixel={pixel} data-phase={(x + y * 3) % 4} />
-        )))}
+    <div className="stx-hero-art" data-paused={paused || undefined}>
+      <svg className="stx-flame" viewBox="0 0 100 122" aria-hidden="true" focusable="false">
+        <defs>
+          <pattern id={pattern} width="5" height="5" patternUnits="userSpaceOnUse">
+            <circle cx="2.5" cy="2.5" r="1.9" fill="white" />
+          </pattern>
+          <mask id={pattern + '-mask'}><rect width="100" height="122" fill={`url(#${pattern})`} /></mask>
+        </defs>
+        <g mask={`url(#${pattern}-mask)`}>
+          <path className="stx-fire" fill="#ff383d" d="M50 116 Q5 115 13 65 Q19 80 28 73 Q17 43 44 12 Q38 42 57 48 Q70 33 66 3 Q94 38 80 65 Q90 61 90 48 Q105 111 50 116Z" />
+          <path className="stx-ember" fill="#ff995e" d="M50 112 Q25 106 35 77 Q40 85 46 82 Q42 67 57 54 Q54 70 65 78 Q78 102 50 112Z" />
+        </g>
       </svg>
-      {animated && (
-        <button className="stx-motion" type="button" aria-label={finished ? 'Replay flame animation' : paused ? 'Resume flame animation' : 'Pause flame animation'}
-          onClick={() => {
-            if (!finished) { setPaused((value) => !value); return; }
-            setFinished(false);
-            setPaused(false);
-            setPlayback((value) => value + 1);
-          }}>
-          {paused || finished ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-        </button>
-      )}
+      <button className="stx-motion" type="button" aria-label={paused ? 'Resume flame animation' : 'Pause flame animation'}
+        onClick={() => setPaused(value => !value)}>
+        {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+      </button>
     </div>
   );
 }
@@ -192,6 +182,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
           <div className="stx-hero-content">
             <p className="stx-kicker"><Flame size={14} aria-hidden="true" /> Current streak</p>
             <h2 id="stx-current"><strong>{current}</strong> <span>{current === 1 ? 'day' : 'days'}</span></h2>
+            <p className="stx-best">Personal best · {best} {best === 1 ? 'day' : 'days'}</p>
             {historyReady && <span className="stx-day-state" data-secured={securedToday}>
               {securedToday ? <Check size={15} aria-hidden="true" /> : <Clock3 size={15} aria-hidden="true" />}
               {securedToday ? 'Counted today' : 'Not counted today'}
@@ -199,7 +190,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
             <p className="stx-message" aria-live="polite">{message}</p>
             {historyReady && !securedToday && <Link className="stx-primary" to={TASK_LINKS.mcq}>Practice MCQs</Link>}
           </div>
-          <PixelFlame animated />
+          <PixelFlame />
         </div>
           {historyReady && <ul className="stx-week" aria-label="Last seven days">
             {week.map(({ key, date, count }) => (
@@ -217,7 +208,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
       </section>
 
       <dl className="stx-metrics" aria-label="Streak summary">
-        <div className="stx-panel"><dt><Trophy size={17} aria-hidden="true" /> Personal best</dt><dd>{best} {best === 1 ? 'day' : 'days'}</dd></div>
+        
         <div className="stx-panel"><dt><Clock3 size={17} aria-hidden="true" /> Daily reset · {timezone}</dt><dd>{timeLeft}</dd></div>
       </dl>
 
@@ -237,7 +228,7 @@ export function StreakOverview({ snap, countedNow = false }: { snap: StreakSnaps
                   <span className="stx-icon"><Icon size={18} aria-hidden="true" /></span>
                   <div className="stx-task-main">
                     <strong>{task.title}</strong>
-                    <small>{complete ? 'Completed' : task.subtitle}</small>
+                    <small>{complete ? 'Completed' : task.goal > 1 ? `${value} / ${task.goal}` : task.subtitle}</small>
                     {task.goal > 1 && <progress aria-label="MCQs solved today" value={value} max={task.goal} />}
                   </div>
                   {complete ? <span className="stx-task-state"><Check size={17} aria-hidden="true" /><span className="sr-only">Complete</span></span>
