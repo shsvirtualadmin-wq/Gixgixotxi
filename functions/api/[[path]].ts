@@ -87,7 +87,9 @@ export async function onRequest(context: PagesApiContext): Promise<Response> {
   }
 
   if (path === '/api/plan-trial') {
-    return handlePlanTrial(request, env, { tokenVerifierOverride: context.tokenVerifierOverride });
+    return handlePlanTrial(request, env, {
+      tokenVerifierOverride: context.tokenVerifierOverride, waitUntil: context.waitUntil?.bind(context),
+    });
   }
 
   if (path === '/api/mock-exam-email-preferences') return handleMockEmailPreferences(request, env);

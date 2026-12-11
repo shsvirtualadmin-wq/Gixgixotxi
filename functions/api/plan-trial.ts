@@ -1,8 +1,11 @@
 import { authenticateD1GuestSession, resolveCurrentUser, type RewardsEnv } from '../_utils/firestoreRestAdmin';
 import { planRank, type PlanTier } from '../../src/lib/planTier';
 import { trialEmailEnabled } from '../_utils/trialEmailCampaign';
+import { sendVerifiedProductEmail } from '../_utils/verifiedProductEmail';
 import { beginBoardlyPlanTrial, isActiveBoardlyTrial, isTrialTier, readBoardlyPlanTrial, type TrialRow } from '../_utils/planTrialStore';
 import { resolveRegisteredTrialEligibility, TrialEligibilityError, type TrialEligibility } from '../_utils/planTrialEligibility';
+
+type PlanTrialEnv = RewardsEnv & { BOARDLY_TRIAL_CONFIRMATION_EMAILS?: string };
 
 type BaseResolver = (uid: string, now: number) => Promise<TrialEligibility | PlanTier>;
 
@@ -37,11 +40,13 @@ function trialState(row: TrialRow | null, base: PlanTier, now: number, previousl
 }
 
 export async function handlePlanTrial(
-  request: Request, env: RewardsEnv, opts: {
+  request: Request, env: PlanTrialEnv, opts: {
     tokenVerifierOverride?: Parameters<typeof resolveCurrentUser>[0]['tokenVerifierOverride'];
     baseResolverOverride?: BaseResolver;
     registeredFetchOverride?: typeof fetch;
     now?: number;
+    waitUntil?: (task: Promise<void>) => void;
+    sendConfirmation?: typeof sendVerifiedProductEmail;
   } = {},
 ): Promise<Response> {
   if (request.method !== 'GET' && request.method !== 'POST') return reply({ error: 'Method not allowed.' }, 405);
@@ -110,6 +115,32 @@ export async function handlePlanTrial(
     if (!isActiveBoardlyTrial(persisted, now) || persisted.tier !== tier) {
       return reply({ ...trialState(persisted, base, now), error: 'This account has already used a trial.' }, 409);
     }
+    // Only the successful insert may trigger a transactional confirmation; retries never resend.
+    // The typed address is only a match check. Never mail a guest or a different address.
+    const verifiedEmail = !user.isGuest && user.emailVerified ? normalEmail(user.email) : null;
+    if (activation.meta?.changes === 1 && verifiedEmail && verifiedEmail === normalizedEmail &&
+        env.BOARDLY_TRIAL_CONFIRMATION_EMAILS === '1' &&
+        url.protocol === 'https:' && ['boardly.cfd', 'www.boardly.cfd'].includes(url.hostname)) {
+      const send = async () => {
+        const expiry = new Intl.DateTimeFormat('en-PK', {
+          dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Karachi',
+        }).format(persisted.expires_at);
+        const tierName = { plus: 'Plus', pro: 'Pro', max: 'Max' }[tier];
+        const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest(
+          'SHA-256', new TextEncoder().encode(user.uid)
+        )), byte => byte.toString(16).padStart(2, '0')).join('');
+        const result = await (opts.sendConfirmation || sendVerifiedProductEmail)(env, {
+          to: verifiedEmail,
+          subject: `Your Boardly ${tierName} trial is active`,
+          text: `Your free trial ends on ${expiry} PKT. It ends automatically, and you won’t be charged. View your plan: https://boardly.cfd/dashboard/plan`,
+          key: `boardly-trial-start-${fingerprint}-${persisted.started_at}`,
+        });
+        if (result !== 'queued') console.warn('[boardly-trial-confirmation]', result);
+      };
+      const task = send().catch(() => { console.warn('[boardly-trial-confirmation]', 'failed'); });
+      if (opts.waitUntil) opts.waitUntil(task);
+      else await task;
+    }
     return reply(trialState(persisted, base, now));
   } catch (error) {
     const code = error instanceof TrialEligibilityError ? error.code : 'TRIAL_PLAN_STORE_UNAVAILABLE';
@@ -118,4 +149,5 @@ export async function handlePlanTrial(
   }
 }
 
-export const onRequest = (context: { request: Request; env: RewardsEnv }) => handlePlanTrial(context.request, context.env);
+export const onRequest = (context: { request: Request; env: PlanTrialEnv; waitUntil?: (task: Promise<void>) => void }) =>
+  handlePlanTrial(context.request, context.env, { waitUntil: context.waitUntil?.bind(context) });
