@@ -493,18 +493,7 @@ export function GrandLineTestRunnerPage() {
   }, [test, submitted, alreadyAttemptedInfo, timeLeftSec, handleFinish]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-6">
-        <div className="w-full max-w-lg">
-          <BubbleLoader
-            variant="section"
-            showSkeletons
-            skeletonCount={3}
-            messages={['Preparing Boardly Arena drill...']}
-          />
-        </div>
-      </div>
-    );
+    return null;
   }
 
   // Show 404 screen ONLY when the API genuinely returned 404

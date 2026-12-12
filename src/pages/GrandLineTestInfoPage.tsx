@@ -36,7 +36,6 @@ import { sanitizeStudentDisplayName, extractIdFromSlug, buildEntitySlug } from '
 import { routes } from '@/utils/routes';
 import { showApiToast } from '@/lib/api';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
-import { BubbleLoader } from '@/components/ui/BubbleLoader';
 import {
   computeGrandLineTestStatus,
   formatPktDateTime,
@@ -133,22 +132,7 @@ function GrandLineTestDetails() {
   }, [testId, user, retryCount]);
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4">
-        <div className="max-w-4xl mx-auto space-y-6">
-          <BubbleLoader
-            variant="top-bar"
-            messages={['Loading drill syllabus & rankings...']}
-          />
-          <div className="glass-panel p-8 h-64 animate-pulse" />
-          <div className="glass-panel p-8 space-y-3">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-14 rounded-xl bg-[var(--surface-raised)] animate-pulse" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (loadError) {
@@ -181,17 +165,7 @@ function GrandLineTestDetails() {
 
   const isAuthResolving = authStatus === 'loading' || (Boolean(user) && profileLoading);
   if (test && effectiveStatus === 'draft' && isAuthResolving) {
-    return (
-      <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4">
-        <div className="max-w-4xl mx-auto space-y-6">
-          <BubbleLoader
-            variant="top-bar"
-            messages={['Loading drill syllabus & rankings...']}
-          />
-          <div className="glass-panel p-8 h-64 animate-pulse" />
-        </div>
-      </div>
-    );
+    return null;
   }
 
   if (!test || (effectiveStatus === 'draft' && !isAdmin && user?.uid !== test.captainUid)) {

@@ -96,23 +96,6 @@ const LazyKobanStyleCustomizer = lazy(() =>
   import('@/components/koban/KobanStyleCustomizer').then((m) => ({ default: m.KobanStyleCustomizer }))
 );
 
-function SettingsSubpageSkeleton() {
-  return (
-    <div className="min-h-[60dvh] max-w-[680px] mx-auto px-4 py-6 space-y-4 animate-pulse">
-      <div className="h-7 w-40 rounded-full bg-[var(--surface-hover)]" />
-      <div className="rounded-[28px] p-5 bg-[var(--card)] border border-[var(--border)] space-y-3">
-        <div className="h-4 w-3/4 rounded bg-[var(--surface-hover)]" />
-        <div className="h-4 w-1/2 rounded bg-[var(--surface-hover)]" />
-        <div className="h-12 w-full rounded-2xl bg-[var(--surface-hover)]" />
-      </div>
-      <div className="rounded-[28px] p-5 bg-[var(--card)] border border-[var(--border)] space-y-3">
-        <div className="h-4 w-2/3 rounded bg-[var(--surface-hover)]" />
-        <div className="h-10 w-full rounded-2xl bg-[var(--surface-hover)]" />
-      </div>
-    </div>
-  );
-}
-
 export const BOARDLY_APP_VERSION = 'v1.0.0';
 
 export type SettingsSectionId =
@@ -687,7 +670,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   // ── SUB-PAGES ──────────────────────────────────────────────────────────────
   if (section === 'security') {
     return (
-      <Suspense fallback={<SettingsSubpageSkeleton />}>
+      <Suspense fallback={null}>
         <LazySecurityCenterPages
           onBack={() => goBackFromSection('main')}
           scrollContainer={scrollContainer}
@@ -699,7 +682,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
 
   if (section === 'privacy') {
     return (
-      <Suspense fallback={<SettingsSubpageSkeleton />}>
+      <Suspense fallback={null}>
         <LazyPrivacyCenterPage
           onBack={() => goBackFromSection('main')}
           onNavigate={navigateTo}

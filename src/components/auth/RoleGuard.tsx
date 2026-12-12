@@ -2,7 +2,6 @@ import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { RoutePageSkeleton } from '@/components/ui/Skeleton';
 import {
   buildFullPath,
   buildLoginRedirectUrl,
@@ -50,7 +49,7 @@ export function RoleGuard({ requiredRole, children }: RoleGuardProps) {
   });
 
   if (decision.action === 'loading') {
-    return <RoutePageSkeleton pathname={location.pathname} />;
+    return null;
   }
 
   if (decision.action === 'redirect_login' || decision.action === 'redirect_verify_email') {

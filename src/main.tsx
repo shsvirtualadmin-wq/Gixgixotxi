@@ -70,13 +70,7 @@ function renderFatalFallbackIfRootUnmounted(errorMessage?: string) {
   if (typeof document === 'undefined') return;
   const rootEl = document.getElementById('root');
   if (!rootEl) return;
-  // Only replace #root if React has not mounted or only the boot splash is present
-  const hasOnlyBootShell =
-    rootEl.children.length === 0 ||
-    (rootEl.children.length === 1 &&
-      (rootEl.firstElementChild?.classList.contains('b-boot-screen') ||
-        rootEl.firstElementChild?.classList.contains('b-boot-shell')));
-  if (!hasOnlyBootShell) return;
+  if (rootEl.children.length) return;
 
   const safeMsg = String(errorMessage || 'Unable to load the application bundle.')
     .replace(/&/g, '&amp;')
@@ -191,7 +185,7 @@ if (rootElement) {
       <StrictMode>
         <DashboardErrorBoundary>
           <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
+            <BrowserRouter future={{ v7_startTransition: true }}>
               <App />
             </BrowserRouter>
           </QueryClientProvider>

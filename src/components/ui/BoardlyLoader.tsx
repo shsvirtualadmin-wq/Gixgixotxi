@@ -5,9 +5,6 @@ import {
   LINE_LOADER_POOLS,
   type LineLoaderContext,
 } from './LineLoader';
-import { RoutePageSkeleton } from './Skeleton';
-import { AppBootSplash } from './AppBootSplash';
-
 export const APP_LOADER_MESSAGES = [...LINE_LOADER_POOLS.generic];
 
 export interface BoardlyLoaderProps {
@@ -54,29 +51,11 @@ export interface BoardlySuspenseBoundaryProps {
   messages?: string[];
 }
 
-/**
- * Lightweight Suspense Boundary that renders a full-screen dark splash on initial
- * boot (`variant="boot"`) or an inline route-matched gray skeleton on nested routes.
- */
+// A single persistent boundary lets React keep the committed route during navigation.
 export const BoardlySuspenseBoundary: React.FC<BoardlySuspenseBoundaryProps> = ({
-  children,
-  variant = 'page',
-}) => {
-  return (
-    <React.Suspense
-      fallback={
-        variant === 'boot' ? (
-          <AppBootSplash />
-        ) : (
-          <div className="w-full max-w-5xl mx-auto px-3.5 sm:px-6 pt-3">
-            <RoutePageSkeleton />
-          </div>
-        )
-      }
-    >
-      {children}
-    </React.Suspense>
-  );
-};
+  children, variant,
+}) => variant === 'boot'
+  ? <React.Suspense fallback={null}>{children}</React.Suspense>
+  : <>{children}</>;
 
 export default BoardlyLoader;

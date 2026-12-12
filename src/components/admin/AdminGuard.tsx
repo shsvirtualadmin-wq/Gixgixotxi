@@ -2,7 +2,6 @@ import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { RoutePageSkeleton } from '@/components/ui/Skeleton';
 import { perfMarkStart } from '@/lib/perfMetrics';
 import {
   buildFullPath,
@@ -62,7 +61,7 @@ export function AdminGuard({ children, requireSuperAdmin = false }: AdminGuardPr
   });
 
   if (decision.action === 'loading') {
-    return <RoutePageSkeleton pathname={location.pathname} />;
+    return null;
   }
 
   if (decision.action === 'redirect_login' || decision.action === 'redirect_verify_email') {

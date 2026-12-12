@@ -34,7 +34,6 @@ import { GRAND_LINE_NAME, NAKAMA_CAPTAINS_NAME } from '@/constants/branding';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { routes } from '@/utils/routes';
 import { PdfDownloadButton } from '@/components/drill/PdfDownloadButton';
-import { BubbleLoader } from '@/components/ui/BubbleLoader';
 import {
   computeGrandLineTestStatus,
   formatPktDateTime,
@@ -322,10 +321,6 @@ export function GrandLinePage() {
 
           {loading ? (
             <div className="space-y-3">
-              <BubbleLoader
-                variant="top-bar"
-                messages={['Loading Boardly Arena public drills...']}
-              />
               <Skeleton height={80} />
               <Skeleton height={80} />
               <Skeleton height={80} />
@@ -609,10 +604,6 @@ export function GrandLinePage() {
 
           {loadingLeaderboard ? (
             <div className="space-y-2.5">
-              <BubbleLoader
-                variant="top-bar"
-                messages={['Loading live Boardly Arena rankings...']}
-              />
               <Skeleton height={56} />
               <Skeleton height={56} />
               <Skeleton height={56} />

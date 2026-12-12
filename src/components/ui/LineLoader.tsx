@@ -1,7 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { RefreshCw, AlertCircle } from 'lucide-react';
 import {
-  RoutePageSkeleton,
   FeedPostSkeletonCard,
   UniversityGridSkeleton,
 } from './Skeleton';
@@ -218,7 +217,7 @@ export const LineLoader: React.FC<LineLoaderProps> = ({
   }
 
   // Universities section variant
-  if (resolvedContext === 'universities') {
+  if (variant === 'section' && resolvedContext === 'universities') {
     return (
       <div className={`w-full ${className}`}>
         <UniversityGridSkeleton count={6} />
@@ -226,21 +225,7 @@ export const LineLoader: React.FC<LineLoaderProps> = ({
     );
   }
 
-  // Page / Overlay / Section variants: render layout-matched gray skeletons without blocking the shell
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className={`w-full ${
-        variant === 'page' || variant === 'overlay'
-          ? 'max-w-5xl mx-auto px-3.5 sm:px-6 pt-3'
-          : ''
-      } ${className}`}
-    >
-      <RoutePageSkeleton />
-    </div>
-  );
+  return null;
 };
 
 /**

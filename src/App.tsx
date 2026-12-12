@@ -1,13 +1,10 @@
 import { useBoardlyMotion } from './hooks/useBoardlyMotion';
-import { TestRunnerLoadingState } from './pages/test/TestRunnerLoadingState';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { AuthProvider } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalContext';
 import { useReferralCapture } from './hooks/useReferral';
-import { isUserAuthenticated } from './utils/homeUrl';
-import { canRenderPublicPageWhileAuthLoads } from './utils/routeGuards';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { StandaloneRouteMotion } from './components/layout/RouteMotion';
 import { DirectLink, PrivateAttemptEntry } from './components/layout/DirectLink';
@@ -252,28 +249,13 @@ const ZenryuDevPreviewPage = lazyWithRetry(() =>
   import('./components/dashboard/DragonCompanion').then((m) => ({ default: m.ZenryuDevPreviewPage }))
 );
 
-import { useState, useEffect, useLayoutEffect } from 'react';
 import { BoardlySuspenseBoundary } from './components/ui/BoardlyLoader';
-import { AppBootSplash } from './components/ui/AppBootSplash';
 import { AuthGateProvider } from './contexts/AuthGateContext';
 import { KobanStyleProvider } from './contexts/KobanStyleContext';
-import { useLanguage } from './contexts/LanguageContext';
 import { useTheme } from './hooks/useTheme';
 import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
-import { isLocaleLoaded } from './i18n';
-
-function hasMainStylesheetToken(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return true;
-  try {
-    return Boolean(
-      window.getComputedStyle(document.documentElement).getPropertyValue('--surface-raised').trim()
-    );
-  } catch {
-    return true;
-  }
-}
 
 function AppInner() {
   useReferralCapture();
@@ -282,87 +264,6 @@ function AppInner() {
   useParentNavigationGuard();
   useScrollChromeVisibility();
   useBoardlyMotion();
-
-  const { authStatus, user, profileLoading } = useAuth();
-  const { pathname } = useLocation();
-  const { resolvedLanguage } = useLanguage();
-
-  const [stylesReady, setStylesReady] = useState<boolean>(() => hasMainStylesheetToken());
-  const [themeReady, setThemeReady] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return true;
-    const dt = document.documentElement.getAttribute('data-theme');
-    return dt === 'dark' || dt === 'light';
-  });
-  const [authSafetyTimedOut, setAuthSafetyTimedOut] = useState(false);
-  const [localeReadyTimeout, setLocaleReadyTimeout] = useState(false);
-
-  // Confirm primary stylesheet CSS tokens (`--surface-raised` in index.css) have parsed
-  useLayoutEffect(() => {
-    if (typeof document !== 'undefined') {
-      const dt = document.documentElement.getAttribute('data-theme');
-      if (dt === 'dark' || dt === 'light') {
-        setThemeReady(true);
-      }
-    }
-    if (hasMainStylesheetToken()) {
-      setStylesReady(true);
-      return;
-    }
-    let cancelled = false;
-    let rafId = 0;
-    const poll = () => {
-      if (cancelled) return;
-      if (hasMainStylesheetToken()) {
-        setStylesReady(true);
-        return;
-      }
-      rafId = window.requestAnimationFrame(poll);
-    };
-    rafId = window.requestAnimationFrame(poll);
-    const safety = window.setTimeout(() => {
-      if (!cancelled) setStylesReady(true);
-    }, 4000);
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(safety);
-    };
-  }, []);
-
-  // Hard safety bound so an offline or stalled auth check cannot lock the splash forever
-  useEffect(() => {
-    if (authStatus !== 'loading') {
-      setAuthSafetyTimedOut(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setAuthSafetyTimedOut(true), 10000);
-    return () => window.clearTimeout(timer);
-  }, [authStatus]);
-
-  // Brief bound if a non-English locale dictionary is lazy-loading on first paint
-  const needsLocaleWait = resolvedLanguage !== 'en' && !isLocaleLoaded(resolvedLanguage) && !localeReadyTimeout;
-  useEffect(() => {
-    if (resolvedLanguage === 'en' || isLocaleLoaded(resolvedLanguage)) {
-      setLocaleReadyTimeout(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setLocaleReadyTimeout(true), 1500);
-    return () => window.clearTimeout(timer);
-  }, [resolvedLanguage]);
-
-  const authReady =
-    authStatus !== 'loading' ||
-    authSafetyTimedOut ||
-    canRenderPublicPageWhileAuthLoads(pathname, isUserAuthenticated(user, profileLoading, authStatus));
-  const isAppReady = stylesReady && themeReady && authReady && !needsLocaleWait;
-
-  if (!isAppReady) {
-    return (
-      <DashboardErrorBoundary fallbackTitle="Boardly encountered an issue">
-        <AppBootSplash />
-      </DashboardErrorBoundary>
-    );
-  }
 
   return (
     <DashboardErrorBoundary fallbackTitle="Boardly encountered an issue">
@@ -379,7 +280,7 @@ function AppInner() {
           <Route element={<StandaloneRouteMotion />}>
             <Route element={<PrivateAttemptEntry />}>
               <Route path="/test/:attemptId/result" element={<TestResultPage />} />
-              <Route path="/test/:attemptId" element={<Suspense fallback={<TestRunnerLoadingState />}><TestRunnerPage /></Suspense>} />
+              <Route path="/test/:attemptId" element={<TestRunnerPage />} />
               <Route path="/results/:attemptId" element={<TestResultPage />} />
               <Route path="/history/:attemptId" element={<TestResultPage />} />
               <Route path="/grand-line/test/:testId/run" element={<GrandLineTestRunnerPage />} />

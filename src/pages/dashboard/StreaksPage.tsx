@@ -361,7 +361,7 @@ export function StreaksPage() {
           </div>
         )}
         {(!snap?.summaryReady && waitingForAuth) || (authenticated && (!snap || (!snap.summaryReady && snap.loading))) ?
-          <div className="stx-layout" aria-busy="true" aria-label="Loading streak"><StreakLoadingSkeleton /></div>
+          null
           : snap?.summaryReady && authenticated ? <StreakOverview snap={snap} countedNow={countedDay?.uid === uid && countedDay?.day === snap.todayKey} />
           : authenticated ? <StreakRules />
           : <AccountPrompt openLogin={() => openSignInModal('start your streak', STREAK_ROUTE)} />}

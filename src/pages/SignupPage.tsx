@@ -4,7 +4,6 @@ import { AuthLayout } from '@/components/auth/AuthLayout';
 import { AuthCard } from '@/components/auth/AuthCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { PageMeta } from '@/components/ui/PageMeta';
-import { LineLoader } from '@/components/ui/LineLoader';
 import {
   getAddAccountPrefillEmail,
   isAddAccountUrl,
@@ -146,7 +145,7 @@ export function SignupPage() {
     navigate('/settings', { replace: true });
   };
 
-  const showRedirectLoader =
+  const redirectPending =
     !isAddAccountFlow
       ? Boolean(user && (isSessionVerified || otpVerificationState.status === 'checking'))
       : Boolean(
@@ -162,9 +161,7 @@ export function SignupPage() {
         description="Join Boardly for free to practice Class 11 & 12 board and university entrance exam MCQs, download notes, and study with your campus crew."
         canonicalPath="/signup"
       />
-      {showRedirectLoader ? (
-        <LineLoader context="signup" variant="section" />
-      ) : (
+      <fieldset disabled={redirectPending} aria-busy={redirectPending} style={{ display: 'contents' }}>
         <AuthCard
           initialMode="signup"
           isAddAccountFlow={isAddAccountFlow}
@@ -177,7 +174,7 @@ export function SignupPage() {
           }}
           onCancelAddAccount={isAddAccountFlow ? handleCancelAddAccount : undefined}
         />
-      )}
+      </fieldset>
     </AuthLayout>
   );
 }

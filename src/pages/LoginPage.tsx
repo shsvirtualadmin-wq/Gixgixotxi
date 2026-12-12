@@ -5,7 +5,6 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { logRedirect } from '@/utils/debugTracker';
 import { PageMeta } from '@/components/ui/PageMeta';
-import { LineLoader } from '@/components/ui/LineLoader';
 import {
   getAddAccountPrefillEmail,
   getAddAccountReason,
@@ -178,28 +177,13 @@ export function LoginPage() {
       roleDefaultUrl: profile ? getRoleRedirectUrl(effectiveRole) : '/dashboard',
     });
 
-    let cancelled = false;
-
-    // Ensure the target shell + page chunks are already loaded before navigating so React Router never shows a second Suspense loading screen.
-    // Commit hasRedirectedRef and clear stored redirect ONLY when the navigation actually executes (never before async resolution,
-    // otherwise a dependency update during preload cancels the effect and permanently strands the user on /login).
-    void Promise.race([
-      preloadTargetChunksForDest(dest),
-      new Promise((resolve) => window.setTimeout(resolve, 300)),
-    ]).finally(() => {
-      if (cancelled || hasRedirectedRef.current) return;
-      hasRedirectedRef.current = true;
-      if (shouldClearStoredRedirect) {
-        clearPostLoginRedirect();
-      }
-      logRedirect('/login', dest, 'LoginPage.tsx (authenticated & verified)');
-      perfMarkEnd('login_to_dashboard', { dest, role: effectiveRole });
-      navigate(dest, { replace: true });
-    });
-
-    return () => {
-      cancelled = true;
-    };
+    if (hasRedirectedRef.current) return;
+    hasRedirectedRef.current = true;
+    void preloadTargetChunksForDest(dest);
+    if (shouldClearStoredRedirect) clearPostLoginRedirect();
+    logRedirect('/login', dest, 'LoginPage.tsx (authenticated & verified)');
+    perfMarkEnd('login_to_dashboard', { dest, role: effectiveRole });
+    navigate(dest, { replace: true });
   }, [
     isAddAccountFlow,
     hasCompletedNewAuthSubmit,
@@ -236,7 +220,7 @@ export function LoginPage() {
     navigate('/settings', { replace: true });
   };
 
-  const showRedirectLoader =
+  const redirectPending =
     !isAddAccountFlow
       ? Boolean(user && (isSessionVerified || otpVerificationState.status === 'checking'))
       : Boolean(
@@ -256,9 +240,7 @@ export function LoginPage() {
         description="Sign in to your Boardly account to practice timed MCQs, browse Formula Vault, download study material, and participate in Boardly Commons."
         canonicalPath="/login"
       />
-      {showRedirectLoader ? (
-        <LineLoader context="login" variant="section" />
-      ) : (
+      <fieldset disabled={redirectPending} aria-busy={redirectPending} style={{ display: 'contents' }}>
         <AuthCard
           initialMode="signin"
           isAddAccountFlow={isAddAccountFlow}
@@ -272,7 +254,7 @@ export function LoginPage() {
           }}
           onCancelAddAccount={isAddAccountFlow ? handleCancelAddAccount : undefined}
         />
-      )}
+      </fieldset>
     </AuthLayout>
   );
 }

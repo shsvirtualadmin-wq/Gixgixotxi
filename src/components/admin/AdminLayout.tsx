@@ -39,7 +39,6 @@ import {
   Search,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { RoutePageSkeleton } from '@/components/ui/Skeleton';
 import {
   buildFullPath,
   buildLoginRedirectUrl,
@@ -370,7 +369,7 @@ function AdminLayoutInner() {
   });
 
   if (adminAccess.action === 'loading') {
-    return <RoutePageSkeleton pathname={location.pathname} />;
+    return null;
   }
   if (adminAccess.action === 'redirect_login' || adminAccess.action === 'redirect_verify_email') {
     const fullTarget = buildFullPath(location.pathname, location.search, location.hash);
@@ -539,13 +538,7 @@ function AdminLayoutInner() {
             </div>
           ) : (
             <div className="w-full min-w-0">
-              <Suspense
-                fallback={
-                  <div className="w-full min-h-[60dvh]">
-                    <RoutePageSkeleton pathname={location.pathname} />
-                  </div>
-                }
-              >
+              <Suspense fallback={null}>
                 <Outlet />
                 <RouteMotionMarker />
               </Suspense>
