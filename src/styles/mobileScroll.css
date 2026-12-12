@@ -215,8 +215,22 @@ html:root:is(.low-fx, [data-low-fx="true"]) {
   }
   }
   @media (prefers-reduced-motion: no-preference) {
-    html body :is(header.bah-bar[data-scroll-hide-top], .sdn-dock-wrap[data-scroll-hide-bottom]) {
+    html body .sdn-dock-wrap[data-scroll-hide-bottom] {
       transition: transform 130ms cubic-bezier(.22,1,.36,1), opacity 100ms linear !important;
     }
+  }
+}
+
+
+/* Start moving with the first scroll event. Keep the surface visible while it
+   slides past the viewport edge, including on a mid-transition reversal. */
+@media (prefers-reduced-motion: no-preference) {
+  html:root body [data-scroll-hide-top="true"] {
+    transition: transform 320ms cubic-bezier(.22, 1, .36, 1), opacity 300ms ease !important;
+    will-change: transform;
+  }
+  html:root[data-chrome-hidden="true"] body header.bah-bar[data-scroll-hide-top="true"] {
+    transform: translate3d(0, calc(-100% - var(--boardly-top-strip-h, 0px) - 2px), 0) !important;
+    opacity: 1 !important;
   }
 }

@@ -1,10 +1,9 @@
 import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-const HIDE_DISTANCE = 12;
-const REVEAL_DISTANCE = 6;
-const TOP_PIN_THRESHOLD = 28;
-const MIN_HIDE_SCROLL_Y = 56;
+// React to the first pixel. Keep a small reversal tolerance for inertial jitter.
+const HIDE_DISTANCE = 1;
+const REVEAL_DISTANCE = 2;
 
 const FOCUSABLE_INPUT_SELECTOR =
   'input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"], [role="searchbox"], [role="combobox"]';
@@ -98,6 +97,10 @@ export function useScrollChromeVisibility(): void {
     setChromeHidden(false);
     const anchors = new WeakMap<EventTarget, number>();
     anchors.set(window, Math.max(0, readScrollY(window)));
+    // A restored scroll pane may already be partway down when this route mounts.
+    document.querySelectorAll<HTMLElement>(
+      '.student-scroll-viewport, [data-student-scroll-container="true"], [data-scroll-chrome-container="true"]',
+    ).forEach(pane => anchors.set(pane, Math.max(0, pane.scrollTop)));
 
     let lastPane: EventTarget | null = null;
     const handleScrollCapture = (event: Event) => {
@@ -110,7 +113,7 @@ export function useScrollChromeVisibility(): void {
       const y = Math.max(0, readScrollY(target as Window | HTMLElement));
       const anchor = anchors.get(target) ?? 0;
       const hidden = document.documentElement.hasAttribute('data-chrome-hidden');
-      if (y <= TOP_PIN_THRESHOLD) {
+      if (y === 0) {
         anchors.set(target, y);
         if (hidden) setChromeHidden(false);
         return;
@@ -124,7 +127,7 @@ export function useScrollChromeVisibility(): void {
         return;
       }
       if (y < anchor) anchors.set(target, y);
-      if (y < MIN_HIDE_SCROLL_Y || y - anchor < HIDE_DISTANCE) return;
+      if (y - anchor < HIDE_DISTANCE) return;
       anchors.set(target, y);
       if (!isEditableFocused() && !isAnyModalOrDrawerOpen()) setChromeHidden(true);
     };
