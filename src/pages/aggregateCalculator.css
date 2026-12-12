@@ -1,0 +1,9 @@
+/* Match the 16px Boardly grid used by Study Streak, without another fixed layer. */
+.boardly-dotted-surface {
+  --boardly-page-dot: rgba(17, 17, 20, 0.14);
+  background: radial-gradient(var(--boardly-page-dot) 1px, transparent 1.3px) 0 0 / 16px 16px var(--bg);
+}
+
+:is(.dark, [data-theme="dark"]) .boardly-dotted-surface {
+  --boardly-page-dot: rgba(255, 255, 255, 0.12);
+}
