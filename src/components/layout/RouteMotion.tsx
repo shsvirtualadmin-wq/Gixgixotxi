@@ -1,3 +1,4 @@
+import { AppHeader } from './AppHeader';
 import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
@@ -45,7 +46,8 @@ export function RouteMotionMarker() {
 
 export function StandaloneRouteMotion() {
   return (
-    <div className="flex flex-1 min-w-0 flex-col" data-boardly-motion-route>
+    <div className="bah-standalone flex flex-1 min-w-0 flex-col" data-boardly-motion-route>
+      <AppHeader />
       <Outlet />
       <RouteMotionMarker />
     </div>

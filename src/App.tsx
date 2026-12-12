@@ -371,7 +371,7 @@ function AppInner() {
       <BoardlySuspenseBoundary variant="boot">
         <Routes>
           {import.meta.env.DEV && (
-            <Route path="/dev/zenryu" element={<ZenryuDevPreviewPage />} />
+            <Route element={<StandaloneRouteMotion />}><Route path="/dev/zenryu" element={<ZenryuDevPreviewPage />} /></Route>
           )}
 
           {/* Test Engine */}
@@ -560,12 +560,12 @@ function AppInner() {
           <Route path="/dashboard/merit-meter" element={<DirectLink to="/aggregate-calculator" />} />
           <Route path="/merit-meter" element={<DirectLink to="/aggregate-calculator" />} />
 
+          <Route element={<StandaloneRouteMotion />}>
           {/* A removed feature never silently sends a visitor to the dashboard. */}
           {['messages', 'dashboard/messages', 'promo', 'promos', 'coupon', 'coupons', 'redeem', 'free-pro'].map((path) => (
             <Route key={path} path={`/${path}/*`} element={<GonePage title="This feature has been retired" message="This link no longer has a destination on Boardly." />} />
           ))}
           {/* Auth routes */}
-          <Route element={<StandaloneRouteMotion />}>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />

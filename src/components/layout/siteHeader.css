@@ -1,0 +1,126 @@
+/* Keep one header in normal flow, including when a public ad strip is present. */
+:root {
+  --bah-height: calc(58px + env(safe-area-inset-top, 0px));
+}
+@media (min-width: 768px) {
+  :root {
+    --bah-height: calc(62px + env(safe-area-inset-top, 0px));
+  }
+}
+.bah-bar[data-app-header] {
+  top: var(--boardly-top-strip-h, 0px);
+  container-type: inline-size;
+}
+.bah-bar .bah-inner {
+  gap: 8px;
+}
+.bah-inner .bah-brand {
+  min-width: 0;
+  flex: 0 1 auto;
+  max-width: 135px;
+}
+.bah-brand :is(img, svg) {
+  max-width: 100%;
+  object-fit: contain;
+}
+.bah-links,
+.bah-start {
+  display: none;
+}
+.bah-signin,
+.bah-start,
+.bah-links a,
+.bah-menu nav a {
+  color: inherit;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 18px;
+  white-space: nowrap;
+}
+.bah-signin,
+.bah-start,
+.bah-links a {
+  padding: 9px 10px;
+}
+.bah-start {
+  background: var(--bah-red);
+  color: white;
+}
+.bah-menu {
+  margin: auto;
+  width: min(390px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  background: var(--bah-card);
+  color: var(--bah-ink);
+  border: 1px solid var(--bah-line);
+  border-radius: 24px;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.bah-menu::backdrop {
+  background: rgb(0 0 0 / 0.48);
+  backdrop-filter: blur(5px);
+}
+.bah-menu nav a {
+  padding: 12px 14px;
+  min-height: 44px;
+}
+:is(.bah-menu, .bah-links) a:is(:hover, [aria-current='page']) {
+  background: var(--bah-bg);
+  color: var(--accent-text, var(--bah-red));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bah-menu[open] {
+    animation: bm-enter 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+@container (max-width: 445px) {
+  .bah-inner .bah-plan,
+  .bah-inner .bah-desktop-greeting {
+    display: none;
+  }
+  .bah-bar .bah-inner {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .bah-inner .bah-brand {
+    max-width: calc(100cqi - 220px);
+  }
+}
+@container (min-width: 540px) {
+  .bah-start {
+    display: inline-block;
+  }
+}
+@container (min-width: 1090px) {
+  .bah-links {
+    display: flex;
+    align-items: center;
+    order: -1;
+  }
+  .bah-inner .bah-brand,
+  .bah-inner .bah-plan {
+    order: -2;
+  }
+  .bah-inner .bah-desktop-greeting {
+    display: none;
+  }
+}
+.bah-inner .bah-plan {
+  flex: none;
+}
+main .boardly-profile-topbar,
+main header.sticky:has(.dashboard-topbar-pill) {
+  top: var(--bah-height);
+}
+/* Fixed workspaces must leave the header available without covering exam controls. */
+.bah-standalone :is(.nt-quiz-shell, .bah-fullscreen) {
+  top: var(--bah-height) !important;
+  height: calc(100dvh - var(--bah-height)) !important;
+  max-height: calc(100dvh - var(--bah-height)) !important;
+}
+.bah-standalone .bah-fullscreen video {
+  max-height: 100%;
+}

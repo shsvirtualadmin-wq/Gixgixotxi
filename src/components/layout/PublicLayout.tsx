@@ -9,8 +9,6 @@ import {
 } from '@/utils/routeGuards';
 import { BackgroundCanvas } from '../BackgroundCanvas';
 import { RouteMotionMarker } from './RouteMotion';
-import { Navbar } from './Navbar';
-import { PublicPageHeader } from './PublicPageHeader';
 import { AppHeader } from './AppHeader';
 import { AppLayout } from './AppLayout';
 import { Footer } from './Footer';
@@ -24,7 +22,7 @@ import { RotatingBoardlyAd } from '@/components/BoardlyAd';
  * - Signed-in users on non-root shared routes (/leaderboard, /privacy, etc.) stay on their exact route
  *   inside AppLayout without ever bouncing through '/' or '/dashboard/commons'.
  * - Signed-in users on '/' honor any pending post-login redirect before falling back to '/dashboard/commons'.
- * - Signed-out visitors render the public header (Navbar on '/', PublicPageHeader on subpages)
+ * - Signed-out visitors render the public header
  *   and the red Boardly Footer.
  */
 export function PublicLayout() {
@@ -85,7 +83,7 @@ export function PublicLayout() {
       className={`relative min-h-[100dvh] flex flex-col${
         isCommonsFeed ? ' antialiased overflow-x-clip' : ''
       }`}
-      style={{ backgroundColor: 'var(--bg)', color: 'var(--text)' }}
+      style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
     >
       <BackgroundCanvas />
       <RotatingBoardlyAd
@@ -93,49 +91,18 @@ export function PublicLayout() {
         variant="strip"
         slotKey="public_top_strip"
       />
-      {isCommonsFeed ? (
-        <main
-          data-boardly-motion-route
-          className="flex-1 w-full flex flex-col"
-          style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)' }}
-        >
-          <SafeComponentBoundary name="PublicAppHeader" resetKey={pathname}>
-            <AppHeader />
-          </SafeComponentBoundary>
-          <BoardlySuspenseBoundary variant="page">
-            <Outlet />
-            <RouteMotionMarker />
-          </BoardlySuspenseBoundary>
-        </main>
-      ) : (
-        <>
-          <SafeComponentBoundary name="PublicNavbar" resetKey={pathname}>
-            {isHomePage ? <Navbar /> : <PublicPageHeader />}
-          </SafeComponentBoundary>
-          {isHomePage ? (
-            <div className="flex-1 flex flex-col" data-boardly-motion-route>
-              <BoardlySuspenseBoundary variant="page">
-                <Outlet />
-                <RouteMotionMarker />
-              </BoardlySuspenseBoundary>
-            </div>
-          ) : (
-            <main
-              data-boardly-motion-route
-              className="flex-1 flex flex-col pb-12"
-              style={{
-                paddingTop:
-                  'calc(64px + 24px + env(safe-area-inset-top, 0px) + var(--boardly-top-strip-h, 0px))',
-              }}
-            >
-              <BoardlySuspenseBoundary variant="page">
-                <Outlet />
-                <RouteMotionMarker />
-              </BoardlySuspenseBoundary>
-            </main>
-          )}
-        </>
-      )}
+      <SafeComponentBoundary name="AppHeader" resetKey={pathname}>
+        <AppHeader />
+      </SafeComponentBoundary>
+      <div
+        data-boardly-motion-route
+        className={`flex-1 w-full min-w-0 flex flex-col ${isHomePage || isCommonsFeed ? '' : 'pt-6 pb-12'}`}
+      >
+        <BoardlySuspenseBoundary variant="page">
+          {isHomePage ? <Outlet /> : <main className="flex-1 flex flex-col"><Outlet /></main>}
+          <RouteMotionMarker />
+        </BoardlySuspenseBoundary>
+      </div>
       {!isLoadingSession && (
         <SafeComponentBoundary name="PublicFooter" resetKey={pathname}>
           <Footer />

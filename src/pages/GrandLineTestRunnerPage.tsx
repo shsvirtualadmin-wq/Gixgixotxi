@@ -981,7 +981,7 @@ export function GrandLineTestRunnerPage() {
   return (
     <div
       data-fullscreen-modal="true"
-      className="fixed inset-0 h-[100dvh] max-h-[100dvh] w-full z-[9999] overflow-hidden bg-[var(--bg)] text-[var(--text)] flex flex-col"
+      className="bah-fullscreen fixed inset-0 h-[100dvh] max-h-[100dvh] w-full z-[9999] overflow-hidden bg-[var(--bg)] text-[var(--text)] flex flex-col"
     >
       {/* Top Bar */}
       <header className="shrink-0 z-20 floating-blur backdrop-blur-lg border-b border-[var(--border)] px-4 sm:px-6 py-3">

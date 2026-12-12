@@ -1,3 +1,5 @@
+import { Navbar } from './Navbar';
+import './siteHeader.css';
 import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -27,6 +29,40 @@ import { PlanBadge } from './PlanBadge';
  * and plan badge rendering without dark flashes or layout shift.
  */
 export const AppHeader: React.FC = React.memo(function AppHeader() {
+  const { user, authStatus } = useAuth();
+  const member = Boolean(user) || authStatus === 'authenticated';
+  return (
+    <header className="bah-bar" data-app-header="true">
+      <div className="bah-inner">
+        <Link to={member ? '/dashboard' : '/'} className="bah-brand" aria-label="Boardly Home">
+          <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
+        </Link>
+        {member ? <MemberControls /> : <VisitorControls />}
+        <Navbar member={member} />
+      </div>
+    </header>
+  );
+});
+
+function VisitorControls() {
+  const { isDark, toggle } = useTheme();
+  return (
+    <>
+      <span className="bah-sp" />
+      <Link className="bah-signin" to="/login">
+        Sign In
+      </Link>
+      <Link className="bah-start" to="/signup">
+        Get Started
+      </Link>
+      <button type="button" className="bah-rb" aria-label="Toggle theme" onClick={() => toggle()}>
+        <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
+      </button>
+    </>
+  );
+}
+
+function MemberControls() {
   const navigate = useNavigate();
   const location = useLocation();
   const { authStatus } = useAuth();
@@ -35,13 +71,12 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
   const { equipped } = useWallet();
   const unreadNotifications = useUnreadNotificationsCount();
   const isNotificationsActive =
-    location.pathname === '/dashboard/notifications' ||
-    location.pathname === '/notifications';
+    location.pathname === '/dashboard/notifications' || location.pathname === '/notifications';
 
   const uid = user?.uid || profile?.uid || '';
 
   const [livePublicProfile, setLivePublicProfile] = useState<PublicUserProfile | null>(() =>
-    uid && uid !== 'anonymous' ? getCachedPublicProfile(uid) : null
+    uid && uid !== 'anonymous' ? getCachedPublicProfile(uid) : null,
   );
 
   useEffect(() => {
@@ -64,15 +99,11 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
         uid: user?.uid,
         equipped,
         avatar: (profile as Record<string, unknown> | null)?.avatar as string | undefined,
-        equippedAvatar: (profile as Record<string, unknown> | null)?.equippedAvatar as
-          | string
-          | undefined,
-        equippedFrame: (profile as Record<string, unknown> | null)?.equippedFrame as
-          | string
-          | undefined,
+        equippedAvatar: (profile as Record<string, unknown> | null)?.equippedAvatar as string | undefined,
+        equippedFrame: (profile as Record<string, unknown> | null)?.equippedFrame as string | undefined,
         photoURL: profile?.photoURL || null,
       }),
-    [user?.uid, equipped, profile]
+    [user?.uid, equipped, profile],
   );
 
   // Resolve real equipped avatar ID (store cosmetic or chosen dot-matrix preset).
@@ -103,10 +134,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
 
   const rawFrameId = useMemo(() => {
     const frameCand =
-      livePublicProfile?.equipped?.frame ??
-      livePublicProfile?.equippedFrame ??
-      headerLoadout.frame ??
-      null;
+      livePublicProfile?.equipped?.frame ?? livePublicProfile?.equippedFrame ?? headerLoadout.frame ?? null;
     return resolveCosmeticItemId(frameCand, 'frame');
   }, [headerLoadout.frame, livePublicProfile]);
 
@@ -128,7 +156,8 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
   const resolvedEquippedAvatarId =
     rawEquippedAvatarId ?? (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.avatarId : null);
   const resolvedPhotoURL =
-    headerLoadout.photoURL ?? (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.photoURL : null);
+    headerLoadout.photoURL ??
+    (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.photoURL : null);
   const resolvedFrameId =
     rawFrameId ?? (uid && lastAvatarRef.current.uid === uid ? lastAvatarRef.current.frameId : null);
 
@@ -145,12 +174,10 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
       rawDisplayName && rawDisplayName.toLowerCase() !== 'student'
         ? sanitizeStudentDisplayName(rawDisplayName, profile?.shortId || user?.uid)
         : profile?.username
-        ? `@${profile.username}`
-        : '';
+          ? `@${profile.username}`
+          : '';
     const firstName =
-      cleanFullName && cleanFullName.toLowerCase() !== 'student'
-        ? cleanFullName.split(' ')[0] || ''
-        : '';
+      cleanFullName && cleanFullName.toLowerCase() !== 'student' ? cleanFullName.split(' ')[0] || '' : '';
     const source = (firstName || cleanFullName || profile?.username || user?.email || 'B')
       .replace(/^@/, '')
       .trim();
@@ -189,8 +216,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
       return 'Practice Tests';
     }
     const hour = new Date().getHours();
-    const salutation =
-      hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const salutation = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     const rawName = (
       profile?.display_name ||
       profile?.displayName ||
@@ -207,84 +233,75 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
   }, [location.pathname, profile, user?.displayName, user?.uid]);
 
   return (
-    <header className="bah-bar" data-app-header="true">
-      <div className="bah-inner">
-        <div className="bah-brand-group">
-          <Link to="/dashboard" className="bah-brand" aria-label="Boardly Dashboard">
-            <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
-          </Link>
+    <>
+      <span className="bah-plan">
+        <PlanBadge />
+      </span>
+      <span className="bah-desktop-greeting" aria-hidden="true">
+        {desktopHeaderLabel}
+      </span>
 
-          <PlanBadge />
-        </div>
+      <span className="bah-sp" aria-hidden="true" />
 
-        <span className="bah-desktop-greeting" aria-hidden="true">
-          {desktopHeaderLabel}
-        </span>
+      <button
+        type="button"
+        className={`bah-rb${isNotificationsActive ? ' bah-rb--on' : ''}`}
+        aria-current={isNotificationsActive ? 'page' : undefined}
+        aria-label={
+          unreadNotifications > 0 ? `Notifications (${unreadNotifications} unread)` : 'Notifications'
+        }
+        onClick={() => navigate('/dashboard/notifications')}
+      >
+        <DashboardIcon
+          name="bell"
+          size={20}
+          className={unreadNotifications > 0 && !isNotificationsActive ? 'bah-bell-ring' : ''}
+        />
+        {unreadNotifications > 0 && <i className="bah-bd" aria-hidden="true" />}
+      </button>
 
-        <span className="bah-sp" aria-hidden="true" />
+      <button
+        type="button"
+        className="bah-rb"
+        data-testid="app-header-theme-toggle"
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        onClick={toggleTheme}
+      >
+        <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
+      </button>
 
-        <button
-          type="button"
-          className={`bah-rb${isNotificationsActive ? ' bah-rb--on' : ''}`}
-          aria-current={isNotificationsActive ? 'page' : undefined}
-          aria-label={
-            unreadNotifications > 0
-              ? `Notifications (${unreadNotifications} unread)`
-              : 'Notifications'
-          }
-          onClick={() => navigate('/dashboard/notifications')}
-        >
-          <DashboardIcon
-            name="bell"
-            size={20}
-            className={unreadNotifications > 0 && !isNotificationsActive ? 'bah-bell-ring' : ''}
-          />
-          {unreadNotifications > 0 && <i className="bah-bd" aria-hidden="true" />}
-        </button>
-
-        <button
-          type="button"
-          className="bah-rb"
-          data-testid="app-header-theme-toggle"
-          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          onClick={toggleTheme}
-        >
-          <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
-        </button>
-
-        <button
-          type="button"
-          className={`bah-av${resolvedEquippedAvatarId || resolvedPhotoURL ? ' bah-av--equipped' : ''}`}
-          aria-label="Open profile"
-          onMouseEnter={() => prefetchTabRouteAndData('profile', user?.uid)}
-          onTouchStart={() => prefetchTabRouteAndData('profile', user?.uid)}
-          onClick={handleOpenProfile}
-        >
-          <UserAvatar
-            isSelf
-            user={{
-              uid: uid || undefined,
-              displayName:
-                profile?.display_name ||
-                profile?.displayName ||
-                profile?.realName ||
-                profile?.name ||
-                user?.displayName ||
-                profile?.username ||
-                undefined,
-              equippedAvatar: resolvedEquippedAvatarId,
-              avatarUrl: resolvedPhotoURL,
-              frame: resolvedFrameId,
-            }}
-            priority={10}
-            fallbackInitials={avatarInitial}
-            size={42}
-            className="bah-av-media"
-          />
-        </button>
-      </div>
-    </header>
+      <button
+        type="button"
+        className={`bah-av${resolvedEquippedAvatarId || resolvedPhotoURL ? ' bah-av--equipped' : ''}`}
+        aria-label="Open profile"
+        onMouseEnter={() => prefetchTabRouteAndData('profile', user?.uid)}
+        onTouchStart={() => prefetchTabRouteAndData('profile', user?.uid)}
+        onClick={handleOpenProfile}
+      >
+        <UserAvatar
+          isSelf
+          user={{
+            uid: uid || undefined,
+            displayName:
+              profile?.display_name ||
+              profile?.displayName ||
+              profile?.realName ||
+              profile?.name ||
+              user?.displayName ||
+              profile?.username ||
+              undefined,
+            equippedAvatar: resolvedEquippedAvatarId,
+            avatarUrl: resolvedPhotoURL,
+            frame: resolvedFrameId,
+          }}
+          priority={10}
+          fallbackInitials={avatarInitial}
+          size={42}
+          className="bah-av-media"
+        />
+      </button>
+    </>
   );
-});
+}
 
 export default AppHeader;

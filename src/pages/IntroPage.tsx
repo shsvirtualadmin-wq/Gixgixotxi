@@ -46,7 +46,7 @@ export const IntroPage: React.FC = () => {
 
   if (isRecord) {
     return (
-      <div className="fixed inset-0 w-screen h-[100dvh] bg-[#08080A] overflow-hidden cursor-none flex items-center justify-center">
+      <div className="bah-fullscreen fixed inset-0 w-screen h-[100dvh] bg-[#08080A] overflow-hidden cursor-none flex items-center justify-center">
         <PageMeta
           title="Boardly — Intro Video"
           description="Boardly in 60 seconds — MCQ practice and learning for every student."
@@ -67,7 +67,7 @@ export const IntroPage: React.FC = () => {
 
   if (isEmbed) {
     return (
-      <div className="fixed inset-0 w-screen h-[100dvh] bg-[#08080A] overflow-hidden flex items-center justify-center">
+      <div className="bah-fullscreen fixed inset-0 w-screen h-[100dvh] bg-[#08080A] overflow-hidden flex items-center justify-center">
         <PageMeta
           title="Boardly — Intro Video"
           description="Boardly in 60 seconds — MCQ practice and learning for every student."
