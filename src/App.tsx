@@ -1,10 +1,12 @@
 import { TestRunnerLoadingState } from './pages/test/TestRunnerLoadingState';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ProfileModalProvider, ProfileModalHost } from './contexts/ProfileModalContext';
 import { useReferralCapture } from './hooks/useReferral';
+import { isUserAuthenticated } from './utils/homeUrl';
+import { canRenderPublicPageWhileAuthLoads } from './utils/routeGuards';
 import { PublicLayout } from './components/layout/PublicLayout';
 import { StandaloneRouteMotion } from './components/layout/RouteMotion';
 import { DirectLink, PrivateAttemptEntry } from './components/layout/DirectLink';
@@ -279,7 +281,8 @@ function AppInner() {
   useParentNavigationGuard();
   useScrollChromeVisibility();
 
-  const { authStatus } = useAuth();
+  const { authStatus, user, profileLoading } = useAuth();
+  const { pathname } = useLocation();
   const { resolvedLanguage } = useLanguage();
 
   const [stylesReady, setStylesReady] = useState<boolean>(() => hasMainStylesheetToken());
@@ -345,7 +348,10 @@ function AppInner() {
     return () => window.clearTimeout(timer);
   }, [resolvedLanguage]);
 
-  const authReady = authStatus !== 'loading' || authSafetyTimedOut;
+  const authReady =
+    authStatus !== 'loading' ||
+    authSafetyTimedOut ||
+    canRenderPublicPageWhileAuthLoads(pathname, isUserAuthenticated(user, profileLoading, authStatus));
   const isAppReady = stylesReady && themeReady && authReady && !needsLocaleWait;
 
   if (!isAppReady) {

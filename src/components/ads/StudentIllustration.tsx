@@ -22,6 +22,8 @@ export interface StudentIllustrationProps {
   size?: 'sm' | 'md' | 'lg';
   /** Set true on the first visible hero poster slide to inject <link rel="preload"> & fetchPriority="high" */
   priority?: boolean;
+  loading?: 'eager' | 'lazy';
+  deferImage?: boolean;
   className?: string;
 }
 
@@ -225,6 +227,8 @@ export const StudentIllustration: React.FC<StudentIllustrationProps> = ({
   imageAlt,
   size = 'md',
   priority = false,
+  loading = 'lazy',
+  deferImage = false,
   className = '',
 }) => {
   const asset = STUDENT_IMAGE_ASSETS[illustrationId] || STUDENT_IMAGE_ASSETS['girl-books'];
@@ -245,6 +249,7 @@ export const StudentIllustration: React.FC<StudentIllustrationProps> = ({
   }, []);
 
   useEffect(() => {
+    if (deferImage) return;
     if (priority) {
       injectImagePreloadLink(resolvedSrc);
     }
@@ -273,7 +278,7 @@ export const StudentIllustration: React.FC<StudentIllustrationProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [resolvedSrc, priority]);
+  }, [resolvedSrc, priority, deferImage]);
 
   const handleLoad = useCallback(
     (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -316,11 +321,11 @@ export const StudentIllustration: React.FC<StudentIllustrationProps> = ({
       />
       <img
         ref={imgRef}
-        src={resolvedSrc}
+        src={deferImage ? undefined : resolvedSrc}
         alt={resolvedAlt}
         width={asset.width}
         height={asset.height}
-        loading="eager"
+        loading={priority ? 'eager' : loading}
         decoding="async"
         {...({ fetchpriority: priority ? 'high' : 'auto' } as React.ImgHTMLAttributes<HTMLImageElement>)}
         draggable={false}
