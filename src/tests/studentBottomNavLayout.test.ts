@@ -147,11 +147,10 @@ assert.match(
   /className=\{`sdn-dock-wrap/,
   'DashboardBottomNav must render the docked .sdn-dock-wrap bar'
 );
-assert.doesNotMatch(
-  bottomNavSource,
-  /data-scroll-hide-bottom="true"|sdn-rev/,
-  'DashboardBottomNav must NOT auto-hide on scroll or render a floating reveal button'
-);
+assert.match(bottomNavSource, /data-scroll-hide-bottom="true"/);
+assert.doesNotMatch(bottomNavSource, /sdn-rev/);
+assert.doesNotMatch(readSource('src/pages/commons/CommunityGuidelinesPage.tsx'), /DashboardBottomNav/);
+assert.match(readSource('src/App.tsx'), /<StandaloneRouteMotion pageHeader \/>}>\s*<Route path="\/login"/);
 
 // 3. Key student scroll integrations use the shared scrollContainer helper
 for (const consumerPath of [

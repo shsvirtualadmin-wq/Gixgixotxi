@@ -966,6 +966,7 @@ function DashboardBottomNavComponent() {
   const navBarElement = (
     <div
       data-bottom-nav-wrapper="true"
+      data-scroll-hide-bottom="true"
       aria-hidden={shouldHideBottomNav}
       hidden={shouldHideBottomNav}
       style={shouldHideBottomNav ? { display: 'none' } : undefined}

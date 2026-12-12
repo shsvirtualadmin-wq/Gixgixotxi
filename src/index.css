@@ -15146,7 +15146,13 @@ html[data-chrome-hidden="true"] .boardly-nav-shell:not(.boardly-nav-shell--open)
   pointer-events: none !important;
 }
 
-/* Admin bottom nav wrapper only — student .sdn-dock-wrap stays docked and never auto-hides on scroll */
+/* Keep the floating pill centered while both navigation bars leave the viewport. */
+html[data-chrome-hidden="true"] .sdn-dock-wrap[data-scroll-hide-bottom="true"] {
+  transform: translate3d(-50%, calc(100% + var(--sdn-dock-bottom, 16px) + env(safe-area-inset-bottom, 0px) + 12px), 0) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] {
   transform: translate3d(-50%, calc(100% + 28px), 0) !important;
   opacity: 0 !important;

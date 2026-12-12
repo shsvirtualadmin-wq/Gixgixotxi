@@ -565,11 +565,15 @@ function AppInner() {
           {['messages', 'dashboard/messages', 'promo', 'promos', 'coupon', 'coupons', 'redeem', 'free-pro'].map((path) => (
             <Route key={path} path={`/${path}/*`} element={<GonePage title="This feature has been retired" message="This link no longer has a destination on Boardly." />} />
           ))}
-          {/* Auth routes */}
+          </Route>
+          {/* AuthLayout owns the header throughout sign-in and redirects. */}
+          <Route element={<StandaloneRouteMotion pageHeader />}>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
             <Route path="/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/verify-email" element={<VerifyEmailPage />} />
+          </Route>
+          <Route element={<StandaloneRouteMotion />}>
             <Route path="/onboarding" element={<OnboardingPage />} />
             <Route path="/intro" element={<IntroPage />} />
           </Route>

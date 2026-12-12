@@ -5,6 +5,7 @@ import { BackgroundCanvas } from '../BackgroundCanvas';
 import { RouteMotionMarker } from './RouteMotion';
 import { VerificationBanner } from '../auth/VerificationBanner';
 import { LegalUpdateNoticeBanner } from '../auth/LegalUpdateNoticeBanner';
+import { hasPageHeader } from './pageHeader';
 import { AppHeader } from './AppHeader';
 import { DashboardBottomNav } from '../dashboard/DashboardBottomNav';
 import { DashboardSidebar } from '../dashboard/DashboardSidebar';
@@ -67,7 +68,7 @@ export function AppLayout({ children }: AppLayoutProps) {
     pathname === '/dashboard/ai' || pathname.startsWith('/dashboard/ai/');
   const searchParams = new URLSearchParams(location.search);
 
-  const hideTopBar = isProfileRoute || isSettingsRoute;
+  const hideTopBar = isProfileRoute || isSettingsRoute || hasPageHeader(pathname);
 
   const showTopBar = !hideTopBar;
 

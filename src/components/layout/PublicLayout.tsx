@@ -11,6 +11,7 @@ import { BackgroundCanvas } from '../BackgroundCanvas';
 import { RouteMotionMarker } from './RouteMotion';
 import { Navbar } from './PublicNavbar';
 import { PublicPageHeader } from './PublicPageHeader';
+import { hasPageHeader } from './pageHeader';
 import { AppHeader } from './AppHeader';
 import { AppLayout } from './AppLayout';
 import { Footer } from './Footer';
@@ -74,7 +75,9 @@ export function PublicLayout() {
   // Signed-out session (or cold unauthenticated session still resolving) -> PublicLayout
   // While session is loading, omit the red marketing Footer so it never flashes for signed-in users,
   // while still rendering the actual route content / skeleton so the screen is NEVER black.
+  const ownHeader = hasPageHeader(pathname);
   const isCommonsFeed =
+    ownHeader ||
     pathname === '/commons' ||
     pathname.startsWith('/commons/') ||
     pathname === '/guidelines' ||
@@ -99,9 +102,11 @@ export function PublicLayout() {
           className="flex-1 w-full flex flex-col"
           style={{ paddingTop: 'var(--boardly-top-strip-h, 0px)' }}
         >
-          <SafeComponentBoundary name="PublicAppHeader" resetKey={pathname}>
-            <AppHeader />
-          </SafeComponentBoundary>
+          {!ownHeader && (
+            <SafeComponentBoundary name="PublicAppHeader" resetKey={pathname}>
+              <AppHeader />
+            </SafeComponentBoundary>
+          )}
           <BoardlySuspenseBoundary variant="page">
             <Outlet />
             <RouteMotionMarker />

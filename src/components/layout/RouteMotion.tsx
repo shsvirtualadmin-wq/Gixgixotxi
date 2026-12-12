@@ -44,10 +44,10 @@ export function RouteMotionMarker() {
   return <span hidden ref={marker} />;
 }
 
-export function StandaloneRouteMotion() {
+export function StandaloneRouteMotion({ pageHeader = false }: { pageHeader?: boolean }) {
   return (
     <div className="bah-standalone flex flex-1 min-w-0 flex-col" data-boardly-motion-route>
-      <AppHeader />
+      {!pageHeader && <AppHeader />}
       <Outlet />
       <RouteMotionMarker />
     </div>

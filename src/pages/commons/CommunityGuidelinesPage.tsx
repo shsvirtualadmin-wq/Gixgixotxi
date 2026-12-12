@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Shield, CheckCircle2, AlertTriangle, ArrowLeft, Lock } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useHomeUrl } from '@/utils/homeUrl';
-import { DashboardBottomNav } from '@/components/dashboard/DashboardBottomNav';
 import { POST_LIMITS, POST_LIMIT_RESET_TIME_LABEL } from '@/config/postLimits';
 import { PageMeta } from '@/components/ui/PageMeta';
 
@@ -274,9 +273,6 @@ export function CommunityGuidelinesPage() {
           </p>
         </div>
       </div>
-
-      {/* Floating Glass Tab Bar */}
-      <DashboardBottomNav />
     </div>
   );
 }

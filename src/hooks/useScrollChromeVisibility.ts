@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
 const SCROLL_DELTA_THRESHOLD = 8;
@@ -99,11 +99,11 @@ export function useScrollChromeVisibility(): void {
   const location = useLocation();
 
   // Always reset to visible whenever the route changes
-  useEffect(() => {
+  useLayoutEffect(() => {
     setChromeHidden(false);
   }, [location.pathname, location.search]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
     const lastYByTarget = new WeakMap<EventTarget, number>();
@@ -153,7 +153,7 @@ export function useScrollChromeVisibility(): void {
 
     const handleFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      if (target instanceof HTMLElement && (target.closest(FOCUSABLE_INPUT_SELECTOR) || target.closest('[data-scroll-hide-top="true"]'))) {
+      if (target instanceof HTMLElement && (target.closest(FOCUSABLE_INPUT_SELECTOR) || target.closest('[data-scroll-hide-top="true"], [data-scroll-hide-bottom="true"]'))) {
         setChromeHidden(false);
       }
     };
