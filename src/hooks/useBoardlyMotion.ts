@@ -28,26 +28,37 @@ const effects = [
   "scale(.965)",
   "translateY(5px)",
 ];
-const numberPattern = /^([+]?)(\d[\d,]*)(\.\d+)?(%|\+|k|K|M| XP)?$/;
+const numberPattern = /^([+]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%|\+|k|K|M| XP)?$/;
 
 export function useBoardlyMotion() {
   useEffect(() => {
+    if (!window.matchMedia || !window.IntersectionObserver || !window.ResizeObserver ||
+        typeof Element.prototype.animate !== "function") return;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const root = document.documentElement;
     let stop: (() => void) | undefined;
     function sync() {
-      stop?.();
-      stop =
-        !media.matches &&
-        "IntersectionObserver" in window &&
-        typeof Element.prototype.animate === "function"
-          ? installMotion()
-          : undefined;
+      const enabled = !media.matches &&
+        !root.matches('.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]');
+      if (enabled === Boolean(stop)) return;
+      if (enabled) {
+        stop = installMotion();
+        root.setAttribute("data-bm-enabled", "");
+      } else {
+        stop?.();
+        stop = undefined;
+        root.removeAttribute("data-bm-enabled");
+      }
     }
+    const preferences = new MutationObserver(sync);
+    preferences.observe(root, { attributes: true, attributeFilter: ["class", "data-smooth-mode", "data-low-fx"] });
     sync();
     media.addEventListener("change", sync);
     return () => {
-      stop?.();
+      preferences.disconnect();
       media.removeEventListener("change", sync);
+      stop?.();
+      root.removeAttribute("data-bm-enabled");
     };
   }, []);
 }
@@ -58,6 +69,7 @@ function installMotion() {
   const options = { signal: events.signal, passive: true };
   const active = new Set<Animation>();
   const seen = new WeakSet<Element>();
+  const pending = new Set<Element>();
   const counts = new Map<Text, () => boolean>();
   let tick = 0;
   let sequence = 0;
@@ -121,6 +133,7 @@ function installMotion() {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       const el = entry.target as HTMLElement;
+      pending.delete(el);
       observer.unobserve(el);
       if (
         !el.isConnected ||
@@ -207,14 +220,11 @@ function installMotion() {
   }
   const selected =
     '[role="tab"][aria-selected="true"],.motion-preview-tab.preview-tab-active';
-  function visit(el: HTMLElement, added: boolean) {
-    if (added && el.matches(selected)) tab(el);
+  function visit(el: HTMLElement) {
+    if (el.matches(selected)) tab(el);
     if (!el.matches(reveal)) return;
     if (seen.has(el) || el.closest(skip)) return;
-    if (!added) {
-      observer.unobserve(el);
-      return;
-    }
+    if (pending.has(el)) return;
     if (el.closest(hero) && !el.matches("h1,p,[data-actions],[data-preview]"))
       return;
     if (
@@ -224,18 +234,20 @@ function installMotion() {
       !el.matches("h1,h2,.grid > *")
     )
       return;
+    pending.add(el);
     observer.observe(el);
   }
-  function scan(node: Node, added: boolean) {
+  function scan(node: Node) {
     if (!(node instanceof HTMLElement) || node.classList.contains("bm-pill"))
       return;
     const selector = reveal + "," + selected;
-    if (node.matches(selector)) visit(node, added);
+    if (node.matches(selector)) visit(node);
     node
       .querySelectorAll<HTMLElement>(selector)
-      .forEach((el) => visit(el, added));
+      .forEach((el) => visit(el));
   }
   const changes = new MutationObserver((records) => {
+    let detached = false;
     for (const record of records) {
       if (record.type === "attributes") {
         if (
@@ -244,12 +256,20 @@ function installMotion() {
         )
           tab(record.target);
       } else {
-        record.removedNodes.forEach((node) => scan(node, false));
-        record.addedNodes.forEach((node) => scan(node, true));
+        if (!detached && Array.from(record.removedNodes).some(node => node instanceof Element))
+          detached = true;
+        record.addedNodes.forEach(scan);
+      }
+    }
+    // Detached nodes no longer match ancestor selectors like "main .grid > div".
+    if (detached) for (const el of pending) {
+      if (!el.isConnected) {
+        observer.unobserve(el);
+        pending.delete(el);
       }
     }
   });
-  scan(document.body, true);
+  scan(document.body);
   changes.observe(document.body, {
     childList: true,
     subtree: true,
@@ -378,6 +398,7 @@ function installMotion() {
     active.forEach((a) => a.cancel());
     changes.disconnect();
     observer.disconnect();
+    pending.clear();
     size.disconnect();
     cancelAnimationFrame(frame);
     cancelAnimationFrame(tick);

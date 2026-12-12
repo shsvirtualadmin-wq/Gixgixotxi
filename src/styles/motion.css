@@ -546,291 +546,293 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:root {
-    --bm: cubic-bezier(0.22, 1, 0.36, 1);
-    --bm-transition: 360ms var(--bm);
-  }
-  .bm-wave {
-    position: fixed;
-    pointer-events: none;
-    z-index: 2147483646;
-  }
-  .bm-wave {
-    overflow: hidden;
-  }
-  .bm-wave span {
-    position: absolute;
-    border-radius: 50%;
-  }
-  [data-motion-blur] {
-    position: relative;
-  }
-  [data-motion-blur]::after {
-    content: attr(data-motion-blur);
-    position: absolute;
-    inset: 0;
-    filter: blur(3px);
-    pointer-events: none;
-    animation: bm-soft 520ms var(--bm) both;
-  }
-  [data-motion-hero] [data-preview],
-  [data-motion-hero] > .absolute {
-    transform: translateY(var(--drift, 0px));
-  }
-  [data-preview] > :first-child,
-  [data-motion-hero] > .absolute,
-  .decorative-shape,
-  [data-float] {
-    animation: bm-bob 9.6s ease-in-out infinite;
-  }
-  [data-motion-hero] [data-boardly-route-enter] {
-    animation: none !important;
-  }
-  .boardly-top-nav-pill,
-  .dashboard-topbar-wrap,
-  .commons-sticky-header-wrap {
-    transition:
-      scale var(--bm-transition),
-      translate var(--bm-transition),
-      transform var(--bm-transition),
-      opacity var(--bm-transition);
-  }
-  html[data-bm-scrolled]
+  :where(html[data-bm-enabled]) {
+    & {
+      --bm: cubic-bezier(0.22, 1, 0.36, 1);
+      --bm-transition: 360ms var(--bm);
+    }
+    .bm-wave {
+      position: fixed;
+      pointer-events: none;
+      z-index: 2147483646;
+    }
+    .bm-wave {
+      overflow: hidden;
+    }
+    .bm-wave span {
+      position: absolute;
+      border-radius: 50%;
+    }
+    [data-motion-blur] {
+      position: relative;
+    }
+    [data-motion-blur]::after {
+      content: attr(data-motion-blur);
+      position: absolute;
+      inset: 0;
+      filter: blur(3px);
+      pointer-events: none;
+      animation: bm-soft 520ms var(--bm) both;
+    }
+    [data-motion-hero] [data-preview],
+    [data-motion-hero] > .absolute {
+      transform: translateY(var(--drift, 0px));
+    }
+    [data-preview] > :first-child,
+    [data-motion-hero] > .absolute,
+    .decorative-shape,
+    [data-float] {
+      animation: bm-bob 9.6s ease-in-out infinite;
+    }
+    [data-motion-hero] [data-boardly-route-enter] {
+      animation: none !important;
+    }
+    .boardly-top-nav-pill,
+    .dashboard-topbar-wrap,
+    .commons-sticky-header-wrap {
+      transition:
+        scale var(--bm-transition),
+        translate var(--bm-transition),
+        transform var(--bm-transition),
+        opacity var(--bm-transition);
+    }
+    &[data-bm-scrolled]
+      :is(
+        .boardly-top-nav-pill,
+        .dashboard-topbar-wrap,
+        .commons-sticky-header-wrap
+      ) {
+      scale: 0.975;
+      backdrop-filter: blur(16px);
+    }
     :is(
-      .boardly-top-nav-pill,
-      .dashboard-topbar-wrap,
-      .commons-sticky-header-wrap
+      button:not(:disabled),
+      a.rounded-full,
+      .btn-primary,
+      .glass-card:not(details),
+      .sa-card,
+      details.glass-card,
+      label:has(+ input),
+      a svg,
+      button svg
     ) {
-    scale: 0.975;
-    backdrop-filter: blur(16px);
-  }
-  :is(
-    button:not(:disabled),
-    a.rounded-full,
-    .btn-primary,
-    .glass-card:not(details),
-    .sa-card,
-    details.glass-card,
-    label:has(+ input),
-    a svg,
-    button svg
-  ) {
-    transition-property: translate, scale, rotate, transform, opacity;
-    transition-duration: 360ms;
-    transition-timing-function: var(--bm);
-  }
-  :is(button:not(:disabled), a.rounded-full, .btn-primary):active {
-    scale: 0.96 !important;
-    translate: 0 1px;
-  }
-  [data-primary="true"],
-  .btn-primary,
-  [data-actions] a:first-child,
-  .skeleton {
-    position: relative;
-    overflow: hidden;
-  }
-  :is(
+      transition-property: translate, scale, rotate, transform, opacity;
+      transition-duration: 360ms;
+      transition-timing-function: var(--bm);
+    }
+    :is(button:not(:disabled), a.rounded-full, .btn-primary):active {
+      scale: 0.96 !important;
+      translate: 0 1px;
+    }
     [data-primary="true"],
     .btn-primary,
     [data-actions] a:first-child,
-    .skeleton
-  )::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-    background: linear-gradient(
-      105deg,
-      transparent 22%,
-      #ffffff59,
-      transparent 78%
-    );
-  }
-  .skeleton::before {
-    animation: bm-sweep 9.6s linear infinite;
-  }
-  .skeleton {
-    animation: none !important;
-  }
-  button[aria-busy="true"]::after,
-  button[data-complete="true"]::after {
-    content: "";
-    position: absolute;
-    right: 7px;
-    width: 12px;
-    height: 12px;
-    pointer-events: none;
-    border: 2px solid currentColor;
-    border-right-color: transparent;
-    border-radius: 50%;
-    animation: bm-spin 9.6s linear infinite;
-  }
-  button[data-complete="true"]::after {
-    content: "✓";
-    border: none;
-    line-height: 12px;
-    animation: bm-check 700ms var(--bm) both;
-  }
-  :is([role="tab"], .motion-preview-tab) {
-    position: relative;
-  }
-  .bm-pill {
-    position: absolute;
-    inset: 0;
-    background: currentColor;
-    opacity: 0.14;
-    border-radius: inherit;
-    pointer-events: none;
-    transform-origin: left;
-  }
-  :is(
-    [role="dialog"],
-    [role="menu"],
-    .avatar-dropdown-panel,
-    .more-sheet-panel,
-    .ag-popover-panel,
-    [data-admin-sheet]
-  ) {
-    animation: bm-enter 400ms var(--bm);
-  }
-  :is(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
-    backdrop-filter: blur(6px);
-    animation: bm-soft 350ms var(--bm) reverse;
-  }
-  :is([data-toast-key], .stx-toast, .sa-toast--on) {
-    animation: bm-toast 400ms var(--bm) !important;
-    overflow: hidden;
-  }
-  [data-toast-key] {
-    position: relative;
-  }
-  .sa-toast--on {
-    --toast-life: 2800ms;
-  }
-  :is([data-toast-key], .stx-toast, .sa-toast--on)::after {
-    content: "";
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    opacity: 0.55;
-    background: currentColor;
-    transform-origin: left;
-    animation: bm-time var(--toast-life, 3400ms) linear forwards;
-  }
-  :is(input, textarea, select):focus-visible {
-    box-shadow: 0 0 0 4px var(--accent-red-soft, #d719211a);
-  }
-  :is(input, textarea, select)[aria-invalid="true"] {
-    animation: bm-error 380ms var(--bm);
-  }
-  label:has(+ :is(input, textarea):focus),
-  label:has(> input:focus) > span:first-child {
-    translate: 0 -3px;
-    scale: 0.97;
-    transform-origin: left;
-    transition:
-      translate var(--bm-transition),
-      scale var(--bm-transition);
-  }
-  :is(
-    input:checked,
-    [role="switch"][aria-checked="true"],
-    [role="checkbox"][aria-checked="true"],
-    [role="radio"][aria-checked="true"]
-  ) {
-    animation: bm-bounce 380ms var(--bm);
-  }
-  :is(details.glass-card[open], #faq .glass-card-highlight) {
-    border-color: var(--accent-red-border);
-    box-shadow: 0 4px 18px var(--accent-red-soft);
-    background-color: var(--accent-red-soft);
-  }
-  #faq [aria-expanded="true"] .lucide-plus {
-    rotate: 45deg;
-  }
-  #faq [role="region"],
-  .bm-answer {
-    transition:
-      grid-template-rows 360ms var(--bm),
-      opacity 360ms var(--bm);
-  }
-  .bm-answer {
-    display: grid;
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-  [aria-expanded="true"] + .bm-answer {
-    grid-template-rows: 1fr;
-    opacity: 1;
-  }
-  :is(
-      #faq [aria-expanded="true"] + [role="region"],
-      [aria-expanded="true"] + .bm-answer
-    )
-    > div {
-    animation: bm-enter 360ms var(--bm);
-  }
-  .bm-question:has([aria-expanded="true"]) {
-    border-color: var(--accent-red-border);
-    box-shadow: 0 4px 18px var(--accent-red-soft);
-    background-color: var(--accent-red-soft);
-  }
-  .bm-question [aria-expanded="true"] svg {
-    rotate: 180deg;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    :is(
-      button:not(:disabled):not([aria-expanded]),
-      a.rounded-full,
-      .btn-primary
-    ):hover {
-      translate: 0 -2px;
-      scale: 1.03;
-      box-shadow: 0 6px 16px #0002;
-    }
-    :is(
-        [data-primary="true"],
-        .btn-primary,
-        [data-actions] a:first-child
-      ):hover::before {
-      animation: bm-sweep 700ms linear;
-    }
-    :is(button, a):hover .lucide-arrow-right {
-      translate: 3px;
-    }
-    :is(.glass-card, .sa-card):not(
-        :has([aria-expanded="true"], [role="dialog"], .fixed)
-      ):hover {
-      translate: 0 -3px;
-      transform: perspective(1100px) rotateX(1deg) rotateY(-0.65deg);
-      box-shadow: 0 10px 25px #0002;
-    }
-    :is(figure, .overflow-hidden) > img {
-      transition: scale 520ms var(--bm);
-    }
-    figure:has(> img) {
+    .skeleton {
+      position: relative;
       overflow: hidden;
     }
-    :is(figure, .overflow-hidden):hover > img {
-      scale: 1.045;
-    }
-    :is(p, footer, nav) a:not(.rounded-full):not(:has(img, svg)) {
-      position: relative;
-    }
-    :is(p, footer, nav) a:not(.rounded-full):not(:has(img, svg))::after {
+    :is(
+      [data-primary="true"],
+      .btn-primary,
+      [data-actions] a:first-child,
+      .skeleton
+    )::before {
       content: "";
       position: absolute;
-      inset: auto 0 -2px;
-      height: 1px;
-      background: currentColor;
-      transform: scaleX(0);
-      transform-origin: left;
-      transition: transform var(--bm-transition);
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(
+        105deg,
+        transparent 22%,
+        #ffffff59,
+        transparent 78%
+      );
     }
-    :is(p, footer, nav) a:hover::after {
-      transform: scaleX(1) !important;
+    .skeleton::before {
+      animation: bm-sweep 9.6s linear infinite;
+    }
+    .skeleton {
+      animation: none !important;
+    }
+    button.boardly-motion-control[aria-busy="true"]::after,
+    button[data-complete="true"]::after {
+      content: "";
+      position: absolute;
+      right: 7px;
+      width: 12px;
+      height: 12px;
+      pointer-events: none;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: bm-spin 9.6s linear infinite;
+    }
+    button[data-complete="true"]::after {
+      content: "✓";
+      border: none;
+      line-height: 12px;
+      animation: bm-check 700ms var(--bm) both;
+    }
+    :is([role="tab"], .motion-preview-tab) {
+      position: relative;
+    }
+    .bm-pill {
+      position: absolute;
+      inset: 0;
+      background: currentColor;
+      opacity: 0.14;
+      border-radius: inherit;
+      pointer-events: none;
+      transform-origin: left;
+    }
+    :is(
+      [role="dialog"],
+      [role="menu"],
+      .avatar-dropdown-panel,
+      .more-sheet-panel,
+      .ag-popover-panel,
+      [data-admin-sheet]
+    ) {
+      animation: bm-enter 400ms var(--bm);
+    }
+    :is(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
+      backdrop-filter: blur(6px);
+      animation: bm-soft 350ms var(--bm) reverse;
+    }
+    :is([data-toast-key], .stx-toast, .sa-toast--on) {
+      animation: bm-toast 400ms var(--bm) !important;
+      overflow: hidden;
+    }
+    [data-toast-key] {
+      position: relative;
+    }
+    .sa-toast--on {
+      --toast-life: 2800ms;
+    }
+    :is([data-toast-key], .stx-toast, .sa-toast--on)::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 2px;
+      opacity: 0.55;
+      background: currentColor;
+      transform-origin: left;
+      animation: bm-time var(--toast-life, 3400ms) linear forwards;
+    }
+    :is(input, textarea, select):focus-visible {
+      box-shadow: 0 0 0 4px var(--accent-red-soft, #d719211a);
+    }
+    :is(input, textarea, select)[aria-invalid="true"] {
+      animation: bm-error 380ms var(--bm);
+    }
+    label:has(+ :is(input, textarea):focus),
+    label:has(> input:focus) > span:first-child {
+      translate: 0 -3px;
+      scale: 0.97;
+      transform-origin: left;
+      transition:
+        translate var(--bm-transition),
+        scale var(--bm-transition);
+    }
+    :is(
+      input:checked,
+      [role="switch"][aria-checked="true"],
+      [role="checkbox"][aria-checked="true"],
+      [role="radio"][aria-checked="true"]
+    ) {
+      animation: bm-bounce 380ms var(--bm);
+    }
+    :is(details.glass-card[open], #faq .glass-card-highlight) {
+      border-color: var(--accent-red-border);
+      box-shadow: 0 4px 18px var(--accent-red-soft);
+      background-color: var(--accent-red-soft);
+    }
+    #faq [aria-expanded="true"] .lucide-plus {
+      rotate: 45deg;
+    }
+    #faq [role="region"],
+    .bm-answer {
+      transition:
+        grid-template-rows 360ms var(--bm),
+        opacity 360ms var(--bm);
+    }
+    .bm-answer {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    [aria-expanded="true"] + .bm-answer {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    :is(
+        #faq [aria-expanded="true"] + [role="region"],
+        [aria-expanded="true"] + .bm-answer
+      )
+      > div {
+      animation: bm-enter 360ms var(--bm);
+    }
+    .bm-question:has([aria-expanded="true"]) {
+      border-color: var(--accent-red-border);
+      box-shadow: 0 4px 18px var(--accent-red-soft);
+      background-color: var(--accent-red-soft);
+    }
+    .bm-question [aria-expanded="true"] svg {
+      rotate: 180deg;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      :is(
+        button:not(:disabled):not([aria-expanded]),
+        a.rounded-full,
+        .btn-primary
+      ):hover {
+        translate: 0 -2px;
+        scale: 1.03;
+        box-shadow: 0 6px 16px #0002;
+      }
+      :is(
+          [data-primary="true"],
+          .btn-primary,
+          [data-actions] a:first-child
+        ):hover::before {
+        animation: bm-sweep 700ms linear;
+      }
+      :is(button, a):hover .lucide-arrow-right {
+        translate: 3px;
+      }
+      :is(.glass-card, .sa-card):not(
+          :has([aria-expanded="true"], [role="dialog"], .fixed)
+        ):hover {
+        translate: 0 -3px;
+        transform: perspective(1100px) rotateX(1deg) rotateY(-0.65deg);
+        box-shadow: 0 10px 25px #0002;
+      }
+      :is(figure, .overflow-hidden) > img {
+        transition: scale 520ms var(--bm);
+      }
+      figure:has(> img) {
+        overflow: hidden;
+      }
+      :is(figure, .overflow-hidden):hover > img {
+        scale: 1.045;
+      }
+      :is(p, footer, nav) a:not(.rounded-full):not(:has(img, svg)) {
+        position: relative;
+      }
+      :is(p, footer, nav) a:not(.rounded-full):not(:has(img, svg))::after {
+        content: "";
+        position: absolute;
+        inset: auto 0 -2px;
+        height: 1px;
+        background: currentColor;
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform var(--bm-transition);
+      }
+      :is(p, footer, nav) a:hover::after {
+        transform: scaleX(1) !important;
+      }
     }
   }
 }
@@ -843,23 +845,23 @@
     scroll-behavior: auto !important;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .bm-answer[aria-hidden="true"] {
-    display: none;
-  }
+html:not([data-bm-enabled]) .bm-answer[aria-hidden="true"] {
+  display: none;
 }
 .bm-question [aria-expanded="true"] svg {
   color: var(--accent-text);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .boardly-mobile-menu-panel-slot > div {
-    animation: bm-menu 380ms var(--bm);
-  }
-  .bm-question button {
-    scale: 1 !important;
-  }
-  .bm-question .overflow-hidden {
-    overflow: hidden;
+  :where(html[data-bm-enabled]) {
+    .boardly-mobile-menu-panel-slot > div {
+      animation: bm-menu 380ms var(--bm);
+    }
+    .bm-question button {
+      scale: 1 !important;
+    }
+    .bm-question .overflow-hidden {
+      overflow: hidden;
+    }
   }
 }
 @keyframes bm-menu {
@@ -873,31 +875,33 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .boardly-mobile-menu-panel-slot {
-    overflow-x: clip;
-  }
-  .boardly-mobile-menu-panel-slot a {
-    transition-delay: 0ms !important;
-  }
-  .bm-question [aria-expanded="false"]:hover {
-    translate: 0 -2px;
-  }
-  :is(.boardly-motion-control, .btn-primary, [data-actions] a):hover {
-    transform: none;
-  }
-  label:has(+ textarea),
-  label:has(> input) > span:first-child {
-    transition:
-      translate var(--bm-transition),
-      scale var(--bm-transition);
-  }
-  .bm-question [aria-expanded] svg,
-  #faq .lucide-plus {
-    transition: rotate var(--bm-transition);
-  }
-  [data-toast-key],
-  .stx-toast,
-  .sa-toast--on {
-    contain: paint;
+  :where(html[data-bm-enabled]) {
+    .boardly-mobile-menu-panel-slot {
+      overflow-x: clip;
+    }
+    .boardly-mobile-menu-panel-slot a {
+      transition-delay: 0ms !important;
+    }
+    .bm-question [aria-expanded="false"]:hover {
+      translate: 0 -2px;
+    }
+    :is(.boardly-motion-control, .btn-primary, [data-actions] a):hover {
+      transform: none;
+    }
+    label:has(+ textarea),
+    label:has(> input) > span:first-child {
+      transition:
+        translate var(--bm-transition),
+        scale var(--bm-transition);
+    }
+    .bm-question [aria-expanded] svg,
+    #faq .lucide-plus {
+      transition: rotate var(--bm-transition);
+    }
+    [data-toast-key],
+    .stx-toast,
+    .sa-toast--on {
+      contain: paint;
+    }
   }
 }

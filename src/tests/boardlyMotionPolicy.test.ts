@@ -14,10 +14,28 @@ test('route motion stays on the heading and one supporting item, not the route s
   assert.doesNotMatch(marker, /region\.dataset\.boardlyRouteEnter|getBoundingClientRect|offsetHeight|requestAnimationFrame/);
 });
 
-test('new motion respects reduced motion and smooth mode and uses bounded effects', () => {
+const hook = readFileSync(new URL('../hooks/useBoardlyMotion.ts', import.meta.url), 'utf8');
+
+test('motion follows both system and Boardly performance preferences', () => {
   assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/);
-  assert.match(css, /html:not\(\.smooth-mode, \[data-smooth-mode="true"\], \.low-fx, \[data-low-fx="true"\]\)/);
-  assert.match(css, /--boardly-motion-route: 185ms/);
+  assert.match(hook, /prefers-reduced-motion: reduce/);
+  assert.match(hook, /!media\.matches/);
+  assert.match(hook, /!root\.matches\('\.smooth-mode, \[data-smooth-mode="true"\], \.low-fx, \[data-low-fx="true"\]'\)/);
+  assert.match(hook, /preferences\.observe\(root/);
+  assert.match(hook, /root\.removeAttribute\("data-bm-enabled"\)/);
+  assert.match(css, /html:not\(\[data-bm-enabled\]\) \.bm-answer\[aria-hidden="true"\]/);
   assert.match(css, /boardly-motion-switch-thumb\s*\{\s*transition: transform/);
-  assert.doesNotMatch(css, /animation:[^;]*infinite|will-change:|backdrop-filter:/);
+  assert.doesNotMatch(css, /will-change:/);
+});
+
+test('route transitions stay bounded and optional loops are explicitly scoped', () => {
+  const durations = [...css.matchAll(/--boardly-motion-route:\s*(\d+)ms/g)];
+  assert.ok(durations.length > 0);
+  for (const [, duration] of durations) assert.ok(+duration >= 300 && +duration <= 700);
+  for (const match of css.matchAll(/animation:[^;]*infinite/g)) {
+    assert.match(match[0], /^animation: bm-(bob|sweep|spin) 9\.6s /);
+    const block = css.slice(0, match.index).split('@media (prefers-reduced-motion: no-preference)').at(-1);
+    assert.ok(block?.includes(':where(html[data-bm-enabled])'));
+  }
+  assert.doesNotMatch(hook + css, /bm-progress/);
 });

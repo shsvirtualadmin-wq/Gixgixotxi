@@ -66,9 +66,11 @@ export function Navbar({ member }: { member: boolean }) {
       <dialog
         ref={panel}
         id="boardly-navigation"
+        role="dialog"
+        aria-modal={open || undefined}
         className="bah-menu"
         aria-label="Site navigation"
-        onClose={() => setOpen(false)}
+        onClose={(event) => { if (!event.currentTarget.open) setOpen(false); }}
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
