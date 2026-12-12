@@ -1,3 +1,4 @@
+import { CommunityMerit, hasReports } from './CommunityMerit';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
@@ -20,7 +21,11 @@ export function MeritHistory({ trackId }: { trackId: string }) {
 
   const year =
     years.find((y) => y === params.get('year')) ||
-    years.find((y) => history[trackId]?.[y]?.some((g) => g.rows.length)) ||
+    years.find(
+      (y) =>
+        hasReports(trackId, y) ||
+        history[trackId]?.[y]?.some((g) => g.rows.length),
+    ) ||
     years.find((y) => history[trackId]?.[y]?.length) ||
     years[0];
   const groups = history[trackId]?.[year] || [];
@@ -68,7 +73,8 @@ export function MeritHistory({ trackId }: { trackId: string }) {
           </button>
         ))}
       </div>
-      {groups.length === 0 && (
+      <CommunityMerit key={year} track={trackId} year={year} />
+      {groups.length === 0 && !hasReports(trackId, year) && (
         <p role="status">
           No verified {year} list is available here. Check the university’s
           admissions records below.
