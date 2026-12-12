@@ -124,10 +124,8 @@ html:is(.smooth-mode,[data-smooth-mode="true"],.low-fx,[data-low-fx="true"]) :is
 .stx-hero-lead { display:grid; grid-template-columns:minmax(0,1fr) minmax(76px,32%); align-items:center; gap:clamp(2px,3vw,22px); }
 .stx-overview .stx-hero-art { position:relative; inset:auto; inline-size:100%; max-inline-size:205px; justify-self:end; border:0; aspect-ratio:104/136; background:transparent; }
 .stx-hero-art .stx-flame { display:block; inline-size:87%; block-size:87%; max-block-size:205px; }
-.stx-motion { position:absolute; display:grid; place-items:center; inset-block-start:0; inset-inline-end:0; min-inline-size:44px; min-block-size:44px; border-radius:50%; border:1px solid #ffffff4d; background:#24141c; color:#fff; cursor:pointer; pointer-events:auto; }
 .stx-fire { animation: stx-fire-shape 2.4s ease-in-out infinite; }
 .stx-ember { transform-origin: 50px 110px; animation: stx-ember-shape 1.2s ease-in-out infinite alternate; }
-.stx-hero-art[data-paused] :is(.stx-fire, .stx-ember) { animation-play-state: paused; }
 @keyframes stx-fire-shape {
   35% { d: path("M50 116 Q6 113 16 56 Q18 70 31 70 Q20 49 39 22 Q40 47 58 42 Q68 27 60 2 Q92 32 77 67 Q87 64 90 42 Q106 108 50 116Z"); }
   70% { d: path("M50 116 Q5 113 12 70 Q20 84 25 75 Q13 40 49 6 Q39 36 55 52 Q75 40 73 14 Q96 48 82 61 Q92 59 90 52 Q101 113 50 116Z"); }
@@ -170,10 +168,8 @@ html:is(.smooth-mode,[data-smooth-mode="true"],.low-fx,[data-low-fx="true"]) :is
 }
 @media (prefers-reduced-motion:reduce) {
   .stx-hero-art :is(.stx-fire,.stx-ember) { animation:none; }
-  .stx-motion { display:none; }
 }
 html:is(.smooth-mode,[data-smooth-mode="true"],.low-fx,[data-low-fx="true"]) .stx-hero-art :is(.stx-fire,.stx-ember) { animation:none; }
-html:is(.smooth-mode,[data-smooth-mode="true"],.low-fx,[data-low-fx="true"]) .stx-motion { display:none; }
 
 .stx-overview .stx-metrics { grid-template-columns: 1fr; }
 .stx-best { margin: 0 0 10px; color: var(--stx-hero-muted); }

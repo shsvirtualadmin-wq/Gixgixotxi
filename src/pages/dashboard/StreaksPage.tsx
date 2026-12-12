@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight, CalendarDays, Check, ChevronLeft, CircleHelp,
-  Clock3, Flame, ListChecks, MessageSquare, Pause, PenLine, Play, RotateCcw, Trophy, WifiOff,
+  Clock3, Flame, ListChecks, MessageSquare, PenLine, RotateCcw, Trophy, WifiOff,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -35,10 +35,9 @@ const displayDate = (d: Date) => dateFormatter.format(d);
 const activitiesLabel = (count: number) => `${count} of 3 activities complete`;
 
 function PixelFlame() {
-  const [paused, setPaused] = useState(false);
   const pattern = useId();
   return (
-    <div className="stx-hero-art" data-paused={paused || undefined}>
+    <div className="stx-hero-art">
       <svg className="stx-flame" viewBox="0 0 100 122" aria-hidden="true" focusable="false">
         <defs>
           <pattern id={pattern} width="5" height="5" patternUnits="userSpaceOnUse">
@@ -51,10 +50,6 @@ function PixelFlame() {
           <path className="stx-ember" fill="#ff995e" d="M50 112 Q25 106 35 77 Q40 85 46 82 Q42 67 57 54 Q54 70 65 78 Q78 102 50 112Z" />
         </g>
       </svg>
-      <button className="stx-motion" type="button" aria-label={paused ? 'Resume flame animation' : 'Pause flame animation'}
-        onClick={() => setPaused(value => !value)}>
-        {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-      </button>
     </div>
   );
 }
