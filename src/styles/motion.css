@@ -550,17 +550,10 @@
     --bm: cubic-bezier(0.22, 1, 0.36, 1);
     --bm-transition: 360ms var(--bm);
   }
-  .bm-progress,
   .bm-wave {
     position: fixed;
     pointer-events: none;
     z-index: 2147483646;
-  }
-  .bm-progress {
-    inset: 0 0 auto;
-    height: 2px;
-    background: var(--accent-red, #d71921);
-    transform-origin: left;
   }
   .bm-wave {
     overflow: hidden;

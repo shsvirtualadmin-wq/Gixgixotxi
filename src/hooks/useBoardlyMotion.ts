@@ -257,21 +257,12 @@ function installMotion() {
     attributeFilter: ["aria-selected"],
   });
 
-  const bar = document.createElement("div");
-  bar.className = "bm-progress";
-  bar.setAttribute("aria-hidden", "true");
-  document.body.append(bar);
   let pane: Element = document.scrollingElement || root;
   let frame = 0;
   function paint() {
     frame = 0;
     if (!pane.isConnected) pane = document.scrollingElement || root;
     const y = Math.max(0, pane.scrollTop);
-    const ratio = Math.min(
-      1,
-      y / Math.max(1, pane.scrollHeight - pane.clientHeight),
-    );
-    bar.style.transform = "scaleX(" + ratio + ")";
     root.toggleAttribute("data-bm-scrolled", y > 28);
     const banner = document.querySelector<HTMLElement>(hero);
     if (banner)
@@ -391,7 +382,6 @@ function installMotion() {
     cancelAnimationFrame(frame);
     cancelAnimationFrame(tick);
     updateCounts();
-    bar.remove();
     root.removeAttribute("data-bm-scrolled");
   };
 }
