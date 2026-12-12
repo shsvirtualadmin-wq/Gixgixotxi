@@ -1,3 +1,4 @@
+import { ProgramMatches } from './ProgramMatches';
 import './aggregateCalculator.css';
 import { AdmissionSwitch } from '@/components/layout/AdmissionSwitch';
 import { MeritHistory } from './MeritHistory';
@@ -23,7 +24,7 @@ const control =
 const panel =
   'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7';
 
-function ScoreForm({ route }: { route: AdmissionRoute }) {
+function ScoreForm({ route, trackId }: { route: AdmissionRoute; trackId:string }) {
   const [scores, setScores] = useState(() =>
     route.criteria.map(() => ({ earned: '', total: '' })),
   );
@@ -238,6 +239,7 @@ function ScoreForm({ route }: { route: AdmissionRoute }) {
           </div>
         )}
       </section>
+      {complete && <ProgramMatches trackId={trackId} route={route} points={points as number[]} />}
     </div>
   );
 }
@@ -522,7 +524,7 @@ export default function AggregateCalculatorPage() {
               </a>
             </section>
             {route && (
-              <ScoreForm key={trackId + ':' + routeIndex} route={route} />
+              <ScoreForm trackId={trackId} key={trackId + ':' + routeIndex} route={route} />
             )}
             <p className="pb-4 text-sm text-[var(--text-muted)]">
               Free, no account required. Your marks stay in this browser tab.
