@@ -41,7 +41,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
           <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
         </Link>
         {member ? <MemberControls /> : <VisitorControls />}
-        <Navbar member={member} />
+        {!member && authStatus === 'unauthenticated' && <Navbar member={false} />}
       </div>
     </header>
   );
