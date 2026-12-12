@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { slugifySegment } from '@/utils/routes';
 import { Calculator, ExternalLink } from 'lucide-react';
 import { admissionTracks, criterionPoints, type AdmissionRoute } from '@/constants/admissionAggregates';
+import './aggregateCalculator.css';
 
 const control = 'mt-1 min-h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--text)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]';
 const panel = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7';
@@ -66,6 +67,28 @@ function ScoreForm({ route }: { route: AdmissionRoute }) {
   </div>;
 }
 
+function AdmissionTrackLogo({ id }: { id: string }) {
+  const [unavailable, setUnavailable] = useState(false);
+
+  return (
+    <div className="grid size-32 shrink-0 place-items-center overflow-hidden rounded-2xl border border-[var(--border)] bg-white p-2 sm:size-44 sm:p-3">
+      {unavailable ? (
+        <Calculator aria-hidden className="size-10 text-[#a41524]" />
+      ) : (
+        <img
+          src={`/pdf-bank-logos/${id}.png`}
+          alt=""
+          width={176}
+          height={176}
+          decoding="async"
+          className="h-full w-full object-contain"
+          onError={() => setUnavailable(true)}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function AggregateCalculatorPage() {
   const [params, setParams] = useSearchParams();
   const requestedTrack = params.get('track') ?? '';
@@ -94,36 +117,45 @@ export default function AggregateCalculatorPage() {
     });
   }
   const entries = Object.entries(admissionTracks).sort(([, a], [, b]) => a.name.localeCompare(b.name));
-  return <article className="mx-auto w-full max-w-4xl space-y-4 px-4 py-6 text-[var(--text)] sm:px-6">
-    <header className="mb-6 flex items-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
-      <Calculator aria-hidden className="size-12 shrink-0 rounded-xl bg-[var(--accent-soft)] p-2.5 text-[var(--accent-text)]" />
-      <div><p className="mb-1 text-xs font-bold uppercase tracking-widest text-[var(--accent-text)]">Boardly admission toolkit</p>
-      <h1 className="text-2xl font-bold sm:text-3xl">Aggregate calculator</h1>
-      <p className="mt-1 text-[var(--text-muted)]">Compare admission routes, see how each score counts, and check the official criteria.</p></div>
-    </header>
-    <section className={panel}>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="font-semibold">University or admission track
-          <select className={control} value={trackId} onChange={e => setTrackId(e.target.value)}>
-            {([[false, 'Universities and admission tracks'], [true, 'Other Boardly exam banks']] as const).map(([examOnly, label]) =>
-              <optgroup key={label} label={label}>
-                {entries.filter(([, item]) => Boolean(item.examOnly) === examOnly).map(([id, item]) =>
-                  <option key={id} value={id}>{item.name}</option>)}
-              </optgroup>
-            )}
-          </select>
-        </label>
-        {track.routes && <label className="font-semibold">Admission route
-          <select className={control} value={routeIndex} onChange={e => setRouteIndex(Number(e.target.value))}>
-            {track.routes.map((r, i) => <option key={r.label} value={i}>{r.label}</option>)}
-          </select>
-        </label>}
-      </div>
-      {!route && <p className="mt-4 font-semibold">No fixed aggregate for this selection</p>}
-      {track.note && <p className="mt-2 text-sm text-[var(--text-muted)]">{track.note}</p>}
-      <a href={track.source} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent-text)] underline">{track.examOnly ? 'Official exam information' : 'Official admission criteria'} <ExternalLink size={14} /></a>
-    </section>
-    {route && <ScoreForm key={trackId + ':' + routeIndex} route={route} />}
-    <p className="pb-4 text-sm text-[var(--text-muted)]">Free, no account required. Your marks stay in this browser tab. Estimates don’t check admission eligibility or guarantee a seat.</p>
-  </article>;
+  return <div className="boardly-dotted-surface w-full flex-1">
+    <article className="mx-auto w-full max-w-4xl space-y-4 px-4 py-6 text-[var(--text)] sm:px-6">
+      <header className="mb-6 flex items-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-7">
+        <Calculator aria-hidden className="size-12 shrink-0 rounded-xl bg-[var(--accent-soft)] p-2.5 text-[var(--accent-text)]" />
+        <div><p className="mb-1 text-xs font-bold uppercase tracking-widest text-[var(--accent-text)]">Boardly admission toolkit</p>
+        <h1 className="text-2xl font-bold sm:text-3xl">Aggregate calculator</h1>
+        <p className="mt-1 text-[var(--text-muted)]">Compare admission routes, see how each score counts, and check the official criteria.</p></div>
+      </header>
+      <section className={panel}>
+        <div className="mb-5 flex flex-col items-center gap-3 text-center sm:flex-row sm:gap-5 sm:text-start">
+          <AdmissionTrackLogo key={trackId} id={trackId} />
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-bold uppercase tracking-widest text-[var(--accent-text)]">Selected {track.examOnly ? 'exam' : 'admission track'}</p>
+            <h2 className="break-words text-xl font-bold sm:text-2xl">{track.name}</h2>
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="font-semibold">University or admission track
+            <select className={control} value={trackId} onChange={e => setTrackId(e.target.value)}>
+              {([[false, 'Universities and admission tracks'], [true, 'Other Boardly exam banks']] as const).map(([examOnly, label]) =>
+                <optgroup key={label} label={label}>
+                  {entries.filter(([, item]) => Boolean(item.examOnly) === examOnly).map(([id, item]) =>
+                    <option key={id} value={id}>{item.name}</option>)}
+                </optgroup>
+              )}
+            </select>
+          </label>
+          {track.routes && <label className="font-semibold">Admission route
+            <select className={control} value={routeIndex} onChange={e => setRouteIndex(Number(e.target.value))}>
+              {track.routes.map((r, i) => <option key={r.label} value={i}>{r.label}</option>)}
+            </select>
+          </label>}
+        </div>
+        {!route && <p className="mt-4 font-semibold">No fixed aggregate for this selection</p>}
+        {track.note && <p className="mt-2 text-sm text-[var(--text-muted)]">{track.note}</p>}
+        <a href={track.source} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent-text)] underline">{track.examOnly ? 'Official exam information' : 'Official admission criteria'} <ExternalLink size={14} /></a>
+      </section>
+      {route && <ScoreForm key={trackId + ':' + routeIndex} route={route} />}
+      <p className="pb-4 text-sm text-[var(--text-muted)]">Free, no account required. Your marks stay in this browser tab. Estimates don’t check admission eligibility or guarantee a seat.</p>
+    </article>
+  </div>;
 }
