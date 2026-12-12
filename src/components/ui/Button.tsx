@@ -57,7 +57,7 @@ export function Button({
     border = '1px solid transparent';
   }
 
-  const height = size === 'sm' ? '36px' : '46px';
+  const height = size === 'sm' ? '36px' : 'var(--study-action-height, 46px)';
   const paddingInline = size === 'sm' ? '14px' : size === 'lg' ? '24px' : '20px';
   const fontSize = size === 'sm' ? '13px' : '14px';
 

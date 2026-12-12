@@ -7,7 +7,7 @@ html:root {
   --nav-solid: #19191d;
   --nav-sheet: rgb(28 28 32 / 94%);
   --nav-scrim: rgb(5 6 12 / 54%);
-  --nav-frost: blur(18px) saturate(125%);
+  --nav-frost: blur(20px) saturate(125%);
   --nav-menu-frost: blur(22px);
 }
 

@@ -264,6 +264,7 @@ export function DashboardShell() {
   // Keep signed-in shell, route content/cache, and bottom nav mounted cleanly while verification settles
   return (
     <div
+      data-study-ui="true"
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
       className="min-h-[100dvh] overflow-x-clip flex flex-col lg:flex-row antialiased bg-[var(--bg)] text-[var(--text)]"
     >

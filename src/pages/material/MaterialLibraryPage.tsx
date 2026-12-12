@@ -23,7 +23,6 @@ import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
 import { postingName } from '@/lib/profilePostPresentation';
 import { useWallet } from '@/hooks/useWallet';
-import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import {
   PostingWizardModal,
   type WizardPostType,
@@ -375,95 +374,59 @@ export const MaterialLibraryPage: React.FC = () => {
         noindex={shouldNoindex}
       />
 
-      {/* Ambient blurred red (#D71921) and blue (#3a4cff) glows */}
-      <div
-        className="pointer-events-none fixed inset-0 overflow-hidden z-0"
-        aria-hidden="true"
-      >
-        <div className="absolute -top-28 -left-24 w-[360px] h-[360px] rounded-full bg-[#D71921]/15 dark:bg-[#D71921]/20 blur-[120px]" />
-        <div className="absolute top-1/3 -right-28 w-[340px] h-[340px] rounded-full bg-[#3a4cff]/12 dark:bg-[#3a4cff]/16 blur-[130px]" />
-      </div>
-
-      <div className="relative z-10 max-w-5xl mx-auto px-3.5 sm:px-6 pt-3 pb-16 space-y-4">
-        {/* 1. FLOATING GLASS TOP BAR: back, "Material", koban chip, avatar (Never overflows) */}
-        <header
-          data-scroll-hide-top="true"
-          className="boardly-glass-pill sticky top-3 z-30 h-14 px-2.5 flex items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <button
-              type="button"
-              onClick={() => {
-                navigateToParentRoute(navigate, location.pathname, { fallbackHome: '/commons' });
-              }}
-              aria-label="Go back"
-              className="press-scale w-11 h-11 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer shrink-0"
+      <div className="relative max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-16 space-y-4">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              navigateToParentRoute(navigate, location.pathname, { fallbackHome: '/commons' });
+            }}
+            aria-label="Go back"
+            className="press-scale w-11 h-11 rounded-full flex items-center justify-center text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-1.5 flex-wrap pt-0.5"
+          >
+            <Link
+              to="/"
+              className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[var(--surface)] hover:bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
             >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <span className="font-doto-title text-[15px] sm:text-[16px] tracking-[0.14em] text-[var(--text)] truncate">
-              MATERIAL
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
+              Home
+            </Link>
+            <span className="text-[var(--text-muted)] text-xs">/</span>
+            <Link
+              to="/material"
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                !activeSilo
+                  ? 'bg-[#D71921]/15 border-[#D71921]/45 text-[#D71921] dark:text-white'
+                  : 'bg-[var(--surface)] hover:bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
+              }`}
+            >
+              Study Material
+            </Link>
+            {activeSilo && (
+              <>
+                <span className="text-[var(--text-muted)] text-xs">/</span>
+                <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#D71921]/15 border border-[#D71921]/45 text-[#D71921] dark:text-white">
+                  {activeSilo.name}
+                </span>
+              </>
+            )}
+          </nav>
+          {user && !isGuest && (
             <button
               type="button"
               onClick={() => navigate('/dashboard/plan')}
-              className="press-scale h-9 px-3 rounded-full bg-amber-500/15 border border-amber-400/40 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-200 font-inter-num cursor-pointer"
+              className="ml-auto press-scale min-h-11 px-3 rounded-full bg-amber-500/15 border border-amber-400/40 inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-200 font-inter-num cursor-pointer"
             >
               <Coins className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300 shrink-0" />
               <span>{Number(wallet.balance || 0).toLocaleString()}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => navigate(user ? '/profile' : '/login')}
-              aria-label="Profile"
-              className="press-scale rounded-full p-0.5 border border-[var(--border)] cursor-pointer shrink-0"
-            >
-              <BoardlyAvatar
-                size={34}
-                uid={user?.uid}
-                equippedAvatar={profile?.equippedAvatar || 'avatar-1'}
-                customPhotoURL={profile?.photoURL}
-                equippedFrameId={profile?.equippedFrame}
-              />
-            </button>
-          </div>
-        </header>
-
-        {/* 2. BREADCRUMB AS SMALL GLASS CHIPS (No large blank gap!) */}
-        <nav
-          aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 flex-wrap pt-0.5"
-        >
-          <Link
-            to="/"
-            className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[var(--surface)] hover:bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] transition-colors"
-          >
-            Home
-          </Link>
-          <span className="text-[var(--text-muted)] text-xs">/</span>
-          <Link
-            to="/material"
-            className={`px-3 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
-              !activeSilo
-                ? 'bg-[#D71921]/15 border-[#D71921]/45 text-[#D71921] dark:text-white'
-                : 'bg-[var(--surface)] hover:bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
-            }`}
-          >
-            Study Material
-          </Link>
-          {activeSilo && (
-            <>
-              <span className="text-[var(--text-muted)] text-xs">/</span>
-              <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-[#D71921]/15 border border-[#D71921]/45 text-[#D71921] dark:text-white">
-                {activeSilo.name}
-              </span>
-            </>
           )}
-        </nav>
+        </div>
 
         {/* 3. HERO GLASS CARD */}
         <section className="boardly-glass-card rounded-[32px] p-5 sm:p-7 relative overflow-hidden">

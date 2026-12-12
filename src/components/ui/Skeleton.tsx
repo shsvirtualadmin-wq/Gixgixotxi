@@ -401,6 +401,45 @@ export const RoutePageSkeleton: React.FC<{ pathname?: string }> = React.memo(({ 
     pathname || (typeof window !== 'undefined' ? window.location.pathname : '')
   ).toLowerCase();
 
+  const route = clean.split('/').filter(Boolean);
+  const section = route[0] === 'dashboard' ? route[1] : route[0];
+  if (['login', 'signup', 'forgot-password', 'verify-email'].includes(section)) {
+    return (
+      <div className="mx-auto w-full max-w-md space-y-5 p-6" aria-busy="true">
+        <Skeleton height={28} width="55%" />
+        <Skeleton height={48} />
+        <Skeleton height={48} />
+        <Skeleton height={48} borderRadius={24} />
+      </div>
+    );
+  }
+  if (['profile', 'u', 'users', 'user'].includes(section)) {
+    return (
+      <div className="mx-auto w-full max-w-xl space-y-4 p-4" aria-busy="true">
+        <Skeleton height={88} width={88} borderRadius="50%" />
+        <Skeleton height={24} width="45%" />
+        <div className="grid grid-cols-3 gap-3">
+          <Skeleton height={56} /><Skeleton height={56} /><Skeleton height={56} />
+        </div>
+        <Skeleton height={140} />
+      </div>
+    );
+  }
+  if (['material', 'study-material', 'formulas', 'mcqs', 'subjects', 'search', 'settings'].includes(section)) {
+    const list = section === 'search' || section === 'settings' || route.length > 1;
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-4 p-4 sm:p-6" aria-busy="true">
+        <Skeleton width="40%" height={34} />
+        <Skeleton height={46} borderRadius={23} />
+        <div className={list ? 'space-y-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3'}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} height={list ? 64 : 144} borderRadius={20} />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (clean.startsWith('/admin') || clean.startsWith('/superadmin')) {
     if (clean.startsWith('/admin/questions') || clean.startsWith('/superadmin/questions')) {
       return <AdminQuestionsPageSkeleton />;

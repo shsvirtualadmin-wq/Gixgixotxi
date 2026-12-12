@@ -1,0 +1,70 @@
+/* Internal routes only. Keep marketing, exam, auth and admin layouts independent. */
+[data-study-ui] {
+  --font-body: Inter, 'Inter Fallback', system-ui, sans-serif;
+  --study-radius: 20px;
+  --study-gap: 16px;
+  --study-dot: color-mix(in srgb, var(--text) 10%, transparent);
+  --study-pattern: radial-gradient(circle, var(--study-dot) 0.85px, transparent 1px);
+  --study-action-height: 48px;
+  --study-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font-family: var(--font-body);
+}
+@media (min-width: 640px) {
+  [data-study-ui] {
+    --study-gap: 24px;
+    --study-radius: 24px;
+  }
+}
+
+[data-study-ui] main[data-boardly-motion-route] {
+  background-image: var(--study-pattern);
+  background-size: 16px 16px;
+}
+
+/* Older public pages included clearance for a fixed navbar. The header now occupies
+   its own row, including during suspense and after the ad strip is dismissed. */
+[data-study-ui] main[data-boardly-motion-route] > :is(.pt-24, .pt-28, .pt-32) {
+  padding-top: var(--study-gap);
+}
+[data-study-ui] main[data-boardly-motion-route] > :is(.min-h-screen, .min-h-\[100dvh\], .min-h-full).bg-\[var\(--bg\)\] {
+  background-color: transparent;
+}
+[data-study-ui] :is(.boardly-card, .boardly-glass-card, .glass-card, .glass-panel) {
+  border-radius: var(--study-radius);
+  border-color: var(--glass-border);
+  box-shadow: var(--shadow-card);
+}
+[data-study-ui] main h1:is(.font-dot, .font-doto-title, .fl-doto) {
+  font-family: var(--font-dot);
+  font-size: clamp(28px, 4vw, 36px);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+[data-study-ui] :is(.btn-primary, .btn-secondary, button[data-primary]) {
+  touch-action: manipulation;
+}
+[data-study-ui] :is(.btn-primary, .btn-secondary):not(.text-xs) {
+  min-height: var(--study-action-height);
+}
+[data-study-ui] :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent-text, #d71921);
+  outline-offset: 3px;
+}
+[data-study-ui] :is(input:not([type]), input[type="text"], input[type="email"], input[type="search"], textarea, select):focus {
+  box-shadow: 0 0 0 3px rgb(215 25 33 / 15%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-study-ui] :is(.boardly-card, .glass-card, .boardly-motion-control) {
+    transition: transform 300ms var(--study-ease), opacity 300ms var(--study-ease);
+  }
+}
+
+/* Avoid a second gutter when the page already supplies mobile padding. */
+@media (max-width: 639px) {
+  [data-student-shell] main.dashboard-main-scroll:has(> :is(.px-4, .boardly-page-safe-bottom, .formula-library-page)) {
+    padding-inline: 0;
+  }
+  [data-study-ui] .formula-library-page > .mx-auto {
+    padding-inline: var(--study-gap);
+  }
+}

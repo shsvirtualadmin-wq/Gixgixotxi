@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Navbar } from './Navbar';
 import './siteHeader.css';
+import './studyUI.css';
+import { buildLoginRedirectUrl } from '@/utils/routeGuards';
 import { Logo } from '@/components/ui/Logo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -46,11 +48,13 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
 });
 
 function VisitorControls() {
+  const { pathname, search, hash } = useLocation();
+  const signInUrl = buildLoginRedirectUrl(pathname, search, hash);
   const { isDark, toggle } = useTheme();
   return (
     <>
       <span className="bah-sp" />
-      <Link className="bah-signin" to="/login">
+      <Link className="bah-signin" to={signInUrl}>
         Sign In
       </Link>
       <Link className="bah-start" to="/signup">

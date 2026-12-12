@@ -117,6 +117,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   return (
     <div
       data-student-shell="true"
+      data-study-ui="true"
       data-student-nav-layout={hasDockedBottomNav ? 'docked' : 'standard'}
       className={`relative min-h-[100dvh] overflow-x-clip flex flex-col lg:flex-row antialiased ${
         isSettingsRoute

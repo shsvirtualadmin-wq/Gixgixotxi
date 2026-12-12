@@ -20,17 +20,14 @@ export function CommunityGuidelinesPage() {
   };
 
   return (
-    <div className="min-h-full bg-[var(--bg)] text-[var(--text)] antialiased px-4 sm:px-6 md:px-8 pt-3 pb-[var(--sdn-page-pb)] flex justify-center selection:bg-[#D71921] selection:text-white page-slide-right">
+    <div className="min-h-full bg-[var(--bg)] text-[var(--text)] antialiased px-4 sm:px-6 md:px-8 pt-4 sm:pt-6 pb-[var(--sdn-page-pb)] flex justify-center selection:bg-[#D71921] selection:text-white page-slide-right">
       <PageMeta
         title="Community Guidelines — Boardly Commons Academic Standards"
         description="Read Boardly Commons community guidelines covering acceptable study notes, prohibited exam leaks and spam, anonymous posting standards, and daily posting quotas."
         canonicalPath="/guidelines"
       />
       <div className="w-full max-w-3xl space-y-6">
-        {/* Floating Glass Top Bar (radius 30px) with Circular Glass Back Button & Red Badge */}
-        <header
-          data-scroll-hide-top="true"
-          className="sticky top-2 z-30 glass glass-panel rounded-[30px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3"
+        <div className="flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -66,7 +63,7 @@ export function CommunityGuidelinesPage() {
             <Shield size={13} className="text-[#D71921] shrink-0" />
             <span>OFFICIAL RULES</span>
           </span>
-        </header>
+        </div>
 
         {/* Hero Title Card */}
         <div className="glass glass-panel rounded-[32px] p-6 sm:p-8 space-y-4">
