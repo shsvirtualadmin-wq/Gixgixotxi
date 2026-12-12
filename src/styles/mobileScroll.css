@@ -43,7 +43,18 @@ html:root body header.bah-bar[data-app-header="true"] {
   backdrop-filter: var(--nav-frost) !important;
 }
 
-html:root body .boardly-nav-shell--open [role="dialog"] > .boardly-motion-drawer[aria-hidden="true"],
+/* The generic dialog entrance would fade the blur along with its children.
+   Keep the surface opaque throughout opening and until the panel unmounts. */
+html:root body .boardly-nav-shell--open > [role="dialog"],
+html:root body .boardly-nav-shell--open .boardly-menu-backdrop,
+html:root body dialog.bah-menu[open],
+html:root body dialog.bah-menu::backdrop {
+  animation: none !important;
+  transition: none !important;
+  opacity: 1 !important;
+}
+
+html:root body .boardly-nav-shell--open .boardly-menu-backdrop,
 html:root body dialog.bah-menu::backdrop {
   background: var(--nav-scrim) !important;
   -webkit-backdrop-filter: var(--nav-menu-frost) !important;

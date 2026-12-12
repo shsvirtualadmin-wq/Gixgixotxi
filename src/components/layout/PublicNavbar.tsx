@@ -45,11 +45,8 @@ export function Navbar() {
   const handleOpen = () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     setIsMounted(true);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        setIsOpen(true);
-      });
-    });
+    // Mount the backdrop fully visible in the same render as the menu.
+    setIsOpen(true);
   };
 
   const handleClose = () => {
@@ -200,8 +197,7 @@ export function Navbar() {
           {/* Dimmed backdrop covers only below the ad banner so the top ad stays visible & clickable */}
           <div
             onClick={handleClose}
-            className="boardly-motion-drawer absolute inset-0 z-0 bg-black/55 cursor-pointer"
-            style={{ opacity: isOpen ? 1 : 0 }}
+            className="boardly-menu-backdrop absolute inset-0 z-0 bg-black/55 cursor-pointer"
             aria-hidden="true"
           />
 

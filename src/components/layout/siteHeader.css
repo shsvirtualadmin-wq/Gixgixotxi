@@ -72,7 +72,7 @@
   color: var(--accent-text, var(--bah-red));
 }
 @media (prefers-reduced-motion: no-preference) {
-  :where(html[data-bm-enabled]) .bah-menu[open] {
+  :where(html[data-bm-enabled]) .bah-menu[open] > div {
     animation: bm-enter 360ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 }
