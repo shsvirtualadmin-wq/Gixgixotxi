@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
@@ -20,6 +22,14 @@ const ALL_NAV_LINKS = [
 ];
 
 export function Navbar({ member }: { member: boolean }) {
+  const client = useQueryClient();
+  const { user } = useAuth();
+  const warmMaterial = () => {
+    void import('@/pages/material/MaterialLibraryPage').catch(() => {});
+    void import('@/pages/material/useMaterialFeed')
+      .then(({ materialQuery }) => client.prefetchQuery(materialQuery(user?.uid)))
+      .catch(() => {});
+  };
   const panel = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const { theme, resolvedTheme, setTheme } = useTheme();
@@ -29,6 +39,9 @@ export function Navbar({ member }: { member: boolean }) {
   useEffect(() => {
     panel.current?.close();
   }, [location.key]);
+  useEffect(() => {
+    window.dispatchEvent(new Event('boardly:modal-change'));
+  }, [open]);
   const close = () => panel.current?.close();
   const links = member
     ? [
@@ -44,7 +57,13 @@ export function Navbar({ member }: { member: boolean }) {
         {ALL_NAV_LINKS.filter(
           (link) => link.shortLabel || link.to === '/pricing' || link.to === '/features',
         ).map((link) => (
-          <NavLink key={link.to} to={link.to}>
+          <NavLink
+            key={link.to}
+            to={link.to}
+            onPointerDown={link.to === '/material' ? warmMaterial : undefined}
+            onFocus={link.to === '/material' ? warmMaterial : undefined}
+            onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
+          >
             {link.shortLabel || link.label}
           </NavLink>
         ))}
@@ -66,11 +85,13 @@ export function Navbar({ member }: { member: boolean }) {
       <dialog
         ref={panel}
         id="boardly-navigation"
-        role="dialog"
+        role={open ? 'dialog' : undefined}
         aria-modal={open || undefined}
         className="bah-menu"
         aria-label="Site navigation"
-        onClose={(event) => { if (!event.currentTarget.open) setOpen(false); }}
+        onClose={(event) => {
+          if (!event.currentTarget.open) setOpen(false);
+        }}
         onClick={(e) => {
           if (e.target === e.currentTarget) close();
         }}
@@ -84,7 +105,15 @@ export function Navbar({ member }: { member: boolean }) {
           </div>
           <nav className="flex flex-col my-3" aria-label="All pages">
             {links.map((link) => (
-              <NavLink end={link.to === '/dashboard'} key={link.to} to={link.to} onClick={close}>
+              <NavLink
+                end={link.to === '/dashboard'}
+                key={link.to}
+                to={link.to}
+                onPointerDown={link.to === '/material' ? warmMaterial : undefined}
+                onFocus={link.to === '/material' ? warmMaterial : undefined}
+                onMouseEnter={link.to === '/material' ? warmMaterial : undefined}
+                onClick={close}
+              >
                 {link.label}
               </NavLink>
             ))}

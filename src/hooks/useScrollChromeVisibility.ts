@@ -117,17 +117,12 @@ export function useScrollChromeVisibility(): void {
       if (!target) return;
 
       const currentY = Math.max(0, readScrollY(target));
-      const prevY = lastYByTarget.get(target);
+      const prevY = lastYByTarget.get(target) ?? 0;
 
       // Always show at top of page, or when a modal/drawer is open, or when an input/search is focused
-      if (currentY <= TOP_PIN_THRESHOLD || isAnyModalOrDrawerOpen() || isEditableFocused()) {
+      if (currentY <= TOP_PIN_THRESHOLD || isEditableFocused()) {
         lastYByTarget.set(target, currentY);
         setChromeHidden(false);
-        return;
-      }
-
-      if (prevY === undefined) {
-        lastYByTarget.set(target, currentY);
         return;
       }
 
@@ -139,7 +134,9 @@ export function useScrollChromeVisibility(): void {
       lastYByTarget.set(target, currentY);
 
       if (delta > 0 && currentY >= MIN_HIDE_SCROLL_Y) {
-        setChromeHidden(true);
+        if (!document.documentElement.hasAttribute('data-chrome-hidden') && !isAnyModalOrDrawerOpen()) {
+          setChromeHidden(true);
+        }
       } else if (delta < 0) {
         setChromeHidden(false);
       }
@@ -156,7 +153,7 @@ export function useScrollChromeVisibility(): void {
 
     const handleFocusIn = (event: FocusEvent) => {
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest(FOCUSABLE_INPUT_SELECTOR)) {
+      if (target instanceof HTMLElement && (target.closest(FOCUSABLE_INPUT_SELECTOR) || target.closest('[data-scroll-hide-top="true"]'))) {
         setChromeHidden(false);
       }
     };

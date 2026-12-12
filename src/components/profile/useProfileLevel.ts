@@ -1,33 +1,34 @@
-import { useEffect, useState } from 'react';
-import type { ProfileLevelSummary } from '@/lib/profileLevels';
+import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { fetchProfileLevel, getCachedOwnProfileLevel, profileLevelUpdated } from '@/services/profileLevelService';
 
-export function useProfileLevel(uid: string, own: boolean, enabled: boolean, reload: number) {
-  const [state, setState] = useState<{ uid: string; own: boolean; info: ProfileLevelSummary } | null>(null);
-  useEffect(() => {
-    if (!enabled || !uid) return;
-    let controller: AbortController | undefined;
-    const refresh = () => {
-      if (controller && !controller.signal.aborted) controller.abort();
-      const request = new AbortController();
-      controller = request;
-      fetchProfileLevel(uid, own, request.signal).then((info) => {
-        if (!request.signal.aborted) setState({uid, own, info});
-      }).catch(() => {});
-    };
-    refresh();
-    if (own) {
-      window.addEventListener(profileLevelUpdated, refresh);
-      window.addEventListener('focus', refresh);
-    }
-    return () => {
-      controller?.abort();
-      window.removeEventListener(profileLevelUpdated, refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [uid, own, enabled, reload]);
-  if (!enabled) return null;
-  if (state?.uid === uid && state.own === own) return state.info;
-  return own ? getCachedOwnProfileLevel(uid) : null;
+export function levelQuery(uid: string, own: boolean) {
+  return {
+    queryKey: ['profile-level', uid, own] as const,
+    queryFn: ({ signal }: { signal: AbortSignal }) => fetchProfileLevel(uid, own, signal),
+    staleTime: 20_000,
+    gcTime: 300_000,
+    retry: false,
+  };
 }
 
+export function useProfileLevel(uid: string, own: boolean, enabled: boolean, reload: number) {
+  const active = Boolean(uid && enabled);
+  const { data, refetch } = useQuery({
+    ...levelQuery(uid, own),
+    enabled: active,
+    initialData: () => own && active ? getCachedOwnProfileLevel(uid) ?? undefined : undefined,
+    initialDataUpdatedAt: 0,
+    refetchOnWindowFocus: own,
+  });
+  useEffect(() => {
+    if (!active || !own) return;
+    const refresh = () => { void refetch(); };
+    window.addEventListener(profileLevelUpdated, refresh);
+    return () => window.removeEventListener(profileLevelUpdated, refresh);
+  }, [active, own, refetch]);
+  useEffect(() => {
+    if (active && reload) void refetch();
+  }, [active, reload, refetch]);
+  return active ? data ?? null : null;
+}

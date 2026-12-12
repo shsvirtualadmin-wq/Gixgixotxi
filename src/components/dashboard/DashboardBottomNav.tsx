@@ -193,6 +193,7 @@ function DashboardBottomNavComponent() {
       );
       const hasActiveModal = Array.from(overlays).some((el) => {
         if (
+          el.matches('dialog:not([open]), [hidden]') ||
           el.getAttribute('data-hamburger-sheet') === 'true' ||
           el.classList.contains('pointer-events-none') ||
           el.classList.contains('-z-10') ||
@@ -402,7 +403,7 @@ function DashboardBottomNavComponent() {
   // Timers & animation refs
   const instantPlacementFrame = useRef<number | null>(null);
   const tipTimerRef = useRef<number | null>(null);
-  const skipClickTimeRef = useRef<number>(0);
+  const handledPointer = useRef<number | null>(null);
 
   // Coalesce touch/pointer moves into at most one indicator write per frame.
   const dragFrame = useRef({ target: 0, raf: 0 });
@@ -703,6 +704,7 @@ function DashboardBottomNavComponent() {
     const tabId = tabBtn.dataset.t as InteractiveTabId | undefined;
     if (!tabId || !INTERACTIVE_TAB_IDS.includes(tabId)) return;
 
+    handledPointer.current = null;
     tabBtn.setAttribute('data-nav-pressed', 'true');
 
     let captured = false;
@@ -745,7 +747,7 @@ function DashboardBottomNavComponent() {
 
     tabBtnRefs.current[dr.startId]?.removeAttribute('data-nav-pressed');
     pointerDragRef.current = null;
-    skipClickTimeRef.current = Date.now();
+    handledPointer.current = e.pointerId;
     stopDragLoop();
     dockRef.current?.classList.remove('drag');
     clearMagnified();
@@ -1026,9 +1028,10 @@ function DashboardBottomNavComponent() {
                 onClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  if (e.detail !== 0 && Date.now() - skipClickTimeRef.current < 400) {
-                    return;
-                  }
+                  const pointer = handledPointer.current;
+                  handledPointer.current = null;
+                  if (e.detail !== 0 && pointer !== null &&
+                      (!('pointerId' in e.nativeEvent) || e.nativeEvent.pointerId === pointer)) return;
                   commitInteractiveTab(item.id);
                 }}
                 className={`sdn-t sdn-tab-btn pointer-events-auto ${isSelected ? 'on is-active' : ''}`}

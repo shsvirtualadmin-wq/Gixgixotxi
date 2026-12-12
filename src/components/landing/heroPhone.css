@@ -13,7 +13,7 @@
   aspect-ratio: 1/2.04;
   padding: 3.2cqi;
   border-radius: 15cqi;
-  transform: perspective(1250px) rotateY(-8deg) rotateZ(0.8deg);
+  transform: none;
   background: linear-gradient(125deg, #fff, #343438 12%, #929295 32%, #111 44%, #434343 80%, #aaa);
   box-shadow:
     inset 0 0 0 1px #171717,

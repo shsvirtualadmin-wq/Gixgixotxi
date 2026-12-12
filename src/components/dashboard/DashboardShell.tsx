@@ -200,6 +200,7 @@ export function DashboardShell() {
     );
   }
 
+  const showTopBar = !isProfileRoute && !isSettingsRoute;
   const hasDockedBottomNav = !isSettingsRoute && !hideBottomNavSpace;
 
   const guestNoticeBanner = isGuest && !guestNoteDismissed && (
@@ -242,7 +243,9 @@ export function DashboardShell() {
           ? 'max-w-none p-0'
           : isProfileRoute
           ? 'max-w-none px-0 pt-0'
-          : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-2'
+          : showTopBar
+          ? 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-2'
+          : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6'
       } ${hideBottomNavSpace ? '' : 'dashboard-main-scroll'}`}
     >
       <DashboardErrorBoundary fallbackTitle="Cockpit Section Error">
@@ -283,9 +286,11 @@ export function DashboardShell() {
             : 'flex-1 min-w-0 w-full flex flex-col'
         }`}
       >
-        <SafeComponentBoundary name="AppHeader" resetKey={location.pathname}>
-          <AppHeader />
-        </SafeComponentBoundary>
+        {showTopBar && (
+          <SafeComponentBoundary name="AppHeader" resetKey={location.pathname}>
+            <AppHeader />
+          </SafeComponentBoundary>
+        )}
         {!isGuest && (
           <SafeComponentBoundary name="VerificationBanner" resetKey={location.pathname}>
             <VerificationBanner />

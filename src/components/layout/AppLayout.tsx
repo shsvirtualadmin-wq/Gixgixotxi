@@ -67,7 +67,9 @@ export function AppLayout({ children }: AppLayoutProps) {
     pathname === '/dashboard/ai' || pathname.startsWith('/dashboard/ai/');
   const searchParams = new URLSearchParams(location.search);
 
+  const hideTopBar = isProfileRoute || isSettingsRoute;
 
+  const showTopBar = !hideTopBar;
 
   const isFullBleedMain =
     isSettingsRoute || isCommonsFeedRoute || pathname === '/rewards';
@@ -97,7 +99,9 @@ export function AppLayout({ children }: AppLayoutProps) {
           ? 'max-w-none px-0 pt-0 dashboard-main-scroll'
           : isProfileRoute
           ? 'max-w-[1400px] px-0 sm:px-4 md:px-6 pt-0 sm:pt-4 dashboard-main-scroll'
-          : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-0 dashboard-main-scroll'
+          : showTopBar
+          ? 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-0 dashboard-main-scroll'
+          : 'max-w-[1400px] px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 dashboard-main-scroll'
       }`}
     >
       <BoardlySuspenseBoundary variant="page">
@@ -136,9 +140,11 @@ export function AppLayout({ children }: AppLayoutProps) {
             : 'flex-1 min-w-0 w-full flex flex-col'
         }
       >
-        <SafeComponentBoundary name="AppHeader" resetKey={pathname}>
-          <AppHeader />
-        </SafeComponentBoundary>
+        {showTopBar && (
+          <SafeComponentBoundary name="AppHeader" resetKey={pathname}>
+            <AppHeader />
+          </SafeComponentBoundary>
+        )}
         {!isGuest && (
           <SafeComponentBoundary name="VerificationBanner" resetKey={pathname}>
             <VerificationBanner />

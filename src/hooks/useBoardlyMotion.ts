@@ -11,7 +11,7 @@ const reveal = [
   "main h1",
   "main h2",
   "main :is(ul,ol) > li",
-  "main .grid > :is(div,article,a,button,section)",
+  "main .grid > :is(article,section)",
   card,
   stat,
   hero + " :is(h1,p,[data-actions],[data-preview])",
@@ -35,14 +35,20 @@ export function useBoardlyMotion() {
     if (!window.matchMedia || !window.IntersectionObserver || !window.ResizeObserver ||
         typeof Element.prototype.animate !== "function") return;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
+    const lightweight = matchMedia("(pointer: coarse), (hover: none)");
     const root = document.documentElement;
+    let lite = false;
     let stop: (() => void) | undefined;
     function sync() {
       const enabled = !media.matches &&
         !root.matches('.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]');
-      if (enabled === Boolean(stop)) return;
+      if (enabled === Boolean(stop) && lite === lightweight.matches) return;
+      lite = lightweight.matches;
       if (enabled) {
-        stop = installMotion();
+        stop?.();
+        // Touch users keep CSS feedback and the hero tour without DOM-wide scans,
+        // count rewrites, pointer ripples or a second scroll listener.
+        stop = lite ? () => {} : installMotion();
         root.setAttribute("data-bm-enabled", "");
       } else {
         stop?.();
@@ -54,9 +60,11 @@ export function useBoardlyMotion() {
     preferences.observe(root, { attributes: true, attributeFilter: ["class", "data-smooth-mode", "data-low-fx"] });
     sync();
     media.addEventListener("change", sync);
+    lightweight.addEventListener("change", sync);
     return () => {
       preferences.disconnect();
       media.removeEventListener("change", sync);
+      lightweight.removeEventListener("change", sync);
       stop?.();
       root.removeAttribute("data-bm-enabled");
     };
@@ -222,6 +230,7 @@ function installMotion() {
     '[role="tab"][aria-selected="true"],.motion-preview-tab.preview-tab-active';
   function visit(el: HTMLElement) {
     if (el.matches(selected)) tab(el);
+    if (el.closest("header,nav,.sdn-dock-wrap,[data-app-header],.nt-workspace")) return;
     if (!el.matches(reveal)) return;
     if (seen.has(el) || el.closest(skip)) return;
     if (pending.has(el)) return;
@@ -277,6 +286,7 @@ function installMotion() {
     attributeFilter: ["aria-selected"],
   });
 
+  let banner: HTMLElement | null = null;
   let pane: Element = document.scrollingElement || root;
   let frame = 0;
   function paint() {
@@ -284,7 +294,7 @@ function installMotion() {
     if (!pane.isConnected) pane = document.scrollingElement || root;
     const y = Math.max(0, pane.scrollTop);
     root.toggleAttribute("data-bm-scrolled", y > 28);
-    const banner = document.querySelector<HTMLElement>(hero);
+    if (!banner?.isConnected) banner = location.pathname === "/" ? document.querySelector<HTMLElement>(hero) : null;
     if (banner)
       banner.style.setProperty("--drift", Math.min(18, y * 0.04) + "px");
   }

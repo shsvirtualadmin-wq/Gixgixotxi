@@ -111,9 +111,11 @@
 .bah-inner .bah-plan {
   flex: none;
 }
-main .boardly-profile-topbar,
-main header.sticky:has(.dashboard-topbar-pill) {
-  top: var(--bah-height);
+/* Profile and settings own their back controls. */
+.bah-standalone .bah-bar { position: relative; }
+.boardly-nav-shell[data-boardly-mobile-menu="closing"] [role="dialog"],
+.boardly-nav-shell[data-boardly-mobile-menu="closing"] [role="dialog"] * {
+  pointer-events: none !important;
 }
 /* Fixed workspaces must leave the header available without covering exam controls. */
 .bah-standalone :is(.nt-quiz-shell, .bah-fullscreen) {

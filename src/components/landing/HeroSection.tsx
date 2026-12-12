@@ -8,7 +8,7 @@ export const HeroSection = React.memo(function HeroSection() {
     <section data-motion-hero
       className="relative overflow-hidden isolate"
       style={{
-        paddingTop: '24px',
+        paddingTop: 'calc(88px + env(safe-area-inset-top, 0px) + var(--boardly-top-strip-h, 0px))',
         paddingBottom: '64px',
       }}
     >

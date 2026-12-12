@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { navigateToParentRoute } from '@/utils/navigationParentMap';
 import {
@@ -28,7 +28,8 @@ import {
   PostingWizardModal,
   type WizardPostType,
 } from '@/components/commons/PostingWizardModal';
-import { createCommonsPost, fetchCommonsPosts } from '@/services/commonsService';
+import { useMaterialFeed } from './useMaterialFeed';
+import { createCommonsPost } from '@/services/commonsService';
 import { uploadCommonsAttachment } from '@/services/commonsUploadService';
 import { getStudyMaterialDownloadUrl, getStudyMaterialFileKind, hasStudyMaterialContent } from '@/utils/studyMaterialAttachments';
 import { buildEntitySlug, maskPublicUserText } from '@/utils/privacy';
@@ -207,24 +208,14 @@ export const MaterialLibraryPage: React.FC = () => {
   const activeSilo =
     activeSubjectSlug !== 'all' ? getSubjectSilo(activeSubjectSlug) : undefined;
 
-  const [materials, setMaterials] = useState<MaterialItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string | null>(null);
+  const { data, isPending: loading, refetch: loadMaterials, isError } = useMaterialFeed(user?.uid);
+  const fetchError = isError && !data ? 'Could not refresh study materials. Please try again.' : null;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
-  const loadMaterials = useCallback(async () => {
-    setLoading(true);
-    setFetchError(null);
-    try {
-      const feedRes = await fetchCommonsPosts({
-        feedTab: 'all',
-        pageSize: 100,
-        currentUid: user?.uid,
-      });
-      const rawPosts = Array.isArray(feedRes?.posts) ? feedRes.posts : [];
-
+  const materials = useMemo(() => {
+      const rawPosts = data?.posts ?? [];
       const normalized: MaterialItem[] = rawPosts.map((p: any) => {
         let parsedFiles: any[] = [];
         if (Array.isArray(p.files)) {
@@ -263,21 +254,8 @@ export const MaterialLibraryPage: React.FC = () => {
       });
 
       const studyItems = normalized.filter((item) => item.id && item.title);
-      if (studyItems.length > 0) {
-        setMaterials(studyItems);
-      } else {
-        setMaterials(CURATED_FALLBACK_MATERIALS);
-      }
-    } catch {
-      setMaterials(CURATED_FALLBACK_MATERIALS);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.uid]);
-
-  useEffect(() => {
-    void loadMaterials();
-  }, [loadMaterials]);
+      return studyItems.length ? studyItems : CURATED_FALLBACK_MATERIALS;
+  }, [data]);
 
   const hasActiveFilterOrSearch =
     activeSubjectSlug !== 'all' ||

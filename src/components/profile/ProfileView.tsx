@@ -601,7 +601,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [reloadToken, setReloadToken] = useState(0);
   const [activeTab, setActiveTab] = useState<ProfileTabId>('overview');
   const profileLevel = useProfileLevel(uid, isOwnProfile, !previewMode && !isGuest &&
-    (isOwnProfile ? authStatus !== 'loading' && currentUser?.uid === uid : profile?.uid === uid), reloadToken);
+    (isOwnProfile ? currentUser?.uid === uid : Boolean(uid)), reloadToken);
 
   // Independent follows state (non-blocking; seeded strictly from canonical query cache, never stale user doc counters)
   const [isFollowing, setIsFollowing] = useState(false);

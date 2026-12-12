@@ -1,17 +1,16 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useMemo } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { FolderOpen, Download, ArrowRight, FileText, AlertTriangle, RefreshCw } from 'lucide-react';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { LineLoader } from '@/components/ui/LineLoader';
-import { fetchCommonsPosts } from '@/services/commonsService';
+import { useMaterialFeed } from './useMaterialFeed';
 import { formatSubjectName } from '@/constants/taxonomy';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
 import { sanitizeStudentDisplayName, maskPublicUserText, buildEntitySlug } from '@/utils/privacy';
 import { stripMarkdown } from '@/utils/stripMarkdown';
 import { routes, resolveValidMcqSubject } from '@/utils/routes';
-import type { CommonsPost } from '@/types/commons';
 import { COMMONS_POST_TYPES } from '@/types/commons';
 import { AdSlot } from '@/components/AdSlot';
 import { useAdsConfig } from '@/services/adsConfigService';
@@ -31,50 +30,30 @@ export const MaterialSubjectPage: React.FC = () => {
   const materialFirstAfter = Math.max(1, adsConfig.slots.material_feed?.firstAfter || 4);
   const materialEveryN = Math.max(2, adsConfig.slots.material_feed?.everyN || 6);
 
-  const [materials, setMaterials] = useState<CommonsPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-
-  const loadMaterials = useCallback(async () => {
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const res = await fetchCommonsPosts({ feedTab: 'all', pageSize: 40, currentUid: user?.uid });
-      if (isGeneralOrAll) {
-        setMaterials(res.posts);
-      } else {
-        const cleanSub = (resolvedPractice.subjectSlug || subject).toLowerCase().replace(/-/g, ' ');
-        const filtered = res.posts.filter((p) => {
-          const s = (p.subject || '').toLowerCase();
-          const inferred = resolveValidMcqSubject(
-            p.subject,
-            `${p.title || ''} ${p.chapter || ''} ${(p.tags || []).join(' ')}`
-          );
-          return (
-            s.includes(cleanSub) ||
-            cleanSub.includes(s) ||
-            inferred.subjectSlug === resolvedPractice.subjectSlug ||
-            (p.tags || []).some((t) => t.toLowerCase().includes(cleanSub))
-          );
-        });
-        setMaterials(filtered);
-      }
-    } catch {
-      setLoadError(true);
-      setMaterials([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [subject, isGeneralOrAll, resolvedPractice.subjectSlug, user?.uid]);
-
-  useEffect(() => {
-    void loadMaterials();
-  }, [loadMaterials]);
+  const { data, isPending, isFetching, isError, refetch: loadMaterials } = useMaterialFeed(user?.uid);
+  const materials = useMemo(() => {
+    const posts = data?.posts ?? [];
+    if (isGeneralOrAll) return posts;
+    const cleanSub = (resolvedPractice.subjectSlug || subject).toLowerCase().replace(/-/g, ' ');
+    return posts.filter((p) => {
+      const s = (p.subject || '').toLowerCase();
+      const inferred = resolveValidMcqSubject(
+        p.subject,
+        `${p.title || ''} ${p.chapter || ''} ${(p.tags || []).join(' ')}`,
+      );
+      return (
+        s.includes(cleanSub) ||
+        (s.length > 0 && cleanSub.includes(s)) ||
+        inferred.subjectSlug === resolvedPractice.subjectSlug ||
+        (p.tags || []).some((t) => t.toLowerCase().includes(cleanSub))
+      );
+    });
+  }, [data, subject, isGeneralOrAll, resolvedPractice.subjectSlug]);
+  const loading = isPending || (isFetching && !materials.length);
+  const loadError = isError && !materials.length;
 
   const canonicalSubjectSlug = resolvedPractice.subjectSlug || subject.trim().toLowerCase();
-  const canonicalPath = isGeneralOrAll
-    ? '/material'
-    : `/material/subject/${canonicalSubjectSlug}`;
+  const canonicalPath = isGeneralOrAll ? '/material' : `/material/subject/${canonicalSubjectSlug}`;
   const isLegacyPrefix = basePrefix === '/study-material';
   const shouldNoindex =
     isLegacyPrefix ||
@@ -93,10 +72,7 @@ export const MaterialSubjectPage: React.FC = () => {
 
       <div className="max-w-5xl mx-auto">
         <Breadcrumbs
-          items={[
-            { label: 'Study Material', href: '/material' },
-            { label: `${subjectTitle} Material` },
-          ]}
+          items={[{ label: 'Study Material', href: '/material' }, { label: `${subjectTitle} Material` }]}
         />
 
         <div className="glass-panel p-8 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -109,7 +85,8 @@ export const MaterialSubjectPage: React.FC = () => {
               {subjectTitle} Study Material &amp; Notes
             </h1>
             <p className="text-sm text-[var(--text-secondary)]">
-              Preview {subjectTitle} notes, formula sheets, and past papers publicly. Sign in to download full files.
+              Preview {subjectTitle} notes, formula sheets, and past papers publicly. Sign in to download full
+              files.
             </p>
           </div>
 
@@ -155,10 +132,7 @@ export const MaterialSubjectPage: React.FC = () => {
               <Link to={basePrefix} className="btn-primary px-5 py-2.5 text-xs font-semibold">
                 All Study Material
               </Link>
-              <Link
-                to={routes.mcqs(subject)}
-                className="btn-secondary px-5 py-2.5 text-xs font-semibold"
-              >
+              <Link to={routes.mcqs(subject)} className="btn-secondary px-5 py-2.5 text-xs font-semibold">
                 {resolvedPractice.label} Chapters
               </Link>
             </div>
@@ -198,7 +172,9 @@ export const MaterialSubjectPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--border)] min-w-0">
-                      <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">By {authorLabel}</span>
+                      <span className="text-[11px] text-[var(--text-muted)] truncate min-w-0">
+                        By {authorLabel}
+                      </span>
                       <div className="flex items-center gap-2 shrink-0">
                         <Link
                           to={`/material/${slug}`}

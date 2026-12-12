@@ -286,6 +286,19 @@ export function getCachedCanonicalFollowList(
   return entry.result;
 }
 
+// Only cache confirmed totals for the current account and tab. Never persist
+// names, profile data or lists here. Revalidate via getCanonicalFollowList.
+const totalKey = (direction: string) => 'boardly:own-count:v1:' + direction;
+function clearStoredTotals(uid?: string) {
+  for (const direction of ['followers', 'following']) {
+    try {
+      const key = totalKey(direction);
+      const raw = sessionStorage.getItem(key);
+      if (raw && (!uid || JSON.parse(raw)?.uid === uid)) sessionStorage.removeItem(key);
+    } catch { /* unavailable storage */ }
+  }
+}
+
 export function getCachedFollowCount(
   userId?: string | null,
   direction: 'followers' | 'following' = 'followers'
@@ -293,10 +306,21 @@ export function getCachedFollowCount(
   if (!userId) return null;
   const entry = canonicalFollowListCache.get(`${userId}:${direction}:${DEFAULT_CANONICAL_FOLLOW_LIMIT}`);
   // A recent confirmed count can render while the canonical list revalidates.
-  return entry && Date.now() - entry.ts < 5 * 60_000 ? entry.result.total : null;
+  if (entry && Date.now() - entry.ts < 5 * 60_000) return entry.result.total;
+  if (auth.currentUser?.uid !== userId) return null;
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(totalKey(direction)) || 'null');
+    const age = Date.now() - cached?.ts;
+    if (cached?.uid === userId && age >= 0 && age < 300_000 &&
+        Number.isInteger(cached.total) && cached.total >= 0 && cached.total <= DEFAULT_CANONICAL_FOLLOW_LIMIT) {
+      return cached.total;
+    }
+  } catch { /* no usable snapshot */ }
+  return null;
 }
 
 export function invalidateFollowCache(uid?: string): void {
+  clearStoredTotals(uid);
   if (!uid) {
     followingCacheEpoch = Symbol();
     followingCacheGeneration.clear();
@@ -1075,6 +1099,11 @@ export async function getCanonicalFollowList(
     };
     if (current() && canonicalFollowInFlight.get(cacheKey) === promise) {
       canonicalFollowListCache.set(cacheKey, { result, ts: Date.now() });
+      if (maxCount === DEFAULT_CANONICAL_FOLLOW_LIMIT && auth.currentUser?.uid === userId) {
+        try {
+          sessionStorage.setItem(totalKey(direction), JSON.stringify({ uid: userId, total: result.total, ts: Date.now() }));
+        } catch { /* memory cache still works */ }
+      }
       if (direction === 'following' && maxCount >= DEFAULT_CANONICAL_FOLLOW_LIMIT &&
           followingIdsMemoryCache.get(userId) === snapshotAtStart) {
         setCachedFollowingIds(userId, finalIds, maxCount);

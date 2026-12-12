@@ -115,3 +115,17 @@ html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):
   html .sdn-dock { gap: 2px; }
   html .sdn-dock .sdn-sep { margin-inline: 1px; }
 }
+
+/* Leave native vertical scrolling and pinch zoom available on touch screens. */
+@media (pointer: coarse), (hover: none) {
+  html body :is(a[href],button,[role="button"]):not(.sdn-t,.sdn-hb) { touch-action: manipulation; }
+  html body :is(.bah-bar,.sdn-dock,.boardly-nav-shell) button:active {
+    translate: none !important;
+    scale: 1 !important;
+  }
+  html[data-bm-scrolled] body :is(.commons-sticky-header-wrap,.dashboard-topbar-wrap) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html body [data-preview] > .hp-tour { animation: none !important; }
+}

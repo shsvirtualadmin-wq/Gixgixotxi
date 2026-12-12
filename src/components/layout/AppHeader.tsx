@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Navbar } from './Navbar';
 import './siteHeader.css';
 import { Logo } from '@/components/ui/Logo';
@@ -32,7 +33,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
   const { user, authStatus } = useAuth();
   const member = Boolean(user) || authStatus === 'authenticated';
   return (
-    <header className="bah-bar" data-app-header="true">
+    <header className="bah-bar" data-app-header="true" data-scroll-hide-top="true">
       <div className="bah-inner">
         <Link to={member ? '/dashboard' : '/'} className="bah-brand" aria-label="Boardly Home">
           <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
@@ -63,6 +64,7 @@ function VisitorControls() {
 }
 
 function MemberControls() {
+  const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
   const { authStatus } = useAuth();
@@ -184,6 +186,18 @@ function MemberControls() {
     return (source[0] || 'B').toUpperCase();
   }, [profile, user?.displayName, user?.email, user?.uid]);
 
+  const warmProfile = () => {
+    prefetchTabRouteAndData('profile', user?.uid);
+    if (!user || user.isAnonymous || user.uid.startsWith('guest_')) return;
+    const id = user.uid;
+    void import('@/services/followService').then(({getCanonicalFollowList}) =>
+      Promise.all([getCanonicalFollowList(id, 'followers'), getCanonicalFollowList(id, 'following')])
+    ).catch(() => {});
+    void import('@/components/profile/useProfileLevel').then(({levelQuery}) =>
+      client.prefetchQuery(levelQuery(id, true))
+    ).catch(() => {});
+  };
+
   const handleOpenProfile = useCallback(() => {
     if (user || profile?.uid || authStatus === 'loading' || authStatus === 'authenticated') {
       navigate('/profile');
@@ -274,8 +288,8 @@ function MemberControls() {
         type="button"
         className={`bah-av${resolvedEquippedAvatarId || resolvedPhotoURL ? ' bah-av--equipped' : ''}`}
         aria-label="Open profile"
-        onMouseEnter={() => prefetchTabRouteAndData('profile', user?.uid)}
-        onTouchStart={() => prefetchTabRouteAndData('profile', user?.uid)}
+        onPointerEnter={warmProfile}
+        onFocus={warmProfile}
         onClick={handleOpenProfile}
       >
         <UserAvatar
