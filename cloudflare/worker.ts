@@ -1,3 +1,4 @@
+import { STORY_LIFETIME, STORY_SQL } from '../src/lib/storyLifetime';
 import { escapeHtmlAttr, PUBLIC_POST_PREVIEW_FILTER } from '../functions/_utils/crawlerLinkPreview';
 import { getDailyTestLimitForPlan } from '../src/constants/limits';
 import { readBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
@@ -9005,7 +9006,10 @@ ${[...urls]
         const sort = (url.searchParams.get('sort') || 'newest').trim();
 
         // Edge-cache public unauthenticated feed queries for 60s (eliminates repeated D1 reads from page loads/crawlers)
+        const storiesOnly = url.searchParams.get('stories') === '1';
+        const cutoff = Date.now() - STORY_LIFETIME;
         const isPublicFeedCacheable =
+          !storiesOnly &&
           !hasAuthHeader &&
           !authorUid &&
           !flaggedOnly &&
@@ -9042,6 +9046,14 @@ ${[...urls]
             }
           }
 
+          if (!flaggedOnly && hasCol('created_at') && hasCol('tags_json') && hasCol('type')) {
+            qClauses.push(storiesOnly
+              ? `${STORY_SQL} AND created_at > ? AND visibility = 'public' AND status = 'published'`
+              : `(created_at > ? OR NOT ${STORY_SQL})`);
+            qBinds.push(cutoff);
+          } else if (storiesOnly) {
+            qClauses.push('1 = 0');
+          }
           if (subject && subject !== 'all' && hasCol('subject')) {
             qClauses.push('subject = ? COLLATE NOCASE');
             qBinds.push(subject);
@@ -9132,7 +9144,7 @@ ${[...urls]
 
           return {
             whereSql: qClauses.length > 0 ? `WHERE ${qClauses.join(' AND ')}` : '',
-            orderBy: orderParts.join(', '),
+            orderBy: storiesOnly ? 'created_at DESC, id DESC' : orderParts.join(', '),
             filterBinds: qBinds,
           };
         };
@@ -9283,14 +9295,14 @@ ${[...urls]
           200,
           {
             ...cors,
-            'Cache-Control': authorUid
+            'Cache-Control': storiesOnly || authorUid || pageRows.some((r: any) => r.type === 'story' || String(r.tags_json).includes('commons-story'))
               ? 'private, no-store'
               : isPublicFeedQuery
               ? 'public, max-age=60, s-maxage=60, stale-while-revalidate=120'
               : 'private, max-age=60',
           }
         );
-        if (isPublicFeedCacheable && posts.length > 0) {
+        if (isPublicFeedCacheable && posts.length > 0 && !postsResp.headers.get('Cache-Control')?.includes('no-store')) {
           storeInEdgeCache(url, postsResp, ctx, 'posts_v2');
         }
         return postsResp;
@@ -9613,7 +9625,8 @@ ${[...urls]
             throw err;
           });
 
-        if (!row) {
+        if (!row || ((row.type === 'story' || String(row.tags_json).includes('"commons-story"')) &&
+          Number(row.created_at) + STORY_LIFETIME <= Date.now())) {
           return jsonResponse({ error: 'Post not found.' }, 404, cors);
         }
         const liveAuthorsMap = await resolveWorkerLiveAuthorsBatch(

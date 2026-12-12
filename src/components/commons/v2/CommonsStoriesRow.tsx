@@ -1,3 +1,4 @@
+import { isLiveStory, storyExpiresAt } from '@/lib/storyLifetime';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { CommonsPost } from '@/types/commons';
@@ -23,6 +24,7 @@ export interface CommonsStoryItem {
   headline: string;
   body: string;
   postId?: string;
+  expiresAt: number;
 }
 
 const SEEN_STORIES_KEY = 'boardly_commons_seen_stories_v1';
@@ -48,29 +50,16 @@ function persistSeenStoryIds(set: Set<string>): void {
   }
 }
 
-/**
- * Extracts real stories from loaded Commons posts (posts explicitly tagged `commons-story`
- * or `story`, plus `formula_sheet` quick study cards). Never fabricates fake stories.
- */
 export function deriveStoriesFromPosts(posts: CommonsPost[]): CommonsStoryItem[] {
-  const storyPosts = posts.filter((p) => {
-    const tagsLower = (p.tags || []).map((t) => t.toLowerCase());
-    const typeLower = String(p.type || '').toLowerCase();
-    return (
-      tagsLower.includes('commons-story') ||
-      tagsLower.includes('story') ||
-      typeLower === 'story' ||
-      typeLower === 'formula_sheet'
-    );
-  });
-
-  return storyPosts.slice(0, 12).map((p) => {
+  const now = Date.now();
+  return posts.filter(p => isLiveStory(p, now)).map((p) => {
     const headline =
       (p.title || '').replace(/\$/g, '').trim().slice(0, 34) ||
       `${p.subject || 'Study'} tip`;
     return {
       id: p.id,
       postId: p.id,
+      expiresAt: storyExpiresAt(p),
       authorUid: p.isAnonymous ? null : p.authorUid ?? null,
       authorName: p.isAnonymous ? p.anonymousAlias || 'Anonymous' : p.authorName || 'Student',
       authorAvatar: p.isAnonymous ? null : p.authorAvatar ?? null,
@@ -88,6 +77,8 @@ export function deriveStoriesFromPosts(posts: CommonsPost[]): CommonsStoryItem[]
 }
 
 interface CommonsStoriesRowProps {
+  pending?: boolean;
+  retry?: () => void;
   stories: CommonsStoryItem[];
   onCreateStory: () => void;
   onOpenStoryIndex: (index: number) => void;
@@ -96,6 +87,7 @@ interface CommonsStoriesRowProps {
 
 export const CommonsStoriesRow: React.FC<CommonsStoriesRowProps> = ({
   stories,
+  pending, retry,
   onCreateStory,
   onOpenStoryIndex,
   seenIds,
@@ -114,7 +106,11 @@ export const CommonsStoriesRow: React.FC<CommonsStoriesRowProps> = ({
         <b>Create story</b>
       </button>
 
-      {stories.length === 0 ? (
+      {stories.length === 0 && pending ? (
+        <div className="cm-st-empty" role="status">Loading stories…</div>
+      ) : stories.length === 0 && retry ? (
+        <button type="button" className="cm-st-empty" onClick={retry}>Retry loading stories</button>
+      ) : stories.length === 0 ? (
         <div className="cm-st-empty">
           <b>No study stories yet</b>
           <small>
@@ -250,7 +246,7 @@ export const CommonsStoryViewer: React.FC<CommonsStoryViewerProps> = ({
         </div>
         <div className="cm-pm">
           <b>{story.authorName}</b>
-          <small>{story.subject} story</small>
+          <small>{story.subject} · Expires {new Date(story.expiresAt).toLocaleString(undefined, {weekday:'short', hour:'numeric', minute:'2-digit'})}</small>
         </div>
         {story.postId && onOpenPost && (
           <button

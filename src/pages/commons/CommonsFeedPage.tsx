@@ -1,3 +1,5 @@
+import { useCommonsStories } from '@/hooks/useCommonsStories';
+import { isStoryPost, storyExpiresAt } from '@/lib/storyLifetime';
 import React, {
   Fragment,
   useCallback,
@@ -540,7 +542,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   const [postViewStack, setPostViewStack] = useState<CommonsPost[]>([]);
   const [pickerConfig, setPickerConfig] = useState<CommonsPickerConfig | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ url: string; alt?: string } | null>(null);
-  const [activeStoryIndex, setActiveStoryIndex] = useState<number | null>(null);
+  const [storyId, setStoryId] = useState<string | null>(null);
   const [reportPost, setReportPost] = useState<CommonsPost | null>(null);
 
   // Rotating composer prompt (stops when composer is open or reduced-motion)
@@ -904,8 +906,19 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     return Array.from(byId.values());
   }, [postsByTab]);
 
-  // Real stories derived strictly from actual posts (zero fabricated stories)
-  const stories = useMemo(() => deriveStoriesFromPosts(allKnownPosts), [allKnownPosts]);
+  const {posts: storyPosts, updateStory, now: storyNow, isPending: loadingStories, isError: storyError, refetch: retryStories} =
+    useCommonsStories(allKnownPosts, activePostView?.post);
+  const stories = useMemo(() => deriveStoriesFromPosts(storyPosts), [storyPosts]);
+  const currentIndex = stories.findIndex(s => s.id === storyId);
+  const activeStoryIndex = currentIndex < 0 ? null : currentIndex;
+  const setActiveStoryIndex = useCallback((idx: number | null) => {
+    setStoryId(idx === null ? null : stories[idx]?.id ?? null);
+  }, [stories]);
+  useEffect(() => {
+    if (storyId && currentIndex < 0) setStoryId(null);
+    const post = activePostView?.post;
+    if (post && isStoryPost(post) && storyExpiresAt(post) <= storyNow) setActivePostView(null);
+  }, [storyId, currentIndex, activePostView, storyNow]);
   const { seenIds, markSeen } = useSeenStories();
 
   // Filtered feed list
@@ -913,7 +926,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
     if (feedTab === 'following' && (isGuestOrAnon || !followingIds || followingIds.length === 0)) {
       return [];
     }
-    let list = [...activePosts];
+    let list = activePosts.filter(p => !isStoryPost(p) || storyExpiresAt(p) > storyNow);
     if (feedTab === 'following') {
       const followingSet = new Set((followingIds || []).map((id) => String(id).trim()));
       list = list.filter(
@@ -938,7 +951,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       list = rankTrendingPosts(list);
     }
     return list;
-  }, [activePosts, feedTab, isGuestOrAnon, followingIds, subjectFilter, classFilter]);
+  }, [activePosts, feedTab, isGuestOrAnon, followingIds, subjectFilter, classFilter, storyNow]);
 
   // Chunked rendering + IntersectionObserver infinite scroll
   const RENDER_CHUNK = 20;
@@ -1030,6 +1043,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
   // Post created callback: drop new post into top of feed with .nw animation
   const handlePostCreated = useCallback(
     (createdPost: CommonsPost, isStory: boolean) => {
+      if (isStory) updateStory(createdPost);
       recentCreatedPostRef.current = createdPost;
       setNewPostIds((prev) => {
         const next = new Set(prev);
@@ -1063,7 +1077,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
       }, 2400);
       void loadPosts(false, 'all');
     },
-    [loadPosts, setClassFilter, setFeedTab, setSubjectFilter]
+    [loadPosts, setClassFilter, setFeedTab, setSubjectFilter, updateStory]
   );
 
   // Delete post (confirmed via CommonsPickerSheet — never window.confirm)
@@ -1086,6 +1100,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
                 saved: prev.saved.filter((p) => p.id !== post.id),
               }));
               setActivePostView((cur) => (cur?.post.id === post.id ? null : cur));
+              updateStory(post, true);
               showToast('Post deleted');
             })
             .catch(() => {
@@ -1094,7 +1109,7 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         },
       });
     },
-    [user, isAdmin, showToast]
+    [user, isAdmin, showToast, updateStory]
   );
 
   // Open post in full-screen Post View
@@ -1192,13 +1207,13 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
 
   const handleOpenStoryPost = useCallback(
     (postId: string) => {
-      const found = allKnownPosts.find((p) => p.id === postId);
+      const found = storyPosts.find((p) => p.id === postId);
       setActiveStoryIndex(null);
       if (found) {
         handleOpenPost(found, false);
       }
     },
-    [allKnownPosts, handleOpenPost]
+    [storyPosts, handleOpenPost, setActiveStoryIndex]
   );
 
   // Global Escape closes strictly the top-most open layer
@@ -1490,6 +1505,8 @@ export function CommonsFeedPage({ initialCompose = false }: { initialCompose?: b
         {/* 4. STORIES ROW */}
         <div className="cm-stories-slot">
           <CommonsStoriesRow
+            pending={loadingStories}
+            retry={storyError ? () => void retryStories() : undefined}
             stories={stories}
             seenIds={seenIds}
             onCreateStory={() => openComposer({ isStory: true })}

@@ -1,3 +1,4 @@
+import { STORY_LIFETIME } from '../../../src/lib/storyLifetime';
 import worker, {
   Env,
   rowToCommonsPost,
@@ -40,6 +41,10 @@ const memoryStore: MemoryStore = {
   reports: Array.isArray((seedDataset as any)?.reports) ? [...(seedDataset as any).reports] : [],
   files: new Map(),
 };
+
+function isStoryRow(row: Record<string, any>): boolean {
+  return row.type === 'story' || String(row.tags_json).includes('"commons-story"');
+}
 
 const memoryDailyPostCounts = new Map<string, number>();
 
@@ -447,7 +452,10 @@ export async function onRequest(context: {
     );
     const sort = (url.searchParams.get('sort') || 'newest').trim();
 
-    let rows = memoryStore.posts.filter((p) => !Number(p.is_hidden || 0));
+    const storiesOnly = url.searchParams.get('stories') === '1';
+    const cutoff = Date.now() - STORY_LIFETIME;
+    let rows = memoryStore.posts.filter((p) => !Number(p.is_hidden || 0) &&
+      (isStoryRow(p) ? Number(p.created_at) > cutoff : !storiesOnly));
 
     if (authorUid) {
       rows = rows.filter((p) => {
@@ -607,7 +615,7 @@ export async function onRequest(context: {
       (max, p) => Math.max(max, Number(p.created_at || 0)),
       0
     );
-    const now = Math.max(Date.now(), maxExistingCreated + 1);
+    const now = isStoryRow({type: body.type, tags_json: JSON.stringify(body.tags)}) ? Date.now() : Math.max(Date.now(), maxExistingCreated + 1);
     const files = Array.isArray(body.files) ? body.files.map(normalizeStoredFileEntry) : [];
     const tags = Array.isArray(body.tags) ? body.tags : [];
 
@@ -686,7 +694,7 @@ export async function onRequest(context: {
 
   if (!action && request.method === 'GET') {
     const row = memoryStore.posts.find((p) => p.id === postId || p.slug === slugOrId);
-    if (!row) {
+    if (!row || (isStoryRow(row) && Number(row.created_at) + STORY_LIFETIME <= Date.now())) {
       return new Response(
         JSON.stringify({ success: false, error: 'Post not found.' }),
         { status: 404, headers: jsonHeaders }
