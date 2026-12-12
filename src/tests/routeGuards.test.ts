@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   buildFullPath,
   buildLoginRedirectUrl,
+  canRenderPublicPageWhileAuthLoads,
   evaluateAdminRouteAccess,
   evaluateDashboardRouteAccess,
   evaluatePublicLayoutAccess,
@@ -14,6 +15,14 @@ import {
 } from '../utils/routeGuards';
 
 function runTests() {
+  for (const publicPath of ['/', '/Aggregate-Calculator/', '/about', '/privacy']) {
+    assert.equal(canRenderPublicPageWhileAuthLoads(publicPath, false), true, publicPath);
+    assert.equal(canRenderPublicPageWhileAuthLoads(publicPath, true), false, publicPath);
+  }
+  for (const protectedPath of ['/dashboard', '/profile/edit', '/settings/privacy', '/test/id/result', '/admin', '/checkout']) {
+    assert.equal(canRenderPublicPageWhileAuthLoads(protectedPath, false), false, protectedPath);
+  }
+
   // 1. Redirect target sanitization & full URL preservation
   assert.equal(sanitizeRedirectTarget('/admin'), '/admin');
   assert.equal(sanitizeRedirectTarget('/superadmin?page=2#users'), '/superadmin?page=2#users');

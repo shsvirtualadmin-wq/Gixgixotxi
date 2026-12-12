@@ -40,6 +40,15 @@ export function sanitizeRedirectTarget(raw?: string | null): string | null {
   return trimmed;
 }
 
+// Public, read-only entry points can paint while the session check runs in parallel.
+const SESSION_INDEPENDENT_PAGES = new Set([
+  '/', '/aggregate-calculator', '/about', '/privacy',
+]);
+
+export function canRenderPublicPageWhileAuthLoads(pathname: string, hasSessionHint: boolean): boolean {
+  return !hasSessionHint && SESSION_INDEPENDENT_PAGES.has(pathname.replace(/\/$/, '').toLowerCase() || '/');
+}
+
 const PUBLIC_DASHBOARD_DESTINATIONS: Record<string, string> = {
   '/dashboard/commons': '/commons',
   '/dashboard/commons/trending': '/commons/trending',

@@ -515,7 +515,7 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [inViewport, setInViewport] = useState(true);
+  const [inViewport, setInViewport] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [localDismissedIds, setLocalDismissedIds] = useState<string[]>([]);
   const posterRef = useRef<HTMLElement | null>(null);
@@ -525,7 +525,11 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
   useEffect(() => {
     if (isPreview) return;
     const el = posterRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setInViewport(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         setInViewport(Boolean(entries[0]?.isIntersecting));
@@ -559,28 +563,12 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
     setActiveIndex((prev) => (prev - 1 + visibleSlides.length) % visibleSlides.length);
   }, [visibleSlides.length]);
 
-  // Preload slide 0 with high priority (<link rel="preload">) and decode the next 1–2 slides ahead of rotation
+  // Warm only the next slide, and only once readers actually see the poster.
   useEffect(() => {
-    if (visibleSlides.length === 0) return;
-    const firstSlide = visibleSlides[0];
-    if (firstSlide) {
-      void preloadAndDecodeStudentImage(
-        getStudentImageSrc(firstSlide.illustrationId, firstSlide.imageUrl),
-        true
-      );
-    }
-    const len = visibleSlides.length;
-    const upcomingOffsets = len > 2 ? [1, 2] : len > 1 ? [1] : [];
-    for (const offset of upcomingOffsets) {
-      const nextSlide = visibleSlides[(safeIndex + offset) % len];
-      if (nextSlide) {
-        void preloadAndDecodeStudentImage(
-          getStudentImageSrc(nextSlide.illustrationId, nextSlide.imageUrl),
-          false
-        );
-      }
-    }
-  }, [visibleSlides, safeIndex]);
+    if (!inViewport || isPreview || visibleSlides.length <= 1) return;
+    const nextSlide = visibleSlides[(safeIndex + 1) % visibleSlides.length];
+    void preloadAndDecodeStudentImage(getStudentImageSrc(nextSlide.illustrationId, nextSlide.imageUrl));
+  }, [inViewport, isPreview, visibleSlides, safeIndex]);
 
   // Auto-rotate every 5 seconds ONLY while visible in viewport, tab active, and not paused
   useEffect(() => {
@@ -825,7 +813,7 @@ const HeroPosterCarousel = memo(function HeroPosterCarousel({
                       illustrationId={slide.illustrationId}
                       imageUrl={slide.imageUrl}
                       size="lg"
-                      priority={idx === 0}
+                      deferImage={!isSlideActive}
                     />
                     {/* Circular tilted seal badge */}
                     <div
@@ -1303,6 +1291,7 @@ export const BoardlyAd = memo(function BoardlyAd({
             illustrationId={illustrationId}
             imageUrl={imageUrl}
             size={isInline || isPopup ? 'sm' : 'md'}
+            loading={isPopup || isPreview ? 'eager' : 'lazy'}
             className="self-center"
           />
         </div>
