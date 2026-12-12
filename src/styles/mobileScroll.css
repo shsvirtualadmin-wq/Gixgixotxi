@@ -1,26 +1,95 @@
-/* These elements move or sit over moving page content. Keep the shape,
-   tint and transitions without re-sampling the scrolling backdrop. */
+/* Keep the moving glass area limited to the header and actual dock pill.
+   Only an open, scroll-locked menu gets a full-screen backdrop. */
+html:root {
+  --nav-top-tint: rgb(19 19 23 / 82%);
+  --nav-top-solid: #17171b;
+  --nav-glass: rgb(25 25 29 / 82%);
+  --nav-solid: #19191d;
+  --nav-sheet: rgb(28 28 32 / 94%);
+  --nav-scrim: rgb(5 6 12 / 54%);
+  --nav-frost: blur(18px) saturate(125%);
+  --nav-menu-frost: blur(22px);
+}
+
+html:root:is(.light, [data-theme="light"]) {
+  --nav-top-tint: linear-gradient(135deg, rgb(117 9 25 / 90%), rgb(171 16 36 / 84%));
+  --nav-top-solid: #92122a;
+  --nav-glass: rgb(255 255 255 / 83%);
+  --nav-solid: #fafafa;
+  --nav-sheet: rgb(253 253 253 / 95%);
+  --nav-scrim: rgb(13 15 23 / 42%);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  html:root {
+    --nav-frost: blur(12px);
+    --nav-menu-frost: blur(16px);
+  }
+}
+
+/* Extra specificity is intentional. Theme and glass styles set !important
+   backgrounds on the same components. Leave the wrapper transparent. */
+html:root body header.boardly-top-nav-pill.public-header-glass-bar {
+  background: var(--nav-top-tint) !important;
+}
+html:root body nav.sdn-dock[data-bottom-nav-container="true"],
+html:root body header.bah-bar[data-app-header="true"] {
+  background: var(--nav-glass) !important;
+}
+html:root body header.boardly-top-nav-pill.public-header-glass-bar,
+html:root body nav.sdn-dock[data-bottom-nav-container="true"],
+html:root body header.bah-bar[data-app-header="true"] {
+  -webkit-backdrop-filter: var(--nav-frost) !important;
+  backdrop-filter: var(--nav-frost) !important;
+}
+
+html:root body .boardly-nav-shell--open [role="dialog"] > .boardly-motion-drawer[aria-hidden="true"],
+html:root body dialog.bah-menu::backdrop {
+  background: var(--nav-scrim) !important;
+  -webkit-backdrop-filter: var(--nav-menu-frost) !important;
+  backdrop-filter: var(--nav-menu-frost) !important;
+}
+html:root body .boardly-mobile-menu-panel-slot > .glass.boardly-motion-drawer,
+html:root body dialog.bah-menu {
+  background: var(--nav-sheet) !important;
+  /* The backdrop already blurs the page. Avoid filtering it twice. */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html:root:is(.smooth-mode, [data-smooth-mode="true"]) {
+  --nav-frost: blur(6px);
+  --nav-menu-frost: blur(10px);
+  --nav-glass: color-mix(in srgb, var(--nav-solid) 92%, transparent);
+}
+
+html:root:is(.low-fx, [data-low-fx="true"]) {
+  --nav-frost: none;
+  --nav-top-tint: var(--nav-top-solid);
+  --nav-glass: var(--nav-solid);
+  --nav-menu-frost: blur(10px);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:root:root {
+    --nav-top-tint: var(--nav-top-solid);
+    --nav-glass: var(--nav-solid);
+    --nav-sheet: var(--nav-solid);
+    --nav-scrim: rgb(5 6 12 / 74%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html:root:root {
+    --nav-top-tint: var(--nav-top-solid);
+    --nav-glass: var(--nav-solid);
+    --nav-sheet: var(--nav-solid);
+    --nav-scrim: rgb(5 6 12 / 74%);
+    --nav-frost: none;
+    --nav-menu-frost: none;
+  }
+}
+
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
-  html body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-    background: linear-gradient(135deg, #242428, #151518) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-
-  html:is(.light, [data-theme="light"]) body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-    background: linear-gradient(135deg, #790c19, #a3162b) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-
-  html body .sdn-dock,
-  html.ui-glass[data-theme] body .sdn-dock,
-  html.ui-glass[data-theme] body .sdn-dock .plate {
-    background: var(--card) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-
   html body .dashboard-topbar-wrap :is(.dashboard-glass-bar, .dashboard-topbar-pill, .dashboard-topbar-icon-btn, .dashboard-topbar-koban-pill),
   html body .boardly-profile-topbar :is(.dashboard-topbar-pill, .dashboard-topbar-icon-btn),
   html.ui-glass[data-theme] body .boardly-profile-topbar :is(.dashboard-topbar-pill, .dashboard-topbar-icon-btn),
@@ -29,14 +98,6 @@
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-}
-
-/* The dark public header previously reinstated an 18px blur in Smooth Mode. */
-html:is(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]):is(.dark, [data-theme="dark"])
-  body :is(.boardly-top-nav-pill, .public-header-glass-bar) {
-  background: #151518 !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
 }
 
 /* Compact floating dock on phones only; the shared clearance follows --sdn-dock-h. */
