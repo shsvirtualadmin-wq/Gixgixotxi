@@ -9,7 +9,7 @@ interface AuthLayoutProps {
 }
 
 export function AuthLayout({ children }: AuthLayoutProps) {
-  const { theme, toggle: toggleTheme } = useTheme();
+  const { canChangeTheme, theme, toggle: toggleTheme } = useTheme();
 
   return (
     <div
@@ -38,14 +38,14 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         </Link>
 
         <div className="flex items-center gap-3 sm:gap-4">
-          <button
+          {canChangeTheme && (<button
             type="button"
             onClick={toggleTheme}
             aria-label="Toggle theme"
             className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer border border-[var(--border)]"
           >
             {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
+          </button>)}
           <Link
             to="/"
             className="inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs sm:text-sm font-semibold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"

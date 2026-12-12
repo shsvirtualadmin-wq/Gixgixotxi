@@ -50,7 +50,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
 function VisitorControls() {
   const { pathname, search, hash } = useLocation();
   const signInUrl = buildLoginRedirectUrl(pathname, search, hash);
-  const { isDark, toggle } = useTheme();
+  const { canChangeTheme, isDark, toggle } = useTheme();
   return (
     <>
       <span className="bah-sp" />
@@ -60,9 +60,9 @@ function VisitorControls() {
       <Link className="bah-start" to="/signup">
         Get Started
       </Link>
-      <button type="button" className="bah-rb" aria-label="Toggle theme" onClick={() => toggle()}>
+      {canChangeTheme && (<button type="button" className="bah-rb" aria-label="Toggle theme" onClick={() => toggle()}>
         <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
-      </button>
+      </button>)}
     </>
   );
 }
@@ -73,7 +73,7 @@ function MemberControls() {
   const location = useLocation();
   const { authStatus } = useAuth();
   const { user, profile } = useUserProfile();
-  const { isDark, toggle: toggleTheme } = useTheme();
+  const { canChangeTheme, isDark, toggle: toggleTheme } = useTheme();
   const { equipped } = useWallet();
   const unreadNotifications = useUnreadNotificationsCount();
   const isNotificationsActive =
@@ -278,7 +278,7 @@ function MemberControls() {
         {unreadNotifications > 0 && <i className="bah-bd" aria-hidden="true" />}
       </button>
 
-      <button
+      {canChangeTheme && (<button
         type="button"
         className="bah-rb"
         data-testid="app-header-theme-toggle"
@@ -286,7 +286,7 @@ function MemberControls() {
         onClick={toggleTheme}
       >
         <DashboardIcon name={isDark ? 'sun' : 'moon'} size={20} />
-      </button>
+      </button>)}
 
       <button
         type="button"

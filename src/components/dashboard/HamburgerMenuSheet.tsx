@@ -106,7 +106,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
 }) => {
   const { user, profile, authStatus, profileLoading, isGuest, isAdmin, isSuperAdmin } = useAuth();
   const { t, formatNumber } = useLanguage();
-  const { isDark, toggle: toggleTheme } = useTheme();
+  const { canChangeTheme, isDark, toggle: toggleTheme } = useTheme();
   const {
     isPro,
     isPlus,
@@ -249,7 +249,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
           </button>
         )}
 
-        <button type="button" onClick={toggleTheme} className={itemClass}>
+        {canChangeTheme && (<button type="button" onClick={toggleTheme} className={itemClass}>
           <span className="inline-flex items-center gap-2.5 min-w-0">
             {isDark ? (
               <Sun className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
@@ -258,7 +258,7 @@ export const DashboardMenuContent: React.FC<DashboardMenuContentProps> = ({
             )}
             <span className="truncate">{isDark ? t('nav.lightMode') : t('nav.darkMode')}</span>
           </span>
-        </button>
+        </button>)}
       </div>
 
       <div className="pt-1 border-t border-[var(--border)]">

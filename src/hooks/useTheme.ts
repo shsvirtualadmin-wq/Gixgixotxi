@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useLayoutEffect, useCallback, useMemo } from 'react';
 
 export type ThemeSetting = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
@@ -6,14 +6,14 @@ export type ResolvedTheme = 'light' | 'dark';
 export type Theme = ThemeSetting;
 
 function getSystemTheme(): ResolvedTheme {
-  if (typeof window === 'undefined') return 'dark';
+  if (typeof window === 'undefined') return 'light';
   return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
     ? 'dark'
     : 'light';
 }
 
 function getSavedSetting(): ThemeSetting {
-  if (typeof window === 'undefined') return 'system';
+  if (typeof window === 'undefined') return 'light';
   try {
     const saved =
       localStorage.getItem('boardly-theme') ||
@@ -25,18 +25,18 @@ function getSavedSetting(): ThemeSetting {
   } catch {
     // fallback
   }
-  return 'system';
+  return 'light';
 }
 
 function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
-  if (typeof document === 'undefined') return 'dark';
+  if (typeof document === 'undefined') return 'light';
   const resolved: ResolvedTheme = setting === 'system' ? getSystemTheme() : setting;
 
   document.documentElement.setAttribute('data-theme', resolved);
   document.documentElement.setAttribute('data-theme-setting', setting);
   document.documentElement.style.colorScheme = resolved;
   // Replace the first-paint canvas colors set by the inline bootstrap.
-  document.documentElement.style.backgroundColor = resolved === 'dark' ? '#09090d' : '#f5f6f8';
+  document.documentElement.style.backgroundColor = resolved === 'dark' ? '#09090d' : '#ffffff';
   document.documentElement.style.color = resolved === 'dark' ? '#f5f5f7' : '#111318';
 
   if (resolved === 'dark') {
@@ -49,101 +49,61 @@ function applyThemeSetting(setting: ThemeSetting): ResolvedTheme {
 
   const metaThemeColor = document.querySelector('meta[name="theme-color"]');
   if (metaThemeColor) {
-    metaThemeColor.setAttribute('content', resolved === 'dark' ? '#09090d' : '#f5f6f8');
+    metaThemeColor.setAttribute('content', resolved === 'dark' ? '#09090d' : '#ffffff');
   }
 
   return resolved;
 }
 
-export function useTheme() {
-  const [themeSetting, setThemeSetting] = useState<ThemeSetting>(getSavedSetting);
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => {
-    const setting = getSavedSetting();
-    return setting === 'system' ? getSystemTheme() : setting;
-  });
+export function useThemeController(canChangeTheme: boolean) {
+  const [preference, setPreference] = useState<ThemeSetting>(getSavedSetting);
+  const [system, setSystem] = useState(getSystemTheme);
+  const themeSetting = canChangeTheme ? preference : 'light';
+  const resolvedTheme = themeSetting === 'system' ? system : themeSetting;
 
-  // Apply on mount and when setting changes
-  useEffect(() => {
-    const active = applyThemeSetting(themeSetting);
-    setResolvedTheme(active);
+  useLayoutEffect(() => {
+    applyThemeSetting(themeSetting);
+  }, [themeSetting, resolvedTheme]);
+
+  useLayoutEffect(() => {
+    if (!canChangeTheme) return;
+    const sync = (e: StorageEvent) => {
+      if (!e.key || e.key === 'boardly-theme') setPreference(getSavedSetting());
+    };
+    setPreference(getSavedSetting());
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [canChangeTheme]);
+
+  useLayoutEffect(() => {
+    if (themeSetting !== 'system' || !window.matchMedia) return;
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystem(getSystemTheme());
+    sync();
+    query.addEventListener?.('change', sync);
+    return () => query.removeEventListener?.('change', sync);
   }, [themeSetting]);
 
-  // Live listener for system dark/light changes when setting is 'system'
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleSystemChange = () => {
-      if (themeSetting === 'system') {
-        const active = applyThemeSetting('system');
-        setResolvedTheme(active);
-      }
-    };
-
-    if (mediaQuery.addEventListener) {
-      mediaQuery.addEventListener('change', handleSystemChange);
-    } else {
-      mediaQuery.addListener(handleSystemChange);
-    }
-
-    return () => {
-      if (mediaQuery.removeEventListener) {
-        mediaQuery.removeEventListener('change', handleSystemChange);
-      } else {
-        mediaQuery.removeListener(handleSystemChange);
-      }
-    };
-  }, [themeSetting]);
-
-  // Broadcast & sync across tabs / windows
-  useEffect(() => {
-    const handleCustomChange = (e: Event) => {
-      const customEvent = e as CustomEvent<ThemeSetting>;
-      if (customEvent.detail && ['light', 'dark', 'system'].includes(customEvent.detail)) {
-        setThemeSetting(customEvent.detail);
-      }
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'boardly-theme' && e.newValue && ['light', 'dark', 'system'].includes(e.newValue)) {
-        setThemeSetting(e.newValue as ThemeSetting);
-      }
-    };
-
-    window.addEventListener('boardly-theme-changed', handleCustomChange);
-    window.addEventListener('storage', handleStorage);
-    return () => {
-      window.removeEventListener('boardly-theme-changed', handleCustomChange);
-      window.removeEventListener('storage', handleStorage);
-    };
-  }, []);
-
-  const setTheme = useCallback((newTheme: ThemeSetting) => {
-    setThemeSetting(newTheme);
-    const active = applyThemeSetting(newTheme);
-    setResolvedTheme(active);
+  const setTheme = useCallback((next: ThemeSetting) => {
+    if (!canChangeTheme) return;
+    setPreference(next);
     try {
-      localStorage.setItem('boardly-theme', newTheme);
-      localStorage.setItem('boardly_theme', newTheme);
-      localStorage.setItem('theme', newTheme);
-      window.dispatchEvent(new CustomEvent('boardly-theme-changed', { detail: newTheme }));
-    } catch {
-      // ignore
-    }
-  }, []);
+      localStorage.setItem('boardly-theme', next);
+    } catch { /* Keep the in-memory preference for this session. */ }
+  }, [canChangeTheme]);
 
-  // Toggle between dark and light and persist choice
-  const toggle = useCallback(() => {
-    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
-  }, [resolvedTheme, setTheme]);
-
-  return {
-    theme: resolvedTheme,
-    resolvedTheme,
-    themeSetting,
-    setTheme,
-    toggle,
+  return useMemo(() => ({
+    canChangeTheme, theme: resolvedTheme, resolvedTheme, themeSetting, setTheme,
+    toggle: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark'),
     isDark: resolvedTheme === 'dark',
-  };
+  }), [canChangeTheme, resolvedTheme, themeSetting, setTheme]);
 }
 
+export const ThemeContext = createContext<ReturnType<typeof useThemeController>>({
+  canChangeTheme: false, theme: 'light', resolvedTheme: 'light', themeSetting: 'light',
+  setTheme: () => {}, toggle: () => {}, isDark: false,
+});
 
+export function useTheme() {
+  return useContext(ThemeContext);
+}

@@ -252,15 +252,25 @@ const ZenryuDevPreviewPage = lazyWithRetry(() =>
 import { BoardlySuspenseBoundary } from './components/ui/BoardlyLoader';
 import { AuthGateProvider } from './contexts/AuthGateContext';
 import { KobanStyleProvider } from './contexts/KobanStyleContext';
-import { useTheme } from './hooks/useTheme';
+import { ThemeContext, useThemeController } from './hooks/useTheme';
+import { useEffectivePlan as useThemePlan } from './hooks/useEffectivePlan';
+import { useAuth as useThemeAccount } from './contexts/AuthContext';
+import './studentLight.css';
 import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 
+function StudentTheme() {
+  const { user, isGuest } = useThemeAccount();
+  const plan = useThemePlan();
+  const theme = useThemeController(Boolean(user && !isGuest && plan.status === 'ready' && plan.isMax));
+  return <ThemeContext.Provider value={theme}><AppInner /></ThemeContext.Provider>;
+}
+
 function AppInner() {
   useReferralCapture();
   useBoardlyUIMode();
-  useTheme();
+
   useParentNavigationGuard();
   useScrollChromeVisibility();
   useBoardlyMotion();
@@ -599,7 +609,7 @@ export function App() {
         <KobanStyleProvider>
           <ProfileModalProvider>
             <AuthGateProvider>
-              <AppInner />
+              <StudentTheme />
             </AuthGateProvider>
           </ProfileModalProvider>
         </KobanStyleProvider>

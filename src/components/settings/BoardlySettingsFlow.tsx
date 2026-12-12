@@ -326,7 +326,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
   const { config: plansConfig } = usePlansConfig();
   const { kobanBalance, balanceLoaded, equipped: walletEquipped } = useWallet();
   const aiCredits = useAiCredits();
-  const { themeSetting, setTheme } = useTheme();
+  const { canChangeTheme, themeSetting, setTheme } = useTheme();
   const { smoothMode, setSmoothMode } = useSmoothMode();
   const {
     language,
@@ -1131,13 +1131,13 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         scrollContainer={scrollContainer}
       >
         <SettingsGroup>
-          <SettingsRow
+          {canChangeTheme && (<SettingsRow
             icon={<Palette />}
             label={t('settings.appearance')}
             value={appearanceLabels[themeSetting]}
             chevron="down"
             onClick={() => setAppearanceSheetOpen(true)}
-          />
+          />)}
           <SettingsRow
             icon={<Globe />}
             label={t('settings.appLanguage')}
@@ -1241,7 +1241,7 @@ export const BoardlySettingsFlow: React.FC<BoardlySettingsFlowProps> = ({
         </SettingsGroup>
 
         <SettingsChoiceSheet
-          open={appearanceSheetOpen}
+          open={canChangeTheme && appearanceSheetOpen}
           onClose={() => setAppearanceSheetOpen(false)}
           title={t('settings.appearance')}
           value={themeSetting}

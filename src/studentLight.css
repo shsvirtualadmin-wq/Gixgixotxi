@@ -1,0 +1,17 @@
+/* Preserve each section's dot pattern, card borders and foreground tokens. */
+html.light[data-theme="light"] {
+  --bg: #fff;
+  --menu-bg: #fff;
+  --rw-bg: #fff;
+  color-scheme: light;
+}
+html.light[data-theme="light"] :is(.db-root, .cm-root, .crw-root, .msg-root, .msg-portal, .ntf-root, .formula-library-page, .bah-bar, .bai-root) {
+  --bg: #fff;
+  --db-bg: #fff;
+  --cm-bg: #fff;
+  --crw-bg: #fff;
+  --msg-bg: #fff;
+  --ntf-bg: #fff;
+  --fl-bg: #fff;
+  --bah-bg: #fff;
+}

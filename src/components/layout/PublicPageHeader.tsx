@@ -44,7 +44,7 @@ const ROUTE_TITLE_MAP: Record<string, string> = {
 export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => {
   const location = useLocation();
   const { authStatus } = useAuth();
-  const { resolvedTheme, toggle } = useTheme();
+  const { canChangeTheme, resolvedTheme, toggle } = useTheme();
   const homeUrl = useHomeUrl();
   const handleBack = useSmartBack();
   const signInUrl = buildLoginRedirectUrl(location.pathname, location.search, location.hash);
@@ -97,7 +97,7 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
 
       {/* Right: Theme Toggle & Home Shortcut */}
       <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <button
+        {canChangeTheme && (<button
           type="button"
           onClick={toggle}
           aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
@@ -105,7 +105,7 @@ export const PublicPageHeader: React.FC<PublicPageHeaderProps> = ({ title }) => 
           className="boardly-top-nav-circle-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
           {isDark ? <Sun size={17} /> : <Moon size={17} />}
-        </button>
+        </button>)}
 
         {authStatus === 'unauthenticated' && (
           <Link

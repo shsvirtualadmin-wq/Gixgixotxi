@@ -1,44 +1,12 @@
 <!doctype html>
-<html lang="en" class="dark" data-theme="dark" style="background-color:#09090d;color:#f5f5f7;color-scheme:dark;">
+<html lang="en" class="light" data-theme="light" data-theme-setting="light" style="background-color:#ffffff;color:#111318;color-scheme:light;">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <script data-cfasync="false">
       (function () {
         try {
-          var saved =
-            localStorage.getItem('boardly-theme') ||
-            localStorage.getItem('boardly_theme') ||
-            localStorage.getItem('theme');
-          var sysDark =
-            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var setting = saved === 'light' || saved === 'dark' ? saved : 'system';
-          var theme = setting === 'system' ? (sysDark ? 'dark' : 'light') : setting;
           var root = document.documentElement;
-          root.setAttribute('data-theme', theme);
-          root.setAttribute('data-theme-setting', setting);
-          root.style.colorScheme = theme;
-          if (theme === 'dark') {
-            root.classList.add('dark');
-            root.classList.remove('light');
-            root.style.backgroundColor = '#09090d';
-            root.style.color = '#f5f5f7';
-          } else {
-            root.classList.add('light');
-            root.classList.remove('dark');
-            root.style.backgroundColor = '#f5f6f8';
-            root.style.color = '#111318';
-          }
-          var metaColor = theme === 'dark' ? '#09090d' : '#f5f6f8';
-          var metaEl = document.querySelector('meta[name="theme-color"]');
-          if (metaEl) {
-            metaEl.setAttribute('content', metaColor);
-          } else if (document.head) {
-            var m = document.createElement('meta');
-            m.name = 'theme-color';
-            m.content = metaColor;
-            document.head.appendChild(m);
-          }
           // Apply Boardly UI Mode (classic vs glass + ui-lite) synchronously before first paint
           var uiMode = localStorage.getItem('boardlyUI') === 'glass' ? 'glass' : 'classic';
           var uiLiteRaw = localStorage.getItem('boardlyUILite');
@@ -126,7 +94,7 @@
     <title>Boardly — Smart Exam Prep &amp; Student Community</title>
     <meta name="description" content="Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly." />
     <meta name="robots" content="index,follow" />
-    <meta name="theme-color" content="#09090d" />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="canonical" href="https://boardly.cfd/" />
 
     <!-- Open Graph -->
@@ -179,7 +147,7 @@
       />
     </noscript>
 
-    <!-- Critical First-Paint Dark Theme, Font Fallback Metrics -->
+    <!-- Critical First-Paint Theme, Font Fallback Metrics -->
     <style>
       @font-face {
         font-family: 'Space Grotesk Fallback';
@@ -220,7 +188,7 @@
         min-height: 100dvh;
         background-color: #09090d;
         color: #f5f5f7;
-        color-scheme: dark;
+        color-scheme: inherit;
         font-family: 'Space Grotesk', 'Space Grotesk Fallback', 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, sans-serif;
         -webkit-font-smoothing: antialiased;
       }
@@ -229,7 +197,7 @@
         color: #f5f5f7;
       }
       html[data-theme="light"] {
-        --bg: #f5f6f8;
+        --bg: #ffffff;
         --surface: #ffffff;
         --text: #111318;
         --text-muted: #4b505d;
@@ -239,7 +207,7 @@
         color-scheme: light;
       }
       html[data-theme="light"], html[data-theme="light"] body {
-        background-color: #f5f6f8;
+        background-color: #ffffff;
         color: #111318;
       }
       #root { min-height: 100dvh; }

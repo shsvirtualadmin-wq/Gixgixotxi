@@ -37,7 +37,7 @@ export function Navbar() {
   };
   const [isMounted, setIsMounted] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { canChangeTheme, themeSetting, resolvedTheme, setTheme } = useTheme();
   const location = useLocation();
   const homeUrl = useHomeUrl();
   const closeTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -296,7 +296,7 @@ export function Navbar() {
                 </button>
 
                 {/* Three-option segmented control: Light, Dark, System */}
-                <div className="pt-2 pb-1 shrink-0 flex justify-center">
+                {canChangeTheme && (<div className="pt-2 pb-1 shrink-0 flex justify-center">
                   <div
                     role="radiogroup"
                     aria-label="Appearance"
@@ -307,7 +307,7 @@ export function Navbar() {
                     }`}
                   >
                     {(['light', 'dark', 'system'] as const).map((mode) => {
-                      const isSelected = theme === mode;
+                      const isSelected = themeSetting === mode;
                       return (
                         <button
                           key={mode}
@@ -326,7 +326,7 @@ export function Navbar() {
                       );
                     })}
                   </div>
-                </div>
+                </div>)}
               </div>
             </div>
           </div>

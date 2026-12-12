@@ -22,7 +22,7 @@ import { SettingsChoiceSheet } from '../SettingsSheet';
 import { CustomizeCapIcon } from '../CustomizeCapIcon';
 import { KobanIcon } from '@/components/koban/KobanIcon';
 import { useLanguage } from '@/contexts/LanguageContext';
-import type { ThemeSetting } from '@/hooks/useTheme';
+import { useTheme, type ThemeSetting } from '@/hooks/useTheme';
 import { DEFAULT_D1_UNIVERSITIES } from '@/constants/d1Universities';
 import {
   computeD1CockpitStats,
@@ -131,6 +131,7 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
 }) => {
   const { t } = useLanguage();
   const [prefs, setPrefs] = useState<StudentCustomizePrefs>(() => readLocalCustomizePrefs(uid));
+  const { canChangeTheme } = useTheme();
   const [appearanceSheetOpen, setAppearanceSheetOpen] = useState(false);
   const [streakState, setStreakState] = useState<StreakStateDoc | null>(null);
   const [autoWeakTopics, setAutoWeakTopics] = useState<D1WeakChapterItem[]>([]);
@@ -535,14 +536,14 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
             </SettingsGroup>
 
             {/* PRESERVED EXISTING CUSTOMIZE OPTIONS (Appearance, Kobans, Smooth Mode) */}
-            <SettingsGroup label="Appearance & Kobans" helperText={t('settings.smoothModeSub')}>
-              <SettingsRow
+            <SettingsGroup label={canChangeTheme ? 'Appearance & Kobans' : 'Kobans'} helperText={t('settings.smoothModeSub')}>
+              {canChangeTheme && (<SettingsRow
                 icon={<Palette />}
                 label={t('settings.appearance')}
                 value={appearanceLabels[themeSetting]}
                 chevron="down"
                 onClick={() => setAppearanceSheetOpen(true)}
-              />
+              />)}
               <SettingsRow
                 leadingElement={<KobanIcon size={24} decorative />}
                 label="Kobans"
@@ -559,7 +560,7 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
             </SettingsGroup>
 
             <SettingsChoiceSheet
-              open={appearanceSheetOpen}
+              open={canChangeTheme && appearanceSheetOpen}
               onClose={() => setAppearanceSheetOpen(false)}
               title={t('settings.appearance')}
               value={themeSetting}

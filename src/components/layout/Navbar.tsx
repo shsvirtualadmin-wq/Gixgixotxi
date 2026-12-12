@@ -32,7 +32,7 @@ export function Navbar({ member }: { member: boolean }) {
   };
   const panel = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  const { theme, resolvedTheme, setTheme } = useTheme();
+  const { canChangeTheme, themeSetting, resolvedTheme, setTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
   const location = useLocation();
   useBodyScrollLock(open, 'public-navbar-drawer');
@@ -129,7 +129,7 @@ export function Navbar({ member }: { member: boolean }) {
             )}
           </nav>
           {/* Three-option segmented control: Light, Dark, System */}
-          <div className="pt-2 pb-1 shrink-0 flex justify-center">
+          {canChangeTheme && (<div className="pt-2 pb-1 shrink-0 flex justify-center">
             <div
               role="radiogroup"
               aria-label="Appearance"
@@ -138,7 +138,7 @@ export function Navbar({ member }: { member: boolean }) {
               }`}
             >
               {(['light', 'dark', 'system'] as const).map((mode) => {
-                const isSelected = theme === mode;
+                const isSelected = themeSetting === mode;
                 return (
                   <button
                     key={mode}
@@ -157,7 +157,7 @@ export function Navbar({ member }: { member: boolean }) {
                 );
               })}
             </div>
-          </div>
+          </div>)}
         </div>
       </dialog>
     </>
