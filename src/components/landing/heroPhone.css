@@ -6,6 +6,14 @@
   margin: 10px auto 0;
   --hp-red: #d71921;
 }
+/* A straight-on product view. Keep the frame still as the screens change. */
+[data-motion-hero] [data-preview]:has(> .hp-tour),
+[data-motion-hero] [data-preview] > .hp-tour {
+  animation: none !important;
+  transform: none !important;
+  translate: none;
+  rotate: none;
+}
 .hp-shell {
   position: relative;
   width: 96%;
@@ -14,18 +22,16 @@
   padding: 3.2cqi;
   border-radius: 15cqi;
   transform: none;
-  background: linear-gradient(125deg, #fff, #343438 12%, #929295 32%, #111 44%, #434343 80%, #aaa);
+  background: linear-gradient(180deg, #98999c, #404144 12%, #626366 50%, #404144 88%, #919296);
   box-shadow:
     inset 0 0 0 1px #171717,
     inset 0 0 0 2px #aaa,
     inset 0 0 0 3px #111,
-    -1.7cqi 0 0.3cqi #555,
-    -2cqi 0 0 #181818,
-    -4cqi 7cqi 10cqi -5cqi #0005;
+    0 2cqi 4cqi -2cqi #0002,
+    0 7cqi 10cqi -5cqi #0004;
   touch-action: pan-y pinch-zoom;
 }
 .hp-shell::before,
-.hp-shell::after,
 .hp-key {
   content: '';
   position: absolute;
@@ -37,30 +43,23 @@
   background: #090909;
   box-shadow: inset 0 0 0 1px #292929;
 }
-.hp-shell::after {
-  left: -1.8cqi;
-  top: 10%;
-  bottom: 10%;
-  width: 1.9cqi;
-  background: linear-gradient(90deg, #333, #999 36%, #595959 82%, #222);
-  border-block: 0.8cqi solid #222;
-}
 .hp-key {
-  left: -2.5cqi;
-  top: 19%;
+  left: -0.65cqi;
+  top: 27%;
   height: 6%;
-  width: 1.55cqi;
-  z-index: 1;
-  border-radius: 2cqi;
-  background: linear-gradient(90deg, #111, #adadad 45%, #393939);
-  box-shadow: 0 1px 2px #000;
+  width: 0.65cqi;
+  background: #48494c;
+  border-radius: 0.5cqi 0 0 0.5cqi;
 }
 .hp-key:first-child {
-  top: 13%;
-  height: 3%;
+  top: 19%;
 }
 .hp-key:nth-child(3) {
-  top: 27%;
+  left: auto;
+  right: -0.65cqi;
+  top: 22%;
+  height: 11%;
+  border-radius: 0 0.5cqi 0.5cqi 0;
 }
 .hp-glass {
   position: absolute;
