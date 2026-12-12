@@ -1,3 +1,4 @@
+import { createScrollHeader } from './scrollHeader';
 import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
@@ -23,7 +24,8 @@ function isAnyModalOrDrawerOpen(): boolean {
   ) {
     return true;
   }
-  return Boolean(document.querySelector('[role="dialog"][aria-modal="true"], [data-admin-sheet]'));
+  return Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"], [data-admin-sheet]'))
+    .some(el => !el.closest('dialog:not([open]), [hidden], [aria-hidden="true"], [inert], .pointer-events-none'));
 }
 
 function isEditableFocused(): boolean {
@@ -102,6 +104,15 @@ export function useScrollChromeVisibility(): void {
       '.student-scroll-viewport, [data-student-scroll-container="true"], [data-scroll-chrome-container="true"]',
     ).forEach(pane => anchors.set(pane, Math.max(0, pane.scrollTop)));
 
+    const header = createScrollHeader();
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let tracking = false;
+    const reset = () => {
+      tracking = false;
+      header.reset();
+      setChromeHidden(false);
+    };
+    reduced.addEventListener?.('change', reset);
     let lastPane: EventTarget | null = null;
     const handleScrollCapture = (event: Event) => {
       const target = event.target === document ? window : event.target;
@@ -112,6 +123,21 @@ export function useScrollChromeVisibility(): void {
       }
       const y = Math.max(0, readScrollY(target as Window | HTMLElement));
       const anchor = anchors.get(target) ?? 0;
+      if (!reduced.matches) {
+        const delta = y - anchor;
+        if (!tracking && delta > 0 && (isEditableFocused() || isAnyModalOrDrawerOpen())) {
+          anchors.set(target, y);
+          return;
+        }
+        if (header.move(delta, y === 0)) {
+          anchors.set(target, y);
+          if (delta !== 0 || y === 0) {
+            tracking = y > 0 && delta > 0;
+            setChromeHidden(tracking);
+          }
+          return;
+        }
+      }
       const hidden = document.documentElement.hasAttribute('data-chrome-hidden');
       if (y === 0) {
         anchors.set(target, y);
@@ -135,7 +161,7 @@ export function useScrollChromeVisibility(): void {
     const handleFocusIn = (event: FocusEvent) => {
       const target = event.target;
       if (target instanceof HTMLElement && (target.closest(FOCUSABLE_INPUT_SELECTOR) || target.closest('[data-scroll-hide-top="true"], [data-scroll-hide-bottom="true"]'))) {
-        setChromeHidden(false);
+        reset();
       }
     };
 
@@ -145,7 +171,8 @@ export function useScrollChromeVisibility(): void {
     return () => {
       window.removeEventListener('scroll', handleScrollCapture, true);
       document.removeEventListener('focusin', handleFocusIn);
-      setChromeHidden(false);
+      reduced.removeEventListener?.('change', reset);
+      reset();
     };
   }, [location.pathname, location.search]);
 }

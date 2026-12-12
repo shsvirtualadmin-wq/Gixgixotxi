@@ -234,3 +234,14 @@ html:root:is(.low-fx, [data-low-fx="true"]) {
     opacity: 1 !important;
   }
 }
+
+/* The shared header follows native scroll deltas. A CSS transition here would
+   restart with each pixel and trail behind the finger. */
+html:root body header.bah-bar[data-app-header][data-follow-scroll] {
+  transition: none !important;
+  will-change: transform;
+}
+html:root[data-chrome-hidden="true"] body header.bah-bar[data-follow-scroll]:not([data-offscreen]),
+html:root[data-chrome-hidden="true"] body header.bah-bar[data-follow-scroll]:not([data-offscreen]) * {
+  pointer-events: revert !important;
+}
