@@ -1,4 +1,3 @@
-import '../../pages/aggregateCalculator.css';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { admissionTracks } from '@/constants/admissionAggregates';
 

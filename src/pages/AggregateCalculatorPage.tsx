@@ -1,3 +1,6 @@
+import './aggregateCalculator.css';
+import { AdmissionSwitch } from '@/components/layout/AdmissionSwitch';
+import { MeritHistory } from './MeritHistory';
 import { targetScore } from '@/utils/studyReview';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -285,13 +288,7 @@ const portals: Record<string, [string, string][]> = {
       'https://giki.edu.pk/admissions/admissions-undergraduates/',
     ],
   ],
-  comsats: [
-    ['COMSATS admission portal', 'https://admissions.comsats.edu.pk/'],
-    [
-      'Lahore campus merit lists',
-      'https://lahore.comsats.edu.pk/news/merit.aspx',
-    ],
-  ],
+  comsats: [['COMSATS admission portal', 'https://admissions.comsats.edu.pk/']],
   'uet-ecat': [
     ['UET Lahore admissions', 'https://admission.uet.edu.pk/'],
     ['Merit notices and downloads', 'https://admission.uet.edu.pk/downloads'],
@@ -308,24 +305,9 @@ const portals: Record<string, [string, string][]> = {
       'https://admissions.pieas.edu.pk/Admissions/schedule.html',
     ],
   ],
-  'air-university': [
-    ['Air University admissions', 'https://www.au.edu.pk/'],
-    ['Karachi campus results', 'https://khiportals.au.edu.pk/AU_MERITLIST/'],
-  ],
-  'bahria-university': [
-    ['Bahria University', 'https://www.bahria.edu.pk/'],
-    [
-      'Fall 2026 merit notice',
-      'https://www.bahria.edu.pk/page/PageTemplate4?WebsiteID=2&pageContentId=8024',
-    ],
-  ],
-  'ned-university': [
-    ['NED University', 'https://www.neduet.edu.pk/'],
-    [
-      '2026 first call · Board-wise merit',
-      'https://www.neduet.edu.pk/sites/default/files/Admissions-2026/First_Call_List/Merit_Board.htm',
-    ],
-  ],
+  'air-university': [['Air University admissions', 'https://www.au.edu.pk/']],
+  'bahria-university': [['Bahria University', 'https://www.bahria.edu.pk/']],
+  'ned-university': [['NED University', 'https://www.neduet.edu.pk/']],
   nums: [['NUMS selection announcements', 'https://numspak.edu.pk/']],
   'iba-karachi': [
     ['IBA admissions · View Results', 'https://admissions.iba.edu.pk/'],
@@ -455,6 +437,7 @@ export default function AggregateCalculatorPage() {
   return (
     <div ref={root} className="boardly-dotted-surface w-full flex-1">
       <article className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 text-[var(--text)] sm:px-6">
+        <AdmissionSwitch />
         <Link
           to={destination('')}
           replace
@@ -470,7 +453,8 @@ export default function AggregateCalculatorPage() {
         </header>
         {merit && (
           <section className={panel}>
-            <h2 className="text-xl font-bold">Merit List</h2>
+            <MeritHistory key={trackId} trackId={trackId} />
+            <h3 className="mt-5 font-bold">Official admissions resources</h3>
             <p className="my-3 text-sm text-[var(--text-muted)]">
               {trackId === 'mdcat'
                 ? 'Check the admitting university for your province and college. PM&DC publishes the admission rules.'

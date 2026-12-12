@@ -1,4 +1,3 @@
-import { AdmissionSwitch } from './AdmissionSwitch';
 import { useQueryClient } from '@tanstack/react-query';
 import { Navbar } from './Navbar';
 import './siteHeader.css';
@@ -37,7 +36,6 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
   const member = Boolean(user) || authStatus === 'authenticated';
   return (
     <header className="bah-bar" data-app-header="true" data-scroll-hide-top="true">
-      <AdmissionSwitch />
       <div className="bah-inner">
         <Link to={member ? '/dashboard' : '/'} className="bah-brand" aria-label="Boardly Home">
           <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
