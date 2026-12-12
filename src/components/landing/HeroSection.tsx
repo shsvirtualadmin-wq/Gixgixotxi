@@ -5,7 +5,7 @@ import { PhoneMockup } from './PhoneMockup';
 
 export const HeroSection = React.memo(function HeroSection() {
   return (
-    <section
+    <section data-motion-hero
       className="relative overflow-hidden isolate"
       style={{
         paddingTop:
@@ -72,7 +72,7 @@ export const HeroSection = React.memo(function HeroSection() {
             </p>
 
             {/* Hero CTAs: Direct 1-click access to Subject MCQs & Study Material (no login wall) */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
+            <div data-actions className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 w-full sm:w-auto">
               <Link
                 to="/mcqs"
                 className="h-12 px-6 rounded-full inline-flex items-center justify-center gap-2 text-sm font-heading font-bold bg-[#D71921] hover:bg-[#b8141b] text-white shadow-[0_4px_14px_rgba(215,20,31,0.28)] hover:shadow-[0_4px_14px_rgba(215,20,31,0.28)] transition-all duration-200 hover:-translate-y-1 active:scale-[0.98] w-full sm:w-auto group cursor-pointer"
@@ -126,7 +126,7 @@ export const HeroSection = React.memo(function HeroSection() {
           </div>
 
           {/* Right Column: Floating Glass Dashboard Preview */}
-          <div className="flex justify-center items-center w-full">
+          <div data-preview className="flex justify-center items-center w-full">
             <PhoneMockup />
           </div>
         </div>

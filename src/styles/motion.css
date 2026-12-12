@@ -1,43 +1,65 @@
-/* Shared timings for short, input-driven feedback. No perpetual animation. */
+/* Shared timings for short, input-driven feedback. Shared motion defaults. */
 :root {
-  --boardly-motion-quick: 140ms;
-  --boardly-motion-route: 240ms;
+  --boardly-motion-quick: 320ms;
+  --boardly-motion-route: 460ms;
   --boardly-motion-route-offset: 6px;
   --boardly-motion-lead-delay: 22ms;
-  --boardly-motion-panel: 200ms;
-  --boardly-motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --boardly-motion-panel: 320ms;
+  --boardly-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --boardly-motion-panel-offset: 6px;
 }
 
 @media (pointer: coarse) {
   :root {
-    --boardly-motion-quick: 120ms;
-    --boardly-motion-route: 185ms;
+    --boardly-motion-quick: 320ms;
+    --boardly-motion-route: 460ms;
     --boardly-motion-route-offset: 4px;
     --boardly-motion-lead-delay: 12ms;
-    --boardly-motion-panel: 170ms;
+    --boardly-motion-panel: 320ms;
     --boardly-motion-panel-offset: 4px;
   }
 }
 
 @keyframes boardly-route-in-a {
-  from { opacity: 0.78; translate: 0 var(--boardly-motion-route-offset); }
-  to { opacity: 1; translate: 0 0; }
+  from {
+    opacity: 0.78;
+    translate: 0 var(--boardly-motion-route-offset);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 @keyframes boardly-route-in-b {
-  from { opacity: 0.78; translate: 0 var(--boardly-motion-route-offset); }
-  to { opacity: 1; translate: 0 0; }
+  from {
+    opacity: 0.78;
+    translate: 0 var(--boardly-motion-route-offset);
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
 }
 
 @keyframes boardly-question-in {
-  from { opacity: 0.9; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes boardly-state-in {
-  from { opacity: 0.72; scale: 0.94; }
-  to { opacity: 1; scale: 1; }
+  from {
+    opacity: 0.72;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 @keyframes boardly-panel-in {
@@ -61,13 +83,22 @@
 @media (prefers-reduced-motion: no-preference) {
   /* Existing shells may hold sticky or fixed children. Never move a route
      container or leave an animation fill mode that creates a stacking context. */
-  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+  :where(
+    html:not(
+      .smooth-mode,
+      [data-smooth-mode="true"],
+      .low-fx,
+      [data-low-fx="true"]
+    )
+  ) {
     & [data-boardly-route-enter="a"] {
-      animation: boardly-route-in-a var(--boardly-motion-route) var(--boardly-motion-ease);
+      animation: boardly-route-in-a var(--boardly-motion-route)
+        var(--boardly-motion-ease);
     }
 
     & [data-boardly-route-enter="b"] {
-      animation: boardly-route-in-b var(--boardly-motion-route) var(--boardly-motion-ease);
+      animation: boardly-route-in-b var(--boardly-motion-route)
+        var(--boardly-motion-ease);
     }
 
     & [data-boardly-motion-lead][data-boardly-route-enter] {
@@ -75,22 +106,34 @@
     }
 
     /* State-only cues. No geometry animation, hover scan, or list stagger. */
-    & [data-boardly-motion-choice]:is([aria-selected="true"], [aria-pressed="true"]) > svg:first-child {
-      animation: boardly-state-in var(--boardly-motion-quick) var(--boardly-motion-ease);
+    &
+      [data-boardly-motion-choice]:is(
+        [aria-selected="true"],
+        [aria-pressed="true"]
+      )
+      > svg:first-child {
+      animation: boardly-state-in var(--boardly-motion-quick)
+        var(--boardly-motion-ease);
     }
 
-    & [data-boardly-motion-choice]:active:not(:disabled, [aria-disabled="true"]) {
+    &
+      [data-boardly-motion-choice]:active:not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
       scale: 0.98;
     }
 
     & .boardly-motion-panel,
     & [data-admin-portal="true"] :is(.ag-overlay-panel, .ag-popover-panel),
     & #boardly-api-toast-container > [data-toast-key] {
-      animation: boardly-panel-in var(--boardly-motion-panel) var(--boardly-motion-ease);
+      animation: boardly-panel-in var(--boardly-motion-panel)
+        var(--boardly-motion-ease);
     }
 
     & .boardly-motion-drawer {
-      transition-property: opacity, transform, scale, background-color, color, border-color;
+      transition-property:
+        opacity, transform, scale, background-color, color, border-color;
       transition-duration: var(--boardly-motion-panel);
       transition-timing-function: var(--boardly-motion-ease);
       transition-delay: var(--boardly-drawer-delay, 0ms);
@@ -101,7 +144,8 @@
     & .bds-nav-item,
     & [data-admin-shell="true"] .sa-bt,
     & [data-admin-portal="true"] .sa-bt {
-      transition-property: background-color, border-color, color, opacity, scale, transform;
+      transition-property:
+        background-color, border-color, color, opacity, scale, transform;
       transition-duration: var(--boardly-motion-quick);
       transition-timing-function: var(--boardly-motion-ease);
     }
@@ -111,7 +155,8 @@
     }
 
     & .glass-card-interactive {
-      transition-property: background-color, border-color, color, box-shadow, scale, translate;
+      transition-property:
+        background-color, border-color, color, box-shadow, scale, translate;
       transition-duration: var(--boardly-motion-quick);
       transition-timing-function: var(--boardly-motion-ease);
     }
@@ -120,7 +165,11 @@
       border-color: var(--accent);
     }
 
-    & :where(a, button, [role="button"]).glass-card-interactive:active:not(:disabled, [aria-disabled="true"]) {
+    &
+      :where(a, button, [role="button"]).glass-card-interactive:active:not(
+        :disabled,
+        [aria-disabled="true"]
+      ) {
       scale: 0.985;
     }
 
@@ -132,21 +181,44 @@
   }
 }
 
-
 /* Low-priority defaults for raw controls. Component-specific styles win. */
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
-    :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
-      :where(button, [role="tab"], [role="switch"], summary, nav a[href],
-        input:not([type="range"], [type="color"], [type="hidden"]), textarea, select) {
+    :where(
+        html:not(
+          .smooth-mode,
+          [data-smooth-mode="true"],
+          .low-fx,
+          [data-low-fx="true"]
+        )
+      )
+      :where(
+        button,
+        [role="tab"],
+        [role="switch"],
+        summary,
+        nav a[href],
+        input:not([type="range"], [type="color"], [type="hidden"]),
+        textarea,
+        select
+      ) {
       transition-property: background-color, border-color, color, opacity;
       transition-duration: var(--boardly-motion-quick);
       transition-timing-function: var(--boardly-motion-ease);
     }
 
-    :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
-      :where(details > summary) svg {
-      transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease),
+    :where(
+        html:not(
+          .smooth-mode,
+          [data-smooth-mode="true"],
+          .low-fx,
+          [data-low-fx="true"]
+        )
+      )
+      :where(details > summary)
+      svg {
+      transition:
+        transform var(--boardly-motion-quick) var(--boardly-motion-ease),
         color var(--boardly-motion-quick) var(--boardly-motion-ease);
     }
   }
@@ -158,7 +230,12 @@
   }
 }
 
-:is(html.smooth-mode, html[data-smooth-mode="true"], html.low-fx, html[data-low-fx="true"]) {
+:is(
+  html.smooth-mode,
+  html[data-smooth-mode="true"],
+  html.low-fx,
+  html[data-low-fx="true"]
+) {
   & .boardly-motion-drawer,
   & [data-admin-portal="true"] .sa-toast {
     transition: none !important;
@@ -207,12 +284,22 @@
   gap: 6px;
 }
 
-:is(.motion-preview-tab:not(.preview-tab-active), .motion-preview-arrow, .motion-preview-toggle):hover {
+:is(
+  .motion-preview-tab:not(.preview-tab-active),
+  .motion-preview-arrow,
+  .motion-preview-toggle
+):hover {
   background-color: var(--surface-hover);
   color: var(--text);
 }
 
-:is(.motion-preview-choice, .motion-preview-tab, .motion-preview-arrow, .motion-preview-toggle, .motion-preview-panel):focus-visible {
+:is(
+  .motion-preview-choice,
+  .motion-preview-tab,
+  .motion-preview-arrow,
+  .motion-preview-toggle,
+  .motion-preview-panel
+):focus-visible {
   outline: 2px solid var(--focus-ring, var(--accent));
   outline-offset: 2px;
 }
@@ -229,33 +316,52 @@
 }
 
 @keyframes boardly-demo-progress {
-  from { scale: 0.82 1; }
-  to { scale: 1 1; }
+  from {
+    scale: 0.82 1;
+  }
+  to {
+    scale: 1 1;
+  }
 }
 
 @keyframes boardly-answer-confirm {
-  from { scale: 0.9; }
-  to { scale: 1; }
+  from {
+    scale: 0.9;
+  }
+  to {
+    scale: 1;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+  :where(
+    html:not(
+      .smooth-mode,
+      [data-smooth-mode="true"],
+      .low-fx,
+      [data-low-fx="true"]
+    )
+  ) {
     & .motion-preview-panel[data-active="true"] {
-      animation: boardly-preview-in var(--boardly-motion-panel) var(--boardly-motion-ease);
+      animation: boardly-preview-in var(--boardly-motion-panel)
+        var(--boardly-motion-ease);
     }
 
     & .motion-preview-panel[data-active="true"] .motion-preview-progress {
       transform-origin: left center;
-      animation: boardly-demo-progress var(--boardly-motion-panel) var(--boardly-motion-ease);
+      animation: boardly-demo-progress var(--boardly-motion-panel)
+        var(--boardly-motion-ease);
     }
 
     & .motion-question-stem {
-      animation: boardly-question-in var(--boardly-motion-quick) var(--boardly-motion-ease);
+      animation: boardly-question-in var(--boardly-motion-quick)
+        var(--boardly-motion-ease);
     }
 
     & .motion-answer-mark,
     & [data-motion-picked="true"] {
-      animation: boardly-answer-confirm var(--boardly-motion-quick) var(--boardly-motion-ease);
+      animation: boardly-answer-confirm var(--boardly-motion-quick)
+        var(--boardly-motion-ease);
     }
   }
 }
@@ -266,7 +372,12 @@
   }
 }
 
-:is(html.smooth-mode, html[data-smooth-mode="true"], html.low-fx, html[data-low-fx="true"])
+:is(
+    html.smooth-mode,
+    html[data-smooth-mode="true"],
+    html.low-fx,
+    html[data-low-fx="true"]
+  )
   .nt-option-card:active:not(:disabled) {
   transform: none;
 }
@@ -285,9 +396,17 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"])) {
+  :where(
+    html:not(
+      .smooth-mode,
+      [data-smooth-mode="true"],
+      .low-fx,
+      [data-low-fx="true"]
+    )
+  ) {
     & .boardly-settings-sheet:not([data-dragging="true"]) {
-      transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease);
+      transition: transform var(--boardly-motion-quick)
+        var(--boardly-motion-ease);
     }
 
     & .boardly-settings-sheet[data-dragging="true"] {
@@ -302,8 +421,490 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(html:not(.smooth-mode, [data-smooth-mode="true"], .low-fx, [data-low-fx="true"]))
+  :where(
+      html:not(
+        .smooth-mode,
+        [data-smooth-mode="true"],
+        .low-fx,
+        [data-low-fx="true"]
+      )
+    )
     .boardly-motion-switch-thumb {
     transition: transform var(--boardly-motion-quick) var(--boardly-motion-ease);
+  }
+}
+
+@keyframes bm-bob {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -7px;
+  }
+}
+@keyframes bm-spin {
+  from {
+    rotate: 0deg;
+  }
+  to {
+    rotate: 3600deg;
+  }
+}
+@keyframes bm-sweep {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateX(-110%);
+  }
+  10% {
+    opacity: 0.55;
+  }
+  45% {
+    opacity: 0;
+    transform: translateX(110%);
+  }
+}
+@keyframes bm-enter {
+  from {
+    opacity: 0;
+    scale: 0.975;
+    translate: 0 7px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+@keyframes bm-soft {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes bm-toast {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes bm-time {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes bm-bounce {
+  0% {
+    scale: 0.9;
+  }
+  55% {
+    scale: 1.08;
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes bm-error {
+  0%,
+  100% {
+    translate: 0;
+  }
+  25% {
+    translate: -4px;
+  }
+  50% {
+    translate: 4px;
+  }
+  75% {
+    translate: -2px;
+  }
+}
+@keyframes bm-check {
+  0% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  40%,
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:root {
+    --bm: cubic-bezier(0.22, 1, 0.36, 1);
+    --bm-transition: 360ms var(--bm);
+  }
+  .bm-progress,
+  .bm-wave {
+    position: fixed;
+    pointer-events: none;
+    z-index: 2147483646;
+  }
+  .bm-progress {
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--accent-red, #d71921);
+    transform-origin: left;
+  }
+  .bm-wave {
+    overflow: hidden;
+  }
+  .bm-wave span {
+    position: absolute;
+    border-radius: 50%;
+  }
+  [data-motion-blur] {
+    position: relative;
+  }
+  [data-motion-blur]::after {
+    content: attr(data-motion-blur);
+    position: absolute;
+    inset: 0;
+    filter: blur(3px);
+    pointer-events: none;
+    animation: bm-soft 520ms var(--bm) both;
+  }
+  [data-motion-hero] [data-preview],
+  [data-motion-hero] > .absolute {
+    transform: translateY(var(--drift, 0px));
+  }
+  [data-preview] > :first-child,
+  [data-motion-hero] > .absolute,
+  .decorative-shape,
+  [data-float] {
+    animation: bm-bob 9.6s ease-in-out infinite;
+  }
+  [data-motion-hero] [data-boardly-route-enter] {
+    animation: none !important;
+  }
+  .boardly-top-nav-pill,
+  .dashboard-topbar-wrap,
+  .commons-sticky-header-wrap {
+    transition:
+      scale var(--bm-transition),
+      translate var(--bm-transition),
+      transform var(--bm-transition),
+      opacity var(--bm-transition);
+  }
+  html[data-bm-scrolled]
+    :is(
+      .boardly-top-nav-pill,
+      .dashboard-topbar-wrap,
+      .commons-sticky-header-wrap
+    ) {
+    scale: 0.975;
+    backdrop-filter: blur(16px);
+  }
+  :is(
+    button:not(:disabled),
+    a.rounded-full,
+    .btn-primary,
+    .glass-card:not(details),
+    .sa-card,
+    details.glass-card,
+    label:has(+ input),
+    a svg,
+    button svg
+  ) {
+    transition-property: translate, scale, rotate, transform, opacity;
+    transition-duration: 360ms;
+    transition-timing-function: var(--bm);
+  }
+  :is(button:not(:disabled), a.rounded-full, .btn-primary):active {
+    scale: 0.96 !important;
+    translate: 0 1px;
+  }
+  [data-primary="true"],
+  .btn-primary,
+  [data-actions] a:first-child,
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+  }
+  :is(
+    [data-primary="true"],
+    .btn-primary,
+    [data-actions] a:first-child,
+    .skeleton
+  )::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(
+      105deg,
+      transparent 22%,
+      #ffffff59,
+      transparent 78%
+    );
+  }
+  .skeleton::before {
+    animation: bm-sweep 9.6s linear infinite;
+  }
+  .skeleton {
+    animation: none !important;
+  }
+  button[aria-busy="true"]::after,
+  button[data-complete="true"]::after {
+    content: "";
+    position: absolute;
+    right: 7px;
+    width: 12px;
+    height: 12px;
+    pointer-events: none;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: bm-spin 9.6s linear infinite;
+  }
+  button[data-complete="true"]::after {
+    content: "✓";
+    border: none;
+    line-height: 12px;
+    animation: bm-check 700ms var(--bm) both;
+  }
+  :is([role="tab"], .motion-preview-tab) {
+    position: relative;
+  }
+  .bm-pill {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0.14;
+    border-radius: inherit;
+    pointer-events: none;
+    transform-origin: left;
+  }
+  :is(
+    [role="dialog"],
+    [role="menu"],
+    .avatar-dropdown-panel,
+    .more-sheet-panel,
+    .ag-popover-panel,
+    [data-admin-sheet]
+  ) {
+    animation: bm-enter 400ms var(--bm);
+  }
+  :is(.modal-backdrop, .aqb-sheet-backdrop, [data-backdrop]) {
+    backdrop-filter: blur(6px);
+    animation: bm-soft 350ms var(--bm) reverse;
+  }
+  :is([data-toast-key], .stx-toast, .sa-toast--on) {
+    animation: bm-toast 400ms var(--bm) !important;
+    overflow: hidden;
+  }
+  [data-toast-key] {
+    position: relative;
+  }
+  .sa-toast--on {
+    --toast-life: 2800ms;
+  }
+  :is([data-toast-key], .stx-toast, .sa-toast--on)::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    opacity: 0.55;
+    background: currentColor;
+    transform-origin: left;
+    animation: bm-time var(--toast-life, 3400ms) linear forwards;
+  }
+  :is(input, textarea, select):focus-visible {
+    box-shadow: 0 0 0 4px var(--accent-red-soft, #d719211a);
+  }
+  :is(input, textarea, select)[aria-invalid="true"] {
+    animation: bm-error 380ms var(--bm);
+  }
+  label:has(+ :is(input, textarea):focus),
+  label:has(> input:focus) > span:first-child {
+    translate: 0 -3px;
+    scale: 0.97;
+    transform-origin: left;
+    transition:
+      translate var(--bm-transition),
+      scale var(--bm-transition);
+  }
+  :is(
+    input:checked,
+    [role="switch"][aria-checked="true"],
+    [role="checkbox"][aria-checked="true"],
+    [role="radio"][aria-checked="true"]
+  ) {
+    animation: bm-bounce 380ms var(--bm);
+  }
+  :is(details.glass-card[open], #faq .glass-card-highlight) {
+    border-color: var(--accent-red-border);
+    box-shadow: 0 4px 18px var(--accent-red-soft);
+    background-color: var(--accent-red-soft);
+  }
+  #faq [aria-expanded="true"] .lucide-plus {
+    rotate: 45deg;
+  }
+  #faq [role="region"],
+  .bm-answer {
+    transition:
+      grid-template-rows 360ms var(--bm),
+      opacity 360ms var(--bm);
+  }
+  .bm-answer {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  [aria-expanded="true"] + .bm-answer {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  :is(
+      #faq [aria-expanded="true"] + [role="region"],
+      [aria-expanded="true"] + .bm-answer
+    )
+    > div {
+    animation: bm-enter 360ms var(--bm);
+  }
+  .bm-question:has([aria-expanded="true"]) {
+    border-color: var(--accent-red-border);
+    box-shadow: 0 4px 18px var(--accent-red-soft);
+    background-color: var(--accent-red-soft);
+  }
+  .bm-question [aria-expanded="true"] svg {
+    rotate: 180deg;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :is(
+      button:not(:disabled):not([aria-expanded]),
+      a.rounded-full,
+      .btn-primary
+    ):hover {
+      translate: 0 -2px;
+      scale: 1.03;
+      box-shadow: 0 6px 16px #0002;
+    }
+    :is(
+        [data-primary="true"],
+        .btn-primary,
+        [data-actions] a:first-child
+      ):hover::before {
+      animation: bm-sweep 700ms linear;
+    }
+    :is(button, a):hover .lucide-arrow-right {
+      translate: 3px;
+    }
+    :is(.glass-card, .sa-card):not(
+        :has([aria-expanded="true"], [role="dialog"], .fixed)
+      ):hover {
+      translate: 0 -3px;
+      transform: perspective(1100px) rotateX(1deg) rotateY(-0.65deg);
+      box-shadow: 0 10px 25px #0002;
+    }
+    :is(figure, .overflow-hidden) > img {
+      transition: scale 520ms var(--bm);
+    }
+    figure:has(> img) {
+      overflow: hidden;
+    }
+    :is(figure, .overflow-hidden):hover > img {
+      scale: 1.045;
+    }
+    :is(p, footer, nav) a:not(.rounded-full):not(:has(img, svg)) {
+      position: relative;
+    }
+    :is(p, footer, nav) a:not(.rounded-full):not(:has(img, svg))::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 -2px;
+      height: 1px;
+      background: currentColor;
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform var(--bm-transition);
+    }
+    :is(p, footer, nav) a:hover::after {
+      transform: scaleX(1) !important;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bm-answer[aria-hidden="true"] {
+    display: none;
+  }
+}
+.bm-question [aria-expanded="true"] svg {
+  color: var(--accent-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .boardly-mobile-menu-panel-slot > div {
+    animation: bm-menu 380ms var(--bm);
+  }
+  .bm-question button {
+    scale: 1 !important;
+  }
+  .bm-question .overflow-hidden {
+    overflow: hidden;
+  }
+}
+@keyframes bm-menu {
+  from {
+    opacity: 0;
+    translate: 0 -24px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .boardly-mobile-menu-panel-slot {
+    overflow-x: clip;
+  }
+  .boardly-mobile-menu-panel-slot a {
+    transition-delay: 0ms !important;
+  }
+  .bm-question [aria-expanded="false"]:hover {
+    translate: 0 -2px;
+  }
+  :is(.boardly-motion-control, .btn-primary, [data-actions] a):hover {
+    transform: none;
+  }
+  label:has(+ textarea),
+  label:has(> input) > span:first-child {
+    transition:
+      translate var(--bm-transition),
+      scale var(--bm-transition);
+  }
+  .bm-question [aria-expanded] svg,
+  #faq .lucide-plus {
+    transition: rotate var(--bm-transition);
+  }
+  [data-toast-key],
+  .stx-toast,
+  .sa-toast--on {
+    contain: paint;
   }
 }

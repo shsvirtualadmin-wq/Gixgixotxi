@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Minus } from 'lucide-react';
+import React, { useState } from 'react';
+import { Plus } from 'lucide-react';
 
 const FAQS = [
   {
@@ -30,26 +30,6 @@ const FAQS = [
 
 export const FaqSection = React.memo(function FaqSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
-  const [isVisible, setIsVisible] = useState(false);
-  const sectionRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    if (!sectionRef.current) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setIsVisible(true);
-            observer.disconnect();
-          }
-        });
-      },
-      { threshold: 0.12 }
-    );
-    observer.observe(sectionRef.current);
-    return () => observer.disconnect();
-  }, []);
-
   const toggle = (idx: number) => {
     setOpenIndex((current) => (current === idx ? null : idx));
   };
@@ -57,7 +37,6 @@ export const FaqSection = React.memo(function FaqSection() {
   return (
     <section
       id="faq"
-      ref={sectionRef}
       className="relative isolate py-14 sm:py-20 lg:py-28 overflow-hidden cv-auto-section"
       style={{ scrollMarginTop: 'calc(var(--nav-h) + 24px)' }}
     >
@@ -108,12 +87,7 @@ export const FaqSection = React.memo(function FaqSection() {
                   isOpen
                     ? 'glass-card-highlight'
                     : 'glass-card hover:border-[var(--border-strong)]'
-                } ${
-                  isVisible ? 'opacity-100 translate-y-0' : 'opacity-80 translate-y-3'
-                }`}
-                style={{
-                  transitionDelay: `${idx * 60}ms`,
-                }}
+                }` }
               >
                 {/* Accessible Button Trigger */}
                 <button
@@ -140,18 +114,14 @@ export const FaqSection = React.memo(function FaqSection() {
                     }`}
                     aria-hidden="true"
                   >
-                    {isOpen ? (
-                      <Minus size={15} strokeWidth={2.5} />
-                    ) : (
-                      <Plus size={15} strokeWidth={2.5} />
-                    )}
+                    <Plus size={15} strokeWidth={2.5} />
                   </span>
                 </button>
 
                 {/* Animated expandable answer area */}
                 <div
                   id={answerId}
-                  role="region"
+                  role="region" aria-hidden={!isOpen}
                   aria-labelledby={triggerId}
                   className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
                     isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none'

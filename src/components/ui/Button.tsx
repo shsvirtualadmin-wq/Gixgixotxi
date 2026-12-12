@@ -27,6 +27,8 @@ export function Button({
   loading = false,
   loadingText,
   loadingMessages,
+  successText,
+  error,
   fullWidth = false,
   className = '',
   disabled,
@@ -66,6 +68,8 @@ export function Button({
   return (
     <button
       {...props}
+      data-primary={variant === 'primary'}
+      data-complete={!!successText && !loading && !error}
       disabled={disabled || loading}
       aria-busy={loading || props['aria-busy']}
       className={`

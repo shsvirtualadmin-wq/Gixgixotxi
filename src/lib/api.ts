@@ -130,6 +130,10 @@ export function showApiToast(
   ) as HTMLElement | null;
   if (existingToast) {
     if (options?.tag) existingToast.dataset.toastTag = options.tag;
+    existingToast.style.setProperty('--toast-life', durationMs + 'ms');
+    existingToast.getAnimations().forEach(animation => {
+      if (animation instanceof CSSAnimation && animation.animationName === 'bm-time') animation.currentTime = 0;
+    });
     const prevTimer = Number(existingToast.dataset.timerId || '0');
     if (prevTimer) window.clearTimeout(prevTimer);
     const nextTimer = window.setTimeout(() => {
@@ -178,6 +182,7 @@ export function showApiToast(
 
   toast.appendChild(textSpan);
   toast.appendChild(closeBtn);
+  toast.style.setProperty('--toast-life', durationMs + 'ms');
   container.appendChild(toast);
 
   const timerId = window.setTimeout(() => {

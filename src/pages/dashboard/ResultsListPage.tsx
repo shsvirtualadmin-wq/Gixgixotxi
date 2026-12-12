@@ -215,7 +215,7 @@ export function ResultsListPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <Button variant="secondary" size="sm" onClick={loadAttempts} loading={loading}>
+          <Button variant="secondary" size="sm" onClick={loadAttempts} loading={loading} successText={!loading && !error ? "✓" : undefined}>
             <RefreshCw size={14} /> {t('common.refresh')}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => navigate('/grand-line')}>

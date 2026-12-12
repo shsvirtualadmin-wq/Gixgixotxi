@@ -1,3 +1,4 @@
+import { useBoardlyMotion } from './hooks/useBoardlyMotion';
 import { TestRunnerLoadingState } from './pages/test/TestRunnerLoadingState';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
@@ -280,6 +281,7 @@ function AppInner() {
   useTheme();
   useParentNavigationGuard();
   useScrollChromeVisibility();
+  useBoardlyMotion();
 
   const { authStatus, user, profileLoading } = useAuth();
   const { pathname } = useLocation();
