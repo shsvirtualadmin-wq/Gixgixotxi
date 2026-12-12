@@ -13,7 +13,7 @@ import { AdSlot } from '@/components/AdSlot';
 import {
   STREAK_MILESTONES, STREAK_TASKS,
   addDaysToKey, createEmptyDayDoc, dayKeyToNoonLocalDate,
-  formatTimeLeftToday, retryUserStreakLoad, subscribeUserStreak,
+  flushOfflineQueue, formatTimeLeftToday, retryUserStreakLoad, subscribeUserStreak,
   type StreakMilestone, type StreakSnapshot,
 } from '@/services/boardlyStreakService';
 import './streakPageLayout.css';
@@ -338,6 +338,14 @@ export function StreaksPage() {
           <h1>Study streak</h1>
         </header>
         {snap?.offline && <div className="stx-status" role="status"><WifiOff size={17} aria-hidden="true" /> Activity will sync when you’re back online.</div>}
+        {snap?.syncPending && !snap.offline && !snap.error && !snap.readOnly && (
+          <div className="stx-status" role="status">
+            <span>Streak update pending.</span>
+            <button type="button" className="stx-task-link" onClick={() => { if (uid) void flushOfflineQueue(uid); }}>
+              <RotateCcw size={16} aria-hidden="true" /> Retry
+            </button>
+          </div>
+        )}
         {snap?.error && <div className="stx-status" role="alert"><span>{snap.error}</span><button type="button" className="stx-task-link" onClick={() => { if (uid) retryUserStreakLoad(uid); }}><RotateCcw size={16} aria-hidden="true" /> Retry</button></div>}
         {snap?.readOnly && !snap.error && (
           <div className="stx-status" role="status">

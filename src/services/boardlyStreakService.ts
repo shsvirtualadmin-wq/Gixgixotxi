@@ -87,6 +87,7 @@ export interface StreakSnapshot {
   readOnly?: boolean;
   historyStatus: 'loading' | 'ready' | 'unavailable';
   offline: boolean;
+  syncPending?: boolean;
   error: string | null;
   lastEvent: StreakTrackEvent | null;
 }
@@ -832,7 +833,16 @@ function getEffectiveTodayForStore(store?: ActiveUserStore): { todayKey: string;
   return { todayKey, tz };
 }
 
+function refreshConnectivity(store: ActiveUserStore): void {
+  const offline = isBrowserOffline();
+  if (store.snapshot.offline !== offline) {
+    store.snapshot = { ...store.snapshot, offline };
+  }
+}
+
 function emitStore(store: ActiveUserStore): void {
+  // A failed write says nothing about device connectivity.
+  refreshConnectivity(store);
   const snap = store.snapshot;
   store.listeners.forEach((fn) => {
     try {
@@ -1311,32 +1321,30 @@ function startStoreSync(store: ActiveUserStore, refreshSession = false): void {
     scheduleMidnightTimer(store);
 
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      const onVisibility = () => {
-        if (document.visibilityState === 'visible') {
-          refreshDayRollover(store);
-          scheduleMidnightTimer(store);
-        }
-      };
-      const onFocus = () => {
+      const resume = () => {
+        if (store.snapshot.offline !== isBrowserOffline()) emitStore(store);
+        if (!isBrowserOffline()) void flushOfflineQueue(uid);
         refreshDayRollover(store);
         scheduleMidnightTimer(store);
       };
+      const onVisibility = () => {
+        if (document.visibilityState === 'visible') resume();
+      };
+      const onFocus = resume;
       const onOnline = () => {
-        store.snapshot = { ...store.snapshot, offline: false };
         emitStore(store);
         void flushOfflineQueue(uid);
       };
-      const onOffline = () => {
-        store.snapshot = { ...store.snapshot, offline: true };
-        emitStore(store);
-      };
+      const onOffline = () => emitStore(store);
 
+      window.addEventListener('pageshow', resume);
       document.addEventListener('visibilitychange', onVisibility);
       window.addEventListener('focus', onFocus);
       window.addEventListener('online', onOnline);
       window.addEventListener('offline', onOffline);
 
       store.cleanupEvents = () => {
+        window.removeEventListener('pageshow', resume);
         document.removeEventListener('visibilitychange', onVisibility);
         window.removeEventListener('focus', onFocus);
         window.removeEventListener('online', onOnline);
@@ -1374,6 +1382,7 @@ export function subscribeUserStreak(
   listener: (snap: StreakSnapshot) => void
 ): () => void {
   const store = ensureStore(uid);
+  refreshConnectivity(store);
   store.listeners.add(listener);
   listener(store.snapshot);
   startStoreSync(store);
@@ -1529,14 +1538,39 @@ async function writeOfflineBatchBestEffort(
   }
 }
 
-export async function flushOfflineQueue(uid?: string): Promise<void> {
+const activeFlushes = new Map<string, Promise<void>>();
+const pendingRetries = new Map<string, number>();
+
+function scheduleSyncRetry(uid: string): void {
+  if (typeof window === 'undefined' || pendingRetries.has(uid)) return;
+  pendingRetries.set(uid, window.setTimeout(() => {
+    pendingRetries.delete(uid);
+    if (auth.currentUser?.uid === uid) void flushOfflineQueue(uid);
+  }, 5000));
+}
+
+export async function flushOfflineQueue(uid = auth.currentUser?.uid): Promise<void> {
+  if (!uid || uid !== auth.currentUser?.uid || isBrowserOffline()) return;
+  const running = activeFlushes.get(uid);
+  if (running) return running;
+  const task = replayQueuedActions(uid).finally(() => activeFlushes.delete(uid));
+  activeFlushes.set(uid, task);
+  return task;
+}
+
+async function replayQueuedActions(uid: string): Promise<void> {
   try {
     const activeUid = uid || auth.currentUser?.uid;
     if (!activeUid || isBrowserOffline()) return;
     const queue = loadOfflineQueue(activeUid);
-    if (queue.length === 0) return;
-
     const store = activeStores.get(activeUid);
+    if (queue.length === 0) {
+      if (store?.snapshot.syncPending) {
+        store.snapshot = { ...store.snapshot, syncPending: false };
+        emitStore(store);
+      }
+      return;
+    }
     const remaining: PendingOfflineAction[] = [];
 
     for (const act of queue) {
@@ -1550,7 +1584,15 @@ export async function flushOfflineQueue(uid?: string): Promise<void> {
       }
     }
 
-    saveOfflineQueue(activeUid, remaining);
+    // Preserve activity added while the network request was in flight.
+    const additions = loadOfflineQueue(activeUid).filter(item => !queue.some(old =>
+      old.type === item.type && old.itemId === item.itemId && old.dayKey === item.dayKey
+    ));
+    saveOfflineQueue(activeUid, [...remaining, ...additions]);
+    if (store) {
+      store.snapshot = { ...store.snapshot, syncPending: remaining.length + additions.length > 0 };
+      emitStore(store);
+    }
 
     if (store && remaining.length < queue.length) {
       void fetchLast35Days(activeUid)
@@ -1704,8 +1746,9 @@ export async function trackStreakBatch(
             if (optimistic.changed) {
               await writeOfflineBatchBestEffort(uid, todayKey, optimistic.nextState, optimistic.nextDay);
             }
+            if (!isBrowserOffline()) scheduleSyncRetry(uid);
             if (store) {
-              store.snapshot = { ...store.snapshot, offline: true };
+              store.snapshot = { ...store.snapshot, syncPending: true };
               emitStore(store);
             }
             return {

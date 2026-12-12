@@ -319,6 +319,11 @@ async function runTests() {
   // =========================================================================
   {
     const svcSrc = readSource('src/services/boardlyStreakService.ts');
+    const failurePath = svcSrc.slice(svcSrc.indexOf('lastErr = err;', svcSrc.indexOf('function trackStreakBatch')));
+    assert.doesNotMatch(failurePath, /offline: true/);
+    assert.match(failurePath, /syncPending: true/);
+    assert.match(failurePath, /scheduleSyncRetry/);
+    assert.match(svcSrc, /refreshConnectivity\(store\);\s*store.listeners.add/);
     assert.match(svcSrc, /enqueueOfflineAction\(/);
     assert.match(svcSrc, /writeOfflineBatchBestEffort\(/);
     assert.match(svcSrc, /window\.addEventListener\('online', onOnline\)/);
