@@ -1,3 +1,5 @@
+import { QuickReview } from '@/components/dashboard/StudyReview';
+import { practiceRun, remember, type Run } from '@/utils/studyReview';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { getAttempt, reportQuestion } from '@/services/testEngine';
@@ -40,6 +42,7 @@ export function TestResultPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [review, setReview] = useState<{run:Run,saved:boolean} | null>(null);
   const [attempt, setAttempt] = useState<AttemptDoc | null>(null);
   const [loading, setLoading] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
@@ -79,6 +82,8 @@ export function TestResultPage() {
           navigate(`/test/${attemptId}`, { replace: true });
           return;
         }
+        const run = practiceRun(data);
+        setReview({run,saved:remember(user.uid,run)});
         setAttempt(data);
         setLoading(false);
       })
@@ -361,6 +366,7 @@ export function TestResultPage() {
       {/* Ad Slot below score summary */}
       <AdSlot slotId={AD_SLOTS.result_below} wrapperClassName="my-6 sm:my-8" />
 
+      {review && <QuickReview {...review} />}
       {/* Review Section */}
       <div id="answer-review" className="min-w-0 max-w-full scroll-mt-24">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 min-w-0 max-w-full">

@@ -1,3 +1,6 @@
+import { mockBooklet } from '@/components/test/mockBooklet';
+import { QuickReview } from '@/components/dashboard/StudyReview';
+import { remember, type Run } from '@/utils/studyReview';
 import { getUniversityPapers, namedPaperFilter, resolveUniversityPaper, type UniversityPaper } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
 import '@/styles/testWorkspace.css';
@@ -411,6 +414,7 @@ export function OverviewPage() {
 
   // ── Active University Full-Screen Test Runner State ──
   const [initialPaperId, setInitialPaperId] = useState('');
+  const [review, setReview] = useState<{run:Run,saved:boolean} | null>(null);
   const [sessionPaper, setSessionPaper] = useState<UniversityPaper | null>(null);
   const [activeUni, setActiveUni] = useState<D1UniversityRow | null>(null);
   const [uniTopicsTree, setUniTopicsTree] = useState<
@@ -735,7 +739,7 @@ export function OverviewPage() {
       subjectFilter: string,
       topicFilter: string,
       customDurationMinutes?: number,
-      paperId?: string
+      paperId?: string, booklet = ''
     ) => {
       if (!uni || (Number(uni.mcq_count || 0) <= 0 && Number(uni.is_live || 0) <= 0)) return;
       if (!effectivePlan.isSuperAdmin && effectiveTodayTests >= dailyTestLimit) {
@@ -766,7 +770,8 @@ export function OverviewPage() {
       setElapsedSeconds(0);
       setTestStage('loading');
       try {
-        const list = await drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter });
+        const list = await mockBooklet(user?.uid, uni.id, JSON.stringify(paper), booklet,
+          () => drawUniversityPaper(uni.id, paper, { subject: subjectFilter, topic: topicFilter }));
         if (version !== requestVersion.current) return;
         if (list.length === 0) {
           setTestError('No questions found for the selected filter in this university.');
@@ -892,6 +897,19 @@ export function OverviewPage() {
 
       const storage = getUniversityResumeStorage();
       if (storage && user?.uid) clearUniversityResume(storage, user.uid);
+      const run: Run = {
+        id: 'university:' + (activeSession.current?.id || sessionClock.current.startedAt),
+        exam: activeUni.name, time: Date.now(), seconds: elapsed,
+        items: testMcqs.flatMap(q => {
+          const key = nextVerifiedMap[q.id];
+          const correct = parseChoice(key?.correctAnswer);
+          if (!correct) return [];
+          return [{id:'u:'+q.id, topic:[q.subject,q.topic].filter(Boolean).join(' · '),
+            question:q.question,options:getDisplayedOptions(q),correct:CHOICE_LETTERS.indexOf(correct),
+            picked:answers[q.id] ? CHOICE_LETTERS.indexOf(answers[q.id]) : -1,why:key.explanation || ''}];
+        }),
+      };
+      setReview({run, saved:remember(user?.uid,run)});
       setVerifiedMap(nextVerifiedMap);
       setTestResultSummary({
         totalQuestions: testMcqs.length,
@@ -1184,6 +1202,9 @@ export function OverviewPage() {
           onPracticeTopic={handleDrillWeakChapter}
         />
 
+        <button type="button" className="text-sm min-h-11 font-semibold text-[var(--accent-text)]" onClick={() => navigate('/dashboard/history?study=plan')}>
+          Study plan · Progress · Mistake vault →
+        </button>
         {/* 5. University Test Banks (Hero Carousel) */}
         <UniversityBanksCarousel
           universities={liveUniversities}
@@ -1715,13 +1736,13 @@ export function OverviewPage() {
               selectedTopic={selectedTopic}
               onSelectSubject={setSelectedSubject}
               onSelectTopic={setSelectedTopic}
-              onStartTest={(durationMinutes, paperId) =>
+              onStartTest={(durationMinutes, paperId, booklet) =>
                 void startUniversityD1Test(
                   activeUni,
                   selectedSubject,
                   selectedTopic,
                   durationMinutes,
-                  paperId
+                  paperId, booklet
                 )
               }
               onClose={handleRequestCloseRunner}
@@ -1865,6 +1886,7 @@ export function OverviewPage() {
                           </div>
                         </div>
 
+                        {review && <QuickReview {...review} />}
                         {testResultSummary.ungradedCount > 0 && (
                           <p className="text-sm text-[var(--text-muted)]" role="status">
                             {testResultSummary.ungradedCount} {testResultSummary.ungradedCount === 1 ? 'question was' : 'questions were'} left ungraded because the answer key was unavailable.

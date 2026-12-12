@@ -1,3 +1,4 @@
+import { StudyReview } from '@/components/dashboard/StudyReview';
 import { isScoredPracticeAttempt } from '@/utils/practiceAttemptLifecycle';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { collection, query, where, orderBy, getDocs, limit, startAfter, type DocumentSnapshot } from 'firebase/firestore';
@@ -171,10 +172,12 @@ export function ResultsListPage() {
   }, [hasMore, loadingMore, loading, handleLoadMore, view, grandLoading, attempts.length]);
 
   const review = view === 'review';
+  const exam = view === 'grand' ? '' : params.get('exam') || '';
+  const filteredAttempts = exam ? attempts.filter(a => a.university === exam) : attempts;
   const practice = view === 'grand' ? [] : review
-    ? attempts.filter(a => a.status === 'completed' && (a.wrongAnswers ?? 0) + (a.unanswered ?? 0) > 0)
-    : attempts;
-  const grand = review || view === 'practice' ? [] : grandLineAttempts;
+    ? filteredAttempts.filter(a => a.status === 'completed' && (a.wrongAnswers ?? 0) + (a.unanswered ?? 0) > 0)
+    : filteredAttempts;
+  const grand = exam || review || view === 'practice' ? [] : grandLineAttempts;
   const waiting = (view !== 'grand' && loading) || (view !== 'practice' && !review && grandLoading);
   const canLoad = view !== 'grand' && hasMore;
   const resultUrl = (id: string) => '/test/' + id + '/result' + (review ? '?review=mistakes' : '');
@@ -214,7 +217,30 @@ export function ResultsListPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('test.resultsTitle')}>
+      {user && <details className="glass rounded-2xl p-4 sm:p-5 space-y-3 text-sm min-w-0 [overflow-wrap:anywhere]" open={params.has('study')}
+        onToggle={e => {
+          const open = e.currentTarget.open;
+          if (open === params.has('study')) return;
+          const next = new URLSearchParams(params);
+          if (open) next.set('study','plan');
+          else next.delete('study');
+          setParams(next,{replace:true});
+        }}>
+        <summary className="font-bold cursor-pointer py-2">Study plan · Progress · Mistake vault</summary>
+        {params.has('study') && !loading && <StudyReview key={user.uid} uid={user.uid} attempts={attempts} name={studentFallbackName} />}
+      </details>}
+      {view !== 'grand' && <label className="text-sm font-semibold">Practice exam
+        <select className="mt-1 block w-full rounded-xl border border-[var(--border)] min-h-11 px-3 bg-[var(--surface)] text-[var(--text)]" value={exam} onChange={e=>{
+          const next = new URLSearchParams(params);
+          if (e.target.value) next.set('exam',e.target.value);
+          else next.delete('exam');
+          setParams(next);
+        }}>
+          <option value="">All exams</option>
+          {[...new Set([exam,...attempts.map(a=>a.university)])].filter(Boolean).map(u=><option key={u}>{u}</option>)}
+        </select>
+      </label>}
+      <div className="flex flex-wrap gap-2" role="group"  aria-label={t('test.resultsTitle')}>
         {Object.entries({all: t('common.all'), practice: t('nav.practice'), grand: t('nav.grandLine'), review: 'Review missed'}).map(([key,label]) => (
           <button type="button" key={key} aria-pressed={key === view}
             className="rounded-full border border-current px-3 py-2 text-sm font-semibold aria-pressed:bg-[#D71921] aria-pressed:text-white motion-safe:active:scale-95 transition-transform motion-reduce:transition-none"

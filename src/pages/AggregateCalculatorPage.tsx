@@ -1,3 +1,4 @@
+import { targetScore } from '@/utils/studyReview';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { slugifySegment } from '@/utils/routes';
@@ -11,6 +12,8 @@ const panel = 'rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5
 function ScoreForm({ route }: { route: AdmissionRoute }) {
   const [scores, setScores] = useState(() => route.criteria.map(() => ({ earned: '', total: '' })));
   const points = scores.map(({ earned, total }, i) => criterionPoints(route.criteria[i], earned, total));
+  const [target,setTarget] = useState('');
+  const goal = targetScore(route, points, Number(target));
   const complete = points.every(p => p !== null);
   function update(index: number, field: 'earned' | 'total', value: string) {
     setScores(previous => previous.map((row, i) => i === index ? { ...row, [field]: value } : row));
@@ -63,6 +66,21 @@ function ScoreForm({ route }: { route: AdmissionRoute }) {
           <dt>{label}</dt><dd className="shrink-0 font-semibold tabular-nums">{points[i]?.toFixed(2) ?? '—'} pts</dd>
         </div>)}
       </dl>
+      {route.criteria.some(c => c[2]) && <div className="mt-4 border-t border-[var(--border)] pt-4 text-sm">
+        <label className="font-semibold">Your target aggregate (%)
+          <input className={control} type="number" inputMode="decimal" min="0" max="100" step="any" placeholder="Optional" value={target} onChange={e => setTarget(e.target.value)} />
+        </label>
+        <p className="mt-2 text-[var(--text-muted)]">Choose a personal goal. This is not an official cutoff.</p>
+        {target && <div aria-live="polite" className="mt-3 space-y-2">
+          {!(+target > 0 && +target <= 100) ? 'Enter a target above 0 and up to 100.' : !goal ? 'Enter your other marks to calculate the score you need.' :
+            goal.needed > goal.maximum ? 'Even a maximum test score falls short. Try a lower target or another admission route.' :
+            <>
+              {goal.gap !== null && <strong>{goal.gap <= 1e-8 ? 'Target reached' : Math.max(.01,Math.ceil(goal.gap * 100 - 1e-8) / 100) + ' percentage points to go'}</strong>}
+              <p>{goal.label} · Aim for at least {goal.needed}{goal.kind === 'percentile' ? ' percentile' : goal.kind === 'percentage' ? '%' : ' / ' + goal.maximum} with your other scores unchanged.</p>
+              <a className="inline-block py-2 font-semibold underline" href="/dashboard/practice">{goal.gap !== null && goal.gap <= 1e-8 ? 'Maintain your score with practice' : 'Start targeted practice'}</a>
+            </>}
+        </div>}
+      </div>}
     </section>
   </div>;
 }

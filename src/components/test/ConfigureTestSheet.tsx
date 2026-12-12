@@ -35,7 +35,7 @@ export interface ConfigureTestSheetProps {
   onSelectSubject: (subject: string) => void;
   onSelectTopic: (topic: string) => void;
   initialPaperId?: string;
-  onStartTest: (durationMinutes: number, paperId: string) => void;
+  onStartTest: (durationMinutes: number, paperId: string, booklet: string) => void;
   onClose: () => void;
   loadingMcqs: boolean;
   testError: string | null;
@@ -61,6 +61,7 @@ export function ConfigureTestSheet({
 }: ConfigureTestSheetProps) {
   const spec = useMemo(() => getUniversityTestSpec(university), [university]);
   const criteria = useMemo(() => findUniversityCriteria(university), [university]);
+  const [booklet, setBooklet] = useState('');
   const [paperId, setPaperId] = useState(initialPaperId);
   const papers = getUniversityPapers(university);
   const paper = resolveUniversityPaper(university, paperId);
@@ -163,7 +164,7 @@ export function ConfigureTestSheet({
 
   const handleStartClick = () => {
     if (!canStart || selectedMinutes === null) return;
-    onStartTest(selectedMinutes, paper?.id ?? paperId);
+    onStartTest(selectedMinutes, paper?.id ?? paperId, selectedSubject === 'all' ? booklet : '');
   };
 
   const formattedMarks = Number.isInteger(stats.sessionMarks)
@@ -238,6 +239,14 @@ export function ConfigureTestSheet({
               <UniversityPaperPicker bank={university} value={paperId} inventory={bankTopics} checking={loadingTopics}
                 onChange={(id) => { setPaperId(id); onSelectSubject('all'); onSelectTopic('all'); }} />
             </div>
+            {selectedSubject === 'all' && <label className="block mb-4 text-sm font-semibold">
+              Mock paper
+              <select className="mt-1 w-full min-h-11 rounded-xl bg-[var(--surface)] text-[var(--text)] px-3 border border-[var(--border)]" value={booklet} onChange={event => setBooklet(event.target.value)}>
+                <option value="">Fresh questions</option>
+                {['A','B','C'].map(slot => <option key={slot} value={slot}>Booklet {slot}</option>)}
+              </select>
+              {booklet && <span className="block mt-1 text-xs font-normal text-[var(--text-muted)]">Each booklet saves a random paper for this tab. Questions may overlap.</span>}
+            </label>}
             {/* 2. Header row */}
             <div className="flex items-center gap-3.5">
               <div
