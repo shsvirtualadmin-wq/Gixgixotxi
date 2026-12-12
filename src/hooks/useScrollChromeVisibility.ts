@@ -1,8 +1,8 @@
 import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-const HIDE_DISTANCE = 5;
-const REVEAL_DISTANCE = 2;
+const HIDE_DISTANCE = 12;
+const REVEAL_DISTANCE = 6;
 const TOP_PIN_THRESHOLD = 28;
 const MIN_HIDE_SCROLL_Y = 56;
 
@@ -99,10 +99,15 @@ export function useScrollChromeVisibility(): void {
     const anchors = new WeakMap<EventTarget, number>();
     anchors.set(window, Math.max(0, readScrollY(window)));
 
+    let lastPane: EventTarget | null = null;
     const handleScrollCapture = (event: Event) => {
       const target = event.target === document ? window : event.target;
-      if (!isTrackableScrollTarget(target)) return;
-      const y = Math.max(0, readScrollY(target));
+      if (!target) return;
+      if (target !== lastPane) {
+        if (!isTrackableScrollTarget(target)) return;
+        lastPane = target;
+      }
+      const y = Math.max(0, readScrollY(target as Window | HTMLElement));
       const anchor = anchors.get(target) ?? 0;
       const hidden = document.documentElement.hasAttribute('data-chrome-hidden');
       if (y <= TOP_PIN_THRESHOLD) {

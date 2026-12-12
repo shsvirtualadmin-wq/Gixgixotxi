@@ -15146,11 +15146,17 @@ html[data-chrome-hidden="true"] .boardly-nav-shell:not(.boardly-nav-shell--open)
   pointer-events: none !important;
 }
 
-/* Keep the floating pill centered while both navigation bars leave the viewport. */
+/* Keep student destinations reachable throughout native phone scrolling. */
+@media (min-width: 768px) {
+html[data-chrome-hidden="true"] .sdn-dock-wrap[data-scroll-hide-bottom="true"] * {
+  pointer-events: none !important;
+}
 html[data-chrome-hidden="true"] .sdn-dock-wrap[data-scroll-hide-bottom="true"] {
   transform: translate3d(-50%, calc(100% + var(--sdn-dock-bottom, 16px) + env(safe-area-inset-bottom, 0px) + 12px), 0) !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
 }
 
 html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] {
@@ -15165,7 +15171,7 @@ html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"]:not(.sdn-dock-w
   pointer-events: none !important;
 }
 
-html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"] *,
+html[data-chrome-hidden="true"] [data-scroll-hide-bottom="true"]:not(.sdn-dock-wrap) *,
 html[data-chrome-hidden="true"] [data-admin-bottom-nav="true"] * {
   pointer-events: none !important;
 }

@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Button } from '@/components/ui/Button';
 import { BookOpen, CheckCircle, Clock, ArrowRight, RefreshCw, BarChart2, Trophy } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { AttemptDoc } from '@/types/index';
 import { getMyTestAttempts, type AmbassadorTestAttempt } from '@/services/ambassadorTestService';
 import { showApiToast } from '@/lib/api';
@@ -69,83 +69,59 @@ export function ResultsListPage() {
     (user?.email ? user.email.split('@')[0] : '') ||
     'Student';
 
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('view') || 'all';
+  const view = ['practice', 'grand', 'review'].includes(requested) ? requested : 'all';
+  const [grandLoading, setGrandLoading] = useState(true);
+  const [grandError, setGrandError] = useState(false);
+  const generation = useRef(0);
   const loadAttempts = useCallback(async () => {
     if (!user) return;
+    const id = ++generation.current;
     setLoading(true);
     setError(null);
+    setGrandError(false);
+    setGrandLoading(true);
+    setGrandLineAttempts([]);
+    setAttempts([]);
+    setHasMore(false);
+    setLastDoc(null);
+    void getMyTestAttempts().then(list => {
+      if (generation.current === id) setGrandLineAttempts(list);
+    }).catch(() => {
+      if (generation.current === id) setGrandError(true);
+    }).finally(() => {
+      if (generation.current === id) setGrandLoading(false);
+    });
     try {
-      const grandLinePromise = getMyTestAttempts().catch(() => [] as AmbassadorTestAttempt[]);
-
+      let docs: AttemptDoc[];
       if (isGuest || user.uid.startsWith('guest_')) {
-        const [guestAttemptsRes, glList] = await Promise.all([
-          fetch('/api/auth/guest/attempts', {
-            method: 'GET',
-            credentials: 'include',
-          })
-            .then((r) => r.json())
-            .catch(() => ({ ok: false, attempts: [] })),
-          grandLinePromise,
-        ]);
-        setGrandLineAttempts(glList);
-        const guestPracticeAttempts = Array.isArray(guestAttemptsRes?.attempts)
-          ? (guestAttemptsRes.attempts as AttemptDoc[]).filter(
-              (a) =>
-                (a.status === 'abandoned' || isScoredPracticeAttempt(a)) &&
-                !(a as any).testId
-            )
-          : [];
-        setAttempts(guestPracticeAttempts);
-        setLastDoc(null);
-        setHasMore(false);
-        return;
-      }
-
-      // Query attempts matching user ID with limit 20
-      const q = query(
-        collection(db, 'attempts'),
-        where('userId', '==', user.uid),
-        orderBy('createdAt', 'desc'),
-        limit(20)
-      );
-      const [snap, glList] = await Promise.all([getDocs(q), grandLinePromise]);
-      setGrandLineAttempts(glList);
-      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttemptDoc));
-      setAttempts(docs.filter((a) => a.status === 'abandoned' || isScoredPracticeAttempt(a)));
-      setLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
-      setHasMore(snap.docs.length === 20);
-    } catch (err: unknown) {
-      console.warn('[ResultsListPage] Attempt query error:', err);
-      // Fallback without compound index if needed
-      try {
-        const [snap, glList] = await Promise.all([
-          getDocs(query(collection(db, 'attempts'), where('userId', '==', user.uid), limit(20))),
-          getMyTestAttempts().catch(() => [] as AmbassadorTestAttempt[]),
-        ]);
-        setGrandLineAttempts(glList);
-        const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttemptDoc));
-        docs.sort((a, b) => {
-          const tA = getTimestampSeconds(a.createdAt);
-          const tB = getTimestampSeconds(b.createdAt);
-          return tB - tA;
-        });
-        setAttempts(docs.filter((a) => a.status === 'abandoned' || isScoredPracticeAttempt(a)));
-        setLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
+        const response = await fetch('/api/auth/guest/attempts', { credentials: 'include' });
+        const result = await response.json();
+        if (!response.ok || !Array.isArray(result.attempts)) throw new Error('Could not load practice history');
+        docs = result.attempts.filter((a: AttemptDoc & {testId?: string}) => !a.testId);
+      } else {
+        const mine = where('userId', '==', user.uid);
+        const attemptsRef = collection(db, 'attempts');
+        const snap = await getDocs(query(attemptsRef, mine, orderBy('createdAt', 'desc'), limit(20)))
+          .catch(() => getDocs(query(attemptsRef, mine, limit(20))));
+        if (generation.current !== id) return;
+        docs = snap.docs.map(d => ({ id: d.id, ...d.data() } as AttemptDoc));
+        docs.sort((a,b) => getTimestampSeconds(b.createdAt) - getTimestampSeconds(a.createdAt));
+        setLastDoc(snap.docs[snap.docs.length - 1] ?? null);
         setHasMore(snap.docs.length === 20);
-      } catch (fallbackErr: unknown) {
-        const glList = await getMyTestAttempts().catch(() => [] as AmbassadorTestAttempt[]);
-        setGrandLineAttempts(glList);
-        if (glList.length === 0) {
-          const msg = fallbackErr instanceof Error ? fallbackErr.message : 'Failed to load test history';
-          setError({ message: msg });
-        }
       }
+      if (generation.current === id) setAttempts(docs.filter(a => a.status === 'abandoned' || isScoredPracticeAttempt(a)));
+    } catch (err) {
+      if (generation.current === id) setError({message: err instanceof Error ? err.message : 'Failed to load test history'});
     } finally {
-      setLoading(false);
+      if (generation.current === id) setLoading(false);
     }
   }, [user, isGuest]);
 
   const handleLoadMore = useCallback(async () => {
     if (!user || !lastDoc || loadingMore) return;
+    const id = generation.current;
     setLoadingMore(true);
     try {
       const q = query(
@@ -156,6 +132,7 @@ export function ResultsListPage() {
         limit(20)
       );
       const snap = await getDocs(q);
+      if (id !== generation.current) return;
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as AttemptDoc));
       const filtered = docs.filter((a) => a.status === 'abandoned' || isScoredPracticeAttempt(a));
       setAttempts((prev) => {
@@ -166,14 +143,15 @@ export function ResultsListPage() {
       setLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
       setHasMore(snap.docs.length === 20);
     } catch (err) {
-      console.warn('[ResultsListPage] Load more error:', err);
+      if (id === generation.current) { setHasMore(false); setError({message: 'Could not load older results'}); }
     } finally {
       setLoadingMore(false);
     }
   }, [user, lastDoc, loadingMore]);
 
   useEffect(() => {
-    loadAttempts();
+    void loadAttempts();
+    return () => { generation.current++; };
   }, [loadAttempts]);
 
   useEffect(() => {
@@ -190,17 +168,26 @@ export function ResultsListPage() {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loadingMore, loading, handleLoadMore]);
+  }, [hasMore, loadingMore, loading, handleLoadMore, view, grandLoading, attempts.length]);
 
-  const scoredAttempts = attempts.filter(isScoredPracticeAttempt);
-  const totalTests = scoredAttempts.length + grandLineAttempts.length;
+  const review = view === 'review';
+  const practice = view === 'grand' ? [] : review
+    ? attempts.filter(a => a.status === 'completed' && (a.wrongAnswers ?? 0) + (a.unanswered ?? 0) > 0)
+    : attempts;
+  const grand = review || view === 'practice' ? [] : grandLineAttempts;
+  const waiting = (view !== 'grand' && loading) || (view !== 'practice' && !review && grandLoading);
+  const canLoad = view !== 'grand' && hasMore;
+  const resultUrl = (id: string) => '/test/' + id + '/result' + (review ? '?review=mistakes' : '');
+  const failed = (view !== 'grand' && error) || (view !== 'practice' && !review && grandError);
+  const scoredAttempts = practice.filter(isScoredPracticeAttempt);
+  const totalTests = scoredAttempts.length + grand.length;
   const sumPercentages =
     scoredAttempts.reduce((sum, a) => sum + (a.percentage ?? 0), 0) +
-    grandLineAttempts.reduce((sum, a) => sum + (a.percentage ?? 0), 0);
+    grand.reduce((sum, a) => sum + (a.percentage ?? 0), 0);
   const avgAccuracy = totalTests > 0 ? Math.round(sumPercentages / totalTests) : 0;
   const totalQuestionsSolved =
     scoredAttempts.reduce((sum, a) => sum + (a.correctAnswers ?? 0), 0) +
-    grandLineAttempts.reduce((sum, a) => sum + (a.score ?? 0), 0);
+    grand.reduce((sum, a) => sum + (a.score ?? 0), 0);
 
   return (
     <div style={{ maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -227,33 +214,47 @@ export function ResultsListPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t('test.resultsTitle')}>
+        {Object.entries({all: t('common.all'), practice: t('nav.practice'), grand: t('nav.grandLine'), review: 'Review missed'}).map(([key,label]) => (
+          <button type="button" key={key} aria-pressed={key === view}
+            className="rounded-full border border-current px-3 py-2 text-sm font-semibold aria-pressed:bg-[#D71921] aria-pressed:text-white motion-safe:active:scale-95 transition-transform motion-reduce:transition-none"
+            onClick={() => setParams(prev => {
+              const next = new URLSearchParams(prev);
+              if (key === 'all') next.delete('view');
+              else next.set('view',key);
+              return next;
+            }, {preventScrollReset:true})}>{label}</button>
+        ))}
+      </div>
+      {failed && <ErrorState title={t('common.somethingWrong')} error={(view !== 'grand' && error) || {message:'Could not load Grand Line results'}} onRetry={loadAttempts} />}
+      {waiting && <LineLoader context="results" variant="section" />}
       {/* Aggregate Stats Bar */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: 16,
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 8,
         }}
       >
-        <GlassCard style={{ padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', marginBottom: 8 }}>
+        <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <BarChart2 size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('dashboard.testsCompleted')}</span>
           </div>
-          <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 32, fontWeight: 800, color: 'var(--text)' }}>
+          <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 'clamp(20px, 5vw, 32px)', fontWeight: 800, color: 'var(--text)' }}>
             {formatNumber(totalTests)}
           </span>
         </GlassCard>
 
-        <GlassCard style={{ padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', marginBottom: 8 }}>
+        <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <CheckCircle size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('dashboard.accuracy')}</span>
           </div>
           <span
             className="font-display tabular-nums ltr-nums"
             style={{
-              fontSize: 32,
+              fontSize: 'clamp(20px, 5vw, 32px)',
               fontWeight: 800,
               color: avgAccuracy >= 70 ? 'var(--success)' : avgAccuracy >= 40 ? 'var(--warning)' : '#D71921',
             }}
@@ -262,42 +263,38 @@ export function ResultsListPage() {
           </span>
         </GlassCard>
 
-        <GlassCard style={{ padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, color: 'var(--text-muted)', marginBottom: 8 }}>
+        <GlassCard style={{ padding: 'clamp(6px, 2vw, 20px)', overflowWrap: 'anywhere' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', color: 'var(--text-muted)', marginBottom: 8 }}>
             <Clock size={16} />
             <span style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('test.correct')}</span>
           </div>
-          <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 32, fontWeight: 800, color: '#D71921' }}>
+          <span className="font-display tabular-nums ltr-nums" style={{ fontSize: 'clamp(20px, 5vw, 32px)', fontWeight: 800, color: '#D71921' }}>
             {formatNumber(totalQuestionsSolved)}
           </span>
         </GlassCard>
       </div>
 
       {/* Attempts List */}
-      {loading ? (
-        <LineLoader context="results" variant="section" />
-      ) : error && grandLineAttempts.length === 0 ? (
-        <ErrorState title={t('common.somethingWrong')} error={error} onRetry={loadAttempts} />
-      ) : attempts.length + grandLineAttempts.length === 0 ? (
+      {practice.length + grand.length === 0 && !canLoad ? waiting || failed ? null : (
         <EmptyState
           icon={<BookOpen size={40} className="text-[#D71921]" />}
-          title={t('test.noResultsYet')}
-          description={t('dashboard.noRecentAttempts')}
+          title={review ? "No missed questions" : t('test.noResultsYet')}
+          description={review ? "Incorrect and skipped practice questions appear here." : t('dashboard.noRecentAttempts')}
           actionLabel={t('dashboard.startPractice')}
           onAction={() => navigate('/dashboard/practice')}
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-          {grandLineAttempts.length > 0 && (
+          {grand.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Trophy size={16} className="text-[#D71921]" />
                 <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>
-                  {t('nav.grandLine')} (<span className="ltr-nums">{formatNumber(grandLineAttempts.length)}</span>)
+                  {t('nav.grandLine')} (<span className="ltr-nums">{formatNumber(grand.length)}</span>)
                 </h2>
               </div>
 
-              {grandLineAttempts.map((glAtt) => {
+              {grand.map((glAtt) => {
                 const pct = glAtt.percentage ?? 0;
                 const score = glAtt.score ?? 0;
                 const total = glAtt.totalQuestions ?? 0;
@@ -428,14 +425,14 @@ export function ResultsListPage() {
             </div>
           )}
 
-          {attempts.length > 0 && (
+          {(practice.length > 0 || canLoad) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {grandLineAttempts.length > 0 && (
+              {grand.length > 0 && (
                 <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }} className="text-start">
-                  {t('dashboard.recentAttempts')} (<span className="ltr-nums">{formatNumber(attempts.length)}</span>)
+                  {t('dashboard.recentAttempts')} (<span className="ltr-nums">{formatNumber(practice.length)}</span>)
                 </h2>
               )}
-              {attempts.map((att) => {
+              {practice.map((att) => {
                 const parsedDate = toTimestampDate(att.abandonedAt ?? att.createdAt);
                 const dateStr = parsedDate
                   ? formatDate(parsedDate, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -467,7 +464,7 @@ export function ResultsListPage() {
                       cursor: 'pointer',
                       borderInlineStart: `4px solid ${pct >= 70 ? 'var(--success)' : pct >= 40 ? 'var(--warning)' : '#D71921'}`,
                     }}
-                    onClick={() => navigate(`/test/${att.id}/result`)}
+                    onClick={() => navigate(resultUrl(att.id))}
                     hover
                   >
                     <div className="text-start">
@@ -521,7 +518,7 @@ export function ResultsListPage() {
                         </span>
                       </div>
 
-                      <Button variant="secondary" size="sm" onClick={() => navigate(`/test/${att.id}/result`)}>
+                      <Button variant="secondary" size="sm" onClick={(event) => { event.stopPropagation(); navigate(resultUrl(att.id)); }}>
                         {t('test.reviewAnswers')} <ArrowRight size={13} className="rtl-mirror" />
                       </Button>
                     </div>
@@ -529,7 +526,9 @@ export function ResultsListPage() {
                 );
               })}
 
-              {hasMore && <div ref={sentinelRef} style={{ height: 24, width: '100%' }} />}
+              {canLoad && (review && !practice.length
+                ? <Button variant="secondary" loading={loadingMore} onClick={handleLoadMore}>{t('common.loadMore')}</Button>
+                : <div ref={sentinelRef} style={{ height: 24, width: '100%' }} />)}
               {loadingMore && (
                 <div style={{ padding: '12px 0' }}>
                   <LineLoader variant="inline" context="results" message={t('common.loading')} />

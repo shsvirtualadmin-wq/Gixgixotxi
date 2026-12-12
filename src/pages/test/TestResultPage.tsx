@@ -44,7 +44,14 @@ export function TestResultPage() {
   const [loading, setLoading] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState<{ code?: string; message: string } | null>(null);
-  const [filter, setFilter] = useState<ReviewFilter>('all');
+  const directReview = new URLSearchParams(location.search).get('review') === 'mistakes';
+  const [filter, setFilter] = useState<ReviewFilter>(directReview ? 'mistakes' : 'all');
+  useEffect(() => {
+    setFilter(directReview ? 'mistakes' : 'all');
+    if (directReview && attempt?.id === attemptId && !loading) {
+      document.getElementById('answer-review')?.scrollIntoView({behavior:'instant'});
+    }
+  }, [directReview, attempt, attemptId, loading]);
 
   // Report modal state
   const [reportingQuestionId, setReportingQuestionId] = useState<string | null>(null);
@@ -59,7 +66,7 @@ export function TestResultPage() {
     setLoading(true);
     setError(null);
     setAttempt(null);
-    setFilter('all');
+
 
     getAttempt(attemptId)
       .then((data) => {
@@ -355,7 +362,7 @@ export function TestResultPage() {
       <AdSlot slotId={AD_SLOTS.result_below} wrapperClassName="my-6 sm:my-8" />
 
       {/* Review Section */}
-      <div className="min-w-0 max-w-full">
+      <div id="answer-review" className="min-w-0 max-w-full scroll-mt-24">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 min-w-0 max-w-full">
           <div className="text-start">
             <h3 className="font-dot text-lg sm:text-xl font-bold text-[var(--text)]">
