@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight, CalendarDays, Check, ChevronLeft, CircleHelp,
-  Clock3, Flame, ListChecks, MessageSquare, PenLine, RotateCcw, Trophy, WifiOff,
+  Clock3, Flame, ListChecks, MessageSquare, PenLine, RotateCcw, Trophy,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAuthGate } from '@/contexts/AuthGateContext';
@@ -337,8 +337,7 @@ export function StreaksPage() {
           <button className="stx-back" type="button" aria-label="Back" onClick={handleBack}><ChevronLeft size={22} aria-hidden="true" /></button>
           <h1>Study streak</h1>
         </header>
-        {snap?.offline && <div className="stx-status" role="status"><WifiOff size={17} aria-hidden="true" /> Activity will sync when you’re back online.</div>}
-        {snap?.syncPending && !snap.offline && !snap.error && !snap.readOnly && (
+        {snap?.syncPending && !snap.error && !snap.readOnly && (
           <div className="stx-status" role="status">
             <span>Streak update pending.</span>
             <button type="button" className="stx-task-link" onClick={() => { if (uid) void flushOfflineQueue(uid); }}>

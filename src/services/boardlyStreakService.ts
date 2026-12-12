@@ -1382,6 +1382,7 @@ export function subscribeUserStreak(
   listener: (snap: StreakSnapshot) => void
 ): () => void {
   const store = ensureStore(uid);
+  store.snapshot = { ...store.snapshot, syncPending: loadOfflineQueue(uid).length > 0 };
   refreshConnectivity(store);
   store.listeners.add(listener);
   listener(store.snapshot);
@@ -1690,6 +1691,10 @@ export async function trackStreakBatch(
             ts: Date.now(),
           });
         }
+        if (store) {
+          store.snapshot = { ...store.snapshot, syncPending: loadOfflineQueue(uid).length > 0 };
+          emitStore(store);
+        }
         if (optimistic.changed) {
           await writeOfflineBatchBestEffort(uid, todayKey, optimistic.nextState, optimistic.nextDay);
         }
@@ -1748,7 +1753,7 @@ export async function trackStreakBatch(
             }
             if (!isBrowserOffline()) scheduleSyncRetry(uid);
             if (store) {
-              store.snapshot = { ...store.snapshot, syncPending: true };
+              store.snapshot = { ...store.snapshot, syncPending: loadOfflineQueue(uid).length > 0 };
               emitStore(store);
             }
             return {

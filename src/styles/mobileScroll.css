@@ -201,3 +201,22 @@ html:root:is(.low-fx, [data-low-fx="true"]) {
   }
   html body [data-preview] > .hp-tour { animation: none !important; }
 }
+
+/* Keep the tinted surface readable with less live blur on touch devices. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  html:root body :is(header.bah-bar[data-app-header], nav.sdn-dock[data-bottom-nav-container]) {
+    --nav-frost: blur(5px);
+    --nav-glass: color-mix(in srgb, var(--nav-solid) 91%, transparent);
+  }
+  html:root:is(.low-fx, [data-low-fx="true"]) body :is(header.bah-bar[data-app-header], nav.sdn-dock[data-bottom-nav-container]) {
+    --nav-frost: none;
+    --nav-glass: var(--nav-solid);
+  }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html body :is(header.bah-bar[data-scroll-hide-top], .sdn-dock-wrap[data-scroll-hide-bottom]) {
+      transition: transform 130ms cubic-bezier(.22,1,.36,1), opacity 100ms linear !important;
+    }
+  }
+}

@@ -1,7 +1,8 @@
 import { useLayoutEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-const SCROLL_DELTA_THRESHOLD = 8;
+const HIDE_DISTANCE = 5;
+const REVEAL_DISTANCE = 2;
 const TOP_PIN_THRESHOLD = 28;
 const MIN_HIDE_SCROLL_Y = 56;
 
@@ -87,68 +88,40 @@ function setChromeHidden(hidden: boolean): void {
   }
 }
 
-/**
- * Global Facebook-style scroll chrome visibility controller.
- * - Scroll down (>= 8px past top): slides top header up & bottom nav down via GPU transform + opacity.
- * - Scroll up (>= 8px): immediately slides both back into view.
- * - At the very top of the page (<= 28px): always visible.
- * - Never hides while a modal, drawer, search input, or form input is focused/open.
- * - Resets to visible on every route change.
- */
+// Track the last turning point, so small movements accumulate and a reversal
+// never has to undo a partially completed downward gesture first.
 export function useScrollChromeVisibility(): void {
   const location = useLocation();
 
-  // Always reset to visible whenever the route changes
-  useLayoutEffect(() => {
-    setChromeHidden(false);
-  }, [location.pathname, location.search]);
-
   useLayoutEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-    const lastYByTarget = new WeakMap<EventTarget, number>();
-    let pendingTarget: Window | Document | HTMLElement | null = null;
-    let rafId = 0;
-
-    const processScroll = () => {
-      rafId = 0;
-      const target = pendingTarget;
-      pendingTarget = null;
-      if (!target) return;
-
-      const currentY = Math.max(0, readScrollY(target));
-      const prevY = lastYByTarget.get(target) ?? 0;
-
-      // Always show at top of page, or when a modal/drawer is open, or when an input/search is focused
-      if (currentY <= TOP_PIN_THRESHOLD || isEditableFocused()) {
-        lastYByTarget.set(target, currentY);
-        setChromeHidden(false);
-        return;
-      }
-
-      const delta = currentY - prevY;
-      if (Math.abs(delta) < SCROLL_DELTA_THRESHOLD) {
-        return;
-      }
-
-      lastYByTarget.set(target, currentY);
-
-      if (delta > 0 && currentY >= MIN_HIDE_SCROLL_Y) {
-        if (!document.documentElement.hasAttribute('data-chrome-hidden') && !isAnyModalOrDrawerOpen()) {
-          setChromeHidden(true);
-        }
-      } else if (delta < 0) {
-        setChromeHidden(false);
-      }
-    };
+    setChromeHidden(false);
+    const anchors = new WeakMap<EventTarget, number>();
+    anchors.set(window, Math.max(0, readScrollY(window)));
 
     const handleScrollCapture = (event: Event) => {
       const target = event.target === document ? window : event.target;
       if (!isTrackableScrollTarget(target)) return;
-      pendingTarget = target;
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(processScroll);
+      const y = Math.max(0, readScrollY(target));
+      const anchor = anchors.get(target) ?? 0;
+      const hidden = document.documentElement.hasAttribute('data-chrome-hidden');
+      if (y <= TOP_PIN_THRESHOLD) {
+        anchors.set(target, y);
+        if (hidden) setChromeHidden(false);
+        return;
       }
+      if (hidden) {
+        if (y > anchor) anchors.set(target, y);
+        else if (anchor - y >= REVEAL_DISTANCE) {
+          anchors.set(target, y);
+          setChromeHidden(false);
+        }
+        return;
+      }
+      if (y < anchor) anchors.set(target, y);
+      if (y < MIN_HIDE_SCROLL_Y || y - anchor < HIDE_DISTANCE) return;
+      anchors.set(target, y);
+      if (!isEditableFocused() && !isAnyModalOrDrawerOpen()) setChromeHidden(true);
     };
 
     const handleFocusIn = (event: FocusEvent) => {
@@ -162,9 +135,6 @@ export function useScrollChromeVisibility(): void {
     document.addEventListener('focusin', handleFocusIn, { passive: true });
 
     return () => {
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-      }
       window.removeEventListener('scroll', handleScrollCapture, true);
       document.removeEventListener('focusin', handleFocusIn);
       setChromeHidden(false);

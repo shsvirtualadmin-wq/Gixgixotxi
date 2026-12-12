@@ -555,11 +555,14 @@ function DashboardBottomNavComponent() {
       if (dockRef.current?.classList.contains('drag') || shouldHideRef.current) return;
       placeIndicator(prevPlacedTabRef.current, false);
     };
-    window.addEventListener('resize', handleResize, { passive: true });
+    // The mobile address bar resizes the viewport repeatedly during a swipe.
+    // Only the dock's own dimensions affect indicator placement.
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined' && dockRef.current) {
       ro = new ResizeObserver(handleResize);
       ro.observe(dockRef.current);
+    } else {
+      window.addEventListener('resize', handleResize, { passive: true });
     }
     return () => {
       window.removeEventListener('resize', handleResize);
