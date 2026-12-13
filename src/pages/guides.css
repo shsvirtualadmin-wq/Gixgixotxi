@@ -1,0 +1,19 @@
+.study-reader {
+  position:relative; width:min(100%, 48rem); margin:auto; padding:3rem 1.25rem 7rem;
+  font-size:1.08rem; line-height:1.8; overflow-wrap:anywhere; color:var(--text);
+}
+.study-reader:has(.study-cards) {width:min(100%,70rem)}
+.study-reader h1,.study-reader h2,.study-reader h3 {line-height:1.2;letter-spacing:-.025em;font-weight:750;text-wrap:balance}
+.study-reader h1 {font-size:clamp(2rem,5vw,3.15rem);margin:1.25rem 0}
+.study-reader h2 {font-size:1.55rem;margin:2.25rem 0 1rem}
+.study-reader h3 {margin:1.4rem 0 .5rem}
+.study-reader p {margin-bottom:1.15rem}
+.study-reader a {text-decoration:underline;text-underline-offset:.2em}
+.study-reader nav,.study-credit,.study-reader small {font-size:.91rem;color:var(--muted)}
+.study-links {display:flex;flex-wrap:wrap;gap:.6rem 1.25rem}
+.study-cards {display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr));margin-top:2rem}
+.study-cards a {padding:1.45rem;border:1px solid #8886;border-radius:1.25rem;text-decoration:none;background:var(--bg)}
+.study-cards a:hover,.study-cards a:focus-visible {border-color:currentColor}
+.study-cards h2 {margin:.9rem 0;font-size:1.32rem}
+.study-cards p {font-size:1rem;margin:0}
+

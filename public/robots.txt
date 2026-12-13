@@ -31,6 +31,7 @@ Allow: /about
 Allow: /features
 Allow: /how-it-works
 Allow: /pricing
+Allow: /guides
 Allow: /faq
 Allow: /contact
 Allow: /privacy

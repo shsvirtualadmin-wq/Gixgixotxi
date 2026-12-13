@@ -1,0 +1,629 @@
+{
+  "title": "FSc and entry test guides",
+  "description": "Plan your Class 11 and 12 board papers and compare medical, engineering and computing entrance tests in Pakistan. Start with the exam you need or compare routes.",
+  "author": "Boardly Team, SHS Virtual Academy",
+  "date": "2026-12-13",
+  "guides": [
+    {
+      "slug": "mdcat-preparation",
+      "title": "MDCAT preparation guide: syllabus, marking and an eight-week plan",
+      "description": "Map the PMDC syllabus to your FSc books, budget time across 180 questions and use a worked score audit to plan eight weeks of MDCAT preparation.",
+      "sections": [
+        {
+          "heading": "Start with one page of the syllabus",
+          "paragraphs": [
+            "Take a blank sheet and write the name of a biology chapter you studied last term. Close the book and list three things you should be able to explain. Now compare that list with the learning outcomes in the PMDC curriculum for your test year. The gap between what you remembered and what the examiner can ask is a useful place to begin your MDCAT preparation.",
+            "For each outcome, record the chapter and page in your own textbook, a question you could use to test yourself and a date for the next attempt. Students moving between Punjab and Federal Board resources sometimes spend an afternoon looking for an identical chapter title. Search for the process or relationship named in the outcome instead. One outcome can sit across two chapters, and two books may present the steps in a different order."
+          ]
+        },
+        {
+          "heading": "Read the paper pattern before dividing your week",
+          "paragraphs": [
+            "The PMDC registration notice for 2026 describes a paper in English with 180 multiple choice questions. Biology accounts for 81, chemistry for 45 and physics for 36. English and logical reasoning contribute nine each. There is no negative marking under those rules. Check the notice for your own sitting before using these numbers, particularly if you have a practice book printed for an earlier cycle.",
+            "Those figures tell you how much each subject contributes. Your recent mistakes tell you where another hour might help. Suppose you missed eight biology questions out of 81 and twelve physics questions out of 36. You still need biology recall sessions, but a focused afternoon on the physics topic behind several of those errors could recover more marks than another reading of a familiar biology chapter."
+          ]
+        },
+        {
+          "heading": "Use the first fortnight to locate gaps",
+          "paragraphs": [
+            "In week one, attempt a mixed sample from both years of FSc. Write a small question mark beside any answer you could not justify. After checking the key, separate correct guesses from secure answers. A correct guess on the function of a structure can conceal a confusion that will cost you marks when a later question asks about damage to that structure.",
+            "In week two, repair the most common errors. For biology, draw a process from memory and describe what would change if one step stopped. For chemistry, check whether you are comparing masses, moles or particles. For physics, decide which quantities stay constant before reaching for a formula. End each correction with a new question that changes one condition."
+          ]
+        },
+        {
+          "heading": "Build a working routine in weeks three to five",
+          "paragraphs": [
+            "On a college day, try forty minutes of biology recall, forty minutes of alternating physics and chemistry problems, and twenty minutes of language or reasoning. Leave a further twenty minutes for checking answers. If you have a long commute, move the recall questions onto small cards and save the calculations for a desk. Keep one evening free to catch up on work displaced by a college test.",
+            "Consider a circuit question asking what happens to power when resistance doubles. At a fixed voltage, power equals voltage squared divided by resistance, so it halves. At a fixed current, power equals current squared times resistance, so it doubles. Put both versions on the same revision card. Underline the condition responsible for the different answers. This exercise is more useful than copying the two equations into separate lists.",
+            "For logical reasoning, practise distinguishing a conclusion that must follow from one that merely sounds plausible. If every member of a study group attended a lecture, it does not follow that every person in the lecture belonged to the group. Draw two circles and place an extra person inside the larger circle. That single counterexample explains the error."
+          ]
+        },
+        {
+          "heading": "Move to full papers in weeks six and seven",
+          "paragraphs": [
+            "Reproduce the timing printed in your current instructions. Divide the available minutes into checkpoints and leave time to check the response sheet. During a paper practice session, match the item number on the booklet to the answer row after every short group of questions. A skipped calculation should leave one clearly identified gap in your working copy, wherever the rules permit annotation.",
+            "After each mock, choose five mistakes that arose for different reasons. Explain each one aloud, then solve an unfamiliar example two days later. If a topic still fails, return to the corresponding outcome and ask a teacher about the exact step. Record whether the problem was the science, the English wording or the time you allowed."
+          ]
+        },
+        {
+          "heading": "Protect the final week",
+          "paragraphs": [
+            "Reduce the number of new resources on your desk. Use the final days for short mixed sets, responses you previously guessed and details that are easy to confuse. Check the latest instructions from your designated conducting university for identity documents, reporting time and permitted stationery. Work out the journey to your centre before the last evening, particularly if you will travel between districts.",
+            "Before packing away your notebook, try a final recall exercise. List the five subjects without looking at your plan, then write the one mistake in each that you are most likely to repeat. Add a short reminder in your own words. A note such as “check whether voltage is fixed” will be easier to act on than the single word “electricity”."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Should I leave a difficult question blank?",
+          "a": "Under the 2026 rule a wrong answer carries no deduction. Secure the questions you understand first, then return to undecided items and choose the best remaining option before time expires."
+        },
+        {
+          "q": "Can I use my board textbook for the entire syllabus?",
+          "a": "Use it as your starting reference. Match each outcome to an explanation and a practice question. Where coverage is incomplete, ask your teacher for a second reference targeted at that specific gap."
+        }
+      ],
+      "subjects": [
+        "Biology",
+        "Chemistry",
+        "Physics"
+      ],
+      "related": [
+        "nums-mdcat",
+        "class-11-12-board-exams"
+      ],
+      "sources": [
+        {
+          "label": "PMDC exam notice",
+          "url": "https://pmdc.pk/Documents/Others/Public%20Notice%20Regarding%20Opening%20of%20Online%20Registration%20Portal%20for%20MDCAT-2026.pdf#page=2"
+        },
+        {
+          "label": "PMDC",
+          "url": "https://pmdc.pk/"
+        }
+      ]
+    },
+    {
+      "slug": "nust-net",
+      "title": "NUST NET for engineering and computing: sections, merit and strategy",
+      "description": "Calculate a sample NUST aggregate, plan maths and physics practice and decide what to change between NET attempts for engineering or computing.",
+      "sections": [
+        {
+          "heading": "Choose the NET paper that fits your degree",
+          "paragraphs": [
+            "Two friends can sit a NUST entrance test in the same city and need very different preparation. A student applying for architecture should check the design requirements, while a student targeting computer science needs to look at the engineering paper. Start with a list of degree programmes and campuses. Beside each, record the required test and the subject requirements for your qualification.",
+            "This guide covers NET Engineering, including the computing programmes that use it. Students with a premedical background should check the current mathematics requirements and any prescribed course and completion deadline for their chosen degree. Being able to submit an online form answers only the first of several eligibility questions. Save the relevant NUST instructions alongside your application number."
+          ]
+        },
+        {
+          "heading": "Translate the weightings into practice sets",
+          "paragraphs": [
+            "For the 200 question engineering paper, mathematics carries 50 percent, physics 30 percent and English 20 percent. That corresponds to 100 mathematics questions, 60 physics questions and 40 English questions. A compact practice session in the same proportions would contain ten maths problems, six physics items and four English questions. Try this mix on a weekday when a complete paper would displace college work.",
+            "Older collections may include a separate chemistry or intelligence section for engineering. Check the current subject table before spending time on those sections. A preengineering student may still need chemistry for board exams and other entry tests. Keep that work on a separate line in the timetable so that it has a clear purpose."
+          ]
+        },
+        {
+          "heading": "Work through an aggregate by hand",
+          "paragraphs": [
+            "NUST lists a standard NET merit calculation that gives the entry test 75 percent, SSC or equivalent 10 percent and the relevant HSSC result or equivalent 15 percent. Convert all three results to percentages first. Candidates awaiting a final result or using an equivalence certificate should check which marks NUST uses at their stage of application. The merit page includes a specific provision for final year A Level candidates.",
+            "Take an illustrative applicant with 90 percent in SSC, 84 percent in the applicable HSSC result and 150 out of 200 in NET. The school contribution is 9 points and the college contribution is 12.6. The test score is 75 percent, which contributes 56.25 points. Adding the three gives an aggregate of 77.85 percent. This example describes the calculation and makes no prediction about selection.",
+            "Now keep the academic marks fixed and raise the NET score by eight correct answers. The test percentage goes up by four points, so the aggregate rises by three points to 80.85. Use this relationship to set a practice goal. If you regularly lose eight questions through rushed algebra, improving that habit has a measurable value even before you learn another chapter."
+          ]
+        },
+        {
+          "heading": "Train for the first line of a maths problem",
+          "paragraphs": [
+            "Make a set of twelve questions whose chapter names are hidden. Give yourself a short interval to write only the first useful step for each one. You might factor a polynomial, sketch a triangle or identify a substitution. Then go back and finish the questions. Compare the time spent choosing a method with the time spent carrying it out.",
+            "For example, suppose a question gives x plus its reciprocal as five and asks for the sum of their squares. Squaring the original relationship gives 25, which includes a cross term of two. Subtracting two gives 23. Solving for the two possible values of x would also work, but introduces radicals and more opportunities for arithmetic mistakes. Keep a list of relationships that you can recognise this way."
+          ]
+        },
+        {
+          "heading": "Read graphs and passages with a specific question",
+          "paragraphs": [
+            "In physics, practise explaining a graph before calculating from it. A horizontal line on a velocity against time graph means constant velocity. Its slope is zero, yet the area over an interval can represent a substantial displacement. Change the vertical label to acceleration and explain what the area now tells you. This short exercise reveals whether you read the axes or simply remembered the shape.",
+            "In English, keep a small record of words whose meanings change with context. When reviewing a passage question, point to the phrase that supports the answer. If another option uses words from the passage but reverses the writer’s position, underline the expression that changes the meaning. This gives you something concrete to practise beyond a vocabulary list."
+          ]
+        },
+        {
+          "heading": "Use the interval between attempts",
+          "paragraphs": [
+            "If you plan another series, write a brief report immediately after the first sitting. Record where you lost time, which types of work felt unfamiliar and whether the testing interface affected your pace. Avoid trying to reconstruct confidential questions. Turn each observation into a practice task, then compare two fresh mixed papers under similar conditions before your next sitting.",
+            "Read the current registration and scheduling instructions before paying for another attempt. Check your centre, the mode of examination and the time needed to travel. Keep programme preferences in genuine order of interest and follow the selection notices for deadlines once results are released.",
+            "Use a simple comparison to choose your next target. If you currently answer thirty of forty English questions correctly, recovering half the missed items adds five raw marks. Compare the hours needed for that improvement with the hours required to gain five more questions in your strongest mathematics chapter. Spend the next week testing your estimate."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Is there a penalty for a wrong NET answer?",
+          "a": "NUST specifies no negative marking for NET. Use the available time to answer every item and confirm the instructions displayed for your sitting."
+        },
+        {
+          "q": "Does a particular NET score guarantee computer science?",
+          "a": "A score alone cannot guarantee a place. Academic marks, the applicant pool, programme preferences and available seats all affect selection. Compare your aggregate with past data only as a planning exercise."
+        }
+      ],
+      "subjects": [
+        "Mathematics",
+        "Physics",
+        "English"
+      ],
+      "related": [
+        "uet-ecat",
+        "giki"
+      ],
+      "sources": [
+        {
+          "label": "NUST subject weights",
+          "url": "https://nust.edu.pk/admissions/undergraduates/subjects-included-in-net-with-weightings/"
+        },
+        {
+          "label": "Merit criteria",
+          "url": "https://nust.edu.pk/admissions/undergraduates/merit-criteria-for-admission-on-net-basis/"
+        }
+      ]
+    },
+    {
+      "slug": "uet-ecat",
+      "title": "UET ECAT guide: subject combinations, scoring and timed practice",
+      "description": "Choose an ECAT combination for your Intermediate subjects and practise a 100-minute UET paper with scoring examples and a four-week revision plan.",
+      "sections": [
+        {
+          "heading": "Find your combination before you buy a book",
+          "paragraphs": [
+            "A common problem for an ICS student preparing with friends from preengineering is discovering that a shared mock contains thirty chemistry questions. Those questions may be useful to a friend and completely irrelevant to the combination you intend to sit. Open the UET Lahore ECAT instructions and put your Intermediate marks sheet beside them. Read the subject names carefully before choosing a paper.",
+            "For 2026, UET lists mathematics and physics with either chemistry or computer science, mathematics and statistics with either computer science or physics, and biology with physics and chemistry. English accompanies each combination. The university lists narrower choices for DAE candidates, who should check the diploma instructions directly. If your qualification is unusual, get clarification from admissions before finalising your selection.",
+            "Next, open the admission prospectus for the degree and campus you want. A combination being available on the test portal does not establish that every degree accepts your academic background. Record the eligibility rule, application window and any additional requirements separately. This matters when several institutions use a test result but operate different admission processes."
+          ]
+        },
+        {
+          "heading": "Understand the hundred minutes",
+          "paragraphs": [
+            "UET describes an Intermediate level paper of 100 questions in 100 minutes. English has ten items. Each of the three remaining subjects has thirty. Under the published 2026 rules a correct answer earns four marks and a wrong answer attracts no negative marking. The maximum raw score is therefore 400. Older score sheets that deduct a mark for each wrong response will give a misleading estimate for this format.",
+            "Suppose you answer 22 mathematics, 21 physics, 24 chemistry and seven English questions correctly. That is 74 correct answers, worth 296 marks. If a second mock yields the same total, compare the four sections before concluding that you made no progress. A gain of four physics answers can disappear in the total if you rushed the last four chemistry questions."
+          ]
+        },
+        {
+          "heading": "Experiment with a time budget",
+          "paragraphs": [
+            "Start a practice paper with a provisional allowance of eight minutes for English, 32 for mathematics, 28 for physics and 24 for your third science. This leaves eight minutes for outstanding work. These figures are a suggested experiment for one combination. Adjust them to match your actual subjects, and use the controls and navigation permitted by the test interface.",
+            "After the first paper, write down the number of attempts that consumed more than two minutes. Check how many of those earned marks. If three difficult calculations used nine minutes and produced one correct answer while several familiar questions went unread, you have identified a decision to change. Practise recognising when a solution has stalled and moving forward where the interface permits it."
+          ]
+        },
+        {
+          "heading": "Make the first two weeks subject specific",
+          "paragraphs": [
+            "During the first week, work through mixed examples from both years. For each numerical problem, write the unit you expect before entering numbers. In a question asking for speed in metres per second, a value of 72 kilometres per hour becomes 20 metres per second. If you substitute 72 directly into a kinetic energy calculation, the conversion error is squared. Check the units before blaming your algebra.",
+            "In week two, concentrate on your third subject. For chemistry, practise moving between a balanced equation and a mole ratio. If two moles of a reactant produce one mole of product, six moles of that reactant can produce three moles of product when the other reactant is in excess. Change the amount available of the second reactant and decide whether the same calculation is still valid.",
+            "For computer science, trace a short loop on paper and record the values before and after each update. For statistics, compare what happens to the mean and median when you replace the largest observation with a much larger number. Biology students can practise identifying which change in a process would explain an observed result. Use your current textbook to check the terminology for each exercise."
+          ]
+        },
+        {
+          "heading": "Combine subjects in weeks three and four",
+          "paragraphs": [
+            "In week three, build half papers with five English questions and fifteen from each of your remaining subjects. Run one after college and another on a weekend morning. Compare your accuracy in the final ten minutes. If fatigue affects reading, practise slowing down briefly at words such as except, least and approximately. An English comprehension mistake can cost marks in a physics question too.",
+            "In the final week, complete at least one uninterrupted simulation with only the materials allowed at the centre. Review your admit card for identification requirements and the exact reporting time. Save your result details after the test and check the separate admission deadlines. UET’s statement that ECAT has no passing threshold still leaves academic eligibility, merit competition and programme requirements to satisfy.",
+            "Ask someone to prepare a ten question sprint from chapters you have already revised. Have them include two problems with unfamiliar wording. Time the first attempt, then repeat the reasoning aloud without the clock. If the second explanation is easy, your next task is recognising the information in a new setting. If both attempts fail, revisit the principle before adding speed."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Should I attempt an uncertain item?",
+          "a": "For the published 2026 pattern, an incorrect response earns no deduction. Use elimination and submit the best answer you can within the available time. Check the marking instructions again for a later cycle."
+        },
+        {
+          "q": "Can I use NET practice for ECAT?",
+          "a": "Some mathematics and physics problems transfer well. Build separate ECAT sets for your chosen third subject and practise the ten question English allocation so your time budget matches the UET paper."
+        }
+      ],
+      "subjects": [
+        "Physics",
+        "Mathematics",
+        "Chemistry"
+      ],
+      "related": [
+        "nust-net",
+        "fast-nuces"
+      ],
+      "sources": [
+        {
+          "label": "UET test rules",
+          "url": "https://ecat.uet.edu.pk/General/Ecat"
+        }
+      ]
+    },
+    {
+      "slug": "class-11-12-board-exams",
+      "title": "Class 11 and 12 board preparation for FBISE and Punjab students",
+      "description": "Use assessment frameworks and model papers to plan HSSC revision, practise written answers and diagnose lost marks in theory and practical work.",
+      "sections": [
+        {
+          "heading": "Begin with the correct paper",
+          "paragraphs": [
+            "Before solving a past paper, read the heading as carefully as you would read a question. Look for the examining board, year, class, subject and applicable syllabus. A paper printed for an earlier textbook can contain a familiar chapter title and still test material outside your present course. Keep one current model paper beside your timetable throughout the term.",
+            "For FBISE, look up the assessment framework and model paper applicable to your HSSC subject and session. Read the learning outcomes and the accompanying notes about assessment. Where outcomes are identified for classroom assessment or final assessment, mark the distinction in your revision list. Ask your lecturer to check any outcome whose wording seems broader than the examples in your textbook.",
+            "If you study under a Punjab board, begin with your own BISE website and the notices your college has received. BISE Lahore publishes separate Intermediate model papers for the two classes and practical subjects. Students registered elsewhere should check their own board for applicable changes. Treat a pairing scheme forwarded through a class group as a claim to verify before leaving any chapter out."
+          ]
+        },
+        {
+          "heading": "Turn the model paper into a weekly plan",
+          "paragraphs": [
+            "Draw three columns headed objective questions, short answers and extended work. For each chapter, write one task in every relevant column. A task for electrostatics might ask you to recognise the direction of a field, explain why a test charge should be small and solve a problem involving two source charges. You now have three different ways to test the same chapter.",
+            "First year students can use this plan as chapters are taught. Reserve one weekly session for material from a month earlier. Second year students facing college send ups can work backwards from the date sheet, scheduling the weakest extended questions early enough to receive feedback. Keep Part I revision for entrance tests separate from the time reserved for your Part II board paper."
+          ]
+        },
+        {
+          "heading": "Write for the command word",
+          "paragraphs": [
+            "Consider three prompts about acceleration. To define acceleration, state that it is the rate of change of velocity with time. To calculate average acceleration, show the change in velocity divided by the time interval and include the unit. To explain how an object can accelerate at constant speed, describe a change in direction and connect it to a change in velocity. A memorised definition answers only the first prompt fully.",
+            "Try the same exercise with biology. Draw a simple diagram, close the book and explain one relationship between structure and function. Then check whether your labels point to the intended parts. A clean line ending on the wrong structure changes the meaning of the answer. Practise the version you can reproduce quickly with the stationery allowed in the examination."
+          ]
+        },
+        {
+          "heading": "Show enough working to find an error",
+          "paragraphs": [
+            "Suppose a car starts from rest and reaches 18 metres per second in six seconds. Write the initial and final velocities, state the relationship for average acceleration and substitute the values. The result is three metres per second squared. Now imagine the final speed had been given in kilometres per hour. Add the conversion as its own line so that you can check it separately.",
+            "In mathematics, annotate the step that changes the permitted values of a variable. Dividing by an expression that could equal zero may remove a valid solution. For example, dividing both sides of x squared equals three x by x gives three and loses zero. Factoring first reveals both solutions. When marking your practice, circle the line where the solution disappeared and rewrite it correctly."
+          ]
+        },
+        {
+          "heading": "Give languages and practicals a regular place",
+          "paragraphs": [
+            "For English or Urdu, take one timed writing task each week. Read it again the following day and underline sentences that repeat a point without adding information. Check the required format against your board’s model. In comprehension work, use the passage to support your answer and keep the length proportionate to the question.",
+            "For practical subjects, use the record of work completed under your teacher’s supervision. Practise drawing an observation table with units, explaining how you chose a graph scale and identifying what a slope represents. Ask a classmate to point to a column and question how you obtained each value. Review the practical paper and viva requirements issued for your session."
+          ]
+        },
+        {
+          "heading": "Run a paper rehearsal",
+          "paragraphs": [
+            "Use the printed time limit and respect any separate objective section timing. Before writing, check how many questions each section requires and where internal choices occur. Reserve a small review period for numbering, unanswered parts and units. Afterwards, ask a teacher to mark one answer you thought was excellent and one you were unsure about. The difference between your judgement and theirs is often the most useful feedback of the week.",
+            "One useful way to check your paper is to read only the question numbers and the first line of each answer. Match them against the question booklet in order. This can reveal a missed subpart or an answer written under the wrong number. Then scan the final lines of numerical answers for units and check that each diagram has a clear label."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "How many years of past papers should I solve?",
+          "a": "Start with the current model and the most recent compatible paper. Add older questions once you have checked their syllabus coverage. A carefully corrected paper gives you a clearer revision list than several unchecked attempts."
+        },
+        {
+          "q": "Can I prepare for boards and entrance tests together?",
+          "a": "Yes. After learning a chapter, answer a written board question first. On another day, use a short timed MCQ set to practise recognition. Keep a separate record of presentation mistakes and conceptual mistakes."
+        }
+      ],
+      "subjects": [
+        "Physics",
+        "Biology",
+        "English"
+      ],
+      "related": [
+        "mdcat-preparation",
+        "choosing-mdcat-ecat-net"
+      ],
+      "sources": [
+        {
+          "label": "FBISE",
+          "url": "https://fbise.edu.pk/"
+        },
+        {
+          "label": "BISE Lahore model papers",
+          "url": "https://www.biselahore.com/model-papers/hssc"
+        }
+      ]
+    },
+    {
+      "slug": "nums-mdcat",
+      "title": "NUMS MDCAT guide: preparing for both parts of the test",
+      "description": "Compare the two NUMS MDCAT components, adapt your biology and chemistry revision and rehearse the change of pace between papers.",
+      "sections": [
+        {
+          "heading": "Check which admission route your college uses",
+          "paragraphs": [
+            "Imagine that your list contains three medical colleges and one dental college. Before arranging tuition or paying a test fee, open the admissions notice for each institution. Write down the programme, session, required test, seat category and application portal. Look for the current NUMS list of participating institutions and match the full college name and campus. A similar name in another city can lead you to a different process.",
+            "Keep two dates beside every choice. One is the closing date for registering for the required test. The other is the deadline for submitting an application for admission. Save receipts and confirmation messages in folders labelled by purpose. If you are also sitting the PMDC MDCAT, keep the two registration records separate and check which admit card belongs to which centre."
+          ]
+        },
+        {
+          "heading": "Understand the change in pace",
+          "paragraphs": [
+            "The NUMS advertisement for 2026 divides the examination into two components. The first contains 150 questions covering biology, chemistry, physics and English, with two hours and forty five minutes available. The second is a psychological test containing 50 questions in fifteen minutes. Check the official table of specifications for the cycle you will sit and follow the instructions issued with your paper.",
+            "The first allowance works out to 66 seconds per item on average. The second works out to 18 seconds. These averages explain why a rehearsal that ends after the science paper misses an important part of the experience. You will need to shift from working through scientific problems to reading and responding at a different pace after a long period of concentration."
+          ]
+        },
+        {
+          "heading": "Build a separate NUMS syllabus checklist",
+          "paragraphs": [
+            "Print the current NUMS table of specifications or save it where you can open it without a network connection. Put a tick beside outcomes already covered during your other MDCAT preparation. Mark a second symbol beside any outcome you recognise but have never tested without notes. Those familiar looking topics deserve a short diagnostic before you decide they are complete.",
+            "Take a topic such as movement across membranes. Can you explain the direction of net water movement under stated conditions? Can you predict the effect of placing a cell in a different solution? Can you explain why a plant cell and an animal cell might respond differently? These are examples of how to turn a broad heading into several independent checks. Apply the method to the outcomes in your own list."
+          ]
+        },
+        {
+          "heading": "Practise choosing the best explanation",
+          "paragraphs": [
+            "A science question can offer several statements that are true in isolation. Read the last sentence of the stem and decide what relationship you must explain. If a question asks why an observed rate decreases, an option describing the original high rate may be accurate and still fail to explain the change. Cover the options briefly and predict the direction of the effect.",
+            "For chemistry, suppose a solution is diluted from 100 millilitres to a final volume of 400 millilitres without losing solute. The amount of solute stays constant and the concentration falls to one quarter. A student who reads the question as adding 400 millilitres will calculate one fifth. In your correction notebook, copy the phrase that determined the final volume. That reading habit transfers directly to other quantitative subjects.",
+            "For physics, compare an answer with the scale of the original quantities. A student walking at about one metre per second for a minute should travel tens of metres. A result of several kilometres suggests a conversion problem. Make this estimate before doing detailed arithmetic. In English practice, pay similar attention to qualifiers such as usually, only and always."
+          ]
+        },
+        {
+          "heading": "Rehearse the second component honestly",
+          "paragraphs": [
+            "Read the official directions for the psychological component and answer according to what each item asks. For questions about your own behaviour, respond honestly. Trying to construct a supposedly ideal personality wastes time and encourages you to read assumptions into simple statements. Familiarise yourself with the response options so you can distinguish agreement from frequency or any other scale the instructions specify.",
+            "In a rehearsal, complete a timed science set and then read a short sequence of everyday statements under a separate timer. The purpose is to practise changing tasks and following directions while tired. Avoid treating an unofficial personality key as a source of correct answers. On the day, wait for the invigilator’s instructions before beginning the next part."
+          ]
+        },
+        {
+          "heading": "Plan the last ten days",
+          "paragraphs": [
+            "Use the first few days to finish uncovered outcomes. In the middle of the period, sit a complete rehearsal and spend the next study session examining errors. Keep the remaining days for short recall exercises, a second timing check and practical arrangements. Confirm the reporting time and identity requirements on your own admit card. If your centre is outside your district, plan for delays on the route.",
+            "After the rehearsal, divide a sheet into the first, middle and final thirds of the science component. Write the number of reading errors in each third. If most occur near the end, try a brief pause to refocus between groups of questions in the next rehearsal. Compare the distribution again before deciding whether you need more content revision."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Can I reuse my PMDC notes?",
+          "a": "Yes, where the learning outcomes overlap. Use the NUMS specifications to identify gaps, then practise with the NUMS timing. Keep separate notes for differences in the instructions and components."
+        },
+        {
+          "q": "Does my test registration submit my college preferences?",
+          "a": "Treat admission as a separate task. Check the current admissions portal for programme choices, evidence of eligibility and submission status. Keep a copy of the final application acknowledgement alongside the test record."
+        }
+      ],
+      "subjects": [
+        "Biology",
+        "Chemistry",
+        "Physics"
+      ],
+      "related": [
+        "mdcat-preparation",
+        "class-11-12-board-exams"
+      ],
+      "sources": [
+        {
+          "label": "NUMS notice",
+          "url": "https://numspak.edu.pk/upload/media/2026-Advertisement-for-NUMS-MDCAT-2026_1779075470.pdf#page=3"
+        },
+        {
+          "label": "NUMS specifications",
+          "url": "https://numspak.edu.pk/upload/media/2026-NUMS-Updated-MDCAT-TOS-2026_1779075557.pdf"
+        }
+      ]
+    },
+    {
+      "slug": "fast-nuces",
+      "title": "FAST-NUCES admission test guide for computing applicants",
+      "description": "Prepare for advanced maths, basic maths, analytical reasoning and English with calculator-free exercises and a practical approach to negative marking.",
+      "sections": [
+        {
+          "heading": "Identify the correct column on the FAST website",
+          "paragraphs": [
+            "The FAST test pattern page places several programmes side by side. On a phone it is easy to follow the wrong column across a wide table. Find the BS computing and engineering column and copy its four relevant rows into your notebook. If you are also applying for a business degree, repeat this exercise separately because the balance of skills differs considerably.",
+            "The published BS computing and engineering pattern assigns 50 percent to advanced mathematics, 20 percent to basic mathematics, 20 percent to analytical skills and IQ, and 10 percent to English. FAST specifies negative marking and prohibits calculators in the admission test. These percentages describe the weighting. Use the current test directions for the number of items, time limits and penalty applied to a response.",
+            "Check the eligibility and accepted admission routes for the programme and campus you intend to select. A student comparing two routes should record the score required by each, the last date for submitting it and which documents must accompany the application. Keep the calculation of admission merit separate from the subject percentages in the test pattern."
+          ]
+        },
+        {
+          "heading": "Find out where the maths time goes",
+          "paragraphs": [
+            "Set aside an hour for a diagnostic without a calculator. Choose a mix of algebra, trigonometry, functions and calculus from your Intermediate course, along with basic problems involving ratios, fractions and percentages. Record the time when you know how to proceed and the time when you finish each problem. A long gap between the two points suggests that arithmetic or manipulation deserves attention.",
+            "Consider a price that rises by 20 percent and then falls by 20 percent. Start with Rs 1,000. The increase takes the price to Rs 1,200 and the decrease removes Rs 240, leaving Rs 960. The final price is four percent lower. If you assumed the changes cancelled, write down the amount used as the base each time. This habit also helps with successive discounts and population changes.",
+            "For mental arithmetic, practise rewriting a percentage as a fraction. Finding 12.5 percent of 640 becomes dividing by eight, giving 80. To find 37.5 percent, take three eighths and obtain 240. Repeat with awkward numbers and estimate a range before working out the exact result. Estimation is especially useful when the options differ by a factor of ten."
+          ]
+        },
+        {
+          "heading": "Give advanced maths half your attention at first",
+          "paragraphs": [
+            "Begin with the published weighting and adjust after reviewing your diagnostic. On one day, practise transformations of functions. If the graph of a function moves three units to the right, the new expression uses the original function evaluated at x minus three. Check this by following a point whose original input was zero. Its new input must be three to return the same output.",
+            "On another day, practise recognising restrictions. The square root of x minus two, with the entire difference under the radical, requires x to be at least two for real values. Putting that same radical in the denominator excludes two as well. Draw both intervals and explain why the endpoint changed. Small differences in notation frequently determine which option survives."
+          ]
+        },
+        {
+          "heading": "Represent analytical conditions on paper",
+          "paragraphs": [
+            "Suppose four students, A, B, C and D, must present in sequence. A presents before C, B presents immediately after C, and D presents first. Treat C and B as a single ordered pair. With D already first and A required before C, the only possible order is D, A, C, B. Now remove the word immediately and check what constraints remain.",
+            "When practising a larger arrangement, draw a row of empty positions. Place fixed items first, then record constraints that allow several positions. Test one candidate arrangement at a time and cross out the rule it violates. A question asking which option could be true needs one valid example. A question asking what must be true requires you to rule out alternatives."
+          ]
+        },
+        {
+          "heading": "Make a deliberate decision under negative marking",
+          "paragraphs": [
+            "Read the scoring directions before starting. If a correct answer earns one unit and a wrong answer loses a fraction of a unit, the value of guessing depends on that fraction and your chance of being right. Avoid importing a penalty from a coaching website or a different university. Check the treatment of unanswered questions too.",
+            "During practice, mark each answer as confident, narrowed down or entirely uncertain. After scoring with the applicable rules, total the marks earned and lost in each group. You may discover that guesses between two carefully checked options help your score while hurried responses to unread questions reduce it. Use several sets before changing your strategy."
+          ]
+        },
+        {
+          "heading": "Keep English in the weekly rotation",
+          "paragraphs": [
+            "Spend a short session reading an unfamiliar paragraph and summarising the main claim in one sentence. Then check whether each supporting sentence gives an example, a reason or an exception. For grammar, identify the subject and verb before being distracted by a long phrase between them. Finish the week with a timed mixed set using the current section restrictions.",
+            "For your final review, pick a problem you answered correctly through a lengthy calculation. Ask whether substituting an option, checking the sign or testing an endpoint could settle it sooner. Keep the shorter method only if you can explain why it works and when it might fail. Speed gained through an unreliable shortcut is especially costly on a paper with deductions."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Should I skip basic maths if I am strong in calculus?",
+          "a": "Try a timed set first. Percentage bases, ratios and mental division draw on different habits and together form a substantial part of the published test weighting."
+        },
+        {
+          "q": "Can I use a calculator while practising at home?",
+          "a": "Do the timed attempt without one. Use a calculator afterwards to locate an arithmetic error, then repeat the calculation by hand until you can reproduce it accurately."
+        }
+      ],
+      "subjects": [
+        "Mathematics",
+        "English"
+      ],
+      "related": [
+        "nust-net",
+        "giki"
+      ],
+      "sources": [
+        {
+          "label": "FAST test pattern",
+          "url": "https://www.nu.edu.pk/Admissions/TestPattern"
+        }
+      ]
+    },
+    {
+      "slug": "giki",
+      "title": "GIKI admission test guide: solving physics and maths under pressure",
+      "description": "Prepare for GIK Institute’s technical admissions test with linked maths and physics examples, a graph-reading routine and a three-week practice cycle.",
+      "sections": [
+        {
+          "heading": "Start with the programme at Topi",
+          "paragraphs": [
+            "Open the GIK Institute undergraduate admissions pages and find the degree you actually want to study. A student interested in mechanical engineering and a friend applying for management sciences should check their respective test syllabuses before sharing a preparation schedule. This guide focuses on the Intermediate mathematics and physics that GIKI identifies for its technical admission test.",
+            "Download the current syllabus and any official sample available for your route. Record the sections, permitted equipment, marking instructions and timing from documents that apply to your intake. Some samples circulating among students are many years old. They can be useful sources of problems once you have checked the topics, but their front covers may describe a different test format.",
+            "GIKI considers academic achievement alongside test performance. Look up the current selection criteria and confirm which marks or equivalence documents apply to your qualification. If you are waiting for a result, note when the institute expects the final evidence. Keep the application record, payment receipt and test appointment together so that an incomplete administrative step does not interrupt revision."
+          ]
+        },
+        {
+          "heading": "Learn to move between a diagram and an equation",
+          "paragraphs": [
+            "Draw a velocity against time graph for a cyclist whose velocity increases uniformly from zero to eight metres per second in four seconds. The slope is two metres per second squared. The triangular area is sixteen metres, which represents displacement. Now extend the graph horizontally for another three seconds. The additional displacement is 24 metres, bringing the total to forty.",
+            "Before turning the page, change one feature. Let the cyclist slow uniformly from eight metres per second to rest during those last three seconds. The final region becomes a triangle with area twelve metres. The new total is 28 metres. You have just used the same diagram to practise gradients, signed quantities, areas and the meaning of a changing velocity.",
+            "An effective review question is to ask which parts of the calculation would survive if the vertical axis represented a different quantity. For a force against time graph the area represents impulse. The geometry is unchanged, while the units and interpretation change completely. Write the units beside each axis before deciding which calculation to use."
+          ]
+        },
+        {
+          "heading": "Use proportional reasoning before substitution",
+          "paragraphs": [
+            "Consider a body moving in a circle at constant speed. The magnitude of its centripetal acceleration equals speed squared divided by radius. If the speed doubles and the radius also doubles, the numerator becomes four times as large while the denominator doubles. The resulting acceleration doubles. You can reach this conclusion without inventing a mass or converting any units.",
+            "Now keep angular speed constant while doubling the radius. The linear speed doubles too, so the acceleration doubles in this situation. If you had kept linear speed fixed, acceleration would have halved. Explain the two cases to a partner using a sketch. Many difficult looking questions become manageable once you identify what the question holds fixed."
+          ]
+        },
+        {
+          "heading": "Build a bridge from algebra to physics",
+          "paragraphs": [
+            "Take a rectangular enclosure with a perimeter of forty metres. If one side measures x metres, the adjacent side measures twenty minus x. Multiplying the two gives an area that can be written as one hundred minus the square of the difference between x and ten. The maximum area is therefore one hundred square metres, attained when both sides measure ten metres.",
+            "Solve the same problem by differentiating the area with respect to x. Check that the stationary value lies within the physically allowed interval and gives a maximum. Comparing the two approaches teaches you when a quick algebraic rearrangement can replace a longer calculation. Practise this comparison with other quadratics from projectile motion and coordinate geometry."
+          ]
+        },
+        {
+          "heading": "Organise three weeks of deliberate practice",
+          "paragraphs": [
+            "In the first week, label each error by the representation that caused trouble. You might understand a circuit diagram and struggle with the equivalent algebra, or solve a numerical problem and misread the corresponding graph. Spend the next session translating three examples from your stronger representation into the weaker one. Keep the examples short enough to finish and check.",
+            "In the second week, alternate paired problems with mixed sets. For a pair, change a single condition and predict how the answer changes. For a mixed set, remove chapter labels so you have to recognise the principle independently. Include any additional sections specified for your current paper in these rehearsals. Keep a written record of time lost to rereading, calculation and uncertainty about a method.",
+            "In the third week, use the official timing and marking rules for a full rehearsal. Review a small selection of correct answers as well as mistakes. A long solution that happened to work might still deserve a quicker method. Check the test city and venue on your appointment details before arranging travel. Your eventual campus destination and your test location can be different.",
+            "A good final check involves limiting cases. If your expression describes the height gained by an object launched vertically upwards, ask what it predicts when the initial speed is zero. A positive height gain under those conditions would be a warning to review the derivation. Try the same check whenever a variable can sensibly become very small."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Can I prepare for GIKI with my NET material?",
+          "a": "Reuse problems that match the GIKI syllabus, particularly graph interpretation, mechanics and algebra. Build a fresh simulation using the GIKI instructions so that your pacing reflects the paper you will actually sit."
+        },
+        {
+          "q": "What should I do if two methods give different answers?",
+          "a": "Check the assumptions, dimensions and allowed values first. Then substitute one simple numerical case into both solutions. Take the first conflicting line to a teacher instead of rewriting both solutions from the beginning."
+        }
+      ],
+      "subjects": [
+        "Physics",
+        "Mathematics"
+      ],
+      "related": [
+        "nust-net",
+        "uet-ecat"
+      ],
+      "sources": [
+        {
+          "label": "GIKI selection",
+          "url": "https://giki.edu.pk/admissions/admissions-undergraduates/admission-selection/"
+        },
+        {
+          "label": "How to apply",
+          "url": "https://giki.edu.pk/admissions/admissions-undergraduates/ugradhow-to-apply/"
+        }
+      ]
+    },
+    {
+      "slug": "choosing-mdcat-ecat-net",
+      "title": "MDCAT, ECAT or NET after FSc? A decision guide for Pakistani students",
+      "description": "Compare degree eligibility, study interests, travel costs and subject overlap to choose a realistic shortlist after FSc.",
+      "sections": [
+        {
+          "heading": "Ask what you would like to study on a difficult Tuesday",
+          "paragraphs": [
+            "Picture an ordinary afternoon in the second year of a degree. You have a demanding assignment, a lecture you did not fully understand and two hours before dinner. Would you prefer to work through the structure and function of a human organ, model the forces on a structure or debug a small computer programme? Your answer is a starting point for investigating degrees.",
+            "Many students begin with the test their friends are taking. Try reversing the order. Choose three degrees you would genuinely consider, find two institutions offering each one and look up their admission routes. A university entrance test is useful when it opens a place you would be willing and able to accept. This exercise often shortens a crowded summer timetable."
+          ]
+        },
+        {
+          "heading": "Match each examination to a destination",
+          "paragraphs": [
+            "For an MBBS or BDS application, check the medical or dental college and its designated admitting authority. The PMDC MDCAT is central to many such applications. Institutions covered by NUMS have their own published test arrangements. Record the exact requirement for each college, including any category or domicile conditions that affect your application. Do this before assuming that one registration covers every option.",
+            "For engineering at UET Lahore or another institution using ECAT, identify the accepted subject combination and the academic requirements for the degree. ECAT offers several combinations, including options involving computer science or biology. The test combination is only one part of deciding eligibility. The programme prospectus tells you whether your Intermediate subjects meet its requirements.",
+            "For NUST, identify which NET paper is attached to the programmes on your list. Engineering and computing share a paper with a substantial mathematics component. Other degrees may use a different test. If you are coming from FSc premedical, check the mathematics requirements for each particular route and record any additional course and deadline before making a commitment."
+          ]
+        },
+        {
+          "heading": "Compare the work you would actually do",
+          "paragraphs": [
+            "Read the first four semesters of a degree scheme. Circle the compulsory courses and find an introductory lecture or textbook exercise for two of them. Ask a current student which assignments occupy the most time and what surprised them about the first year. A conversation about the weekly timetable will usually reveal more than a general question about whether a university is good.",
+            "If medicine interests you, find out how students progress from foundational sciences to supervised clinical learning. If engineering appeals to you, compare the laboratories, design projects and mathematical demands of two disciplines. For computing, try writing and correcting a short programme. Notice how you respond when your first attempt fails. Interest often shows up in the problems you willingly return to."
+          ]
+        },
+        {
+          "heading": "Calculate the cost of keeping an option open",
+          "paragraphs": [
+            "Draw up a simple budget in rupees. Include the test fee, separate admission charges, travel to the centre, accommodation if necessary and the cost of a possible second trip. Then estimate the first semester payment, hostel or commuting expenses and recurring costs for each degree. Use current university fee schedules and ask what is refundable if you move to a later offer.",
+            "Consider a student from Chitral comparing a local test appointment with a journey requiring an overnight stay in Islamabad. A lower test fee could still produce a more expensive trip. A student living near Lahore may face a different calculation for exactly the same shortlist. Add scholarship application dates and required evidence to your calendar before counting on financial assistance."
+          ]
+        },
+        {
+          "heading": "Measure the overlap in your preparation",
+          "paragraphs": [
+            "Suppose you have twelve hours a week outside college and are targeting NET Engineering and an ECAT combination with chemistry. An initial timetable could give five hours to shared mathematics, three to physics, two to chemistry, one to English and one to reviewing a mixed set. Adjust the split after a diagnostic. Chemistry needs a protected place because it can disappear from a timetable built entirely around NET.",
+            "Now consider a premedical student weighing MDCAT against a mathematics intensive engineering route. Physics and English may transfer, but the time required to build mathematical fluency can be considerable. Take a short algebra and trigonometry diagnostic with a teacher. Estimate the hours needed to reach the required standard and confirm any formal prerequisites. Compare that estimate with the time remaining after biology and chemistry revision."
+          ]
+        },
+        {
+          "heading": "Make a decision you can revisit",
+          "paragraphs": [
+            "Give each eligible option a score from one to five for subject interest, affordability, location and willingness to accept an offer. Decide which factors matter most to you before adding the scores. Treat an unmet compulsory requirement as a separate issue to resolve. A high interest score cannot substitute for missing qualifications.",
+            "Choose a primary route and an alternative you would actually pursue. Set a review date after your next college result or practice paper, then stop changing the timetable every time someone shares a merit prediction. Keep official deadlines visible and submit applications early enough to correct an error. If offers overlap, compare their payment and withdrawal dates before deciding.",
+            "Write a sentence for each alternative explaining when you would choose it. For example, you might accept a nearby engineering programme if hostel accommodation is unavailable elsewhere. If you cannot describe any circumstances in which you would enrol, reconsider spending a test fee on that choice. This is also a useful check before ranking preferences on an application form."
+          ]
+        }
+      ],
+      "faq": [
+        {
+          "q": "Is it sensible to take all three tests?",
+          "a": "It can be, provided you meet the relevant requirements and would seriously consider the resulting degrees. Estimate the extra preparation and travel for each additional test before registering."
+        },
+        {
+          "q": "What if my family prefers a different route?",
+          "a": "Bring the course outlines, official eligibility rules and a semester budget to the conversation. Ask which concern matters most and agree on one practical way to investigate it, such as speaking with a graduate or visiting a department."
+        }
+      ],
+      "subjects": [
+        "Biology",
+        "Mathematics",
+        "Physics"
+      ],
+      "related": [
+        "mdcat-preparation",
+        "nust-net",
+        "uet-ecat"
+      ],
+      "sources": [
+        {
+          "label": "PMDC",
+          "url": "https://pmdc.pk/"
+        },
+        {
+          "label": "UET",
+          "url": "https://ecat.uet.edu.pk/General/Ecat"
+        },
+        {
+          "label": "NUST",
+          "url": "https://ugadmissions.nust.edu.pk/"
+        }
+      ]
+    }
+  ]
+}

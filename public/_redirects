@@ -72,5 +72,4 @@
 /superadmin/* /index.html 200
 /410 /index.html 200
 
-# SPA fallback: serve /index.html with HTTP 200 for all non-asset routes; React Router handles true 404s after auth/data checks finish
-/* /index.html 200
+# Pages serves prerendered files first, then its native SPA fallback (no 404.html).

@@ -369,6 +369,7 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
   <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:16px;margin-bottom:24px;border-bottom:1px solid rgba(128,128,128,0.2);">
     <a href="/" style="font-weight:800;font-size:20px;color:inherit;text-decoration:none;">Boardly</a>
     <nav aria-label="Primary navigation" style="display:flex;flex-wrap:wrap;gap:14px;font-size:14px;">
+      <a href="/guides" style="color:inherit;">Guides</a>
       <a href="/mcqs" style="color:inherit;">Subject MCQs</a>
       <a href="/material" style="color:inherit;">Study Material</a>
       <a href="/commons" style="color:inherit;">Commons</a>
@@ -388,6 +389,7 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
       <a href="/mcqs" style="color:inherit;">Subject MCQs</a>
       <a href="/material" style="color:inherit;">Study Material Library</a>
       <a href="/commons" style="color:inherit;">Boardly Commons</a>
+      <a href="/guides" style="color:inherit;">Guides</a>
       <a href="/about" style="color:inherit;">About Boardly</a>
       <a href="/contact" style="color:inherit;">Contact Support</a>
       <a href="/faq" style="color:inherit;">FAQ</a>
@@ -414,7 +416,7 @@ function buildPageHtml(
     bodyHtml,
   }
 ) {
-  const fullTitle = formatOgTitle(title, 60);
+  const fullTitle = canonicalPath?.startsWith('/guides') ? title + ' — Boardly' : formatOgTitle(title, 60);
   const safeDesc = formatOgDescription(
     description,
     'Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc MCQs with free study notes on Boardly.',
@@ -507,6 +509,13 @@ function buildPageHtml(
       /<\/head>/i,
       `  <script type="application/ld+json">${safeJsonLd}</script>\n</head>`
     );
+  }
+
+  // Render normally inside the React mount so the app replaces the same article on startup.
+  if (canonicalPath?.startsWith('/guides')) {
+    const marker = '<div id="root"></div>';
+    if (!html.includes(marker)) throw new Error('Missing guide mount');
+    return html.replace(marker, () => '<div id="root"><style>.boardly-prerender-shell h2,.boardly-prerender-shell h3{font-weight:bold;font-size:1.35rem;margin:1.6rem 0 .5rem}.boardly-prerender-shell p{margin:1rem 0}.boardly-prerender-shell a{text-decoration:underline}</style>' + bodyHtml + '</div>');
   }
 
   // Preserve <div id="root"> with its inline #b-app-boot-splash static loader intact.
@@ -623,6 +632,48 @@ const UNIVERSITY_TRACKS = [
   },
 ];
 
+const readStudyData = file => JSON.parse(fs.readFileSync(path.join(ROOT, 'src', file + '.json'), 'utf8'));
+const guideData = readStudyData('studyGuides');
+const intro = readStudyData('studyIntro');
+
+function studySections(sections) {
+  return sections.map(({ heading, paragraphs }) =>
+    '<h2>' + escapeHtml(heading) + '</h2>' + paragraphs.map(p => '<p>' + escapeHtml(p) + '</p>').join('')
+  ).join('');
+}
+
+function publicGuides() {
+  const { guides, author, date, title, description } = guideData;
+  const link = (href, label) => '<a href="' + escapeHtml(href) + '">' + escapeHtml(label) + '</a>';
+  const guideLink = item => link('/guides/' + item.slug, item.title);
+  const index = {
+    path: '/guides', title, description,
+    bodyHtml: renderSharedShell({ heading: title, bodyHtml: '<p>' + escapeHtml(description) + '</p>' +
+      guides.map(g => '<h2>' + guideLink(g) + '</h2><p>' + escapeHtml(g.description) + '</p>').join('') })
+  };
+  return [index, ...guides.map(g => {
+    const path = '/guides/' + g.slug;
+    const bodyHtml = [
+      '<p>' + escapeHtml(author) + ' · Published <time datetime="' + date + '">' + date + '</time></p>',
+      studySections(g.sections),
+      '<h2>Frequently asked questions</h2>',
+      ...g.faq.map(({q,a}) => '<h3>' + escapeHtml(q) + '</h3><p>' + escapeHtml(a) + '</p>'),
+      '<h2>Practice by subject</h2>',
+      g.subjects.map(name => link('/mcqs/' + name.toLowerCase(), name + ' MCQs')).join(' · '),
+      '<h2>Related guides</h2>',
+      guides.filter(item => g.related.includes(item.slug)).map(guideLink).join(' · '),
+      '<h2>Official references</h2>',
+      g.sources.map(s => link(s.url, s.label)).join(' · ')
+    ].join('');
+    return {
+      path, title: g.title, description: g.description, ogType: 'article',
+      jsonLd: { '@context': 'https://schema.org', '@type': 'Article', headline: g.title,
+        datePublished: date, author: { '@type': 'Organization', name: author }, url: SITE_ORIGIN + path },
+      bodyHtml: renderSharedShell({ heading: g.title, bodyHtml })
+    };
+  })];
+}
+
 function buildStaticPages(syllabus, posts, pricing) {
   const subjectList = Object.entries(syllabus);
   const fmtNum = (n) => Number(n || 0).toLocaleString('en-US');
@@ -640,6 +691,8 @@ function buildStaticPages(syllabus, posts, pricing) {
         bodyHtml: `
           <p>Boardly is Pakistan's accessible MCQ practice and collaborative learning platform built and run by <a href="https://shsvirtualacademy.pro" rel="noopener noreferrer">SHS Virtual Academy</a>. Master Class 11 (HSSC-I) and Class 12 (HSSC-II) board exams across FBISE, Punjab, Sindh, KPK, and Balochistan alongside university entrance tests including PMDC MDCAT, NUMS, NUST NET, UET ECAT, FAST-NUCES, and GIKI.</p>
           <p><a href="/mcqs"><strong>Browse Subject MCQs</strong></a> &middot; <a href="/material"><strong>Study Material Library</strong></a> &middot; <a href="/commons"><strong>Boardly Commons</strong></a> &middot; <a href="/formulas"><strong>Formula Vault</strong></a></p>
+          <a href="/guides">Explore all eight exam guides</a>
+          ${studySections(intro)}
           <h2>Explore Subject MCQ Banks</h2>
           <ul>
             ${subjectList
@@ -1550,7 +1603,7 @@ function main() {
   }
 
   // 3. Build static & hub pages
-  const staticPages = buildStaticPages(syllabus, posts, pricing);
+  const staticPages = [...publicGuides(), ...buildStaticPages(syllabus, posts, pricing)];
   const staticSitemapEntries = [];
   let prerenderCount = 0;
 
@@ -1558,6 +1611,7 @@ function main() {
     const html = buildPageHtml(templateHtml, {
       title: page.title,
       description: page.description,
+      ogType: page.ogType,
       canonicalPath: page.path,
       noindex: Boolean(page.noindex),
       jsonLd: page.jsonLd || null,

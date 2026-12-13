@@ -19,6 +19,7 @@ const ALL_NAV_LINKS = [
   { to: '/features', label: 'Features' },
   { to: '/examiners', label: NAKAMA_CAPTAINS_NAME, shortLabel: 'Examiners' },
   { to: '/pricing', label: 'Pricing' },
+  { to: '/guides', label: 'Guides' },
   { to: '/contact', label: 'Contact' },
 ];
 

@@ -382,9 +382,11 @@ export const PrivacyPage: React.FC = () => {
               4. Cookies &amp; Local Browser Storage
             </h2>
             <p>
-              Boardly uses strictly necessary cookies and local browser storage (`localStorage` and
-              `sessionStorage`) to keep you signed in and remember your preferences. We do{' '}
-              <strong>not</strong> use third-party advertising or cross-site tracking cookies.
+              Boardly uses cookies and browser storage for sign-in and preferences. Google AdSense
+              may use advertising cookies for personalisation and measurement. We store your choice
+              locally as boardly.adConsent.v1 and send your advertising preference to Google tags.
+              You can accept or decline and change your choice through Cookie settings in the public footer.
+              Declining does not disable essential storage or necessarily remove ads.
             </p>
             <ul className="list-disc pl-5 space-y-2.5">
               <li>

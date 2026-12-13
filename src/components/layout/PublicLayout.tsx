@@ -13,6 +13,7 @@ import { Navbar } from './PublicNavbar';
 import { hasPageHeader } from './pageHeader';
 import { AppHeader } from './AppHeader';
 import { AppLayout } from './AppLayout';
+import { CookieChoice } from './CookieChoice';
 import { Footer } from './Footer';
 import { BoardlyLoader, BoardlySuspenseBoundary } from '../ui/BoardlyLoader';
 import { SafeComponentBoundary } from '@/components/ui/SafeComponentBoundary';
@@ -118,6 +119,7 @@ export function PublicLayout() {
           </div>
         </>
       )}
+      <CookieChoice />
       {!isLoadingSession && (
         <SafeComponentBoundary name="PublicFooter" resetKey={pathname}>
           <Footer />

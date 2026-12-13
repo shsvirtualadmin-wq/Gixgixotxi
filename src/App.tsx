@@ -87,6 +87,7 @@ const RoleGuard = lazyWithRetry(() =>
 );
 
 // Public Marketing, Knowledge & Community routes
+const GuidesPage = lazyWithRetry(() => import('./pages/GuidesPage'));
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage'));
 const IntroPage = lazyWithRetry(() => import('./pages/IntroPage'));
 const AboutPage = lazyWithRetry(() => import('./pages/AboutPage'));
@@ -500,6 +501,8 @@ function AppInner() {
           {/* Public & Session-Aware Routes */}
           <Route element={<PublicLayout />}>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/guides" element={<GuidesPage />} />
+            <Route path="/guides/:slug" element={<GuidesPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/features" element={<FeaturesPage />} />
             <Route path="/how-it-works" element={<HowItWorksPage />} />

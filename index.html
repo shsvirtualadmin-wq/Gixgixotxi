@@ -92,6 +92,20 @@
       })();
     </script>
     <title>Boardly — Smart Exam Prep &amp; Student Community</title>
+    <script data-cfasync="false">
+      (function () {
+        window.dataLayer = window.dataLayer || [];
+        function consent() { window.dataLayer.push(arguments); }
+        function apply(action, value) {
+          var state = value === 'granted' ? 'granted' : 'denied';
+          consent('consent', action, {ad_storage: state, ad_user_data: state, ad_personalization: state});
+        }
+        var choice;
+        try { choice = localStorage.getItem('boardly.adConsent.v1'); } catch (_) {}
+        apply('default', choice);
+        window.addEventListener('boardly:ad-consent', function (event) { apply('update', event.detail); });
+      })();
+    </script>
     <meta name="description" content="Practice MDCAT, NUST NET, UET ECAT, FAST, GIKI, and FSc board MCQs with free study notes, formula sheets, and solved past papers on Boardly." />
     <meta name="robots" content="index,follow" />
     <meta name="theme-color" content="#ffffff" />

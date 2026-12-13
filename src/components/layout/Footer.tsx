@@ -156,6 +156,12 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/guides" className="hover:text-white hover:underline">Guides</Link>
+              </li>
+              <li>
+                <button type="button" className="hover:text-white hover:underline" onClick={() => window.dispatchEvent(new Event('boardly:cookie-settings'))}>Cookie settings</button>
+              </li>
+              <li>
                 <Link to="/contact" className="hover:text-white hover:underline hover:translate-x-0.5 transition-all duration-200 inline-block break-words">
                   Contact support
                 </Link>

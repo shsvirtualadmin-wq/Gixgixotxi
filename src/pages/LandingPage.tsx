@@ -1,3 +1,4 @@
+import studyIntro from '../studyIntro.json';
 import { PageMeta } from '@/components/ui/PageMeta';
 import { HeroSection } from '../components/landing/HeroSection';
 import { MissionSection } from '../components/landing/MissionSection';
@@ -145,6 +146,13 @@ export function LandingPage() {
         <HowItWorks />
         <AdSlot slotId={AD_SLOTS.home_mid} wrapperClassName="boardly-container py-6 sm:py-8" />
         <PricingSection />
+        <section className="relative mx-auto max-w-3xl px-5 py-12 text-base leading-8" aria-label="Studying with Boardly">
+          <a href="/guides" className="underline underline-offset-4 font-bold">Explore all eight exam guides →</a>
+          {studyIntro.map(section => <div key={section.heading}>
+            <h2 className="mt-7 mb-4 text-2xl font-bold tracking-tight">{section.heading}</h2>
+            {section.paragraphs.map(p => <p key={p} className="mb-4">{p}</p>)}
+          </div>)}
+        </section>
         <FaqSection />
         {/* Big Hero Poster Carousel directly above "Test Cockpit" */}
         <RotatingBoardlyAd

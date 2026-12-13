@@ -4,11 +4,6 @@ import { authEntryShell } from './_utils/authEntryShell';
 import { retiredPublicRouteResponse } from './_utils/retiredPublicRoutes';
 import { onRequest as onApiRequest } from './api/[[path]]';
 import {
-  d1BindingMissingResponse,
-  hasD1Binding,
-  isLocalDevOrTestRequest,
-} from './_utils/d1BindingGuard';
-import {
   handleCrawlerPreviewRequest,
   isSocialCrawlerUserAgent,
   isStaticAssetPathname,
@@ -26,16 +21,33 @@ export async function onRequest(context: {
     return context.next();
   }
 
+  // Serve the same complete guide HTML to readers and social crawlers.
+  if (url.pathname === '/guides' || url.pathname.startsWith('/guides/')) return context.next();
+
   if (url.pathname.startsWith('/api/')) {
     return onApiRequest(context as any);
   }
 
   if (url.pathname === '/sitemap.xml') {
-    if (!hasD1Binding(context.env) && !isLocalDevOrTestRequest(context.request)) {
-      console.error('[PagesFunction:/sitemap.xml] D1 binding missing (env.DB is undefined).');
-      return d1BindingMissingResponse(context.request);
+    // The static sitemap includes public subjects and editorial pages. Keep live D1 post URLs too.
+    const built = await context.next();
+    if (context.request.method !== 'GET' || !context.env.DB) return built;
+    try {
+      const live = await worker.fetch(context.request, context.env, context as any);
+      if (!live.ok) return built;
+      if (!built.ok || !built.headers.get('content-type')?.includes('xml')) return live;
+      const [base, dynamic] = await Promise.all([built.clone().text(), live.text()]);
+      const existing = new Set(base.match(/<loc>[^<]+<\/loc>/g));
+      const additions = (dynamic.match(/<url>[\s\S]*?<\/url>/g) || []).filter(entry => {
+        const loc = entry.match(/<loc>[^<]+<\/loc>/)?.[0];
+        return loc && !existing.has(loc);
+      });
+      return new Response(base.replace('</urlset>', () => additions.join('\n') + '\n</urlset>'), {
+        headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=600' }
+      });
+    } catch {
+      return built;
     }
-    return worker.fetch(context.request, context.env || ({} as Env), context as any);
   }
 
   const retiredPage = retiredPublicRouteResponse(context.request);
