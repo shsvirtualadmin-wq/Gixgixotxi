@@ -150,25 +150,27 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
         env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || DEFAULT_FIRESTORE_DATABASE_ID));
     const saved = await saveStudentPlan(store, uid, gate.caller.uid, grant, now);
     const readback = await store.getDoc(`users/${uid}`);
-    if (!readback || getSubscriptionPlan({...readback, uid}, now) !== saved.plan ||
+    if (!readback || (saved.plan !== 'free' && readback.billingCycle !== saved.billingCycle) || getSubscriptionPlan({...readback, uid}, now) !== saved.plan ||
       (saved.plan !== 'free' && parsePlanExpiryMs(readback.planExpiresAt) !== saved.expiresAtMs)) {
       return denied(409,'Plan could not be verified after saving. Refresh the student before retrying.');
     }
 
     let email: 'queued' | 'failed' | 'skipped' = saved.emailQueued ? 'queued' : 'skipped';
-    if (!saved.emailQueued && saved.changed && saved.plan !== 'free' && saved.expiresAtMs) {
+    if (!saved.emailQueued && saved.changed) {
       try {
         const target = await (deps.resolveAccount ? deps.resolveAccount(uid) :
           lookupFirebaseAuthAccountViaIdentityToolkit({ sa:account!, uid }));
         if (!target.ok) email = 'failed';
         else if (target.user?.uid === uid && target.user.emailVerified && !target.user.disabled) {
           const title = getPlanDisplayName(saved.plan).replace(/^Boardly\s+/i, '');
-          const until = new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Karachi' })
+          const until = saved.expiresAtMs === null ? null : new Intl.DateTimeFormat('en-GB', { dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Karachi' })
             .format(saved.expiresAtMs);
           email = await (deps.notify || sendVerifiedProductEmail)(env,{
             to: target.user.email,
             subject: `Your Boardly ${title} access is active`,
-            text: `Boardly granted your account ${title} access until ${until} PKT. No payment was taken.\n\nOpen Boardly: https://boardly.cfd/dashboard`,
+            text: saved.plan === 'free'
+              ? 'Your Boardly account has moved to Free. You can still practice with Free features.\n\nOpen Boardly: https://boardly.cfd/dashboard'
+              : `Boardly granted your account ${title} access until ${until} PKT. No payment was taken.\n\nOpen Boardly: https://boardly.cfd/dashboard`,
             key: `admin-plan-${grant.requestId}`,
           });
           if (email === 'queued') {

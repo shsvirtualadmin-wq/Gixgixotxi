@@ -1163,3 +1163,13 @@ html.ui-glass [data-admin-page="coupons"] .cs-switch {
   box-shadow: none !important;
 }
 
+
+/* Subscription controls must remain readable over the directory. */
+html.ui-glass [data-admin-sheet="user-override"][data-admin-portal="true"][data-admin-theme] > div.relative:nth-child(2) {
+  background: #fff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.ui-glass [data-admin-sheet="user-override"][data-admin-portal="true"][data-admin-theme="dark"] > div.relative:nth-child(2) {
+  background: #141922 !important;
+}

@@ -62,7 +62,6 @@ import { calculatePlanExpiryPkt, getProPlanById, buildPlansCatalog } from '@/con
 import {
   getPlan,
   getSubscriptionPlan,
-  planRank,
   normalizePlanTier,
   getPlanTierFromPlanId,
   getBillingFromPlanId,
@@ -2527,9 +2526,8 @@ export async function fetchUsersPaginated(options?: {
       for (const d1u of d1Users) {
         if (byUid.has(d1u.uid)) {
           const existing = byUid.get(d1u.uid)!;
-          const existingTier = getSubscriptionPlan(existing);
-          const d1Tier = getSubscriptionPlan(d1u);
-          const mergedPlan = planRank(d1Tier) > planRank(existingTier) ? d1Tier : existingTier;
+          // The grant transaction checks users/{uid}. D1 may retain an older, higher tier.
+          const mergedPlan = getSubscriptionPlan(existing);
           const mergedRole =
             d1u.role && d1u.role !== 'student'
               ? d1u.role
@@ -2548,7 +2546,7 @@ export async function fetchUsersPaginated(options?: {
             isPro: mergedPlan === 'pro',
             isPlus: mergedPlan === 'plus',
             isMax: mergedPlan === 'max',
-            planExpiresAt: existing.planExpiresAt || d1u.planExpiresAt || null,
+            planExpiresAt: existing.planExpiresAt ?? null,
             suspended: existing.suspended ?? d1u.suspended ?? false,
             // Only fall back to D1 createdAt in display if Firestore document has no real timestamp
             createdAt: existingCreatedMs !== null ? existing.createdAt : d1u.createdAt,
@@ -3684,59 +3682,37 @@ export async function updateUserOverride(
 }
 
 export async function bulkUpdateUsersPlan(
-  adminEmail: string,
+  _adminEmail: string,
   targets: Array<{ uid: string; email?: string; profile?: Partial<UserProfile> }>,
   targetPlan: PlanTier,
   durationDays = 30
-): Promise<{ updated: number; failed: number }> {
+): Promise<{ updated: number; failed: number; emailCounts: Record<string, number> }> {
   let updated = 0;
   let failed = 0;
   const nowMs = Date.now();
   const safeDays = Math.max(1, Math.min(1825, Math.round(durationDays)));
-  const expTimestamp =
-    targetPlan === 'free'
-      ? null
-      : Timestamp.fromMillis(nowMs + safeDays * 24 * 60 * 60 * 1000);
-
+  const emailCounts = { queued: 0, skipped: 0, failed: 0 };
+  const { saveVerifiedAdminPlan } = await import('./adminPlanGrantService');
+  const expiresAtMs = targetPlan === 'free' ? null : nowMs + safeDays * 86400000;
   for (const target of targets) {
     try {
-      const resolvedPlanId =
-        targetPlan === 'free'
-          ? null
-          : `${targetPlan}_${safeDays >= 300 ? 'annual' : 'monthly'}`;
-      const updates: Partial<UserProfile> = {
+      if (!target.profile || target.profile.uid !== target.uid) throw new Error('Refresh the student directory.');
+      const saved = await saveVerifiedAdminPlan({
+        student: target.profile as UserProfile,
+        expectedPlan: getSubscriptionPlan(target.profile),
         plan: targetPlan,
-        planTier: targetPlan,
-        planId: resolvedPlanId,
         billingCycle: targetPlan === 'free' ? null : safeDays >= 300 ? 'annual' : 'monthly',
-        isPremium: targetPlan !== 'free',
-        isPro: targetPlan === 'pro',
-        isPlus: targetPlan === 'plus',
-        isMax: targetPlan === 'max',
-        proPlanId: targetPlan === 'pro' ? resolvedPlanId : null,
-        plusPlanId: targetPlan === 'plus' ? resolvedPlanId : null,
-        maxPlanId: targetPlan === 'max' ? resolvedPlanId : null,
-        premiumSource: targetPlan === 'free' ? null : 'admin_bulk_override',
-        planExpiresAt: expTimestamp,
-        premiumExpiresAt: expTimestamp,
-        proUntil: targetPlan === 'pro' ? expTimestamp : null,
-        plusUntil: targetPlan === 'plus' ? expTimestamp : null,
-        maxUntil: targetPlan === 'max' ? expTimestamp : null,
-      };
-      await updateUserOverride(
-        adminEmail,
-        target.uid,
-        target.email || target.profile?.email || '',
-        updates,
-        target.profile || { uid: target.uid, email: target.email || '' }
-      );
+        expiresAtMs,
+      });
+      patchCachedAdminUser(target.uid, saved.profile);
+      emailCounts[saved.email]++;
       updated += 1;
     } catch (err) {
       console.warn('[AdminService] bulkUpdateUsersPlan item failed:', target.uid, err);
       failed += 1;
     }
   }
-  return { updated, failed };
+  return { updated, failed, emailCounts };
 }
 
 export interface PlanAnalyticsStats {

@@ -114,7 +114,7 @@ export function UserOverrideDrawer({
 }: UserOverrideDrawerProps) {
   const { isSuperAdmin: authIsSuperAdmin, hasPermission, refreshActiveGrants } = useAuth();
   const { theme } = useAdminTheme();
-  const glassEnabled = true;
+  const glassEnabled = false;
   // SECURITY: SuperAdmin comes strictly from verified Firebase Auth custom claims (token.superAdmin === true)
   const isSuperAdmin = Boolean(authIsSuperAdmin);
 
@@ -331,9 +331,11 @@ export function UserOverrideDrawer({
         user.planId ||
         ''
     ).toLowerCase();
-    const isAnnualInitial = rawCycle.includes('annual') || daysRemaining > 60;
+    const isAnnualInitial = rawCycle.includes('annual') || (!rawCycle && daysRemaining > 60);
     const initialPreset: SelectedPlanPreset =
-      initialPlan === 'max'
+      initialPlan !== 'free' && rawCycle === 'custom'
+        ? `${initialPlan}_custom`
+        : initialPlan === 'max'
         ? isAnnualInitial
           ? 'max_annual'
           : 'max_monthly'
@@ -697,10 +699,10 @@ export function UserOverrideDrawer({
       refreshActiveGrants().catch(() => {});
 
       const resolvedPlan: PlanTier = getSubscriptionPlan(updatedProfile);
-      const grantEmailNote = !planResult || resolvedPlan === 'free' ? '' : planResult.email === 'queued'
+      const grantEmailNote = !planResult ? '' : planResult.email === 'queued'
         ? ' Confirmation email queued.'
-        : planResult.email === 'failed' ? ' The plan is active, but email could not be sent.'
-        : ' No confirmation email was sent.';
+        : planResult.email === 'failed' ? ' Plan saved. Email failed.'
+        : ' No email sent. Check for an unchanged plan or an unverified or disabled account.';
       const resolvedRole = normalizeCanonicalRole(
         updatedProfile.isExaminer ? 'examiner' : updatedProfile.role
       );
@@ -780,7 +782,7 @@ export function UserOverrideDrawer({
 
       setVerifiedNotice(successText + grantEmailNote);
       showApiToast(successText + grantEmailNote, 'success');
-      onSuccess();
+      if (!planResult) onSuccess();
     } catch (err: any) {
       const msg = err?.message || 'Unable to save changes. Please try again.';
       setError(msg);
@@ -929,18 +931,18 @@ export function UserOverrideDrawer({
       data-testid="user-override-drawer"
       data-admin-sheet="user-override"
       data-admin-portal="true"
-      data-admin-glass-portal="1"
       data-admin-theme={theme}
       className="fixed inset-0 z-[10010] flex items-end md:items-stretch md:justify-end"
     >
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-[var(--overlay)]"
+        className="fixed inset-0 bg-slate-950/50"
         onClick={() => !saving && onClose()}
       />
 
       {/* Flex Column Sheet: Fixed Header + Quick-Jump Chips + Scrollable Body + Sticky Footer using dvh */}
       <div
+        style={{ backgroundColor: theme === 'dark' ? '#141922' : '#ffffff', backdropFilter: 'none' }}
         className={`relative w-full md:max-w-[720px] max-h-[90dvh] md:max-h-[100dvh] md:h-[100dvh] rounded-t-[24px] md:rounded-none flex flex-col z-10 overflow-hidden shadow-2xl ${
           glassEnabled
             ? 'ag-sheet-panel border-t md:border-t-0 md:border-l'

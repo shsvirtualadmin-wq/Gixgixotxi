@@ -102,3 +102,20 @@ test('unsubscribe GET is nonmutating; POST disables only its selected category',
   assert.equal((await handleMockEmailPreferences(new Request(url,{method:'POST',body:new URLSearchParams({'List-Unsubscribe':'One-Click'})}),env)).status,200);
   assert.deepEqual(read(),['announcements']);
 });
+
+test('automatic Arena notices respect cancellation, registration windows and repeat ticks',async()=>{
+ const {env,engine,consent}=await setup();
+ await consent('student','announcements');
+ engine.prepare('UPDATE captain_tests SET start_at=? WHERE id=?').run(now+5*3600000,ids.b);
+ engine.prepare('UPDATE grand_line_registration_windows SET closes_at=? WHERE test_id=?').run(now+4*3600000,ids.b);
+ const settings={...env,MOCK_EXAM_AUTO_SCHEDULE:'1'};
+ const messages:string[]=[];
+ const deps={lookup,clock:()=>now,send:async(_:unknown,m:{subject:string})=>{messages.push(m.subject);return 'queued' as const}};
+ assert.equal((await dispatchMockEmail(settings,now,deps)).queued,2);
+ assert.ok(messages.some(s=>s.startsWith('Last call')));
+ assert.ok(messages.some(s=>s.startsWith('Registration open')));
+ assert.equal((await dispatchMockEmail(settings,now,deps)).queued,0);
+ engine.exec("UPDATE boardly_mock_email_campaign SET state='cancelled'");
+ await dispatchMockEmail(settings,now,deps);
+ assert.equal(engine.prepare("SELECT 1 FROM boardly_mock_email_campaign WHERE state='scheduled'").get(),undefined);
+});

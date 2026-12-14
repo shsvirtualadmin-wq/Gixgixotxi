@@ -136,3 +136,11 @@ test('in-app and one-click unsubscribe do not prompt again; dark features remain
  assert.equal(paused.showPrompt,false);
  assert.equal(paused.available,false);
 });
+
+test('practice activity and unavailable activity checks suppress reminders',async()=>{
+ const f=setup();await f.pref(put(true));
+ const t=Date.now()+1000;
+ for(const practiced of [async()=>true,async()=>{throw Error('offline')}]) {
+  assert.deepEqual(await dispatchDailyPracticeEmails(f.env,t,{lookup,practiced,send:async()=>assert.fail()}),{considered:0,queued:0});
+ }
+});

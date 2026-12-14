@@ -1,4 +1,5 @@
 import {
+  FirestoreRestAdapter, resolveTargetFirestoreDatabaseId, resolveTargetFirestoreProjectId,
   lookupFirebaseAuthAccountViaIdentityToolkit, parseServiceAccountFromEnv,
   type FirebaseAuthAccountLookupResult, type RewardsEnv,
 } from './firestoreRestAdmin';
@@ -40,6 +41,7 @@ export async function ensurePracticeSubscriptions(db: NonNullable<PracticeEmailE
 export async function dispatchDailyPracticeEmails(env: PracticeEmailEnv, now = Date.now(), deps?: {
   lookup?: (uid:string)=>Promise<FirebaseAuthAccountLookupResult>;
   send?: typeof sendVerifiedProductEmail;
+  practiced?: (uid:string, date:string)=>Promise<boolean>;
 }): Promise<{ considered:number; queued:number }> {
   const cap = practiceCap(env);
   if (!practiceSenderEnabled(env) || !cap) return {considered:0,queued:0};
@@ -51,6 +53,17 @@ export async function dispatchDailyPracticeEmails(env: PracticeEmailEnv, now = D
   await db.prepare(`CREATE TABLE IF NOT EXISTS practice_email_daily_budget (
     day TEXT PRIMARY KEY, claimed INTEGER NOT NULL)`).run();
   const date=practiceDay(now);
+  const store = sa && !deps?.lookup ? new FirestoreRestAdapter(sa,
+    resolveTargetFirestoreProjectId(env.FIREBASE_PROJECT_ID || env.VITE_FIREBASE_PROJECT_ID || sa.project_id),
+    resolveTargetFirestoreDatabaseId(env.FIREBASE_DATABASE_ID || env.VITE_FIREBASE_DATABASE_ID || env.VITE_FIREBASE_FIRESTORE_DATABASE_ID)) : null;
+  const practiced = deps?.practiced ?? (async (uid:string, dayKey:string) => {
+    if (!store) return false;
+    const base = 'users/' + encodeURIComponent(uid);
+    const student = await store.getDoc(base);
+    if (!student || student.isGuest || student.lastActiveDate === dayKey) return true;
+    const activity = await store.getDoc(`${base}/activity/${dayKey}`);
+    return Number(activity?.practiceAttempts)>0 || Number(activity?.questionsSolved)>0;
+  });
   const sent=await db.prepare(`SELECT uid, address_hash, unsubscribe_token FROM practice_email_subscriptions
     WHERE opted_in_at <= ?1 AND COALESCE(last_attempt_day,'') != ?2
     ORDER BY COALESCE(last_sent_at,0), opted_in_at LIMIT ?3`).bind(now,date,cap)
@@ -66,6 +79,8 @@ export async function dispatchDailyPracticeEmails(env: PracticeEmailEnv, now = D
         await db.prepare('DELETE FROM practice_email_subscriptions WHERE uid=?1 AND unsubscribe_token=?2').bind(row.uid,row.unsubscribe_token).run();
         return;
       }
+      // A missing activity service must not cause a false inactivity reminder.
+      if (await practiced(row.uid,date).catch(() => true)) return;
       const claim=await db.prepare(`UPDATE practice_email_subscriptions SET last_attempt_day=?1
         WHERE uid=?2 AND unsubscribe_token=?3 AND COALESCE(last_attempt_day,'')!=?1`).bind(date,row.uid,row.unsubscribe_token).run();
       if (claim.meta?.changes!==1) return;
@@ -79,8 +94,8 @@ export async function dispatchDailyPracticeEmails(env: PracticeEmailEnv, now = D
       const unsubscribe=`${boardlyOrigin}/api/practice-emails?unsubscribe=${row.unsubscribe_token}`;
       const outcome=await (deps?.send||sendVerifiedProductEmail)(env,{
         to:account.email,
-        subject:'Your daily Boardly practice',
-        text:`Take a short MCQ session today. Pick one topic, answer a few questions, and review what you missed.\n\nStart practice: ${boardlyOrigin}/dashboard/practice\n\nYou opted in to Boardly’s daily practice emails. Unsubscribe: ${unsubscribe}`,
+        subject:'Still time for today’s Boardly practice',
+        text:`We haven’t recorded a practice session today. Try a short MCQ session before the day ends. Pick one topic, answer a few questions, and review what you missed.\n\nStart practice: ${boardlyOrigin}/dashboard/practice\n\nYou opted in to Boardly’s daily practice emails. Unsubscribe: ${unsubscribe}`,
         key:`boardly-practice-${date}-${await practiceEmailHash(row.uid)}`,
         headers:{'List-Unsubscribe':`<${unsubscribe}>`,'List-Unsubscribe-Post':'List-Unsubscribe=One-Click'},
       });

@@ -39,6 +39,7 @@ import { AdminNameRequestsSection } from '@/components/admin/AdminNameRequestsSe
 import {
   fetchUsersPaginated,
   getCachedAdminUsersState,
+  patchCachedAdminUser,
   updateCachedAdminUser2fa,
   normalizeTwoFactorSummary,
   backfillMissingDisplayNames,
@@ -63,7 +64,7 @@ import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { BoardlyAvatar } from '@/components/ui/BoardlyAvatar';
 import { PlanSeal } from '@/components/ui/PlanSeal';
 import { UserBadges } from '@/components/ui/UserBadges';
-import { getSubscriptionPlan, parsePlanExpiryMs } from '@/lib/planTier';
+import { getPlanDisplayName, getSubscriptionPlan, parsePlanExpiryMs } from '@/lib/planTier';
 import {
   computeUsersPagination,
   extractProfileSolvedCount,
@@ -1757,9 +1758,9 @@ export function AdminUsersPage() {
         .map((u) => ({ uid: u.uid, email: u.email, profile: u }));
       const res = await bulkUpdateUsersPlan(user.email, targets, targetPlan, 30);
       setBackfillMessage(
-        `Bulk plan update complete: ${res.updated} user(s) set to ${targetPlan.toUpperCase()}${
+        `Bulk plan update complete: ${res.updated} user(s) set to ${getPlanDisplayName(targetPlan)}${
           res.failed > 0 ? ` (${res.failed} failed)` : ''
-        }.`
+        }. Emails queued ${res.emailCounts.queued}, failed ${res.emailCounts.failed}, skipped ${res.emailCounts.skipped}.`
       );
       setSelectedUids(new Set());
       await loadUsers({ force: true });
@@ -3147,6 +3148,7 @@ export function AdminUsersPage() {
           initialTwoFactorStatus={user2faMap[selectedUser.uid] || selectedUser.twoFactorStatus}
           onUpdate2faStatus={handleUpdateUser2faInState}
           onUserUpdated={(updatedUser) => {
+            patchCachedAdminUser(updatedUser.uid, updatedUser);
             setAllUsers((prev) =>
               prev.map((u) => (u.uid === updatedUser.uid ? { ...u, ...updatedUser } : u))
             );

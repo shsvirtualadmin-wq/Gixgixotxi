@@ -8,6 +8,7 @@ import { sendVerifiedProductEmail, type ProductEmailEnv } from './verifiedProduc
 export type MockEmailEnv = RewardsEnv & ProductEmailEnv & {
   MOCK_EXAM_EMAILS?: string; MOCK_EXAM_EMAIL_DAILY_CAP?: string; MOCK_EXAM_EMAIL_VERIFIED_FROM?: string;
   PRACTICE_SCHEDULER_SECRET?: string;
+  MOCK_EXAM_AUTO_SCHEDULE?: string;
 };
 export const mockEmailKinds = ['announcement', 'last-call', 'registered'] as const;
 type Kind = typeof mockEmailKinds[number];
@@ -29,7 +30,7 @@ export function mockEmailPreview(event: MockEmailEvent, kind: Kind, unsubscribeU
   const startClock = new Intl.DateTimeFormat('en-PK', { timeZone:'Asia/Karachi', hour:'numeric', minute:'2-digit', hour12:true }).format(event.startsAt);
   const subject = kind === 'last-call' ? `Last call: ${subjectTitle} at ${startClock.toUpperCase()} PKT`
     : registered ? `Reminder: ${subjectTitle} at ${startClock.toUpperCase()} PKT` : `Registration open: ${subjectTitle}`;
-  const preheader = registered ? `Your exam starts ${starts}.` : `Registration closes ${closes}.`;
+  const preheader = registered ? `Your exam starts ${starts}.` : `You haven’t registered for this Boardly Arena exam yet. Registration closes ${closes}.`;
   const action = registered ? 'View your mock' : 'Register on Boardly';
   const safeUnsubscribe = unsubscribeUrl.startsWith(`${boardlyOrigin}/api/mock-exam-email-preferences?unsubscribe=`) ? unsubscribeUrl : '#';
   const html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -99,6 +100,29 @@ type OptIn = { uid: string; address_hash: string; token: string };
 function matches(event: MockEmailEvent | null, c: Campaign) {
   return !!event && event.title === c.title && event.startsAt === c.starts_at && event.opensAt === c.opens_at && event.closesAt === c.closes_at;
 }
+// Create only due notices. Never overwrite a manual schedule or a cancellation.
+export async function scheduleArenaNotices(db: RewardsD1Database, now: number) {
+  if (!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='captain_tests'").first()) return;
+  await ensureRegistrationTables(db);
+  const result = await db.prepare(`WITH due AS (
+    SELECT t.id, t.title, w.opens_at, w.closes_at, t.start_at,
+      CASE WHEN w.closes_at <= ?1 + 3600000 THEN 'last-call' ELSE 'announcement' END AS kind
+    FROM captain_tests t JOIN grand_line_registration_windows w ON w.test_id=t.id
+    WHERE t.visibility='public' AND t.status='published' AND COALESCE(t.status_mode,'auto')='auto'
+      AND COALESCE(t.results_finalised,0)=0 AND t.question_count>0
+      AND w.opens_at<=?1 AND w.closes_at>?1+300000 AND w.closes_at<=t.start_at
+      AND (t.end_at IS NULL OR t.end_at>t.start_at)
+      AND (w.closes_at<=?1+3600000 OR w.closes_at>?1+7200000)
+  )
+  INSERT OR IGNORE INTO boardly_mock_email_campaign
+    (test_id,kind,title,opens_at,closes_at,starts_at,send_at,created_at,state)
+    SELECT id,kind,title,opens_at,closes_at,start_at,?1,?1,'scheduled' FROM due
+    WHERE NOT EXISTS (SELECT 1 FROM boardly_mock_email_campaign c
+      WHERE c.test_id=due.id AND c.kind<>due.kind AND c.state='scheduled'
+        AND ABS(c.send_at-?1)<3600000)`).bind(now).run();
+  if (!result.success) throw new Error('Could not schedule Arena notices');
+}
+
 export async function dispatchMockEmail(env: MockEmailEnv, now = Date.now(), deps?: {
   lookup?: (uid: string) => Promise<FirebaseAuthAccountLookupResult>;
   send?: typeof sendVerifiedProductEmail;
@@ -110,6 +134,7 @@ export async function dispatchMockEmail(env: MockEmailEnv, now = Date.now(), dep
   const db = env.DB;
   const clock = deps?.clock || Date.now;
   await ensureMockEmailTables(db);
+  if (env.MOCK_EXAM_AUTO_SCHEDULE === '1') await scheduleArenaNotices(db, now);
   const campaigns = await db.prepare(`SELECT * FROM boardly_mock_email_campaign WHERE state='scheduled'
     AND send_at<=?1 AND send_at>?2 ORDER BY send_at,test_id,kind LIMIT 8`).bind(now, now - DELIVERY_WINDOW).all<Campaign>();
   let remaining = 6;

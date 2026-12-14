@@ -91,3 +91,15 @@ test('successful transport requires a provider receipt, uses a stable key, and n
   assert.equal(await sendVerifiedProductEmail({RESEND_API_KEY:'mock-key'},email,mock),'queued');
   assert.equal(await sendVerifiedProductEmail({},email,mock),'failed');
 });
+
+test('a downgrade to Free confirms the verified change once',async()=>{
+  const f=fixture();
+  await handleAdminStudentPlan(req(),env,f.deps);
+  const change={...grant,requestId:crypto.randomUUID(),expectedPlan:'plus',plan:'free',expiresAtMs:null,billingCycle:null};
+  const messages=[];
+  const deps={...f.deps,notify:async (_,m)=>{messages.push(m);return 'queued'}};
+  for(let i=0;i<2;i++) assert.equal((await (await handleAdminStudentPlan(req(change),env,deps)).json()).email,'queued');
+  assert.equal(messages.length,1);
+  assert.match(messages[0].text,/moved to Free/);
+  assert.equal(getSubscriptionPlan(f.data.get('users/'+uid),now),'free');
+});
