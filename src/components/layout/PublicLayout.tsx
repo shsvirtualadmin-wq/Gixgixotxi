@@ -109,7 +109,7 @@ export function PublicLayout() {
       ) : (
         <>
           <SafeComponentBoundary name="PublicNavbar" resetKey={pathname}>
-            <Navbar />
+            {authStatus === 'unauthenticated' && !user ? <Navbar /> : <AppHeader />}
           </SafeComponentBoundary>
           <div className="flex-1 flex flex-col" data-boardly-motion-route>
             <BoardlySuspenseBoundary variant="page">
