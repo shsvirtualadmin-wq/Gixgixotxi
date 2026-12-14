@@ -40,7 +40,7 @@ export const AppHeader: React.FC = React.memo(function AppHeader() {
         <Link to={member ? '/dashboard' : '/'} className="bah-brand" aria-label="Boardly Home">
           <Logo compact height="clamp(18px, calc(10vw - 14px), 26px)" aria-hidden="true" />
         </Link>
-        {member ? <MemberControls /> : <VisitorControls />}
+        {member ? <MemberControls /> : authStatus === 'unauthenticated' ? <VisitorControls /> : null}
         {!member && authStatus === 'unauthenticated' && <Navbar member={false} />}
       </div>
     </header>
