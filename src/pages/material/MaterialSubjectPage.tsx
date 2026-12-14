@@ -32,23 +32,34 @@ export const MaterialSubjectPage: React.FC = () => {
 
   const { data, isPending, isFetching, isError, refetch: loadMaterials } = useMaterialFeed(user?.uid);
   const materials = useMemo(() => {
-    const posts = data?.posts ?? [];
+    const posts = Array.isArray(data?.posts) ? data.posts.filter(p=>p?.id) : [];
     if (isGeneralOrAll) return posts;
     const cleanSub = (resolvedPractice.subjectSlug || subject).toLowerCase().replace(/-/g, ' ');
     return posts.filter((p) => {
-      const s = (p.subject || '').toLowerCase();
+      const s = String(p.subject || '').toLowerCase();
+      const tags = Array.isArray(p.tags) ? p.tags.map(String) : [];
       const inferred = resolveValidMcqSubject(
-        p.subject,
-        `${p.title || ''} ${p.chapter || ''} ${(p.tags || []).join(' ')}`,
+        String(p.subject || ''),
+        `${p.title || ''} ${p.chapter || ''} ${tags.join(' ')}`,
       );
       return (
         s.includes(cleanSub) ||
         (s.length > 0 && cleanSub.includes(s)) ||
         inferred.subjectSlug === resolvedPractice.subjectSlug ||
-        (p.tags || []).some((t) => t.toLowerCase().includes(cleanSub))
+        tags.some((t) => t.toLowerCase().includes(cleanSub))
       );
     });
   }, [data, subject, isGeneralOrAll, resolvedPractice.subjectSlug]);
+  const gridRef = React.useRef<HTMLDivElement>(null);
+  const filterKey = subject;
+  const [cursor, setCursor] = React.useState({ key: filterKey, page: 0 });
+  const pageCount = Math.ceil(materials.length / 10);
+  const page = cursor.key === filterKey ? Math.min(cursor.page, Math.max(0, pageCount - 1)) : 0;
+  const goToPage = (next: number) => {
+    setCursor({key:filterKey,page:next});
+    gridRef.current?.scrollIntoView({block:'start', behavior:'instant'});
+  };
+
   const loading = isPending || (isFetching && !materials.length);
   const loadError = isError && !materials.length;
 
@@ -62,7 +73,7 @@ export const MaterialSubjectPage: React.FC = () => {
     (!loading && (loadError || materials.length === 0));
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
+    <div className="min-w-0 w-full max-w-full [overflow-wrap:anywhere] min-h-screen bg-[var(--bg)] text-[var(--text)] pt-28 pb-24 px-4 sm:px-6">
       <PageMeta
         title={`${subjectTitle} Study Material, Notes & Past Papers — Boardly`}
         description={`Browse free Class 11 & 12 ${subjectTitle} handwritten notes, formula sheets, and solved board past papers on Boardly.`}
@@ -75,7 +86,7 @@ export const MaterialSubjectPage: React.FC = () => {
           items={[{ label: 'Study Material', href: '/material' }, { label: `${subjectTitle} Material` }]}
         />
 
-        <div className="glass-panel p-8 mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-6 mb-6 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4">
           <div>
             <div className="section-chip-red mb-3">
               <FolderOpen size={13} />
@@ -92,7 +103,7 @@ export const MaterialSubjectPage: React.FC = () => {
 
           <Link
             to={routes.mcqs(subject)}
-            className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 shrink-0"
+            className="btn-primary px-5 py-2.5 text-xs font-semibold inline-flex flex-wrap min-w-0 items-center gap-2"
           >
             <span>Practice {resolvedPractice.label} MCQs</span>
             <ArrowRight size={14} />
@@ -138,13 +149,15 @@ export const MaterialSubjectPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="boardly-feed-container grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-full min-w-0 box-border overflow-x-hidden">
-            {materials.map((item, idx) => {
-              const slug = buildEntitySlug(item.id, item.title);
+          <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 w-full scroll-mt-32">
+            {materials.slice(page * 10, page * 10 + 10).map((item, offset) => {
+              const idx = page * 10 + offset;
+              const slug = buildEntitySlug(item.id, String(item.title || 'Study material'));
+              const preview = stripMarkdown(maskPublicUserText(String(item.description || '')).slice(0, 2000));
               const typeMeta = COMMONS_POST_TYPES[item.type] || COMMONS_POST_TYPES.notes;
-              const firstFile = item.files?.[0];
+              const firstFile = Array.isArray(item.files) ? item.files.find(f=>f?.url) : undefined;
               const authorLabel = item.isAnonymous
-                ? item.anonymousAlias || 'Anonymous Student'
+                ? String(item.anonymousAlias || 'Anonymous Student')
                 : sanitizeStudentDisplayName(item.authorName, item.authorUid);
               const itemPos = idx + 1;
               const showFeedAd =
@@ -153,7 +166,7 @@ export const MaterialSubjectPage: React.FC = () => {
 
               return (
                 <React.Fragment key={item.id}>
-                  <div className="boardly-post-card glass-card p-5 sm:p-6 flex flex-col justify-between gap-4 w-full max-w-full min-w-0 box-border overflow-x-hidden">
+                  <div className="rounded-3xl bg-[var(--surface)] border border-[var(--border)] p-4 sm:p-5 flex flex-col justify-between gap-4 w-full max-w-full min-w-0 box-border overflow-x-hidden">
                     <div className="min-w-0">
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D71921] block mb-1.5">
                         {typeMeta.badgeLabel}
@@ -162,11 +175,11 @@ export const MaterialSubjectPage: React.FC = () => {
                         to={`/material/${slug}`}
                         className="boardly-post-title font-dot text-lg font-bold text-[var(--text)] hover:text-[#D71921] transition-colors block mb-2 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]"
                       >
-                        {item.title}
+                        {String(item.title || 'Study material')}
                       </Link>
-                      {stripMarkdown(maskPublicUserText(item.description)) && (
+                      {preview && (
                         <p className="boardly-post-content text-xs text-[var(--text-secondary)] line-clamp-2 min-w-0 max-w-full [overflow-wrap:anywhere] [word-break:break-word]">
-                          {stripMarkdown(maskPublicUserText(item.description))}
+                          {preview}
                         </p>
                       )}
                     </div>
@@ -209,6 +222,13 @@ export const MaterialSubjectPage: React.FC = () => {
                 </React.Fragment>
               );
             })}
+            {pageCount > 1 && (
+              <nav aria-label="Material pages" className="md:col-span-2 flex items-center justify-center gap-3 flex-wrap py-3 text-sm">
+                <button type="button" disabled={!page} onClick={()=>goToPage(page-1)} className="rounded-full border px-4 min-h-11 disabled:opacity-40">Previous</button>
+                <span aria-live="polite">{page+1} / {pageCount}</span>
+                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[#D71921] text-white px-5 min-h-11 disabled:opacity-40">Next</button>
+              </nav>
+            )}
             {materials.length > 0 && materials.length < materialFirstAfter && (
               <AdSlot
                 slotId="material_feed"

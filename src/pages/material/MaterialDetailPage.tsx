@@ -97,7 +97,11 @@ export const MaterialDetailPage: React.FC = () => {
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [guestUpgradeOpen, setGuestUpgradeOpen] = useState(false);
 
+  const request = React.useRef(0);
   const loadMaterial = useCallback(async () => {
+    const version = ++request.current;
+    setRelatedMaterials([]);
+    setViewerImage(null);
     if (isSubjectRoute) {
       return;
     }
@@ -108,6 +112,7 @@ export const MaterialDetailPage: React.FC = () => {
     setStatus('loading');
     try {
       const doc = await fetchCommonsPostById(materialId);
+      if (version !== request.current) return;
       if (!doc) {
         setStatus('not_found');
         return;
@@ -121,17 +126,19 @@ export const MaterialDetailPage: React.FC = () => {
 
       try {
         const feed = await fetchCommonsPosts({ feedTab: 'all', pageSize: 8 });
+        if (version !== request.current) return;
         setRelatedMaterials(feed.posts.filter((p) => p.id !== doc.id).slice(0, 4));
       } catch {
         // non-fatal related feed error
       }
     } catch {
-      setStatus('error');
+      if (version === request.current) setStatus('error');
     }
   }, [materialId, isSubjectRoute]);
 
   useEffect(() => {
     void loadMaterial();
+    return () => { request.current++; };
   }, [loadMaterial]);
 
   if (isSubjectRoute) {
@@ -188,7 +195,7 @@ export const MaterialDetailPage: React.FC = () => {
     ? material.anonymousAlias || 'Anonymous Student'
     : sanitizeStudentDisplayName(material.authorName, material.authorUid);
 
-  const files = (material.files || []).flatMap((file) => {
+  const files = (Array.isArray(material.files) ? material.files : []).flatMap((file) => {
     if (!file) return [];
     const url = getStudyMaterialDownloadUrl(file);
     return url ? [{ ...file, url, downloadUrl: url }] : [];
@@ -255,7 +262,7 @@ export const MaterialDetailPage: React.FC = () => {
           ]}
         />
 
-        <article className="boardly-post-card glass-panel p-5 sm:p-9 mb-8 w-full max-w-full min-w-0 box-border overflow-x-hidden">
+        <article className="rounded-3xl border border-[var(--border)] bg-[var(--surface)] [overflow-wrap:anywhere] p-4 sm:p-9 mb-8 w-full max-w-full min-w-0 box-border overflow-x-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4 min-w-0">
             <div className="section-chip-red">
               <FileText size={13} />
@@ -293,7 +300,7 @@ export const MaterialDetailPage: React.FC = () => {
 
           {/* Public Metadata Table */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6 min-w-0">
-            <div className="glass-card p-3.5 min-w-0">
+            <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 min-w-0">
               <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
                 Subject
               </span>
@@ -301,7 +308,7 @@ export const MaterialDetailPage: React.FC = () => {
                 {material.subject || 'General'}
               </span>
             </div>
-            <div className="glass-card p-3.5 min-w-0">
+            <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 min-w-0">
               <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
                 Resource Type
               </span>
@@ -309,7 +316,7 @@ export const MaterialDetailPage: React.FC = () => {
                 {resourceLabel}
               </span>
             </div>
-            <div className="glass-card p-3.5 min-w-0">
+            <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 min-w-0">
               <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
                 Uploader
               </span>
@@ -317,7 +324,7 @@ export const MaterialDetailPage: React.FC = () => {
                 {uploaderName}
               </span>
             </div>
-            <div className="glass-card p-3.5 min-w-0">
+            <div className="rounded-2xl bg-[var(--surface-2)] p-3.5 min-w-0">
               <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] block">
                 Attachments
               </span>
@@ -330,7 +337,7 @@ export const MaterialDetailPage: React.FC = () => {
           {/* Public Description / Preview */}
           {!hasContent && <p className="mb-6 text-sm text-[var(--text-muted)]">{noNotesMessage}</p>}
           {hasContent && notesText && (
-            <div className="glass-card p-4 sm:p-5 mb-6 min-w-0 max-w-full overflow-x-hidden">
+            <div className="rounded-2xl bg-[var(--surface-2)] p-4 sm:p-5 mb-6 min-w-0 max-w-full overflow-x-hidden">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
                 <Eye size={14} className="text-[#D71921]" />
                 <span>Public Overview &amp; Notes Preview</span>
@@ -455,7 +462,7 @@ export const MaterialDetailPage: React.FC = () => {
                 </div>
               ))
             ) : (
-              <div className="glass-card p-4 flex flex-wrap items-center justify-between gap-4 min-w-0">
+              <div className="rounded-2xl bg-[var(--surface-2)] p-4 flex flex-wrap items-center justify-between gap-4 min-w-0">
                 <span className="text-xs text-[var(--text-secondary)] min-w-0">
                   No downloadable files attached. You can still read the discussion in Commons.
                 </span>

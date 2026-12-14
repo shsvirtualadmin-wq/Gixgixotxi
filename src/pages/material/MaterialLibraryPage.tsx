@@ -23,10 +23,8 @@ import { PageMeta } from '@/components/ui/PageMeta';
 import { useAuth } from '@/contexts/AuthContext';
 import { postingName } from '@/lib/profilePostPresentation';
 import { useWallet } from '@/hooks/useWallet';
-import {
-  PostingWizardModal,
-  type WizardPostType,
-} from '@/components/commons/PostingWizardModal';
+import type { WizardPostType } from '@/components/commons/PostingWizardModal';
+const PostingWizardModal = React.lazy(() => import('@/components/commons/PostingWizardModal').then(m => ({default:m.PostingWizardModal})));
 import { useMaterialFeed } from './useMaterialFeed';
 import { createCommonsPost } from '@/services/commonsService';
 import { uploadCommonsAttachment } from '@/services/commonsUploadService';
@@ -214,7 +212,7 @@ export const MaterialLibraryPage: React.FC = () => {
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   const materials = useMemo(() => {
-      const rawPosts = data?.posts ?? [];
+      const rawPosts = Array.isArray(data?.posts) ? data.posts.filter(Boolean) : [];
       const normalized: MaterialItem[] = rawPosts.map((p: any) => {
         let parsedFiles: any[] = [];
         if (Array.isArray(p.files)) {
@@ -243,7 +241,7 @@ export const MaterialLibraryPage: React.FC = () => {
           subject: String(p.subject || 'General'),
           board: String(p.board || 'All Boards'),
           classLevel: String(p.classLevel || p.class_level || 'All Classes'),
-          authorName: String(p.authorName || p.author_name || 'Student Contributor'),
+          authorName: p.isAnonymous ? String(p.anonymousAlias || "Anonymous Student") : String(p.authorName || p.author_name || 'Student Contributor'),
           authorUsername: p.authorUsername || p.author_username || undefined,
           createdAt: createdMs,
           downloadsCount: Number(p.downloadsCount ?? p.downloads_count ?? p.saveCount ?? 0),
@@ -254,7 +252,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
       const studyItems = normalized.filter((item) => item.id && item.title);
       return studyItems.length ? studyItems : CURATED_FALLBACK_MATERIALS;
-  }, [data]);
+  }, [data?.posts]);
 
   const hasActiveFilterOrSearch =
     activeSubjectSlug !== 'all' ||
@@ -264,6 +262,7 @@ export const MaterialLibraryPage: React.FC = () => {
   const { config: adsConfig } = useAdsConfig();
   const materialFirstAfter = Math.max(1, adsConfig.slots.material_feed?.firstAfter || 4);
   const materialFeedEveryN = Math.max(2, adsConfig.slots.material_feed?.everyN || 5);
+  const query = React.useDeferredValue(searchQuery.trim().toLowerCase());
   const filteredMaterials = useMemo(() => {
     return materials.filter((item) => {
       if (activeSilo) {
@@ -278,8 +277,8 @@ export const MaterialLibraryPage: React.FC = () => {
       if (selectedType !== 'all' && item.type !== selectedType) {
         return false;
       }
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+      if (query) {
+        const q = query;
         return (
           (item.title || '').toLowerCase().includes(q) ||
           (item.description || '').toLowerCase().includes(q) ||
@@ -289,7 +288,103 @@ export const MaterialLibraryPage: React.FC = () => {
       }
       return true;
     });
-  }, [materials, activeSilo, selectedType, searchQuery]);
+  }, [materials, activeSilo, selectedType, query]);
+
+  const gridRef = React.useRef<HTMLDivElement>(null);
+  const filterKey = JSON.stringify([activeSubjectSlug,selectedType,query]);
+  const [cursor, setCursor] = React.useState({ key: filterKey, page: 0 });
+  const pageCount = Math.ceil(filteredMaterials.length / 10);
+  const page = cursor.key === filterKey ? Math.min(cursor.page, Math.max(0, pageCount - 1)) : 0;
+  const goToPage = (next: number) => {
+    setCursor({key:filterKey,page:next});
+    gridRef.current?.scrollIntoView({block:'start', behavior:'instant'});
+  };
+
+  const visibleCards = useMemo(() => filteredMaterials.slice(page * 10, page * 10 + 10).map((item, offset) => {
+              const idx = page * 10 + offset;
+              const type = getTypeBadgeAndIcon(item.type);
+              const publicDescription = maskPublicUserText(item.description).slice(0, 2000);
+              const previewText = stripMarkdown(publicDescription);
+              const hasContent = hasStudyMaterialContent(stripMarkdown(item.title) || item.title, previewText || publicDescription, item.files?.length || 0);
+              const typeLabel = hasContent ? type.label : 'Incomplete resource';
+              const TypeIcon = hasContent ? type.Icon : FileText;
+              const firstFile = item.files?.[0];
+              const fileTypeLabel = firstFile ? getStudyMaterialFileKind(firstFile) : hasContent ? 'Text note' : 'No notes or files';
+              const sizeStr = formatFileSize(firstFile?.size);
+
+              return (
+                <React.Fragment key={item.id}>
+                  <article className="min-w-0 max-w-full [overflow-wrap:anywhere] border border-[var(--border)] bg-[var(--surface)] rounded-[24px] p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[var(--border-strong)]"
+                  >
+                  <div className="space-y-3">
+                    {/* Top Row: Type Icon Tile + Title + Subject Chip */}
+                    <div className="flex items-start gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/35 flex items-center justify-center text-[#D71921] dark:text-[#ff6b72] shrink-0">
+                        <TypeIcon className="w-6 h-6" />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D71921]/15 border border-[#D71921]/35 text-[#D71921] dark:text-[#ff8b90]">
+                            {item.subject || 'General'}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
+                            {typeLabel}
+                          </span>
+                        </div>
+
+                        <Link
+                          to={`/material/${buildEntitySlug(item.id, item.title)}`}
+                          className="block text-[16px] font-bold text-[var(--text)] hover:text-[#D71921] dark:hover:text-[#ff6b72] transition-colors line-clamp-2 leading-snug"
+                        >
+                          {stripMarkdown(item.title) || item.title}
+                        </Link>
+                      </div>
+                    </div>
+
+                    {hasContent && previewText && (
+                      <p className="text-[13px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                        {previewText}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Footer Metadata: Uploader, Date, File Type + Size, Download Button */}
+                  <div className="pt-3 nothing-dotted-divider flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 text-[11px] text-[var(--text-muted)] space-y-0.5">
+                      <div className="font-semibold text-[var(--text-secondary)] truncate">
+                        By {item.authorName}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 font-inter-num">
+                        <span>{formatDateShort(item.createdAt)}</span>
+                        <span>·</span>
+                        <span>
+                          {fileTypeLabel}{firstFile?.size ? ` (${sizeStr})` : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <Link
+                      to={`/material/${buildEntitySlug(item.id, item.title)}`}
+                      className="bg-[var(--surface)] border border-[var(--border)] press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-[#D71921]" />
+                      <span>{firstFile ? 'Open files' : 'Open note'}</span>
+                    </Link>
+                  </div>
+                  </article>
+                  {(idx + 1 === materialFirstAfter ||
+                    (idx + 1 > materialFirstAfter &&
+                      (idx + 1 - materialFirstAfter) % materialFeedEveryN === 0)) && (
+                    <AdSlot
+                      slotId="material_feed"
+                      instanceKey={`mat-${idx}`}
+                      wrapperClassName="md:col-span-2 my-5 sm:my-6"
+                    />
+                  )}
+                </React.Fragment>
+              );
+            }), [filteredMaterials, page, materialFirstAfter, materialFeedEveryN]);
 
   const handleOpenUpload = () => {
     if (!user) {
@@ -365,7 +460,7 @@ export const MaterialLibraryPage: React.FC = () => {
   return (
     <div
       data-student-page="material"
-      className="relative min-h-screen bg-[var(--bg)] text-[var(--text)] boardly-page-safe-bottom overflow-x-hidden"
+      className="relative w-full min-w-0 max-w-full min-h-screen bg-[var(--bg)] text-[var(--text)] boardly-page-safe-bottom overflow-x-hidden"
     >
       <PageMeta
         title={pageTitle}
@@ -374,7 +469,7 @@ export const MaterialLibraryPage: React.FC = () => {
         noindex={shouldNoindex}
       />
 
-      <div className="relative max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-16 space-y-4">
+      <div className="relative min-w-0 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 pb-16 space-y-4">
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
@@ -479,10 +574,10 @@ export const MaterialLibraryPage: React.FC = () => {
         >
           <Link
             to="/material"
-            className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-all ${
+            className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-colors ${
               activeSubjectSlug === 'all'
                 ? 'boardly-red-pill text-white'
-                : 'boardly-glass-pill text-[var(--text-secondary)] hover:text-[var(--text)]'
+                : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
             }`}
           >
             All Subjects
@@ -493,10 +588,10 @@ export const MaterialLibraryPage: React.FC = () => {
               <Link
                 key={s.slug}
                 to={`/material/subject/${s.slug}`}
-                className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-all ${
+                className={`press-scale min-h-[48px] px-4 rounded-full inline-flex items-center justify-center text-xs font-bold tracking-wide whitespace-nowrap transition-colors ${
                   active
                     ? 'boardly-red-pill text-white'
-                    : 'boardly-glass-pill text-[var(--text-secondary)] hover:text-[var(--text)]'
+                    : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
                 }`}
               >
                 {s.name}
@@ -507,7 +602,7 @@ export const MaterialLibraryPage: React.FC = () => {
 
         {/* 5. ONE GLASS SEARCH PILL (S1) + RESOURCE-TYPE FILTER AS iOS-STYLE MENU CHIP */}
         <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="search-pill-wrapper boardly-glass-pill flex-1 min-h-[48px] px-4 flex items-center gap-2.5 transition-all">
+          <div className="min-w-0 rounded-full bg-[var(--surface)] border border-[var(--border)] flex-1 min-h-[48px] px-4 flex items-center gap-2.5 transition-colors">
             <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0 pointer-events-none" />
             <input
               type="search"
@@ -515,7 +610,7 @@ export const MaterialLibraryPage: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search notes, formula sheets, or chapters..."
               aria-label="Search study material"
-              className="flex-1 text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]"
+              className="min-w-0 w-0 flex-1 bg-transparent text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)]"
             />
             {searchQuery && (
               <button
@@ -530,13 +625,13 @@ export const MaterialLibraryPage: React.FC = () => {
           </div>
 
           {/* Resource-Type Filter as an iOS-style Menu Chip */}
-          <div className="boardly-glass-pill min-h-[48px] px-4 flex items-center gap-2 shrink-0">
+          <div className="bg-[var(--surface)] border border-[var(--border)] min-h-[48px] px-4 flex items-center gap-2 shrink-0">
             <Filter className="w-4 h-4 text-[#D71921] shrink-0 pointer-events-none" />
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
               aria-label="Filter by resource type"
-              className="bg-transparent text-xs font-bold text-[var(--text)] outline-none cursor-pointer pr-2"
+              className="min-w-0 max-w-full bg-transparent text-xs font-bold text-[var(--text)] outline-none cursor-pointer pr-2"
             >
               {RESOURCE_TYPE_OPTIONS.map((opt) => (
                 <option
@@ -607,7 +702,7 @@ export const MaterialLibraryPage: React.FC = () => {
                     navigate('/material');
                   }
                 }}
-                className="boardly-glass-pill press-scale min-h-[48px] px-5 rounded-full text-xs font-bold text-[var(--text)] cursor-pointer"
+                className="bg-[var(--surface)] border border-[var(--border)] press-scale min-h-[48px] px-5 rounded-full text-xs font-bold text-[var(--text)] cursor-pointer"
               >
                 Reset Filters
               </button>
@@ -633,93 +728,15 @@ export const MaterialLibraryPage: React.FC = () => {
             </div>
           )
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {filteredMaterials.map((item, idx) => {
-              const type = getTypeBadgeAndIcon(item.type);
-              const publicDescription = maskPublicUserText(item.description);
-              const previewText = stripMarkdown(publicDescription);
-              const hasContent = hasStudyMaterialContent(stripMarkdown(item.title) || item.title, previewText || publicDescription, item.files?.length || 0);
-              const typeLabel = hasContent ? type.label : 'Incomplete resource';
-              const TypeIcon = hasContent ? type.Icon : FileText;
-              const firstFile = item.files?.[0];
-              const fileTypeLabel = firstFile ? getStudyMaterialFileKind(firstFile) : hasContent ? 'Text note' : 'No notes or files';
-              const sizeStr = formatFileSize(firstFile?.size);
-
-              return (
-                <React.Fragment key={item.id}>
-                  <article
-                    style={{ animationDelay: `${Math.min(idx * 40, 240)}ms` }}
-                    className="boardly-glass-card rounded-[26px] p-5 flex flex-col justify-between gap-4 transition-all hover:border-[var(--border-strong)]"
-                  >
-                  <div className="space-y-3">
-                    {/* Top Row: Type Icon Tile + Title + Subject Chip */}
-                    <div className="flex items-start gap-3.5">
-                      <div className="w-12 h-12 rounded-2xl bg-[#D71921]/15 border border-[#D71921]/35 flex items-center justify-center text-[#D71921] dark:text-[#ff6b72] shrink-0">
-                        <TypeIcon className="w-6 h-6" />
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#D71921]/15 border border-[#D71921]/35 text-[#D71921] dark:text-[#ff8b90]">
-                            {item.subject || 'General'}
-                          </span>
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text-secondary)]">
-                            {typeLabel}
-                          </span>
-                        </div>
-
-                        <Link
-                          to={`/material/${buildEntitySlug(item.id, item.title)}`}
-                          className="block text-[16px] font-bold text-[var(--text)] hover:text-[#D71921] dark:hover:text-[#ff6b72] transition-colors line-clamp-2 leading-snug"
-                        >
-                          {stripMarkdown(item.title) || item.title}
-                        </Link>
-                      </div>
-                    </div>
-
-                    {hasContent && previewText && (
-                      <p className="text-[13px] text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                        {previewText}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Footer Metadata: Uploader, Date, File Type + Size, Download Button */}
-                  <div className="pt-3 nothing-dotted-divider flex items-center justify-between gap-3">
-                    <div className="min-w-0 text-[11px] text-[var(--text-muted)] space-y-0.5">
-                      <div className="font-semibold text-[var(--text-secondary)] truncate">
-                        By {item.authorName}
-                      </div>
-                      <div className="flex items-center gap-1.5 font-inter-num">
-                        <span>{formatDateShort(item.createdAt)}</span>
-                        <span>·</span>
-                        <span>
-                          {fileTypeLabel}{firstFile?.size ? ` (${sizeStr})` : ''}
-                        </span>
-                      </div>
-                    </div>
-
-                    <Link
-                      to={`/material/${buildEntitySlug(item.id, item.title)}`}
-                      className="boardly-glass-pill press-scale min-h-[44px] px-4 rounded-full text-xs font-bold inline-flex items-center gap-1.5 text-[var(--text)] shrink-0"
-                    >
-                      <Eye className="w-3.5 h-3.5 text-[#D71921]" />
-                      <span>{firstFile ? 'Open files' : 'Open note'}</span>
-                    </Link>
-                  </div>
-                  </article>
-                  {(idx + 1 === materialFirstAfter ||
-                    (idx + 1 > materialFirstAfter &&
-                      (idx + 1 - materialFirstAfter) % materialFeedEveryN === 0)) && (
-                    <AdSlot
-                      slotId="material_feed"
-                      instanceKey={`mat-${idx}`}
-                      wrapperClassName="md:col-span-2 my-5 sm:my-6"
-                    />
-                  )}
-                </React.Fragment>
-              );
-            })}
+          <div ref={gridRef} className="grid grid-cols-1 md:grid-cols-2 gap-3.5 min-w-0 w-full scroll-mt-32">
+            {visibleCards}
+            {pageCount > 1 && (
+              <nav aria-label="Material pages" className="md:col-span-2 flex items-center justify-center gap-3 flex-wrap py-3 text-sm">
+                <button type="button" disabled={!page} onClick={()=>goToPage(page-1)} className="rounded-full border px-4 min-h-11 disabled:opacity-40">Previous</button>
+                <span aria-live="polite">{page+1} / {pageCount}</span>
+                <button type="button" disabled={page+1>=pageCount} onClick={()=>goToPage(page+1)} className="rounded-full bg-[#D71921] text-white px-5 min-h-11 disabled:opacity-40">Next</button>
+              </nav>
+            )}
             {filteredMaterials.length > 0 && filteredMaterials.length < materialFirstAfter && (
               <AdSlot
                 slotId="material_feed"
@@ -732,11 +749,11 @@ export const MaterialLibraryPage: React.FC = () => {
       </div>
 
       {/* Share Study Resource Popup (Part 3 Bottom Sheet) */}
-      <PostingWizardModal
+      {isUploadModalOpen && <React.Suspense fallback={<p role="status">Opening upload…</p>}><PostingWizardModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
         onSubmit={handleWizardSubmit}
-      />
+      /></React.Suspense>}
     </div>
   );
 };
