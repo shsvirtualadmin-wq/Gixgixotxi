@@ -26,28 +26,28 @@ export const STUDY_TOOLS_CATALOG: readonly StudyToolMeta[] = [
   {
     id: 'scientific_calculator',
     name: 'Scientific Calculator',
-    description: 'Trig, logs, powers, and constants panel during MCQ drills.',
+    description: 'Calculate powers, roots, logs and trigonometric functions before practice.',
   },
   {
     id: 'dictionary',
     name: 'Dictionary',
-    description: 'Instant definitions & synonyms for English & MDCAT vocabulary.',
+    description: 'Look up words in Cambridge Dictionary.',
   },
   {
     id: 'past_papers',
     name: 'Past Papers',
-    description: 'Solved board & university entry test papers inside your toolkit.',
+    description: 'Browse the study material library for available papers.',
     route: '/material',
   },
   {
     id: 'focus_timer',
     name: 'Focus Timer',
-    description: 'Pomodoro 25/5 and exam-paced sprint timer for distraction-free study.',
+    description: 'Start a 25-minute focus session or a 5-minute break.',
   },
   {
     id: 'flashcards',
     name: 'Flashcards',
-    description: 'Spaced-repetition active recall cards for reactions, dates & bio terms.',
+    description: 'Review the questions and answers in your notebook.',
   },
 ] as const;
 
@@ -79,6 +79,7 @@ export interface StudyPlanBlock {
   subject: string;
   time: string;
   durationMinutes: number;
+  completedOn?: string;
   completedToday?: boolean;
 }
 
@@ -205,7 +206,7 @@ export interface CustomWeakTopicItem {
   id: string;
   subject: string;
   topic: string;
-  accuracy: number;
+  accuracy?: number;
   note?: string;
 }
 
@@ -223,6 +224,7 @@ export interface StudyBuddyPrefs {
 }
 
 export interface AchievementsPrefs {
+  week?: string;
   weeklyHoursGoal: number;
   loggedStudyMinutesThisWeek: number;
   totalStudyMinutes: number;
@@ -256,30 +258,21 @@ export const DEFAULT_MENTOR_STYLE: MentorStylePrefs = {
   customInstructions: '',
 };
 
-function generateShortInviteCode(): string {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = 'BDL-';
-  for (let i = 0; i < 6; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return code;
+export function studyDay(now = new Date()) {
+  return new Date(now.getTime()+18000000).toISOString().slice(0,10);
 }
-
+export function studyWeek(day = studyDay()) {
+  const d = new Date(day+'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay()+6)%7);
+  return d.toISOString().slice(0,10);
+}
 export function createDefaultCustomizePrefs(): StudentCustomizePrefs {
   return {
     version: 1,
     studyTools: ['formula_sheet', 'scientific_calculator', 'past_papers'],
     memoryEnabled: true,
     autoCaptureWeakTopics: true,
-    memoryItems: [
-      {
-        id: 'mem-level-default',
-        category: 'study_level',
-        text: 'FSc / Entry Test student preparing with daily MCQ drills',
-        source: 'auto',
-        updatedAt: new Date().toISOString(),
-      },
-    ],
+    memoryItems: [],
     mentorStyle: { ...DEFAULT_MENTOR_STYLE },
     calendar: {
       examName: '',
@@ -288,15 +281,12 @@ export function createDefaultCustomizePrefs(): StudentCustomizePrefs {
       studyDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       googleCalendarConnected: false,
       outlookCalendarConnected: false,
-      planBlocks: [
-        { id: 'blk-1', subject: 'Physics', time: '17:00', durationMinutes: 45, completedToday: false },
-        { id: 'blk-2', subject: 'Chemistry', time: '19:30', durationMinutes: 45, completedToday: false },
-      ],
+      planBlocks: [],
     },
     reminders: {
-      dailyPracticeEnabled: true,
+      dailyPracticeEnabled: false,
       dailyPracticeTime: '20:00',
-      streakAlertsEnabled: true,
+      streakAlertsEnabled: false,
       streakAlertTime: '21:30',
       revisionRemindersEnabled: false,
       revisionFrequency: 'every_2_days',
@@ -305,7 +295,7 @@ export function createDefaultCustomizePrefs(): StudentCustomizePrefs {
     notesFiles: {
       googleDriveConnected: false,
       googleDriveAccount: '',
-      useNotesInAiMentors: true,
+      useNotesInAiMentors: false,
       files: [],
     },
     targetTest: {
@@ -322,6 +312,7 @@ export function createDefaultCustomizePrefs(): StudentCustomizePrefs {
     customWeakTopics: [],
     savedQuestions: [],
     achievements: {
+      week: studyWeek(),
       weeklyHoursGoal: 12,
       loggedStudyMinutesThisWeek: 0,
       totalStudyMinutes: 0,
@@ -335,8 +326,8 @@ export function createDefaultCustomizePrefs(): StudentCustomizePrefs {
       shareTestScores: true,
       shareWeakTopics: false,
       shareStudyHours: true,
-      weeklyDigest: true,
-      inviteCode: generateShortInviteCode(),
+      weeklyDigest: false,
+      inviteCode: '',
     },
   };
 }
@@ -353,7 +344,7 @@ export function mergeWithDefaults(raw: Partial<StudentCustomizePrefs> | null | u
     ...base,
     ...raw,
     studyTools: Array.isArray(raw.studyTools) ? raw.studyTools : base.studyTools,
-    memoryItems: Array.isArray(raw.memoryItems) ? raw.memoryItems : base.memoryItems,
+    memoryItems: Array.isArray(raw.memoryItems) ? raw.memoryItems.filter(m=>m.id!=='mem-level-default'||m.source!=='auto'||m.text!=='FSc / Entry Test student preparing with daily MCQ drills') : [],
     mentorStyle: {
       ...base.mentorStyle,
       ...(raw.mentorStyle || {}),
@@ -365,7 +356,7 @@ export function mergeWithDefaults(raw: Partial<StudentCustomizePrefs> | null | u
         ? raw.calendar.studyDays
         : base.calendar.studyDays,
       planBlocks: Array.isArray(raw.calendar?.planBlocks)
-        ? raw.calendar.planBlocks
+        ? raw.calendar.planBlocks.map(b=>({...b, completedToday: !!b.completedToday && b.completedOn===studyDay()}))
         : base.calendar.planBlocks,
     },
     reminders: {
@@ -389,7 +380,7 @@ export function mergeWithDefaults(raw: Partial<StudentCustomizePrefs> | null | u
       ...(raw.regionBoard || {}),
     },
     customWeakTopics: Array.isArray(raw.customWeakTopics)
-      ? raw.customWeakTopics
+      ? raw.customWeakTopics.map(({accuracy,...topic})=>topic)
       : base.customWeakTopics,
     savedQuestions: Array.isArray(raw.savedQuestions)
       ? raw.savedQuestions
@@ -397,11 +388,12 @@ export function mergeWithDefaults(raw: Partial<StudentCustomizePrefs> | null | u
     achievements: {
       ...base.achievements,
       ...(raw.achievements || {}),
+    week: studyWeek(), loggedStudyMinutesThisWeek: raw.achievements?.week === studyWeek() ? raw.achievements.loggedStudyMinutesThisWeek : 0,
     },
     studyBuddy: {
       ...base.studyBuddy,
       ...(raw.studyBuddy || {}),
-      inviteCode: raw.studyBuddy?.inviteCode || base.studyBuddy.inviteCode,
+      inviteCode: '',
     },
   };
 }
@@ -417,12 +409,14 @@ export function readLocalCustomizePrefs(uid?: string | null): StudentCustomizePr
   }
 }
 
-export function writeLocalCustomizePrefs(uid: string | null | undefined, prefs: StudentCustomizePrefs): void {
-  if (typeof window === 'undefined') return;
+export function writeLocalCustomizePrefs(uid: string | null | undefined, prefs: StudentCustomizePrefs): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     localStorage.setItem(storageKeyFor(uid), JSON.stringify(prefs));
+    window.dispatchEvent(new Event('boardly-prefs'));
+    return true;
   } catch {
-    // Ignore quota or storage restriction errors
+    return false;
   }
 }
 
@@ -438,6 +432,8 @@ export async function loadCustomizePrefsFromFirestore(
     const snap = await getDoc(ref);
     if (!snap.exists()) return null;
     const merged = mergeWithDefaults(snap.data() as Partial<StudentCustomizePrefs>);
+    const local = readLocalCustomizePrefs(uid);
+    if ((local.updatedAt || '') > (merged.updatedAt || '')) return local;
     writeLocalCustomizePrefs(uid, merged);
     return merged;
   } catch {
@@ -453,14 +449,13 @@ export async function saveCustomizePrefs(
   uid: string | null | undefined,
   isGuest: boolean,
   prefs: StudentCustomizePrefs
-): Promise<void> {
+): Promise<boolean> {
   const stamped: StudentCustomizePrefs = {
     ...prefs,
     updatedAt: new Date().toISOString(),
   };
-  writeLocalCustomizePrefs(uid, stamped);
-
-  if (!uid || isGuest) return;
+  const local = writeLocalCustomizePrefs(uid, stamped);
+  if (!uid || isGuest) return local;
 
   try {
     // Strip large inline previewDataUrls before Firestore write to stay well under document limits
@@ -479,13 +474,14 @@ export async function saveCustomizePrefs(
     await setDoc(
       ref,
       {
-        ...firestoreSafe,
+        ...JSON.parse(JSON.stringify(firestoreSafe)),
         firestoreUpdatedAt: serverTimestamp(),
       },
       { merge: true }
     );
-  } catch (err) {
-    console.warn('[CustomizePrefs] Could not sync to Firestore settings/customize:', err);
+    return local;
+  } catch {
+    return false;
   }
 }
 
@@ -523,6 +519,7 @@ export function getDaysUntilExam(examDate: string): number | null {
 export function buildCalendarIcsContent(prefs: StudyCalendarPrefs): string {
   const uidBase = `boardly-${Date.now()}`;
   const dtStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const escapeValue = (value:string) => value.replaceAll('\\','\\\\').replace(/[\r\n]+/g,' ').replace(/[,;]/g,'\\$&');
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -538,7 +535,7 @@ export function buildCalendarIcsContent(prefs: StudyCalendarPrefs): string {
       `UID:${uidBase}-exam@boardly.cfd`,
       `DTSTAMP:${dtStamp}`,
       `DTSTART;VALUE=DATE:${d}`,
-      `SUMMARY:${title} (Boardly)`,
+      `SUMMARY:${escapeValue(title)} (Boardly)`,
       `DESCRIPTION:Target exam date scheduled from Boardly Study Calendar.`,
       'END:VEVENT'
     );
@@ -549,6 +546,10 @@ export function buildCalendarIcsContent(prefs: StudyCalendarPrefs): string {
     const today = new Date();
     const y = today.getFullYear();
     const startDate = new Date(y, today.getMonth(), today.getDate(), Number(hh), Number(mm));
+    const days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const selected = days.filter(day=>prefs.studyDays.includes(day));
+    if (!selected.length) continue;
+    while (startDate <= today || !selected.includes(days[startDate.getDay()])) startDate.setDate(startDate.getDate()+1);
     const endDate = new Date(startDate.getTime() + (block.durationMinutes || 45) * 60000);
     const fmt = (dt: Date) =>
       `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}T${String(dt.getHours()).padStart(2, '0')}${String(dt.getMinutes()).padStart(2, '0')}00`;
@@ -559,9 +560,10 @@ export function buildCalendarIcsContent(prefs: StudyCalendarPrefs): string {
       `DTSTAMP:${dtStamp}`,
       `DTSTART:${fmt(startDate)}`,
       `DTEND:${fmt(endDate)}`,
-      `RRULE:FREQ=DAILY;COUNT=30`,
-      `SUMMARY:Boardly Study — ${block.subject}`,
-      `DESCRIPTION:Daily ${block.durationMinutes} min study session planned on Boardly.`,
+      `RRULE:FREQ=WEEKLY;COUNT=30;BYDAY=${selected.map(d=>d.slice(0,2).toUpperCase()).join(",")}`,
+      `SUMMARY:Boardly Study — ${escapeValue(block.subject)}`,
+      `DESCRIPTION:${block.durationMinutes} min study session planned on Boardly.`,
+      "BEGIN:VALARM","TRIGGER:-PT5M","ACTION:DISPLAY","DESCRIPTION:Study session","END:VALARM",
       'END:VEVENT'
     );
   }

@@ -1,10 +1,11 @@
+import { studyDay } from '@/services/customizePreferencesService';
+import { noteStore } from './noteStore';
 import React, { useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Calendar,
   Check,
   Clock,
-  Cloud,
   Download,
   ExternalLink,
   FileText,
@@ -12,7 +13,6 @@ import {
   FolderOpen,
   Globe,
   GraduationCap,
-  HardDrive,
   Image as ImageIcon,
   MapPin,
   Moon,
@@ -121,7 +121,7 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
   const toggleBlockDone = (id: string) => {
     patchCal({
       planBlocks: cal.planBlocks.map((b) =>
-        b.id === id ? { ...b, completedToday: !b.completedToday } : b
+        b.id === id ? { ...b, completedToday: !b.completedToday, completedOn:studyDay() } : b
       ),
     });
   };
@@ -131,6 +131,7 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
   };
 
   const handleDownloadIcs = () => {
+    if (!cal.examDate && !cal.planBlocks.length) {setExportNotice('Add an exam date or a study block first.');return;}
     const ics = buildCalendarIcsContent(cal);
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -141,7 +142,7 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setExportNotice('Downloaded boardly-study-calendar.ics — import into Google Calendar or Outlook.');
+    setExportNotice('Download requested for boardly-study-calendar.ics — import into Google Calendar or Outlook.');
     window.setTimeout(() => setExportNotice(null), 3500);
   };
 
@@ -152,7 +153,8 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
     );
     if (cal.examDate) {
       const compact = cal.examDate.replace(/-/g, '');
-      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${compact}/${compact}&details=${details}`;
+      const end = new Date(Date.parse(cal.examDate+'T00:00:00Z')+86400000).toISOString().slice(0,10).replaceAll('-','');
+      return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${compact}/${end}&details=${details}`;
     }
     return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&details=${details}`;
   }, [cal.examDate, cal.examName, cal.dailyStudyMinutes, prefs.targetTest.primaryTest]);
@@ -259,7 +261,7 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
       {/* External Calendar Sync: Google Calendar & Outlook */}
       <section className="mb-6">
         <h2 className="mb-2 ps-4 text-[14px] font-medium" style={{ color: 'var(--text-muted)' }}>
-          Sync calendar
+          Add to your calendar
         </h2>
         <div
           className="rounded-[28px] p-4 space-y-3"
@@ -269,54 +271,10 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
             boxShadow: 'var(--settings-card-shadow)',
           }}
         >
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => patchCal({ googleCalendarConnected: !cal.googleCalendarConnected })}
-              className="flex min-h-[52px] items-center justify-between gap-2.5 rounded-2xl px-4 transition-colors cursor-pointer"
-              style={{
-                backgroundColor: cal.googleCalendarConnected ? 'var(--accent-soft)' : 'var(--bg)',
-                border: `1px solid ${cal.googleCalendarConnected ? 'var(--accent)' : 'var(--border)'}`,
-                color: 'var(--text)',
-              }}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Calendar className="h-5 w-5 shrink-0" style={{ color: cal.googleCalendarConnected ? 'var(--accent)' : 'var(--text)' }} />
-                <span className="truncate text-[14px] font-semibold">Google Calendar</span>
-              </span>
-              <span
-                className="shrink-0 text-[12px] font-medium"
-                style={{ color: cal.googleCalendarConnected ? 'var(--accent)' : 'var(--text-muted)' }}
-              >
-                {cal.googleCalendarConnected ? 'Connected' : 'Connect'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => patchCal({ outlookCalendarConnected: !cal.outlookCalendarConnected })}
-              className="flex min-h-[52px] items-center justify-between gap-2.5 rounded-2xl px-4 transition-colors cursor-pointer"
-              style={{
-                backgroundColor: cal.outlookCalendarConnected ? 'var(--accent-soft)' : 'var(--bg)',
-                border: `1px solid ${cal.outlookCalendarConnected ? 'var(--accent)' : 'var(--border)'}`,
-                color: 'var(--text)',
-              }}
-            >
-              <span className="flex items-center gap-2.5 min-w-0">
-                <Calendar className="h-5 w-5 shrink-0" style={{ color: cal.outlookCalendarConnected ? 'var(--accent)' : 'var(--text)' }} />
-                <span className="truncate text-[14px] font-semibold">Outlook</span>
-              </span>
-              <span
-                className="shrink-0 text-[12px] font-medium"
-                style={{ color: cal.outlookCalendarConnected ? 'var(--accent)' : 'var(--text-muted)' }}
-              >
-                {cal.outlookCalendarConnected ? 'Connected' : 'Connect'}
-              </span>
-            </button>
-          </div>
+          <p className="text-sm">Save the exam in your calendar or import your study schedule. Export again after changes.</p>
 
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <a
+            {cal.examDate && <><a
               href={googleCalHref}
               target="_blank"
               rel="noopener noreferrer"
@@ -335,7 +293,7 @@ export const StudyCalendarScreen: React.FC<ConnectScreenProps> = ({
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Add exam to Outlook
-            </a>
+            </a></>}
             <button
               type="button"
               onClick={handleDownloadIcs}
@@ -608,6 +566,7 @@ export const RemindersScreen: React.FC<ConnectScreenProps> = ({
 
   return (
     <SettingsPage title="Reminders" onBack={onBack} scrollContainer={scrollContainer}>
+      <p className="mb-4 text-sm">Reminders run while Boardly is open. Times are in Pakistan time. Revision is at 6 PM and weekly reminders are on Sunday.</p>
       <SettingsGroup label="Daily practice">
         <SettingsToggleRow
           icon={<Bell />}
@@ -701,7 +660,7 @@ export const RemindersScreen: React.FC<ConnectScreenProps> = ({
         {permState !== 'unsupported' && (
           <SettingsRow
             icon={<Bell />}
-            label="Browser alerts"
+            label="Browser permission"
             value={
               permState === 'granted'
                 ? 'Enabled'
@@ -743,35 +702,36 @@ export const NotesFilesScreen: React.FC<ConnectScreenProps> = ({
   scrollContainer,
   uid,
 }) => {
-  const nf = prefs.notesFiles;
+  const owner=uid || 'guest';
+  const [files,setFiles]=useState<StudyNoteFile[]>([]);
+  const nf={files};
+  React.useEffect(()=>()=>files.forEach(f=>{if(f.url)URL.revokeObjectURL(f.url)}),[files]);
+  const savedFolder=prefs.notesFiles.googleDriveAccount || '';
+  const [folder,setFolder]=useState(savedFolder.startsWith('https://drive.google.com/') ? savedFolder : '');
+  React.useEffect(()=>{setFolder(savedFolder.startsWith('https://drive.google.com/')?savedFolder:'')},[savedFolder]);
+  const validFolder=/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[\w-]+(?:[?][^ ]*)?$/.test(folder);
+  React.useEffect(()=>{
+    let live=true;
+    setFiles([]);
+    noteStore(owner).then(items=>{if(live)setFiles(items);else items.forEach(f=>{if(f.url)URL.revokeObjectURL(f.url)})}).catch(()=>{if(live)setUploadFeedback('Device storage unavailable.')});
+    return ()=>{live=false};
+  },[owner]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedSubject, setSelectedSubject] = useState<string>('Physics');
   const [uploading, setUploading] = useState(false);
   const [uploadFeedback, setUploadFeedback] = useState<string | null>(null);
-  const [driveSheetOpen, setDriveSheetOpen] = useState(false);
-  const [driveEmailDraft, setDriveEmailDraft] = useState(nf.googleDriveAccount || '');
-
-  const patchNf = (patch: Partial<typeof nf>) => {
-    onUpdate((prev) => ({
-      ...prev,
-      notesFiles: {
-        ...prev.notesFiles,
-        ...patch,
-      },
-    }));
-  };
-
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = Array.from(e.target.files || []);
+    const fileList = Array.from<File>(e.currentTarget.files || []);
     if (fileList.length === 0) return;
     setUploading(true);
     setUploadFeedback(null);
 
-    const added: StudyNoteFile[] = [];
+    let saved=0;
 
     for (const file of fileList.slice(0, 6)) {
+      if(!file.size){setUploadFeedback('Empty file. Choose another document.');continue;}
       const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      const isImage = file.type.startsWith('image/');
+      const isImage = ['image/jpeg','image/png','image/webp'].includes(file.type);
       if (!isPdf && !isImage) {
         setUploadFeedback('Only PDF documents and image files (PNG, JPG, WebP) are supported.');
         continue;
@@ -781,115 +741,38 @@ export const NotesFilesScreen: React.FC<ConnectScreenProps> = ({
         continue;
       }
 
-      let uploadedUrl: string | undefined;
       try {
-        const res = await fetch(
-          `/api/commons/upload?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || 'application/octet-stream')}&uid=${encodeURIComponent(uid || 'student')}`,
-          {
-            method: 'PUT',
-            headers: {
-              'Content-Type': file.type || 'application/octet-stream',
-            },
-            body: file,
-          }
-        );
-        if (res.ok) {
-          const data = (await res.json()) as { url?: string };
-          if (data?.url) uploadedUrl = data.url;
-        }
-      } catch {
-        // Non-fatal: keep metadata locally so upload still succeeds seamlessly
-      }
-
-      let previewDataUrl: string | undefined;
-      if (isImage && file.size <= 350 * 1024) {
-        try {
-          previewDataUrl = await new Promise<string | undefined>((resolve) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
-            reader.onerror = () => resolve(undefined);
-            reader.readAsDataURL(file);
-          });
-        } catch {
-          previewDataUrl = undefined;
-        }
-      }
-
-      added.push({
-        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: file.name,
-        mimeType: file.type || (isPdf ? 'application/pdf' : 'image/jpeg'),
-        sizeBytes: file.size,
-        subject: selectedSubject,
-        source: 'upload',
-        url: uploadedUrl,
-        previewDataUrl,
-        useInAiMentors: true,
-        uploadedAt: new Date().toISOString(),
-      });
+        const id=crypto.randomUUID();
+        setFiles(await noteStore(owner,{id,file,subject:selectedSubject}));
+        saved++;
+      } catch { setUploadFeedback('Could not save this file. Check available browser storage.'); }
     }
-
-    if (added.length > 0) {
-      patchNf({ files: [...added, ...nf.files] });
-      setUploadFeedback(`Added ${added.length} file${added.length === 1 ? '' : 's'} for AI Mentors.`);
-      window.setTimeout(() => setUploadFeedback(null), 3200);
-    }
+    if(saved) setUploadFeedback(`Saved ${saved} of ${fileList.length} files on this device.`);
 
     if (fileInputRef.current) fileInputRef.current.value = '';
     setUploading(false);
   };
 
-  const toggleFileAi = (id: string) => {
-    patchNf({
-      files: nf.files.map((f) => (f.id === id ? { ...f, useInAiMentors: !f.useInAiMentors } : f)),
-    });
+  const removeFile=async(id:string)=>{
+    try {setFiles(await noteStore(owner,{id}));}
+    catch {setUploadFeedback('Could not delete file.');}
   };
-
-  const removeFile = (id: string) => {
-    patchNf({ files: nf.files.filter((f) => f.id !== id) });
-  };
-
-  const handleSaveDrive = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = driveEmailDraft.trim();
-    if (!cleaned) return;
-    patchNf({
-      googleDriveConnected: true,
-      googleDriveAccount: cleaned,
-    });
-    setDriveSheetOpen(false);
-  };
-
   return (
     <SettingsPage title="Notes & Files" onBack={onBack} scrollContainer={scrollContainer}>
-      <SettingsGroup
-        label="Cloud connection"
-        helperText="Connect Google Drive or upload PDFs and class note photos so AI Mentors can reference your own syllabus notes."
-      >
-        <SettingsRow
-          icon={<HardDrive />}
-          label="Google Drive"
-          subtitle={nf.googleDriveConnected ? nf.googleDriveAccount : 'Sync study folders & PDFs'}
-          value={nf.googleDriveConnected ? 'Connected' : 'Connect'}
-          actionValue={!nf.googleDriveConnected}
-          onClick={() => {
-            setDriveEmailDraft(nf.googleDriveAccount || '');
-            setDriveSheetOpen(true);
-          }}
-        />
-        <SettingsToggleRow
-          icon={<Cloud />}
-          label="Let AI Mentors use my notes"
-          subtitle="Reference active files when answering doubts"
-          checked={nf.useNotesInAiMentors}
-          onChange={(val) => patchNf({ useNotesInAiMentors: val })}
-        />
+      <SettingsGroup label="Google Drive folder" helperText="Save a folder shortcut. Boardly cannot read your Drive.">
+        <div className="space-y-3 p-4">
+          <input aria-label="Drive folder link" type="url" className="w-full bg-transparent border rounded-xl p-3" placeholder="Paste a Google Drive folder link" value={folder} onChange={e=>setFolder(e.target.value.trim())}/>
+          <button className="mr-4 disabled:opacity-50" disabled={!!folder&&!validFolder} onClick={()=>onUpdate(prev=>({...prev,notesFiles:{...prev.notesFiles,googleDriveAccount:folder,googleDriveConnected:false}}))}>{folder ? folder===savedFolder?'Saved':'Save link':'Clear link'}</button>
+          {validFolder && <a className="underline" href={folder} target="_blank" rel="noreferrer">Open folder</a>}
+        </div>
       </SettingsGroup>
-
+      <p className="mb-3 text-sm">Files stay in this browser. Clearing site data removes them. For mentor context, add an excerpt in Memory.</p>
+      {prefs.notesFiles.files.length>0 && <details><summary>Earlier uploads ({prefs.notesFiles.files.length})</summary>
+        {prefs.notesFiles.files.map(f=><div key={f.id} className="p-2 break-words">{f.name} · {f.url && /^(https:\/\/|\/[^/])/.test(f.url)?<a href={f.url} target="_blank" rel="noreferrer">Open original</a>:'No saved file URL. Add the file again.'}</div>)}</details>}
       {/* Upload Box */}
       <section className="mb-6">
         <h2 className="mb-2 ps-4 text-[14px] font-medium" style={{ color: 'var(--text-muted)' }}>
-          Upload notes (PDF / Images)
+          Save notes on this device
         </h2>
         <div
           className="rounded-[28px] p-4 space-y-3"
@@ -941,7 +824,7 @@ export const NotesFilesScreen: React.FC<ConnectScreenProps> = ({
           >
             <Upload className="h-5 w-5" style={{ color: 'var(--accent)' }} />
             <span className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
-              {uploading ? 'Uploading notes...' : `Upload ${selectedSubject} PDF or photo`}
+              {uploading ? 'Saving…' : `Save ${selectedSubject} PDF or photo`}
             </span>
             <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
               PDF, PNG, JPG or WebP · Up to 15 MB per file
@@ -969,10 +852,10 @@ export const NotesFilesScreen: React.FC<ConnectScreenProps> = ({
           >
             <FolderOpen className="mx-auto h-6 w-6" style={{ color: 'var(--text-muted)' }} />
             <p className="mt-2 text-[14px] font-medium" style={{ color: 'var(--text)' }}>
-              No notes uploaded yet
+              No notes on this device
             </p>
             <p className="mt-1 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              Upload handwritten pages, formula PDFs, or past paper screenshots.
+              Add up to six files at once.
             </p>
           </div>
         ) : (
@@ -1010,22 +893,11 @@ export const NotesFilesScreen: React.FC<ConnectScreenProps> = ({
                         {file.name}
                       </p>
                       <p className="mt-0.5 text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                        {file.subject} · {formatBytes(file.sizeBytes)} · {file.useInAiMentors ? 'AI Ready' : 'Muted'}
+                        {file.subject} · {formatBytes(file.sizeBytes)}
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleFileAi(file.id)}
-                      className="min-h-[34px] shrink-0 rounded-full px-3 text-[12px] font-medium cursor-pointer"
-                      style={{
-                        backgroundColor: file.useInAiMentors ? 'var(--accent-soft)' : 'var(--bg)',
-                        border: `1px solid ${file.useInAiMentors ? 'var(--accent)' : 'var(--border)'}`,
-                        color: file.useInAiMentors ? 'var(--accent)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {file.useInAiMentors ? 'Active' : 'Off'}
-                    </button>
+                    <a download={file.name} href={file.url} className="underline p-2">Download</a>
 
                     <button
                       type="button"
@@ -1047,67 +919,6 @@ export const NotesFilesScreen: React.FC<ConnectScreenProps> = ({
         )}
       </section>
 
-      <SettingsSheet
-        open={driveSheetOpen}
-        onClose={() => setDriveSheetOpen(false)}
-        title="Connect Google Drive"
-        showCloseButton
-      >
-        <form onSubmit={handleSaveDrive} className="space-y-4">
-          <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Link your Google account email or shared study folder name so Boardly can keep track of your Drive notes workspace.
-          </p>
-          <div>
-            <label
-              htmlFor="customize-drive-email"
-              className="mb-1.5 block text-[13px] font-medium"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Google account or folder label
-            </label>
-            <input
-              id="customize-drive-email"
-              type="text"
-              value={driveEmailDraft}
-              onChange={(e) => setDriveEmailDraft(e.target.value)}
-              placeholder="student@gmail.com — MDCAT Notes"
-              maxLength={80}
-              className="h-[48px] w-full rounded-2xl px-4 text-[15px] outline-none placeholder:text-[var(--placeholder)]"
-              style={{
-                backgroundColor: 'var(--bg)',
-                border: '1px solid var(--border)',
-                color: 'var(--text)',
-              }}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={!driveEmailDraft.trim()}
-            className="flex min-h-[50px] w-full items-center justify-center rounded-full text-[15px] font-semibold text-white disabled:opacity-45 cursor-pointer"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            {nf.googleDriveConnected ? 'Update Drive connection' : 'Connect Google Drive'}
-          </button>
-
-          {nf.googleDriveConnected && (
-            <button
-              type="button"
-              onClick={() => {
-                patchNf({ googleDriveConnected: false, googleDriveAccount: '' });
-                setDriveSheetOpen(false);
-              }}
-              className="flex min-h-[46px] w-full items-center justify-center rounded-full text-[14px] font-medium cursor-pointer"
-              style={{
-                border: '1px solid var(--danger-border)',
-                color: 'var(--danger)',
-              }}
-            >
-              Disconnect Google Drive
-            </button>
-          )}
-        </form>
-      </SettingsSheet>
     </SettingsPage>
   );
 };
@@ -1382,7 +1193,7 @@ export const RegionBoardScreen: React.FC<ConnectScreenProps> = ({
   };
 
   const handleLanguagePick = (lang: MentorLanguage) => {
-    patchRegion({ language: lang });
+    onUpdate(prev=>({...prev,regionBoard:{...prev.regionBoard,language:lang},mentorStyle:{...prev.mentorStyle,language:lang}}));
   };
 
   const handleSyncAppLanguage = () => {
@@ -1396,7 +1207,7 @@ export const RegionBoardScreen: React.FC<ConnectScreenProps> = ({
     <SettingsPage title="Region & Board" onBack={onBack} scrollContainer={scrollContainer}>
       <SettingsGroup
         label="Education board"
-        helperText="Used to align syllabus chapters, past papers, and exam weightage."
+        helperText="Your board and target appear in Practice and guide AI Mentors when Memory is on."
       >
         <SettingsRow
           icon={<GraduationCap />}

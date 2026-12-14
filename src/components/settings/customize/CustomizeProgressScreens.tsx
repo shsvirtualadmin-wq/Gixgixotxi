@@ -7,7 +7,6 @@ import {
   BookOpen,
   Check,
   Clock,
-  Copy,
   Flame,
   Gift,
   Plus,
@@ -63,7 +62,6 @@ export const WeakTopicsScreen: React.FC<WeakTopicsScreenProps> = ({
       id: `wt-${Date.now()}`,
       subject: subjectDraft.trim() || 'General',
       topic: cleaned,
-      accuracy: 45,
     };
     onUpdate((prev) => ({
       ...prev,
@@ -80,10 +78,11 @@ export const WeakTopicsScreen: React.FC<WeakTopicsScreenProps> = ({
     }));
   };
 
-  const launchPractice = (subject: string, topic: string) => {
+  const launchPractice = (subject: string, topic: string, university?:string) => {
     const qs = new URLSearchParams({
-      subject,
+      focusSubject:subject,
       topic,
+      ...(university ? {university} : {}),
     }).toString();
     onNavigate(`/dashboard/practice?${qs}`);
   };
@@ -186,7 +185,7 @@ export const WeakTopicsScreen: React.FC<WeakTopicsScreenProps> = ({
                 <div className="mt-3 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => launchPractice(item.subject, item.topic)}
+                    onClick={() => launchPractice(item.subject, item.topic,item.universitySlug || item.universityId)}
                     className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-white transition-opacity active:opacity-80 cursor-pointer"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
@@ -665,7 +664,7 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
       {/* Weekly Study Hours Card */}
       <section className="mb-6">
         <h2 className="mb-2 ps-4 text-[14px] font-medium" style={{ color: 'var(--text-muted)' }}>
-          Study hours
+          Study hours · manually logged
         </h2>
         <div
           className="rounded-[28px] p-5"
@@ -819,7 +818,7 @@ export const AchievementsScreen: React.FC<AchievementsScreenProps> = ({
 interface StudyBuddyScreenProps {
   prefs: StudentCustomizePrefs;
   streakCurrent: number;
-  weakTopicCount: number;
+  topics: string[]; scores: string[];
   studentName: string;
   onUpdate: (updater: (prev: StudentCustomizePrefs) => StudentCustomizePrefs) => void;
   onBack: () => void;
@@ -829,7 +828,7 @@ interface StudyBuddyScreenProps {
 export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
   prefs,
   streakCurrent,
-  weakTopicCount,
+  topics, scores,
   studentName,
   onUpdate,
   onBack,
@@ -837,7 +836,7 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
 }) => {
   const sb = prefs.studyBuddy;
   const [copiedSummary, setCopiedSummary] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [shareError,setShareError]=useState('');
 
   const patchBuddy = (patch: Partial<typeof sb>) => {
     onUpdate((prev) => ({
@@ -849,9 +848,9 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
     }));
   };
 
-  const handleCopySummary = async () => {
-    const lines = [
+  const lines = [
       `Boardly Study Update — ${studentName || 'Student'}`,
+      sb.partnerName.trim() ? 'For '+sb.partnerName.trim() : null,
       prefs.targetTest.primaryTest
         ? `Target: ${prefs.targetTest.primaryTest} (${prefs.targetTest.targetScore}/${prefs.targetTest.maxScore})`
         : null,
@@ -859,39 +858,31 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
       sb.shareStudyHours
         ? `Study hours this week: ${(prefs.achievements.loggedStudyMinutesThisWeek / 60).toFixed(1)}h / ${prefs.achievements.weeklyHoursGoal}h`
         : null,
-      sb.shareWeakTopics ? `Weak topics being drilled: ${weakTopicCount}` : null,
-      `Buddy Code: ${sb.inviteCode}`,
-    ].filter(Boolean);
-
+      sb.shareWeakTopics && topics.length ? 'Topics: '+topics.join(', ') : null,
+      sb.shareTestScores && scores.length ? 'Recent tests: '+scores.join(', ') : null,
+    ].filter(Boolean).join('\n');
+  async function handleCopySummary(share=false) {
+    setShareError('');
     try {
-      await navigator.clipboard.writeText(lines.join('\n'));
+      if (share) { await navigator.share({text:lines}); return; }
+      await navigator.clipboard.writeText(lines);
       setCopiedSummary(true);
-      window.setTimeout(() => setCopiedSummary(false), 2600);
-    } catch {
-      // ignore clipboard errors
+      window.setTimeout(()=>setCopiedSummary(false),2200);
+    } catch(e) {
+      if ((e as Error).name!=='AbortError') setShareError('Select the summary above and copy it manually.');
     }
-  };
-
-  const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(sb.inviteCode);
-      setCopiedCode(true);
-      window.setTimeout(() => setCopiedCode(false), 2200);
-    } catch {
-      // ignore
-    }
-  };
+  }
 
   return (
     <SettingsPage title="Study Buddy" onBack={onBack} scrollContainer={scrollContainer}>
       <SettingsGroup
         label="Progress sharing"
-        helperText="Sharing is completely optional. You control exactly what a friend, parent, or mentor can see."
+        helperText="Preview and share a snapshot yourself. No ongoing access is granted."
       >
         <SettingsToggleRow
           icon={<Users />}
           label="Share progress with a Study Buddy"
-          subtitle={sb.sharingEnabled ? 'Enabled — opt-in summary active' : 'Private — only visible to you'}
+          subtitle={sb.sharingEnabled ? 'Manual sharing' : 'Private'}
           checked={sb.sharingEnabled}
           onChange={(val) => patchBuddy({ sharingEnabled: val })}
         />
@@ -956,24 +947,6 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
                     }}
                   />
                 </div>
-                <div>
-                  <label className="mb-1.5 block text-[12px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                    Email, WhatsApp, or @username (optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={sb.partnerContact}
-                    onChange={(e) => patchBuddy({ partnerContact: e.target.value })}
-                    placeholder="e.g. @bilal_net or parent@email.com"
-                    maxLength={64}
-                    className="h-[46px] w-full rounded-2xl px-4 text-[15px] outline-none placeholder:text-[var(--placeholder)]"
-                    style={{
-                      backgroundColor: 'var(--bg)',
-                      border: '1px solid var(--border)',
-                      color: 'var(--text)',
-                    }}
-                  />
-                </div>
               </div>
             </div>
           </section>
@@ -987,7 +960,7 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
             />
             <SettingsToggleRow
               icon={<Trophy />}
-              label="Mock test scores"
+              label="Recent university test scores"
               checked={sb.shareTestScores}
               onChange={(val) => patchBuddy({ shareTestScores: val })}
             />
@@ -1005,7 +978,7 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
             />
             <SettingsToggleRow
               icon={<UserCheck />}
-              label="Weekly Sunday digest"
+              label="Sunday reminder to share (in app)"
               checked={sb.weeklyDigest}
               onChange={(val) => patchBuddy({ weeklyDigest: val })}
             />
@@ -1019,25 +992,10 @@ export const StudyBuddyScreen: React.FC<StudyBuddyScreenProps> = ({
               boxShadow: 'var(--settings-card-shadow)',
             }}
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                  Your Buddy Code
-                </p>
-                <p className="text-[17px] font-bold tracking-wider tabular-nums" style={{ color: 'var(--text)' }}>
-                  {sb.inviteCode}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleCopyCode()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[13px] font-medium cursor-pointer"
-                style={{ border: '1px solid var(--border)', color: copiedCode ? 'var(--accent)' : 'var(--text)' }}
-              >
-                {copiedCode ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {copiedCode ? 'Copied' : 'Copy code'}
-              </button>
-            </div>
+            <p className="text-sm whitespace-pre-wrap break-words select-text">{lines}</p>
+            {shareError && <p role="alert">{shareError}</p>}
+            {typeof navigator!=='undefined' && typeof navigator.share==='function' &&
+              <button type="button" className="w-full rounded-full p-3 border" onClick={()=>void handleCopySummary(true)}>Share progress</button>}
 
             <button
               type="button"

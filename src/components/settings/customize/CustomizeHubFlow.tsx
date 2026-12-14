@@ -137,16 +137,21 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
   const [autoWeakTopics, setAutoWeakTopics] = useState<D1WeakChapterItem[]>([]);
   const [questionsSolved, setQuestionsSolved] = useState(0);
 
-  const saveTimerRef = useRef<number | null>(null);
-
-  // Sync local + Firestore preferences when user identity changes
+  const current = useRef(prefs);
+  const version = useRef(0);
+  const [warning,setWarning] = useState('');
+  const [scores,setScores] = useState<string[]>([]);
   useEffect(() => {
-    setPrefs(readLocalCustomizePrefs(uid));
+    const start = ++version.current;
+    current.current = readLocalCustomizePrefs(uid);
+    setPrefs(current.current);
+    setWarning('');
     if (!uid || isGuest) return;
 
     let cancelled = false;
     void loadCustomizePrefsFromFirestore(uid).then((remote) => {
-      if (!cancelled && remote) {
+    if (!cancelled && remote && version.current===start) {
+        current.current=remote;
         setPrefs(remote);
       }
     });
@@ -155,22 +160,15 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
     };
   }, [uid, isGuest]);
 
-  // Clean up any pending debounced save on unmount
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current !== null && typeof window !== 'undefined') {
-        window.clearTimeout(saveTimerRef.current);
-      }
-    };
-  }, []);
-
   // Load real weak topics & solved MCQ counts from university MCQ attempts
   useEffect(() => {
     try {
       const stats = computeD1CockpitStats(uid || undefined, DEFAULT_D1_UNIVERSITIES);
+      setScores((stats.recentAttempts || []).flatMap(a=>a.status==='abandoned'?[]:[`${a.universityName} · ${a.score}/${a.maxScore}`]).slice(0,3));
       setAutoWeakTopics(stats.weakChapters || []);
       setQuestionsSolved(stats.questionsSolved || 0);
     } catch {
+      setScores([]);
       setAutoWeakTopics([]);
       setQuestionsSolved(0);
     }
@@ -190,19 +188,12 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
 
   const updatePrefs = useCallback(
     (updater: (prev: StudentCustomizePrefs) => StudentCustomizePrefs) => {
-      setPrefs((prev) => {
-        const next = updater(prev);
-        if (typeof window !== 'undefined') {
-          if (saveTimerRef.current !== null) {
-            window.clearTimeout(saveTimerRef.current);
-          }
-          saveTimerRef.current = window.setTimeout(() => {
-            void saveCustomizePrefs(uid, isGuest, next);
-          }, 220);
-        } else {
-          void saveCustomizePrefs(uid, isGuest, next);
-        }
-        return next;
+      const next=updater(current.current);
+      current.current=next;
+      setPrefs(next);
+      const edit=++version.current;
+      void saveCustomizePrefs(uid,isGuest,next).then(ok=>{
+        if (version.current===edit) setWarning(ok?'':'Could not save all changes. Check storage and your connection, then try again.');
       });
     },
     [uid, isGuest]
@@ -231,15 +222,8 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
     if (daysLeft !== null && daysLeft >= 0) {
       return daysLeft === 0 ? 'Exam today' : `${daysLeft}d left`;
     }
-    if (prefs.calendar.googleCalendarConnected || prefs.calendar.outlookCalendarConnected) {
-      return 'Connected';
-    }
-    return 'Connect';
-  }, [
-    prefs.calendar.examDate,
-    prefs.calendar.googleCalendarConnected,
-    prefs.calendar.outlookCalendarConnected,
-  ]);
+    return prefs.calendar.planBlocks.length ? 'View plan' : 'Set up';
+  }, [prefs.calendar]);
 
   const remindersStatus = useMemo(() => {
     const r = prefs.reminders;
@@ -247,15 +231,10 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
       (r.dailyPracticeEnabled ? 1 : 0) +
       (r.streakAlertsEnabled ? 1 : 0) +
       (r.revisionRemindersEnabled ? 1 : 0);
-    return active > 0 ? `${active} active` : 'Off';
+    return active ? `${active} scheduled` : 'Off';
   }, [prefs.reminders]);
 
-  const notesFilesStatus = useMemo(() => {
-    const fileCount = prefs.notesFiles.files.length;
-    if (fileCount > 0) return `${fileCount} ${fileCount === 1 ? 'file' : 'files'}`;
-    if (prefs.notesFiles.googleDriveConnected) return 'Drive linked';
-    return 'Connect';
-  }, [prefs.notesFiles.files.length, prefs.notesFiles.googleDriveConnected]);
+  const notesFilesStatus = 'Open';
 
   const targetTestStatus = useMemo(() => {
     const tt = prefs.targetTest;
@@ -268,11 +247,11 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
     const shortBoard = rb.board.split(' (')[0] || rb.board;
     if (shortBoard && rb.city) return `${shortBoard} · ${rb.city}`;
     if (shortBoard) return shortBoard;
-    return 'Set up';
+    return rb.city || 'Set up';
   }, [prefs.regionBoard]);
 
   const totalWeakTopics = autoWeakTopics.length + prefs.customWeakTopics.length;
-  const weakTopicsStatus = totalWeakTopics > 0 ? `${totalWeakTopics} topics` : 'All strong';
+  const weakTopicsStatus = totalWeakTopics ? `${totalWeakTopics} topic${totalWeakTopics===1?'':'s'}` : 'View';
 
   const savedQuestionsCount = prefs.savedQuestions.length;
   const savedQuestionsStatus =
@@ -290,9 +269,7 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
   const studyBuddyStatus = useMemo(() => {
     const sb = prefs.studyBuddy;
     if (!sb.sharingEnabled) return 'Off';
-    const roleLabel =
-      sb.partnerType === 'parent' ? 'Parent' : sb.partnerType === 'mentor' ? 'Mentor' : 'Friend';
-    return sb.partnerName.trim() ? sb.partnerName.trim() : roleLabel;
+    return 'Manual';
   }, [prefs.studyBuddy]);
 
   const detectedWeakForMemory = useMemo(
@@ -430,7 +407,8 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
           <StudyBuddyScreen
             prefs={prefs}
             streakCurrent={currentStreak}
-            weakTopicCount={totalWeakTopics}
+            scores={scores}
+            topics={[...autoWeakTopics,...prefs.customWeakTopics].map(w=>w.topic)}
             studentName={studentName}
             onUpdate={updatePrefs}
             onBack={handleBackToCustomize}
@@ -475,7 +453,7 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
                 icon={<Calendar />}
                 label="Study Calendar"
                 value={calendarStatus}
-                actionValue={calendarStatus === 'Connect'}
+                actionValue={calendarStatus === 'Set up'}
                 onClick={() => onSelectSection('customize-study-calendar')}
               />
               <SettingsRow
@@ -488,7 +466,7 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
                 icon={<FolderOpen />}
                 label="Notes & Files"
                 value={notesFilesStatus}
-                actionValue={notesFilesStatus === 'Connect'}
+                actionValue={true}
                 onClick={() => onSelectSection('customize-notes-files')}
               />
               <SettingsRow
@@ -581,6 +559,7 @@ export const CustomizeHubFlow: React.FC<CustomizeHubFlowProps> = ({
       key={activeSection}
       className="motion-safe:animate-[customizeSlideIn_190ms_cubic-bezier(0.16,1,0.3,1)]"
     >
+      {warning && <p role="alert" className="p-3 text-red-600">{warning}</p>}
       {renderContent()}
     </div>
   );

@@ -1,3 +1,4 @@
+
 import { useBoardlyMotion } from './hooks/useBoardlyMotion';
 import { Routes, Route } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
@@ -261,11 +262,12 @@ import { useBoardlyUIMode } from './utils/uiMode';
 import { useParentNavigationGuard } from './utils/navigationParentMap';
 import { useScrollChromeVisibility } from './hooks/useScrollChromeVisibility';
 
+const StudyAlerts = lazy(() => import('./components/settings/customize/StudyAlerts').then(m=>({default:m.StudyAlerts})));
 function StudentTheme() {
   const { user, isGuest } = useThemeAccount();
   const plan = useThemePlan();
   const theme = useThemeController(Boolean(user && !isGuest && plan.status === 'ready' && plan.isMax));
-  return <ThemeContext.Provider value={theme}><AppInner /></ThemeContext.Provider>;
+  return <ThemeContext.Provider value={theme}><AppInner />{user?.uid && <Suspense fallback={null}><StudyAlerts key={user.uid} uid={user.uid} guest={!!isGuest} /></Suspense>}</ThemeContext.Provider>;
 }
 
 function AppInner() {

@@ -1,3 +1,4 @@
+import {Notebook} from '@/components/settings/customize/StudyKit';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -248,6 +249,7 @@ const AccountBookmarks: React.FC = () => {
         noindex={true}
       />
 
+      <Notebook uid={user?.uid}/>
       {/* Header */}
       <div className="rounded-3xl bg-[var(--card)] border border-[var(--border)] p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

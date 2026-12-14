@@ -1,3 +1,4 @@
+import {PracticeKit} from '@/components/settings/customize/StudyKit';
 import { selectPracticeUniversityBank } from '@/utils/practiceUniversityBank';
 import { getUniversityPapers, resolveUniversityPaper, restrictPaperTopics } from '@/constants/universityTracks';
 import { drawUniversityPaper } from '@/services/universityPaperDraw';
@@ -305,6 +306,10 @@ export function PracticePage() {
     };
   }, [activeD1Uni]);
 
+  const focusTopic=searchParams.get('topic')?.trim();
+  const focusSubject=searchParams.get('focusSubject')?.trim();
+  const focusBank=scopedBankSubjects.find(s=>s.subject.toLowerCase()===focusSubject?.toLowerCase());
+  const matchTopic=focusBank?.topics?.find(t=>t.topic.toLowerCase()===focusTopic?.toLowerCase() && t.count>0);
   const startD1UniversityPractice = async (opts: { subject?: string; topic?: string; label: string }) => {
     if (!activeD1Uni || d1LoadingTopics || (bankPapers.length && !selectedPaper)) return;
     setD1LoadingPractice(true);
@@ -452,6 +457,12 @@ export function PracticePage() {
   return (
     <DashboardErrorBoundary fallbackTitle={t('common.somethingWrong')}>
       <div className="practice-page w-full min-w-0 flex flex-col gap-5 pb-8">
+        <PracticeKit uid={user?.uid} topic={searchParams.get("topic")} />
+        {focusTopic && focusSubject && (d1LoadingTopics ? <p>Checking available questions…</p> :
+          matchTopic && focusBank ? <button className="rounded-xl bg-red-600 text-white p-3" disabled={d1LoadingPractice}
+            onClick={()=>void startD1UniversityPractice({subject:focusBank.subject,topic:matchTopic.topic,label:matchTopic.topic})}>
+            Practise {matchTopic.topic}</button> :
+          <p className="text-sm">{bankPapers.length && !selectedPaper ? 'Select a paper to check this topic.' : 'No exact match in this bank. Choose a different paper or browse related topics.'}</p>)}
         {/* ── Top Header Banner ── */}
         <header className="practice-intro">
           <div className="practice-intro-inner">

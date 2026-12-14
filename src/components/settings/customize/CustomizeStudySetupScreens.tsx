@@ -1,3 +1,4 @@
+import {StudyKit} from './StudyKit';
 import React, { useState } from 'react';
 import {
   BookMarked,
@@ -82,14 +83,15 @@ export const StudyToolsScreen: React.FC<StudyToolsScreenProps> = ({
     >
       <div className="mb-5 px-1">
         <p className="text-[14px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Pick which study tools appear in your exam prep toolkit and AI Mentor sessions.{' '}
+          Choose shortcuts for the Practice page.{' '}
           <span className="font-medium tabular-nums" style={{ color: 'var(--text)' }}>
             {addedCount} of {STUDY_TOOLS_CATALOG.length} active
           </span>
         </p>
       </div>
 
-      <SettingsGroup label="Available tools" helperText="Changes sync automatically to your study workspace.">
+      <StudyKit prefs={prefs}/>
+      <SettingsGroup label="Available tools">
         {STUDY_TOOLS_CATALOG.map((tool) => {
           const active = prefs.studyTools.includes(tool.id);
           return (
@@ -105,20 +107,6 @@ export const StudyToolsScreen: React.FC<StudyToolsScreenProps> = ({
         })}
       </SettingsGroup>
 
-      <SettingsGroup label="Quick open">
-        <SettingsRow
-          icon={<Sigma />}
-          label="Open Formula Vault"
-          value={prefs.studyTools.includes('formula_sheet') ? 'Pinned' : 'View'}
-          onClick={() => onNavigate('/formulas')}
-        />
-        <SettingsRow
-          icon={<FileText />}
-          label="Browse Past Papers"
-          value={prefs.studyTools.includes('past_papers') ? 'Pinned' : 'View'}
-          onClick={() => onNavigate('/material')}
-        />
-      </SettingsGroup>
     </SettingsPage>
   );
 };
@@ -281,19 +269,19 @@ export const MemoryScreen: React.FC<MemoryScreenProps> = ({
     >
       <SettingsGroup
         label="Study memory"
-        helperText="Boardly remembers your weak topics, target test, and study level so practice and AI Mentors stay tailored to you."
+        helperText="Mentors can use saved context, target test and board. Sync stats adds a snapshot."
       >
         <SettingsToggleRow
           icon={<Brain />}
           label="Use study memory"
-          subtitle={prefs.memoryEnabled ? 'Active across mentors and drills' : 'Paused'}
+          subtitle={prefs.memoryEnabled ? 'Used in mentor chats' : 'Paused'}
           checked={prefs.memoryEnabled}
           onChange={(val) => onUpdate((prev) => ({ ...prev, memoryEnabled: val }))}
         />
         <SettingsToggleRow
           icon={<Sparkles />}
-          label="Auto-remember weak topics"
-          subtitle="Save chapters below 70% accuracy after tests"
+          label="Use recent weak topics"
+          subtitle="Include up to five chapters below 80% accuracy in mentor chats"
           checked={prefs.autoCaptureWeakTopics}
           disabled={!prefs.memoryEnabled}
           onChange={(val) => onUpdate((prev) => ({ ...prev, autoCaptureWeakTopics: val }))}

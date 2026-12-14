@@ -1,3 +1,5 @@
+import {computeD1CockpitStats} from '@/services/universityMcqService';
+import {DEFAULT_D1_UNIVERSITIES} from '@/constants/d1Universities';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -298,9 +300,13 @@ const RegisteredAiMentorsOverlay: React.FC<AiMentorsOverlayProps> = ({
     if (customizePrefs.regionBoard.board) {
       items.push(`Board: ${customizePrefs.regionBoard.board}`);
     }
+    if (customizePrefs.autoCaptureWeakTopics) {
+      const weak=computeD1CockpitStats(uid || undefined, DEFAULT_D1_UNIVERSITIES).weakChapters;
+      if (weak.length) items.unshift('Review topics: '+weak.map(w=>w.subject+' / '+w.topic).join(', '));
+    }
     return items.slice(0, 8);
   }, [
-    customizePrefs.memoryEnabled,
+    uid, customizePrefs.autoCaptureWeakTopics, customizePrefs.memoryEnabled,
     customizePrefs.memoryItems,
     customizePrefs.targetTest.primaryTest,
     customizePrefs.targetTest.targetScore,
