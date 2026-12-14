@@ -633,10 +633,7 @@ export function email01VerifyEmail(params: {
 }): BoardlyEmailOutput {
   const expiresMinutes = params.expiresMinutes ?? 10;
   const rawCode = String(params.code || '').replace(/\s+/g, '');
-  const formattedCode =
-    rawCode.length === 6
-      ? `${rawCode.slice(0, 3).split('').join(' ')}&nbsp;&nbsp;&nbsp;${rawCode.slice(3).split('').join(' ')}`
-      : escapeEmailHtml(rawCode || '------');
+  const formattedCode = escapeEmailHtml(rawCode || '------');
 
   const subject = rawCode
     ? `${rawCode} is your Boardly verification code`
@@ -648,7 +645,7 @@ export function email01VerifyEmail(params: {
   const codeBoxHtml = rawCode
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8fafc" style="background-color:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;border-collapse:separate;">
         <tr>
-          <td align="center" style="padding:22px 16px;font-family:${MONO_STACK};font-size:30px;font-weight:800;letter-spacing:0.1em;color:#0f172a;line-height:1.2;">
+          <td align="center" style="padding:20px 4px;white-space:nowrap;word-break:normal;overflow-wrap:normal;font-family:${MONO_STACK};font-size:26px;font-weight:800;letter-spacing:2px;color:#0f172a;line-height:1.2;">
             ${formattedCode}
           </td>
         </tr>
@@ -2013,10 +2010,7 @@ export function email01bAuthCode(params: {
 
   const expiresMinutes = params.expiresMinutes ?? 10;
   const rawCode = String(params.code || '').replace(/\s+/g, '');
-  const formattedCode =
-    rawCode.length === 6
-      ? `${rawCode.slice(0, 3).split('').join(' ')}&nbsp;&nbsp;&nbsp;${rawCode.slice(3).split('').join(' ')}`
-      : escapeEmailHtml(rawCode || '------');
+  const formattedCode = escapeEmailHtml(rawCode || '------');
   const firstName = firstNameOf(params.studentName, 'Student');
   const isRecovery = params.purpose === '2fa_recovery';
 
@@ -2032,7 +2026,7 @@ export function email01bAuthCode(params: {
   const bodyHtml = `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8fafc" style="background-color:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:12px;border-collapse:separate;">
       <tr>
-        <td align="center" style="padding:22px 16px;font-family:${MONO_STACK};font-size:30px;font-weight:800;letter-spacing:0.1em;color:#0f172a;line-height:1.2;">
+        <td align="center" style="padding:20px 4px;white-space:nowrap;word-break:normal;overflow-wrap:normal;font-family:${MONO_STACK};font-size:26px;font-weight:800;letter-spacing:2px;color:#0f172a;line-height:1.2;">
           ${formattedCode}
         </td>
       </tr>
