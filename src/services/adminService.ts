@@ -81,6 +81,7 @@ import {
 } from '@/lib/applicationStatus';
 import {
   mergeUserActivityMetrics,
+  shouldIncludeDirectorySupplement,
   extractAttemptSolvedCount,
   toPktDateKey,
   type D1UserActivitySummary,
@@ -2197,6 +2198,7 @@ function getFirestoreOrderForSort(
 export async function fetchUsersPaginated(options?: {
   limitCount?: number;
   startAfterDoc?: QueryDocumentSnapshot<DocumentData> | null;
+  loadedDirectoryUids?: ReadonlySet<string>;
   role?: string;
   plan?: string;
   searchQuery?: string;
@@ -2293,7 +2295,7 @@ export async function fetchUsersPaginated(options?: {
         } as unknown as UserProfile));
     };
 
-    const fetchD1TwoFactorAndUsers = async (): Promise<{
+    const fetchD1TwoFactorAndUsers = async (includeDirectoryRows: boolean): Promise<{
       user2faMap: Record<string, UserTwoFactorSummary>;
       proBadgesByUid: Record<string, { design: string; visible: boolean }>;
       plusBadgesByUid: Record<
@@ -2306,6 +2308,7 @@ export async function fetchUsersPaginated(options?: {
     }> => {
       // On subsequent pages, reuse fresh cached 2FA/badge/activity metadata to avoid redundant calls
       if (
+        !includeDirectoryRows &&
         !isFirstPage &&
         !options?.force &&
         cachedAdminUsersDirectory &&
@@ -2468,17 +2471,23 @@ export async function fetchUsersPaginated(options?: {
     };
 
     try {
+      const firestorePage = fetchFirestoreUsersWithRetry().catch((err) => {
+        // A failed continuation is not the final page. Keep the cursor available for retry.
+        if (!isFirstPage) throw err;
+        console.warn(
+          '[AdminService] Firestore ordered users query warning, falling back to D1/guest directory:',
+          err
+        );
+        return null;
+      });
+      const d1Result = isFirstPage
+        ? fetchD1TwoFactorAndUsers(true)
+        : firestorePage.then((snap) => fetchD1TwoFactorAndUsers((snap?.docs.length ?? 0) <= count));
       const [snapResult, firestoreCount, guestUsers, d1Bundle] = await Promise.all([
-        fetchFirestoreUsersWithRetry().catch((err) => {
-          console.warn(
-            '[AdminService] Firestore ordered users query warning, falling back to D1/guest directory:',
-            err
-          );
-          return null;
-        }),
+        firestorePage,
         fetchFirestoreTotalCount(),
         fetchGuestAccounts(),
-        fetchD1TwoFactorAndUsers(),
+        d1Result,
       ]);
 
       const {
@@ -2560,16 +2569,14 @@ export async function fetchUsersPaginated(options?: {
               (existing as any).plus_badge_visible ?? (d1u as any).plus_badge_visible,
           });
         } else {
-          const d1CreatedMs = resolveUserJoinedAtMs(d1u);
-          const shouldIncludeD1Only =
-            !snapResult ||
-            !firestoreHasMore ||
-            (isFirstPage &&
-              sortBy === 'newest' &&
-              pageOldestCreatedMs !== null &&
-              d1CreatedMs !== null &&
-              d1CreatedMs > pageOldestCreatedMs);
-          if (shouldIncludeD1Only) {
+          if (shouldIncludeDirectorySupplement(d1u.uid, {
+            loadedDirectoryUids: options?.loadedDirectoryUids,
+            firestoreUnavailable: !snapResult,
+            firestoreHasMore,
+            isFirstNewestPage: isFirstPage && sortBy === 'newest',
+            rowCreatedMs: resolveUserJoinedAtMs(d1u),
+            pageOldestCreatedMs,
+          })) {
             byUid.set(d1u.uid, d1u);
           }
         }
