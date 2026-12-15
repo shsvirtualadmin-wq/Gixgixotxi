@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { handleAdminStudentPlan, parseStudentPlanGrant } from '../functions/_utils/adminStudentPlanGrant.ts';
 import { sendVerifiedProductEmail } from '../functions/_utils/verifiedProductEmail.ts';
 import { getSubscriptionPlan } from '../src/lib/planTier.ts';
@@ -102,4 +103,33 @@ test('a downgrade to Free confirms the verified change once',async()=>{
   assert.equal(messages.length,1);
   assert.match(messages[0].text,/moved to Free/);
   assert.equal(getSubscriptionPlan(f.data.get('users/'+uid),now),'free');
+});
+
+test('manual grants need no student request for any paid tier or duration', async () => {
+  for (const plan of ['pro', 'plus', 'max']) {
+    for (const [billingCycle, days] of [['monthly', 30], ['annual', 365], ['custom', 45]]) {
+      const f = fixture();
+      const params = { ...grant, plan, billingCycle, expiresAtMs: now + days * 86400000 };
+      const res = await handleAdminStudentPlan(req(params), env, { ...f.deps, notify: async () => 'skipped' });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).user.billingCycle, billingCycle);
+      assert.equal(f.data.get('users/' + uid).plan, plan);
+    }
+  }
+});
+
+test('plan saves use the same trusted-device credential as the regular API client', () => {
+  const source = readFileSync('src/services/adminPlanGrantService.ts', 'utf8');
+  assert.match(source, /import \{ getStoredTrustedDeviceToken \} from '@\/lib\/api'/);
+  assert.match(source, /const trustedDevice = getStoredTrustedDeviceToken\(\);/);
+  assert.match(source, /trustedDevice \? \{ 'X-Trusted-Device': trustedDevice \}/);
+});
+
+test('verification errors identify the admin session and do not change the student', async () => {
+  const f = fixture();
+  const res = await handleAdminStudentPlan(req(), env, { ...f.deps, verifiedSession: async () => false });
+  assert.equal(res.status, 403);
+  assert.match((await res.json()).error, /Verify your admin sign-in/);
+  assert.equal(f.data.get('users/' + uid).plan, 'free');
+  assert.equal(f.sends, 0);
 });

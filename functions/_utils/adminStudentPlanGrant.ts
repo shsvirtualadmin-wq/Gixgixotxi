@@ -141,7 +141,7 @@ export async function handleAdminStudentPlan(request: Request, env: Env, deps: D
 
   try {
     const verified = deps.verifiedSession ? await deps.verifiedSession(token) : await verifySessionStrict(env.DB!, token, request, env.OTP_HMAC_SECRET);
-    if (!verified) return denied(403,'Complete verification before changing a plan.');
+    if (!verified) return denied(403,'Verify your admin sign-in before changing a plan. Sign out, sign back in, and complete any security prompt. The student’s plan was not changed.');
     const account = parseServiceAccountFromEnv(env);
     if (!account && !deps.firestore) return denied(503,'Subscription storage is not configured.');
     const store = deps.firestore || new FirestoreRestAdapter(account!,
