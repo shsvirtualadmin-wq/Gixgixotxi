@@ -465,9 +465,9 @@ function AdminLayoutInner() {
                       key={item.to}
                       to={item.to}
                       end={item.end}
-                      onMouseEnter={() => prefetchAdminRouteOnInteraction(item.to, user?.uid)}
-                      onFocus={() => prefetchAdminRouteOnInteraction(item.to, user?.uid)}
-                      onTouchStart={() => prefetchAdminRouteOnInteraction(item.to, user?.uid)}
+                      onMouseEnter={() => prefetchAdminRouteOnInteraction(item.to)}
+                      onFocus={() => prefetchAdminRouteOnInteraction(item.to)}
+                      onTouchStart={() => prefetchAdminRouteOnInteraction(item.to)}
                       onClick={() => setMobileNavOpen(false)}
                       className={({ isActive }) =>
                         `sa-ni ${isActive ? 'on' : ''} ${locked ? 'opacity-65' : ''}`

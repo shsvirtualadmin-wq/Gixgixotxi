@@ -75,6 +75,7 @@ import {
 } from '@/components/admin/AdminGlassPrimitives';
 import { formatAuditActionLabel, pluralize } from '@/utils/adminLabels';
 import { summarizeAdminQueueTotal } from '@/utils/adminQueueTotal';
+import { runAdminOverviewBatches } from '@/utils/adminOverviewStartup';
 
 type RadarFilterId = 'all' | 'active' | 'at_risk' | 'inactive';
 
@@ -301,6 +302,7 @@ export function AdminOverviewPage() {
   const [liveClockMs] = useState<number>(() => Date.now());
 
   const isMountedRef = useRef(true);
+  const overviewRequestRef = useRef<AbortController | null>(null);
   const requestIdsRef = useRef<Record<string, number>>({});
   const nextRequestId = useCallback((key: string): number => {
     const next = (requestIdsRef.current[key] ?? 0) + 1;
@@ -318,6 +320,7 @@ export function AdminOverviewPage() {
     clearGenericErrorToasts();
     return () => {
       isMountedRef.current = false;
+      overviewRequestRef.current?.abort();
       clearGenericErrorToasts();
     };
   }, []);
@@ -672,61 +675,68 @@ export function AdminOverviewPage() {
     async (options?: { force?: boolean }) => {
       if (!userUid || !isAdmin) return;
       const force = Boolean(options?.force);
+      overviewRequestRef.current?.abort();
+      const request = new AbortController();
+      overviewRequestRef.current = request;
       if (force) {
         setIsRefreshing(true);
       }
       setCardErrors({});
       clearGenericErrorToasts();
 
-      // Fire each independent data source once in parallel (users+plans share one atomic snapshot; questions+subjects share one health snapshot)
-      const tasks: Promise<unknown>[] = [
-        loadUsersAndPlansCard(force),
-        loadQuestionBankCard(force),
-        loadAttemptsCard(force),
-        loadApplicationsCard(force),
-        loadPaymentsCard(force),
-        loadReviewsCard(force),
-        loadWingmatesRadar(),
-      ];
-
-      if (isSuperAdmin) {
-        setRewardsModeLoading((prev) => prev || force);
-        setRewardsHealthLoading((prev) => prev || force);
-        tasks.push(
-          loadRecentLogs(force),
-          fetchRewardsState(userUid)
-            .then((st) => {
-              if (!isMountedRef.current) return;
-              if (st?.loadError) {
-                reportCardFailure('rewardsState', new Error(st.loadError), 'GET /api/rewards/summary');
-              } else if (st?.mode) {
-                setRewardsMode(st.mode);
-                clearCardFailure('rewardsState');
-              }
-            })
-            .catch((err) => {
-              reportCardFailure('rewardsState', err, 'GET /api/rewards/summary');
-            })
-            .finally(() => {
-              if (isMountedRef.current) setRewardsModeLoading(false);
-            }),
-          fetchRewardsHealth()
-            .then((rh) => {
-              if (isMountedRef.current && rh) {
-                setRewardsHealth(rh);
-                clearCardFailure('rewardsHealth');
-              }
-            })
-            .catch((err) => {
-              reportCardFailure('rewardsHealth', err, 'GET /api/rewards/health');
-            })
-            .finally(() => {
-              if (isMountedRef.current) setRewardsHealthLoading(false);
-            })
-        );
-      }
-
-      await Promise.allSettled(tasks);
+      await runAdminOverviewBatches(
+        () => [loadApplicationsCard(force), loadPaymentsCard(force), loadReviewsCard(force)],
+        () => {
+          const tasks: Promise<unknown>[] = [
+            loadUsersAndPlansCard(force),
+            loadQuestionBankCard(force),
+            loadAttemptsCard(force),
+            loadWingmatesRadar(),
+          ];
+          if (isSuperAdmin) {
+            setRewardsModeLoading((prev) => prev || force);
+            setRewardsHealthLoading((prev) => prev || force);
+            tasks.push(
+              loadRecentLogs(force),
+              fetchRewardsState(userUid)
+                .then((st) => {
+                  if (!isMountedRef.current || request.signal.aborted) return;
+                  if (st?.loadError) {
+                    reportCardFailure('rewardsState', new Error(st.loadError), 'GET /api/rewards/summary');
+                  } else if (st?.mode) {
+                    setRewardsMode(st.mode);
+                    clearCardFailure('rewardsState');
+                  }
+                })
+                .catch((err) => {
+                  if (request.signal.aborted) return;
+                  reportCardFailure('rewardsState', err, 'GET /api/rewards/summary');
+                })
+                .finally(() => {
+                  if (isMountedRef.current && !request.signal.aborted) setRewardsModeLoading(false);
+                }),
+              fetchRewardsHealth()
+                .then((rh) => {
+                  if (isMountedRef.current && !request.signal.aborted && rh) {
+                    setRewardsHealth(rh);
+                    clearCardFailure('rewardsHealth');
+                  }
+                })
+                .catch((err) => {
+                  if (request.signal.aborted) return;
+                  reportCardFailure('rewardsHealth', err, 'GET /api/rewards/health');
+                })
+                .finally(() => {
+                  if (isMountedRef.current && !request.signal.aborted) setRewardsHealthLoading(false);
+                })
+            );
+          }
+          return tasks;
+        },
+        request.signal,
+        force,
+      );
+      if (request.signal.aborted) return;
       clearGenericErrorToasts();
       if (isMountedRef.current) {
         setIsRefreshing(false);
@@ -754,6 +764,7 @@ export function AdminOverviewPage() {
     if (!profileLoading && userUid && isAdmin) {
       void loadData();
     }
+    return () => overviewRequestRef.current?.abort();
   }, [profileLoading, userUid, isAdmin, loadData]);
 
   const handleConfirmSeed = async () => {

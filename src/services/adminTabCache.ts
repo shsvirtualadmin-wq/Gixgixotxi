@@ -1026,11 +1026,11 @@ export function prefetchAdminTabChunk(rawPath: string): void {
   }
 }
 
-export function prefetchAdminTabData(rawPath: string, uid?: string): void {
+export function prefetchAdminTabData(rawPath: string): void {
   const cleanPath = rawPath.split('?')[0].replace(/\/+$/, '') || '/admin';
-  if (cleanPath === '/admin' && uid) {
-    void fetchAdminOverviewSWR(uid).catch(() => {});
-  } else if (cleanPath === '/admin/users' || cleanPath === '/superadmin') {
+  // The overview now loads its own card snapshots; the legacy aggregate prefetch
+  // would compete with those requests without populating their caches.
+  if (cleanPath === '/admin/users' || cleanPath === '/superadmin') {
     if (!getCachedAdminUsersState()) {
       void fetchUsersPaginated({ limitCount: 20 }).catch(() => {});
     }
@@ -1062,9 +1062,9 @@ export function prefetchAdminTabData(rawPath: string, uid?: string): void {
   }
 }
 
-export function prefetchAdminRouteOnInteraction(rawPath: string, uid?: string): void {
+export function prefetchAdminRouteOnInteraction(rawPath: string): void {
   prefetchAdminTabChunk(rawPath);
-  prefetchAdminTabData(rawPath, uid);
+  prefetchAdminTabData(rawPath);
 }
 
 /** Warm only two tool bundles on desktop, without starting admin data requests. */
