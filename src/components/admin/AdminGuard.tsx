@@ -2,6 +2,7 @@ import { DirectLinkAccessDenied } from '@/components/layout/DirectLink';
 import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import { AdminNavigationStatus } from './AdminNavigationStatus';
 import { perfMarkStart } from '@/lib/perfMetrics';
 import {
   buildFullPath,
@@ -61,7 +62,7 @@ export function AdminGuard({ children, requireSuperAdmin = false }: AdminGuardPr
   });
 
   if (decision.action === 'loading') {
-    return null;
+    return <AdminNavigationStatus message="Checking admin access…" />;
   }
 
   if (decision.action === 'redirect_login' || decision.action === 'redirect_verify_email') {

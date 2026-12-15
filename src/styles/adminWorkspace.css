@@ -88,6 +88,12 @@
 }
 [data-admin-workspace] [data-admin-page="overview"] .sa-q { border-radius: 16px; }
 @media (max-width: 860px) {
+  [data-admin-workspace] .sa-nav :is(a, button) { touch-action: manipulation; }
+  [data-admin-workspace] .sa-nav :is(a, button):active:not(:disabled) {
+    background: var(--sa-sf);
+    transform: none;
+  }
+
   [data-admin-workspace] .sa-nav { inline-size: 100%; padding: 7px 9px; border-radius: 16px !important; }
   [data-admin-workspace] .sa-nav-head { padding: 0; }
   [data-admin-workspace] .sa-nav.open .sa-nav-links { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }

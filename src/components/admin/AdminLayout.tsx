@@ -48,13 +48,14 @@ import {
 import { safetyCleanupScrollLocks } from '@/utils/scrollLock';
 import {
   scheduleIdleAdminRouteWarmup,
-  prefetchAdminRouteOnInteraction,
+  prefetchAdminTabChunk,
   fetchAdminNavBadgesSWR,
   getCachedAdminNavBadges,
   patchCachedModerationBadge,
 } from '@/services/adminTabCache';
 import { clearGenericErrorToasts } from '@/lib/api';
 import type { PermissionKey } from '@/constants/permissions';
+import { AdminNavigationStatus } from './AdminNavigationStatus';
 import { AdminThemeProvider, useAdminTheme } from '@/components/admin/AdminThemeContext';
 import '@/styles/adminGlass.css';
 import '@/styles/adminWorkspace.css';
@@ -369,7 +370,7 @@ function AdminLayoutInner() {
   });
 
   if (adminAccess.action === 'loading') {
-    return null;
+    return <AdminNavigationStatus message="Checking admin access…" />;
   }
   if (adminAccess.action === 'redirect_login' || adminAccess.action === 'redirect_verify_email') {
     const fullTarget = buildFullPath(location.pathname, location.search, location.hash);
@@ -465,9 +466,10 @@ function AdminLayoutInner() {
                       key={item.to}
                       to={item.to}
                       end={item.end}
-                      onMouseEnter={() => prefetchAdminRouteOnInteraction(item.to)}
-                      onFocus={() => prefetchAdminRouteOnInteraction(item.to)}
-                      onTouchStart={() => prefetchAdminRouteOnInteraction(item.to)}
+                      onPointerEnter={(event) => {
+                        // A mobile tap should navigate, not start speculative admin reads first.
+                        if (event.pointerType === 'mouse' && !locked) prefetchAdminTabChunk(item.to);
+                      }}
                       onClick={() => setMobileNavOpen(false)}
                       className={({ isActive }) =>
                         `sa-ni ${isActive ? 'on' : ''} ${locked ? 'opacity-65' : ''}`
@@ -538,7 +540,12 @@ function AdminLayoutInner() {
             </div>
           ) : (
             <div className="w-full min-w-0">
-              <Suspense fallback={null}>
+              {/* Reset only the content boundary so slow tools don't leave stale
+                  content on screen while the menu remains interactive. */}
+              <Suspense
+                key={location.pathname}
+                fallback={<AdminNavigationStatus message={`Opening ${mobilePageLabel}…`} />}
+              >
                 <Outlet />
                 <RouteMotionMarker />
               </Suspense>
