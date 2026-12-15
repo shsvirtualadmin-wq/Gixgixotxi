@@ -65,6 +65,14 @@ export function Footer() {
               >
                 Reddit
               </a>
+              <a
+                href="https://discord.gg/crgfsucar"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-sm text-white underline underline-offset-4 hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                Discord
+              </a>
             </nav>
           </div>
 
