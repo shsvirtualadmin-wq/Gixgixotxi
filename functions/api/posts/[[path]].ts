@@ -1,4 +1,5 @@
 import { STORY_LIFETIME } from '../../../src/lib/storyLifetime';
+import { isStudyMaterialPost, STUDY_MATERIAL_FEED_TAB } from '../../../src/lib/studyMaterialFeed';
 import worker, {
   Env,
   rowToCommonsPost,
@@ -429,6 +430,7 @@ export async function onRequest(context: {
       Math.max(1, Number(url.searchParams.get('limit') || url.searchParams.get('pageSize') || 15))
     );
     const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
+    const materialOnly = url.searchParams.get('feedTab') === STUDY_MATERIAL_FEED_TAB;
     const subject = (url.searchParams.get('subject') || '').trim().toLowerCase();
     const type = (url.searchParams.get('type') || '').trim();
     const target = (url.searchParams.get('target') || '').trim().toLowerCase();
@@ -456,6 +458,10 @@ export async function onRequest(context: {
     const cutoff = Date.now() - STORY_LIFETIME;
     let rows = memoryStore.posts.filter((p) => !Number(p.is_hidden || 0) &&
       (isStoryRow(p) ? Number(p.created_at) > cutoff : !storiesOnly));
+
+    if (materialOnly) {
+      rows = rows.filter((p) => !isStoryRow(p) && isStudyMaterialPost(p));
+    }
 
     if (authorUid) {
       rows = rows.filter((p) => {
