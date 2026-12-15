@@ -1314,6 +1314,7 @@ export function AdminUsersPage() {
             limitCount: PAGE_SIZE,
             sortBy,
             startAfterDoc: cursor,
+            loadedDirectoryUids: new Set(byUid.keys()),
           });
           for (const u of res.users) {
             byUid.set(u.uid, { ...(byUid.get(u.uid) || {}), ...u } as UserProfile);
@@ -1323,7 +1324,7 @@ export function AdminUsersPage() {
           cursor = res.lastDoc;
           more = res.hasMore;
 
-          if (!cursor || cursor === prevCursor || res.users.length === 0) {
+          if (!cursor || cursor.id === prevCursor.id) {
             more = false;
             break;
           }
@@ -2177,7 +2178,7 @@ export function AdminUsersPage() {
                     <X size={14} />
                   </button>
                 )}
-                {hasMore && search.trim().length >= 2 && (
+                {search.trim().length >= 2 && (
                   <button
                     type="button"
                     onClick={() => void handleServerSearch()}

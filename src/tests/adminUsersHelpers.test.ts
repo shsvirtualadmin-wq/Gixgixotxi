@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   computeUsersPagination,
+  shouldIncludeDirectorySupplement,
   computeConsecutivePktStreak,
   extractProfileSolvedCount,
   extractProfileStreakCount,
@@ -168,3 +169,25 @@ import {
 }
 
 console.log('All adminUsersHelpers tests passed.');
+
+// An older D1-only account must be deferred, then included on the final page.
+// A D1 copy must not overwrite an account already loaded from an earlier page.
+{
+  const first = {
+    firestoreUnavailable: false,
+    firestoreHasMore: true,
+    isFirstNewestPage: true,
+    rowCreatedMs: 50,
+    pageOldestCreatedMs: 100,
+  };
+  assert.equal(shouldIncludeDirectorySupplement('d1-only', first), false);
+  assert.equal(shouldIncludeDirectorySupplement('d1-only', { ...first, rowCreatedMs: 101 }), true);
+  const last = {
+    ...first,
+    firestoreHasMore: false,
+    isFirstNewestPage: false,
+    loadedDirectoryUids: new Set(['earlier-firestore-user']),
+  };
+  assert.equal(shouldIncludeDirectorySupplement('d1-only', last), true);
+  assert.equal(shouldIncludeDirectorySupplement('earlier-firestore-user', last), false);
+}

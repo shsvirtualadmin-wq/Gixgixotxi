@@ -566,3 +566,25 @@ export function mergeUserActivityMetrics(params: {
     streak,
   };
 }
+
+/** Merge non-Firestore directory rows only in the relevant result window. */
+export function shouldIncludeDirectorySupplement(
+  uid: string,
+  options: {
+    loadedDirectoryUids?: ReadonlySet<string>;
+    firestoreUnavailable: boolean;
+    firestoreHasMore: boolean;
+    isFirstNewestPage: boolean;
+    rowCreatedMs: number | null;
+    pageOldestCreatedMs: number | null;
+  }
+): boolean {
+  if (options.loadedDirectoryUids?.has(uid)) return false;
+  if (options.firestoreUnavailable || !options.firestoreHasMore) return true;
+  return (
+    options.isFirstNewestPage &&
+    options.rowCreatedMs !== null &&
+    options.pageOldestCreatedMs !== null &&
+    options.rowCreatedMs > options.pageOldestCreatedMs
+  );
+}
