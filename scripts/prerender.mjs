@@ -398,6 +398,7 @@ function renderSharedShell({ heading, bodyHtml, breadcrumbs = [] }) {
       <a href="/terms" style="color:inherit;">Terms of Service</a>
       <a href="https://www.reddit.com/user/BoardlyOfficial/" target="_blank" rel="noopener noreferrer" style="color:inherit;">Reddit</a>
       <a href="https://discord.gg/crgfsucar" target="_blank" rel="noopener noreferrer" style="color:inherit;">Discord</a>
+      <a href="https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg" target="_blank" rel="noopener noreferrer" style="color:inherit;">WhatsApp Community</a>
     </nav>
     <p style="margin:0 0 6px;">Boardly by SHS Virtual Academy — Built for Pakistani HSSC, MDCAT, NUST NET, UET ECAT, FAST-NUCES &amp; GIKI students. Not affiliated with any official university testing body or BISE board.</p>
     <p style="margin:0;">Student Helpdesk: <a href="mailto:support@boardly.cfd" style="color:inherit;">support@boardly.cfd</a> &middot; WhatsApp: 0305 8969050 &middot; Asia/Karachi (PKT)</p>
