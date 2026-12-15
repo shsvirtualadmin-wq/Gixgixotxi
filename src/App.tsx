@@ -11,6 +11,8 @@ import { StandaloneRouteMotion } from './components/layout/RouteMotion';
 import { DirectLink, PrivateAttemptEntry } from './components/layout/DirectLink';
 import { DashboardErrorBoundary } from './components/dashboard/DashboardErrorBoundary';
 import { DashboardShell } from './components/dashboard/DashboardShell';
+import { AdminGuard } from './components/admin/AdminGuard';
+import { AdminNavigationStatus } from './components/admin/AdminNavigationStatus';
 import {
   clearChunkReloadGuard,
   isChunkLoadError,
@@ -77,9 +79,6 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
 import { ScrollToTop } from './components/ui/ScrollToTop';
 import { WallpaperBackground } from './components/WallpaperBackground';
 
-const AdminGuard = lazyWithRetry(() =>
-  import('./components/admin/AdminGuard').then((m) => ({ default: m.AdminGuard }))
-);
 const AdminLayout = lazyWithRetry(() =>
   import('./components/admin/AdminLayout').then((m) => ({ default: m.AdminLayout }))
 );
@@ -315,9 +314,11 @@ function AppInner() {
           <Route
             path="/admin"
             element={
-              <AdminGuard>
-                <AdminLayout />
-              </AdminGuard>
+              <Suspense fallback={<AdminNavigationStatus />}>
+                <AdminGuard>
+                  <AdminLayout />
+                </AdminGuard>
+              </Suspense>
             }
           >
             <Route index element={<AdminOverviewPage />} />
@@ -350,9 +351,11 @@ function AppInner() {
           <Route
             path="/superadmin"
             element={
-              <AdminGuard requireSuperAdmin>
-                <AdminLayout />
-              </AdminGuard>
+              <Suspense fallback={<AdminNavigationStatus />}>
+                <AdminGuard requireSuperAdmin>
+                  <AdminLayout />
+                </AdminGuard>
+              </Suspense>
             }
           >
             <Route index element={<AdminUsersPage />} />
