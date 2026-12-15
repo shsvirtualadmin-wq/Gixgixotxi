@@ -4,6 +4,7 @@ import { GRAND_LINE_NAME } from '@/constants/branding';
 import { useHomeUrl, useSessionStatus } from '@/utils/homeUrl';
 
 const socialLinks = [
+  { label: "Instagram", href: "https://www.instagram.com/boardlyofficial/", icon: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><path d="M17.5 6.5h.01" /></> },
   { label: "Reddit", href: "https://www.reddit.com/user/BoardlyOfficial/", icon: <><path d="M3 12a2 2 0 1 1 3-1.7C7.6 9.2 9.8 8.7 12 8.7s4.4.5 6 1.6a2 2 0 1 1 3 1.7c.1.4.2.8.2 1.3 0 2.8-4.1 5.2-9.2 5.2s-9.2-2.4-9.2-5.2c0-.5.1-.9.2-1.3Z" /><path d="m12 8.7 1.2-5 4.3 1M8.5 14.8c2 1.6 5 1.6 7 0M8 12h.01m7.98 0h.01" /><circle cx="19" cy="5" r="1.5" /></> },
   { label: "Discord", href: "https://discord.gg/crgfsucar", icon: <><path d="M8 6a15 15 0 0 0-3 1.3C3.1 10 2.3 13 2.5 16a14 14 0 0 0 4 2l1-2m8.5-10a15 15 0 0 1 3 1.3c1.9 2.7 2.7 5.7 2.5 8.7a14 14 0 0 1-4 2l-1-2M8 8c2.6-.9 5.4-.9 8 0M7 15.6c3.3 1.3 6.7 1.3 10 0M9 12h.01m5.98 0h.01" /></> },
   { label: "WhatsApp Community", href: "https://chat.whatsapp.com/L3EYfjDXFNOGTzZjAjRuvg", icon: <><path d="m3 21 1.2-4.4a9 9 0 1 1 3.5 3.5L3 21Z" /><path d="M8.2 8.1c.6-.6 1.1-.5 1.4.1l.8 1.5c.2.4.1.7-.3 1l-.5.4a6 6 0 0 0 3.3 3.3l.4-.5c.3-.4.6-.5 1-.3l1.5.8c.6.3.7.8.1 1.4-1 1-3.4.6-5.7-1.7C7.6 11.5 7.2 9.1 8.2 8.1Z" /></> },
