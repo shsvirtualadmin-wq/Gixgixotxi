@@ -56,6 +56,24 @@ export function Footer() {
             <div className="text-xs text-white/80 break-words">
               Built with precision for learners across Pakistan.
             </div>
+            <nav aria-label="Boardly social links" className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+              <a
+                href="https://www.reddit.com/user/BoardlyOfficial/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-sm text-white underline underline-offset-4 hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                Reddit
+              </a>
+              <a
+                href="https://discord.gg/crgfsucar"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-sm text-white underline underline-offset-4 hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                Discord
+              </a>
+            </nav>
           </div>
 
           {/* Subjects & Practice -> real /mcqs subject & material hubs */}
