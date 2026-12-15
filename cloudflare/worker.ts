@@ -1,4 +1,5 @@
 import { STORY_LIFETIME, STORY_SQL } from '../src/lib/storyLifetime';
+import { buildStudyMaterialFeedPredicate, STUDY_MATERIAL_FEED_TAB } from '../src/lib/studyMaterialFeed';
 import { escapeHtmlAttr, PUBLIC_POST_PREVIEW_FILTER } from '../functions/_utils/crawlerLinkPreview';
 import { getDailyTestLimitForPlan } from '../src/constants/limits';
 import { readBoardlyPlanTrial, withBoardlyTrialTier } from '../functions/_utils/planTrialStore';
@@ -8976,6 +8977,7 @@ ${[...urls]
         );
         const offset = Math.max(0, Number(url.searchParams.get('offset') || 0));
         const subject = (url.searchParams.get('subject') || '').trim();
+        const materialOnly = url.searchParams.get('feedTab') === STUDY_MATERIAL_FEED_TAB;
         const type = (url.searchParams.get('type') || '').trim();
         const target = (url.searchParams.get('target') || '').trim();
         const classLevel = (url.searchParams.get('classLevel') || '').trim();
@@ -9054,6 +9056,7 @@ ${[...urls]
           } else if (storiesOnly) {
             qClauses.push('1 = 0');
           }
+          if (materialOnly) qClauses.push(buildStudyMaterialFeedPredicate(hasCol));
           if (subject && subject !== 'all' && hasCol('subject')) {
             qClauses.push('subject = ? COLLATE NOCASE');
             qBinds.push(subject);
