@@ -1,5 +1,6 @@
 import { Timestamp } from 'firebase/firestore';
 import { auth } from '@/lib/firebase';
+import { getStoredTrustedDeviceToken } from '@/lib/api';
 import type { UserProfile } from '@/types';
 import type { PlanTier } from '@/lib/planTier';
 
@@ -13,9 +14,14 @@ export async function saveVerifiedAdminPlan(input: {
   const actor = auth.currentUser;
   if (!actor) throw new Error('Sign in to change a student’s plan.');
   const token = await actor.getIdToken();
+  const trustedDevice = getStoredTrustedDeviceToken();
   const response = await fetch(`/api/admin/users/${encodeURIComponent(input.student.uid)}/plan`, {
     method:'POST', credentials:'same-origin',
-    headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
+    headers:{
+      'Content-Type':'application/json',
+      Authorization:`Bearer ${token}`,
+      ...(trustedDevice ? { 'X-Trusted-Device': trustedDevice } : {}),
+    },
     body:JSON.stringify({
       plan:input.plan, expectedPlan:input.expectedPlan, expiresAtMs:input.expiresAtMs,
       billingCycle:input.billingCycle, requestId:crypto.randomUUID(),
