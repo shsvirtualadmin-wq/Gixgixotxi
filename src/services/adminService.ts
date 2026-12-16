@@ -11,6 +11,7 @@ import {
   orderBy,
   limit,
   writeBatch,
+  runTransaction,
   serverTimestamp,
   Timestamp,
   getCountFromServer,
@@ -3354,7 +3355,9 @@ export async function previewResetUsers(): Promise<UserResetPreview> {
       role: data.role,
     };
 
-    if (currentUid && d.id === currentUid) {
+    const role = String(data.role || '').toLowerCase().replace(/[ _-]/g, '');
+    if ((currentUid && d.id === currentUid) || role === 'superadmin' ||
+        data.isSuperAdmin === true || (data as any).superAdmin === true) {
       superadminsKept.push(item);
     } else {
       usersToDelete.push(item);
@@ -3369,8 +3372,8 @@ export async function previewResetUsers(): Promise<UserResetPreview> {
 }
 
 export async function executeResetAllUsers(
-  adminEmail: string,
-  onProgress?: (done: number, total: number) => void
+  _adminEmail: string,
+  _onProgress?: (done: number, total: number) => void
 ): Promise<{ deletedUsersCount: number; deletedRecordsCount: number; keptSuperadmins: string[] }> {
   const currentUser = auth?.currentUser;
   if (!currentUser) {
@@ -3381,133 +3384,10 @@ export async function executeResetAllUsers(
     throw new Error('Unauthorized: Only a verified superAdmin (custom claim) can perform a user reset.');
   }
 
-  const preview = await previewResetUsers();
-  const targetUsers = preview.usersToDelete;
-  const total = targetUsers.length;
+  // The legacy client reset is not a complete Auth/D1/Firestore deletion and cannot
+  // enumerate authoritative privileged claims. Fail closed until a server job exists.
+  throw new Error('Bulk account reset is disabled. Use individually verified account deletion.');
 
-  if (total === 0) {
-    return {
-      deletedUsersCount: 0,
-      deletedRecordsCount: 0,
-      keptSuperadmins: preview.superadminsKept.map((s) => s.email),
-    };
-  }
-
-  let totalDeletedRecords = 0;
-  let processedUsers = 0;
-
-  // Process deletions in batches of 400 operations using writeBatch
-  let currentBatch = writeBatch(db);
-  let batchOps = 0;
-
-  const commitBatchIfNeeded = async (force = false) => {
-    if (batchOps >= 400 || (force && batchOps > 0)) {
-      await currentBatch.commit();
-      totalDeletedRecords += batchOps;
-      currentBatch = writeBatch(db);
-      batchOps = 0;
-    }
-  };
-
-  for (const u of targetUsers) {
-    const uid = u.uid;
-
-    // 1. Delete users/{uid}
-    currentBatch.delete(doc(db, 'users', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 2. Delete streaks/{uid}
-    currentBatch.delete(doc(db, 'streaks', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 3. Delete referrals/{uid}
-    currentBatch.delete(doc(db, 'referrals', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 4. Delete leaderboard/{uid}
-    currentBatch.delete(doc(db, 'leaderboard', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 5. Delete captainApplications/{uid} & crewApplications/{uid}
-    currentBatch.delete(doc(db, 'captainApplications', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    currentBatch.delete(doc(db, 'crewApplications', uid));
-    batchOps++;
-    await commitBatchIfNeeded();
-
-    // 6. Delete related attempts for this user
-    try {
-      const attemptsSnap = await getDocs(
-        query(collection(db, 'attempts'), where('userId', '==', uid), limit(40))
-      );
-      for (const aDoc of attemptsSnap.docs) {
-        currentBatch.delete(aDoc.ref);
-        batchOps++;
-        await commitBatchIfNeeded();
-      }
-    } catch (e) {
-      console.warn(`[ResetUsers] Skipping attempts cleanup for ${uid}:`, e);
-    }
-
-    // 7. Delete related paymentRequests for this user
-    try {
-      const paymentsSnap = await getDocs(
-        query(collection(db, 'paymentRequests'), where('userId', '==', uid), limit(20))
-      );
-      for (const pDoc of paymentsSnap.docs) {
-        currentBatch.delete(pDoc.ref);
-        batchOps++;
-        await commitBatchIfNeeded();
-      }
-    } catch (e) {
-      console.warn(`[ResetUsers] Skipping payments cleanup for ${uid}:`, e);
-    }
-
-    // 8. Delete related reviews for this user
-    try {
-      const reviewsSnap = await getDocs(
-        query(collection(db, 'reviews'), where('userId', '==', uid), limit(20))
-      );
-      for (const rDoc of reviewsSnap.docs) {
-        currentBatch.delete(rDoc.ref);
-        batchOps++;
-        await commitBatchIfNeeded();
-      }
-    } catch (e) {
-      console.warn(`[ResetUsers] Skipping reviews cleanup for ${uid}:`, e);
-    }
-
-    processedUsers++;
-    if (onProgress) {
-      onProgress(processedUsers, total);
-    }
-  }
-
-  // Final batch commit
-  await commitBatchIfNeeded(true);
-
-  // Single entry to admin audit trail
-  await logAdminAction(
-    adminEmail,
-    'reset_all_users',
-    {
-      deletedUsersCount: targetUsers.length,
-      deletedRecordsCount: totalDeletedRecords,
-      keptSuperadmins: preview.superadminsKept.map((s) => s.email),
-    }
-  );
-
-  return {
-    deletedUsersCount: targetUsers.length,
-    deletedRecordsCount: totalDeletedRecords,
-    keptSuperadmins: preview.superadminsKept.map((s) => s.email),
-  };
 }
 
 export async function fetchUsers(): Promise<UserProfile[]> {
@@ -3957,7 +3837,7 @@ export async function deleteUserAccount(
       ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
     };
 
-    const [delResp] = await Promise.all([
+    const [delResp, removeResp] = await Promise.all([
       fetch('/api/admin/users/delete', {
         method: 'POST',
         headers,
@@ -3972,17 +3852,25 @@ export async function deleteUserAccount(
 
     if (delResp && delResp.ok) {
       const data = await delResp.json().catch(() => ({}));
-      cloudflareD1Deleted = true;
+      cloudflareD1Deleted = data?.ok === true || data?.success === true || data?.cloudflareD1Deleted === true;
       if (data?.firebaseAuthDeleted) {
         firebaseAuthDeleted = true;
       } else if (!firebaseAuthDeleted && data?.firebaseAuthWarning) {
         authWarning = data.firebaseAuthWarning;
       }
     }
+    if (removeResp?.ok) {
+      const removed = await removeResp.json().catch(() => null);
+      cloudflareD1Deleted ||= removed?.ok === true || removed?.success === true || removed?.cloudflareD1Deleted === true;
+      firebaseAuthDeleted ||= removed?.firebaseAuthDeleted === true;
+    }
   } catch (srvErr: any) {
     console.warn('[AdminService] Server deletion endpoint notice:', srvErr?.message);
   }
 
+  if (!firebaseAuthDeleted || !cloudflareD1Deleted) {
+    throw new Error('Account deletion could not be verified across Authentication and D1. No additional client cleanup was attempted. Review server records before retrying.');
+  }
   // 3. Delete all direct UID documents in Firestore
   const directCollections = [
     'users',
@@ -3999,25 +3887,11 @@ export async function deleteUserAccount(
 
   await Promise.all(
     directCollections.map((collName) =>
-      deleteDoc(doc(db, collName, cleanUid)).catch(() => {})
+      deleteDoc(doc(db, collName, cleanUid))
     )
   );
 
-  // 4. Delete any duplicate / orphan records matching the same email in users & publicProfiles
-  if (cleanEmail) {
-    for (const collName of ['users', 'publicProfiles'] as const) {
-      try {
-        const emailSnap = await getDocs(
-          query(collection(db, collName), where('email', '==', cleanEmail))
-        );
-        for (const d of emailSnap.docs) {
-          await deleteDoc(doc(db, collName, d.id)).catch(() => {});
-        }
-      } catch {
-        // Continue cleaning other collections if one fails
-      }
-    }
-  }
+  // Do not delete other UIDs merely because they share an email address.
 
   // 5. Delete queried child documents (attempts, paymentRequests, reviews, crew_requests)
   const childQueries = [
@@ -4028,19 +3902,18 @@ export async function deleteUserAccount(
   ];
 
   for (const cq of childQueries) {
-    try {
-      const qSnap = await getDocs(
-        query(collection(db, cq.coll), where(cq.field, '==', cleanUid), limit(200))
-      );
-      await Promise.all(qSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
-    } catch {
-      // Continue cleaning child collections
+    for (;;) {
+      const qSnap = await getDocsFromServer(query(collection(db, cq.coll), where(cq.field, '==', cleanUid), limit(200)));
+      if (qSnap.empty) break;
+      const batch = writeBatch(db);
+      qSnap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
     }
   }
 
   // 6. Verify primary Firestore user document is gone
-  const checkUserSnap = await getDocFromServer(doc(db, 'users', cleanUid)).catch(() => null);
-  if (checkUserSnap && checkUserSnap.exists()) {
+  const checkUserSnap = await getDocFromServer(doc(db, 'users', cleanUid));
+  if (checkUserSnap.exists()) {
     throw new Error(
       `Failed to delete Firestore document users/${cleanUid}. Check Firestore security rules.`
     );
@@ -4078,103 +3951,14 @@ export async function cleanupOrphanUserProfiles(
     throw new Error('Only Superadmin can clean up orphan profiles.');
   }
 
-  const removedUids = new Set<string>();
-
-  // 1. Try Cloud Function cleanupOrphanProfiles if deployed
-  try {
-    const fn = httpsCallable<
-      Record<string, never>,
-      { success: boolean; scannedCount: number; removedCount: number; removedUids: string[] }
-    >(functions, 'cleanupOrphanProfiles');
-    const res = await fn({});
-    if (Array.isArray(res.data?.removedUids)) {
-      res.data.removedUids.forEach((u) => removedUids.add(u));
-    }
-  } catch {
-    // Fallback to client-side Firestore scan below
+  // Only the server can reconcile Firebase Auth identity with stored profiles.
+  // Never infer orphanhood from duplicate email or a missing profile document.
+  const fn = httpsCallable<Record<string, never>, { success: boolean; scannedCount: number; removedCount: number; removedUids: string[] }>(functions, 'cleanupOrphanProfiles');
+  const res = await fn({});
+  if (res.data?.success !== true || !Array.isArray(res.data.removedUids)) {
+    throw new Error('Server did not verify orphan cleanup.');
   }
-
-  // 2. Scan users and publicProfiles in Firestore for duplicate emails or orphan publicProfiles
-  const [usersSnap, pubSnap] = await Promise.all([
-    getDocs(collection(db, 'users')),
-    getDocs(collection(db, 'publicProfiles')),
-  ]);
-
-  const usersByUid = new Map<string, { uid: string; email: string; createdAtMs: number; data: any }>();
-  const byEmail = new Map<string, Array<{ uid: string; email: string; createdAtMs: number }>>();
-
-  usersSnap.docs.forEach((d) => {
-    const data = d.data();
-    const uid = d.id;
-    const email = String(data.email || '').trim().toLowerCase();
-    const createdAtMs =
-      typeof data.createdAt?.toMillis === 'function'
-        ? data.createdAt.toMillis()
-        : typeof data.createdAt?.seconds === 'number'
-        ? data.createdAt.seconds * 1000
-        : 0;
-    usersByUid.set(uid, { uid, email, createdAtMs, data });
-    if (email) {
-      if (!byEmail.has(email)) byEmail.set(email, []);
-      byEmail.get(email)!.push({ uid, email, createdAtMs });
-    }
-  });
-
-  // Duplicate email records: keep the newest UID, mark older UIDs as orphans
-  for (const [, list] of byEmail.entries()) {
-    if (list.length > 1) {
-      list.sort((a, b) => b.createdAtMs - a.createdAtMs);
-      for (let i = 1; i < list.length; i++) {
-        removedUids.add(list[i].uid);
-      }
-    }
-  }
-
-  // Records explicitly marked deleted
-  for (const [uid, info] of usersByUid.entries()) {
-    if (info.data?.deleted === true || info.data?.status === 'deleted') {
-      removedUids.add(uid);
-    }
-  }
-
-  // publicProfiles with no matching users/{uid} document
-  for (const d of pubSnap.docs) {
-    if (!usersByUid.has(d.id)) {
-      removedUids.add(d.id);
-    }
-  }
-
-  // Never touch superadmin UID
-  removedUids.delete('A5YMRimdHRcmeDWutxtUGt2e4hf2');
-
-  const collectionsToClean = [
-    'users',
-    'publicProfiles',
-    'streaks',
-    'referrals',
-    'leaderboard',
-    'wallets',
-    'captainApplications',
-    'crewApplications',
-  ];
-
-  for (const uid of removedUids) {
-    await Promise.all(
-      collectionsToClean.map((coll) => deleteDoc(doc(db, coll, uid)).catch(() => {}))
-    );
-  }
-
-  await logAdminAction(adminEmail, 'cleanup_orphan_profiles', {
-    scanned: usersByUid.size + pubSnap.size,
-    removed: removedUids.size,
-    removedUids: Array.from(removedUids),
-  });
-
-  return {
-    scanned: usersByUid.size,
-    removed: removedUids.size,
-    removedUids: Array.from(removedUids),
-  };
+  return { scanned: res.data.scannedCount, removed: res.data.removedCount, removedUids: res.data.removedUids };
 }
 
 export async function backfillMissingDisplayNames(
@@ -5176,11 +4960,15 @@ export async function fetchPaymentRequests(statusFilter = 'all'): Promise<Paymen
   try {
     await ensureAdminAuthToken(false);
     const ref = collection(db, 'paymentRequests');
-    const q = statusFilter !== 'all'
-      ? query(ref, where('status', '==', statusFilter), limit(50))
-      : query(ref, limit(50));
-    const snap = await withTimeout(getDocs(q), 10000, 'paymentRequests');
-    return snap.docs.map(d => ({ id: d.id, ...d.data() } as PaymentRequest));
+    const filters: QueryConstraint[] = statusFilter !== 'all' ? [where('status', '==', statusFilter)] : [];
+    const items: PaymentRequest[] = [];
+    let cursor: QueryDocumentSnapshot | undefined;
+    for (;;) {
+      const snap = await withTimeout(getDocs(query(ref, ...filters, orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(200))), 10000, 'paymentRequests');
+      items.push(...snap.docs.map(d => ({ ...d.data(), id: d.id } as PaymentRequest)));
+      if (snap.size < 200) return items;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
   } catch (err) {
     console.error('[AdminService] fetchPaymentRequests error:', err);
     throw wrapFirestoreError(err, 'paymentRequests', 'fetchPaymentRequests');
@@ -5191,23 +4979,22 @@ export async function approvePaymentRequest(
   adminEmail: string,
   req: PaymentRequest
 ): Promise<void> {
-  // 1. Update payment request
-  await updateDoc(doc(db, 'paymentRequests', req.id), {
-    status: 'approved',
-    approvedAt: serverTimestamp(),
-    approvedBy: adminEmail,
-  });
-
-  const methodDisplay = formatPaymentMethodLabel(req.method);
-
-  // Personal Pro, Plus, or Max account upgrade / extension:
-  const userRef = doc(db, 'users', req.userId);
-  const [userSnap, plansConfig] = await Promise.all([
-    getDoc(userRef),
-    fetchPlansConfigOnce().catch(() => null),
-  ]);
-  const userData = userSnap.exists() ? userSnap.data() : null;
+  const plansConfig = await fetchPlansConfigOnce();
+  const paymentRef = doc(db, 'paymentRequests', req.id);
   const nowMs = Date.now();
+  const approved = await runTransaction(db, async tx => {
+  const fresh = await tx.get(paymentRef);
+  if (!fresh.exists() || fresh.data().status !== 'pending') throw new Error('Payment is no longer pending. Refresh the dashboard.');
+  const req = { ...fresh.data(), id: fresh.id } as PaymentRequest;
+  if (!req.userId) throw new Error('Payment has no student account.');
+  const methodDisplay = formatPaymentMethodLabel(req.method);
+  const userRef = doc(db, 'users', req.userId);
+  const userSnap = await tx.get(userRef);
+  if (!userSnap.exists()) throw new Error('Student account no longer exists.');
+  const userData = userSnap.data();
+  const bonusKobans = Math.max(0, Math.floor(Number((req as any).bonusKobans) || 0));
+  const walletRef = doc(db, 'wallets', req.userId);
+  const walletSnap = bonusKobans > 0 ? await tx.get(walletRef) : null;
   const existingTier = getPlan(userData, nowMs);
 
   const rawPlanId = String((req as any).planId || req.plan || 'pro_monthly');
@@ -5268,7 +5055,8 @@ export async function approvePaymentRequest(
   const newExpiryIso = extension.newExpiryIso;
 
   // Record computed newExpiryDate & upgrade metadata on the paymentRequest doc
-  await updateDoc(doc(db, 'paymentRequests', req.id), {
+  tx.update(paymentRef, {
+    status: 'approved', approvedAt: serverTimestamp(), approvedBy: adminEmail,
     newExpiryDate: newExpiryIso,
     planTier: targetTier,
     proCreditDays,
@@ -5308,11 +5096,10 @@ export async function approvePaymentRequest(
     userPlanPayload.maxUntil = null;
   }
 
-  await setDoc(userRef, userPlanPayload, { merge: true });
+  tx.set(userRef, userPlanPayload, { merge: true });
 
-  // Sync plan fields to publicProfiles so plan seals appear immediately everywhere
-  try {
-    await setDoc(
+  // Keep the public badge and private entitlement in the same transaction.
+    tx.set(
       doc(db, 'publicProfiles', req.userId),
       {
         uid: req.userId,
@@ -5328,21 +5115,14 @@ export async function approvePaymentRequest(
       },
       { merge: true }
     );
-  } catch {
-    // Non-fatal
-  }
-
-  // 2b. If a Kobans bonus coupon was redeemed on this payment, credit via normal Kobans path
-  const bonusKobans = Math.max(0, Math.floor(Number((req as any).bonusKobans) || 0));
-  const couponCodeLabel = String((req as any).couponCode || '').trim().toUpperCase();
   if (bonusKobans > 0) {
-    await adminAdjustKobans(
-      adminEmail,
-      req.userId,
-      bonusKobans,
-      `Coupon bonus (${couponCodeLabel || 'COUPON'}) on ${planName}`,
-      req.userEmail || userData?.email
-    );
+    const before = Math.max(0, Math.floor(Number(walletSnap?.data()?.balance) || 0), Math.floor(Number(userData.kobans ?? userData.kobanBalance) || 0));
+    const after = before + bonusKobans;
+    if (!Number.isSafeInteger(after)) throw new Error('Invalid bonus balance.');
+    const ledgerRef = doc(db, 'wallets', req.userId, 'ledger', 'payment_bonus_' + req.id);
+    tx.set(walletRef, { balance: after, updatedAt: serverTimestamp() }, {merge:true});
+    tx.set(userRef, { kobans: after, kobanBalance: after }, {merge:true});
+    tx.set(ledgerRef, { id: ledgerRef.id, type:'grant', amount:bonusKobans, balanceBefore:before, balanceAfter:after, balance_before:before, balance_after:after, reason:'Payment coupon bonus', adminEmail, timestamp:serverTimestamp() });
   }
 
   const tierTitle = getPlanDisplayName(targetTier);
@@ -5356,7 +5136,7 @@ export async function approvePaymentRequest(
       : '';
 
   // 3. Send in-app notification
-  await setDoc(
+  tx.set(
     doc(db, 'notifications', `pro_payment_${req.id}`),
     {
       userId: req.userId,
@@ -5373,6 +5153,11 @@ export async function approvePaymentRequest(
     },
     { merge: true }
   );
+
+  return { req, userData, targetTier, resolvedPlan, planName, pkrAmount, extension, totalDurationDays, proCreditDays, newExpiryIso, methodDisplay };
+  });
+  req = approved.req;
+  const { userData, targetTier, resolvedPlan, planName, pkrAmount, extension, totalDurationDays, proCreditDays, newExpiryIso, methodDisplay } = approved;
 
   await logAdminAction(
     adminEmail,
@@ -5439,15 +5224,12 @@ export async function rejectPaymentRequest(
   reason?: string
 ): Promise<void> {
   const reqRef = doc(db, 'paymentRequests', reqId);
-  const reqSnap = await getDoc(reqRef);
-  const reqData = reqSnap.exists() ? (reqSnap.data() as Partial<PaymentRequest>) : {};
   const cleanReason = reason || 'Invalid transaction ID or payment could not be verified.';
-
-  await updateDoc(reqRef, {
-    status: 'rejected',
-    rejectionReason: cleanReason,
-    reviewedAt: serverTimestamp(),
-    reviewedBy: adminEmail,
+  const reqData = await runTransaction(db, async tx => {
+    const snap = await tx.get(reqRef);
+    if (!snap.exists() || snap.data().status !== 'pending' || snap.data().userId !== targetUid) throw new Error('Payment is no longer pending or the student changed. Refresh the dashboard.');
+    tx.update(reqRef, { status:'rejected', rejectionReason:cleanReason, reviewedAt:serverTimestamp(), reviewedBy:adminEmail });
+    return snap.data() as Partial<PaymentRequest>;
   });
 
   const rawPlanId = String((reqData as any).planId || reqData.plan || 'pro_monthly');
@@ -6420,23 +6202,21 @@ export async function renamePoolTopic(
   const collName = getSubjectPoolCollection(normSub);
 
   // Query ONLY questions matching oldTopic with a safe limit of 200 (never read whole collection)
+  if (oldTopic === cleanNew) return 0;
   const q = query(collection(db, collName), where('topic', '==', oldTopic), limit(200));
-  const snap = await getDocs(q);
-
-  const batch = writeBatch(db);
-  for (const d of snap.docs) {
-    batch.update(d.ref, {
-      topic: cleanNew,
-      chapter: cleanNew,
-      updatedAt: serverTimestamp(),
-    });
+  let count = 0;
+  for (;;) {
+    const snap = await getDocsFromServer(q);
+    if (snap.empty) break;
+    const batch = writeBatch(db);
+    for (const d of snap.docs) batch.update(d.ref, { topic: cleanNew, chapter: cleanNew, updatedAt: serverTimestamp() });
+    await batch.commit();
+    count += snap.size;
   }
-  await batch.commit();
-  const count = snap.docs.length;
 
   // Update in stats/questionCounts
   if (cachedQuestionCountsDoc && cachedQuestionCountsDoc.topicCounts[normSub]) {
-    const oldCnt = cachedQuestionCountsDoc.topicCounts[normSub][oldTopic] || count;
+    const oldCnt = count;
     delete cachedQuestionCountsDoc.topicCounts[normSub][oldTopic];
     cachedQuestionCountsDoc.topicCounts[normSub][cleanNew] = (cachedQuestionCountsDoc.topicCounts[normSub][cleanNew] || 0) + oldCnt;
     try {
