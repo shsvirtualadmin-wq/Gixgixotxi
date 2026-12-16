@@ -3476,11 +3476,11 @@ export async function updateUserOverride(
   try {
     await setDoc(ref, safeUpdates, { merge: true });
     const verifiedSnap = await getDocFromServer(ref);
-    if (verifiedSnap.exists()) {
-      verifiedProfile = { ...(verifiedSnap.data() as UserProfile), uid: targetUid };
-    }
+    if (!verifiedSnap.exists()) throw new Error('Student record not found after save.');
+    verifiedProfile = { ...(verifiedSnap.data() as UserProfile), uid: targetUid };
   } catch (fsErr) {
-    throw new Error('Server updated the account, but Firestore synchronization failed. Refresh before retrying.', { cause: fsErr });
+    console.warn('[AdminService] Firestore sync failed:', fsErr);
+    throw new Error('Server updated the account, but Firestore synchronization failed. Refresh before retrying.');
   }
 
   const finalPlan: PlanTier = getSubscriptionPlan(verifiedProfile ?? previous);
@@ -3608,6 +3608,17 @@ export function getCachedPlanAnalyticsStats(): PlanAnalyticsStats | null {
   return null;
 }
 
+async function fetchCompleteAdminCollection(collectionName: string, filters: QueryConstraint[] = []) {
+  const docs: QueryDocumentSnapshot[] = [];
+  let cursor: QueryDocumentSnapshot | undefined;
+  for (;;) {
+    const page = await getDocsWithTimeoutAndRetry(query(collection(db, collectionName), ...filters, orderBy(documentId()), ...(cursor ? [startAfter(cursor)] : []), limit(200)), 'firestore:' + collectionName, 8000);
+    docs.push(...page.docs);
+    if (page.size < 200) return { docs };
+    cursor = page.docs[page.docs.length - 1];
+  }
+}
+
 async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAnalyticsStats> {
   await ensureAdminAuthToken(false);
 
@@ -3623,50 +3634,14 @@ async function computePlanAnalyticsWithTotal(totalUsers: number): Promise<PlanAn
     proUsersByFlagRes,
   ] = await Promise.allSettled([
     fetchPlansConfigOnce(),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'paymentRequests'), limit(500)),
-      'firestore:paymentRequests',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'planActivations'), limit(500)),
-      'firestore:planActivations',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(
-        collection(db, 'users'),
-        where('plan', 'in', [
-          'pro',
-          'pro_monthly',
-          'pro_annual',
-          'plus',
-          'plus_monthly',
-          'plus_annual',
-          'max',
-          'max_monthly',
-          'max_annual',
-        ]),
-        limit(500)
-      ),
-      'firestore:users (paid plans)',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'users'), where('isMax', '==', true), limit(200)),
-      'firestore:users (isMax)',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'users'), where('isPlus', '==', true), limit(200)),
-      'firestore:users (isPlus)',
-      8000
-    ),
-    getDocsWithTimeoutAndRetry(
-      query(collection(db, 'users'), where('isPro', '==', true), limit(200)),
-      'firestore:users (isPro)',
-      8000
-    ),
+    fetchCompleteAdminCollection('paymentRequests'),
+    fetchCompleteAdminCollection('planActivations'),
+    fetchCompleteAdminCollection('users', [where('plan', 'in', [
+      'pro','pro_monthly','pro_annual','plus','plus_monthly','plus_annual','max','max_monthly','max_annual',
+    ])]),
+    fetchCompleteAdminCollection('users', [where('isMax', '==', true)]),
+    fetchCompleteAdminCollection('users', [where('isPlus', '==', true)]),
+    fetchCompleteAdminCollection('users', [where('isPro', '==', true)]),
   ]);
 
   if (
@@ -4529,16 +4504,9 @@ export async function batchImportQuestions(
 }
 
 export async function fetchQuestionReports(): Promise<QuestionReport[]> {
-  try {
-    const snap = await getDocs(
-      query(collection(db, 'questionReports'), orderBy('createdAt', 'desc'), limit(100))
-    );
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as QuestionReport));
-  } catch (err) {
-    console.warn('[AdminService] fetchQuestionReports fallback without orderBy:', err);
-    const fallbackSnap = await getDocs(query(collection(db, 'questionReports'), limit(100)));
-    return fallbackSnap.docs.map((d) => ({ id: d.id, ...d.data() } as QuestionReport));
-  }
+  const snap = await fetchCompleteAdminCollection('questionReports');
+  return snap.docs.map(d => ({ ...d.data(), id:d.id } as QuestionReport))
+    .sort((a,b) => extractTimestampMs(b.createdAt) - extractTimestampMs(a.createdAt));
 }
 
 export async function updateQuestionReportStatus(
