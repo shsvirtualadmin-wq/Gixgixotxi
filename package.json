@@ -10,7 +10,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "eslint src --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "generate:commons": "node scripts/generate-commons-materials.mjs"
+    "generate:commons": "node scripts/generate-commons-materials.mjs",
+    "audit:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters"
   },
   "engines": {
     "node": ">=20"

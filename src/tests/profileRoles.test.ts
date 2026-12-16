@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   ROLE_GROUPS,
   PROFILE_STATUS_OPTIONS,
@@ -168,7 +166,7 @@ async function createSeededDbAndTokens() {
   return { db, pkigUid, tokenVerifierOverride };
 }
 
-test('Role groups, options, status options, and pkig database seed match requirements', () => {
+test('Role groups, options and status options match requirements', () => {
   assert.deepEqual(
     ROLE_GROUPS.map((g) => g.label),
     ['Students', 'Aspirants', 'University', 'Teaching', 'Staff']
@@ -205,18 +203,8 @@ test('Role groups, options, status options, and pkig database seed match require
     ['active', 'busy', 'away', 'invisible']
   );
 
-  // Verify local D1 seed file has pkig seeded as superadmin
-  const seedJsonPath = path.resolve(process.cwd(), 'data/d1_auth_guest_tables.json');
-  const seedData = JSON.parse(fs.readFileSync(seedJsonPath, 'utf-8'));
-  const pkigUsernameRow = (seedData.user_usernames || []).find(
-    (r: any) => String(r.username_lower || '').toLowerCase() === 'pkig'
-  );
-  assert.ok(pkigUsernameRow, 'pkig must be seeded in user_usernames');
-  const pkigRoleRow = (seedData.user_roles || []).find(
-    (r: any) => r.uid === pkigUsernameRow.uid
-  );
-  assert.ok(pkigRoleRow, 'pkig must be seeded in user_roles');
-  assert.equal(pkigRoleRow.role, 'superadmin');
+  // Role integration tests below create their own isolated users.
+
 });
 
 test('Test 1: Superadmin sees all 3 Staff roles, can pick Admin, save, and reload shows Admin tag', async () => {

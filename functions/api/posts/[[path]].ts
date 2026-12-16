@@ -23,7 +23,6 @@ import {
 } from '../../../src/config/postLimits';
 import { getPlan, type PlanTier } from '../../../src/lib/planTier';
 import { serializeAuthorFieldsForContent } from '../../../src/lib/userAvatarSerializer';
-import seedDataset from '../../../data/cloudflare_d1_posts.json';
 
 interface MemoryStore {
   posts: any[];
@@ -35,11 +34,11 @@ interface MemoryStore {
 }
 
 const memoryStore: MemoryStore = {
-  posts: Array.isArray((seedDataset as any)?.posts) ? [...(seedDataset as any).posts] : [],
-  comments: Array.isArray((seedDataset as any)?.comments) ? [...(seedDataset as any).comments] : [],
-  likes: Array.isArray((seedDataset as any)?.likes) ? [...(seedDataset as any).likes] : [],
-  saves: Array.isArray((seedDataset as any)?.saves) ? [...(seedDataset as any).saves] : [],
-  reports: Array.isArray((seedDataset as any)?.reports) ? [...(seedDataset as any).reports] : [],
+  posts: [],
+  comments: [],
+  likes: [],
+  saves: [],
+  reports: [],
   files: new Map(),
 };
 

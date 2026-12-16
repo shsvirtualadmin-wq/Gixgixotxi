@@ -42,3 +42,16 @@ public/screenshots/phase_a_390px.png
 /data/*study_buddy_logs*.json
 /data/*test_results*.json
 /data/cloudflare_d1_posts.json
+
+# Local runtime state / obsolete design exports; keep fixtures separate.
+/public/assets/aistudio/
+/data/posts.json
+/data/promo_codes.json
+/data/promo_links.json
+/data/study_circles.json
+/data/guest*.json
+/data/*session*.json
+/data/deleted_accounts_registry.json
+/data/r2-bucket/
+/scripts/migrate-questions/migration_report.json
+/scripts/migrate-questions/questions_needs_review.json
